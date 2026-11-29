@@ -4,8 +4,14 @@
       "allowedDomains": [
         "proxy.golang.org",
         "sum.golang.org",
-        "storage.googleapis.com"
+        "storage.googleapis.com",
+        "www.superlogical.com"
       ]
     }
+  },
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:www.superlogical.com)"
+    ]
   }
 }
