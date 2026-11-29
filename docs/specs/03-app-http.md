@@ -21,7 +21,7 @@ Adds the wiring, the start and stop order, logging and an HTTP server with no ro
   - `Config{Socket, ShutdownTimeout}`, added to the top-level config as `HTTP`:
     - `socket` / `UTENA_SOCKET` / `--socket`, default `$XDG_RUNTIME_DIR/utena/utenad.sock`, or `~/.local/state/utena/utenad.sock` when `XDG_RUNTIME_DIR` is unset;
     - `shutdown_timeout` / `UTENA_HTTP_SHUTDOWN_TIMEOUT` / `--http-shutdown-timeout`, default `10s`.
-  - `internal/server` also exports the function that works out the default socket path, so the CLI finds the daemon the same way.
+  - The default socket path is worked out by `DefaultSocket(env)` in a small `internal/paths` package, which the CLI will also use, so both find the socket the same way.
   - It serves HTTP on that Unix socket, not on a TCP port. It creates the socket's directory with mode `0700` and the socket with mode `0600`. A stale socket file left by a daemon that's no longer running is removed. A socket some other running daemon is listening on is an error. `Start` returns once it's listening. `Stop` shuts down gracefully within the timeout and removes the socket.
   - Every module config struct in this PR follows spec 02: `Defaults`, `RegisterFlags`, `ApplyEnv` and `Validate`.
   - Middleware: request logging (method, path, status and duration, at info) and panic recovery, which logs the panic and renders a 500.
