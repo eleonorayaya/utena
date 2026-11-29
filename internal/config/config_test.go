@@ -28,7 +28,7 @@ func fakeFiles(files map[string]string) func(string) ([]byte, error) {
 	}
 }
 
-const defaultFile = "/home/u/.config/utena/utenad.toml"
+const defaultFile = "/home/u/.config/utena/utenad.json"
 
 func TestLoad_Precedence(t *testing.T) {
 	t.Parallel()
@@ -59,39 +59,39 @@ func TestLoad_Precedence(t *testing.T) {
 		{
 			name:  "file overrides default",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: `data_dir = "/from/file"`},
+			files: map[string]string{defaultFile: `{"data_dir": "/from/file"}`},
 			want:  "/from/file",
 		},
 		{
 			name:  "file under XDG_CONFIG_HOME",
 			env:   map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/xdg/config"},
-			files: map[string]string{"/xdg/config/utena/utenad.toml": `data_dir = "/from/xdg"`, defaultFile: `data_dir = "/from/home"`},
+			files: map[string]string{"/xdg/config/utena/utenad.json": `{"data_dir": "/from/xdg"}`, defaultFile: `{"data_dir": "/from/home"}`},
 			want:  "/from/xdg",
 		},
 		{
 			name:  "env overrides file",
 			env:   map[string]string{"HOME": "/home/u", "UTENA_DATA_DIR": "/from/env"},
-			files: map[string]string{defaultFile: `data_dir = "/from/file"`},
+			files: map[string]string{defaultFile: `{"data_dir": "/from/file"}`},
 			want:  "/from/env",
 		},
 		{
 			name:  "flag overrides env",
 			args:  []string{"--data-dir", "/from/flag"},
 			env:   map[string]string{"HOME": "/home/u", "UTENA_DATA_DIR": "/from/env"},
-			files: map[string]string{defaultFile: `data_dir = "/from/file"`},
+			files: map[string]string{defaultFile: `{"data_dir": "/from/file"}`},
 			want:  "/from/flag",
 		},
 		{
 			name:  "UTENA_CONFIG names the file",
-			env:   map[string]string{"HOME": "/home/u", "UTENA_CONFIG": "/etc/utena.toml"},
-			files: map[string]string{"/etc/utena.toml": `data_dir = "/from/utena-config"`, defaultFile: `data_dir = "/from/default"`},
+			env:   map[string]string{"HOME": "/home/u", "UTENA_CONFIG": "/etc/utena.json"},
+			files: map[string]string{"/etc/utena.json": `{"data_dir": "/from/utena-config"}`, defaultFile: `{"data_dir": "/from/default"}`},
 			want:  "/from/utena-config",
 		},
 		{
 			name:  "config flag overrides UTENA_CONFIG",
-			args:  []string{"--config=/flag.toml"},
-			env:   map[string]string{"HOME": "/home/u", "UTENA_CONFIG": "/etc/utena.toml"},
-			files: map[string]string{"/flag.toml": `data_dir = "/from/flag-file"`, "/etc/utena.toml": `data_dir = "/from/env-file"`},
+			args:  []string{"--config=/flag.json"},
+			env:   map[string]string{"HOME": "/home/u", "UTENA_CONFIG": "/etc/utena.json"},
+			files: map[string]string{"/flag.json": `{"data_dir": "/from/flag-file"}`, "/etc/utena.json": `{"data_dir": "/from/env-file"}`},
 			want:  "/from/flag-file",
 		},
 	}
@@ -119,26 +119,32 @@ func TestLoad_Errors(t *testing.T) {
 	}{
 		{
 			name: "missing file from flag",
-			args: []string{"--config", "/missing.toml"},
+			args: []string{"--config", "/missing.json"},
 			env:  map[string]string{"HOME": "/home/u"},
-			want: "config file /missing.toml from --config: file does not exist",
+			want: "config file /missing.json from --config: file does not exist",
 		},
 		{
 			name: "missing file from env",
-			env:  map[string]string{"HOME": "/home/u", "UTENA_CONFIG": "/missing.toml"},
-			want: "config file /missing.toml from UTENA_CONFIG: file does not exist",
+			env:  map[string]string{"HOME": "/home/u", "UTENA_CONFIG": "/missing.json"},
+			want: "config file /missing.json from UTENA_CONFIG: file does not exist",
 		},
 		{
 			name:  "unknown key",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: "bogus = 1\n[extra]\nnested = true"},
-			want:  "config file " + defaultFile + ": unknown key: bogus, extra.nested",
+			files: map[string]string{defaultFile: `{"bogus": 1}`},
+			want:  "config file " + defaultFile + `: json: unknown field "bogus"`,
 		},
 		{
-			name:  "unknown empty table",
+			name:  "invalid json",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: "[bogus]"},
-			want:  "config file " + defaultFile + ": unknown key: bogus",
+			files: map[string]string{defaultFile: `{"data_dir": `},
+			want:  "config file " + defaultFile + ": unexpected EOF",
+		},
+		{
+			name:  "trailing data",
+			env:   map[string]string{"HOME": "/home/u"},
+			files: map[string]string{defaultFile: `{"data_dir": "/a"} {}`},
+			want:  "config file " + defaultFile + ": trailing data after the config object",
 		},
 		{
 			name: "unknown flag",
@@ -155,8 +161,8 @@ func TestLoad_Errors(t *testing.T) {
 		{
 			name:  "wrong type in file",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: "data_dir = 3"},
-			want:  "data_dir from " + defaultFile + ": wrong type: want a string",
+			files: map[string]string{defaultFile: `{"data_dir": 3}`},
+			want:  "data_dir from " + defaultFile + ": wrong type: want string, got number",
 		},
 		{
 			name: "relative data dir from flag",
@@ -172,7 +178,7 @@ func TestLoad_Errors(t *testing.T) {
 		{
 			name:  "relative data dir from file",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: `data_dir = "relative"`},
+			files: map[string]string{defaultFile: `{"data_dir": "relative"}`},
 			want:  "data_dir from " + defaultFile + ": must be an absolute path",
 		},
 		{
@@ -207,10 +213,10 @@ func TestLoad_ReadError(t *testing.T) {
 var errPortRange = errors.New("must be between 1 and 65535")
 
 type serverConfig struct {
-	Port    int           `toml:"port" env:"TEST_PORT" flag:"port"`
-	Timeout time.Duration `toml:"timeout" env:"TEST_TIMEOUT" flag:"timeout"`
-	Debug   bool          `toml:"debug" env:"TEST_DEBUG" flag:"debug"`
-	Name    string        `toml:"name" env:"TEST_NAME" flag:"name"`
+	Port    int      `json:"port" env:"TEST_PORT" flag:"port"`
+	Timeout Duration `json:"timeout" env:"TEST_TIMEOUT" flag:"timeout"`
+	Debug   bool     `json:"debug" env:"TEST_DEBUG" flag:"debug"`
+	Name    string   `json:"name" env:"TEST_NAME" flag:"name"`
 }
 
 func (c *serverConfig) Validate() error {
@@ -221,13 +227,15 @@ func (c *serverConfig) Validate() error {
 }
 
 type testConfig struct {
-	DataDir string       `toml:"data_dir" env:"UTENA_DATA_DIR" flag:"data-dir"`
-	Server  serverConfig `toml:"server"`
+	DataDir string       `json:"data_dir" env:"UTENA_DATA_DIR" flag:"data-dir"`
+	Server  serverConfig `json:"server"`
 }
 
 func defaultTestConfig() testConfig {
-	return testConfig{DataDir: "/data", Server: serverConfig{Port: 8080, Timeout: 30 * time.Second, Name: "utena"}}
+	return testConfig{DataDir: "/data", Server: serverConfig{Port: 8080, Timeout: Duration(30 * time.Second), Name: "utena"}}
 }
+
+const serverFile = `{"server": {"port": 9000, "timeout": "1m", "debug": true, "name": "file"}}`
 
 func TestLoadInto_NestedPrecedence(t *testing.T) {
 	t.Parallel()
@@ -241,29 +249,29 @@ func TestLoadInto_NestedPrecedence(t *testing.T) {
 	}{
 		{
 			name: "defaults",
-			want: serverConfig{Port: 8080, Timeout: 30 * time.Second, Name: "utena"},
+			want: serverConfig{Port: 8080, Timeout: Duration(30 * time.Second), Name: "utena"},
 		},
 		{
 			name:  "file overrides defaults",
-			files: map[string]string{defaultFile: "[server]\nport = 9000\ntimeout = \"1m\"\ndebug = true\nname = \"file\""},
-			want:  serverConfig{Port: 9000, Timeout: time.Minute, Debug: true, Name: "file"},
+			files: map[string]string{defaultFile: serverFile},
+			want:  serverConfig{Port: 9000, Timeout: Duration(time.Minute), Debug: true, Name: "file"},
 		},
 		{
 			name:  "env overrides file",
 			env:   map[string]string{"TEST_PORT": "9100", "TEST_TIMEOUT": "2m", "TEST_DEBUG": "false", "TEST_NAME": "env"},
-			files: map[string]string{defaultFile: "[server]\nport = 9000\ntimeout = \"1m\"\ndebug = true\nname = \"file\""},
-			want:  serverConfig{Port: 9100, Timeout: 2 * time.Minute, Name: "env"},
+			files: map[string]string{defaultFile: serverFile},
+			want:  serverConfig{Port: 9100, Timeout: Duration(2 * time.Minute), Name: "env"},
 		},
 		{
 			name:  "empty known table is fine",
-			files: map[string]string{defaultFile: "[server]"},
-			want:  serverConfig{Port: 8080, Timeout: 30 * time.Second, Name: "utena"},
+			files: map[string]string{defaultFile: `{"server": {}}`},
+			want:  serverConfig{Port: 8080, Timeout: Duration(30 * time.Second), Name: "utena"},
 		},
 		{
 			name: "flags override env",
 			args: []string{"--port", "9200", "--timeout=3m", "--debug", "--name", "flag"},
 			env:  map[string]string{"TEST_PORT": "9100", "TEST_TIMEOUT": "2m", "TEST_DEBUG": "false", "TEST_NAME": "env"},
-			want: serverConfig{Port: 9200, Timeout: 3 * time.Minute, Debug: true, Name: "flag"},
+			want: serverConfig{Port: 9200, Timeout: Duration(3 * time.Minute), Debug: true, Name: "flag"},
 		},
 	}
 
@@ -303,8 +311,8 @@ func TestLoadInto_NestedErrors(t *testing.T) {
 		},
 		{
 			name:  "bad duration from file",
-			files: map[string]string{defaultFile: "[server]\ntimeout = \"soon\""},
-			want:  "server.timeout from " + defaultFile + `: parse duration: time: invalid duration "soon"`,
+			files: map[string]string{defaultFile: `{"server": {"timeout": "soon"}}`},
+			want:  "config file " + defaultFile + `: parse duration: time: invalid duration "soon"`,
 		},
 		{
 			name: "bad integer from env",
@@ -313,18 +321,28 @@ func TestLoadInto_NestedErrors(t *testing.T) {
 		},
 		{
 			name:  "unknown nested key",
-			files: map[string]string{defaultFile: "[server]\nhost = \"x\""},
-			want:  "config file " + defaultFile + ": unknown key: server.host",
+			files: map[string]string{defaultFile: `{"server": {"host": "x"}}`},
+			want:  "config file " + defaultFile + `: json: unknown field "host"`,
 		},
 		{
 			name:  "plain value for a known table",
-			files: map[string]string{defaultFile: "server = 3"},
-			want:  "server from " + defaultFile + ": wrong type: want a table",
+			files: map[string]string{defaultFile: `{"server": 3}`},
+			want:  "server from " + defaultFile + ": wrong type: want config.serverConfig, got number",
+		},
+		{
+			name:  "duration number in file",
+			files: map[string]string{defaultFile: `{"server": {"timeout": 30}}`},
+			want:  "server.timeout from " + defaultFile + ": wrong type: want config.Duration, got number",
 		},
 		{
 			name: "failed nested Validate",
 			env:  map[string]string{"TEST_PORT": "0"},
 			want: "server.port from TEST_PORT: must be between 1 and 65535",
+		},
+		{
+			name:  "failed nested Validate from file",
+			files: map[string]string{defaultFile: `{"server": {"port": 70000}}`},
+			want:  "server.port from " + defaultFile + ": must be between 1 and 65535",
 		},
 	}
 

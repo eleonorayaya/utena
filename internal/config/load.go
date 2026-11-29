@@ -1,26 +1,24 @@
 package config
 
 import (
+	"bytes"
+	"encoding"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
-	"time"
-
-	"github.com/BurntSushi/toml"
 )
 
 var (
 	ErrUnexpectedArgument = errors.New("unexpected argument")
-	ErrUnknownKey         = errors.New("unknown key")
 	ErrWrongType          = errors.New("wrong type")
+	ErrTrailingData       = errors.New("trailing data after the config object")
 	ErrUnsupportedType    = errors.New("unsupported type")
 	ErrDuplicateFlag      = errors.New("flag defined twice")
 )
@@ -57,13 +55,12 @@ type setting struct {
 
 type loader struct {
 	settings []setting
-	tables   map[string]bool
 	sources  map[string]string
 }
 
 func LoadInto(dst any, args []string, env func(string) (string, bool), readFile func(string) ([]byte, error)) error {
 	root := reflect.ValueOf(dst).Elem()
-	l := &loader{tables: map[string]bool{}, sources: map[string]string{}}
+	l := &loader{sources: map[string]string{}}
 	if err := l.collect(root, ""); err != nil {
 		return err
 	}
@@ -73,7 +70,7 @@ func LoadInto(dst any, args []string, env func(string) (string, bool), readFile 
 		return err
 	}
 
-	if err := l.applyFile(env, readFile, configPath); err != nil {
+	if err := l.applyFile(dst, env, readFile, configPath); err != nil {
 		return err
 	}
 	if err := l.applyEnv(env); err != nil {
@@ -85,24 +82,32 @@ func LoadInto(dst any, args []string, env func(string) (string, bool), readFile 
 	return l.validate(root, "")
 }
 
+func jsonName(f reflect.StructField) (string, bool) {
+	tag, ok := f.Tag.Lookup("json")
+	if !ok {
+		return "", false
+	}
+	name, _, _ := strings.Cut(tag, ",")
+	return name, name != "" && name != "-"
+}
+
 func (l *loader) collect(v reflect.Value, prefix string) error {
 	t := v.Type()
 	for i := range t.NumField() {
 		f := t.Field(i)
-		name, ok := f.Tag.Lookup("toml")
+		name, ok := jsonName(f)
 		if !ok {
 			continue
 		}
 		key := prefix + name
 		fv := v.Field(i)
-		if fv.Kind() == reflect.Struct && fv.Type() != reflect.TypeFor[time.Duration]() {
-			l.tables[key] = true
+		if fv.Kind() == reflect.Struct {
 			if err := l.collect(fv, key+"."); err != nil {
 				return err
 			}
 			continue
 		}
-		if !supported(fv.Type()) {
+		if !supported(fv) {
 			return fmt.Errorf("%s: %w: %s", key, ErrUnsupportedType, fv.Type())
 		}
 		l.settings = append(l.settings, setting{key: key, env: f.Tag.Get("env"), flag: f.Tag.Get("flag"), value: fv})
@@ -111,11 +116,11 @@ func (l *loader) collect(v reflect.Value, prefix string) error {
 	return nil
 }
 
-func supported(t reflect.Type) bool {
-	if t == reflect.TypeFor[time.Duration]() {
+func supported(v reflect.Value) bool {
+	if _, ok := v.Addr().Interface().(encoding.TextUnmarshaler); ok {
 		return true
 	}
-	switch t.Kind() {
+	switch v.Kind() {
 	case reflect.String, reflect.Int, reflect.Bool:
 		return true
 	default:
@@ -156,7 +161,7 @@ func (l *loader) parseFlags(args []string) (map[string]string, string, error) {
 	return set, set[configFlag], nil
 }
 
-func (l *loader) applyFile(env func(string) (string, bool), readFile func(string) ([]byte, error), flagPath string) error {
+func (l *loader) applyFile(dst any, env func(string) (string, bool), readFile func(string) ([]byte, error), flagPath string) error {
 	path, source := flagPath, "--"+configFlag
 	if path == "" {
 		if p, ok := env(configEnv); ok && p != "" {
@@ -165,7 +170,7 @@ func (l *loader) applyFile(env func(string) (string, bool), readFile func(string
 	}
 	explicit := path != ""
 	if !explicit {
-		path = filepath.Join(xdgDir(env, "XDG_CONFIG_HOME", ".config"), "utena", "utenad.toml")
+		path = filepath.Join(xdgDir(env, "XDG_CONFIG_HOME", ".config"), "utena", "utenad.json")
 	}
 
 	data, err := readFile(path)
@@ -179,44 +184,28 @@ func (l *loader) applyFile(env func(string) (string, bool), readFile func(string
 		return fmt.Errorf("config file %s: %w", path, err)
 	}
 
-	var raw map[string]any
-	if _, err := toml.Decode(string(data), &raw); err != nil {
+	before := make([]any, len(l.settings))
+	for i, s := range l.settings {
+		before[i] = s.value.Interface()
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) && typeErr.Field != "" {
+			return fmt.Errorf("%s from %s: %w: want %s, got %s", typeErr.Field, path, ErrWrongType, typeErr.Type, typeErr.Value)
+		}
 		return fmt.Errorf("config file %s: %w", path, err)
 	}
-
-	tables := slices.Sorted(maps.Keys(l.tables))
-	for _, key := range tables {
-		v, ok := lookup(raw, key)
-		if !ok {
-			continue
-		}
-		if _, isTable := v.(map[string]any); !isTable {
-			return fmt.Errorf("%s from %s: %w: want a table", key, path, ErrWrongType)
-		}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("config file %s: %w", path, ErrTrailingData)
 	}
 
-	used := map[string]bool{}
-	for _, s := range l.settings {
-		v, ok := lookup(raw, s.key)
-		if !ok {
-			continue
+	for i, s := range l.settings {
+		if !s.value.Equal(reflect.ValueOf(before[i])) {
+			l.sources[s.key] = path
 		}
-		used[s.key] = true
-		if err := setTOML(s.value, v); err != nil {
-			return fmt.Errorf("%s from %s: %w", s.key, path, err)
-		}
-		l.sources[s.key] = path
-	}
-
-	var unknown []string
-	walkKeys(raw, "", func(key string) {
-		if !used[key] && !l.tables[key] {
-			unknown = append(unknown, key)
-		}
-	})
-	if len(unknown) > 0 {
-		slices.Sort(unknown)
-		return fmt.Errorf("config file %s: %w: %s", path, ErrUnknownKey, strings.Join(unknown, ", "))
 	}
 	return nil
 }
@@ -259,10 +248,9 @@ func (l *loader) applyFlags(flags map[string]string) error {
 func (l *loader) validate(v reflect.Value, prefix string) error {
 	t := v.Type()
 	for i := range t.NumField() {
-		f := t.Field(i)
-		name, ok := f.Tag.Lookup("toml")
+		name, ok := jsonName(t.Field(i))
 		fv := v.Field(i)
-		if !ok || fv.Kind() != reflect.Struct || fv.Type() == reflect.TypeFor[time.Duration]() {
+		if !ok || fv.Kind() != reflect.Struct {
 			continue
 		}
 		if err := l.validate(fv, prefix+name+"."); err != nil {
@@ -289,71 +277,9 @@ func (l *loader) validate(v reflect.Value, prefix string) error {
 	return fmt.Errorf("%s: %w", strings.TrimSuffix(prefix, "."), err)
 }
 
-func lookup(raw map[string]any, key string) (any, bool) {
-	parts := strings.Split(key, ".")
-	cur := raw
-	for _, p := range parts[:len(parts)-1] {
-		next, ok := cur[p].(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		cur = next
-	}
-	v, ok := cur[parts[len(parts)-1]]
-	return v, ok
-}
-
-func walkKeys(raw map[string]any, prefix string, fn func(string)) {
-	for k, v := range raw {
-		if sub, ok := v.(map[string]any); ok && len(sub) > 0 {
-			walkKeys(sub, prefix+k+".", fn)
-			continue
-		}
-		fn(prefix + k)
-	}
-}
-
-func setTOML(dst reflect.Value, v any) error {
-	if dst.Type() == reflect.TypeFor[time.Duration]() {
-		s, ok := v.(string)
-		if !ok {
-			return fmt.Errorf("%w: want a duration string", ErrWrongType)
-		}
-		return setString(dst, s)
-	}
-	switch dst.Kind() {
-	case reflect.String:
-		s, ok := v.(string)
-		if !ok {
-			return fmt.Errorf("%w: want a string", ErrWrongType)
-		}
-		dst.SetString(s)
-	case reflect.Int:
-		n, ok := v.(int64)
-		if !ok {
-			return fmt.Errorf("%w: want an integer", ErrWrongType)
-		}
-		dst.SetInt(n)
-	case reflect.Bool:
-		b, ok := v.(bool)
-		if !ok {
-			return fmt.Errorf("%w: want a boolean", ErrWrongType)
-		}
-		dst.SetBool(b)
-	default:
-		return fmt.Errorf("%w: %s", ErrUnsupportedType, dst.Type())
-	}
-	return nil
-}
-
 func setString(dst reflect.Value, s string) error {
-	if dst.Type() == reflect.TypeFor[time.Duration]() {
-		d, err := time.ParseDuration(s)
-		if err != nil {
-			return fmt.Errorf("parse duration: %w", err)
-		}
-		dst.SetInt(int64(d))
-		return nil
+	if u, ok := dst.Addr().Interface().(encoding.TextUnmarshaler); ok {
+		return u.UnmarshalText([]byte(s))
 	}
 	switch dst.Kind() {
 	case reflect.String:
