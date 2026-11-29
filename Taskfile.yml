@@ -1,0 +1,27 @@
+version: "3"
+
+tasks:
+  build:
+    cmds:
+      - go build -o out/ ./cmd/...
+
+  run:
+    deps: [build]
+    cmds:
+      - ./out/utenad
+
+  test:
+    cmds:
+      - go test -race ./...
+
+  fmt:
+    cmds:
+      - go tool -modfile=tools/go.mod golangci-lint fmt
+
+  lint:
+    cmds:
+      - go tool -modfile=tools/go.mod golangci-lint run
+
+  install:
+    cmds:
+      - go install ./cmd/utenad
