@@ -210,5 +210,5 @@
 - `task fmt` and `task lint` both run through golangci-lint.
 - CI runs `task lint` and `task test` on every PR, and both must pass.
 - `task install` builds and installs the daemon.
-- Dependency versions are pinned. Tools such as golangci-lint are pinned with `go tool` in `go.mod`, not installed globally.
+- Dependency versions are pinned. Tools such as golangci-lint are pinned with `go tool` in a separate `tools/go.mod`, so their dependencies stay out of the daemon's module, and are never installed globally.
 - No per-package `CLAUDE.md` files. This doc and the specs are the guidance.
