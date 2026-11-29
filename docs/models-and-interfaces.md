@@ -83,7 +83,7 @@ runtime/
   Activity   working | blocked | finished | ...
   AgentSpec  { Agent, Prompt, Settings }
   Agent      { ID AgentID, Activity Activity }
-  Output     { Text }
+  Capture    { Text }
 
   Runtime interface
     Start(sessionID string) error
@@ -91,7 +91,7 @@ runtime/
     Running(sessionID string) (bool, error)
     LaunchAgent(sessionID string, spec AgentSpec) (AgentID, error)
     Agents(sessionID string) ([]Agent, error)
-    AgentOutput(id AgentID) (Output, error)
+    CaptureAgent(id AgentID) (Capture, error)
     SendToAgent(id AgentID, text string) error
 
 rex/

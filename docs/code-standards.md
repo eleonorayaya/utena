@@ -5,13 +5,13 @@
 - One `cmd/<name>/` per program.
 - `internal/` is flat, with one directory per module.
 - One wiring package constructs everything. It's the only package that imports concrete implementations.
-- Clients, such as a CLI or UI, talk to the daemon only through its API. They never import its internal packages.
+- Clients, such as a CLI or UI, talk to the daemon only through its API, using the shared API client. They never import its internal packages.
 - A separate product, such as a browser extension, gets its own top-level directory.
 
 ## Package structure
 
 - One file per layer (model, store, service, controller, types), and only the layers the module needs. No empty layers.
-- Request and response types live in one file per module.
+- Request and response types live in the top-level `api/` package, shared by the controllers and the API client.
 - Exported fakes live in `testing.go`, next to the interface they fake.
 - A large type's methods are split into files by feature within the package.
 
