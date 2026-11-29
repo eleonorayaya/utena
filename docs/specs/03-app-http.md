@@ -11,7 +11,7 @@ Adds the wiring, the start and stop order, logging and an HTTP server with no ro
 - `cmd/utenad` loads config, builds the app and runs it with a context cancelled on SIGINT or SIGTERM. It exits 0 after a clean stop and 1 on an error.
 - `internal/logging`:
   - `New(cfg Config) *slog.Logger`, a text handler on stderr.
-  - `Config{Level}`, with `toml:"level" env:"UTENA_LOG_LEVEL" flag:"log-level"`, one of `debug`, `info`, `warn` or `error`, default `info`. It's added to the top-level config as `Log`.
+  - `Config{Level}`, with `json:"level" env:"UTENA_LOG_LEVEL" flag:"log-level"`, one of `debug`, `info`, `warn` or `error`, default `info`. It's added to the top-level config as `Log`.
   - The log keys, as constants: `session_id`, `host`, `repo_id`, `agent_id`, `method`, `path`, `status`, `duration`, `error`.
 - `internal/apperr`: the app error type, with a code (`not_found`, `invalid`, `conflict`, `unavailable`) and a message. Constructors for each code wrap an underlying error with `%w`, so `errors.Is` and `errors.As` work through it.
 - `internal/httpx`:
