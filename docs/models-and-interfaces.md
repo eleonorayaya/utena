@@ -94,7 +94,7 @@ runtime/
     AgentOutput(id AgentID) (Output, error)
     SendToAgent(id AgentID, text string) error
 
-tuios/
+rex/
   implements runtime.Runtime, built by the host with its sessions root
 
 db/
@@ -121,7 +121,7 @@ Each module depends only on modules below it. Interfaces sit below their impleme
    │
  host ◄──────── localhost
    │               │
-   ├─► runtime ◄───┼──── tuios
+   ├─► runtime ◄───┼──── rex
    │               │
    └─► checkout ◄──┤
          │         │
@@ -150,4 +150,4 @@ Each module depends only on modules below it. Interfaces sit below their impleme
 - repo setup, such as copying files and installing dependencies;
 - resuming agents;
 - browser windows;
-- any user interface.
+- any user interface. Rex command-palette actions that call the daemon API are a candidate for the first one.
