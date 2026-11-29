@@ -44,7 +44,7 @@
 
 ## HTTP routing
 
-- chi. Each module mounts its routes under its own path.
+- chi. Paths follow the client's view, so anything scoped to a session lives under `/sessions/{id}/`. The module that owns a resource serves its routes with its own controller and service, wherever they're mounted.
 - Global middleware handles request logging and panic recovery.
 - Every route belongs to a module. None are defined in the wiring package.
 - Each resource has its own controller with its own `Routes()`, and the module mounts its controllers. There are no separate router types.

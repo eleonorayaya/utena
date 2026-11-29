@@ -24,9 +24,11 @@ Status: high-level design for the `next` branch, which installs as `utenad`. It 
 session/
   Session  { ID, Name }
 
+  Detail   { Session, Hosts []host.Status }
+
   SessionService
-    Create(name string) (Session, error)
-    Get(id string) (Session, error)
+    Create(name, host string, repos []host.RepoWant) (Session, error)
+    Get(id string) (Detail, error)
     List() ([]Session, error)
     Start(id string) error
     Stop(id string) error
@@ -35,13 +37,19 @@ session/
 host/
   HostSession  { SessionID, Host string, Repos []RepoWant }
   RepoWant     { RepoID, StartBranch }
+  Status       { Host, Repos []RepoWant, Running bool, Checkouts []checkout.Checkout }
+  Agent        { Host, runtime.Agent }
 
   HostService
-    Add(sessionID, host string, repos []RepoWant) (HostSession, error)
-    ForSession(sessionID string) ([]HostSession, error)
+    Put(sessionID, host string, repos []RepoWant) (HostSession, error)
+    Status(sessionID string) ([]Status, error)
     StartSession(sessionID string) error
     StopSession(sessionID string) error
     DeleteSession(sessionID string) error
+    LaunchAgent(sessionID, host string, spec runtime.AgentSpec) (Agent, error)
+    Agents(sessionID string) ([]Agent, error)
+    CaptureAgent(sessionID string, id runtime.AgentID) (runtime.Capture, error)
+    SendToAgent(sessionID string, id runtime.AgentID, text string) error
 
   Host interface
     Name() string
@@ -106,6 +114,7 @@ db/
   - Setup creates the missing checkouts and never changes existing ones, so it's safe to run again.
   - Describe returns the checkouts, each with its health.
   - The host owns the filesystem, so it decides where a session's files go and tells its runtime.
+- **Agents:** the host module serves the agent routes under `/sessions/{id}/agents`. It finds which of the session's hosts runs an agent by asking each one.
 - **Runtime:**
   - LaunchAgent takes which agent to run, its first prompt and its settings.
   - An agent id is opaque. Only the runtime understands it.
@@ -136,9 +145,9 @@ Each module depends only on modules below it. Interfaces sit below their impleme
 - **Stop a session:** session calls `StopSession`. The host module stops the runtime on each host, and brings a host down when no session on it is running.
 - **Delete a session:** session calls `DeleteSession`. The host module calls Delete on each host and removes its host sessions. Then session removes its own record.
 
-## Open
+## API
 
-- How callers reach the daemon. With no user interface, it needs an API.
+`api.md` has the daemon's HTTP API and the `utena` CLI.
 
 ## Not in next
 
