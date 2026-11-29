@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -10,12 +11,27 @@ import (
 var ErrNotAbsolute = errors.New("must be an absolute path")
 
 type Config struct {
-	DataDir string `json:"data_dir" env:"UTENA_DATA_DIR" flag:"data-dir"`
+	DataDir string `json:"data_dir"`
 }
 
-func (c Config) Validate() error {
+func (c *Config) Defaults(env func(string) (string, bool)) {
+	c.DataDir = filepath.Join(xdgDir(env, "XDG_DATA_HOME", ".local/share"), "utena")
+}
+
+func (c *Config) RegisterFlags(fs *flag.FlagSet) {
+	fs.StringVar(&c.DataDir, "data-dir", c.DataDir, "directory for the daemon's database and files")
+}
+
+func (c *Config) ApplyEnv(env func(string) (string, bool)) error {
+	if v, ok := env("UTENA_DATA_DIR"); ok {
+		c.DataDir = v
+	}
+	return nil
+}
+
+func (c *Config) Validate() error {
 	if !filepath.IsAbs(c.DataDir) {
-		return &FieldError{Key: "data_dir", Err: ErrNotAbsolute}
+		return fmt.Errorf("data_dir: %w", ErrNotAbsolute)
 	}
 	return nil
 }
@@ -35,10 +51,10 @@ func (d *Duration) UnmarshalText(text []byte) error {
 	return nil
 }
 
-func Load(args []string, env func(string) (string, bool), readFile func(string) ([]byte, error)) (Config, error) {
-	cfg := Config{DataDir: filepath.Join(xdgDir(env, "XDG_DATA_HOME", ".local/share"), "utena")}
-	if err := LoadInto(&cfg, args, env, readFile); err != nil {
-		return Config{}, err
+func xdgDir(env func(string) (string, bool), name, fallback string) string {
+	if v, ok := env(name); ok && v != "" {
+		return v
 	}
-	return cfg, nil
+	home, _ := env("HOME")
+	return filepath.Join(home, fallback)
 }

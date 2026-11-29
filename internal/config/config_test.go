@@ -1,9 +1,9 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
-	"maps"
 	"testing"
 	"time"
 
@@ -28,7 +28,7 @@ func fakeFiles(files map[string]string) func(string) ([]byte, error) {
 	}
 }
 
-const defaultFile = "/home/u/.config/utena/utenad.json"
+const defaultFile = "/home/u/.config/utena/config.json"
 
 func TestLoad_Precedence(t *testing.T) {
 	t.Parallel()
@@ -65,7 +65,7 @@ func TestLoad_Precedence(t *testing.T) {
 		{
 			name:  "file under XDG_CONFIG_HOME",
 			env:   map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/xdg/config"},
-			files: map[string]string{"/xdg/config/utena/utenad.json": `{"data_dir": "/from/xdg"}`, defaultFile: `{"data_dir": "/from/home"}`},
+			files: map[string]string{"/xdg/config/utena/config.json": `{"data_dir": "/from/xdg"}`, defaultFile: `{"data_dir": "/from/home"}`},
 			want:  "/from/xdg",
 		},
 		{
@@ -135,6 +135,12 @@ func TestLoad_Errors(t *testing.T) {
 			want:  "config file " + defaultFile + `: json: unknown field "bogus"`,
 		},
 		{
+			name:  "wrong type in file",
+			env:   map[string]string{"HOME": "/home/u"},
+			files: map[string]string{defaultFile: `{"data_dir": 3}`},
+			want:  "data_dir from " + defaultFile + ": wrong type: want string, got number",
+		},
+		{
 			name:  "invalid json",
 			env:   map[string]string{"HOME": "/home/u"},
 			files: map[string]string{defaultFile: `{"data_dir": `},
@@ -159,32 +165,26 @@ func TestLoad_Errors(t *testing.T) {
 			want: `unexpected argument: "serve"`,
 		},
 		{
-			name:  "wrong type in file",
-			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: `{"data_dir": 3}`},
-			want:  "data_dir from " + defaultFile + ": wrong type: want string, got number",
-		},
-		{
 			name: "relative data dir from flag",
 			args: []string{"--data-dir", "relative"},
 			env:  map[string]string{"HOME": "/home/u"},
-			want: "data_dir from --data-dir: must be an absolute path",
+			want: "data_dir: must be an absolute path",
 		},
 		{
 			name: "relative data dir from env",
 			env:  map[string]string{"HOME": "/home/u", "UTENA_DATA_DIR": "relative"},
-			want: "data_dir from UTENA_DATA_DIR: must be an absolute path",
+			want: "data_dir: must be an absolute path",
 		},
 		{
 			name:  "relative data dir from file",
 			env:   map[string]string{"HOME": "/home/u"},
 			files: map[string]string{defaultFile: `{"data_dir": "relative"}`},
-			want:  "data_dir from " + defaultFile + ": must be an absolute path",
+			want:  "data_dir: must be an absolute path",
 		},
 		{
 			name: "relative default without HOME",
 			env:  map[string]string{},
-			want: "data_dir from default: must be an absolute path",
+			want: "data_dir: must be an absolute path",
 		},
 	}
 
@@ -205,156 +205,49 @@ func TestLoad_ReadError(t *testing.T) {
 	readFile := func(string) ([]byte, error) { return nil, errDenied }
 
 	_, err := Load(nil, fakeEnv(map[string]string{"HOME": "/home/u"}), readFile)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, errDenied)
-	assert.Equal(t, "config file "+defaultFile+": permission denied", err.Error())
+	require.ErrorIs(t, err, errDenied)
+	assert.EqualError(t, err, "config file "+defaultFile+": permission denied")
 }
 
-var errPortRange = errors.New("must be between 1 and 65535")
-
-type serverConfig struct {
-	Port    int      `json:"port" env:"TEST_PORT" flag:"port"`
-	Timeout Duration `json:"timeout" env:"TEST_TIMEOUT" flag:"timeout"`
-	Debug   bool     `json:"debug" env:"TEST_DEBUG" flag:"debug"`
-	Name    string   `json:"name" env:"TEST_NAME" flag:"name"`
+type durationHolder struct {
+	Timeout Duration `json:"timeout"`
 }
 
-func (c *serverConfig) Validate() error {
-	if c.Port < 1 || c.Port > 65535 {
-		return &FieldError{Key: "port", Err: errPortRange}
-	}
-	return nil
-}
-
-type testConfig struct {
-	DataDir string       `json:"data_dir" env:"UTENA_DATA_DIR" flag:"data-dir"`
-	Server  serverConfig `json:"server"`
-}
-
-func defaultTestConfig() testConfig {
-	return testConfig{DataDir: "/data", Server: serverConfig{Port: 8080, Timeout: Duration(30 * time.Second), Name: "utena"}}
-}
-
-const serverFile = `{"server": {"port": 9000, "timeout": "1m", "debug": true, "name": "file"}}`
-
-func TestLoadInto_NestedPrecedence(t *testing.T) {
+func TestDuration_UnmarshalJSON(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name  string
-		args  []string
-		env   map[string]string
-		files map[string]string
-		want  serverConfig
+		name    string
+		input   string
+		want    Duration
+		wantErr string
 	}{
-		{
-			name: "defaults",
-			want: serverConfig{Port: 8080, Timeout: Duration(30 * time.Second), Name: "utena"},
-		},
-		{
-			name:  "file overrides defaults",
-			files: map[string]string{defaultFile: serverFile},
-			want:  serverConfig{Port: 9000, Timeout: Duration(time.Minute), Debug: true, Name: "file"},
-		},
-		{
-			name:  "env overrides file",
-			env:   map[string]string{"TEST_PORT": "9100", "TEST_TIMEOUT": "2m", "TEST_DEBUG": "false", "TEST_NAME": "env"},
-			files: map[string]string{defaultFile: serverFile},
-			want:  serverConfig{Port: 9100, Timeout: Duration(2 * time.Minute), Name: "env"},
-		},
-		{
-			name:  "empty known table is fine",
-			files: map[string]string{defaultFile: `{"server": {}}`},
-			want:  serverConfig{Port: 8080, Timeout: Duration(30 * time.Second), Name: "utena"},
-		},
-		{
-			name: "flags override env",
-			args: []string{"--port", "9200", "--timeout=3m", "--debug", "--name", "flag"},
-			env:  map[string]string{"TEST_PORT": "9100", "TEST_TIMEOUT": "2m", "TEST_DEBUG": "false", "TEST_NAME": "env"},
-			want: serverConfig{Port: 9200, Timeout: Duration(3 * time.Minute), Debug: true, Name: "flag"},
-		},
+		{name: "seconds", input: `{"timeout": "30s"}`, want: Duration(30 * time.Second)},
+		{name: "compound", input: `{"timeout": "1h2m"}`, want: Duration(time.Hour + 2*time.Minute)},
+		{name: "bad string", input: `{"timeout": "soon"}`, wantErr: `parse duration: time: invalid duration "soon"`},
+		{name: "number", input: `{"timeout": 30}`, wantErr: "json: cannot unmarshal number into Go struct field durationHolder.timeout of type config.Duration"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			env := map[string]string{"HOME": "/home/u"}
-			maps.Copy(env, tt.env)
-			cfg := defaultTestConfig()
-			require.NoError(t, LoadInto(&cfg, tt.args, fakeEnv(env), fakeFiles(tt.files)))
-			assert.Equal(t, tt.want, cfg.Server)
-			assert.Equal(t, "/data", cfg.DataDir)
+			var h durationHolder
+			err := json.Unmarshal([]byte(tt.input), &h)
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, h.Timeout)
 		})
 	}
 }
 
-func TestLoadInto_NestedErrors(t *testing.T) {
+func TestDuration_MarshalJSON(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name  string
-		args  []string
-		env   map[string]string
-		files map[string]string
-		want  string
-	}{
-		{
-			name: "bad duration from flag",
-			args: []string{"--timeout", "soon"},
-			want: `server.timeout from --timeout: parse duration: time: invalid duration "soon"`,
-		},
-		{
-			name: "bad duration from env",
-			env:  map[string]string{"TEST_TIMEOUT": "soon"},
-			want: `server.timeout from TEST_TIMEOUT: parse duration: time: invalid duration "soon"`,
-		},
-		{
-			name:  "bad duration from file",
-			files: map[string]string{defaultFile: `{"server": {"timeout": "soon"}}`},
-			want:  "config file " + defaultFile + `: parse duration: time: invalid duration "soon"`,
-		},
-		{
-			name: "bad integer from env",
-			env:  map[string]string{"TEST_PORT": "many"},
-			want: `server.port from TEST_PORT: parse integer: strconv.Atoi: parsing "many": invalid syntax`,
-		},
-		{
-			name:  "unknown nested key",
-			files: map[string]string{defaultFile: `{"server": {"host": "x"}}`},
-			want:  "config file " + defaultFile + `: json: unknown field "host"`,
-		},
-		{
-			name:  "plain value for a known table",
-			files: map[string]string{defaultFile: `{"server": 3}`},
-			want:  "server from " + defaultFile + ": wrong type: want config.serverConfig, got number",
-		},
-		{
-			name:  "duration number in file",
-			files: map[string]string{defaultFile: `{"server": {"timeout": 30}}`},
-			want:  "server.timeout from " + defaultFile + ": wrong type: want config.Duration, got number",
-		},
-		{
-			name: "failed nested Validate",
-			env:  map[string]string{"TEST_PORT": "0"},
-			want: "server.port from TEST_PORT: must be between 1 and 65535",
-		},
-		{
-			name:  "failed nested Validate from file",
-			files: map[string]string{defaultFile: `{"server": {"port": 70000}}`},
-			want:  "server.port from " + defaultFile + ": must be between 1 and 65535",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			env := map[string]string{"HOME": "/home/u"}
-			maps.Copy(env, tt.env)
-			cfg := defaultTestConfig()
-			err := LoadInto(&cfg, tt.args, fakeEnv(env), fakeFiles(tt.files))
-			assert.EqualError(t, err, tt.want)
-		})
-	}
+	data, err := json.Marshal(durationHolder{Timeout: Duration(90 * time.Second)})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"timeout": "1m30s"}`, string(data))
 }
