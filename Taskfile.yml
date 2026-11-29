@@ -16,11 +16,11 @@ tasks:
 
   fmt:
     cmds:
-      - go tool golangci-lint fmt
+      - go tool -modfile=tools/go.mod golangci-lint fmt
 
   lint:
     cmds:
-      - go tool golangci-lint run
+      - go tool -modfile=tools/go.mod golangci-lint run
 
   install:
     cmds:
