@@ -37,7 +37,7 @@ func (e *Exec) Run(ctx context.Context, cmd Cmd) (Result, error) {
 	if c.ProcessState != nil {
 		result.ExitCode = c.ProcessState.ExitCode()
 	}
-	if ctxErr := ctx.Err(); ctxErr != nil {
+	if ctxErr := ctx.Err(); err != nil && ctxErr != nil {
 		return result, fmt.Errorf("%s: %w", cmd.Name, ctxErr)
 	}
 	var exitErr *exec.ExitError

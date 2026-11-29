@@ -27,8 +27,8 @@ func TestFakeRunner_Matching(t *testing.T) {
 	fake := NewFakeRunner(t,
 		FakeRule{Name: "git", Args: []string{"status"}, Result: Result{Stdout: []byte("clean")}},
 		FakeRule{Name: "git", Args: []string{"push"}, Result: Result{Stderr: []byte(" rejected \n"), ExitCode: 1}},
+		FakeRule{Name: "rex", Args: []string{"whoami"}, Err: errBoom},
 	)
-	fake.On(FakeRule{Name: "rex", Args: []string{"whoami"}, Err: errBoom})
 
 	tests := []struct {
 		name       string

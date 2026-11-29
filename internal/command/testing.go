@@ -29,12 +29,6 @@ func NewFakeRunner(t testing.TB, rules ...FakeRule) *FakeRunner {
 	return &FakeRunner{t: t, rules: rules}
 }
 
-func (f *FakeRunner) On(rule FakeRule) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.rules = append(f.rules, rule)
-}
-
 func (f *FakeRunner) Calls() []Cmd {
 	f.mu.Lock()
 	defer f.mu.Unlock()
