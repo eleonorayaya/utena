@@ -1,10 +1,10 @@
 # utenad API
 
-The daemon's HTTP API for `next`. It follows `code-standards.md` for routing, responses and errors, and the types live in `api/`.
+The daemon's HTTP API for `next`. It follows `code-standards.md` for routing, responses and errors, and the types live in `internal/api`.
 
 ## Basics
 
-- JSON over HTTP, listening on `127.0.0.1` at the port from config. v1 has no authentication, because it only listens locally.
+- JSON over HTTP on a Unix socket at a known path: `$XDG_RUNTIME_DIR/utena/utenad.sock`, or `~/.local/state/utena/utenad.sock` when `XDG_RUNTIME_DIR` is unset. The daemon's `socket` setting changes it. v1 has no authentication. Only the user who runs the daemon can open the socket.
 - IDs are the daemon's own. Names are unique per resource, and lists filter by name, so a client can turn a name into an ID.
 - Every operation is synchronous in v1, because each one takes seconds at most. A session has no status to show progress.
 - Errors: `{"error": {"code": "not_found", "message": "..."}}`, with codes `not_found` (404), `invalid` (400), `conflict` (409) and `unavailable` (503).
@@ -79,4 +79,4 @@ Host: `{name, available}`.
 | `utena agent send SESSION AGENT TEXT` | `POST /sessions/{id}/agents/{agent_id}/send` |
 | `utena host ls` | `GET /hosts` |
 
-The daemon address comes from the CLI's config, which `UTENA_ADDR` overrides.
+The CLI has no config. It connects to the daemon's socket at the default path, worked out the same way as the daemon does. `UTENA_ADDR` overrides it with another socket path, or a URL for a daemon elsewhere later.

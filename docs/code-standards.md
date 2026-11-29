@@ -5,13 +5,13 @@
 - One `cmd/<name>/` per program.
 - `internal/` is flat, with one directory per module.
 - One wiring package constructs everything. It's the only package that imports concrete implementations.
-- Clients, such as a CLI or UI, talk to the daemon only through its API, using the shared API client. They never import its internal packages.
+- Clients, such as a CLI or UI, talk to the daemon only through its API, using the shared API client. They may share general packages, such as config helpers, logging, the command runner and the API types, but never import the daemon's modules or its wiring. depguard enforces this.
 - A separate product, such as a browser extension, gets its own top-level directory.
 
 ## Package structure
 
 - One file per layer (model, store, service, controller, types), and only the layers the module needs. No empty layers.
-- Request and response types live in the top-level `api/` package, shared by the controllers and the API client.
+- Request and response types live in `internal/api`, shared by the controllers and the API client.
 - Exported fakes live in `testing.go`, next to the interface they fake.
 - A large type's methods are split into files by feature within the package.
 
@@ -39,7 +39,8 @@
 - One typed top-level config struct, loaded once at start and passed down. Nothing else reads config.
 - Each module has its own config struct, embedded in the top-level struct as needed, and receives only its own.
 - Every setting follows one precedence order: defaults, then the config file, then environment variables, then flags.
-- Raw values are parsed into typed config, with defaults and validation, in one place at load time.
+- Config is plain code, with no reflection. Each config struct has `Defaults`, `RegisterFlags`, `ApplyEnv` and `Validate`, and the loader calls them explicitly at load time.
+- The config file is JSON, decoded with the standard library, rejecting unknown fields.
 - One config file per install.
 
 ## HTTP routing
