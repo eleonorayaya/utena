@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -181,6 +182,17 @@ func (l *loader) applyFile(env func(string) (string, bool), readFile func(string
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
 		return fmt.Errorf("config file %s: %w", path, err)
+	}
+
+	tables := slices.Sorted(maps.Keys(l.tables))
+	for _, key := range tables {
+		v, ok := lookup(raw, key)
+		if !ok {
+			continue
+		}
+		if _, isTable := v.(map[string]any); !isTable {
+			return fmt.Errorf("%s from %s: %w: want a table", key, path, ErrWrongType)
+		}
 	}
 
 	used := map[string]bool{}

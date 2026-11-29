@@ -317,6 +317,11 @@ func TestLoadInto_NestedErrors(t *testing.T) {
 			want:  "config file " + defaultFile + ": unknown key: server.host",
 		},
 		{
+			name:  "plain value for a known table",
+			files: map[string]string{defaultFile: "server = 3"},
+			want:  "server from " + defaultFile + ": wrong type: want a table",
+		},
+		{
 			name: "failed nested Validate",
 			env:  map[string]string{"TEST_PORT": "0"},
 			want: "server.port from TEST_PORT: must be between 1 and 65535",
