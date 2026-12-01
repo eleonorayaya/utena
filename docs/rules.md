@@ -1,39 +1,56 @@
 # Rules
 
-Every rule we've decided about how we work, in one place. What the product does and how it's built is in `docs/requirements.md`. A new rule is added here as soon as it's decided. The rules enforcer checks each spec against this file before it goes to an implementer.
+How we work: process, collaboration and conduct. What utena does and how it's built is in `docs/requirements.md`. Code style is in `docs/code-standards.md`.
 
-## Working with the owner
+## Keeping these docs
 
-- Create or change files only after an explicit go-ahead for that specific work. An answer to a narrow question isn't approval of a plan.
-- Everything goes into artifacts: files in the repo or on a PR, not chat. A decision that isn't written down hasn't been made.
-- When something unexpected comes up, stop before working around it, and write down:
-  - the new fact;
-  - which assumption it breaks;
-  - the options, including deleting or redesigning finished work, judged by how simple the result would be.
+- When we settle on a rule, write it here. Product requirements go in `docs/requirements.md`.
+- Keep bullets brief but long enough to be clear.
 
-  Finished work counts for nothing when choosing. "Zoom out" from the owner forces this at any point.
-- Never state something as fact without checking it first. Claims about how Rex behaves are checked on a throwaway Rex server before anything relies on them.
-- No package outside the standard library without the owner's explicit approval. Approved so far: chi, GORM, testify, OpenTelemetry, golangci-lint, `gorm.io/driver/postgres` and `jackc/pgx`.
+## Go-ahead and approval
+
+- Only create or change files after an explicit go-ahead for that specific work. An answer to a narrow question isn't approval of a plan.
+- Standing go-ahead for building utena: pick the next smallest useful piece, write a short spec saying what you want and what done looks like, run the agent roles in a new session to implement and review it, merge it into `next`, and repeat. You decide what each piece is. Each spec still needs the sign-offs under "Tasks and agents" before it goes to an implementer.
+- "Assume everything I don't disagree with is agreed" was set for the section-by-section review of the code standards, where the owner had seen each section. It isn't a go-ahead for work the owner hasn't seen.
+- Generally, don't add a package outside the standard library without talking it through with the owner first. The approved list is in `docs/requirements.md`.
+- Don't hold on to work nobody asked for.
+
+## Talking with the owner
+
+- Think it through before answering. Check every part of a draft ("is this stupid?") before showing it, instead of letting the owner find the problems.
+- When the owner pushes back, fix what's wrong or argue your case with a reason. Don't just agree, and don't tell the owner they're right; do the right thing.
+- Stay at the level of detail that was asked for. Don't add phases or an implementation plan unless asked.
+- When asked to rethink a design from zero, set aside what already exists.
 
 ## Growing utena
 
-- A piece is added only for a real need that came up while using utena. Its spec names the moment that need came from, with evidence: a PR, a transcript or a `gaps.md` entry.
-- A spec covers only what that need requires. Anything utena is still useful without is left out.
-- Gaps found along the way go in `docs/gaps.md`. A gap is fixed only once it actually gets in the way.
+- Use utena to build utena. Work towards orchestrating the agents through utena as soon as possible, and plug the gaps by hand in the meantime.
+- Prefer a version that barely works and has gaps but does the thing we want. As real issues come up, decide then whether they're worth more complexity.
+- For each part, ask whether utena would still do something useful without it. If so, leave it out for now; it can come back when a real issue calls for it.
+- When something unexpected comes up, stop and reconsider the design, including rolling back and reworking it, instead of piling fixes on top. Work that's already done counts for nothing: there should be zero bias towards keeping it.
+- Feel free to revise, or to delete and redesign, when new information comes in.
 
-## Tasks
+## Artifacts
 
-- Each task has a directory, `docs/tasks/NN-name/`, holding its spec and every artifact produced for it.
-- Before a spec goes to an implementer, the design auditor and the rules enforcer must both sign it off: the design auditor against `docs/requirements.md`, the rules enforcer against this file, each in their own artifact. A spec without both sign-offs isn't sent.
-- Roles are one-shot agents. Each one gets its brief from `docs/roles/`, writes its artifact, and is done. Every role in a task runs as a labelled pane, named after its role, in that task's Rex session.
-- Role agents run Claude Code with `--settings '{"tui":"default"}'`, so their output stays in Rex's scrollback.
-- The orchestrator starts each role, waits for it with `utena send --wait`, reads its artifact, and decides the next step. Results come from artifacts, not from reading an agent's screen or conversation.
-- A review finding blocks only with evidence: a failing command, a counterexample or a reproduction. Anything else is a note. After two review rounds that don't resolve a blocking finding, it goes to the owner.
-- Once a review passes, the orchestrator merges the PR into `next`, then removes the task's Rex session, worktree and branch.
-- The orchestrator supervises every agent it starts and answers their prompts. It never hands that to the owner.
+- Everything goes into artifacts: files in the repo or on a PR.
+
+## Tasks and agents
+
+- Before a spec goes to an implementer, a design auditor and a rules enforcer must both sign it off.
+- The orchestrator doesn't write the implementation itself. Implementer agents write the code; the orchestrator drives and reviews.
+- Roles are mostly one-shot agents that produce artifacts. Each task's roles live together in that task's Rex session, as panes labelled by role.
+- Role agents run Claude Code on Sonnet (`--model sonnet`), with `--settings '{"tui":"default"}'` so their full output can be read from Rex's scrollback.
+- The orchestrator watches every agent it starts and approves its prompts. That's the orchestrator's job, not the owner's.
+- When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
 ## Code
 
-- Use `task <target>` for everything, and never run `go` directly.
-- No code comments.
-- `docs/code-standards.md` has the rest. Its sections about things the code doesn't have yet, such as HTTP or a database, don't apply.
+- Task is the only way to build, run, test, format and lint. Nobody runs `go` directly.
+- Code follows `docs/code-standards.md`.
+
+## Writing things down
+
+- When the owner says "not yet", "until we need it" or "start minimal", write it down as a deferral with the condition for adding the thing later, never as a ban.
+- Write down what the owner actually said, at the strength they said it. "As much as possible", "generally" and "mostly" stay that way.
+- Do what was asked and no more. Offer anything extra as a question instead of doing it.
+- Before stating how something behaves, especially Rex, check it. If you haven't checked, say so.

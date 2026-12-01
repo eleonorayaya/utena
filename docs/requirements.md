@@ -17,6 +17,9 @@ What utena has to do, as decided with the owner. The design and the specs follow
 - All product code reaches Rex only through `internal/rex`, which always passes `--autostart=false`. Test setup may run `rex` directly, for example to start a throwaway Rex server.
 - While the old utena is installed, `next` uses `utena-next` in every default path.
 
+- Packages outside the standard library need the owner's approval. Approved so far: chi, GORM, testify, OpenTelemetry, golangci-lint, `gorm.io/driver/postgres` and `jackc/pgx`. Most were approved for the central-server design, so check they still fit before using them.
+- Remote hosts are part of the design from the start, reached through Rex, even before utena builds anything specific for them. utena never treats the machine it runs on specially.
+
 ## Wanted later, added only when a real need shows up
 
 - Sessions that utena sets up itself, with their repo checkouts and branches, and removes when they're done.
