@@ -64,6 +64,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - Superseded check files stay untracked until their piece merges, and are deleted at cleanup.
 - "A PR to `next` is merged once its review is PASS on the current head and `next` hasn't moved since; it doesn't wait on the owner. No direct pushes to `next`." (owner decision)
 - A PR that changes `docs/requirements.md` still needs the owner's approval before it's merged: "`docs/requirements.md` changes only through an accepted proposal plus the owner's approval."
+- A PR that only changes rules is reviewed by a rules enforcer against the sources it cites. For such a PR, `SIGNED OFF` is the PASS in the rule on merging PRs to `next`. In place of the brief's task directory and `Revision:` line, the enforcer gets the PR number and checkout and names the PR head commit, and it writes `docs/pr-NNN.rules-check.md`, untracked.
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
 ## Code
