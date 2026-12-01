@@ -167,7 +167,7 @@
 
 ## Rex
 
-- Every call to a host goes through the `rex` package, with `-S <endpoint>`, `--autostart=false` and a timeout from config. Nothing else runs `rex`.
+- Every call to Rex goes through the `rex` package, with `--autostart=false`. No other product code runs `rex`. Test setup may, for example to start a throwaway Rex server.
 - Lua in a host's Rex config stays tiny: check the arguments, start a pane, return. All logic lives in Go. Actions check every argument themselves, because Rex doesn't reject missing ones.
 - Host-side code trusts nothing it's given. It derives every path from its own config and IDs, rejects anything that could escape its root, and passes `--` before every git source.
 - Program Status messages are one line, at most 2048 bytes after encoding, with control characters removed. A report that breaks those rules is dropped by Rex without a word.

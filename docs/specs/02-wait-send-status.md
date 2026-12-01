@@ -39,7 +39,7 @@ An agent's **activity** is the `state` of its pane's root Program Status record:
 ## Layout
 
 - `cmd/utena/main.go`, which replaces `cmd/utenad`, and updates the Taskfile to match.
-- `internal/rex`: the only code that runs `rex`, through an interface that tests fake.
+- `internal/rex`: the only product code that runs `rex`, through an interface that tests fake. Test setup that needs a throwaway Rex server may run `rex` directly.
 - Standard library only.
 
 ## Done when
@@ -62,7 +62,7 @@ An agent's **activity** is the `state` of its pane's root Program Status record:
   Paste the output in the PR.
 - **By hand, on this machine:**
   1. Run a real Claude Code agent in a Rex pane.
-  2. `utena send --wait 'reply with just the word ok'` returns `idle` after Claude answers.
+  2. `utena send --wait 'reply with just the word ok'` returns after Claude answers, with whatever state Claude reports at the end of a turn (`done` in practice).
   3. `utena status` shows that agent.
 
   Paste the transcript in the PR.
