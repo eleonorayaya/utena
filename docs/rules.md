@@ -24,6 +24,8 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 
 ## Growing utena
 
+- Whenever we think of something new to add, or something we might need, write it as a proposal in `docs/proposals/NNN-name.md`, as brief as possible: the need, what's proposed, the alternatives (including doing nothing), and why this one.
+- A goal alignment and requirements reviewer (`docs/roles/requirements-reviewer.md`) reviews every proposal. Its job is to decide whether it's a valid requirement, to look for a simplification, and to make the proposer justify the choice against the alternatives and against doing nothing. Only an accepted proposal goes on to a spec.
 - Use utena to build utena. Work towards orchestrating the agents through utena as soon as possible, and plug the gaps by hand in the meantime.
 - Prefer a version that barely works and has gaps but does the thing we want. As real issues come up, decide then whether they're worth more complexity.
 - For each part, ask whether utena would still do something useful without it. If so, leave it out for now; it can come back when a real issue calls for it.
