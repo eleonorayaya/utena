@@ -9,6 +9,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 
 ## Go-ahead and approval
 
+- Owner decisions don't block work. If the work can go on with the decision deferred, defer it. Otherwise, if the choice is reversible, make the best choice you can, follow it, and log it in the owner log (`owner-review.md` in the artifacts directory) with what was chosen, why, and how to undo it. Only an irreversible or outward-publishing choice waits for the owner, and the work around it goes on.
 - Only create or change files after an explicit go-ahead for that specific work. An answer to a narrow question isn't approval of a plan.
 - Standing go-ahead for building utena: pick the next smallest useful piece, write a short spec saying what you want and what done looks like, run the agent roles in a new session to implement and review it, merge it into `next`, and repeat. You decide what each piece is. Each spec still needs the sign-offs under "Tasks and agents" before it goes to an implementer.
 - "Assume everything I don't disagree with is agreed" was set for the section-by-section review of the code standards, where the owner had seen each section. It isn't a go-ahead for work the owner hasn't seen.
@@ -62,6 +63,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - If nothing is in flight, the orchestrator tells the supervisor in one line right away, rather than ending its turn idle.
 - Superseded check files stay untracked until their piece merges, and are deleted at cleanup.
 - "A PR to `next` is merged once its review is PASS on the current head and `next` hasn't moved since; it doesn't wait on the owner. No direct pushes to `next`." (owner decision)
+- A PR that only changes rules is reviewed by a rules enforcer against the sources it cites.
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
 ## Code
