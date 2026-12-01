@@ -65,6 +65,8 @@ func convertExit(err error, stderr string) error {
 	return fmt.Errorf("run rex: %w", err)
 }
 
+var _ Process = (*execProcess)(nil)
+
 type execProcess struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
