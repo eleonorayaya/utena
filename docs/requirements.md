@@ -8,6 +8,7 @@ What utena has to do, as decided with the owner. The design and the specs follow
 - See the activity of every agent in a Rex session at once.
 - Work for agents on any host Rex can reach, through Rex's own `-S` and `REX_SERVER`.
 - Support the task process in `docs/rules.md`: each task's roles live in one Rex session, as panes labelled by role. The orchestrator drives them through utena.
+- Give task roles one shared place for work in progress, outside version control: the artifacts directory (`artifacts/` next to the repo checkout), which each role is started with access to. Settled documents are copied into the repo deliberately.
 
 ## How it's built
 
@@ -27,3 +28,5 @@ What utena has to do, as decided with the owner. The design and the specs follow
 - Notifications on your own device when an agent somewhere is blocked or finished.
 - A central record of sessions across hosts.
 - A UI, most likely Rex command-palette actions that call utena.
+- Artifacts shared with roles on other hosts: when the first role runs on another host. The artifacts directory on the orchestrator's host is the home copy, and a role on another host gets a working copy that the orchestrator sends and brings back. At first only roles that read no code run there.
+- History or backup of work in progress outside git: when work in progress is lost.
