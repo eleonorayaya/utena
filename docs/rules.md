@@ -47,7 +47,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - What the orchestrator writes in its own pane is process status only, in a few lines: which role ran, its verdict, what's next, and what's waiting on the owner. No design content.
 - Roles are mostly one-shot agents that produce artifacts. Each task's roles live together in that task's Rex session, as panes labelled by role.
 - Role agents run Claude Code on Sonnet (`--model sonnet`), with `--settings '{"tui":"default"}'` so their full output can be read from Rex's scrollback.
-- Every role run gets a fresh pane, started with the launch command from its brief. Never reuse a pane with `/clear`, because that can drop the model flag.
+- Every role run gets a fresh pane, started with the launch command from its brief. Never reuse a pane with `/clear`, because it was seen once to leave a pane off its model (unconfirmed).
 - The orchestrator watches every agent it starts and approves its prompts. That's the orchestrator's job, not the owner's.
 - Before sending text or keys to an agent's pane, capture it and read what's on screen. Never send Enter into a dialog you haven't read.
 - A review or sign-off written against an earlier version of its document, or of something the document relies on, is stale. Re-run it or flag it.
