@@ -148,7 +148,7 @@ func waitStopped(ctx context.Context, stream *rex.Stream, blockID string) (Resul
 		case rex.KindBlockClosed, rex.KindChildExited:
 			return Result{}, &Error{Code: ExitNotFound, Err: errors.New("the pane closed or its program exited")}
 		case rex.KindStatusChanged:
-			if event.StatusID != "" {
+			if !rex.IsRoot(event.StatusID) {
 				continue
 			}
 			if event.State == "working" {

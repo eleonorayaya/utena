@@ -9,6 +9,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/send"
+	"github.com/eleonorayaya/utena/internal/status"
 )
 
 type cli struct {
@@ -43,10 +44,10 @@ func newCLI(t *testing.T, after ...string) *cli {
 }
 
 func (c *cli) run(args ...string) int {
-	service := send.NewService(rex.NewClient(c.runner))
+	client := rex.NewClient(c.runner)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return run(ctx, args, &c.stdout, &c.stderr, service)
+	return run(ctx, args, &c.stdout, &c.stderr, services{send: send.NewService(client), status: status.NewService(client)})
 }
 
 func TestRun_RejectsBadCommandLines(t *testing.T) {
