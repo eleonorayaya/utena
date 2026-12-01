@@ -7,3 +7,5 @@ Read these before changing anything:
 - `docs/ui-standards.md`: rules for any client of the daemon.
 
 Use `task <target>` from the repo root for everything. Never run `go` directly.
+
+Only create or change files after an explicit go-ahead for that specific work. Answers to narrow questions are not approval of a plan.
