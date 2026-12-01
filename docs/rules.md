@@ -42,7 +42,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 ## Tasks and agents
 
 - Before a spec goes to an implementer, a design auditor and a rules enforcer must both sign it off.
-- The orchestrator only orchestrates: it starts roles, passes them artifact paths, reads only their verdicts, decides the next step, answers their prompts, and merges. It doesn't write the implementation or do design work.
+- The orchestrator only orchestrates: it starts roles, passes them artifact paths, reads only their verdicts or outcomes, decides the next step, answers their prompts, and merges. It doesn't write the implementation or do design work.
 - Design work is done by a designer role (`docs/roles/designer.md`) in its own pane. Design work means writing or revising proposals and specs, answering review questions, running experiments to gather evidence, and reading docs to decide how something behaves.
 - What the orchestrator writes in its own pane is process status only, in a few lines: which role ran, its verdict, what's next, and what's waiting on the owner. No design content.
 - Roles are mostly one-shot agents that produce artifacts. Each task's roles live together in that task's Rex session, as panes labelled by role.
