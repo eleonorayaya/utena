@@ -58,6 +58,8 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - A piece blocked on the owner or the supervisor is parked: its question goes on the owner list, or to the supervisor in one line, and the next piece starts. Parking never ends the orchestrator's turn.
 - Waits run in the background, and the orchestrator acts on whichever role finishes first. Never sit in one foreground wait loop.
 - Each piece gets at most two rounds per gate, and re-checks are scoped. A role still running after 20 minutes gets its pane captured and is answered or stopped. A piece that fails its second round is parked with what's still failing, and the next piece starts.
+- When a piece other pieces depend on fails its second round, a designer re-scopes it instead of leaving it parked: the smallest version that still serves its need, with what the findings are about cut or deferred with a condition, or the findings answered with evidence if they're wrong. The re-scoped artifact starts a new round 1 at each gate.
+- If nothing is in flight, the orchestrator tells the supervisor in one line right away, rather than ending its turn idle.
 - Superseded check files stay untracked until their piece merges, and are deleted at cleanup.
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
