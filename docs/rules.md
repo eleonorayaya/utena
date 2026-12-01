@@ -51,6 +51,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - The orchestrator watches every agent it starts and approves its prompts. That's the orchestrator's job, not the owner's.
 - Before sending text or keys to an agent's pane, capture it and read what's on screen. Never send Enter into a dialog you haven't read.
 - A review or sign-off written against an earlier version of its document, or of something the document relies on, is stale. Re-run it or flag it.
+- A re-check covers only whether each finding of the previous round was fixed, and whether the fixes broke anything. New findings on untouched text go in a follow-ups list and don't block.
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
 ## Code
