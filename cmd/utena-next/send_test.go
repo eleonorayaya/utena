@@ -14,13 +14,14 @@ import (
 type cli struct {
 	runner *rex.FakeRunner
 	proc   *rex.FakeProcess
+	block  string
 	stdout bytes.Buffer
 	stderr bytes.Buffer
 }
 
 func newCLI(t *testing.T, after ...string) *cli {
 	t.Helper()
-	c := &cli{proc: rex.NewFakeProcess(78387)}
+	c := &cli{proc: rex.NewFakeProcess(78387), block: "block:01a23054-1054-72c3-a30b-525afd3c29bb"}
 	c.proc.Push(rex.Fixture(t, "e7-client-connected"))
 	c.runner = &rex.FakeRunner{
 		Proc: c.proc,
@@ -28,7 +29,7 @@ func newCLI(t *testing.T, after ...string) *cli {
 			for _, arg := range args {
 				switch arg {
 				case "inspect":
-					return []byte(`{"session_id":"session:01a23053-ff40-736b-b512-be5f63c36586","block":{"block_id":"block:01a23054-1054-72c3-a30b-525afd3c29bb"}}`), nil
+					return []byte(`{"session_id":"session:01a23053-ff40-736b-b512-be5f63c36586","block":{"block_id":"` + c.block + `"}}`), nil
 				case "send":
 					for _, name := range after {
 						c.proc.Push(rex.Fixture(t, name))
@@ -89,18 +90,22 @@ func TestRun_PrintsTheState(t *testing.T) {
 
 	tests := []struct {
 		name   string
+		block  string
 		after  []string
 		stdout string
 		code   int
 	}{
-		{"done", []string{"e1-working-root", "e1-done-root"}, "done\n", 0},
-		{"blocked", []string{"e3-working-root", "e3-blocked-permission"}, "blocked\nkind: permission\nmsg: allow network: example.com\n", 6},
-		{"error", []string{"e3-working-root", "derived-error-root"}, "error\nmsg: allow network: example.com\n", 7},
+		{"done", "", []string{"e1-working-root", "e1-done-root"}, "done\n", 0},
+		{"blocked", "", []string{"e3-working-root", "e3-blocked-permission"}, "blocked\nkind: permission\nmsg: allow network: example.com\n", 6},
+		{"error", "block:01a230b8-f8e9-7ee8-8b38-54f7db3e92cb", []string{"e13-working-root", "e13-error-root"}, "error\nmsg: API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)\n", 7},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			c := newCLI(t, tc.after...)
+			if tc.block != "" {
+				c.block = tc.block
+			}
 
 			got := c.run("send", "-b", "agent", "--for", "30s", "reply with just the word ok")
 

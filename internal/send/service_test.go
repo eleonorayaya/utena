@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	paneE1 = "block:01a23054-1054-72c3-a30b-525afd3c29bb"
-	paneE4 = "block:01a23054-ccd4-714c-b870-578ef740fa2b"
-	paneE6 = "block:01a23057-81f0-77e7-82fc-a77a6d003119"
-	pidE7  = 78387
+	paneE1  = "block:01a23054-1054-72c3-a30b-525afd3c29bb"
+	paneE4  = "block:01a23054-ccd4-714c-b870-578ef740fa2b"
+	paneE6  = "block:01a23057-81f0-77e7-82fc-a77a6d003119"
+	paneE13 = "block:01a230b8-f8e9-7ee8-8b38-54f7db3e92cb"
+	pidE7   = 78387
 )
 
 type harness struct {
@@ -116,7 +117,7 @@ func TestService_Run_ReportsHowTheAgentStopped(t *testing.T) {
 	}{
 		{"done", paneE1, []string{"e1-working-root", "e1-title-changed", "e1-done-root"}, send.Result{State: "done"}, 0},
 		{"blocked", paneE1, []string{"e3-working-root", "e3-child-working", "e3-blocked-permission"}, send.Result{State: "blocked", Kind: "permission", Msg: "allow network: example.com"}, 6},
-		{"error", paneE1, []string{"e3-working-root", "derived-error-root"}, send.Result{State: "error", Msg: "allow network: example.com"}, 7},
+		{"error", paneE13, []string{"e13-working-root", "e13-error-root"}, send.Result{State: "error", Msg: "API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)"}, 7},
 		{"idle", paneE6, []string{"e6-working-root", "e6-idle"}, send.Result{State: "idle"}, 0},
 	}
 	for _, tc := range tests {
