@@ -52,6 +52,11 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - Before sending text or keys to an agent's pane, capture it and read what's on screen. Never send Enter into a dialog you haven't read.
 - A review or sign-off written against an earlier version of its document, or of something the document relies on, is stale. Re-run it or flag it.
 - A re-check covers only whether each finding of the previous round was fixed, and whether the fixes broke anything. New findings on untouched text go in a follow-ups list and don't block.
+- Up to three independent pieces are in flight at once, each in its own Rex session. While one waits on a role, drive the others. Before starting a piece, check it doesn't depend on an in-flight piece or touch the same files. If it does, it waits.
+- A piece blocked on the owner or the supervisor is parked: its question goes on the owner list, or to the supervisor in one line, and the next piece starts. Parking never ends the orchestrator's turn.
+- Waits run in the background, and the orchestrator acts on whichever role finishes first. Never sit in one foreground wait loop.
+- Each piece gets at most two rounds per gate, and re-checks are scoped. A role still running after 20 minutes gets its pane captured and is answered or stopped. A piece that fails its second round is parked with what's still failing, and the next piece starts.
+- Superseded check files stay untracked until their piece merges, and are deleted at cleanup.
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
 ## Code
