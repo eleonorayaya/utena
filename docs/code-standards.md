@@ -224,7 +224,7 @@
 - Task is the only way to build, run, test, format and lint. Nobody runs `go` directly.
 - `task test` runs with the race detector.
 - `task fmt` and `task lint` both run through golangci-lint.
-- CI runs `task lint` and `task test` on every PR, and both must pass.
+- CI is deferred: add a workflow running `task lint` and `task test` on PRs into `next` when the first real code PR is open, or the first time a failing check gets merged unnoticed. Until then, both are run by hand and shown in each PR.
 - `task install` builds and installs `utena-server` and `utena`.
 - Dependency versions are pinned. Tools such as golangci-lint are pinned with `go tool` in a separate `tools/go.mod`, so their dependencies stay out of the main module, and are never installed globally.
 - No per-package `CLAUDE.md` files. This doc and the specs are the guidance.
