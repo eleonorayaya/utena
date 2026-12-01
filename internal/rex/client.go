@@ -1,0 +1,81 @@
+package rex
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+)
+
+type Target struct {
+	Session string
+	Server  string
+}
+
+type Block struct {
+	BlockID   string
+	SessionID string
+}
+
+type Client struct {
+	runner Runner
+}
+
+func NewClient(runner Runner) *Client {
+	return &Client{runner: runner}
+}
+
+func (t Target) args(command ...string) []string {
+	args := []string{"--autostart=false"}
+	if t.Server != "" {
+		args = append(args, "-S", t.Server)
+	}
+	args = append(args, command...)
+	if t.Session != "" {
+		args = append(args, "-s", t.Session)
+	}
+	return args
+}
+
+type inspectWire struct {
+	SessionID string `json:"session_id"`
+	Block     struct {
+		BlockID string `json:"block_id"`
+	} `json:"block"`
+}
+
+func (c *Client) InspectBlock(ctx context.Context, t Target, pane string) (Block, error) {
+	args := append(t.args("block", "inspect"), "--json", "--", pane)
+	out, err := c.runner.Run(ctx, args)
+	if err != nil {
+		return Block{}, err
+	}
+	var wire inspectWire
+	if err := json.Unmarshal(out, &wire); err != nil {
+		return Block{}, fmt.Errorf("read block inspect output: %w", err)
+	}
+	if wire.Block.BlockID == "" || wire.SessionID == "" {
+		return Block{}, fmt.Errorf("read block inspect output: no block id or session id")
+	}
+	return Block{BlockID: wire.Block.BlockID, SessionID: wire.SessionID}, nil
+}
+
+func (c *Client) Send(ctx context.Context, t Target, pane, text string) error {
+	args := append(t.args("send"), "-b", pane, "--", text)
+	_, err := c.runner.Run(ctx, args)
+	return err
+}
+
+func (c *Client) SendKey(ctx context.Context, t Target, pane, key string) error {
+	args := append(t.args("send-key"), "-b", pane, key)
+	_, err := c.runner.Run(ctx, args)
+	return err
+}
+
+func (c *Client) Subscribe(ctx context.Context, t Target) (*Stream, error) {
+	args := append(t.args("events"), "--json")
+	process, err := c.runner.Start(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	return &Stream{process: process}, nil
+}
