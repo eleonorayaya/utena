@@ -4,8 +4,9 @@
 
 - One `cmd/<name>/` per program.
 - `internal/` is flat, with one directory per module.
-- One wiring package constructs everything. It's the only package that imports concrete implementations.
-- Clients, such as a CLI or UI, talk to the daemon only through its API, using the shared API client. They may share general packages, such as config helpers, logging, the command runner and the API types, but never import the daemon's modules or its wiring. depguard enforces this.
+- Each program's wiring lives in its own `cmd/<name>/`, and only `cmd/` packages import concrete implementations.
+- Clients, such as the CLI or a UI, talk to the server only through its API, using the shared API client. They may share general packages, such as config helpers, logging, the command runner and the API types, but never import the server's modules or its wiring.
+- Host-side code (`utena op`) never imports a server module or the database, and server code never imports host-side code. depguard enforces both.
 - A separate product, such as a browser extension, gets its own top-level directory.
 
 ## Package structure
@@ -41,16 +42,16 @@
 - Every setting follows one precedence order: defaults, then the config file, then environment variables, then flags.
 - Config is plain code, with no reflection. Each config struct has `Defaults`, `RegisterFlags`, `ApplyEnv` and `Validate`, and the loader calls them explicitly at load time.
 - The config file is JSON, decoded with the standard library, rejecting unknown fields.
-- One config file per install.
+- One config file per install. Each program reads only its own sections of it.
 
 ## HTTP routing
 
 - chi. Paths follow the client's view, so anything scoped to a session lives under `/sessions/{id}/`. The module that owns a resource serves its routes with its own controller and service, wherever they're mounted.
 - Global middleware handles request logging and panic recovery.
-- Every route belongs to a module. None are defined in the wiring package.
+- Every route belongs to a module. None are defined in the wiring.
 - Each resource has its own controller with its own `Routes()`, and the module mounts its controllers. There are no separate router types.
 - Routes are plain resources, plus named actions for anything beyond create, read, update and delete: `POST /sessions/{id}/start`.
-- Anything that streams uses a websocket.
+- Anything that streams uses server-sent events, which need only the standard library.
 
 ## Controllers
 
@@ -83,7 +84,7 @@
 - An interface exists only where there are real alternatives. It's defined in the package that owns the concept, and each implementation lives in its own package.
 - No adapter structs bridging one module's service to another module's interface.
 - A capability only some implementations have is its own small interface, checked by type assertion. It's never used to grow an interface.
-- Each implementation has a compile-time check: `var _ runtime.Runtime = (*Driver)(nil)`.
+- Each implementation has a compile-time check: `var _ command.Runner = (*Exec)(nil)`.
 
 ## Communication between modules
 
@@ -164,6 +165,20 @@
 - Every call to an outside system has a timeout from config, applied by cancelling its context.
 - List calls paginate until done, or stop at a stated limit.
 
+## Rex
+
+- Every call to a host goes through the `rex` package, with `-S <endpoint>`, `--autostart=false` and a timeout from config. Nothing else runs `rex`.
+- Lua in a host's Rex config stays tiny: check the arguments, start a pane, return. All logic lives in Go. Actions check every argument themselves, because Rex doesn't reject missing ones.
+- Host-side code trusts nothing it's given. It derives every path from its own config and IDs, rejects anything that could escape its root, and passes `--` before every git source.
+- Program Status messages are one line, at most 2048 bytes after encoding, with control characters removed. A report that breaks those rules is dropped by Rex without a word.
+- A Program Status record counts only from the pane that owns it.
+- Rex event payloads are never logged. They can hold clipboard contents and notification text from sessions that aren't utena's.
+- A claim about how Rex behaves is checked on a throwaway Rex server, with its own socket, state directory and config, before code relies on it. Tests that need Rex do the same, through a task target.
+
+## CLI
+
+- The CLI mirrors Rex's: command names, arguments, flags, target rules, `--json` output and exit codes. It only differs where mirroring would cause a problem, and `api.md` says why.
+
 ## Logging
 
 - `slog`, with structured key/value fields.
@@ -210,6 +225,6 @@
 - `task test` runs with the race detector.
 - `task fmt` and `task lint` both run through golangci-lint.
 - CI runs `task lint` and `task test` on every PR, and both must pass.
-- `task install` builds and installs the daemon.
-- Dependency versions are pinned. Tools such as golangci-lint are pinned with `go tool` in a separate `tools/go.mod`, so their dependencies stay out of the daemon's module, and are never installed globally.
+- `task install` builds and installs `utena-server` and `utena`.
+- Dependency versions are pinned. Tools such as golangci-lint are pinned with `go tool` in a separate `tools/go.mod`, so their dependencies stay out of the main module, and are never installed globally.
 - No per-package `CLAUDE.md` files. This doc and the specs are the guidance.
