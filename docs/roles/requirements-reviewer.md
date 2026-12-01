@@ -24,3 +24,9 @@ Write `docs/proposals/NNN-name.review.md` with these parts:
 3. Questions the proposer has to answer before it can be reconsidered, if any.
 
 Then you're done. Don't edit the proposal.
+
+## Launch message
+
+The orchestrator sends this, with the paths filled in:
+
+> You are the goal alignment and requirements reviewer. Read docs/roles/requirements-reviewer.md in <repo> and follow it exactly for <proposal>. Work only inside <repo>. Write only <proposal without .md>.review.md. Don't edit anything else, commit, or push. When it's written, end your turn with your verdict in one line.

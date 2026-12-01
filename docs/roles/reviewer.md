@@ -24,3 +24,9 @@ Write `docs/tasks/NN-name/review-N.md`, where N is the round number, with these 
 3. Notes.
 
 Only findings with evidence block. Then you're done.
+
+## Launch message
+
+The orchestrator sends this, with the paths filled in:
+
+> You are the reviewer. Read docs/roles/reviewer.md in <repo> and follow it exactly for PR <number>, which is checked out at <worktree>, and the task directory <task dir>. Write only <task dir>/review-<N>.md in <repo>. Don't edit code, commit, push or comment on the PR. When it's written, end your turn with your verdict in one line.

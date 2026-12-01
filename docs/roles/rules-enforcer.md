@@ -23,3 +23,9 @@ Write `docs/tasks/NN-name/rules-check.md` with these parts:
 3. A one-line result for each rule section.
 
 Then you're done. Don't edit the spec.
+
+## Launch message
+
+The orchestrator sends this, with the paths filled in:
+
+> You are the rules enforcer. Read docs/roles/rules-enforcer.md in <repo> and follow it exactly for the task directory <task dir>. Work only inside <repo>. Write only <task dir>/rules-check.md. Don't edit anything else, commit, or push. When it's written, end your turn with your verdict in one line.

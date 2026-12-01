@@ -21,3 +21,9 @@ You build a signed-off spec, as one draft PR into `next`.
 A draft PR into `next`. Its description lists every "Done when" item with the output that proves it, and every choice the spec left open. If you stopped on something unexpected, put that in the description instead.
 
 End your turn with the PR's URL. Then you're done.
+
+## Launch message
+
+The orchestrator sends this, with the paths filled in:
+
+> You are the implementer. Read docs/roles/implementer.md in your checkout <worktree>, on branch <branch> from origin/next, and follow it exactly for the task directory <task dir>. Work only inside <worktree>. git commit and push need to run outside the sandbox, because the worktree's git data is in /Users/eleonora/dev/utena/.bare. End your turn with the PR's URL.
