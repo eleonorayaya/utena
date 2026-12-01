@@ -61,6 +61,8 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - When a piece other pieces depend on fails its second round, a designer re-scopes it instead of leaving it parked: the smallest version that still serves its need, with what the findings are about cut or deferred with a condition, or the findings answered with evidence if they're wrong. The re-scoped artifact starts a new round 1 at each gate.
 - If nothing is in flight, the orchestrator tells the supervisor in one line right away, rather than ending its turn idle.
 - Superseded check files stay untracked until their piece merges, and are deleted at cleanup.
+- "A PR to `next` is merged once its review is PASS on the current head and `next` hasn't moved since; it doesn't wait on the owner. No direct pushes to `next`." (owner decision)
+- A PR that changes `docs/requirements.md` still needs the owner's approval before it's merged: "`docs/requirements.md` changes only through an accepted proposal plus the owner's approval."
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
 ## Code
