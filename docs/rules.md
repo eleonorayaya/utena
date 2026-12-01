@@ -14,6 +14,9 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - "Assume everything I don't disagree with is agreed" was set for the section-by-section review of the code standards, where the owner had seen each section. It isn't a go-ahead for work the owner hasn't seen.
 - Generally, don't add a package outside the standard library without talking it through with the owner first. The approved list is in `docs/requirements.md`.
 - Don't hold on to work nobody asked for.
+- A tentative remark from the owner ("it seems like we might need X") or a clarification is input for a proposal. It's never a go-ahead to edit requirements, rules or specs.
+- `docs/requirements.md` changes only through an accepted proposal plus the owner's approval.
+- Undoing your own change needs a go-ahead too.
 
 ## Talking with the owner
 
@@ -43,6 +46,8 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - Roles are mostly one-shot agents that produce artifacts. Each task's roles live together in that task's Rex session, as panes labelled by role.
 - Role agents run Claude Code on Sonnet (`--model sonnet`), with `--settings '{"tui":"default"}'` so their full output can be read from Rex's scrollback.
 - The orchestrator watches every agent it starts and approves its prompts. That's the orchestrator's job, not the owner's.
+- Before sending text or keys to an agent's pane, capture it and read what's on screen. Never send Enter into a dialog you haven't read.
+- A review or sign-off written against an earlier version of its document, or of something the document relies on, is stale. Re-run it or flag it.
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
 ## Code
@@ -56,3 +61,4 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - Write down what the owner actually said, at the strength they said it. "As much as possible", "generally" and "mostly" stay that way.
 - Do what was asked and no more. Offer anything extra as a question instead of doing it.
 - Before stating how something behaves, especially Rex, check it. If you haven't checked, say so.
+- When you say a rule requires or allows something, quote its line from this file. If you can't quote it, it isn't a rule.
