@@ -1,0 +1,117 @@
+package rex_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/eleonorayaya/utena/internal/rex"
+)
+
+func inspectJSON(blockID string) []byte {
+	return []byte(`{"session_id":"session:01a23053-ff40-736b-b512-be5f63c36586","block":{"block_id":"` + blockID + `","label":"agent"}}`)
+}
+
+func TestClient_BuildsEveryCall(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{
+		OnRun: func(args []string) ([]byte, error) {
+			return inspectJSON("block:b"), nil
+		},
+		Proc: rex.NewFakeProcess(1),
+	}
+	client := rex.NewClient(runner)
+	ctx := context.Background()
+	target := rex.Target{Session: "work", Server: "host1"}
+
+	block, err := client.InspectBlock(ctx, target, "agent")
+	if err != nil {
+		t.Fatalf("inspect: %v", err)
+	}
+	if block.BlockID != "block:b" || block.SessionID != "session:01a23053-ff40-736b-b512-be5f63c36586" {
+		t.Fatalf("got %+v", block)
+	}
+	if err := client.Send(ctx, target, "agent", "-foo"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if err := client.SendKey(ctx, target, "agent", "enter"); err != nil {
+		t.Fatalf("send-key: %v", err)
+	}
+	if _, err := client.Subscribe(ctx, rex.Target{Session: "session:x", Server: "host1"}); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+
+	want := [][]string{
+		{"--autostart=false", "-S", "host1", "block", "inspect", "-s", "work", "--json", "--", "agent"},
+		{"--autostart=false", "-S", "host1", "send", "-s", "work", "-b", "agent", "--", "-foo"},
+		{"--autostart=false", "-S", "host1", "send-key", "-s", "work", "-b", "agent", "enter"},
+		{"--autostart=false", "-S", "host1", "events", "-s", "session:x", "--json"},
+	}
+	got := runner.Calls()
+	if len(got) != len(want) {
+		t.Fatalf("got %d calls: %v", len(got), got)
+	}
+	for i := range want {
+		if !slices.Equal(got[i], want[i]) {
+			t.Errorf("call %d: got %v, want %v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestClient_OmitsUnsetScope(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{}
+	client := rex.NewClient(runner)
+
+	if err := client.Send(context.Background(), rex.Target{}, "agent", "hi"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+
+	want := []string{"--autostart=false", "send", "-b", "agent", "--", "hi"}
+	if got := runner.Calls()[0]; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestClient_InspectRejectsUnreadableOutput(t *testing.T) {
+	t.Parallel()
+
+	for _, out := range []string{"not json", `{}`, `{"session_id":"s"}`} {
+		runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return []byte(out), nil }}
+		_, err := rex.NewClient(runner).InspectBlock(context.Background(), rex.Target{}, "agent")
+		if err == nil {
+			t.Fatalf("want an error for %q", out)
+		}
+	}
+}
+
+func TestClient_PassesRunnerErrorsThrough(t *testing.T) {
+	t.Parallel()
+
+	want := &rex.ExitError{Status: 3, Stderr: "block target \"x\" not found\n"}
+	runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return nil, want }}
+
+	err := rex.NewClient(runner).Send(context.Background(), rex.Target{}, "x", "hi")
+
+	var got *rex.ExitError
+	if !errors.As(err, &got) || got != want {
+		t.Fatalf("got %v", err)
+	}
+	if got.Error() != "block target \"x\" not found" {
+		t.Fatalf("message: %q", got.Error())
+	}
+}
+
+func TestExitError_MapsCodes(t *testing.T) {
+	t.Parallel()
+
+	tests := map[int]int{1: 4, 2: 2, 3: 3, 4: 4, 5: 4, 6: 4, 7: 4, 130: 4, -1: 4}
+	for status, want := range tests {
+		if got := (&rex.ExitError{Status: status}).ExitCode(); got != want {
+			t.Errorf("status %d: got %d, want %d", status, got, want)
+		}
+	}
+}

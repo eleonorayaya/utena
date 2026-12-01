@@ -1,0 +1,1 @@
+{"type":"session_event","payload":{"session_id":"session:01a23053-ff40-736b-b512-be5f63c36586","event":{"type":"block_event","payload":{"block_id":"block:01a23057-81f0-77e7-82fc-a77a6d003119","creator_name":"com.superlogical.terminal","name":"program_status_removed","payload":{"ids":["xy3hfch3t"],"reason":"clear"}}}}}

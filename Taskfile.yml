@@ -1,0 +1,22 @@
+version: '3'
+
+tasks:
+  build:
+    cmds:
+      - go build -o out/utena-next ./cmd/utena-next
+
+  test:
+    cmds:
+      - go test -race ./...
+
+  install:
+    cmds:
+      - go install ./cmd/utena-next
+
+  fmt:
+    cmds:
+      - go tool -modfile=tools/go.mod golangci-lint fmt
+
+  lint:
+    cmds:
+      - go tool -modfile=tools/go.mod golangci-lint run
