@@ -11,27 +11,48 @@ import (
 var ErrNotAbsolute = errors.New("must be an absolute path")
 
 type Config struct {
-	DataDir string `json:"data_dir"`
+	Host Host `json:"host"`
 }
 
 func (c *Config) Defaults(env func(string) (string, bool)) {
-	c.DataDir = filepath.Join(xdgDir(env, "XDG_DATA_HOME", ".local/share"), "utena")
+	c.Host.Defaults(env)
 }
 
 func (c *Config) RegisterFlags(fs *flag.FlagSet) {
-	fs.StringVar(&c.DataDir, "data-dir", c.DataDir, "directory for the daemon's database and files")
+	c.Host.RegisterFlags(fs)
 }
 
 func (c *Config) ApplyEnv(env func(string) (string, bool)) error {
-	if v, ok := env("UTENA_DATA_DIR"); ok {
-		c.DataDir = v
+	return c.Host.ApplyEnv(env)
+}
+
+func (c *Config) Validate() error {
+	return c.Host.Validate()
+}
+
+type Host struct {
+	Root string `json:"root"`
+}
+
+func (h *Host) Defaults(env func(string) (string, bool)) {
+	home, _ := env("HOME")
+	h.Root = filepath.Join(home, "utena-sessions")
+}
+
+func (h *Host) RegisterFlags(fs *flag.FlagSet) {
+	fs.StringVar(&h.Root, "host-root", h.Root, "directory a host keeps its sessions in")
+}
+
+func (h *Host) ApplyEnv(env func(string) (string, bool)) error {
+	if v, ok := env("UTENA_HOST_ROOT"); ok {
+		h.Root = v
 	}
 	return nil
 }
 
-func (c *Config) Validate() error {
-	if !filepath.IsAbs(c.DataDir) {
-		return fmt.Errorf("data_dir: %w", ErrNotAbsolute)
+func (h *Host) Validate() error {
+	if !filepath.IsAbs(h.Root) {
+		return fmt.Errorf("host.root: %w", ErrNotAbsolute)
 	}
 	return nil
 }

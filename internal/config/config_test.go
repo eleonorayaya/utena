@@ -43,55 +43,50 @@ func TestLoad_Precedence(t *testing.T) {
 		{
 			name: "default under HOME",
 			env:  map[string]string{"HOME": "/home/u"},
-			want: "/home/u/.local/share/utena",
+			want: "/home/u/utena-sessions",
 		},
 		{
 			name:  "missing default file is fine",
 			env:   map[string]string{"HOME": "/home/u"},
 			files: map[string]string{},
-			want:  "/home/u/.local/share/utena",
-		},
-		{
-			name: "default under XDG_DATA_HOME",
-			env:  map[string]string{"HOME": "/home/u", "XDG_DATA_HOME": "/xdg/data"},
-			want: "/xdg/data/utena",
+			want:  "/home/u/utena-sessions",
 		},
 		{
 			name:  "file overrides default",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: `{"data_dir": "/from/file"}`},
+			files: map[string]string{defaultFile: `{"host": {"root": "/from/file"}}`},
 			want:  "/from/file",
 		},
 		{
 			name:  "file under XDG_CONFIG_HOME",
 			env:   map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/xdg/config"},
-			files: map[string]string{"/xdg/config/utena/config.json": `{"data_dir": "/from/xdg"}`, defaultFile: `{"data_dir": "/from/home"}`},
+			files: map[string]string{"/xdg/config/utena/config.json": `{"host": {"root": "/from/xdg"}}`, defaultFile: `{"host": {"root": "/from/home"}}`},
 			want:  "/from/xdg",
 		},
 		{
 			name:  "env overrides file",
-			env:   map[string]string{"HOME": "/home/u", "UTENA_DATA_DIR": "/from/env"},
-			files: map[string]string{defaultFile: `{"data_dir": "/from/file"}`},
+			env:   map[string]string{"HOME": "/home/u", "UTENA_HOST_ROOT": "/from/env"},
+			files: map[string]string{defaultFile: `{"host": {"root": "/from/file"}}`},
 			want:  "/from/env",
 		},
 		{
 			name:  "flag overrides env",
-			args:  []string{"--data-dir", "/from/flag"},
-			env:   map[string]string{"HOME": "/home/u", "UTENA_DATA_DIR": "/from/env"},
-			files: map[string]string{defaultFile: `{"data_dir": "/from/file"}`},
+			args:  []string{"--host-root", "/from/flag"},
+			env:   map[string]string{"HOME": "/home/u", "UTENA_HOST_ROOT": "/from/env"},
+			files: map[string]string{defaultFile: `{"host": {"root": "/from/file"}}`},
 			want:  "/from/flag",
 		},
 		{
 			name:  "UTENA_CONFIG names the file",
 			env:   map[string]string{"HOME": "/home/u", "UTENA_CONFIG": "/etc/utena.json"},
-			files: map[string]string{"/etc/utena.json": `{"data_dir": "/from/utena-config"}`, defaultFile: `{"data_dir": "/from/default"}`},
+			files: map[string]string{"/etc/utena.json": `{"host": {"root": "/from/utena-config"}}`, defaultFile: `{"host": {"root": "/from/default"}}`},
 			want:  "/from/utena-config",
 		},
 		{
 			name:  "config flag overrides UTENA_CONFIG",
 			args:  []string{"--config=/flag.json"},
 			env:   map[string]string{"HOME": "/home/u", "UTENA_CONFIG": "/etc/utena.json"},
-			files: map[string]string{"/flag.json": `{"data_dir": "/from/flag-file"}`, "/etc/utena.json": `{"data_dir": "/from/env-file"}`},
+			files: map[string]string{"/flag.json": `{"host": {"root": "/from/flag-file"}}`, "/etc/utena.json": `{"host": {"root": "/from/env-file"}}`},
 			want:  "/from/flag-file",
 		},
 	}
@@ -102,7 +97,7 @@ func TestLoad_Precedence(t *testing.T) {
 
 			cfg, err := Load(tt.args, fakeEnv(tt.env), fakeFiles(tt.files))
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, cfg.DataDir)
+			assert.Equal(t, tt.want, cfg.Host.Root)
 		})
 	}
 }
@@ -137,20 +132,32 @@ func TestLoad_Errors(t *testing.T) {
 		{
 			name:  "wrong type in file",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: `{"data_dir": 3}`},
-			want:  "data_dir from " + defaultFile + ": wrong type: want string, got number",
+			files: map[string]string{defaultFile: `{"host": {"root": 3}}`},
+			want:  "host.root from " + defaultFile + ": wrong type: want string, got number",
 		},
 		{
 			name:  "invalid json",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: `{"data_dir": `},
+			files: map[string]string{defaultFile: `{"host": {"root": `},
 			want:  "config file " + defaultFile + ": unexpected EOF",
 		},
 		{
 			name:  "trailing data",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: `{"data_dir": "/a"} {}`},
+			files: map[string]string{defaultFile: `{"host": {"root": "/a"}} {}`},
 			want:  "config file " + defaultFile + ": trailing data after the config object",
+		},
+		{
+			name:  "unknown nested key",
+			env:   map[string]string{"HOME": "/home/u"},
+			files: map[string]string{defaultFile: `{"host": {"bogus": 1}}`},
+			want:  "config file " + defaultFile + `: json: unknown field "bogus"`,
+		},
+		{
+			name:  "plain value where a section is expected",
+			env:   map[string]string{"HOME": "/home/u"},
+			files: map[string]string{defaultFile: `{"host": "/a"}`},
+			want:  "host from " + defaultFile + ": wrong type: want config.Host, got string",
 		},
 		{
 			name: "unknown flag",
@@ -165,26 +172,26 @@ func TestLoad_Errors(t *testing.T) {
 			want: `unexpected argument: "serve"`,
 		},
 		{
-			name: "relative data dir from flag",
-			args: []string{"--data-dir", "relative"},
+			name: "relative host root from flag",
+			args: []string{"--host-root", "relative"},
 			env:  map[string]string{"HOME": "/home/u"},
-			want: "data_dir: must be an absolute path",
+			want: "host.root: must be an absolute path",
 		},
 		{
-			name: "relative data dir from env",
-			env:  map[string]string{"HOME": "/home/u", "UTENA_DATA_DIR": "relative"},
-			want: "data_dir: must be an absolute path",
+			name: "relative host root from env",
+			env:  map[string]string{"HOME": "/home/u", "UTENA_HOST_ROOT": "relative"},
+			want: "host.root: must be an absolute path",
 		},
 		{
-			name:  "relative data dir from file",
+			name:  "relative host root from file",
 			env:   map[string]string{"HOME": "/home/u"},
-			files: map[string]string{defaultFile: `{"data_dir": "relative"}`},
-			want:  "data_dir: must be an absolute path",
+			files: map[string]string{defaultFile: `{"host": {"root": "relative"}}`},
+			want:  "host.root: must be an absolute path",
 		},
 		{
 			name: "relative default without HOME",
 			env:  map[string]string{},
-			want: "data_dir: must be an absolute path",
+			want: "host.root: must be an absolute path",
 		},
 	}
 

@@ -47,7 +47,7 @@ func Load(args []string, env func(string) (string, bool), readFile func(string) 
 
 func parseFlags(args []string, cfg *Config) (string, error) {
 	var path string
-	fset := flag.NewFlagSet("utenad", flag.ContinueOnError)
+	fset := flag.NewFlagSet("utena-server", flag.ContinueOnError)
 	fset.SetOutput(io.Discard)
 	fset.StringVar(&path, configFlag, "", "config file")
 	cfg.RegisterFlags(fset)

@@ -8,7 +8,7 @@ tasks:
   run:
     deps: [build]
     cmds:
-      - ./out/utenad
+      - ./out/utena-server
 
   test:
     cmds:
@@ -24,4 +24,4 @@ tasks:
 
   install:
     cmds:
-      - go install ./cmd/utenad
+      - go install ./cmd/utena-server
