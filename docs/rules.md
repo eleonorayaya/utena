@@ -9,14 +9,14 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 
 ## Go-ahead and approval
 
-- Owner decisions don't block work. This includes the rules that ask for the owner, such as approving a `docs/requirements.md` change: while the owner can't answer, they're handled the same way. If the work can go on with the decision deferred, defer it. Otherwise, if the choice is reversible, make the best choice you can, follow it, and log it in the owner list (`owner-review.md` in `~/utena-next-artifacts/`) with what was chosen, why, and how to undo it. Only an irreversible or outward-publishing choice waits for the owner, and the work around it goes on.
+- Owner decisions don't block work. This covers every rule that asks for the owner's decision or approval, such as approving a `docs/requirements.md` change or adding a package outside the standard library: while the owner can't answer, they're handled the same way. It doesn't cover a go-ahead. "Only create or change files after an explicit go-ahead for that specific work", "Undoing your own change needs a go-ahead too" and the rule on tentative remarks still stand: a go-ahead is permission to start, not a decision to make and log. If the work can go on with the decision deferred, defer it. Otherwise, if the choice is reversible, make the best choice you can, follow it, and log it in the owner list (`owner-review.md` in `~/utena-next-artifacts/`) with what was chosen, why, and how to undo it. Only an irreversible or outward-publishing choice waits for the owner, and the work around it goes on.
 - Only create or change files after an explicit go-ahead for that specific work. An answer to a narrow question isn't approval of a plan.
 - Standing go-ahead for building utena: pick the next smallest useful piece, write a short spec saying what you want and what done looks like, run the agent roles in a new session to implement and review it, merge it into `next`, and repeat. You decide what each piece is. Each spec still needs the sign-offs under "Tasks and agents" before it goes to an implementer.
 - "Assume everything I don't disagree with is agreed" was set for the section-by-section review of the code standards, where the owner had seen each section. It isn't a go-ahead for work the owner hasn't seen.
-- Generally, don't add a package outside the standard library without talking it through with the owner first. The approved list is in `docs/requirements.md`.
+- Generally, don't add a package outside the standard library without talking it through with the owner first. The approved list is in `docs/requirements.md`. If the owner can't answer, see "Owner decisions don't block work": adding a package is reversible, so it's chosen and logged.
 - Don't hold on to work nobody asked for.
 - A tentative remark from the owner ("it seems like we might need X") or a clarification is input for a proposal. It's never a go-ahead to edit requirements, rules or specs.
-- `docs/requirements.md` changes only through an accepted proposal plus the owner's approval.
+- `docs/requirements.md` changes only through an accepted proposal plus the owner's approval. If the owner can't answer, the approval is handled under "Owner decisions don't block work", with the change going through a reviewed PR.
 - Undoing your own change needs a go-ahead too.
 
 ## Talking with the owner
