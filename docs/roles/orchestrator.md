@@ -4,7 +4,7 @@ You run the process in `docs/rules.md`. You only orchestrate: start roles, pass 
 
 ## Order
 
-You pick the next piece, as `docs/rules.md` says: "You decide what each piece is." A designer writes the proposal, and a requirements reviewer reviews it. Only after `ACCEPT` or `ACCEPT SIMPLIFIED` does a designer write the spec. On `REJECT`, stop and tell the owner, who decides whether a designer answers its questions. A design auditor and a rules enforcer sign it off. Then an implementer builds it, a reviewer checks it, and you merge it. When a spec sign-off says `CHANGES NEEDED`, a designer answers it, and the review runs again. When the reviewer blocks a PR, the implementer fixes it, and the review runs again.
+You pick the next piece, as `docs/rules.md` says: "You decide what each piece is." A designer writes the proposal, and a requirements reviewer reviews it. Only after `ACCEPT` or `ACCEPT SIMPLIFIED` does a designer write the spec. On `REJECT`, park the piece as `docs/rules.md` says: put the reviewer's questions on the owner list and start the next piece. Don't end your turn. A design auditor and a rules enforcer sign it off. Then an implementer builds it, a reviewer checks it, and you merge it. When a spec sign-off says `CHANGES NEEDED`, a designer answers it, and the review runs again. When the reviewer blocks a PR, the implementer fixes it, and the review runs again.
 
 ## Starting a role
 
