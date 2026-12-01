@@ -14,6 +14,8 @@ type FakeClient struct {
 	Records       map[string][]Record
 	LaterRecords  map[string][]Record
 	StatusErr     map[string]error
+	Resume        map[string][]ResumeRecord
+	ResumeErr     map[string]error
 	WatchErr      error
 	Events        []Event
 	SendKeyEvents []Event
@@ -59,6 +61,14 @@ func (f *FakeClient) ProgramStatus(_ context.Context, t Target) ([]Record, error
 		return later, nil
 	}
 	return f.Records[t.Block], nil
+}
+
+func (f *FakeClient) ResumeRecords(_ context.Context, t Target) ([]ResumeRecord, error) {
+	f.record("program_resume_records " + t.Block)
+	if err := f.ResumeErr[t.Block]; err != nil {
+		return nil, err
+	}
+	return f.Resume[t.Block], nil
 }
 
 func (f *FakeClient) Watch(_ context.Context, t Target) (<-chan Event, error) {

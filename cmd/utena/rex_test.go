@@ -109,7 +109,7 @@ func TestRex_WaitSendStatus(t *testing.T) {
 func utena(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := newApp(rex.NewCLI("rex"), strings.NewReader(""), &stdout, &stderr).run(context.Background(), args)
+	code := newApp(rex.NewCLI("rex"), nil, strings.NewReader(""), &stdout, &stderr).run(context.Background(), args)
 	t.Logf("$ utena %s\n%s%s(exit %d)", strings.Join(args, " "), stdout.String(), stderr.String(), code)
 	return code, stdout.String()
 }

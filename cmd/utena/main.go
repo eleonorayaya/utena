@@ -7,8 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -29,27 +31,41 @@ Usage:
   utena wait [-s SESSION] [-b PANE] [--for DURATION] [--json]
   utena send [-s SESSION] [-b PANE] [--wait] [TEXT]
   utena status [-s SESSION] [--json]
+  utena reply [-s SESSION] [-b PANE] [--json]
 
 Every command also takes -S SERVER and --timeout DURATION, which go to rex.
 `
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := newApp(rex.NewCLI("rex"), os.Stdin, os.Stdout, os.Stderr).run(ctx, os.Args[1:])
+	code := newApp(rex.NewCLI("rex"), claudeProjects(), os.Stdin, os.Stdout, os.Stderr).run(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)
 }
 
+func claudeProjects() fs.FS {
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil
+		}
+		dir = filepath.Join(home, ".claude")
+	}
+	return os.DirFS(filepath.Join(dir, "projects"))
+}
+
 type app struct {
 	client   rex.Client
+	projects fs.FS
 	stdin    io.Reader
 	stdout   io.Writer
 	stderr   io.Writer
 	terminal bool
 }
 
-func newApp(client rex.Client, stdin io.Reader, stdout, stderr io.Writer) *app {
-	return &app{client: client, stdin: stdin, stdout: stdout, stderr: stderr, terminal: isTerminal(stdout)}
+func newApp(client rex.Client, projects fs.FS, stdin io.Reader, stdout, stderr io.Writer) *app {
+	return &app{client: client, projects: projects, stdin: stdin, stdout: stdout, stderr: stderr, terminal: isTerminal(stdout)}
 }
 
 func (a *app) run(ctx context.Context, args []string) int {
@@ -64,6 +80,8 @@ func (a *app) run(ctx context.Context, args []string) int {
 		return a.send(ctx, args[1:])
 	case "status":
 		return a.status(ctx, args[1:])
+	case "reply":
+		return a.reply(ctx, args[1:])
 	case "help", "-h", "--help":
 		if _, err := fmt.Fprint(a.stdout, usage); err != nil {
 			return exitFailure

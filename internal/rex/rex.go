@@ -37,6 +37,12 @@ type Record struct {
 	UpdatedAt time.Time
 }
 
+type ResumeRecord struct {
+	Program string
+	Chosen  bool
+	Command []string
+}
+
 type EventType string
 
 const (
@@ -61,6 +67,7 @@ type Client interface {
 	Pane(ctx context.Context, t Target) (Pane, error)
 	Blocks(ctx context.Context, t Target) ([]Block, error)
 	ProgramStatus(ctx context.Context, t Target) ([]Record, error)
+	ResumeRecords(ctx context.Context, t Target) ([]ResumeRecord, error)
 	Watch(ctx context.Context, t Target) (<-chan Event, error)
 	Send(ctx context.Context, t Target, text string) error
 	SendKey(ctx context.Context, t Target, key string) error

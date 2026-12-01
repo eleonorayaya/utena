@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ var testPane = rex.Pane{SessionID: "session:work", BlockID: "block:agent"}
 
 func runApp(client rex.Client, stdin string, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := newApp(client, strings.NewReader(stdin), &stdout, &stderr).run(context.Background(), args)
+	code := newApp(client, os.DirFS("testdata/projects"), strings.NewReader(stdin), &stdout, &stderr).run(context.Background(), args)
 	return code, stdout.String(), stderr.String()
 }
 
@@ -60,6 +61,7 @@ func TestApp_RejectsBadCommandLines(t *testing.T) {
 		{"bad for", []string{"wait", "--for", "soon"}},
 		{"send with two texts", []string{"send", "one", "two"}},
 		{"status with an argument", []string{"status", "extra"}},
+		{"reply with an argument", []string{"reply", "extra"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

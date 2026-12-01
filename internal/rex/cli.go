@@ -92,6 +92,29 @@ func (c *CLI) ProgramStatus(ctx context.Context, t Target) ([]Record, error) {
 	return records, nil
 }
 
+func (c *CLI) ResumeRecords(ctx context.Context, t Target) ([]ResumeRecord, error) {
+	args := append([]string{"block", "call"}, scope(t)...)
+	out, err := c.output(ctx, t, nil, append(args, "program_resume_records")...)
+	if err != nil {
+		return nil, err
+	}
+	var v struct {
+		Records []struct {
+			Program string   `json:"program"`
+			Chosen  bool     `json:"chosen"`
+			Command []string `json:"command"`
+		} `json:"records"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return nil, fmt.Errorf("decode program resume records: %w", err)
+	}
+	records := make([]ResumeRecord, 0, len(v.Records))
+	for _, r := range v.Records {
+		records = append(records, ResumeRecord{Program: r.Program, Chosen: r.Chosen, Command: r.Command})
+	}
+	return records, nil
+}
+
 func (c *CLI) Send(ctx context.Context, t Target, text string) error {
 	_, err := c.output(ctx, t, strings.NewReader(text), append([]string{"send"}, scope(t)...)...)
 	return err
