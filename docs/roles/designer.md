@@ -22,7 +22,7 @@ You do the design work: you write and revise proposals and specs, answer review 
 
 ## Artifact
 
-The proposal or spec, written or revised at its path, and an evidence file next to it if you ran anything. Under the title come two lines, in this order: `Outcome: DONE` or `Outcome: WAITING ON OWNER`, then `Revision: N`. It's `WAITING ON OWNER` when "Owner decisions" isn't empty. End your turn with the same outcome in one line. Then you're done.
+The proposal or spec, written or revised at its path, and an evidence file next to it if you ran anything. Under the title come two lines, in this order: `Outcome: DONE` or `Outcome: WAITING ON OWNER`, then `Revision: N`. It's `WAITING ON OWNER` when "Owner decisions" isn't empty. `Outcome` says whether you are waiting on the owner. It says nothing about reviews or sign-offs. End your turn with the same outcome in one line. Then you're done.
 
 ## Launch command and message
 
