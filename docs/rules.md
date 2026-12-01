@@ -1,6 +1,6 @@
 # Rules
 
-Every rule we've decided, in one place. A new rule is added here as soon as it's decided. The rules enforcer checks each spec against this file before it goes to an implementer.
+Every rule we've decided about how we work, in one place. What the product does and how it's built is in `docs/requirements.md`. A new rule is added here as soon as it's decided. The rules enforcer checks each spec against this file before it goes to an implementer.
 
 ## Working with the owner
 
@@ -24,21 +24,13 @@ Every rule we've decided, in one place. A new rule is added here as soon as it's
 ## Tasks
 
 - Each task has a directory, `docs/tasks/NN-name/`, holding its spec and every artifact produced for it.
-- Before a spec goes to an implementer, the design auditor and the rules enforcer must both sign it off, each in their own artifact. A spec without both sign-offs isn't sent.
+- Before a spec goes to an implementer, the design auditor and the rules enforcer must both sign it off: the design auditor against `docs/requirements.md`, the rules enforcer against this file, each in their own artifact. A spec without both sign-offs isn't sent.
 - Roles are one-shot agents. Each one gets its brief from `docs/roles/`, writes its artifact, and is done. Every role in a task runs as a labelled pane, named after its role, in that task's Rex session.
 - Role agents run Claude Code with `--settings '{"tui":"default"}'`, so their output stays in Rex's scrollback.
 - The orchestrator starts each role, waits for it with `utena send --wait`, reads its artifact, and decides the next step. Results come from artifacts, not from reading an agent's screen or conversation.
 - A review finding blocks only with evidence: a failing command, a counterexample or a reproduction. Anything else is a note. After two review rounds that don't resolve a blocking finding, it goes to the owner.
 - Once a review passes, the orchestrator merges the PR into `next`, then removes the task's Rex session, worktree and branch.
 - The orchestrator supervises every agent it starts and answers their prompts. It never hands that to the owner.
-
-## Design
-
-- Use Rex as the transport, runtime and supervisor wherever it can do the job, rather than reinventing it. Tight coupling to Rex is fine.
-- The CLI mirrors Rex's command structure, flags, target rules and exit codes as closely as possible, unless that causes a problem. Any difference is written down, with why.
-- Agents are addressed by pane label. A role's label is its role name.
-- All product code reaches Rex only through `internal/rex`, which always passes `--autostart=false`. Test setup may run `rex` directly, for example to start a throwaway Rex server.
-- While the old utena is installed, `next` uses `utena-next` in every default path.
 
 ## Code
 

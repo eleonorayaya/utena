@@ -9,6 +9,14 @@ What utena has to do, as decided with the owner. The design and the specs follow
 - Work for agents on any host Rex can reach, through Rex's own `-S` and `REX_SERVER`.
 - Support the task process in `docs/rules.md`: each task's roles live in one Rex session, as panes labelled by role. The orchestrator drives them through utena.
 
+## How it's built
+
+- Use Rex as the transport, runtime and supervisor wherever it can do the job, rather than reinventing it. Tight coupling to Rex is fine.
+- The CLI mirrors Rex's command structure, flags, target rules and exit codes as closely as possible, unless that causes a problem. Any difference is written down, with why.
+- Agents are addressed by pane label. A role's label is its role name.
+- All product code reaches Rex only through `internal/rex`, which always passes `--autostart=false`. Test setup may run `rex` directly, for example to start a throwaway Rex server.
+- While the old utena is installed, `next` uses `utena-next` in every default path.
+
 ## Wanted later, added only when a real need shows up
 
 - Sessions that utena sets up itself, with their repo checkouts and branches, and removes when they're done.
