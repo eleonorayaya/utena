@@ -24,7 +24,7 @@ The code standards already decided Task, golangci-lint and CI. The question is w
 
 ## Answers to the review
 
-1. **CI:** no failure needs it before 001 merges. I accept the deferral, with the reviewer's condition for adding it.
+1. **CI:** no failure needs it before 001 merges. I accept the deferral. CI is added the first time a failing check gets merged unnoticed. I dropped the reviewer's other condition, "when the first real code PR is open", because this task's own PR would meet it at once.
 2. **Task and Go:** both are installed on the orchestrator's machine. `go.mod` pins that machine's Go version. Hosts reached through Rex don't need Go or Task, because the CLI only runs on the orchestrator's machine and talks to hosts with `rex -S`.
 3. **The module path** is `github.com/eleonorayaya/utena`, which is the repo's path. The `utena-next` rule is about default paths on disk, not the module path.
 4. **`task install`** installs one binary, named `utena-next`, into `$GOBIN`. That keeps it from being confused with the old `utena`, which comes first on `PATH`.
