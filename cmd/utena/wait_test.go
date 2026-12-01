@@ -171,7 +171,8 @@ func TestWait_PassesThroughRexExitCodes(t *testing.T) {
 		{"stream lost the server", func(c *rex.FakeClient) {
 			c.Events = []rex.Event{{Type: rex.StreamEnded, Err: unreachable}}
 		}, 4, "Error: no Rex server is running\n"},
-		{"other rex failure", func(c *rex.FakeClient) { c.PaneErr = usage }, 1, "Error: bad flag\n"},
+		{"invalid rex command line", func(c *rex.FakeClient) { c.PaneErr = usage }, 2, "Error: bad flag\n"},
+		{"other rex failure", func(c *rex.FakeClient) { c.PaneErr = &rex.ExitError{Code: 1, Stderr: "boom"} }, 1, "Error: boom\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

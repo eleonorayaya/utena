@@ -77,6 +77,7 @@ func TestStatus_PassesThroughRexExitCodes(t *testing.T) {
 	}{
 		{"session not found", func(c *rex.FakeClient) { c.BlocksErr = &rex.ExitError{Code: 3} }, 3},
 		{"unreachable", func(c *rex.FakeClient) { c.BlocksErr = &rex.ExitError{Code: 4} }, 4},
+		{"invalid command line", func(c *rex.FakeClient) { c.BlocksErr = &rex.ExitError{Code: 2} }, 2},
 		{"unreachable reading a pane", func(c *rex.FakeClient) {
 			c.StatusErr["block:01-aaaaaa"] = &rex.ExitError{Code: 4}
 		}, 4},

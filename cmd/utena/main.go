@@ -120,7 +120,7 @@ func (a *app) fail(ctx context.Context, err error) int {
 	}
 	a.printError(err.Error())
 	var ee *rex.ExitError
-	if errors.As(err, &ee) && (ee.Code == exitNotFound || ee.Code == exitUnreachable) {
+	if errors.As(err, &ee) && (ee.Code == exitUsage || ee.Code == exitNotFound || ee.Code == exitUnreachable) {
 		return ee.Code
 	}
 	return exitFailure

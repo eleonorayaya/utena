@@ -82,6 +82,7 @@ func TestSend_PassesThroughRexExitCodes(t *testing.T) {
 	}{
 		{"send not found", func(c *rex.FakeClient) { c.SendErr = &rex.ExitError{Code: 3} }, []string{"send", "hi"}, 3},
 		{"send unreachable", func(c *rex.FakeClient) { c.SendErr = &rex.ExitError{Code: 4} }, []string{"send", "hi"}, 4},
+		{"send invalid timeout", func(c *rex.FakeClient) { c.SendErr = &rex.ExitError{Code: 2} }, []string{"send", "--timeout", "soon", "hi"}, 2},
 		{"key not found", func(c *rex.FakeClient) { c.SendKeyErr = &rex.ExitError{Code: 3} }, []string{"send", "hi"}, 3},
 		{"wait pane not found", func(c *rex.FakeClient) { c.PaneErr = &rex.ExitError{Code: 3} }, []string{"send", "--wait", "hi"}, 3},
 		{"wait unreachable", func(c *rex.FakeClient) { c.WatchErr = &rex.ExitError{Code: 4} }, []string{"send", "--wait", "hi"}, 4},
