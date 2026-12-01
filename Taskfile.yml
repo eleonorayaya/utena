@@ -8,11 +8,15 @@ tasks:
   run:
     deps: [build]
     cmds:
-      - ./out/utenad
+      - ./out/utena {{.CLI_ARGS}}
 
   test:
     cmds:
       - go test -race ./...
+
+  test:rex:
+    cmds:
+      - go test -race -count=1 -tags rex -run TestRex -v ./cmd/utena/
 
   fmt:
     cmds:
@@ -24,4 +28,4 @@ tasks:
 
   install:
     cmds:
-      - go install ./cmd/utenad
+      - go install ./cmd/utena
