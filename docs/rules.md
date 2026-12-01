@@ -53,6 +53,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - A review or sign-off written against an earlier version of its document, or of something the document relies on, is stale. Re-run it or flag it.
 - A re-check covers only whether each finding of the previous round was fixed, and whether the fixes broke anything. New findings on untouched text go in a follow-ups list and don't block.
 - Start every independent piece that's available, each in its own Rex session. There's no fixed cap. While one waits on a role, drive the others. Before starting a piece, check it doesn't depend on an in-flight piece or touch the same files. If it does, it waits.
+- A dependency blocks only the stage that needs it, not the whole piece. Proposals and their reviews can run while a dependency is in flight. Each proposal names its dependencies, and only its spec or build waits for them.
 - If any role waits more than 5 minutes for the orchestrator to answer it or read its result, start no new pieces until the orchestrator has caught up.
 - A piece blocked on the owner or the supervisor is parked: its question goes on the owner list, or to the supervisor in one line, and the next piece starts. Parking never ends the orchestrator's turn.
 - Waits run in the background, and the orchestrator acts on whichever role finishes first. Never sit in one foreground wait loop.
