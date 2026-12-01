@@ -7,3 +7,5 @@ Problems found while building and using utena, kept as candidates for the next s
 - `utena wait` relies on `rex events -s` printing a line as soon as it connects. If a future Rex doesn't, a wait with no `--for` waits for the next event in the session.
 - Waits haven't been checked against a session destroyed mid-wait, or a Rex server that disconnects mid-wait.
 - An agent whose program exits while its pane is kept open counts as `exited`.
+- `utena wait` on a newly launched agent returns `unknown` at once, before the agent has reported anything. Spec 04 fixes this.
+- Claude Code's fullscreen renderer keeps no scrollback, so `rex capture` only gets the last screenful. Agents started for tasks use `--settings '{"tui":"default"}'`, whose output stays in scrollback.
