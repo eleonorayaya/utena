@@ -6,7 +6,7 @@ Adds the one shared way to run external commands, such as `git` and `rex`. Read 
 
 - `internal/command`:
   - `Runner` interface: `Run(ctx context.Context, cmd Cmd) (Result, error)`.
-  - `Cmd{Name, Args, Dir, Env, Stdin}`. `Env` adds to the daemon's environment rather than replacing it.
+  - `Cmd{Name, Args, Dir, Env, Stdin}`. `Env` adds to the calling program's environment rather than replacing it.
   - `Result{Stdout, Stderr []byte, ExitCode int}`.
   - `Exec`, the real runner, built with `NewExec()`. It never runs through a shell.
   - A command that exits non-zero returns an error that includes the command name and its trimmed stderr, and the result is still returned. `errors.As` finds an `*ExitError` carrying the exit code.
