@@ -18,3 +18,45 @@ A command that types text into a pane, presses Enter, then waits until the agent
 ## Why
 
 The need is real and recurring. The Go CLI is the option I'd trust most, but the Lua route might be simpler if Rex supports it.
+
+## Answers to the review
+
+1. **Go over Lua:**
+   - Go is testable with a fake `rex`.
+   - It keeps all Rex logic in `internal/rex`.
+   - It can mirror Rex's flags and exit codes.
+
+   A Lua script would also have to be installed into each host's Rex config, or carried along with every call.
+2. **Started and stopped:**
+   - **Started** is the pane's first root Program Status record with `state=working` and an `updated_at` later than the send.
+   - **Stopped** is the next root record after that whose `state` isn't `working`.
+   - **What it prints:** the state; for `blocked`, the `kind` and `msg`; for `error`, the `msg`.
+   - **Other ways it ends:**
+
+     | Case | Result |
+     | --- | --- |
+     | the pane closes mid-run | exit 3 |
+     | `--for` runs out | exit 5 |
+     | the agent never starts working | waits until `--for` |
+3. **Exit codes:**
+
+   | Code | Means |
+   | --- | --- |
+   | 0 | `done` or `idle` |
+   | 6 | `blocked` |
+   | 7 | `error` |
+   | 3 | pane not found, or gone |
+   | 4 | Rex unreachable |
+   | 5 | timed out |
+   | 2 | bad command line |
+
+   `rex wait` returns a child process's exit code. There's no process to take one from here, so these codes are utena's own.
+4. **The race and a busy agent:**
+   - It starts `rex events -s <session>` before sending, and only counts records with an `updated_at` later than the send.
+   - An agent that's already working when the text arrives can still end the wait when its earlier task finishes. That's a known gap, accepted for now.
+5. **Checked live in this conversation, with real Claude Code agents in Rex:**
+   - it reports `idle` at startup;
+   - it reports `working` while it handles a prompt;
+   - it reports `done` at the end of a turn, in both fullscreen and default renderers.
+
+   **Not checked yet:** `blocked` with `kind=permission`. That gets checked while building, before the spec relies on it.
