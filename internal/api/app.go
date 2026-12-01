@@ -21,7 +21,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/firefox"
 	"github.com/eleonorayaya/utena/internal/git"
 	"github.com/eleonorayaya/utena/internal/jobs"
-	"github.com/eleonorayaya/utena/internal/monitor"
 	"github.com/eleonorayaya/utena/internal/mux"
 	"github.com/eleonorayaya/utena/internal/session"
 	"github.com/eleonorayaya/utena/internal/tuios"
@@ -42,7 +41,6 @@ type App struct {
 	Mux       *mux.Module
 	Claude    *claude.ClaudeModule
 	Jobs      *jobs.JobsModule
-	Monitor   *monitor.MonitorModule
 	Coder     *coder.Module
 	Leader    *leader.Module
 }
@@ -95,7 +93,6 @@ func buildApp(gormDB *gorm.DB, fs afero.Fs, cfg Config, muxModule *mux.Module, g
 	if cfg.Follower {
 		leaderAddress = leader.NewAddress(cfg.LeaderURL)
 		gitModule.DisableGitHub()
-		sessionModule.DisableGitHub()
 		sessionModule.Service.RunSetupInForeground()
 		sessionModule.Service.SetSourceReader(workspace.NewLeaderSourceReader(leaderAddress, nil))
 		browserModule = browser.NewFollowerModule(leaderAddress, nil, sessions)
@@ -125,7 +122,6 @@ func buildApp(gormDB *gorm.DB, fs afero.Fs, cfg Config, muxModule *mux.Module, g
 		Mux:       muxModule,
 		Claude:    claude.NewClaudeModule(database),
 		Jobs:      jobsModule,
-		Monitor:   monitor.NewMonitorModule(bus),
 		Coder:     coderModule,
 		Leader:    leader.NewModule(leaderAddress),
 	}
@@ -240,7 +236,6 @@ func (a *App) modules() []moduleEntry {
 		{"bundles", "/bundles", a.Bundles},
 		{"browser", "/browser", a.Browser},
 		{"jobs", "/jobs", a.Jobs},
-		{"monitor", "/monitor", a.Monitor},
 		{"leader", "/leader", a.Leader},
 	}
 }

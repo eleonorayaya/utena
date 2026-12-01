@@ -23,8 +23,6 @@ workspace (depends on: git)
 session (depends on: workspace, git, mux, eventbus)
     ↓
 mux (depends on: eventbus; driven by tuios via mux.Driver)
-    ↓
-monitor (depends on: eventbus)
 ```
 
 `git` sits at the bottom: it never imports another domain, and everything above may call it directly. It notifies upward with `git.EventPRUpdated` on the event bus.
@@ -92,9 +90,7 @@ See: `internal/mux/resources.go`, `internal/tuios/driver.go`, `internal/tui/top/
 
 ### Daemon → Claude (Session Events)
 
-At session start, the `utena-claude` plugin's monitor runs `utena monitor $UTENA_SESSION_ID`, which opens a websocket to `GET /monitor/ws?session_id=<id>` and echoes each frame to stdout. The daemon pushes one JSON text frame per event; Claude receives each stdout line as a notification.
-
-Plugin monitors only accept a shell `command`, not the Monitor tool's `ws` input — hence the thin client. It retries every 5s, so it survives a daemon restart.
+Turned off. The `utena-claude` plugin registers no monitor, the daemon does not mount `/monitor`, and the `utena monitor` command is gone, so `eventbus.SessionNotification` events have no subscriber. `internal/monitor/` is kept but unwired; restoring it means re-adding it to `App.modules()` and restoring `cmd/tui/monitor.go` from git history.
 
 Flow:
 1. A service notices a change it wants Claude to know about (e.g. `SessionService.handlePRUpdated` sees a PR state change)
@@ -102,7 +98,7 @@ Flow:
 3. `MonitorService` marshals the event and fans it out to that session's sockets
 4. On connect, `MonitorService` first sends a snapshot of current state from `SessionService.SessionSnapshot`
 
-See: `internal/monitor/`, `cmd/tui/monitor.go`, `plugins/utena-claude/monitors/monitors.json`, `docs/adding-features.md`
+See: `internal/monitor/`, `docs/adding-features.md`
 
 ### TUI → Daemon
 

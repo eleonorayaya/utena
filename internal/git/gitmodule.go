@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -70,26 +69,6 @@ func (m *GitModule) Models() []any {
 	return []any{&Repo{}, &Branch{}, &Worktree{}, &PullRequest{}}
 }
 
-type prSyncTask struct {
-	service *GitService
-}
-
-func (t *prSyncTask) Name() string            { return "git.prs" }
-func (t *prSyncTask) Interval() time.Duration { return 30 * time.Second }
-func (t *prSyncTask) Run(ctx context.Context) error {
-	repos := t.service.repoStore.List()
-	for _, repo := range repos {
-		slog.Info("syncing PRs for repo", "repo", repo.FullName)
-		if err := t.service.SyncRepoPRs(ctx, &repo); err != nil {
-			if errors.Is(err, ErrNoGitHubClient) {
-				return err
-			}
-			slog.Warn("failed to sync PRs for repo", "repo", repo.FullName, "error", err)
-		}
-	}
-	return nil
-}
-
 type branchSyncTask struct {
 	service *GitService
 }
@@ -107,8 +86,5 @@ func (t *branchSyncTask) Run(ctx context.Context) error {
 }
 
 func (m *GitModule) RegisterJobs(svc *jobs.JobService) {
-	if !m.githubDisabled {
-		svc.Register(&prSyncTask{service: m.Service})
-	}
 	svc.Register(&branchSyncTask{service: m.Service})
 }

@@ -7,15 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestSessionModule_DisableGitHubSkipsPRActivity(t *testing.T) {
-	enabled := jobs.NewJobService()
-	(&SessionModule{}).RegisterJobs(enabled)
-	assert.NoError(t, enabled.TriggerJob("session.pr_activity"))
-
-	module := &SessionModule{}
-	module.DisableGitHub()
-	disabled := jobs.NewJobService()
-	module.RegisterJobs(disabled)
-	assert.Error(t, disabled.TriggerJob("session.pr_activity"))
-	assert.NoError(t, disabled.TriggerJob("session.branches"))
+func TestSessionModule_DoesNotPollPRActivity(t *testing.T) {
+	svc := jobs.NewJobService()
+	(&SessionModule{}).RegisterJobs(svc)
+	assert.Error(t, svc.TriggerJob("session.pr_activity"))
+	assert.NoError(t, svc.TriggerJob("session.branches"))
 }
