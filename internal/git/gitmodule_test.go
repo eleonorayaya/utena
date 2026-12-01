@@ -32,7 +32,7 @@ func TestGitModule_RegisterJobs(t *testing.T) {
 	svc := jobs.NewJobService()
 	module.RegisterJobs(svc)
 
-	assert.NoError(t, svc.TriggerJob("git.prs"))
+	assert.Error(t, svc.TriggerJob("git.prs"))
 	assert.NoError(t, svc.TriggerJob("git.branches"))
 	assert.Error(t, svc.TriggerJob("nonexistent"))
 }

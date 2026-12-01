@@ -41,7 +41,6 @@ func main() {
 	rootCmd.AddCommand(shellInitCmd())
 	rootCmd.AddCommand(sessionsCmd())
 	rootCmd.AddCommand(statusLineCmd())
-	rootCmd.AddCommand(monitorCmd())
 	rootCmd.AddCommand(attachCmd())
 	rootCmd.AddCommand(workspaceCmd())
 	rootCmd.AddCommand(hookCmd())

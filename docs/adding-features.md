@@ -53,7 +53,7 @@ See `docs/backend-patterns.md` Pattern 7 for the full event bus pattern includin
 
 ## Adding a Session Event for Claude's Monitor
 
-Each Claude session runs `utena monitor $UTENA_SESSION_ID` as a plugin monitor (`plugins/utena-claude/monitors/monitors.json`), which holds a websocket to `GET /monitor/ws?session_id=<id>`. Every text frame becomes one notification in that Claude session.
+This path is turned off: the plugin registers no monitor, the daemon does not mount `/monitor`, and `utena monitor` has been removed, so published session events reach no one. The rest of this section describes how it worked when wired up.
 
 The monitor module is transport only — it holds no domain state and depends on no other domain. To feed a new kind of event to Claude, publish from the service that owns the data:
 
@@ -85,7 +85,7 @@ Reviews and comments authored by the daemon's own GitHub user are dropped — yo
 
 ### Polling activity without burning the API budget
 
-`SessionService.SyncPRActivity` (job `session.pr_activity`, 60s) is the driver, not the git module: only PRs whose head branch belongs to a live session are worth polling, and session is the module that knows which those are. Each PR costs up to three GitHub calls per tick, so keep that scoping if you add a source.
+The `session.pr_activity` job and the 30s `git.prs` job are both disabled: nothing calls `SessionService.SyncPRActivity`, so `pull_request_review`, `pull_request_review_comment` and `ci_checks` are not emitted. Re-registering the job in `SessionModule.RegisterJobs` turns it back on. PR rows are no longer refreshed in the background, so `pull_request` events fire only when something calls `GitService.SyncRepoPRs` directly. `SessionService.SyncPRActivity` is the driver, not the git module: only PRs whose head branch belongs to a live session are worth polling, and session is the module that knows which those are. Each PR costs up to three GitHub calls per tick, so keep that scoping if you add a source.
 
 `GitService.SyncPRActivity` owns the GitHub calls and the change detection. Watermarks live on the `PullRequest` row (`ActivityBaselined`, `LastReviewID`, `LastReviewCommentID`, `ChecksHeadSHA`, `ChecksState`), so a daemon restart does not replay old activity. Two rules worth preserving:
 
