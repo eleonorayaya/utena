@@ -38,7 +38,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 
 ## Artifacts
 
-- Everything goes into artifacts: files in the repo or on a PR.
+- Everything goes into artifacts: files in the repo or on a PR. The one exception is the owner list (`owner-review.md`) and the backlog (`backlog.md`), which live in `~/utena-next-artifacts/`, outside the repo.
 
 ## Tasks and agents
 
