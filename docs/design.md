@@ -8,8 +8,6 @@ utena is a small command-line tool on top of Rex. It adds only what Rex doesn't 
 - `utena` runs `rex` and takes Rex's targeting as it is: `-s`, `-b`, `-S`, `REX_SERVER` and `REX_BLOCK`. It mirrors Rex's command style, flags and exit codes.
 - utena keeps no state of its own: no server, no database, no config.
 
-## Rules for growing it
+## Rules
 
-- Each change is the smallest piece that makes utena more useful. It's specced in `docs/specs/`, built by an implementer, reviewed, then merged.
-- A piece is added only when a real need shows up while using utena. Anything that utena is still useful without is left out.
-- When something unexpected comes up, the design is reconsidered from that point, including deleting or redesigning work already done. Finished work counts for nothing when choosing.
+All rules, including how utena grows, are in `docs/rules.md`. Product requirements are in `docs/requirements.md`.
