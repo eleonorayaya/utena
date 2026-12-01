@@ -9,6 +9,10 @@ tasks:
     cmds:
       - go test -race ./...
 
+  test-remote:
+    cmds:
+      - go test -race -v -count=1 -tags remote -run TestRun_SendsToASecondRexServer ./cmd/utena-next
+
   install:
     cmds:
       - go install ./cmd/utena-next
