@@ -1,9 +1,9 @@
 # utena
 
-`utenad` is a daemon that runs coding-agent sessions on hosts.
+`utena` is a small command-line tool on top of [Rex](https://www.superlogical.com/rex/docs/) for driving coding agents.
 
 ## Docs
 
-- [Models and interfaces](docs/models-and-interfaces.md): the design.
-- [Code standards](docs/code-standards.md): how the code is written.
-- [UI standards](docs/ui-standards.md): rules for any client of the daemon.
+- [Design](docs/design.md)
+- [Code standards](docs/code-standards.md)
+- [Specs](docs/specs/)

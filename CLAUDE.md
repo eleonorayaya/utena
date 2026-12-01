@@ -2,9 +2,9 @@
 
 Read these before changing anything:
 
-- `docs/models-and-interfaces.md`: the design. The code follows it.
-- `docs/code-standards.md`: how the code is written.
-- `docs/ui-standards.md`: rules for any client of the daemon.
+- `docs/design.md`: the design. The code follows it.
+- `docs/code-standards.md`: how the code is written. Sections about things the code doesn't have yet, such as HTTP or a database, don't apply.
+- `docs/specs/`: the spec for the piece being built.
 
 Use `task <target>` from the repo root for everything. Never run `go` directly.
 
