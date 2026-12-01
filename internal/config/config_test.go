@@ -28,7 +28,7 @@ func fakeFiles(files map[string]string) func(string) ([]byte, error) {
 	}
 }
 
-const defaultFile = "/home/u/.config/utena/config.json"
+const defaultFile = "/home/u/.config/utena-next/config.json"
 
 func TestLoad_Precedence(t *testing.T) {
 	t.Parallel()
@@ -43,13 +43,13 @@ func TestLoad_Precedence(t *testing.T) {
 		{
 			name: "default under HOME",
 			env:  map[string]string{"HOME": "/home/u"},
-			want: "/home/u/utena-sessions",
+			want: "/home/u/utena-next-sessions",
 		},
 		{
 			name:  "missing default file is fine",
 			env:   map[string]string{"HOME": "/home/u"},
 			files: map[string]string{},
-			want:  "/home/u/utena-sessions",
+			want:  "/home/u/utena-next-sessions",
 		},
 		{
 			name:  "file overrides default",
@@ -60,7 +60,7 @@ func TestLoad_Precedence(t *testing.T) {
 		{
 			name:  "file under XDG_CONFIG_HOME",
 			env:   map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/xdg/config"},
-			files: map[string]string{"/xdg/config/utena/config.json": `{"host": {"root": "/from/xdg"}}`, defaultFile: `{"host": {"root": "/from/home"}}`},
+			files: map[string]string{"/xdg/config/utena-next/config.json": `{"host": {"root": "/from/xdg"}}`, defaultFile: `{"host": {"root": "/from/home"}}`},
 			want:  "/from/xdg",
 		},
 		{

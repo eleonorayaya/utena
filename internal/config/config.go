@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const appName = "utena-next"
+
 var ErrNotAbsolute = errors.New("must be an absolute path")
 
 type Config struct {
@@ -36,7 +38,7 @@ type Host struct {
 
 func (h *Host) Defaults(env func(string) (string, bool)) {
 	home, _ := env("HOME")
-	h.Root = filepath.Join(home, "utena-sessions")
+	h.Root = filepath.Join(home, appName+"-sessions")
 }
 
 func (h *Host) RegisterFlags(fs *flag.FlagSet) {

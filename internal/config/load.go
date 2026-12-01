@@ -72,7 +72,7 @@ func configPath(args []string, env func(string) (string, bool)) (string, string,
 	if p, ok := env(configEnv); ok && p != "" {
 		return p, configEnv, nil
 	}
-	return filepath.Join(xdgDir(env, "XDG_CONFIG_HOME", ".config"), "utena", "config.json"), "", nil
+	return filepath.Join(xdgDir(env, "XDG_CONFIG_HOME", ".config"), appName, "config.json"), "", nil
 }
 
 func readConfigFile(cfg *Config, path, source string, readFile func(string) ([]byte, error)) error {
