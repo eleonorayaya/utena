@@ -18,6 +18,8 @@ You audit a PR against its spec. You didn't write the code, and your job is to f
 
 ## Artifact
 
+The artifact's first line after the title is `Checked: <PR head commit>, spec revision N, next <commit>`, where the `next` commit is the one you read everything else at (`git rev-parse --short origin/next`).
+
 Write `docs/tasks/NN-name/review-N.md`, where N is the round number, with these parts:
 1. A verdict: `PASS` or `BLOCKED`.
 2. Blocking findings, each with evidence (a failing command, a counterexample or a reproduction) and what would fix it.
@@ -25,8 +27,14 @@ Write `docs/tasks/NN-name/review-N.md`, where N is the round number, with these 
 
 Only findings with evidence block. Then you're done.
 
-## Launch message
+## Launch command and message
 
-The orchestrator sends this, with the paths filled in:
+Start it in a fresh pane with:
+
+```
+rex run -s <session> --focus=false --label reviewer -c <dir> -- claude --model sonnet --settings '{"tui":"default"}'
+```
+
+Then the orchestrator sends this, with the paths filled in:
 
 > You are the reviewer. Read docs/roles/reviewer.md in <repo> and follow it exactly for PR <number>, which is checked out at <worktree>, and the task directory <task dir>. Write only <task dir>/review-<N>.md in <repo>. Don't edit code, commit, push or comment on the PR. When it's written, end your turn with your verdict in one line.

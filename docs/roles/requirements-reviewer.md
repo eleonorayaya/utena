@@ -18,6 +18,8 @@ You decide whether a proposal should be built at all. You didn't write it. Your 
 
 ## Artifact
 
+The artifact's first line after the title is `Checked: revision N, next <commit>`: the `Revision:` line of what you checked, and the commit of `next` you read everything else at (`git rev-parse --short origin/next`).
+
 Write `docs/proposals/NNN-name.review.md` with these parts:
 1. A verdict: `ACCEPT`, `ACCEPT SIMPLIFIED` (spell out the simplified version), or `REJECT`.
 2. The reasons, briefly, covering each question above.
@@ -25,8 +27,14 @@ Write `docs/proposals/NNN-name.review.md` with these parts:
 
 Then you're done. Don't edit the proposal.
 
-## Launch message
+## Launch command and message
 
-The orchestrator sends this, with the paths filled in:
+Start it in a fresh pane with:
+
+```
+rex run -s <session> --focus=false --label requirements-reviewer -c <dir> -- claude --model sonnet --settings '{"tui":"default"}'
+```
+
+Then the orchestrator sends this, with the paths filled in:
 
 > You are the goal alignment and requirements reviewer. Read docs/roles/requirements-reviewer.md in <repo> and follow it exactly for <proposal>. Work only inside <repo>. Write only <proposal without .md>.review.md. Don't edit anything else, commit, or push. When it's written, end your turn with your verdict in one line.

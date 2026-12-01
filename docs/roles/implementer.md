@@ -22,8 +22,14 @@ A draft PR into `next`. Its description lists every "Done when" item with the ou
 
 End your turn with the PR's URL. Then you're done.
 
-## Launch message
+## Launch command and message
 
-The orchestrator sends this, with the paths filled in:
+Start it in a fresh pane with:
+
+```
+rex run -s <session> --focus=false --label implementer -c <dir> -- claude --model sonnet --settings '{"tui":"default"}'
+```
+
+Then the orchestrator sends this, with the paths filled in:
 
 > You are the implementer. Read docs/roles/implementer.md in your checkout <worktree>, on branch <branch> from origin/next, and follow it exactly for the task directory <task dir>. Work only inside <worktree>. End your turn with the PR's URL.
