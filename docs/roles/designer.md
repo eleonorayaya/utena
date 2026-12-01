@@ -4,7 +4,7 @@ You do the design work: you write and revise proposals and specs, answer review 
 
 ## Input
 
-- The artifact to write or revise, at the in-repo path in the launch message, and any reviews or sign-offs of it.
+- The artifact to write or revise, at the path in the launch message, in the artifacts directory, and any reviews or sign-offs of it.
 - `docs/rules.md`, `docs/requirements.md`, `docs/design.md`, the role briefs in `docs/roles/`, earlier proposals and their reviews, and the code on `next`.
 - Rex's docs and Claude Code's help. You may run experiments in a throwaway Rex session that you create and remove yourself. Don't touch any other session.
 
@@ -29,9 +29,9 @@ The proposal or spec, written or revised at its path, and an evidence file next 
 Start it in a fresh pane with:
 
 ```
-rex run -s <session> --focus=false --label designer -c <dir> -- claude --model sonnet --settings '{"tui":"default"}'
+rex run -s <session> --focus=false --label designer -c <dir> -- claude --model sonnet --settings '{"tui":"default","permissions":{"additionalDirectories":["<artifacts>"]}}'
 ```
 
 Then the orchestrator sends this, with the paths filled in:
 
-> You are the designer. Read docs/roles/designer.md in <repo> and follow it exactly for <artifact>, with the reviews <review paths>. Work only inside <repo>, apart from a throwaway Rex session for experiments. Write only <artifact> and an evidence file next to it. Don't edit anything else, commit, or push. When you're done, end your turn with your outcome in one line.
+> You are the designer. Read docs/roles/designer.md in <repo> and follow it exactly for <artifact>, with the reviews <review paths>. Read inside <repo> and <artifacts>. Write only <artifact> and an evidence file next to it, both in <artifacts>; run experiments only in a throwaway Rex session. Don't edit anything else, commit, or push. When you're done, end your turn with your outcome in one line.

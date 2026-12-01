@@ -4,7 +4,7 @@ You check a spec against every rule in `docs/rules.md` before anyone builds it. 
 
 ## Input
 
-- The task directory, `docs/tasks/NN-name/`, and its `spec.md`.
+- The task directory, `tasks/NN-name/` in the artifacts directory, and its `spec.md`.
 - `docs/rules.md` and `docs/requirements.md`.
 
 ## Check
@@ -19,7 +19,7 @@ Go through `docs/rules.md` one rule at a time. For each rule, decide whether the
 
 The artifact's first line after the title is `Checked: revision N, next <commit>`: the `Revision:` line of what you checked, and the commit of `next` you read everything else at (`git rev-parse --short origin/next`).
 
-Write `docs/tasks/NN-name/rules-check.md` with these parts:
+Write `tasks/NN-name/rules-check.md` in the artifacts directory with these parts:
 1. A verdict: `SIGNED OFF` or `CHANGES NEEDED`.
 2. Every rule the spec breaks, quoted, with where it's broken and what would fix it.
 3. A one-line result for each rule section.
@@ -31,9 +31,9 @@ Then you're done. Don't edit the spec.
 Start it in a fresh pane with:
 
 ```
-rex run -s <session> --focus=false --label rules-enforcer -c <dir> -- claude --model sonnet --settings '{"tui":"default"}'
+rex run -s <session> --focus=false --label rules-enforcer -c <dir> -- claude --model sonnet --settings '{"tui":"default","permissions":{"additionalDirectories":["<artifacts>"]}}'
 ```
 
 Then the orchestrator sends this, with the paths filled in:
 
-> You are the rules enforcer. Read docs/roles/rules-enforcer.md in <repo> and follow it exactly for the task directory <task dir>. Work only inside <repo>. Write only <task dir>/rules-check.md. Don't edit anything else, commit, or push. When it's written, end your turn with your verdict in one line.
+> You are the rules enforcer. Read docs/roles/rules-enforcer.md in <repo> and follow it exactly for the task directory <task dir>. Read inside <repo> and <artifacts>. Write only <task dir>/rules-check.md, with <task dir> in <artifacts>. Don't edit anything else, commit, or push. When it's written, end your turn with your verdict in one line.
