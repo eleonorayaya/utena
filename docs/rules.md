@@ -9,13 +9,14 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 
 ## Go-ahead and approval
 
+- Owner decisions don't block work. This covers every rule that asks for the owner's decision or approval, such as approving a `docs/requirements.md` change or adding a package outside the standard library: while the owner can't answer, they're handled the same way. It doesn't cover a go-ahead. "Only create or change files after an explicit go-ahead for that specific work", "Undoing your own change needs a go-ahead too" and the rule on tentative remarks still stand: a go-ahead is permission to start, not a decision to make and log. If the work can go on with the decision deferred, defer it. Otherwise, if the choice is reversible, make the best choice you can, follow it, and log it in the owner list (`owner-review.md` in `~/utena-next-artifacts/`) with what was chosen, why, and how to undo it. Only an irreversible or outward-publishing choice waits for the owner, and the work around it goes on.
 - Only create or change files after an explicit go-ahead for that specific work. An answer to a narrow question isn't approval of a plan.
 - Standing go-ahead for building utena: pick the next smallest useful piece, write a short spec saying what you want and what done looks like, run the agent roles in a new session to implement and review it, merge it into `next`, and repeat. You decide what each piece is. Each spec still needs the sign-offs under "Tasks and agents" before it goes to an implementer.
 - "Assume everything I don't disagree with is agreed" was set for the section-by-section review of the code standards, where the owner had seen each section. It isn't a go-ahead for work the owner hasn't seen.
-- Generally, don't add a package outside the standard library without talking it through with the owner first. The approved list is in `docs/requirements.md`.
+- Generally, don't add a package outside the standard library without talking it through with the owner first. The approved list is in `docs/requirements.md`. If the owner can't answer, see "Owner decisions don't block work": adding a package is reversible, so it's chosen and logged.
 - Don't hold on to work nobody asked for.
 - A tentative remark from the owner ("it seems like we might need X") or a clarification is input for a proposal. It's never a go-ahead to edit requirements, rules or specs.
-- `docs/requirements.md` changes only through an accepted proposal plus the owner's approval.
+- `docs/requirements.md` changes only through an accepted proposal plus the owner's approval. If the owner can't answer, the approval is handled under "Owner decisions don't block work", with the change going through a reviewed PR.
 - Undoing your own change needs a go-ahead too.
 
 ## Talking with the owner
@@ -37,7 +38,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 
 ## Artifacts
 
-- Everything goes into artifacts: files in the repo or on a PR.
+- Everything goes into artifacts: files in the repo or on a PR. The one exception is the owner list (`owner-review.md`) and the backlog (`backlog.md`), which live in `~/utena-next-artifacts/`, outside the repo.
 
 ## Tasks and agents
 
@@ -55,14 +56,16 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - Start every independent piece that's available, each in its own Rex session. There's no fixed cap. While one waits on a role, drive the others. Before starting a piece, check it doesn't depend on an in-flight piece or touch the same files. If it does, it waits.
 - A dependency blocks only the stage that needs it, not the whole piece. Proposals and their reviews can run while a dependency is in flight. Each proposal names its dependencies, and only its spec or build waits for them.
 - If any role waits more than 5 minutes for the orchestrator to answer it or read its result, start no new pieces until the orchestrator has caught up.
-- A piece blocked on the owner or the supervisor is parked: its question goes on the owner list, or to the supervisor in one line, and the next piece starts. Parking never ends the orchestrator's turn.
+- A piece blocked on a choice that waits for the owner (see "Owner decisions don't block work") or on the supervisor is parked: its question goes on the owner list, or to the supervisor in one line, and the next piece starts. Parking never ends the orchestrator's turn.
 - Waits run in the background, and the orchestrator acts on whichever role finishes first. Never sit in one foreground wait loop.
 - Each piece gets at most two rounds per gate, and re-checks are scoped. A role still running after 20 minutes gets its pane captured and is answered or stopped. A piece that fails its second round is parked with what's still failing, and the next piece starts.
 - When a piece other pieces depend on fails its second round, a designer re-scopes it instead of leaving it parked: the smallest version that still serves its need, with what the findings are about cut or deferred with a condition, or the findings answered with evidence if they're wrong. The re-scoped artifact starts a new round 1 at each gate.
 - If nothing is in flight, the orchestrator tells the supervisor in one line right away, rather than ending its turn idle.
 - Superseded check files stay untracked until their piece merges, and are deleted at cleanup.
+- Before a piece is cleaned up, its follow-ups are copied into the backlog file (`backlog.md` in `~/utena-next-artifacts/`), each citing its source. Cleanup checks that this has happened.
 - "A PR to `next` is merged once its review is PASS on the current head and `next` hasn't moved since; it doesn't wait on the owner. No direct pushes to `next`." (owner decision)
-- A PR that changes `docs/requirements.md` still needs the owner's approval before it's merged: "`docs/requirements.md` changes only through an accepted proposal plus the owner's approval."
+- A PR that changes `docs/requirements.md` is merged like any other PR. The owner's approval of the change is handled under "Owner decisions don't block work": it's reversible, so it's made and logged in the owner list with how to undo it.
+- A PR that only changes rules is reviewed by a rules enforcer against the sources it cites. For such a PR, `SIGNED OFF` is the PASS in the rule on merging PRs to `next`. In place of the brief's task directory and `Revision:` line, the enforcer gets the PR number and checkout and names the PR head commit, and it writes `docs/pr-NNN.rules-check.md`, untracked.
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.
 
 ## Code
