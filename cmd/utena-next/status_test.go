@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -189,7 +188,7 @@ func TestStatus_SkipsPanesThatClosed(t *testing.T) {
 		if c.stdout.Len() != 0 {
 			t.Fatalf("stdout: %q", c.stdout.String())
 		}
-		if !strings.Contains(c.stderr.String(), "not found") {
+		if got, want := c.stderr.String(), gone.Stderr; got != want {
 			t.Fatalf("stderr: %q", c.stderr.String())
 		}
 	})
@@ -318,8 +317,8 @@ func TestStatus_MapsRexFailuresToExitCodes(t *testing.T) {
 				if c.stdout.Len() != 0 {
 					t.Fatalf("stdout: %q", c.stdout.String())
 				}
-				if !strings.Contains(c.stderr.String(), "rex said no") {
-					t.Fatalf("stderr: %q", c.stderr.String())
+				if got, want := c.stderr.String(), fail.Stderr; got != want {
+					t.Fatalf("stderr: got %q, want %q", got, want)
 				}
 			})
 		}

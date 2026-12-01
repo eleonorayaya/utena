@@ -32,11 +32,12 @@ func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer, ser
 
 	lines, err := service.Run(ctx, rex.Target{Session: *session, Server: *server})
 	if err != nil {
-		printf(stderr, "utena-next: %v\n", err)
 		var exitErr *rex.ExitError
 		if errors.As(err, &exitErr) {
+			printf(stderr, "%s", exitErr.Stderr)
 			return exitErr.ExitCode()
 		}
+		printf(stderr, "%v\n", err)
 		return send.ExitRex
 	}
 

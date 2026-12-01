@@ -3,7 +3,6 @@ package status
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -42,7 +41,7 @@ func NewService(client *rex.Client) *Service {
 func (s *Service) Run(ctx context.Context, target rex.Target) ([]Line, error) {
 	blocks, err := s.client.ListBlocks(ctx, target)
 	if err != nil {
-		return nil, fmt.Errorf("list blocks: %w", err)
+		return nil, err
 	}
 
 	var lines []Line
@@ -60,7 +59,7 @@ func (s *Service) Run(ctx context.Context, target rex.Target) ([]Line, error) {
 				closed = err
 				continue
 			}
-			return nil, fmt.Errorf("read status of %s: %w", block.BlockID, err)
+			return nil, err
 		}
 		lines = append(lines, line(block.Label, records))
 	}
