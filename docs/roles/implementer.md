@@ -26,4 +26,4 @@ End your turn with the PR's URL. Then you're done.
 
 The orchestrator sends this, with the paths filled in:
 
-> You are the implementer. Read docs/roles/implementer.md in your checkout <worktree>, on branch <branch> from origin/next, and follow it exactly for the task directory <task dir>. Work only inside <worktree>. git commit and push need to run outside the sandbox, because the worktree's git data is in /Users/eleonora/dev/utena/.bare. End your turn with the PR's URL.
+> You are the implementer. Read docs/roles/implementer.md in your checkout <worktree>, on branch <branch> from origin/next, and follow it exactly for the task directory <task dir>. Work only inside <worktree>. End your turn with the PR's URL.

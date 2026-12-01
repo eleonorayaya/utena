@@ -19,7 +19,7 @@ You run the process that grows utena. You don't write product code. Roles do the
   ```
   rex run -s <session> --focus=false --label <role> -c <dir> -- claude --model sonnet --settings '{"tui":"default"}'
   ```
-- Give it work with the launch message from its role file, with the paths filled in:
+- Give it work with the launch message from its role file, with the paths filled in. Add anything about this machine the role needs to know, such as where the worktree's git data lives or what needs to run outside a sandbox. That goes in the message only, never in the role files:
 
   ```
   utena-next send -s <session> -b <role> --wait '<message>'
