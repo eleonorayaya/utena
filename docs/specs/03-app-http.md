@@ -18,7 +18,7 @@ Adds `utena-server`'s wiring, the start and stop order, logging and an HTTP serv
   - Helpers to read a path parameter and to decode a JSON body. A body that isn't valid JSON, or has unknown fields, is `invalid`.
   - `Server`, a lifecycle module:
   - `Config{Socket, ShutdownTimeout}`, the `server` section of the config file:
-    - `socket` / `UTENA_SOCKET` / `--socket`, default `$XDG_RUNTIME_DIR/utena/server.sock`, or `~/.local/state/utena/server.sock` when `XDG_RUNTIME_DIR` is unset;
+    - `socket` / `UTENA_SOCKET` / `--socket`, default `$XDG_RUNTIME_DIR/utena-next/server.sock`, or `~/.local/state/utena-next/server.sock` when `XDG_RUNTIME_DIR` is unset;
     - `shutdown_timeout` / `UTENA_SERVER_SHUTDOWN_TIMEOUT` / `--server-shutdown-timeout`, default `10s`.
   - The default socket path is worked out by `config.DefaultSocket(env)`, which the CLI will also use, so both find the socket the same way.
   - It serves HTTP on that Unix socket, not on a TCP port. It creates the socket's directory with mode `0700` and the socket with mode `0600`. A stale socket file left by a server that's no longer running is removed. A socket some other running server is listening on is an error. `Start` returns once it's listening. `Stop` shuts down gracefully within the timeout and removes the socket.

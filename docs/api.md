@@ -4,7 +4,7 @@ The server's HTTP API for `next`, and the `utena` CLI over it. The API follows `
 
 ## Basics
 
-- JSON over HTTP on a Unix socket at a known path: `$XDG_RUNTIME_DIR/utena/server.sock`, or `~/.local/state/utena/server.sock` when `XDG_RUNTIME_DIR` is unset. The server's `socket` setting changes it. v1 has no authentication. Only the user who runs the server can open the socket.
+- JSON over HTTP on a Unix socket at a known path: `$XDG_RUNTIME_DIR/utena-next/server.sock`, or `~/.local/state/utena-next/server.sock` when `XDG_RUNTIME_DIR` is unset. `next` uses `utena-next` in every default path while the old utena is still installed. The server's `socket` setting changes it. v1 has no authentication. Only the user who runs the server can open the socket.
 - IDs carry their type: `host:…`, `repo:…`, `session:…`, `agent:…`, `op:…`. Labels are unique per type, ignoring case. An agent's label is unique within its session.
 - Errors: `{"error": {"code": "not_found", "message": "..."}}`, with codes `not_found` (404), `invalid` (400), `conflict` (409) and `unavailable` (503). A host that can't be reached is `unavailable`.
 - Changes that run on a host return 202, and their progress is read with the session's wait endpoint.
