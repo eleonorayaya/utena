@@ -13,12 +13,7 @@ import (
 
 const usage = "usage: utena-next send -b PANE [-s SESSION] [-S SERVER] [--for DURATION] TEXT"
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, service *send.Service) int {
-	if len(args) == 0 || args[0] != "send" {
-		printf(stderr, "%s\n", usage)
-		return send.ExitUsage
-	}
-
+func runSend(ctx context.Context, args []string, stdout, stderr io.Writer, service *send.Service) int {
 	flags := flag.NewFlagSet("send", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() { printf(stderr, "%s\n", usage) }
@@ -26,7 +21,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, service *
 	session := flags.String("s", "", "rex session")
 	server := flags.String("S", "", "rex server")
 	wait := flags.Duration("for", 0, "stop waiting after this long")
-	if err := flags.Parse(args[1:]); err != nil {
+	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return send.ExitDone
 		}

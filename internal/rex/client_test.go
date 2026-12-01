@@ -105,6 +105,80 @@ func TestClient_PassesRunnerErrorsThrough(t *testing.T) {
 	}
 }
 
+func TestClient_BuildsStatusCalls(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{
+		OnRun: func(args []string) ([]byte, error) {
+			if slices.Contains(args, "ls") {
+				return rex.Fixture(t, "status-e1-block-ls"), nil
+			}
+			return rex.Fixture(t, "status-e2-blocked"), nil
+		},
+	}
+	client := rex.NewClient(runner)
+	ctx := context.Background()
+	target := rex.Target{Session: "work", Server: "host1"}
+
+	blocks, err := client.ListBlocks(ctx, target)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(blocks) != 3 || blocks[1] != (rex.BlockInfo{BlockID: "block:01a230f5-bb4d-7afc-b3ff-f80b317a3bc6", Label: "agent-a", Flavor: rex.TerminalFlavor}) {
+		t.Fatalf("got %+v", blocks)
+	}
+	records, err := client.ProgramStatus(ctx, target, blocks[1].BlockID)
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if len(records) != 2 || records[0].State != "blocked" || records[1].ID == "" {
+		t.Fatalf("got %+v", records)
+	}
+
+	want := [][]string{
+		{"--autostart=false", "-S", "host1", "block", "ls", "-s", "work", "--json"},
+		{"--autostart=false", "-S", "host1", "block", "call", "-s", "work", "-b", "block:01a230f5-bb4d-7afc-b3ff-f80b317a3bc6", "program_status"},
+	}
+	got := runner.Calls()
+	if len(got) != len(want) {
+		t.Fatalf("got %d calls: %v", len(got), got)
+	}
+	for i := range want {
+		if !slices.Equal(got[i], want[i]) {
+			t.Errorf("call %d: got %v, want %v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestClient_StatusRejectsUnreadableOutput(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return []byte("not json"), nil }}
+	client := rex.NewClient(runner)
+	if _, err := client.ListBlocks(context.Background(), rex.Target{}); err == nil {
+		t.Fatal("want an error from ListBlocks")
+	}
+	if _, err := client.ProgramStatus(context.Background(), rex.Target{}, "block:1"); err == nil {
+		t.Fatal("want an error from ProgramStatus")
+	}
+}
+
+func TestRoot_IsTheFirstRecordWithoutAnID(t *testing.T) {
+	t.Parallel()
+
+	records := []rex.Record{{ID: "child", State: "working"}, {State: "blocked"}, {State: "done"}}
+	root, ok := rex.Root(records)
+	if !ok || root.State != "blocked" {
+		t.Fatalf("got %+v, %v", root, ok)
+	}
+	if _, ok := rex.Root(records[:1]); ok {
+		t.Fatal("a child is not a root")
+	}
+	if !rex.IsRoot("") || rex.IsRoot("x") {
+		t.Fatal("IsRoot")
+	}
+}
+
 func TestExitError_MapsCodes(t *testing.T) {
 	t.Parallel()
 
