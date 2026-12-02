@@ -1,0 +1,180 @@
+package main
+
+import (
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/testsupport"
+)
+
+func TestServer_BadSettingExitsTwoNamingIt(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		vars map[string]string
+		args []string
+		want string
+	}{
+		{"missing database url", nil, nil, "server.database_url"},
+		{"bad log level", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x", "UTENA_NEXT_LOG_LEVEL": "loud"}, nil, "server.log_level"},
+		{"bad database log level", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x"}, []string{"--database-log-level", "loud"}, "server.database_log_level"},
+		{"bad database timeout", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x", "UTENA_NEXT_DATABASE_TIMEOUT": "soon"}, nil, "server.database_timeout"},
+		{"zero shutdown timeout", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x"}, []string{"--shutdown-timeout", "0s"}, "server.shutdown_timeout"},
+		{"bad listen", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x", "UTENA_NEXT_LISTEN": "nope"}, nil, "server.listen"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			code, _, stderr := runWithEnv(t, envWith(t, tt.vars), append([]string{"server"}, tt.args...)...)
+
+			assert.Equal(t, 2, code, stderr)
+			assert.Contains(t, stderr, tt.want)
+		})
+	}
+}
+
+func TestServer_UndecodableConfigFileExitsOne(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "c.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"mystery":1}`), 0o600))
+
+	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path}), "server")
+
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, path)
+}
+
+func TestServer_UnreachableDatabaseExitsOneBeforeListening(t *testing.T) {
+	t.Parallel()
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	dead := closed.Addr().String()
+	require.NoError(t, closed.Close())
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = taken.Close() })
+
+	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{
+		"UTENA_NEXT_DATABASE_URL": "postgres://u:p@" + dead + "/d?sslmode=disable",
+		"UTENA_NEXT_LISTEN":       taken.Addr().String(),
+	}), "server")
+
+	assert.Equal(t, 1, code, stderr)
+	assert.Contains(t, stderr, "ping database")
+	assert.NotContains(t, stderr, "listen:")
+}
+
+func TestServer_DatabaseThatNeverAnswersExitsOneWithinTheTimeout(t *testing.T) {
+	t.Parallel()
+	addr := testsupport.HangingListener(t)
+
+	start := time.Now()
+	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{
+		"UTENA_NEXT_DATABASE_URL":     "postgres://u:p@" + addr + "/d",
+		"UTENA_NEXT_DATABASE_TIMEOUT": "300ms",
+		"UTENA_NEXT_LISTEN":           "127.0.0.1:0",
+	}), "server")
+
+	assert.Equal(t, 1, code, stderr)
+	assert.Less(t, time.Since(start), 300*time.Millisecond+3*time.Second)
+}
+
+func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
+	dbURL := testsupport.NewDatabaseURL(t)
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := probe.Addr().String()
+	require.NoError(t, probe.Close())
+	path := filepath.Join(t.TempDir(), "c.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"listen":"`+addr+`","database_url":"`+dbURL+`","shutdown_timeout":"1s"}}`), 0o600))
+	env := envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path})
+	code, _, stderr := runWithEnv(t, env, "config", "set", "server", "http://somewhere")
+	require.Equal(t, 0, code, stderr)
+
+	done := make(chan int, 1)
+	go func() {
+		c, _, _ := runWithEnv(t, env, "server")
+		done <- c
+	}()
+	require.Eventually(t, func() bool {
+		resp, err := http.Get("http://" + addr + "/healthz")
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode == 200
+	}, 10*time.Second, 20*time.Millisecond)
+	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
+	select {
+	case c := <-done:
+		assert.Equal(t, 0, c)
+	case <-time.After(10 * time.Second):
+		t.Fatal("server did not stop")
+	}
+}
+
+func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testing.T) {
+	dbURL, err := url.Parse(testsupport.NewDatabaseURL(t))
+	require.NoError(t, err)
+	forwarder := testsupport.NewForwarder(t, dbURL.Host)
+	dbURL.Host = forwarder.Addr
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := probe.Addr().String()
+	require.NoError(t, probe.Close())
+	env := envWith(t, map[string]string{
+		"UTENA_NEXT_DATABASE_URL":     dbURL.String(),
+		"UTENA_NEXT_LISTEN":           addr,
+		"UTENA_NEXT_DATABASE_TIMEOUT": "30s",
+		"UTENA_NEXT_SHUTDOWN_TIMEOUT": "300ms",
+	})
+
+	type result struct {
+		code   int
+		stderr string
+	}
+	done := make(chan result, 1)
+	go func() {
+		c, _, stderr := runWithEnv(t, env, "server")
+		done <- result{c, stderr}
+	}()
+	require.Eventually(t, func() bool {
+		resp, err := http.Get("http://" + addr + "/healthz")
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode == 200
+	}, 10*time.Second, 20*time.Millisecond)
+
+	forwarder.Stall()
+	go func() {
+		resp, err := http.Get("http://" + addr + "/healthz")
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	require.Eventually(t, func() bool { return forwarder.Held() > 0 }, 5*time.Second, 10*time.Millisecond)
+
+	begin := time.Now()
+	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
+	select {
+	case r := <-done:
+		assert.Equal(t, 1, r.code, r.stderr)
+		assert.Contains(t, r.stderr, "shutdown")
+		assert.GreaterOrEqual(t, time.Since(begin), 300*time.Millisecond)
+		assert.Less(t, time.Since(begin), 300*time.Millisecond+3*time.Second)
+	case <-time.After(10 * time.Second):
+		t.Fatal("server did not stop")
+	}
+}

@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+name=${POSTGRES_NAME:?}
+port=${POSTGRES_PORT:?}
+listen=127.0.0.1:18484
+db="utena_smoke_$$"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/utena-smoke.XXXXXX")
+pid=""
+
+was_running=$(docker ps -q --filter "name=^$name$")
+
+cleanup() {
+  status=$?
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  docker exec "$name" psql -U postgres -q -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+  if [ -z "$was_running" ]; then
+    task postgres:down >/dev/null 2>&1 || true
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+
+task postgres:up
+docker exec "$name" psql -U postgres -q -c "CREATE DATABASE $db"
+cat >"$tmp/config.json" <<EOF
+{"server":{"listen":"$listen","database_url":"postgres://postgres:utena@127.0.0.1:$port/$db","shutdown_timeout":"5s"}}
+EOF
+export UTENA_NEXT_CONFIG="$tmp/config.json"
+
+start() {
+  out/utena-next server >"$1" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 100); do
+    if curl -fsS "http://$listen/healthz" >"$tmp/health" 2>/dev/null; then
+      return 0
+    fi
+    kill -0 "$pid" 2>/dev/null || { echo "server exited early:"; cat "$1"; return 1; }
+    sleep 0.1
+  done
+  echo "server never answered /healthz"; cat "$1"; return 1
+}
+
+stop() {
+  kill -TERM "$pid"
+  local code=0
+  wait "$pid" || code=$?
+  pid=""
+  return $code
+}
+
+echo "== first start"
+start "$tmp/first.log"
+echo "healthz: $(cat "$tmp/health")"
+test "$(cat "$tmp/health")" = '{"status":"ok"}'
+code=0; stop || code=$?
+echo "exit after SIGTERM: $code"
+test "$code" -eq 0
+expected=$(docker exec "$name" psql -U postgres -d "$db" -tA -c "SELECT count(*) FROM schema_migrations")
+applied=$(grep -c 'migration applied' "$tmp/first.log" || true)
+echo "migrations recorded: $expected, 'migration applied' lines: $applied"
+test "$expected" -ge 1
+test "$applied" -eq "$expected"
+
+echo "== second start, same database"
+start "$tmp/second.log"
+echo "healthz: $(cat "$tmp/health")"
+code=0; stop || code=$?
+echo "exit after SIGTERM: $code"
+test "$code" -eq 0
+applied=$(grep -c 'migration applied' "$tmp/second.log" || true)
+echo "'migration applied' lines: $applied"
+test "$applied" -eq 0
+echo "smoke ok"

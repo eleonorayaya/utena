@@ -103,6 +103,15 @@ Leftover cases:
 - Two `ls` runs at once each use their own session. Unchecked.
 - Names containing characters outside `[a-z0-9-]` are dropped by the script, so a directory name with a newline can't forge extra lines.
 
+## server and config
+
+`server` and `config` mirror no `rex` command: Rex has no `server` or `config` that mean this (unchecked). The comparison is with the CLI spec's central record. There is nothing to differ from, so these are the commands as built.
+
+| # | Command | Notes |
+|---|---|---|
+| S1 | `server [--listen A] [--database-url U] [--log-level L] [--database-log-level L] [--database-timeout D] [--shutdown-timeout D]` | Runs the record service. Settings come from defaults, the config file's `server` section, `UTENA_NEXT_*` environment variables, then flags. A bad or missing setting exits 2 naming it; a database that is unreachable, a failed migration, an undecodable config file or a shutdown that times out exits 1. |
+| S2 | `config set server URL` | Sets `client.server` in the config file (`$UTENA_NEXT_CONFIG`, else `utena-next/config.json` under the user config directory). Exit 2 for a URL that isn't an absolute `http` or `https` URL with a host and no query or fragment; exit 1 for a file that can't be decoded. Prints nothing on success. |
+
 ## Command line (all commands)
 
 These are utena's own choices; whether `rex` differs is unchecked.
