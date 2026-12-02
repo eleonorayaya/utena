@@ -21,6 +21,10 @@ func (Crush) Launch(ws, _ string) (string, []string) {
 	return crushScript, []string{ws}
 }
 
+func (Crush) Prepare(context.Context, *rex.Client, rex.Target, string) error {
+	return nil
+}
+
 func (Crush) Ready(ctx context.Context, client *rex.Client, pane Pane) error {
 	record, err := newRootFeed(client, pane).next(ctx)
 	if err != nil {

@@ -34,6 +34,10 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 		}
 	}
 
+	if err := kind.Prepare(ctx, s.client, target, ws); err != nil {
+		return "", err
+	}
+
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
 		return "", classifyStep("start", err)

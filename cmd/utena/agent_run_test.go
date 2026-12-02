@@ -7,19 +7,13 @@ import (
 	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 const (
 	longLimit = 5 * time.Second
 	prompt    = `it's "quoted"  with spaces; $HOME`
 )
-
-func readyPrefix(kind string) string {
-	if kind == "crush" {
-		return "utena-next: ready: "
-	}
-	return "utena-next: trust: "
-}
 
 func TestAgentRun_BadInputsExitTwoWithoutCallingRex(t *testing.T) {
 	t.Parallel()
@@ -68,7 +62,7 @@ func TestAgentRun_NoKindMeansClaude(t *testing.T) {
 	code, stdout, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "agent1")
 	equal(t, 0, code, stderr)
 	equal(t, "agent1\n", stdout)
-	runs := callsOf(runner, "run")
+	runs := [][]string{paneRun(runner)}
 	if len(runs) != 1 || !slices.Contains(runs[0], wantClaudeScript) {
 		t.Fatalf("calls %q", runner.Calls())
 	}
@@ -81,7 +75,7 @@ func TestAgentRun_PromptMayStartWithADashAfterDoubleDash(t *testing.T) {
 	runner := w.runner()
 	code, _, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "agent1", "--", "-x reply")
 	equal(t, 0, code, stderr)
-	runs := callsOf(runner, "run")
+	runs := [][]string{paneRun(runner)}
 	equal(t, "-x reply", runs[0][len(runs[0])-1])
 }
 
@@ -90,6 +84,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 
 	tests := []struct {
 		name   string
+		only   string
 		args   []string
 		limit  time.Duration
 		setup  func(w *world, kind string)
@@ -101,7 +96,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 			name: "starts the pane in the workspace session and prints NAME",
 			args: []string{"-w", "demo", "agent1"},
 			check: func(t *testing.T, _ string, _ *world, runner *rex.FakeRunner) {
-				runs := callsOf(runner, "run")
+				runs := [][]string{paneRun(runner)}
 				want := []string{"--autostart=false", "run", "-s", "demo", "--label", "agent1", "--focus=false", "--json", "--", "sh", "-c"}
 				if len(runs) != 1 || !slices.Equal(runs[0][:len(want)], want) {
 					t.Fatalf("run calls %q", runs)
@@ -139,7 +134,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 			name: "an empty PROMPT counts as absent",
 			args: []string{"-w", "demo", "agent1", ""},
 			check: func(t *testing.T, _ string, w *world, runner *rex.FakeRunner) {
-				run := callsOf(runner, "run")[0]
+				run := paneRun(runner)
 				equal(t, "demo", run[len(run)-1])
 				equal(t, "sh", run[len(run)-2])
 				equal(t, []string(nil), w.sent())
@@ -149,7 +144,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 			name: "WS and PROMPT are separate arguments and never in the script text",
 			args: []string{"-w", "demo", "agent1", "--", "-" + prompt},
 			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
-				run := callsOf(runner, "run")[0]
+				run := paneRun(runner)
 				script := run[slices.Index(run, "-c")+1]
 				if strings.Contains(script, "demo") || strings.Contains(script, prompt) {
 					t.Errorf("script %q", script)
@@ -187,7 +182,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 			},
 			code: 4,
 			stderr: func(kind string) string {
-				return readyPrefix(kind) + "timed out waiting for agent1 (pane agent1, " + paneID + ", was left running)\n"
+				return "utena-next: ready: " + "timed out waiting for agent1 (pane agent1, " + paneID + ", was left running)\n"
 			},
 			check: func(t *testing.T, _ string, w *world, _ *rex.FakeRunner) {
 				equal(t, []string(nil), w.sent())
@@ -195,38 +190,28 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 		},
 		{
 			name: "a failing send-key after the pane started",
+			only: "crush",
 			args: []string{"-w", "demo", "agent1", "x"},
-			setup: func(w *world, kind string) {
+			setup: func(w *world, _ string) {
 				w.failOn["send-key"] = &rex.ExitError{Status: 3, Stderr: "boom\n"}
-				if kind == "claude" {
-					w.claudeDialog(true)
-				}
 			},
 			code: 4,
 		},
 		{
 			name: "a failing send after the pane started",
+			only: "crush",
 			args: []string{"-w", "demo", "agent1", "x"},
-			setup: func(w *world, kind string) {
+			setup: func(w *world, _ string) {
 				w.failOn["send"] = &rex.ExitError{Status: 2, Stderr: "boom\n"}
-				if kind == "claude" {
-					w.failOn["send-key"] = &rex.ExitError{Status: 2, Stderr: "boom\n"}
-					w.claudeDialog(false)
-				}
 			},
 			code: 4,
 		},
 		{
 			name: "-S is on every rex call",
 			args: []string{"-S", "host1", "-w", "demo", "agent1", "x"},
-			setup: func(w *world, kind string) {
-				if kind == "claude" {
-					w.claudeDialog(true)
-				}
-			},
 			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
 				calls := runner.Calls()
-				if len(calls) < 7 {
+				if len(calls) < 6 {
 					t.Fatalf("calls %q", calls)
 				}
 				for _, call := range calls {
@@ -239,6 +224,9 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 	}
 	for _, tt := range tests {
 		for _, kind := range agentKinds {
+			if tt.only != "" && tt.only != kind {
+				continue
+			}
 			t.Run(tt.name+"/"+kind, func(t *testing.T) {
 				t.Parallel()
 				w := newWorld()
@@ -282,7 +270,7 @@ func TestAgentRun_ExitCodesOfRexStepsPassThrough(t *testing.T) {
 				runner := w.runner()
 				inner := runner.OnRun
 				runner.OnRun = func(args []string) ([]byte, error) {
-					if cmd, _ := commandOf(args); cmd == step {
+					if cmd, _ := commandOf(args); cmd == step && !slices.Contains(args, "--wait") {
 						return nil, &rex.ExitError{Status: status, Stderr: "boom\n"}
 					}
 					return inner(args)
@@ -294,124 +282,6 @@ func TestAgentRun_ExitCodesOfRexStepsPassThrough(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-func TestAgentRunClaude_DialogWithHighlightOnNoGetsDownThenEnter(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	w.claudeDialog(true)
-	runner := w.runner()
-	code, stdout, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "agent1", "reply with just the word ok")
-	equal(t, 0, code, stderr)
-	equal(t, "agent1\n", stdout)
-	equal(t, []string{"capture", "key:down", "capture", "key:enter"}, w.log)
-	equal(t, 1, len(callsOf(runner, "events")))
-}
-
-func TestAgentRunClaude_HighlightAlreadyOnYesGetsOnlyEnter(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	w.claudeDialog(false)
-	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
-	equal(t, 0, code, stderr)
-	equal(t, []string{"capture", "key:enter"}, w.log)
-}
-
-func TestAgentRunClaude_NoDialogSendsNothing(t *testing.T) {
-	t.Parallel()
-
-	for _, state := range []string{"idle", "working", "done"} {
-		w := newWorld()
-		w.status = statusReply(recordJSON("", state, "", ""))
-		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
-		equal(t, 0, code, stderr)
-		equal(t, []string(nil), w.log, state)
-	}
-	w := newWorld()
-	w.status = statusReply()
-	w.proc.Push(statusEvent(paneID, "", "working", "", ""))
-	code, _, _ := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
-	equal(t, 0, code)
-	equal(t, []string(nil), w.log)
-}
-
-func TestAgentRunClaude_TrustEventAfterNoRecordIsAnswered(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	w.claudeDialog(true)
-	w.status = statusReply()
-	w.proc.Push(statusEvent(paneID, "", "blocked", "permission", "trust this folder"))
-	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
-	equal(t, 0, code, stderr)
-	equal(t, []string{"capture", "key:down", "capture", "key:enter"}, w.log)
-}
-
-func TestAgentRunClaude_AnotherPromptGetsNoKey(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	w.status = statusReply(recordJSON("", "blocked", "permission", "allow network: example.com"))
-	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
-	equal(t, 0, code, stderr)
-	equal(t, []string(nil), w.log)
-}
-
-func TestAgentRunClaude_TrustStatusWithAnotherScreenExitsFour(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	w.claudeDialog(true)
-	w.screen = claudeIdle
-	code, stdout, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
-	equal(t, 4, code)
-	equal(t, "", stdout)
-	equal(t, "utena-next: trust: the screen does not show the trust dialog (pane agent1, "+paneID+", was left running)\n", stderr)
-	equal(t, []string{"capture"}, w.log)
-}
-
-func TestAgentRunClaude_HighlightThatDoesNotMoveGetsNoEnter(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	w.claudeDialog(true)
-	w.onKey = func(*world, string) {}
-	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
-	equal(t, 4, code)
-	equal(t, []string{"capture", "key:down", "capture"}, w.log)
-	if !strings.Contains(stderr, "not highlighted") {
-		t.Errorf("stderr %q", stderr)
-	}
-}
-
-func TestAgentRunClaude_RepeatedTrustEventDoesNotAnswerTwice(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	w.claudeDialog(true)
-	w.proc.Push(
-		statusEvent(paneID, "", "blocked", "permission", "trust this folder"),
-		statusEvent(paneID, "", "blocked", "permission", "trust this folder"),
-	)
-	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
-	equal(t, 0, code, stderr)
-	equal(t, []string{"capture", "key:down", "capture", "key:enter"}, w.log)
-}
-
-func TestAgentRunClaude_WaitsForTheRecordToChangeAfterAnswering(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	w.claudeDialog(false)
-	w.onKey = func(*world, string) {}
-	code, _, stderr := runAgentCLI(t, w.runner(), 50*time.Millisecond, "-w", "demo", "agent1")
-	equal(t, 4, code)
-	equal(t, []string{"capture", "key:enter"}, w.log)
-	if !strings.Contains(stderr, "timed out waiting for agent1") {
-		t.Errorf("stderr %q", stderr)
 	}
 }
 
@@ -427,7 +297,7 @@ func TestAgentRunClaude_LaunchScriptAndPromptArguments(t *testing.T) {
 		}
 		code, _, stderr := runAgentCLI(t, runner, longLimit, args...)
 		equal(t, 0, code, stderr)
-		run := callsOf(runner, "run")[0]
+		run := paneRun(runner)
 		equal(t, wantClaudeScript, run[slices.Index(run, "-c")+1])
 		wantTail := []string{"sh", "demo"}
 		if p != "" {
@@ -447,7 +317,7 @@ func TestAgentRunCrush_LaunchScriptCreatesInitBeforeExecAndTakesNoPrompt(t *test
 	runner := w.runner()
 	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "crush", "-w", "demo", "agent1", "reply")
 	equal(t, 0, code, stderr)
-	run := callsOf(runner, "run")[0]
+	run := paneRun(runner)
 	script := run[slices.Index(run, "-c")+1]
 	equal(t, wantCrushScript, script)
 	initAt := strings.Index(script, ".crush/init")
@@ -528,4 +398,145 @@ func TestAgentRunCrush_WaitsForTheFirstRecordFromEvents(t *testing.T) {
 	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "crush", "-w", "demo", "agent1", "reply")
 	equal(t, 0, code, stderr)
 	equal(t, []string{"capture", "send:reply", "key:enter"}, w.log)
+}
+
+func trustCalls(runner *rex.FakeRunner) [][]string {
+	var out [][]string
+	for _, call := range callsOf(runner, "run") {
+		if slices.Contains(call, "--wait") {
+			out = append(out, call)
+		}
+	}
+	return out
+}
+
+func TestAgentRunClaude_TrustStepIsOneWaitingRunBeforeSubscribeAndThePane(t *testing.T) {
+	t.Parallel()
+
+	w := newWorld()
+	runner := w.runner()
+	code, _, stderr := runAgentCLI(t, runner, longLimit, "-S", "h", "-w", "demo", "agent1", "reply")
+	equal(t, 0, code, stderr)
+	trust := trustCalls(runner)
+	if len(trust) != 1 {
+		t.Fatalf("trust calls %q", trust)
+	}
+	call := trust[0]
+	want := []string{"--autostart=false", "-S", "h", "run", "-s", "demo", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", "demo", workspace.TrustProgram}
+	equal(t, want, call)
+	if strings.Contains(workspace.TrustScript, "demo") || strings.Contains(workspace.TrustScript, "perl -e '") || strings.Contains(workspace.TrustScript, "hasTrustDialogAccepted") {
+		t.Errorf("script %q", workspace.TrustScript)
+	}
+	var order []string
+	for _, c := range runner.Calls() {
+		cmd, _ := commandOf(c)
+		switch {
+		case cmd == "run" && slices.Contains(c, "--wait"):
+			order = append(order, "trust")
+		case cmd == "run":
+			order = append(order, "pane")
+		case cmd == "events":
+			order = append(order, "events")
+		}
+	}
+	equal(t, []string{"trust", "events", "pane"}, order)
+}
+
+func TestAgentRunCrush_MakesNoTrustCall(t *testing.T) {
+	t.Parallel()
+
+	w := newWorld()
+	runner := w.runner()
+	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "crush", "-w", "demo", "agent1")
+	equal(t, 0, code, stderr)
+	equal(t, 0, len(trustCalls(runner)))
+}
+
+func TestAgentRunClaude_TrustScriptExitsMapToExitCodes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		status int
+		code   int
+		msg    string
+	}{
+		{8, 3, "utena-next: trust: workspace demo not found\n"},
+		{20, 4, "utena-next: trust: ~/.claude.json not found on the host; run claude there once\n"},
+		{21, 4, "utena-next: trust: ~/.claude.json not changed: not in the expected shape\n"},
+		{22, 4, "utena-next: trust: could not write ~/.claude.json; it was left as it was\n"},
+		{23, 4, "utena-next: trust: ~/.claude.json kept changing; try again\n"},
+		{24, 4, "utena-next: trust: perl with JSON::PP not found on the host\n"},
+		{2, 2, ""},
+		{3, 3, ""},
+		{5, 4, ""},
+	}
+	for _, tt := range tests {
+		w := newWorld()
+		w.trustExit = tt.status
+		runner := w.runner()
+		code, stdout, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "agent1", "reply")
+		equal(t, tt.code, code, tt.status)
+		equal(t, "", stdout)
+		if tt.msg != "" {
+			equal(t, tt.msg, stderr, tt.status)
+		} else if !strings.HasPrefix(stderr, "utena-next: trust: ") {
+			t.Errorf("status %d: stderr %q", tt.status, stderr)
+		}
+		equal(t, 0, len(callsOf(runner, "events")), "nothing subscribed")
+		equal(t, 1, len(callsOf(runner, "run")), "no pane started")
+		equal(t, []string(nil), w.log)
+	}
+}
+
+func TestAgentRunClaude_NeverCapturesOrSendsKeys(t *testing.T) {
+	t.Parallel()
+
+	for _, record := range []string{recordJSON("", "idle", "", ""), recordJSON("", "blocked", "permission", "trust this folder")} {
+		w := newWorld()
+		w.status = statusReply(record)
+		runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1", "reply")
+		equal(t, []string(nil), w.log)
+	}
+}
+
+func TestAgentRunClaude_FirstRecordDecides(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		record string
+		code   int
+		stderr string
+	}{
+		{"trust dialog", recordJSON("", "blocked", "permission", "trust this folder"), 4, "utena-next: trust: the dialog is still showing (pane agent1, " + paneID + ", was left running)\n"},
+		{"idle", recordJSON("", "idle", "", ""), 0, ""},
+		{"working", recordJSON("", "working", "", ""), 0, ""},
+		{"done", recordJSON("", "done", "", ""), 0, ""},
+		{"another permission prompt", recordJSON("", "blocked", "permission", "allow network: example.com"), 0, ""},
+		{"auth", recordJSON("", "blocked", "auth", "sign in"), 0, ""},
+	}
+	for _, tt := range tests {
+		w := newWorld()
+		w.status = statusReply(tt.record)
+		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
+		equal(t, tt.code, code, tt.name)
+		equal(t, tt.stderr, stderr, tt.name)
+	}
+}
+
+func TestAgentRunClaude_FirstRecordMayComeFromEvents(t *testing.T) {
+	t.Parallel()
+
+	w := newWorld()
+	w.status = statusReply()
+	w.proc.Push(statusEvent(paneID, "", "blocked", "permission", "trust this folder"))
+	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
+	equal(t, 4, code)
+	equal(t, "utena-next: trust: the dialog is still showing (pane agent1, "+paneID+", was left running)\n", stderr)
+
+	w = newWorld()
+	w.status = statusReply()
+	w.proc.Push(statusEvent(paneID, "", "idle", "", ""))
+	code, _, _ = runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
+	equal(t, 0, code)
 }

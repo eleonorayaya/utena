@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,9 +19,7 @@ const (
 	wantClaudeScript = `cd "$HOME/utena/workspaces/$1" && exec claude --settings '{"tui":"default"}' ${2:+-- "$2"}`
 	wantCrushScript  = `cd "$HOME/utena/workspaces/$1" && mkdir -p .crush && { [ -e .crush/init ] || : > .crush/init; } && exec crush`
 
-	claudeNoScreen  = " Quick safety check: Is this a project you created or one you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel\n"
-	claudeYesScreen = " Quick safety check: Is this a project you created or one you trust?\n   No, exit\n ❯ Yes, I trust this folder\n Enter to confirm · Esc to cancel\n"
-	claudeIdle      = "  Claude Code\n\n ❯ reply with just the word ok\n"
+	claudeIdle = "  Claude Code\n\n ❯ reply with just the word ok\n"
 
 	crushReady  = "   /tmp/ws\n\n  ◇ m via Fake\n\n   > Ready?\n :::\n\n tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+m models …\n"
 	crushPicker = " Charm™  v0.104.0\n\n To start, let's choose a provider and model.\n\n > Find your fave\n\n ↑/↓ choose • enter confirm\n"
@@ -51,15 +50,16 @@ func statusEvent(block, id, state, kind, msg string) []byte {
 }
 
 type world struct {
-	mu       sync.Mutex
-	proc     *rex.FakeProcess
-	sessions string
-	blocks   string
-	status   string
-	screen   string
-	log      []string
-	failOn   map[string]error
-	onKey    func(w *world, key string)
+	mu        sync.Mutex
+	proc      *rex.FakeProcess
+	sessions  string
+	blocks    string
+	status    string
+	screen    string
+	log       []string
+	failOn    map[string]error
+	onKey     func(w *world, key string)
+	trustExit int
 }
 
 func newWorld() *world {
@@ -108,6 +108,9 @@ func (w *world) onRun(args []string) ([]byte, error) {
 		}
 		return []byte(w.status), nil
 	case "run":
+		if slices.Contains(args, "--wait") && w.trustExit != 0 {
+			return nil, &rex.ExitError{Status: w.trustExit, Stderr: "boom\n"}
+		}
 		return []byte(`{"window_id":"window:w","block_ids":["` + paneID + `"],"revision":2}`), nil
 	case "capture":
 		w.log = append(w.log, "capture")
@@ -140,23 +143,6 @@ func (w *world) sent() []string {
 	return out
 }
 
-func (w *world) claudeDialog(highlightNo bool) {
-	w.status = statusReply(recordJSON("", "blocked", "permission", "trust this folder"))
-	w.screen = claudeYesScreen
-	if highlightNo {
-		w.screen = claudeNoScreen
-	}
-	w.onKey = func(w *world, key string) {
-		switch key {
-		case "down":
-			w.screen = claudeYesScreen
-		case "enter":
-			w.screen = claudeIdle
-			w.proc.Push(statusEvent(paneID, "", "idle", "", ""))
-		}
-	}
-}
-
 func callsOf(runner *rex.FakeRunner, cmd string) [][]string {
 	var out [][]string
 	for _, call := range runner.Calls() {
@@ -174,4 +160,13 @@ func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args
 	var stdout, stderr bytes.Buffer
 	code := run(ctx, append([]string{"agent", "run"}, args...), &stdout, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), limit))
 	return code, stdout.String(), stderr.String()
+}
+
+func paneRun(runner *rex.FakeRunner) []string {
+	for _, call := range callsOf(runner, "run") {
+		if !slices.Contains(call, "--wait") {
+			return call
+		}
+	}
+	return nil
 }

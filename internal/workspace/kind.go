@@ -16,6 +16,7 @@ type Pane struct {
 
 type Kind interface {
 	Launch(ws, prompt string) (script string, args []string)
+	Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error
 	Ready(ctx context.Context, client *rex.Client, pane Pane) error
 }
 
