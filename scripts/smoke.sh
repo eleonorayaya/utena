@@ -75,4 +75,33 @@ test "$code" -eq 0
 applied=$(grep -c 'migration applied' "$tmp/second.log" || true)
 echo "'migration applied' lines: $applied"
 test "$applied" -eq 0
+echo "== repo commands"
+export UTENA_CONFIG="$tmp/client.json"
+out/utena config set server "http://$listen"
+export UTENA_CONFIG="$tmp/config.json"
+start "$tmp/third.log"
+export UTENA_CONFIG="$tmp/client.json"
+
+expect() {
+  local want=$1
+  shift
+  local code=0
+  "$@" >"$tmp/out" 2>"$tmp/err" || code=$?
+  echo "$* -> exit $code, stdout: $(cat "$tmp/out"), stderr: $(cat "$tmp/err")"
+  test "$code" -eq "$want"
+}
+
+expect 0 out/utena repo add smoke https://example.com/o/smoke.git
+expect 0 out/utena repo ls
+test "$(cat "$tmp/out")" = "$(printf 'smoke\thttps://example.com/o/smoke.git')"
+expect 1 out/utena repo add smoke https://example.com/o/other.git
+expect 0 out/utena repo rm smoke
+expect 3 out/utena repo rm smoke
+expect 0 out/utena repo ls
+test ! -s "$tmp/out"
+
+export UTENA_CONFIG="$tmp/config.json"
+code=0; stop || code=$?
+echo "exit after SIGTERM: $code"
+test "$code" -eq 0
 echo "smoke ok"

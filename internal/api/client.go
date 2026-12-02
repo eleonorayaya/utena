@@ -31,6 +31,19 @@ type Client struct {
 	base    string
 	http    *http.Client
 	timeout time.Duration
+	unset   error
+}
+
+func NewUnsetClient(err error) *Client { return &Client{unset: err} }
+
+func (c *Client) Configured() error {
+	if c.unset != nil {
+		return c.unset
+	}
+	if c.base == "" {
+		return ErrNoServer
+	}
+	return nil
 }
 
 func NewClient(base string, httpClient *http.Client, timeout time.Duration) *Client {
@@ -38,6 +51,9 @@ func NewClient(base string, httpClient *http.Client, timeout time.Duration) *Cli
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	if err := c.Configured(); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	var body io.Reader

@@ -30,7 +30,7 @@ func TestMigrate_CreatesExactlyTheRecordTables(t *testing.T) {
 
 	tables := strs(t, db.Gorm(), "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")
 
-	assert.Equal(t, []string{"agents", "hosts", "repos", "schema_migrations", "workspaces"}, tables)
+	assert.Equal(t, []string{"agents", "checkouts", "hosts", "repos", "schema_migrations", "workspaces"}, tables)
 }
 
 func TestMigrate_TablesHaveExactlyTheSpecifiedColumns(t *testing.T) {
@@ -42,6 +42,7 @@ func TestMigrate_TablesHaveExactlyTheSpecifiedColumns(t *testing.T) {
 		"repos":             {"created_at", "id", "name", "updated_at", "url"},
 		"workspaces":        {"created_at", "host_id", "id", "name", "updated_at"},
 		"agents":            {"conversation_id", "created_at", "id", "kind", "name", "updated_at", "workspace_id"},
+		"checkouts":         {"created_at", "id", "repo_id", "updated_at", "workspace"},
 		"schema_migrations": {"applied_at", "version"},
 	}
 	for table, columns := range want {
@@ -71,7 +72,7 @@ func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 
 	assert.Equal(t, before, schemaSnapshot(t, db.Gorm()))
 	assert.Equal(t, versionsBefore, strs(t, db.Gorm(), "SELECT version FROM schema_migrations"))
-	assert.Equal(t, []string{"0001_record"}, versionsBefore)
+	assert.Equal(t, []string{"0001_record", "0002_checkouts"}, versionsBefore)
 }
 
 func TestMigrate_AppliesAreLoggedOnceAndNotAgain(t *testing.T) {
@@ -86,6 +87,7 @@ func TestMigrate_AppliesAreLoggedOnceAndNotAgain(t *testing.T) {
 	require.NoError(t, db.Migrate(context.Background(), second.logger()))
 
 	assert.Equal(t, 1, first.count("migration applied", "version=0001_record"))
+	assert.Equal(t, 1, first.count("migration applied", "version=0002_checkouts"))
 	assert.Equal(t, 0, second.count("migration applied", ""))
 }
 
@@ -154,6 +156,53 @@ func TestMigrate_ConstraintsHold(t *testing.T) {
 		assert.EqualValues(t, 0, n)
 		require.NoError(t, g.Raw("SELECT count(*) FROM agents WHERE workspace_id = ?", ws2.ID).Scan(&n).Error)
 		assert.EqualValues(t, 1, n)
+	})
+}
+
+func TestMigrate_CheckoutsConstraintsHold(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewMigratedDB(t)
+	g := db.Gorm()
+	r1 := &record.Repo{Name: "r1", URL: "u1"}
+	r2 := &record.Repo{Name: "r2", URL: "u2"}
+	require.NoError(t, g.Create(r1).Error)
+	require.NoError(t, g.Create(r2).Error)
+	require.NoError(t, g.Create(&record.Checkout{Workspace: "w1", RepoID: r1.ID}).Error)
+
+	t.Run("deleting a repo that has a checkout is rejected", func(t *testing.T) {
+		err := g.Exec("DELETE FROM repos WHERE id = ?", r1.ID).Error
+		require.Error(t, err)
+		assert.True(t, database.IsRestrictViolation(g.Exec("DELETE FROM repos WHERE id = ?", r1.ID).Error), err.Error())
+		var n int64
+		require.NoError(t, g.Raw("SELECT count(*) FROM repos WHERE id = ?", r1.ID).Scan(&n).Error)
+		assert.EqualValues(t, 1, n)
+	})
+	t.Run("the same workspace and repo twice is rejected", func(t *testing.T) {
+		err := g.Create(&record.Checkout{Workspace: "w1", RepoID: r1.ID}).Error
+		assert.True(t, database.IsDuplicate(err), "%v", err)
+	})
+	t.Run("the same workspace with another repo, and another workspace with the same repo, are fine", func(t *testing.T) {
+		assert.NoError(t, g.Create(&record.Checkout{Workspace: "w1", RepoID: r2.ID}).Error)
+		assert.NoError(t, g.Create(&record.Checkout{Workspace: "w2", RepoID: r1.ID}).Error)
+	})
+	t.Run("a checkout of an unknown repo is rejected", func(t *testing.T) {
+		err := g.Create(&record.Checkout{Workspace: "w3", RepoID: "nope"}).Error
+		assert.True(t, database.IsRestrictViolation(err), "%v", err)
+	})
+	t.Run("rows omitting required columns", func(t *testing.T) {
+		for _, q := range []string{
+			"INSERT INTO checkouts (id, repo_id, created_at, updated_at) VALUES ('x1', 'nope', now(), now())",
+			"INSERT INTO checkouts (id, workspace, created_at, updated_at) VALUES ('x2', 'w', now(), now())",
+		} {
+			assert.Error(t, g.Exec(q).Error, q)
+		}
+	})
+	t.Run("the unique index has its name and the foreign key restricts", func(t *testing.T) {
+		idx := strs(t, g, "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'checkouts'")
+		assert.Contains(t, idx, "checkouts_workspace_repo_id_idx")
+		def := strs(t, g, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'checkouts'::regclass AND contype = 'f'")
+		require.Len(t, def, 1)
+		assert.Contains(t, def[0], "ON DELETE RESTRICT")
 	})
 }
 

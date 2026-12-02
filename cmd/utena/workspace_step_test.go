@@ -70,7 +70,7 @@ func TestWorkspaceStepCommands_AlwaysCloseTheShortLivedSession(t *testing.T) {
 			cancel()
 			return nil, context.Canceled
 		}}.runner()
-		code, _, _ := runWorkspaceCLIWith(ctx, runner, args...)
+		code, _, _ := runWorkspaceCLIWith(t, ctx, runner, args...)
 		cancel()
 		equal(t, 4, code, name, "cancelled")
 		calls := runner.Calls()

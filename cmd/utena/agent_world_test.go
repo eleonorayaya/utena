@@ -159,7 +159,7 @@ func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), limit), rex: client}
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), limit, unset()), rex: client}
 	code := runWithEnvironment(ctx, append([]string{"agent", "run"}, args...), &stdout, &stderr, svc, testEnv())
 	return code, stdout.String(), stderr.String()
 }

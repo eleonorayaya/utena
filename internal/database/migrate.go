@@ -53,6 +53,19 @@ var migrations = []migration{
 			`CREATE UNIQUE INDEX agents_workspace_id_name_idx ON agents (workspace_id, name)`,
 		},
 	},
+	{
+		version: "0002_checkouts",
+		statements: []string{
+			`CREATE TABLE checkouts (
+				id text PRIMARY KEY,
+				workspace text NOT NULL,
+				repo_id text NOT NULL REFERENCES repos (id) ON DELETE RESTRICT,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX checkouts_workspace_repo_id_idx ON checkouts (workspace, repo_id)`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

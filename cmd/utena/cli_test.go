@@ -5,14 +5,20 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 func runCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	return runApp(context.Background(), testEnv(), runner, &workspace.FakeFiles{}, args...)
+	client := unset()
+	if slices.Contains(args, "checkout") {
+		client = newTestClient(testsupport.NewRecordServer(t).URL, 10*time.Second)
+	}
+	return runAppOn(context.Background(), testEnv(), client, runner, &workspace.FakeFiles{}, args...)
 }
 
 func TestCLI_FlagsGoBeforeOrAfterPositional(t *testing.T) {

@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
@@ -66,12 +69,29 @@ func (s *Service) Checkout(ctx context.Context, server string, opts CheckoutOpti
 			return "", usageError("--base %q must match %s, with no .., //, /., trailing / or ., and no component ending in .lock", base, refPattern)
 		}
 	}
-	name, err := repoName(opts.Repo)
+	byName := repoPattern.MatchString(opts.Repo)
+	repoURL, name := opts.Repo, opts.Repo
+	if !byName {
+		if !urlShaped(opts.Repo) {
+			return "", usageError("REPO %q must be a known repo's name or a git URL", opts.Repo)
+		}
+		var err error
+		if name, err = repoName(opts.Repo); err != nil {
+			return "", usageError("REPO %q: %v", opts.Repo, err)
+		}
+	}
+	if err := s.requireServer(); err != nil {
+		return "", err
+	}
+	repoURL, name, err := s.recordCheckout(ctx, opts, byName, repoURL, name)
 	if err != nil {
-		return "", usageError("REPO %q: %v", opts.Repo, err)
+		return "", err
+	}
+	if !repoPattern.MatchString(name) || strings.Contains(name, "..") || name == "docs" {
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("checkout: the record's repo name %q must match %s, with no .. and not docs", name, repoPattern)}
 	}
 
-	args := []string{opts.Workspace, opts.Repo, name, branch, base}
+	args := []string{opts.Workspace, repoURL, name, branch, base}
 	run := func(id string) error {
 		if err := s.client.RunScript(ctx, rex.Target{Session: id, Server: server}, checkoutScript, args); err != nil {
 			return classifyCheckout(opts, name, branch, base, err)
@@ -101,6 +121,33 @@ func (s *Service) Checkout(ctx context.Context, server string, opts CheckoutOpti
 		return "", err
 	}
 	return "~/" + root + "/" + opts.Workspace + "/" + name, nil
+}
+
+func urlShaped(repo string) bool {
+	return strings.Contains(repo, "://") || strings.HasPrefix(repo, "/") || scpPattern.MatchString(repo)
+}
+
+func (s *Service) recordCheckout(ctx context.Context, opts CheckoutOptions, byName bool, repoURL, name string) (string, string, error) {
+	if !byName {
+		repos, err := s.api.ListRepos(ctx)
+		if err != nil {
+			return "", "", recordError("checkout", err)
+		}
+		i := slices.IndexFunc(repos, func(r api.Repo) bool { return r.URL == opts.Repo })
+		if i < 0 {
+			return repoURL, name, nil
+		}
+		name = repos[i].Name
+	}
+	repo, err := s.api.RecordCheckout(ctx, opts.Workspace, name)
+	if err != nil {
+		var apiErr *api.Error
+		if errors.As(err, &apiErr) && apiErr.Category == apperror.NotFound {
+			return "", "", &Error{Code: ExitNoHost, Err: fmt.Errorf("checkout: repo %s is not known", name)}
+		}
+		return "", "", recordError("checkout", err)
+	}
+	return repo.URL, repo.Name, nil
 }
 
 func usageError(format string, args ...any) error {

@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -23,11 +25,20 @@ func runWorkspaceCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int,
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return runWorkspaceCLIWith(ctx, runner, args...)
+	return runWorkspaceCLIWith(t, ctx, runner, args...)
 }
 
-func runWorkspaceCLIWith(ctx context.Context, runner *rex.FakeRunner, args ...string) (int, string, string) {
-	return runApp(ctx, testEnv(), runner, &workspace.FakeFiles{}, append([]string{"workspace"}, args...)...)
+func runWorkspaceCLIWith(t *testing.T, ctx context.Context, runner *rex.FakeRunner, args ...string) (int, string, string) {
+	t.Helper()
+	client := unset()
+	if len(args) > 0 && (args[0] == "checkout" || args[0] == "rm") {
+		client = newTestClient(testsupport.NewRecordServer(t).URL, 10*time.Second)
+	}
+	return runWorkspaceCLIOn(ctx, client, runner, args...)
+}
+
+func runWorkspaceCLIOn(ctx context.Context, client *api.Client, runner *rex.FakeRunner, args ...string) (int, string, string) {
+	return runAppOn(ctx, testEnv(), client, runner, &workspace.FakeFiles{}, append([]string{"workspace"}, args...)...)
 }
 
 func TestWorkspaceNew_RejectsBadNamesWithoutCallingRex(t *testing.T) {

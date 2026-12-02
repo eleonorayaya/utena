@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/osfiles"
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -139,7 +141,7 @@ func TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, workspace.FixedSuffix("t0"), time.Second)
+	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, workspace.FixedSuffix("t0"), time.Second, unset())
 	const src, dst = "cpsrc-rextest", "cpdst-rextest"
 	if _, err := service.New(ctx, a.endpoint, src); err != nil {
 		t.Fatalf("new %s: %v", src, err)
@@ -208,8 +210,14 @@ func TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged(t *testi
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, randomSuffix, time.Second)
+	record := testsupport.NewRecordServer(t)
+	client := newTestClient(record.URL, 10*time.Second)
+	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, randomSuffix, time.Second, client)
 	const ws = "cosess-rextest"
+	var addOut, addErr bytes.Buffer
+	if code := run(ctx, []string{"repo", "add", "corepo", source}, &addOut, &addErr, services{workspace: service, record: client}); code != 0 {
+		t.Fatalf("repo add: exit %d: %s", code, addErr.String())
+	}
 	if _, err := service.New(ctx, a.endpoint, ws); err != nil {
 		t.Fatalf("new %s: %v", ws, err)
 	}
@@ -218,8 +226,11 @@ func TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged(t *testi
 	if err != nil {
 		t.Fatalf("ls: %v: %s", err, before)
 	}
-	if _, err := service.Checkout(ctx, a.endpoint, workspace.CheckoutOptions{Workspace: ws, Repo: source}); err != nil {
+	if _, err := service.Checkout(ctx, a.endpoint, workspace.CheckoutOptions{Workspace: ws, Repo: "corepo"}); err != nil {
 		t.Fatalf("checkout: %v", err)
+	}
+	if got := record.Rows(t); !slices.Equal(got, []string{ws + "/corepo"}) {
+		t.Errorf("record rows: %v", got)
 	}
 	after, err := rexRun(a.env, "--autostart=false", "-S", a.endpoint, "ls", "--json")
 	if err != nil {
@@ -228,7 +239,7 @@ func TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged(t *testi
 	if before != after {
 		t.Errorf("session list changed:\nbefore %s\nafter  %s", before, after)
 	}
-	if _, err := os.Stat(filepath.Join(a.home, "utena", "workspaces", ws, "r", ".git")); err != nil {
+	if _, err := os.Stat(filepath.Join(a.home, "utena", "workspaces", ws, "corepo", ".git")); err != nil {
 		t.Errorf("checkout not made: %v", err)
 	}
 }
@@ -247,7 +258,7 @@ func TestComplete_ListsWorkspacesAndSessionsFromARealRexServer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	client := rex.NewClient(rex.NewExec("rex"))
-	svc := services{workspace: workspace.NewService(client, osfiles.OS{}, workspace.FixedSuffix("t0"), time.Second), rex: client}
+	svc := services{workspace: workspace.NewService(client, osfiles.OS{}, workspace.FixedSuffix("t0"), time.Second, unset()), rex: client}
 	const ws = "compl-rextest"
 	if _, err := svc.workspace.New(ctx, a.endpoint, ws); err != nil {
 		t.Fatalf("new %s: %v", ws, err)

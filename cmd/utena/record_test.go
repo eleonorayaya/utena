@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
@@ -81,12 +79,9 @@ func configEnv(path string) environment {
 func testEnv() environment { return configEnv(sharedConfig) }
 
 func testServices(runner *rex.FakeRunner, files workspace.Files) services {
-	client := rex.NewClient(runner)
-	return services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0"), time.Second), rex: client}
+	return testServicesOn(runner, files, unset())
 }
 
 func runApp(ctx context.Context, env environment, runner *rex.FakeRunner, files workspace.Files, args ...string) (int, string, string) {
-	var stdout, stderr bytes.Buffer
-	code := runWithEnvironment(ctx, args, &stdout, &stderr, testServices(runner, files), env)
-	return code, stdout.String(), stderr.String()
+	return runAppOn(ctx, env, unset(), runner, files, args...)
 }

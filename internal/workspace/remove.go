@@ -63,11 +63,17 @@ func (s *Service) Remove(ctx context.Context, server, name string) (string, erro
 	if !namePattern.MatchString(name) {
 		return "", usageError("WS %q must match %s", name, namePattern)
 	}
+	if err := s.requireServer(); err != nil {
+		return "", err
+	}
 	err := s.withSession(ctx, server, func(id string) error {
 		return s.remove(ctx, rex.Target{Session: id, Server: server}, name)
 	})
 	if err != nil {
 		return "", err
+	}
+	if err := s.api.ClearCheckouts(ctx, name); err != nil {
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the record still lists its checkouts: %w", name, recordError("clear", err).Err)}
 	}
 	return name, nil
 }
