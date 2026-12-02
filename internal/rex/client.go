@@ -59,8 +59,9 @@ func (c *Client) InspectBlock(ctx context.Context, t Target, pane string) (Block
 	return Block{BlockID: wire.Block.BlockID, SessionID: wire.SessionID}, nil
 }
 
-func (c *Client) RunScript(ctx context.Context, t Target, script string, arg string) error {
-	args := append(t.args("run"), "--wait", "--focus=false", "--", "sh", "-c", script, "sh", arg)
+func (c *Client) RunScript(ctx context.Context, t Target, script string, scriptArgs []string) error {
+	args := append(t.args("run"), "--wait", "--focus=false", "--", "sh", "-c", script, "sh")
+	args = append(args, scriptArgs...)
 	_, err := c.runner.Run(ctx, args)
 	return err
 }

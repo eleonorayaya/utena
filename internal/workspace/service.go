@@ -13,6 +13,7 @@ const (
 	ExitDone   = 0
 	ExitExists = 1
 	ExitUsage  = 2
+	ExitNoHost = 3
 	ExitRex    = 4
 
 	exitScriptExists = 9
@@ -44,7 +45,7 @@ func (s *Service) New(ctx context.Context, target rex.Target, name string) (stri
 	if !namePattern.MatchString(name) {
 		return "", &Error{Code: ExitUsage, Err: fmt.Errorf("NAME %q must match %s", name, namePattern)}
 	}
-	if err := s.client.RunScript(ctx, target, script, name); err != nil {
+	if err := s.client.RunScript(ctx, target, script, []string{name}); err != nil {
 		return "", classify(name, err)
 	}
 	return "~/" + root + "/" + name + "/docs", nil
