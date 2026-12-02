@@ -18,16 +18,6 @@ tasks:
     env:
       UTENA_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
 
-  test-rex:
-    preconditions:
-      - sh: command -v rex
-        msg: test-rex needs the rex command on PATH
-    cmds:
-      - task: postgres:up
-      - go test -race -count=1 -tags rex -run "TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes|TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged|TestComplete_ListsWorkspacesAndSessionsFromARealRexServer" ./cmd/utena
-    env:
-      UTENA_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
-
   install:
     cmds:
       - go install ./cmd/utena

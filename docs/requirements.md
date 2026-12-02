@@ -15,8 +15,7 @@ What utena has to do, as decided with the owner. The design and the specs follow
 - Use Rex as the transport, runtime and supervisor wherever it can do the job, rather than reinventing it. Tight coupling to Rex is fine.
 - The CLI mirrors Rex's command structure, flags, target rules and exit codes as closely as possible, unless that causes a problem. Any difference is written down, with why.
 - Agents are addressed by pane label. A role's label is its role name.
-- All product code reaches Rex only through `internal/rex`, which always passes `--autostart=false`. Test setup may run `rex` directly, for example to start a throwaway Rex server.
-
+- All product code reaches Rex only through `internal/rex`, which always passes `--autostart=false`.
 - Packages outside the standard library need the owner's approval. Approved so far: chi, GORM, testify, OpenTelemetry, golangci-lint, `gorm.io/driver/postgres`, `jackc/pgx` and `spf13/cobra` (with `pflag` and `mousetrap`). Most were approved for the central-server design, so check they still fit before using them.
 - Remote hosts are part of the design from the start, reached through Rex, even before utena builds anything specific for them. utena never treats the machine it runs on specially.
 
