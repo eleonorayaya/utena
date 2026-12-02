@@ -56,6 +56,8 @@ func (c *completer) coreRows() []completion {
 		{command: "pane ls", flags: paneFlagRows},
 		{command: "pane rm", flags: paneFlagRows},
 		{command: "agent run", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S"), "kind": kindNames()}},
+		{command: "agent send", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
+		{command: "agent wait", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
 	}
 }
 
