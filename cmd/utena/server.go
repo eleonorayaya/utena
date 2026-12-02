@@ -11,6 +11,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/health"
+	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/server"
 )
 
@@ -62,7 +63,10 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			if err != nil {
 				return fail(exitcode.Failure, "listen: %v", err)
 			}
-			handler := server.NewRouter(logger, health.NewController(health.NewService(db), logger))
+			handler := server.NewRouter(logger,
+				health.NewController(health.NewService(db), logger),
+				host.NewController(host.NewService(host.NewStore(db)), logger),
+			)
 			if err := server.Run(ctx, ln, handler, s.ShutdownTimeoutValue(), logger); err != nil {
 				return fail(exitcode.Failure, "%v", err)
 			}

@@ -72,7 +72,7 @@ func TestWorkspaceLs_RunsSixCallsInOrder(t *testing.T) {
 		args := []string{"ls"}
 		pre := []string{"--autostart=false"}
 		if server != "" {
-			args = append(args, "-S", server)
+			args = append(args, "-S", "sock")
 			pre = append(pre, "-S", server)
 		}
 		code, stdout, stderr := runWorkspaceCLI(t, runner, args...)
@@ -229,7 +229,7 @@ func TestWorkspaceLs_KillsWithCancelledContext(t *testing.T) {
 		return nil, errors.New("cancelled")
 	}}.runner()
 	var stderr strings.Builder
-	code := run(ctx, []string{"workspace", "ls"}, &strings.Builder{}, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")))
+	code := runWithEnvironment(ctx, []string{"workspace", "ls"}, &strings.Builder{}, &stderr, testServices(runner, &workspace.FakeFiles{}), testEnv())
 	equal(t, 4, code)
 	calls := runner.Calls()
 	equal(t, []string{"--autostart=false", "kill", "session:ls"}, calls[len(calls)-1])

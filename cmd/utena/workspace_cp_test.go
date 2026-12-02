@@ -46,10 +46,7 @@ func notContains(t *testing.T, call []string, v string) {
 const stageDir = "/stage/ws-cp"
 
 func runCp(ctx context.Context, runner *rex.FakeRunner, files *workspace.FakeFiles, args ...string) (int, string, string) {
-	var stdout, stderr bytes.Buffer
-	service := workspace.NewService(rex.NewClient(runner), files, workspace.FixedSuffix("t0"))
-	code := run(ctx, append([]string{"workspace", "cp"}, args...), &stdout, &stderr, service)
-	return code, stdout.String(), stderr.String()
+	return runApp(ctx, testEnv(), runner, files, append([]string{"workspace", "cp"}, args...)...)
 }
 
 func TestWorkspaceCp_RunsTwoCopiesThroughTheStage(t *testing.T) {
@@ -57,7 +54,7 @@ func TestWorkspaceCp_RunsTwoCopiesThroughTheStage(t *testing.T) {
 
 	runner := &rex.FakeRunner{}
 	files := &workspace.FakeFiles{Entries: []string{"a.md"}}
-	code, stdout, stderr := runCp(context.Background(), runner, files, "--src-server", "hostA", "--dst-server", "hostB", "ws1:a.md", "ws2:notes/")
+	code, stdout, stderr := runCp(context.Background(), runner, files, "--src-server", "host-a", "--dst-server", "host-b", "ws1:a.md", "ws2:notes/")
 
 	equal(t, 0, code, stderr)
 	empty(t, stdout)
@@ -73,7 +70,7 @@ func TestWorkspaceCp_OmitsServersThatAreUnset(t *testing.T) {
 	t.Parallel()
 
 	runner := &rex.FakeRunner{}
-	code, _, stderr := runCp(context.Background(), runner, &workspace.FakeFiles{Entries: []string{"a.md"}}, "--dst-server", "hostB", "ws1:a.md", "ws2:a.md")
+	code, _, stderr := runCp(context.Background(), runner, &workspace.FakeFiles{Entries: []string{"a.md"}}, "--dst-server", "host-b", "ws1:a.md", "ws2:a.md")
 
 	equal(t, 0, code, stderr)
 	calls := runner.Calls()
@@ -316,7 +313,7 @@ func TestWorkspaceCp_AppearsInHelp(t *testing.T) {
 	t.Parallel()
 
 	var stdout, stderr bytes.Buffer
-	code := run(context.Background(), []string{"workspace", "cp", "--help"}, &stdout, &stderr, workspace.NewService(rex.NewClient(&rex.FakeRunner{}), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")))
+	code := runWithEnvironment(context.Background(), []string{"workspace", "cp", "--help"}, &stdout, &stderr, testServices(&rex.FakeRunner{}, &workspace.FakeFiles{}), testEnv())
 
 	equal(t, 0, code)
 	contains(t, stdout.String(), "--src-server")

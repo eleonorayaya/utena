@@ -26,7 +26,7 @@ func runWithEnv(t *testing.T, env environment, args ...string) (int, string, str
 	t.Helper()
 	var stdout bytes.Buffer
 	stderr := &lockedBuffer{}
-	code := runWithEnvironment(context.Background(), args, &stdout, stderr, workspace.NewService(rex.NewClient(&rex.FakeRunner{}), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")), env)
+	code := runWithEnvironment(context.Background(), args, &stdout, stderr, testServices(&rex.FakeRunner{}, &workspace.FakeFiles{}), env)
 	return code, stdout.String(), stderr.String()
 }
 

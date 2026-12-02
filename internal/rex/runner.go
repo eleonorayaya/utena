@@ -2,11 +2,13 @@ package rex
 
 import (
 	"context"
+	"io"
 	"strings"
 )
 
 type Runner interface {
 	Run(ctx context.Context, args []string) ([]byte, error)
+	RunInteractive(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error
 	Start(ctx context.Context, args []string) (Process, error)
 }
 

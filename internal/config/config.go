@@ -18,10 +18,6 @@ type Config struct {
 	Server Server `json:"server,omitzero"`
 }
 
-type Client struct {
-	Server string `json:"server,omitempty"`
-}
-
 func Path(lookup func(string) (string, bool), userConfigDir func() (string, error)) (string, error) {
 	if p, ok := lookup(EnvConfig); ok && p != "" {
 		return p, nil

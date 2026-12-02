@@ -111,7 +111,7 @@ func TestWorkspaceCheckout_PassesServerAndFlagsUnchanged(t *testing.T) {
 
 	for _, flags := range [][]string{{"--branch", "x", "--base", "dev"}, {"--branch=x", "--base=dev"}} {
 		runner := stepFake{ls: withNames("demo")}.runner()
-		args := append([]string{"checkout", "-S", "unix:///x/r.sock", "-w", "demo"}, flags...)
+		args := append([]string{"checkout", "-S", "sock", "-w", "demo"}, flags...)
 		code, _, stderr := runWorkspaceCLI(t, runner, append(args, "/abs/r")...)
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr)

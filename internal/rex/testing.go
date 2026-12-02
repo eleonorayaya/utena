@@ -2,6 +2,7 @@ package rex
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,8 +15,12 @@ type FakeRunner struct {
 	calls    [][]string
 	ctxErrs  []error
 	OnRun    func(args []string) ([]byte, error)
-	Proc     *FakeProcess
-	StartErr error
+	OnRunCtx func(ctx context.Context, args []string) ([]byte, error)
+
+	OnInteractive func(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error
+	interactive   []InteractiveCall
+	Proc          *FakeProcess
+	StartErr      error
 }
 
 var _ Runner = (*FakeRunner)(nil)
@@ -38,6 +43,33 @@ func (f *FakeRunner) ContextErrs() []error {
 	return append([]error(nil), f.ctxErrs...)
 }
 
+type InteractiveCall struct {
+	Args   []string
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+func (f *FakeRunner) Interactive() []InteractiveCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]InteractiveCall(nil), f.interactive...)
+}
+
+func (f *FakeRunner) RunInteractive(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	f.record(args)
+	f.mu.Lock()
+	f.interactive = append(f.interactive, InteractiveCall{Args: append([]string(nil), args...), Stdin: stdin, Stdout: stdout, Stderr: stderr})
+	f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if f.OnInteractive == nil {
+		return nil
+	}
+	return f.OnInteractive(ctx, args, stdin, stdout, stderr)
+}
+
 func (f *FakeRunner) Run(ctx context.Context, args []string) ([]byte, error) {
 	f.record(args)
 	f.mu.Lock()
@@ -45,6 +77,9 @@ func (f *FakeRunner) Run(ctx context.Context, args []string) ([]byte, error) {
 	f.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if f.OnRunCtx != nil {
+		return f.OnRunCtx(ctx, args)
 	}
 	if f.OnRun == nil {
 		return nil, nil

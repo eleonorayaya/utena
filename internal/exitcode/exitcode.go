@@ -4,4 +4,5 @@ const (
 	Done    = 0
 	Failure = 1
 	Usage   = 2
+	Other   = 4
 )
