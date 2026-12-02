@@ -14,7 +14,7 @@ import (
 func runCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := run(context.Background(), args, &stdout, &stderr, workspace.NewService(rex.NewClient(runner)))
+	code := run(context.Background(), args, &stdout, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}))
 	return code, stdout.String(), stderr.String()
 }
 

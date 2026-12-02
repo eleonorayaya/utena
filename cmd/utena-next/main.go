@@ -10,13 +10,14 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eleonorayaya/utena/internal/osfiles"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
-	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, workspace.NewService(client)))
+	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, workspace.NewService(client, osfiles.OS{})))
 }
 
 type exitCodeError struct{ code int }

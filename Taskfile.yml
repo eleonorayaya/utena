@@ -9,6 +9,13 @@ tasks:
     cmds:
       - go test -race ./...
 
+  test-rex:
+    preconditions:
+      - sh: command -v rex
+        msg: test-rex needs the rex command on PATH
+    cmds:
+      - go test -race -count=1 -tags rex -run TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes ./cmd/utena-next
+
   install:
     cmds:
       - go install ./cmd/utena-next

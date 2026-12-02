@@ -60,6 +60,35 @@ func TestClient_BuildsEveryCall(t *testing.T) {
 	}
 }
 
+func TestClient_BuildsCopyCalls(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{}
+	client := rex.NewClient(runner)
+	ctx := context.Background()
+
+	if err := client.Copy(ctx, "host1", []string{":a/b", ":c"}, "/stage/"); err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+	if err := client.Copy(ctx, "", []string{"/stage/x"}, ":d"); err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+
+	want := [][]string{
+		{"--autostart=false", "-S", "host1", "cp", "-r", "--", ":a/b", ":c", "/stage/"},
+		{"--autostart=false", "cp", "-r", "--", "/stage/x", ":d"},
+	}
+	got := runner.Calls()
+	if len(got) != len(want) {
+		t.Fatalf("got %v", got)
+	}
+	for i := range want {
+		if !slices.Equal(got[i], want[i]) {
+			t.Errorf("call %d: got %v, want %v", i, got[i], want[i])
+		}
+	}
+}
+
 func TestClient_OmitsUnsetScope(t *testing.T) {
 	t.Parallel()
 
