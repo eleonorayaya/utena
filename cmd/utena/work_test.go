@@ -54,8 +54,12 @@ func (p *projectWorld) writes() [][]string {
 	var out [][]string
 	for _, a := range p.args() {
 		switch a[4] {
-		case "create", "note", "label", "close":
+		case "create", "note", "label", "close", "update", "unclaim":
 			out = append(out, a)
+		default:
+			if containsArg(a, "--claim") {
+				out = append(out, a)
+			}
 		}
 	}
 	return out
@@ -68,10 +72,9 @@ func (p *projectWorld) withAgent(ws, name string) {
 	p.addAgent(ws, name, "claude", "c1")
 }
 
-func TestWorkCaller_NeitherFlagIsOwnerAndTheEnvironmentIsNotRead(t *testing.T) {
+func TestWorkCaller_NeitherFlagNorVariableIsOwner(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.env = withEnv(p.env, map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "impl"})
 	p.shim.Reply("[]", "", 0)
 
 	code, _, stderr := p.run(p.source, "work", "ls")
@@ -86,10 +89,10 @@ func TestWorkCaller_BothFlagsGiveWsDotName(t *testing.T) {
 	p.withAgent("ws", "impl")
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.run(p.source, "work", "ls", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.run(p.source, "work", "ls", "--mine", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "100", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "100", "--assignee", "ws.impl", "--readonly")}, p.args())
 }
 
 func TestWorkCaller_Refusals(t *testing.T) {

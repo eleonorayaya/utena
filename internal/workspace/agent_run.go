@@ -10,7 +10,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string, kind Kind, opts LaunchOptions) (string, error) {
+func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string, kind Kind, opts LaunchOptions, tags []string) (string, error) {
 	if err := kind.CheckOptions(opts); err != nil {
 		return "", err
 	}
@@ -38,7 +38,7 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 	}
 
 	conversation := kind.NewID()
-	req := api.CreateAgentRequest{Name: name, Kind: kind.Name(), Launch: opts.JSON()}
+	req := api.CreateAgentRequest{Name: name, Kind: kind.Name(), Launch: opts.JSON(), Tags: tags}
 	if conversation != "" {
 		req.ConversationID = &conversation
 	}

@@ -101,6 +101,29 @@ var migrations = []migration{
 			`CREATE UNIQUE INDEX project_repos_project_id_repo_id_idx ON project_repos (project_id, repo_id)`,
 		},
 	},
+	{
+		version: "0006_assignments",
+		statements: []string{
+			`CREATE TABLE agent_tags (
+				id text PRIMARY KEY,
+				agent_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+				tag text NOT NULL,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX agent_tags_agent_id_tag_idx ON agent_tags (agent_id, tag)`,
+			`CREATE TABLE assignments (
+				id text PRIMARY KEY,
+				host_id text NOT NULL REFERENCES hosts (id) ON DELETE RESTRICT,
+				workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE RESTRICT,
+				project_id text NOT NULL REFERENCES projects (id) ON DELETE RESTRICT,
+				piece text NOT NULL,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX assignments_host_id_piece_idx ON assignments (host_id, piece)`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

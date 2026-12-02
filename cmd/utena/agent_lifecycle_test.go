@@ -625,7 +625,7 @@ func TestWorkspaceStart_ResumesEachRecordInNameOrderWithItsKindsScript(t *testin
 	if len(runs) != 2 {
 		t.Fatalf("runs %q", runs)
 	}
-	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "c1", "--focus=false", "--json", "--", "sh", "-c", wantClaudeResume, "sh", "demo", claudeID}, runs[0])
+	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "c1", "--focus=false", "--json", "--", "sh", "-c", wantClaudeResume, "sh", "demo", "c1", claudeID}, runs[0])
 	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "k1", "--focus=false", "--json", "--", "sh", "-c", wantOpenCodeScript}, runs[1][:12])
 	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue"}, withoutPort(t, runs[1][12:]))
 	if strings.Contains(wantClaudeResume, "exec") || strings.Index(wantClaudeResume, "--resume") > strings.Index(wantClaudeResume, "--session-id") {

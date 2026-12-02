@@ -1,0 +1,76 @@
+package workspace_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/eleonorayaya/utena/internal/workspace"
+)
+
+const exportsPrefix = "export UTENA_WORKSPACE="
+
+func TestLaunchScripts_ExportTheWorkspaceAndTheAgentBeforeTheProgram(t *testing.T) {
+	t.Parallel()
+	opts := workspace.LaunchOptions{Model: "m", Args: []string{"--x"}}
+	oc := workspace.OpenCode{Port: 4100}
+	tests := map[string]struct {
+		script  string
+		args    []string
+		want    []string
+		program string
+	}{
+		"claude launch": {
+			script: func() string { s, _ := workspace.Claude{}.Launch("demo", "impl", "do it", "conv", opts); return s }(),
+			args:   func() []string { _, a := workspace.Claude{}.Launch("demo", "impl", "do it", "conv", opts); return a }(),
+			want:   []string{"demo", "impl", "do it", "conv", "--model", "m", "--x"}, program: "exec claude",
+		},
+		"claude resume": {
+			script: func() string { s, _ := workspace.Claude{}.Resume("demo", "impl", "conv", opts); return s }(),
+			args:   func() []string { _, a := workspace.Claude{}.Resume("demo", "impl", "conv", opts); return a }(),
+			want:   []string{"demo", "impl", "conv", "--model", "m", "--x"}, program: "claude --settings",
+		},
+		"opencode launch": {
+			script: func() string { s, _ := oc.Launch("demo", "impl", "do it", "", opts); return s }(),
+			args:   func() []string { _, a := oc.Launch("demo", "impl", "do it", "", opts); return a }(),
+			want:   []string{"demo", "impl", "4100", "-m", "m", "--x"}, program: "exec opencode",
+		},
+		"opencode resume": {
+			script: func() string { s, _ := oc.Resume("demo", "impl", "", opts); return s }(),
+			args:   func() []string { _, a := oc.Resume("demo", "impl", "", opts); return a }(),
+			want:   []string{"demo", "impl", "4100", "--continue", "-m", "m", "--x"}, program: "exec opencode",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, tc.args)
+			export := strings.Index(tc.script, exportsPrefix)
+			program := strings.Index(tc.script, tc.program)
+			assert.GreaterOrEqual(t, export, 0, tc.script)
+			assert.Greater(t, program, export, "the exports come before the program: %s", tc.script)
+			assert.Contains(t, tc.script, "UTENA_AGENT=")
+			assert.NotContains(t, tc.script, "demo")
+			assert.NotContains(t, tc.script, "impl")
+		})
+	}
+}
+
+func TestClaudeResumeScript_ExportsBeforeTheFirstClaudeSoItAppliesToBoth(t *testing.T) {
+	t.Parallel()
+	script, _ := workspace.Claude{}.Resume("demo", "impl", "conv", workspace.LaunchOptions{})
+
+	assert.Equal(t, 2, strings.Count(script, "claude --settings"))
+	assert.Less(t, strings.Index(script, exportsPrefix), strings.Index(script, "claude --settings"))
+	assert.Equal(t, 1, strings.Count(script, exportsPrefix))
+}
+
+func TestClaudeScripts_TakeTheAgentNameInTheSamePlaceForLaunchAndResume(t *testing.T) {
+	t.Parallel()
+	_, launch := workspace.Claude{}.Launch("demo", "impl", "p", "conv", workspace.LaunchOptions{})
+	_, resume := workspace.Claude{}.Resume("demo", "impl", "conv", workspace.LaunchOptions{})
+
+	assert.Equal(t, []string{"demo", "impl"}, launch[:2])
+	assert.Equal(t, []string{"demo", "impl"}, resume[:2])
+}

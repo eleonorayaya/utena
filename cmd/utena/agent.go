@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -20,8 +21,9 @@ func positionalCount(cmd *cobra.Command, args []string) int {
 
 func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var ws, server, kind, model string
+	var tags []string
 	c := &cobra.Command{
-		Use:   "run -w WS [-S HOST] [--kind claude|opencode] [--model MODEL] NAME [PROMPT] [-- ARG...]",
+		Use:   "run -w WS [-S HOST] [--kind claude|opencode] [--model MODEL] [--tag TAG]... NAME [PROMPT] [-- ARG...]",
 		Short: "Start a coding agent in a running workspace",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if n := positionalCount(cmd, args); n < 1 || n > 2 {
@@ -33,6 +35,11 @@ func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	c.RunE = func(c *cobra.Command, args []string) error {
 		if c.Flags().Changed("model") && model == "" {
 			return errors.New("--model must not be empty")
+		}
+		for _, tag := range tags {
+			if err := api.ValidateTag(tag); err != nil {
+				return err
+			}
 		}
 		n := positionalCount(c, args)
 		extra := args[n:]
@@ -48,13 +55,14 @@ func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 		if len(args) == 2 {
 			prompt = args[1]
 		}
-		name, err := service.RunAgent(c.Context(), server, ws, args[0], prompt, k, workspace.LaunchOptions{Model: model, Args: extra})
+		name, err := service.RunAgent(c.Context(), server, ws, args[0], prompt, k, workspace.LaunchOptions{Model: model, Args: extra}, tags)
 		return finish(c, name, err)
 	}
 	c.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
 	c.Flags().StringVarP(&server, "S", "S", "", "rex server")
 	c.Flags().StringVar(&kind, "kind", "claude", "agent kind: claude or opencode")
 	c.Flags().StringVar(&model, "model", "", "model for the agent (claude: --model, opencode: -m)")
+	c.Flags().StringArrayVar(&tags, "tag", nil, "a tag the agent takes work by (repeatable)")
 	return c
 }
 

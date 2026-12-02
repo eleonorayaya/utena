@@ -38,7 +38,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup, source wor
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup, source: source}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkNote(e), newWorkTag(e), newWorkClose(e), newWorkMove(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkNote(e), newWorkTag(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
 	return group
 }
 
@@ -47,39 +47,79 @@ func workUsage(cmd *cobra.Command, step, format string, args ...any) error {
 	return &exitCodeError{code: exitcode.Usage}
 }
 
+const (
+	envWorkspace = "UTENA_WORKSPACE"
+	envAgent     = "UTENA_AGENT"
+)
+
+type identity struct {
+	actor string
+	ws    string
+	agent string
+	tags  []string
+}
+
+func (id identity) isAgent() bool { return id.ws != "" }
+
 func (e workCtx) actor(cmd *cobra.Command, step string, c caller) (string, error) {
+	id, err := e.identify(cmd, step, c)
+	return id.actor, err
+}
+
+func (e workCtx) identify(cmd *cobra.Command, step string, c caller) (identity, error) {
 	hasW, hasAs := cmd.Flags().Changed("w"), cmd.Flags().Changed("as")
+	wName, aName := "-w", "--as"
 	if !hasW && !hasAs {
-		return "owner", nil
-	}
-	if hasW != hasAs {
-		return "", workUsage(cmd, step, "-w and --as go together: give both or neither")
+		ws, agent := e.lookup.env.lookupValue(envWorkspace), e.lookup.env.lookupValue(envAgent)
+		if ws == "" && agent == "" {
+			return identity{actor: "owner"}, nil
+		}
+		if ws == "" || agent == "" {
+			return identity{}, workUsage(cmd, step, "%s and %s go together: set both or neither", envWorkspace, envAgent)
+		}
+		c = caller{ws: ws, agent: agent}
+		wName, aName = envWorkspace, envAgent
+	} else if hasW != hasAs {
+		return identity{}, workUsage(cmd, step, "-w and --as go together: give both or neither")
 	}
 	if !callerPattern.MatchString(c.ws) {
-		return "", workUsage(cmd, step, "-w %q must match %s", c.ws, callerPattern)
+		return identity{}, workUsage(cmd, step, "%s %q must match %s", wName, c.ws, callerPattern)
 	}
 	if !callerPattern.MatchString(c.agent) {
-		return "", workUsage(cmd, step, "--as %q must match %s", c.agent, callerPattern)
+		return identity{}, workUsage(cmd, step, "%s %q must match %s", aName, c.agent, callerPattern)
 	}
 	if err := repoConfigured(cmd, e.client); err != nil {
-		return "", err
+		return identity{}, err
 	}
 	missing := fmt.Sprintf("agent %s is not in workspace %s in the record", c.agent, c.ws)
 	agents, err := e.client.ListAgents(cmd.Context(), c.ws)
 	if err != nil {
 		if notFound(err) {
 			printf(cmd.ErrOrStderr(), "utena: work %s: %s\n", step, missing)
-			return "", &exitCodeError{code: repoExitNotFound}
+			return identity{}, &exitCodeError{code: repoExitNotFound}
 		}
-		return "", repoFail(cmd, "work "+step, err)
+		return identity{}, repoFail(cmd, "work "+step, err)
 	}
 	for _, a := range agents {
 		if a.Name == c.agent {
-			return c.ws + "." + c.agent, nil
+			return identity{actor: c.ws + "." + c.agent, ws: c.ws, agent: c.agent, tags: a.Tags}, nil
 		}
 	}
 	printf(cmd.ErrOrStderr(), "utena: work %s: %s\n", step, missing)
-	return "", &exitCodeError{code: repoExitNotFound}
+	return identity{}, &exitCodeError{code: repoExitNotFound}
+}
+
+func (e environment) lookupValue(name string) string {
+	if e.lookup == nil {
+		return ""
+	}
+	v, _ := e.lookup(name)
+	return v
+}
+
+func ruleFail(cmd *cobra.Command, step, format string, args ...any) error {
+	printf(cmd.ErrOrStderr(), "utena: work %s: %s\n", step, fmt.Sprintf(format, args...))
+	return &exitCodeError{code: repoExitExists}
 }
 
 func (e workCtx) projectOnHost(cmd *cobra.Command, step, project string) error {
@@ -295,10 +335,11 @@ func newWorkLs(e workCtx) *cobra.Command {
 					return err
 				}
 			}
-			who, err := e.actor(cmd, step, c)
+			id, err := e.identify(cmd, step, c)
 			if err != nil {
 				return err
 			}
+			who := id.actor
 			wc, err := e.bd(cmd, step)
 			if err != nil {
 				return err
@@ -315,9 +356,25 @@ func newWorkLs(e workCtx) *cobra.Command {
 			case mine:
 				kind = work.ListMine
 			}
-			items, err := wc.List(cmd.Context(), who, work.ListOptions{Project: project, Tags: tags, Kind: kind})
-			if err != nil {
-				return workFail(cmd, step, err)
+			var items []work.Item
+			if id.isAgent() && kind != work.ListMine {
+				pieces, err := e.client.ListPieces(cmd.Context(), id.ws)
+				if err != nil {
+					return repoFail(cmd, "work "+step, err)
+				}
+				if len(pieces) == 0 {
+					printf(cmd.ErrOrStderr(), "utena: work ls: no pieces are given to workspace %s\n", id.ws)
+					return nil
+				}
+				items, err = wc.ListScoped(cmd.Context(), who, work.ScopedOptions{Pieces: pieces, Project: project, Tags: tags, Kind: kind})
+				if err != nil {
+					return workFail(cmd, step, err)
+				}
+			} else {
+				items, err = wc.List(cmd.Context(), who, work.ListOptions{Project: project, Tags: tags, Kind: kind})
+				if err != nil {
+					return workFail(cmd, step, err)
+				}
 			}
 			for _, it := range items {
 				printf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s\t%s\t%s\n", it.ID, typeName(it), it.Status, holder(it), joinOrDash(it.Projects()), it.Title)
@@ -501,7 +558,19 @@ func newWorkMove(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := wc.Move(cmd.Context(), who, args[0], project); err != nil {
+			host, err := projectHost(cmd, e.client, e.lookup)
+			if err != nil {
+				return err
+			}
+			var recordErr error
+			err = wc.Move(cmd.Context(), who, args[0], project, func(ctx context.Context) error {
+				recordErr = e.client.SetPieceProject(ctx, host, args[0], project)
+				return recordErr
+			})
+			if recordErr != nil {
+				return repoFail(cmd, "work "+step, recordErr)
+			}
+			if err != nil {
 				return workFail(cmd, step, err)
 			}
 			return nil
@@ -510,4 +579,275 @@ func newWorkMove(e workCtx) *cobra.Command {
 	addCaller(cmd, &c)
 	cmd.Flags().StringVarP(&project, "project", "p", "", "the project to move the piece to")
 	return cmd
+}
+
+func newWorkAssign(e workCtx) *cobra.Command {
+	var ws string
+	cmd := &cobra.Command{
+		Use:   "assign ID -w WS [NAME]",
+		Short: "Give a piece to a workspace, or a task to one of its agents",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) < 1 || len(args) > 2 {
+				return errors.New("an ID and at most one agent NAME are required")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const step = "assign"
+			id := args[0]
+			if err := validateIDs(cmd, step, id); err != nil {
+				return err
+			}
+			if !callerPattern.MatchString(ws) {
+				return workUsage(cmd, step, "-w %q must match %s", ws, callerPattern)
+			}
+			agent := ""
+			if len(args) == 2 {
+				agent = args[1]
+				if !callerPattern.MatchString(agent) {
+					return workUsage(cmd, step, "NAME %q must match %s", agent, callerPattern)
+				}
+			}
+			if err := repoConfigured(cmd, e.client); err != nil {
+				return err
+			}
+			own, err := e.lookup.ownHost()
+			if err != nil {
+				return err
+			}
+			if own == "" {
+				return workUsage(cmd, step, "no host: run utena config set host NAME")
+			}
+			row, err := e.client.GetWorkspace(cmd.Context(), ws)
+			if err != nil {
+				return repoFail(cmd, "work "+step, err)
+			}
+			if row.Host != own {
+				return ruleFail(cmd, step, "workspace %s is on host %s, not this host", ws, row.Host)
+			}
+			if agent != "" {
+				return e.assignTask(cmd, id, ws, agent)
+			}
+			wc, err := e.bd(cmd, step)
+			if err != nil {
+				return err
+			}
+			it, err := wc.Show(cmd.Context(), "owner", id)
+			if err != nil {
+				return workFail(cmd, step, err)
+			}
+			projects := it.Projects()
+			switch {
+			case it.Type != "epic":
+				return ruleFail(cmd, step, "%s is a %s, not a piece; give NAME to give a task to an agent", id, it.Type)
+			case it.Parent != "":
+				return ruleFail(cmd, step, "%s is inside %s; give the piece", id, it.Parent)
+			case it.Status == "closed":
+				return ruleFail(cmd, step, "%s is closed", id)
+			case len(projects) == 0:
+				return ruleFail(cmd, step, "%s has no project label", id)
+			case len(projects) > 1:
+				return ruleFail(cmd, step, "%s has more than one project label", id)
+			}
+			if err := e.client.AssignPiece(cmd.Context(), ws, id, projects[0]); err != nil {
+				return repoFail(cmd, "work "+step, err)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&ws, "w", "w", "", "the workspace to give the work to (required)")
+	return cmd
+}
+
+func (e workCtx) assignTask(cmd *cobra.Command, id, ws, agent string) error {
+	const step = "assign"
+	agents, err := e.client.ListAgents(cmd.Context(), ws)
+	if err != nil {
+		return repoFail(cmd, "work "+step, err)
+	}
+	found := false
+	for _, a := range agents {
+		found = found || a.Name == agent
+	}
+	if !found {
+		printf(cmd.ErrOrStderr(), "utena: work %s: agent %s is not in workspace %s in the record\n", step, agent, ws)
+		return &exitCodeError{code: repoExitNotFound}
+	}
+	pieces, err := e.client.ListPieces(cmd.Context(), ws)
+	if err != nil {
+		return repoFail(cmd, "work "+step, err)
+	}
+	if !work.InScope(id, pieces) {
+		return ruleFail(cmd, step, "%s is not in a piece given to %s; give the piece first", id, ws)
+	}
+	wc, err := e.bd(cmd, step)
+	if err != nil {
+		return err
+	}
+	it, err := wc.Show(cmd.Context(), "owner", id)
+	if err != nil {
+		return workFail(cmd, step, err)
+	}
+	if reason := it.NotReady(); reason != "" {
+		return ruleFail(cmd, step, "%s is not ready: %s", id, reason)
+	}
+	if err := wc.Claim(cmd.Context(), ws+"."+agent, id); err != nil {
+		return workFail(cmd, step, err)
+	}
+	return nil
+}
+
+func newWorkTake(e workCtx) *cobra.Command {
+	var c caller
+	cmd := &cobra.Command{
+		Use:   "take [ID]",
+		Short: "Claim a ready task: the one given, or the next one of the agent's tags",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) > 1 {
+				return errors.New("at most one ID is allowed")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const step = "take"
+			if len(args) == 1 {
+				if err := validateIDs(cmd, step, args[0]); err != nil {
+					return err
+				}
+			}
+			id, err := e.identify(cmd, step, c)
+			if err != nil {
+				return err
+			}
+			if len(args) == 0 {
+				if !id.isAgent() {
+					return workUsage(cmd, step, "without an ID the caller must be an agent: give -w WS --as NAME")
+				}
+				if len(id.tags) == 0 {
+					return workUsage(cmd, step, "this agent has no tags; give it --tag at agent run, or pass an ID")
+				}
+			}
+			wc, err := e.bd(cmd, step)
+			if err != nil {
+				return err
+			}
+			if len(args) == 1 {
+				return e.takeID(cmd, wc, id, args[0])
+			}
+			pieces, err := e.client.ListPieces(cmd.Context(), id.ws)
+			if err != nil {
+				return repoFail(cmd, "work "+step, err)
+			}
+			for _, p := range pieces {
+				items, err := wc.ClaimReady(cmd.Context(), id.actor, p.ID, id.tags)
+				if err != nil {
+					return workFail(cmd, step, err)
+				}
+				if len(items) > 0 {
+					for _, it := range items {
+						printf(cmd.OutOrStdout(), "%s\t%s\n", it.ID, it.Title)
+					}
+					return nil
+				}
+			}
+			printf(cmd.ErrOrStderr(), "utena: work take: nothing ready\n")
+			return nil
+		},
+	}
+	addCaller(cmd, &c)
+	return cmd
+}
+
+func (e workCtx) takeID(cmd *cobra.Command, wc *work.Client, id identity, item string) error {
+	const step = "take"
+	if id.isAgent() {
+		pieces, err := e.client.ListPieces(cmd.Context(), id.ws)
+		if err != nil {
+			return repoFail(cmd, "work "+step, err)
+		}
+		if !work.InScope(item, pieces) {
+			return ruleFail(cmd, step, "%s is not in a piece given to workspace %s", item, id.ws)
+		}
+	}
+	it, err := wc.Show(cmd.Context(), id.actor, item)
+	if err != nil {
+		return workFail(cmd, step, err)
+	}
+	heldByCaller := it.Type == "task" && it.Assignee == id.actor
+	if reason := it.NotReady(); reason != "" && !heldByCaller {
+		return ruleFail(cmd, step, "%s is not ready: %s", item, reason)
+	}
+	if err := wc.Claim(cmd.Context(), id.actor, item); err != nil {
+		return workFail(cmd, step, err)
+	}
+	printf(cmd.OutOrStdout(), "%s\t%s\n", it.ID, it.Title)
+	return nil
+}
+
+func newWorkRelease(e workCtx) *cobra.Command {
+	var c caller
+	cmd := &cobra.Command{
+		Use:   "release ID",
+		Short: "Give a task back, or take a piece back from its workspace",
+		Args:  exactlyOne("ID"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const step = "release"
+			item := args[0]
+			if err := validateIDs(cmd, step, item); err != nil {
+				return err
+			}
+			id, err := e.identify(cmd, step, c)
+			if err != nil {
+				return err
+			}
+			wc, err := e.bd(cmd, step)
+			if err != nil {
+				return err
+			}
+			it, err := wc.Show(cmd.Context(), id.actor, item)
+			if err != nil {
+				return workFail(cmd, step, err)
+			}
+			switch it.Type {
+			case "task":
+				if err := wc.Unclaim(cmd.Context(), id.actor, item); err != nil {
+					return workFail(cmd, step, err)
+				}
+				return nil
+			case "epic":
+				return e.releasePiece(cmd, wc, id.actor, item)
+			}
+			return ruleFail(cmd, step, "%s is a %s; only tasks and pieces can be released", item, it.Type)
+		},
+	}
+	addCaller(cmd, &c)
+	return cmd
+}
+
+func (e workCtx) releasePiece(cmd *cobra.Command, wc *work.Client, who, piece string) error {
+	const step = "release"
+	host, err := projectHost(cmd, e.client, e.lookup)
+	if err != nil {
+		return err
+	}
+	owner, err := e.client.PieceHolder(cmd.Context(), host, piece)
+	if err != nil {
+		if notFound(err) {
+			return ruleFail(cmd, step, "%s is not given to a workspace", piece)
+		}
+		return repoFail(cmd, "work "+step, err)
+	}
+	held, err := wc.InProgress(cmd.Context(), who, owner.Project)
+	if err != nil {
+		return workFail(cmd, step, err)
+	}
+	for _, it := range held {
+		if strings.HasPrefix(it.ID, piece+".") {
+			return ruleFail(cmd, step, "task %s is held by %s; release it first", it.ID, holder(it))
+		}
+	}
+	if err := e.client.ReleasePiece(cmd.Context(), owner.Workspace, piece); err != nil {
+		return repoFail(cmd, "work "+step, err)
+	}
+	return nil
 }

@@ -119,6 +119,22 @@ func (s *Service) withHosts(ctx context.Context, rows []record.Workspace) ([]api
 	return out, nil
 }
 
+func (s *Service) Find(ctx context.Context, name string) (record.Workspace, error) {
+	return s.workspace(ctx, name)
+}
+
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]record.Workspace, error) {
+	rows, err := s.store.WorkspacesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]record.Workspace, len(rows))
+	for _, w := range rows {
+		out[w.ID] = w
+	}
+	return out, nil
+}
+
 func (s *Service) DeleteWorkspace(ctx context.Context, name string) error {
 	if err := checkName("workspace", name); err != nil {
 		return err
@@ -126,6 +142,9 @@ func (s *Service) DeleteWorkspace(ctx context.Context, name string) error {
 	err := s.store.DeleteWorkspace(ctx, name)
 	if errors.Is(err, ErrWorkspaceNotFound) {
 		return notInRecord(name)
+	}
+	if errors.Is(err, ErrHoldsPieces) {
+		return apperror.New(apperror.Conflict, fmt.Sprintf("workspace %s has pieces given to it; release them with work release", name))
 	}
 	return err
 }
@@ -142,12 +161,12 @@ func launchObject(raw json.RawMessage) (record.JSON, error) {
 	return record.JSON(raw), nil
 }
 
-func toAgent(a record.Agent) api.Agent {
+func toAgent(a record.Agent, tags []string) api.Agent {
 	launch := json.RawMessage(a.Launch)
 	if len(launch) == 0 {
 		launch = json.RawMessage("{}")
 	}
-	return api.Agent{Name: a.Name, Kind: a.Kind, ConversationID: a.ConversationID, Launch: launch}
+	return api.Agent{Name: a.Name, Kind: a.Kind, ConversationID: a.ConversationID, Launch: launch, Tags: tags}
 }
 
 func (s *Service) CreateAgent(ctx context.Context, workspace string, req api.CreateAgentRequest) (api.Agent, error) {
@@ -164,12 +183,20 @@ func (s *Service) CreateAgent(ctx context.Context, workspace string, req api.Cre
 	if err != nil {
 		return api.Agent{}, err
 	}
+	tags := slices.Clone(req.Tags)
+	for _, tag := range tags {
+		if err := api.ValidateTag(tag); err != nil {
+			return api.Agent{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
+		}
+	}
+	slices.Sort(tags)
+	tags = slices.Compact(tags)
 	w, err := s.workspace(ctx, workspace)
 	if err != nil {
 		return api.Agent{}, err
 	}
 	a := record.Agent{WorkspaceID: w.ID, Name: req.Name, Kind: req.Kind, ConversationID: req.ConversationID, Launch: launch}
-	if err := s.store.CreateAgent(ctx, &a); err != nil {
+	if err := s.store.CreateAgent(ctx, &a, tags); err != nil {
 		switch {
 		case errors.Is(err, ErrAgentExists):
 			return api.Agent{}, apperror.New(apperror.Conflict, fmt.Sprintf("agent %s already exists", req.Name))
@@ -178,7 +205,7 @@ func (s *Service) CreateAgent(ctx context.Context, workspace string, req api.Cre
 		}
 		return api.Agent{}, err
 	}
-	return toAgent(a), nil
+	return toAgent(a, tags), nil
 }
 
 func (s *Service) ListAgents(ctx context.Context, workspace string) ([]api.Agent, error) {
@@ -191,9 +218,23 @@ func (s *Service) ListAgents(ctx context.Context, workspace string) ([]api.Agent
 		return nil, err
 	}
 	slices.SortFunc(rows, func(a, b record.Agent) int { return strings.Compare(a.Name, b.Name) })
+	ids := make([]string, len(rows))
+	for i, a := range rows {
+		ids[i] = a.ID
+	}
+	tagRows, err := s.store.AgentTags(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byAgent := map[string][]string{}
+	for _, t := range tagRows {
+		byAgent[t.AgentID] = append(byAgent[t.AgentID], t.Tag)
+	}
 	out := make([]api.Agent, 0, len(rows))
 	for _, a := range rows {
-		out = append(out, toAgent(a))
+		tags := byAgent[a.ID]
+		slices.Sort(tags)
+		out = append(out, toAgent(a, tags))
 	}
 	return out, nil
 }

@@ -130,7 +130,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
 				run := paneRun(runner)
 				if kind == "claude" {
-					equal(t, []string{"sh", "demo", ""}, run[len(run)-4:len(run)-1])
+					equal(t, []string{"sh", "demo", "agent1", ""}, run[len(run)-5:len(run)-1])
 				} else {
 					equal(t, []string{"sh", "demo", "agent1"}, run[len(run)-4:len(run)-1])
 				}
@@ -147,7 +147,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 					t.Errorf("script %q", script)
 				}
 				if kind == "claude" {
-					equal(t, []string{"sh", "demo", prompt}, run[len(run)-4:len(run)-1])
+					equal(t, []string{"sh", "demo", "agent1", prompt}, run[len(run)-5:len(run)-1])
 					return
 				}
 				equal(t, []string{"sh", "demo", "agent1"}, run[len(run)-4:len(run)-1])
@@ -300,10 +300,10 @@ func TestAgentRunClaude_LaunchScriptAndPromptArguments(t *testing.T) {
 		run := paneRun(runner)
 		equal(t, wantClaudeScript, run[slices.Index(run, "-c")+1])
 		tail := run[slices.Index(run, "-c")+2:]
-		equal(t, []string{"sh", "demo", p}, tail[:3])
-		equal(t, 4, len(tail))
-		if !uuidV4.MatchString(tail[3]) {
-			t.Errorf("session id %q is not a version 4 UUID", tail[3])
+		equal(t, []string{"sh", "demo", "agent1", p}, tail[:4])
+		equal(t, 5, len(tail))
+		if !uuidV4.MatchString(tail[4]) {
+			t.Errorf("session id %q is not a version 4 UUID", tail[4])
 		}
 	}
 	at, dash := strings.Index(wantClaudeScript, `"$@"`), strings.Index(wantClaudeScript, `-- "$p"`)

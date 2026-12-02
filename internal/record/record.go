@@ -79,3 +79,35 @@ func (a *Agent) BeforeCreate(*gorm.DB) error {
 	}
 	return nil
 }
+
+type AgentTag struct {
+	ID        string `gorm:"primaryKey"`
+	AgentID   string
+	Tag       string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (t *AgentTag) BeforeCreate(*gorm.DB) error {
+	if t.ID == "" {
+		t.ID = NewID()
+	}
+	return nil
+}
+
+type Assignment struct {
+	ID          string `gorm:"primaryKey"`
+	HostID      string
+	WorkspaceID string
+	ProjectID   string
+	Piece       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (a *Assignment) BeforeCreate(*gorm.DB) error {
+	if a.ID == "" {
+		a.ID = NewID()
+	}
+	return nil
+}
