@@ -11,11 +11,12 @@ import (
 type Category string
 
 const (
-	NotFound    Category = "not_found"
-	Invalid     Category = "invalid"
-	Conflict    Category = "conflict"
-	Unavailable Category = "unavailable"
-	Internal    Category = "internal"
+	NotFound     Category = "not_found"
+	Invalid      Category = "invalid"
+	Conflict     Category = "conflict"
+	Unavailable  Category = "unavailable"
+	Unauthorized Category = "unauthorized"
+	Internal     Category = "internal"
 )
 
 type Error struct {
@@ -49,6 +50,8 @@ func Status(category Category) int {
 		return http.StatusBadRequest
 	case Conflict:
 		return http.StatusConflict
+	case Unauthorized:
+		return http.StatusUnauthorized
 	case Unavailable:
 		return http.StatusServiceUnavailable
 	default:
@@ -74,7 +77,7 @@ func Render(ctx context.Context, logger *slog.Logger, w http.ResponseWriter, err
 	}
 	category, message := appErr.Category, appErr.Message
 	switch category {
-	case NotFound, Invalid, Conflict:
+	case NotFound, Invalid, Conflict, Unauthorized:
 	case Unavailable:
 		logger.WarnContext(ctx, "request failed", "category", string(category), "error", err)
 	default:

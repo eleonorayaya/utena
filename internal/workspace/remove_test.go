@@ -3,7 +3,6 @@ package workspace_test
 import (
 	"context"
 	"errors"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,7 +50,7 @@ func newEnv(t *testing.T) *env {
 	}
 	home := t.TempDir()
 	record := testsupport.NewRecordServer(t)
-	_, err := api.NewClient(record.URL, http.DefaultClient, 10*time.Second).AddHost(context.Background(), "box", "unix:///box")
+	_, err := api.NewClient(record.URL, record.HTTP, 10*time.Second).AddHost(context.Background(), "box", "unix:///box")
 	require(t, err)
 	runner := &rex.FakeRunner{}
 	runner.OnRun = func(args []string) ([]byte, error) {
@@ -76,7 +75,7 @@ func newEnv(t *testing.T) *env {
 		}
 		return out, err
 	}
-	return &env{t: t, home: home, record: record, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second, api.NewClient(record.URL, http.DefaultClient, 10*time.Second))}
+	return &env{t: t, home: home, record: record, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second, api.NewClient(record.URL, record.HTTP, 10*time.Second))}
 }
 
 func (e *env) source(name string) string {

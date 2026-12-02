@@ -31,6 +31,7 @@ func TestRender_MapsEachCategoryToItsStatusAndBody(t *testing.T) {
 		{"not found", apperror.New(apperror.NotFound, "no such host"), 404, "not_found", "no such host"},
 		{"invalid", apperror.New(apperror.Invalid, "bad name"), 400, "invalid", "bad name"},
 		{"conflict", apperror.New(apperror.Conflict, "name taken"), 409, "conflict", "name taken"},
+		{"unauthorized", apperror.New(apperror.Unauthorized, "missing or invalid token"), 401, "unauthorized", "missing or invalid token"},
 		{"unavailable", apperror.Wrap(apperror.Unavailable, "database unavailable", errors.New("boom")), 503, "unavailable", "database unavailable"},
 		{"wrapped app error", fmt.Errorf("lookup: %w", apperror.New(apperror.NotFound, "no such repo")), 404, "not_found", "no such repo"},
 		{"other error", errors.New("secret detail"), 500, "internal", "internal error"},

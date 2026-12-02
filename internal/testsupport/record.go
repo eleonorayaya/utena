@@ -1,13 +1,18 @@
 package testsupport
 
 import (
+	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/database"
+	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/record"
 	"github.com/eleonorayaya/utena/internal/repo"
@@ -15,9 +20,20 @@ import (
 	"github.com/eleonorayaya/utena/internal/server"
 )
 
+var Token = strings.Repeat("t", 32)
+
+func HTTPClient(url string) *http.Client {
+	client, err := api.NewTokenClient(url, Token, nil)
+	if err != nil {
+		panic(err)
+	}
+	return client
+}
+
 type RecordServer struct {
-	URL string
-	DB  *database.DB
+	URL  string
+	DB   *database.DB
+	HTTP *http.Client
 
 	srv *httptest.Server
 }
@@ -26,15 +42,19 @@ func NewRecordServer(t testing.TB) *RecordServer {
 	t.Helper()
 	db := NewMigratedDB(t)
 	logger := Logger()
-	service := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
+	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger)...))
+	t.Cleanup(srv.Close)
+	return &RecordServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), srv: srv}
+}
+
+func Controllers(db *database.DB, logger *slog.Logger) []server.Controller {
 	hosts := host.NewService(host.NewStore(db))
-	srv := httptest.NewServer(server.NewRouter(logger,
+	return []server.Controller{
+		health.NewController(health.NewService(db), logger),
 		host.NewController(hosts, logger),
 		roster.NewController(roster.NewService(roster.NewStore(db), hosts), logger),
-		repo.NewController(service, logger),
-	))
-	t.Cleanup(srv.Close)
-	return &RecordServer{URL: srv.URL, DB: db, srv: srv}
+		repo.NewController(repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db)), logger),
+	}
 }
 
 func (r *RecordServer) Close() { r.srv.Close() }

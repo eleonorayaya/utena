@@ -50,7 +50,6 @@ func TestServer_EachLayerWinsOverTheOneBefore(t *testing.T) {
 		def            string
 	}{
 		{"listen", "UTENA_LISTEN", "listen", [4]string{"127.0.0.1:1", "127.0.0.1:2", "127.0.0.1:3", ""}, func(s config.Server) string { return s.Listen }, "127.0.0.1:8484"},
-		{"database_url", "UTENA_DATABASE_URL", "database-url", [4]string{"postgres://f", "postgres://e", "postgres://g", ""}, func(s config.Server) string { return s.DatabaseURL }, ""},
 		{"log_level", "UTENA_LOG_LEVEL", "log-level", [4]string{"debug", "warn", "error", ""}, func(s config.Server) string { return s.LogLevel }, "info"},
 		{"database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", [4]string{"debug", "info", "error", ""}, func(s config.Server) string { return s.DatabaseLogLevel }, "warn"},
 		{"database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.DatabaseTimeout }, "5s"},
@@ -66,6 +65,25 @@ func TestServer_EachLayerWinsOverTheOneBefore(t *testing.T) {
 			assert.Equal(t, g, tt.get(resolve(t, tt.key, tt.env, tt.flag, layers{file: f, env: e, flag: g})), "flag over env")
 		})
 	}
+}
+
+func TestServer_DatabaseURLComesFromTheFileOrTheEnvironmentAndHasNoFlag(t *testing.T) {
+	t.Parallel()
+	var c config.Config
+	c.Server.Defaults()
+	path := filepath.Join(t.TempDir(), "config.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"database_url":"postgres://file"}}`), 0o600))
+	_, err := config.Load(path, &c)
+	require.NoError(t, err)
+	assert.Equal(t, "postgres://file", c.Server.DatabaseURL)
+
+	c.Server.ApplyEnv(func(name string) (string, bool) { return "postgres://env", name == "UTENA_DATABASE_URL" })
+	assert.Equal(t, "postgres://env", c.Server.DatabaseURL)
+
+	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
+	c.Server.RegisterFlags(fs)
+	assert.Nil(t, fs.Lookup("database-url"))
+	assert.Error(t, fs.Parse([]string{"--database-url=postgres://flag"}))
 }
 
 func TestServer_ValidateNamesTheBadSetting(t *testing.T) {

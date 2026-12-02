@@ -80,6 +80,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	if err != nil {
 		return fmt.Errorf("read record service reply: %w", err)
 	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return &Error{Status: resp.StatusCode, Category: apperror.Unauthorized, Message: ErrRejected.Error()}
+	}
 	if resp.StatusCode >= 300 {
 		return decodeError(resp.StatusCode, data)
 	}

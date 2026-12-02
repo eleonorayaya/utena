@@ -29,7 +29,7 @@ type setting struct {
 func (s *Server) settings() []setting {
 	return []setting{
 		{"server.listen", "UTENA_LISTEN", "listen", "address to listen on", &s.Listen},
-		{"server.database_url", "UTENA_DATABASE_URL", "database-url", "Postgres URL (prefer the file or environment: a flag shows in ps)", &s.DatabaseURL},
+		{"server.database_url", "UTENA_DATABASE_URL", "", "", &s.DatabaseURL},
 		{"server.log_level", "UTENA_LOG_LEVEL", "log-level", "log level: debug, info, warn or error", &s.LogLevel},
 		{"server.database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", "database log level: debug, info, warn or error", &s.DatabaseLogLevel},
 		{"server.database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", "database timeout, a positive Go duration", &s.DatabaseTimeout},
@@ -47,13 +47,16 @@ func (s *Server) Defaults() {
 
 func (s *Server) RegisterFlags(fs *pflag.FlagSet) {
 	for _, st := range s.settings() {
+		if st.flag == "" {
+			continue
+		}
 		fs.String(st.flag, "", st.usage)
 	}
 }
 
 func (s *Server) ApplyFlags(fs *pflag.FlagSet) {
 	for _, st := range s.settings() {
-		if fs.Changed(st.flag) {
+		if st.flag != "" && fs.Changed(st.flag) {
 			*st.value, _ = fs.GetString(st.flag)
 		}
 	}

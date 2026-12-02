@@ -25,6 +25,8 @@ var knownHosts = map[string]string{
 	"host-b": "hostB",
 }
 
+const testsupportToken = "tttttttttttttttttttttttttttttttt"
+
 var sharedConfig string
 
 func recordHandler(hosts map[string]string, hits *atomic.Int64) http.Handler {
@@ -70,6 +72,9 @@ func configEnv(path string) environment {
 		lookup: func(name string) (string, bool) {
 			if name == "UTENA_CONFIG" {
 				return path, true
+			}
+			if name == "UTENA_TOKEN" {
+				return testsupportToken, true
 			}
 			return "", false
 		},

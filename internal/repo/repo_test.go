@@ -31,7 +31,7 @@ func (h *harness) do(method, path, body string) (int, string) {
 	h.t.Helper()
 	req, err := http.NewRequest(method, h.rec.URL+path, strings.NewReader(body))
 	require.NoError(h.t, err)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := h.rec.HTTP.Do(req)
 	require.NoError(h.t, err)
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
