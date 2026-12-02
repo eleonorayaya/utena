@@ -14,20 +14,33 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 		return "", err
 	}
 
+	records, err := s.readRecords(ctx, target, ws)
+	if err != nil {
+		return "", err
+	}
+	if _, ok := findRecord(records, name); ok {
+		return "", &Error{Code: ExitExists, Err: fmt.Errorf("records: %s already exists", name)}
+	}
+
 	if err := kind.Prepare(ctx, s.client, target, ws); err != nil {
+		return "", err
+	}
+
+	conversation := kind.NewID()
+	if err := s.writeRecord(ctx, target, ws, AgentRecord{Name: name, Kind: kind.Name(), ID: conversation}); err != nil {
 		return "", err
 	}
 
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
-		return "", classifyStep("start", err)
+		return "", s.undoRecord(ctx, target, ws, name, classifyStep("start", err))
 	}
 	defer stream.Close()
 
-	script, scriptArgs := kind.Launch(ws, prompt)
+	script, scriptArgs := kind.Launch(ws, name, prompt, conversation)
 	id, err := s.client.RunPane(ctx, target, name, script, scriptArgs)
 	if err != nil {
-		return "", classifyStep("start", err)
+		return "", s.undoRecord(ctx, target, ws, name, classifyStep("start", err))
 	}
 
 	waitCtx, cancel := context.WithTimeout(ctx, s.limit)
@@ -37,6 +50,18 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 		return "", readyError(ctx, waitCtx, name, id, err)
 	}
 	return name, nil
+}
+
+func (s *Service) undoRecord(ctx context.Context, target rex.Target, ws, name string, cause error) error {
+	if err := s.deleteRecord(context.WithoutCancel(ctx), target, ws, name); err != nil {
+		code := ExitRex
+		var wsErr *Error
+		if errors.As(cause, &wsErr) {
+			code = wsErr.Code
+		}
+		return &Error{Code: code, Err: fmt.Errorf("%w; the record of %s was left: %v", cause, name, err)}
+	}
+	return cause
 }
 
 func readyError(ctx, waitCtx context.Context, name, id string, err error) error {

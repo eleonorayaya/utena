@@ -7,7 +7,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const crushScript = `cd "$HOME/utena/workspaces/$1" && mkdir -p .crush && { [ -e .crush/init ] || : > .crush/init; } && exec crush`
+const crushScript = `cd "$HOME/utena/workspaces/$1" && mkdir -p ".utena/crush/$2" && { [ -e ".utena/crush/$2/init" ] || : > ".utena/crush/$2/init"; } && exec crush --data-dir ".utena/crush/$2" --continue`
 
 const readyMarker = "ctrl+p commands"
 
@@ -17,8 +17,16 @@ type Crush struct{}
 
 var _ Kind = Crush{}
 
-func (Crush) Launch(ws, _ string) (string, []string) {
-	return crushScript, []string{ws}
+func (Crush) Name() string { return "crush" }
+
+func (Crush) NewID() string { return "" }
+
+func (Crush) Launch(ws, name, _, _ string) (string, []string) {
+	return crushScript, []string{ws, name}
+}
+
+func (Crush) Resume(ws, name, _ string) (string, []string) {
+	return crushScript, []string{ws, name}
 }
 
 func (Crush) Prepare(context.Context, *rex.Client, rex.Target, string) error {

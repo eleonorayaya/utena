@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -24,13 +25,8 @@ func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
 				return err
 			}
-			var k workspace.Kind
-			switch kind {
-			case "claude":
-				k = workspace.Claude{}
-			case "crush":
-				k = workspace.Crush{}
-			default:
+			k, ok := workspace.KindNamed(kind)
+			if !ok {
 				return fmt.Errorf("--kind must be claude or crush, got %q", kind)
 			}
 			prompt := ""
@@ -45,4 +41,56 @@ func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
 	cmd.Flags().StringVar(&kind, "kind", "claude", "agent kind: claude or crush")
 	return cmd
+}
+
+func newAgentLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
+	var ws, server string
+	cmd := &cobra.Command{
+		Use:   "ls -w WS [-S HOST]",
+		Short: "List a workspace's agents and what each is doing",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+				return err
+			}
+			entries, err := service.ListAgents(cmd.Context(), server, ws)
+			if err != nil {
+				return report(cmd, err)
+			}
+			for _, e := range entries {
+				printf(cmd.OutOrStdout(), "%s\t%s\t%s\n", e.Name, e.Kind, e.State)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
+	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	return cmd
+}
+
+func newAgentNamed(use, short string, act func(*workspace.Service, context.Context, string, string, string) (string, error), service *workspace.Service, lookup hostLookup) *cobra.Command {
+	var ws, server string
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  exactlyOne("NAME"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+				return err
+			}
+			name, err := act(service, cmd.Context(), server, ws, args[0])
+			return finish(cmd, name, err)
+		},
+	}
+	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
+	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	return cmd
+}
+
+func newAgentStop(service *workspace.Service, lookup hostLookup) *cobra.Command {
+	return newAgentNamed("stop -w WS [-S HOST] NAME", "Stop an agent and keep its record", (*workspace.Service).StopAgent, service, lookup)
+}
+
+func newAgentRm(service *workspace.Service, lookup hostLookup) *cobra.Command {
+	return newAgentNamed("rm -w WS [-S HOST] NAME", "Stop an agent and forget it", (*workspace.Service).RemoveAgent, service, lookup)
 }
