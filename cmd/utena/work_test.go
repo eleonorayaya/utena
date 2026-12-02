@@ -527,7 +527,7 @@ func TestWorkNoteTagClose_BdAnswers(t *testing.T) {
 
 			assert.Equal(t, tc.code, code, stderr)
 			assert.Empty(t, stdout)
-			assert.True(t, strings.HasPrefix(stderr, "utena: work"), stderr)
+			assert.True(t, strings.HasPrefix(stderr, "utena: work ") || strings.HasPrefix(stderr, "utena: work: find home directory"), stderr)
 			assert.Contains(t, stderr, tc.msg)
 		})
 	}
@@ -763,7 +763,7 @@ func TestWork_EveryCommandExitsFourWhenBdCannotBeRun(t *testing.T) {
 
 				assert.Equal(t, 4, code, stderr)
 				assert.Empty(t, stdout)
-				assert.True(t, strings.HasPrefix(stderr, "utena: work"), stderr)
+				assert.True(t, strings.HasPrefix(stderr, "utena: work ") || strings.HasPrefix(stderr, "utena: work: find home directory"), stderr)
 				if tc.name != "bd that never ends" {
 					assert.Empty(t, p.writes())
 				}

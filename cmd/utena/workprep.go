@@ -44,7 +44,7 @@ func prepareWork(x *bd.Exec, w config.Work, dial func(ctx context.Context, addr 
 		return x.DownError()
 	}
 	if err := os.MkdirAll(w.Dir, 0o700); err != nil {
-		return &setupError{msg: fmt.Sprintf("work: create %s: %v; from a sandbox, run the command below once outside it: %v", w.Dir, err, x.DownError())}
+		return &setupError{msg: fmt.Sprintf("work: create %s: %v; from a sandbox, run the START command once outside it: %s", w.Dir, err, x.StartCommand())}
 	}
 	if err := x.Init(context.Background()); err != nil {
 		var down *bd.ServerDownError

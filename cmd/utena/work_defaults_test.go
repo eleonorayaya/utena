@@ -245,7 +245,8 @@ func TestFirstUse_InitFailuresExitFour(t *testing.T) {
 
 		assert.Equal(t, 4, code, stderr)
 		assert.Contains(t, stderr, "work: create "+d.workDir())
-		assert.Contains(t, stderr, "from a sandbox, run the command below once outside it")
+		assert.Contains(t, stderr, "from a sandbox, run the START command once outside it: mkdir -p "+d.workDir())
+		assert.NotContains(t, stderr, "not running")
 		assert.Contains(t, stderr, "bd init --server --prefix ut")
 		assert.Empty(t, d.shim.Calls())
 	})

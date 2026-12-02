@@ -87,14 +87,25 @@ func shellWord(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }
 
-func (e *ServerDownError) Error() string {
+func (e *ServerDownError) Command() string {
 	dir := shellWord(e.Dir)
 	vars := fmt.Sprintf("BEADS_DOLT_SHARED_SERVER=1 BEADS_SHARED_SERVER_DIR=%s BEADS_DOLT_SERVER_PORT=%d DO_NOT_TRACK=1", shellWord(e.SharedDir), e.Port)
-	start := fmt.Sprintf("run: cd %s && %s bd dolt start", dir, vars)
-	if !e.Initialised {
-		start = fmt.Sprintf("run once: mkdir -p %s && cd %s && %s bd init --server --prefix %s --stealth --skip-hooks --skip-agents", dir, dir, vars, Prefix)
+	if e.Initialised {
+		return fmt.Sprintf("cd %s && %s bd dolt start", dir, vars)
 	}
-	return fmt.Sprintf("the work server is not running on 127.0.0.1:%d; utena doesn't start it. %s", e.Port, start)
+	return fmt.Sprintf("mkdir -p %s && cd %s && %s bd init --server --prefix %s --stealth --skip-hooks --skip-agents", dir, dir, vars, Prefix)
+}
+
+func (e *ServerDownError) Error() string {
+	lead := "run"
+	if !e.Initialised {
+		lead = "run once"
+	}
+	return fmt.Sprintf("the work server is not running on 127.0.0.1:%d; utena doesn't start it. %s: %s", e.Port, lead, e.Command())
+}
+
+func (x *Exec) StartCommand() string {
+	return x.DownError().(*ServerDownError).Command()
 }
 
 func (x *Exec) DownError() error {
