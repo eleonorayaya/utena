@@ -3,6 +3,7 @@ package main
 import (
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -117,6 +118,62 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 	select {
 	case c := <-done:
 		assert.Equal(t, 0, c)
+	case <-time.After(10 * time.Second):
+		t.Fatal("server did not stop")
+	}
+}
+
+func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testing.T) {
+	dbURL, err := url.Parse(testsupport.NewDatabaseURL(t))
+	require.NoError(t, err)
+	forwarder := testsupport.NewForwarder(t, dbURL.Host)
+	dbURL.Host = forwarder.Addr
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := probe.Addr().String()
+	require.NoError(t, probe.Close())
+	env := envWith(t, map[string]string{
+		"UTENA_NEXT_DATABASE_URL":     dbURL.String(),
+		"UTENA_NEXT_LISTEN":           addr,
+		"UTENA_NEXT_DATABASE_TIMEOUT": "30s",
+		"UTENA_NEXT_SHUTDOWN_TIMEOUT": "300ms",
+	})
+
+	type result struct {
+		code   int
+		stderr string
+	}
+	done := make(chan result, 1)
+	go func() {
+		c, _, stderr := runWithEnv(t, env, "server")
+		done <- result{c, stderr}
+	}()
+	require.Eventually(t, func() bool {
+		resp, err := http.Get("http://" + addr + "/healthz")
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode == 200
+	}, 10*time.Second, 20*time.Millisecond)
+
+	forwarder.Stall()
+	go func() {
+		resp, err := http.Get("http://" + addr + "/healthz")
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	require.Eventually(t, func() bool { return forwarder.Held() > 0 }, 5*time.Second, 10*time.Millisecond)
+
+	begin := time.Now()
+	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
+	select {
+	case r := <-done:
+		assert.Equal(t, 1, r.code, r.stderr)
+		assert.Contains(t, r.stderr, "shutdown")
+		assert.GreaterOrEqual(t, time.Since(begin), 300*time.Millisecond)
+		assert.Less(t, time.Since(begin), 300*time.Millisecond+3*time.Second)
 	case <-time.After(10 * time.Second):
 		t.Fatal("server did not stop")
 	}

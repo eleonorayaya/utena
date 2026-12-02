@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -94,4 +96,97 @@ func HangingListener(t testing.TB) string {
 	}()
 	t.Cleanup(func() { close(done) })
 	return ln.Addr().String()
+}
+
+type Forwarder struct {
+	Addr string
+
+	mu      sync.Mutex
+	hold    chan struct{}
+	held    atomic.Int64
+	closed  chan struct{}
+	ln      net.Listener
+	conns   []net.Conn
+	upgrade sync.Once
+}
+
+func NewForwarder(t testing.TB, upstream string) *Forwarder {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	f := &Forwarder{Addr: ln.Addr().String(), ln: ln, closed: make(chan struct{})}
+	go f.accept(upstream)
+	t.Cleanup(f.close)
+	return f
+}
+
+func (f *Forwarder) Stall() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.hold == nil {
+		f.hold = make(chan struct{})
+	}
+}
+
+func (f *Forwarder) Held() int { return int(f.held.Load()) }
+
+func (f *Forwarder) gate() chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.hold
+}
+
+func (f *Forwarder) close() {
+	f.upgrade.Do(func() {
+		close(f.closed)
+		_ = f.ln.Close()
+		f.mu.Lock()
+		for _, c := range f.conns {
+			_ = c.Close()
+		}
+		f.mu.Unlock()
+	})
+}
+
+func (f *Forwarder) accept(upstream string) {
+	for {
+		c, err := f.ln.Accept()
+		if err != nil {
+			return
+		}
+		u, err := net.Dial("tcp", upstream)
+		if err != nil {
+			_ = c.Close()
+			continue
+		}
+		f.mu.Lock()
+		f.conns = append(f.conns, c, u)
+		f.mu.Unlock()
+		go f.pipe(c, u)
+		go f.pipe(u, c)
+	}
+}
+
+func (f *Forwarder) pipe(from, to net.Conn) {
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := from.Read(buf)
+		if n > 0 {
+			if hold := f.gate(); hold != nil {
+				f.held.Add(1)
+				select {
+				case <-hold:
+				case <-f.closed:
+					return
+				}
+			}
+			if _, werr := to.Write(buf[:n]); werr != nil {
+				return
+			}
+		}
+		if err != nil {
+			_ = to.Close()
+			return
+		}
+	}
 }
