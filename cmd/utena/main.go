@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -62,10 +61,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, svc servi
 
 func runWithEnvironment(ctx context.Context, args []string, stdout, stderr io.Writer, svc services, env environment) int {
 	root := newRoot(stdout, stderr, svc, env)
-	if len(args) > 0 && strings.HasPrefix(args[0], cobra.ShellCompRequestCmd) {
-		printf(stderr, "utena: unknown command %q for %q\nRun '%s --help' for usage.\n", args[0], root.CommandPath(), root.CommandPath())
-		return workspace.ExitUsage
-	}
 	root.SetArgs(args)
 	cmd, err := root.ExecuteContextC(ctx)
 	if err == nil {
@@ -88,17 +83,22 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newServer(stderr, env), newConfig(stderr, env))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
+	root.InitDefaultCompletionCmd()
+	if completion, _, err := root.Find([]string{"completion"}); err == nil && completion != root {
+		groupOnly(completion, stderr)
+	}
+	registerCompletions(root, completions(newCompleter(svc, env)))
 	return root
 }
 
 func newHelp(root *cobra.Command) *cobra.Command {
 	return &cobra.Command{
-		Use:   "help [command]",
-		Short: "Help about a command",
+		Use:               "help [command]",
+		Short:             "Help about a command",
+		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, _, err := root.Find(args)
 			if err != nil {

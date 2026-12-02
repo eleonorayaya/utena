@@ -25,24 +25,55 @@ type recordConn struct {
 	cfg config.Client
 }
 
-func openRecord(stderr io.Writer, env environment, prefix string) (recordConn, error) {
+type codedError struct {
+	code int
+	msg  string
+}
+
+func (e *codedError) Error() string { return e.msg }
+
+func printCoded(w io.Writer, prefix string, err error) error {
+	var coded *codedError
+	if errors.As(err, &coded) {
+		return exitWith(w, coded.code, "%s: %s", prefix, coded.msg)
+	}
+	return exitWith(w, exitcode.Other, "%s: %v", prefix, err)
+}
+
+func loadClientConfig(env environment) (config.Client, error) {
 	path, err := config.Path(env.lookup, env.userConfigDir)
 	if err != nil {
-		return recordConn{}, exitWith(stderr, exitcode.Other, "%s: %v", prefix, err)
+		return config.Client{}, &codedError{code: exitcode.Other, msg: err.Error()}
 	}
 	var cfg config.Config
 	cfg.Client.Defaults()
 	if _, err := config.Load(path, &cfg); err != nil {
-		return recordConn{}, exitWith(stderr, exitcode.Other, "%s: %s: %v", prefix, path, err)
+		return config.Client{}, &codedError{code: exitcode.Other, msg: fmt.Sprintf("%s: %v", path, err)}
 	}
 	cfg.Client.ApplyEnv(env.lookup)
 	if err := cfg.Client.Validate(); err != nil {
-		return recordConn{}, exitWith(stderr, exitcode.Usage, "%s: %v", prefix, err)
+		return config.Client{}, &codedError{code: exitcode.Usage, msg: err.Error()}
 	}
-	if cfg.Client.Server == "" {
-		return recordConn{}, exitWith(stderr, exitcode.Other, "%s: %v", prefix, api.ErrNoServer)
+	return cfg.Client, nil
+}
+
+func loadRecord(env environment) (recordConn, error) {
+	cfg, err := loadClientConfig(env)
+	if err != nil {
+		return recordConn{}, err
 	}
-	return recordConn{api: api.NewClient(cfg.Client.Server, http.DefaultClient, cfg.Client.TimeoutValue()), cfg: cfg.Client}, nil
+	if cfg.Server == "" {
+		return recordConn{}, &codedError{code: exitcode.Other, msg: api.ErrNoServer.Error()}
+	}
+	return recordConn{api: api.NewClient(cfg.Server, http.DefaultClient, cfg.TimeoutValue()), cfg: cfg}, nil
+}
+
+func openRecord(stderr io.Writer, env environment, prefix string) (recordConn, error) {
+	rec, err := loadRecord(env)
+	if err != nil {
+		return recordConn{}, printCoded(stderr, prefix, err)
+	}
+	return rec, nil
 }
 
 func refusal(err error) bool {
@@ -71,23 +102,30 @@ func (l hostLookup) resolve(ctx context.Context, cmd *cobra.Command, flag string
 	if flag != "S" {
 		prefix = "--" + flag
 	}
-	name := *value
-	if err := api.ValidateHostName(name); err != nil {
-		return exitWith(l.stderr, exitcode.Usage, "%s: %v", prefix, err)
-	}
-	rec, err := openRecord(l.stderr, l.env, prefix)
+	endpoint, err := l.endpoint(ctx, *value)
 	if err != nil {
-		return err
+		return printCoded(l.stderr, prefix, err)
+	}
+	*value = endpoint
+	return nil
+}
+
+func (l hostLookup) endpoint(ctx context.Context, name string) (string, error) {
+	if err := api.ValidateHostName(name); err != nil {
+		return "", &codedError{code: exitcode.Usage, msg: err.Error()}
+	}
+	rec, err := loadRecord(l.env)
+	if err != nil {
+		return "", err
 	}
 	host, err := rec.api.GetHost(ctx, name)
 	switch {
 	case err == nil:
-		*value = host.Endpoint
-		return nil
+		return host.Endpoint, nil
 	case notFound(err):
-		return exitWith(l.stderr, exitcode.Usage, "%s: no host named %q; add it with host add", prefix, name)
+		return "", &codedError{code: exitcode.Usage, msg: fmt.Sprintf("no host named %q; add it with host add", name)}
 	default:
-		return exitWith(l.stderr, exitcode.Other, "%s: look up host %s: %v", prefix, name, err)
+		return "", &codedError{code: exitcode.Other, msg: fmt.Sprintf("look up host %s: %v", name, err)}
 	}
 }
 
