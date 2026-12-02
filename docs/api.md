@@ -80,6 +80,29 @@ Leftover cases:
 | P8 | A symlink in docs is followed when named as a source, so `WS:link` can read a file outside docs. | utena can't see links on the host without another call; docs are the user's own. Accepted. |
 | P9 | Only `--src-server` and `--dst-server` are offered. `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`, `-s`, `-S` and `--progress` exit 2. Each `rex` call uses rex's default `--timeout 10s` per request. | As W10. A slow link may cut a large copy off; unchecked, deferred until it happens. |
 
+## workspace ls
+
+`workspace ls` has no `rex` command to copy. It stands in for the CLI spec's cross-host `utena workspace ls` until there is a record service and a host list: it shows one host, the default Rex server or the one `-S` names. Checked on a throwaway Rex server, `rex 0.1.0-preview.25`.
+
+| # | Difference | Why |
+|---|---|---|
+| S1 | `workspace ls [-S HOST]`. No arguments. There is no `-s`. | The command makes its own throwaway session, so there is none to target. |
+| S2 | One host, not every host, and no HOST column. | No record service holds hosts yet. Deferred until `host add/ls` exists. |
+| S3 | It runs six `rex` calls: `ls --json`, `new UTENA-LS --json`, `run -s SID --focus=false --keep-open --shell=none --json -- sh -c SCRIPT sh`, `wait -s SID BLOCK`, `capture -s SID -b BLOCK --trim --unwrap` and `kill SID`. | The CLI spec's "one record query and one Rex session list per host" does not hold: `rex run --wait` can't return a script's output, and `rex run` needs a session. The throwaway session never adds a window to a session the user is working in, and works on a host with no sessions. |
+| S4 | Output has no header: one line per workspace, `NAME<TAB>running` or `NAME<TAB>stopped`, sorted by name in byte order. No workspaces: no output, exit 0. | Easy to read and to split. |
+| S5 | A workspace is a directory `~/utena/workspaces/NAME` that contains a `docs` directory, with NAME matching `[a-z0-9][a-z0-9-]{0,62}`. It need not have been made by `workspace new`. | Same test as `start`. |
+| S6 | `running` means only that a Rex session on the host has the label NAME. It says nothing about what is in the session. A session whose label matches no workspace is not shown. | The same test `start` uses for "already running". |
+| S7 | Exit codes: 0 listed (including none) or help; 2 bad command line or a `rex` 2 from `list`, `new`, `run`, `capture` or `kill`; 3 a `rex` 3 from those steps; 4 Rex unreachable, an unreadable `rex` reply or listing, any failure of `wait` whatever its status (it carries the script's status, not Rex's), or any other failure. Messages are `utena-next: STEP: message`, STEP being `list`, `new`, `run`, `wait`, `capture` or `kill`. | As T7. |
+| S8 | Refused with exit 2: `-s`, `-w`, `--json` and every other flag except `-S` and `-h`/`--help`. | Left out as not needed yet. `docs/rules.md`: "For each part, ask whether utena would still do something useful without it. If so, leave it out for now; it can come back when a real issue calls for it." |
+
+Leftover cases:
+
+- A listing whose `utena-ls-begin` and `utena-ls-end` markers are missing, repeated or out of order is an error (exit 4), never an empty list.
+- `kill` runs after every failure from `run` on, with its own fresh 10 s context. If it fails after the listing was read, the list is printed, `utena-next: kill: session SID was left: ...` goes to stderr and the exit is 0. If the listing wasn't read, the failure is added to the error message. An unreadable `new` reply does no `kill` (the only handle is the label `UTENA-LS`, shared by other runs); the error says a session labelled `UTENA-LS` may be left.
+- A hung script blocks `wait` forever; no command sets a timeout.
+- Two `ls` runs at once each use their own session. Unchecked.
+- Names containing characters outside `[a-z0-9-]` are dropped by the script, so a directory name with a newline can't forge extra lines.
+
 ## Command line (all commands)
 
 These are utena's own choices; whether `rex` differs is unchecked.
