@@ -53,9 +53,17 @@ func NewService(client *rex.Client, files Files, suffix func() string, limit tim
 
 func (s *Service) requireServer() error {
 	if err := s.api.Configured(); err != nil {
-		return &Error{Code: ExitUsage, Err: err}
+		return &Error{Code: configuredExit(err), Err: err}
 	}
 	return nil
+}
+
+func configuredExit(err error) int {
+	var coded interface{ ExitCode() int }
+	if errors.As(err, &coded) {
+		return coded.ExitCode()
+	}
+	return ExitUsage
 }
 
 func recordError(step string, err error) *Error {

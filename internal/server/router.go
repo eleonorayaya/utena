@@ -43,8 +43,11 @@ func requestLog(logger *slog.Logger) func(http.Handler) http.Handler {
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			start := time.Now()
 			defer func() {
-				logger.InfoContext(r.Context(), "request",
-					"method", r.Method, "path", r.URL.Path, "status", ww.Status(), "duration", time.Since(start))
+				attrs := []any{"method", r.Method, "path", r.URL.Path, "status", ww.Status(), "duration", time.Since(start)}
+				if sub := Subject(r.Context()); sub != "" {
+					attrs = append(attrs, "sub", sub)
+				}
+				logger.InfoContext(r.Context(), "request", attrs...)
 			}()
 			next.ServeHTTP(ww, r)
 		})

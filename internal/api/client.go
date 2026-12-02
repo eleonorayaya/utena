@@ -32,6 +32,7 @@ type Client struct {
 	http    *http.Client
 	timeout time.Duration
 	unset   error
+	reject  string
 }
 
 func NewUnsetClient(err error) *Client { return &Client{unset: err} }
@@ -47,7 +48,11 @@ func (c *Client) Configured() error {
 }
 
 func NewClient(base string, httpClient *http.Client, timeout time.Duration) *Client {
-	return &Client{base: strings.TrimSuffix(base, "/"), http: httpClient, timeout: timeout}
+	return NewClientRejecting(base, httpClient, timeout, ErrRejected.Error())
+}
+
+func NewClientRejecting(base string, httpClient *http.Client, timeout time.Duration, rejected string) *Client {
+	return &Client{base: strings.TrimSuffix(base, "/"), http: httpClient, timeout: timeout, reject: rejected}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
@@ -81,7 +86,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return fmt.Errorf("read record service reply: %w", err)
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
-		return &Error{Status: resp.StatusCode, Category: apperror.Unauthorized, Message: ErrRejected.Error()}
+		return &Error{Status: resp.StatusCode, Category: apperror.Unauthorized, Message: c.reject}
 	}
 	if resp.StatusCode >= 300 {
 		return decodeError(resp.StatusCode, data)

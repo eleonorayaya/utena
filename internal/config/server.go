@@ -9,7 +9,17 @@ import (
 	"github.com/spf13/pflag"
 )
 
+const (
+	AuthToken          = "token"
+	AuthOIDC           = "oidc"
+	DefaultOIDCTimeout = "5s"
+)
+
 type Server struct {
+	Auth             string `json:"auth,omitempty"`
+	OIDCIssuer       string `json:"oidc_issuer,omitempty"`
+	OIDCAudience     string `json:"oidc_audience,omitempty"`
+	OIDCTimeout      string `json:"oidc_timeout,omitempty"`
 	Listen           string `json:"listen,omitempty"`
 	DatabaseURL      string `json:"database_url,omitempty"`
 	LogLevel         string `json:"log_level,omitempty"`
@@ -28,6 +38,10 @@ type setting struct {
 
 func (s *Server) settings() []setting {
 	return []setting{
+		{"server.auth", "UTENA_AUTH", "auth", "how requests are authenticated: token or oidc", &s.Auth},
+		{"server.oidc_issuer", "UTENA_OIDC_ISSUER", "", "", &s.OIDCIssuer},
+		{"server.oidc_audience", "UTENA_OIDC_AUDIENCE", "", "", &s.OIDCAudience},
+		{"server.oidc_timeout", "UTENA_OIDC_TIMEOUT", "oidc-timeout", "timeout of each call to the OIDC provider, a positive Go duration", &s.OIDCTimeout},
 		{"server.listen", "UTENA_LISTEN", "listen", "address to listen on", &s.Listen},
 		{"server.database_url", "UTENA_DATABASE_URL", "", "", &s.DatabaseURL},
 		{"server.log_level", "UTENA_LOG_LEVEL", "log-level", "log level: debug, info, warn or error", &s.LogLevel},
@@ -38,6 +52,8 @@ func (s *Server) settings() []setting {
 }
 
 func (s *Server) Defaults() {
+	s.Auth = AuthToken
+	s.OIDCTimeout = DefaultOIDCTimeout
 	s.Listen = "127.0.0.1:8484"
 	s.LogLevel = "info"
 	s.DatabaseLogLevel = "warn"
@@ -88,6 +104,38 @@ func (s *Server) Validate() error {
 	for _, st := range s.settings() {
 		problem := ""
 		switch st.key {
+		case "server.auth":
+			if *st.value != AuthToken && *st.value != AuthOIDC {
+				problem = fmt.Sprintf("must be token or oidc, got %q", *st.value)
+			}
+		case "server.oidc_issuer":
+			switch s.Auth {
+			case AuthOIDC:
+				if err := ValidateIssuer(*st.value); err != nil {
+					problem = err.Error()
+				}
+			case AuthToken:
+				if *st.value != "" {
+					problem = "is set but server.auth is token"
+				}
+			}
+		case "server.oidc_audience":
+			switch s.Auth {
+			case AuthOIDC:
+				if *st.value == "" {
+					problem = "is required when server.auth is oidc"
+				}
+			case AuthToken:
+				if *st.value != "" {
+					problem = "is set but server.auth is token"
+				}
+			}
+		case "server.oidc_timeout":
+			if d, err := time.ParseDuration(*st.value); err != nil || d <= 0 {
+				problem = fmt.Sprintf("must be a positive duration such as 5s, got %q", *st.value)
+			} else if s.Auth == AuthToken && *st.value != DefaultOIDCTimeout {
+				problem = "is set but server.auth is token"
+			}
 		case "server.listen":
 			if _, _, err := net.SplitHostPort(*st.value); err != nil {
 				problem = fmt.Sprintf("must be host:port, got %q", *st.value)
@@ -138,6 +186,11 @@ func (s *Server) DatabaseLogLevelValue() slog.Level {
 
 func (s *Server) DatabaseTimeoutValue() time.Duration {
 	d, _ := time.ParseDuration(s.DatabaseTimeout)
+	return d
+}
+
+func (s *Server) OIDCTimeoutValue() time.Duration {
+	d, _ := time.ParseDuration(s.OIDCTimeout)
 	return d
 }
 

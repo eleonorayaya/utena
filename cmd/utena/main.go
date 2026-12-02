@@ -32,10 +32,37 @@ type environment struct {
 	lookPath      func(string) (string, error)
 	dial          func(ctx context.Context, addr string) error
 	stdin         io.Reader
+	provider      *http.Client
+	now           func() time.Time
+	openURL       func(string) error
+	loginWait     time.Duration
+}
+
+const defaultLoginWait = 5 * time.Minute
+
+func (e environment) providerClient() *http.Client {
+	if e.provider == nil {
+		return &http.Client{}
+	}
+	return e.provider
+}
+
+func (e environment) clock() func() time.Time {
+	if e.now == nil {
+		return time.Now
+	}
+	return e.now
+}
+
+func (e environment) loginWaitValue() time.Duration {
+	if e.loginWait == 0 {
+		return defaultLoginWait
+	}
+	return e.loginWait
 }
 
 func osEnvironment(stdin io.Reader) environment {
-	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, stdin: stdin}
+	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, stdin: stdin, openURL: openBrowser}
 }
 
 func dialTCP(ctx context.Context, addr string) error {
@@ -140,7 +167,7 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newProject(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newWork(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newServer(stderr, env), newConfig(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
+	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newProject(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newWork(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()
