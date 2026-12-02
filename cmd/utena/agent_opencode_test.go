@@ -501,3 +501,43 @@ func TestAgentSendWait_AClaudeRowTakesTheRexPath(t *testing.T) {
 	equal(t, "idle\n", stdout)
 	require.NotEmpty(t, callsOf(runner, "block"))
 }
+
+func TestAgentSendWait_ADownRecordServiceExitsFourBeforeAnyRexCallForEveryKind(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range agentKinds {
+		for _, sub := range []string{"send", "wait"} {
+			w := agentWorld("idle", "", "")
+			rw := newRecWorld(t, "", "demo")
+			id := ""
+			if kind == "claude" {
+				id = claudeID
+			}
+			rw.addAgent("demo", "a1", kind, id)
+			rw.rec.Close()
+			runner := w.runner()
+			args := []string{"agent", sub, "-w", "demo", "a1"}
+			if sub == "send" {
+				args = append(args, "go")
+			}
+			code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, args...)
+			equal(t, 4, code, kind+" "+sub)
+			equal(t, "", stdout)
+			require.True(t, strings.HasPrefix(stderr, "utena: record: "), stderr)
+			equal(t, 0, len(runner.Calls()), kind+" "+sub)
+			require.Empty(t, w.sent())
+		}
+	}
+}
+
+func TestAgentSendWait_AWorkspaceNotInTheRecordTakesTheRexPath(t *testing.T) {
+	t.Parallel()
+
+	w := agentWorld("idle", "", "")
+	rw := newRecWorld(t, "")
+	runner := w.runner()
+	code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
+	equal(t, 0, code, stderr)
+	equal(t, "idle\n", stdout)
+	require.NotEmpty(t, callsOf(runner, "block"))
+}

@@ -157,7 +157,7 @@ func TestStream_ReadsDataLinesAndSkipsCommentsAndOtherFields(t *testing.T) {
 
 	var types []string
 	for {
-		e, err := s.Next()
+		e, err := s.Next(context.Background())
 		if err != nil {
 			break
 		}
@@ -209,7 +209,7 @@ func TestFreePort_IsListenableAtOnceAndChangesBetweenCalls(t *testing.T) {
 
 	seen := map[int]bool{}
 	for range 4 {
-		port, err := opencode.FreePort()
+		port, err := opencode.FreePort(context.Background())
 		require.NoError(t, err)
 		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 		require.NoError(t, err)
@@ -217,4 +217,24 @@ func TestFreePort_IsListenableAtOnceAndChangesBetweenCalls(t *testing.T) {
 		seen[port] = true
 	}
 	assert.Greater(t, len(seen), 1)
+}
+
+func TestStream_NextReturnsWhenItsContextEnds(t *testing.T) {
+	t.Parallel()
+
+	client, port := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	s, err := client.Events(context.Background(), port)
+	require.NoError(t, err)
+	defer s.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	_, err = s.Next(ctx)
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }

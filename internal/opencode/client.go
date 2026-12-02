@@ -25,8 +25,9 @@ func NewClient(h *http.Client, timeout time.Duration) *Client {
 	return &Client{http: h, timeout: timeout}
 }
 
-func FreePort() (int, error) {
-	l, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
+func FreePort(ctx context.Context) (int, error) {
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, "tcp", net.JoinHostPort(host, "0"))
 	if err != nil {
 		return 0, fmt.Errorf("pick a port: %w", err)
 	}
@@ -145,9 +146,14 @@ func (c *Client) Events(ctx context.Context, port int) (*Stream, error) {
 
 var errNoData = errors.New("no data")
 
-func (s *Stream) Next() (Event, error) {
+func (s *Stream) Next(ctx context.Context) (Event, error) {
+	stop := context.AfterFunc(ctx, s.Close)
+	defer stop()
 	for {
 		data, err := s.block()
+		if ctx.Err() != nil {
+			return Event{}, ctx.Err()
+		}
 		if errors.Is(err, errNoData) {
 			continue
 		}

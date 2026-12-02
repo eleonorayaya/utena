@@ -142,7 +142,7 @@ func (f *follower) startFeed(ws, name string) (*feed, error) {
 	go func() {
 		defer fd.wg.Done()
 		for {
-			ev, err := events.Next()
+			ev, err := events.Next(feedCtx)
 			if err != nil {
 				if feedCtx.Err() == nil {
 					if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {

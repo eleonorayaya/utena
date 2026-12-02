@@ -85,7 +85,7 @@ func (OpenCode) Prepare(context.Context, *rex.Client, rex.Target, string) error 
 	return nil
 }
 
-func (s *Service) bind(kind Kind, server string) (Kind, error) {
+func (s *Service) bind(ctx context.Context, kind Kind, server string) (Kind, error) {
 	binder, ok := kind.(Binder)
 	if !ok {
 		return kind, nil
@@ -93,7 +93,7 @@ func (s *Service) bind(kind Kind, server string) (Kind, error) {
 	if server != "" {
 		return nil, usageError("-S is not supported for kind %s: it runs on this machine only", kind.Name())
 	}
-	port, err := opencode.FreePort()
+	port, err := opencode.FreePort(ctx)
 	if err != nil {
 		return nil, &Error{Code: ExitRex, Err: fmt.Errorf("start: %w", err)}
 	}
