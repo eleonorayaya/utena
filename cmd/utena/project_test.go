@@ -203,11 +203,13 @@ type unavailableCase struct {
 
 func unavailableCases() []unavailableCase {
 	return []unavailableCase{
-		{"work settings unset", func(p *projectWorld) workSource {
+		{"no home directory", func(p *projectWorld) workSource {
 			path := filepath.Join(p.t.TempDir(), "config.json")
 			require.NoError(p.t, writeConfigFile(path, `{"client":{"host":"host-a"}}`))
-			return newWorkSource(configEnv(path), nil)
-		}, "work.dir, work.shared_dir, work.port not set"},
+			env := configEnv(path)
+			env.userHomeDir = func() (string, error) { return "", errors.New("no home here") }
+			return newWorkSource(env, nil)
+		}, "find home directory: no home here; set it with utena config set work"},
 		{"bd not found", func(*projectWorld) workSource {
 			return func() (*work.Client, error) { return nil, errors.New("find bd: executable file not found in $PATH") }
 		}, "executable file not found"},
@@ -390,15 +392,13 @@ func TestComplete_ProjectNewRepoAndProjectRm(t *testing.T) {
 	assert.Equal(t, "tools\n:4\n", stdout)
 }
 
-func TestWorkSource_ReadsTheConfigAndRefusesWithoutWorkSettings(t *testing.T) {
+func TestBuildWorkClient_ASectionWithAMissingFieldIsStillRefusedByTheRunner(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "config.json")
-	require.NoError(t, writeConfigFile(path, `{"work":{"dir":"/a"}}`))
 
-	_, err := newWorkSource(configEnv(path), nil)()
+	_, err := buildWorkClient(bd.NewShim(t).Path(), config.Work{Dir: "/a"}, nil)
 
 	require.ErrorIs(t, err, bd.ErrNotConfigured)
-	assert.Contains(t, err.Error(), "utena config set work DIR --shared-dir DIR --port PORT")
+	assert.Contains(t, err.Error(), "utena config set work [DIR] [--shared-dir DIR] [--port PORT]")
 }
 
 func TestWorkSource_ANilSourceNeverFallsThroughToTheProductionLookup(t *testing.T) {

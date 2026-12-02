@@ -19,6 +19,7 @@ type T interface {
 type Call struct {
 	Args []string
 	Env  map[string]string
+	Dir  string
 }
 
 type Shim struct {
@@ -92,6 +93,11 @@ func joinKey(args []string) string {
 	return b.String()
 }
 
+func (s *Shim) WriteOnInit(database string) {
+	s.t.Helper()
+	s.writeState("init-db", database)
+}
+
 func (s *Shim) BlockUntilKilled() {
 	s.t.Helper()
 	s.writeState("block", "")
@@ -125,6 +131,9 @@ func (s *Shim) Calls() []Call {
 		call := Call{Env: map[string]string{}}
 		if data, err := os.ReadFile(filepath.Join(dir, "args")); err == nil && len(data) > 0 {
 			call.Args = strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00")
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, "dir")); err == nil {
+			call.Dir = strings.TrimSuffix(string(data), "\n")
 		}
 		if data, err := os.ReadFile(filepath.Join(dir, "env")); err == nil {
 			for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
@@ -181,9 +190,11 @@ while ! mkdir "$D/calls/$n" 2>/dev/null; do n=$((n+1)); done
 c="$D/calls/$n"
 : > "$c/args"
 if [ $# -gt 0 ]; then printf '%s\0' "$@" > "$c/args"; fi
+pwd > "$c/dir"
 env | grep -E '^(BEADS_|BD_|DO_NOT_TRACK=)' > "$c/env"
 : > "$c/done"
 if [ -f "$D/block" ]; then exec sleep 3600; fi
+first=$1
 if [ "$1" = "--actor" ] && [ "$3" = "-C" ]; then shift 4; fi
 sub=$1
 case "$sub" in *[!a-z0-9-]*) sub= ;; esac
@@ -205,6 +216,10 @@ if [ -f "${p}stdout" ]; then cat "${p}stdout"; fi
 if [ -f "${p}stderr" ]; then cat "${p}stderr" >&2; fi
 s=0
 if [ -f "${p}status" ]; then s=$(cat "${p}status"); fi
+if [ "$first" = init ] && [ "$s" = 0 ] && [ -f "$D/init-db" ]; then
+	mkdir -p .beads
+	printf '{"dolt_database": "%s"}\n' "$(cat "$D/init-db")" > .beads/metadata.json
+fi
 exit "$s"
 `
 }

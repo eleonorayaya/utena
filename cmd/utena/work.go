@@ -143,7 +143,11 @@ func (e workCtx) projectOnHost(cmd *cobra.Command, step, project string) error {
 func (e workCtx) bd(cmd *cobra.Command, step string) (*work.Client, error) {
 	wc, err := e.source.client()
 	if err != nil {
-		printf(cmd.ErrOrStderr(), "utena: work %s: %v\n", step, err)
+		if msg, ok := setupMessage(err); ok {
+			printf(cmd.ErrOrStderr(), "utena: %s\n", msg)
+		} else {
+			printf(cmd.ErrOrStderr(), "utena: work %s: %v\n", step, err)
+		}
 		return nil, &exitCodeError{code: exitcode.Other}
 	}
 	return wc, nil
@@ -156,6 +160,10 @@ func workFail(cmd *cobra.Command, step string, err error) error {
 	var exitErr *bd.ExitError
 	code := exitcode.Other
 	msg := err.Error()
+	if text, ok := setupMessage(err); ok {
+		printf(out, "utena: %s\n", text)
+		return &exitCodeError{code: code}
+	}
 	switch {
 	case errors.As(err, &rule):
 		code = repoExitExists

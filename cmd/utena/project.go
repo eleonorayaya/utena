@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -38,11 +37,33 @@ func newWorkSource(env environment, baseEnv []string) workSource {
 		if _, err := config.Load(path, &cfg); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		bdPath, err := exec.LookPath("bd")
+		w := cfg.Work
+		if w.NeedsHome() {
+			if env.userHomeDir == nil {
+				return nil, &setupError{msg: "work: find home directory: no lookup available; set it with utena config set work"}
+			}
+			home, err := env.userHomeDir()
+			if err != nil {
+				return nil, &setupError{msg: fmt.Sprintf("work: find home directory: %v; set it with utena config set work", err)}
+			}
+			w = w.Resolve(home)
+		}
+		w = w.Resolve("")
+		if env.lookPath == nil {
+			return nil, errors.New("find bd: no lookup available")
+		}
+		bdPath, err := env.lookPath("bd")
 		if err != nil {
 			return nil, fmt.Errorf("find bd: %w", err)
 		}
-		return buildWorkClient(bdPath, cfg.Work, baseEnv)
+		x, err := bd.NewExec(bdPath, w, baseEnv)
+		if err != nil {
+			return nil, err
+		}
+		if err := prepareWork(x, w, env.dial); err != nil {
+			return nil, err
+		}
+		return work.NewClient(x, w.TimeoutValue()), nil
 	}
 }
 
