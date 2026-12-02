@@ -220,20 +220,13 @@ func TestAgentSend_PromptReachesRexAsOneArgumentAfterDoubleDash(t *testing.T) {
 	}
 }
 
-func TestAgentSend_RefusesWorkingAndBlocked(t *testing.T) {
+func TestAgentSend_RefusesBlocked(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
 		rec := recordsByKind[kind]
-		w := agentWorld("working", "", "")
-		code, stdout, stderr := runAgentSub(t, w.runner(), "send", "-w", "demo", "a1", "go")
-		equal(t, 1, code, stderr)
-		if stdout != "" || !strings.Contains(stderr, "a1 is working") || len(w.sent()) != 0 {
-			t.Errorf("kind %s: stdout %q stderr %q sent %q", kind, stdout, stderr, w.sent())
-		}
-
-		w = agentWorld("blocked", rec.blockedKind, rec.blockedMsg)
-		code, _, stderr = runAgentSub(t, w.runner(), "send", "-w", "demo", "a1", "go")
+		w := agentWorld("blocked", rec.blockedKind, rec.blockedMsg)
+		code, _, stderr := runAgentSub(t, w.runner(), "send", "-w", "demo", "a1", "go")
 		equal(t, 1, code, stderr)
 		if !strings.Contains(stderr, "a1 is blocked: "+rec.blockedKind+" "+rec.blockedMsg) || len(w.sent()) != 0 {
 			t.Errorf("kind %s: stderr %q sent %q", kind, stderr, w.sent())

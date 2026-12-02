@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -10,9 +11,10 @@ import (
 
 func newAgentSend(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var ws, server string
+	var follow followFlags
 	cmd := &cobra.Command{
-		Use:   "send -w WS [-S HOST] NAME PROMPT",
-		Short: "Give an agent work and wait until its turn ends or it is stuck",
+		Use:   "send -w WS [-S HOST] [--for DURATION] [--stuck DURATION] NAME PROMPT",
+		Short: "Wait for an agent's current turn, give it work and wait until that turn ends, time runs out or it is stuck",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
 				return errors.New("NAME and PROMPT are required")
@@ -20,35 +22,66 @@ func newAgentSend(service *workspace.Service, lookup hostLookup) *cobra.Command 
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts, err := follow.options(cmd)
+			if err != nil {
+				return err
+			}
 			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
 				return err
 			}
-			turn, err := service.SendAgent(cmd.Context(), server, ws, args[0], args[1])
+			turn, err := service.SendAgent(cmd.Context(), server, ws, args[0], args[1], opts)
 			return finishTurn(cmd, turn, err)
 		},
 	}
 	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
 	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	follow.register(cmd)
 	return cmd
 }
 
 func newAgentWait(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var ws, server string
+	var follow followFlags
 	cmd := &cobra.Command{
-		Use:   "wait -w WS [-S HOST] NAME",
+		Use:   "wait -w WS [-S HOST] [--for DURATION] [--stuck DURATION] NAME",
 		Short: "Wait until an agent's current turn ends",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts, err := follow.options(cmd)
+			if err != nil {
+				return err
+			}
 			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
 				return err
 			}
-			turn, err := service.WaitAgent(cmd.Context(), server, ws, args[0])
+			turn, err := service.WaitAgent(cmd.Context(), server, ws, args[0], opts)
 			return finishTurn(cmd, turn, err)
 		},
 	}
 	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
 	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	follow.register(cmd)
 	return cmd
+}
+
+type followFlags struct {
+	limit time.Duration
+	stuck time.Duration
+}
+
+func (f *followFlags) register(cmd *cobra.Command) {
+	cmd.Flags().DurationVar(&f.limit, "for", 0, "give up after DURATION (default: no deadline)")
+	cmd.Flags().DurationVar(&f.stuck, "stuck", workspace.DefaultStuck, "give up when the pane shows no progress for DURATION; 0 turns it off")
+}
+
+func (f *followFlags) options(cmd *cobra.Command) (workspace.FollowOptions, error) {
+	if cmd.Flags().Changed("for") && f.limit <= 0 {
+		return workspace.FollowOptions{}, errors.New("--for must be greater than zero")
+	}
+	if f.stuck < 0 {
+		return workspace.FollowOptions{}, errors.New("--stuck must not be negative")
+	}
+	return workspace.FollowOptions{For: f.limit, Stuck: f.stuck}, nil
 }
 
 func finishTurn(cmd *cobra.Command, turn workspace.Turn, err error) error {
