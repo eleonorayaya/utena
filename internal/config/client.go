@@ -5,7 +5,53 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
+
+type Client struct {
+	Server       string `json:"server,omitempty"`
+	Timeout      string `json:"timeout,omitempty"`
+	ProbeTimeout string `json:"probe_timeout,omitempty"`
+}
+
+func (c *Client) durations() []setting {
+	return []setting{
+		{key: "client.timeout", env: "UTENA_TIMEOUT", value: &c.Timeout},
+		{key: "client.probe_timeout", env: "UTENA_PROBE_TIMEOUT", value: &c.ProbeTimeout},
+	}
+}
+
+func (c *Client) Defaults() {
+	c.Timeout = "10s"
+	c.ProbeTimeout = "5s"
+}
+
+func (c *Client) ApplyEnv(lookup func(string) (string, bool)) {
+	for _, st := range c.durations() {
+		if v, ok := lookup(st.env); ok {
+			*st.value = v
+		}
+	}
+}
+
+func (c *Client) Validate() error {
+	for _, st := range c.durations() {
+		if d, err := time.ParseDuration(*st.value); err != nil || d <= 0 {
+			return &SettingError{Key: st.key, Env: st.env, Problem: fmt.Sprintf("must be a positive duration such as 5s, got %q", *st.value)}
+		}
+	}
+	return nil
+}
+
+func (c *Client) TimeoutValue() time.Duration {
+	d, _ := time.ParseDuration(c.Timeout)
+	return d
+}
+
+func (c *Client) ProbeTimeoutValue() time.Duration {
+	d, _ := time.ParseDuration(c.ProbeTimeout)
+	return d
+}
 
 func NormalizeServerURL(raw string) (string, error) {
 	if raw == "" {

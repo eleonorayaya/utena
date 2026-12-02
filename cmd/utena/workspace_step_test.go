@@ -33,7 +33,7 @@ func TestWorkspaceStepCommands_PassTheServerToEveryCall(t *testing.T) {
 
 	for name, args := range stepCommands {
 		runner := stepFake{ls: withNames("demo")}.runner()
-		code, _, stderr := runWorkspaceCLI(t, runner, append(slices.Clone(args[:1]), append([]string{"-S", "unix:///x/r.sock"}, args[1:]...)...)...)
+		code, _, stderr := runWorkspaceCLI(t, runner, append(slices.Clone(args[:1]), append([]string{"-S", "sock"}, args[1:]...)...)...)
 		equal(t, 0, code, name+": "+stderr)
 		for _, c := range runner.Calls() {
 			if !slices.Equal(c[:3], []string{"--autostart=false", "-S", "unix:///x/r.sock"}) {

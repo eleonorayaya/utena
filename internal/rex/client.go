@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"time"
 )
 
 type Target struct {
@@ -67,6 +69,22 @@ func (c *Client) RunScript(ctx context.Context, t Target, script string, scriptA
 	args := append(t.args("run"), "--wait", "--focus=false", "--", "sh", "-c", script, "sh")
 	args = append(args, scriptArgs...)
 	_, err := c.runner.Run(ctx, args)
+	return err
+}
+
+func (c *Client) InstallHost(ctx context.Context, endpoint, label string, yes bool, stdin io.Reader, stdout, stderr io.Writer) error {
+	args := []string{"--autostart=false", "server", "install", "--label", label}
+	if yes {
+		args = append(args, "--yes")
+	}
+	args = append(args, endpoint)
+	return c.runner.RunInteractive(ctx, args, stdin, stdout, stderr)
+}
+
+func (c *Client) Probe(ctx context.Context, endpoint string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	_, err := c.runner.Run(ctx, []string{"--autostart=false", "-S", endpoint, "--timeout", timeout.String(), "server", "status", "--json"})
 	return err
 }
 

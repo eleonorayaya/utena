@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"slices"
 	"strings"
@@ -13,9 +12,7 @@ import (
 
 func runCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
-	code := run(context.Background(), args, &stdout, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")))
-	return code, stdout.String(), stderr.String()
+	return runApp(context.Background(), testEnv(), runner, &workspace.FakeFiles{}, args...)
 }
 
 func TestCLI_FlagsGoBeforeOrAfterPositional(t *testing.T) {

@@ -22,12 +22,18 @@ import (
 type environment struct {
 	lookup        func(string) (string, bool)
 	userConfigDir func() (string, error)
+	stdin         io.Reader
+}
+
+type services struct {
+	workspace *workspace.Service
+	rex       *rex.Client
 }
 
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, workspace.NewService(client, osfiles.OS{}, randomSuffix))
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix), rex: client})
 	stop()
 	os.Exit(code)
 }
@@ -50,12 +56,12 @@ type exitCodeError struct{ code int }
 
 func (e *exitCodeError) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service) int {
-	return runWithEnvironment(ctx, args, stdout, stderr, service, environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir})
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, svc services) int {
+	return runWithEnvironment(ctx, args, stdout, stderr, svc, environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, stdin: os.Stdin})
 }
 
-func runWithEnvironment(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service, env environment) int {
-	root := newRoot(stdout, stderr, service, env)
+func runWithEnvironment(ctx context.Context, args []string, stdout, stderr io.Writer, svc services, env environment) int {
+	root := newRoot(stdout, stderr, svc, env)
 	if len(args) > 0 && strings.HasPrefix(args[0], cobra.ShellCompRequestCmd) {
 		printf(stderr, "utena: unknown command %q for %q\nRun '%s --help' for usage.\n", args[0], root.CommandPath(), root.CommandPath())
 		return workspace.ExitUsage
@@ -73,7 +79,7 @@ func runWithEnvironment(ctx context.Context, args []string, stdout, stderr io.Wr
 	return workspace.ExitUsage
 }
 
-func newRoot(stdout, stderr io.Writer, service *workspace.Service, env environment) *cobra.Command {
+func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "utena",
 		Short:         "Drive coding agents that run in Rex panes",
@@ -83,7 +89,7 @@ func newRoot(stdout, stderr io.Writer, service *workspace.Service, env environme
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.AddCommand(newWorkspace(stderr, service), newServer(stderr, env), newConfig(stderr, env))
+	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newServer(stderr, env), newConfig(stderr, env))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	return root

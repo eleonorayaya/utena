@@ -65,7 +65,7 @@ func TestWorkspaceStart_RunsListNewCheckAndPrintsWS(t *testing.T) {
 		args := []string{"start"}
 		pre := []string{"--autostart=false"}
 		if server != "" {
-			args = append(args, "-S", server)
+			args = append(args, "-S", "sock")
 			pre = append(pre, "-S", server)
 		}
 		code, stdout, stderr := runWorkspaceCLI(t, runner, append(args, "demo")...)
@@ -132,7 +132,7 @@ func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {
 		args := []string{"start"}
 		want := []string{"--autostart=false"}
 		if server != "" {
-			args = append(args, "-S", server)
+			args = append(args, "-S", "sock")
 			want = append(want, "-S", server)
 		}
 		code, stdout, stderr := runWorkspaceCLI(t, runner, append(args, "nope")...)

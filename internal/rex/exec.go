@@ -32,6 +32,17 @@ func (x *Exec) Run(ctx context.Context, args []string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
+func (x *Exec) RunInteractive(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	cmd := exec.CommandContext(ctx, x.bin, args...)
+	cmd.Stdin = stdin
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		return convertExit(err, "")
+	}
+	return nil
+}
+
 func (x *Exec) Start(ctx context.Context, args []string) (Process, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(ctx, x.bin, args...)

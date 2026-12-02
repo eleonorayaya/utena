@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -28,9 +27,7 @@ func runWorkspaceCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int,
 }
 
 func runWorkspaceCLIWith(ctx context.Context, runner *rex.FakeRunner, args ...string) (int, string, string) {
-	var stdout, stderr bytes.Buffer
-	code := run(ctx, append([]string{"workspace"}, args...), &stdout, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")))
-	return code, stdout.String(), stderr.String()
+	return runApp(ctx, testEnv(), runner, &workspace.FakeFiles{}, append([]string{"workspace"}, args...)...)
 }
 
 func TestWorkspaceNew_RejectsBadNamesWithoutCallingRex(t *testing.T) {
@@ -127,7 +124,7 @@ func TestWorkspaceNew_OpensRunsAndClosesAShortLivedSession(t *testing.T) {
 	t.Parallel()
 
 	runner := stepFake{}.runner()
-	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "-S", "unix:///x/r.sock", "demo")
+	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "-S", "sock", "demo")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/docs\n", stdout)

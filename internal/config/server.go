@@ -75,6 +75,9 @@ type SettingError struct {
 }
 
 func (e *SettingError) Error() string {
+	if e.Flag == "" {
+		return fmt.Sprintf("%s %s (file key %s, environment %s)", e.Key, e.Problem, e.Key, e.Env)
+	}
 	return fmt.Sprintf("%s %s (file key %s, environment %s, flag --%s)", e.Key, e.Problem, e.Key, e.Env, e.Flag)
 }
 

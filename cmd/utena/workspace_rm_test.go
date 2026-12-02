@@ -68,7 +68,7 @@ func TestWorkspaceRm_CallSequence(t *testing.T) {
 	t.Parallel()
 
 	runner := rmFake{}.runner()
-	code, stdout, stderr := runWorkspaceCLI(t, runner, "rm", "-S", "unix:///x/r.sock", "demo")
+	code, stdout, stderr := runWorkspaceCLI(t, runner, "rm", "-S", "sock", "demo")
 	equal(t, 0, code)
 	equal(t, "demo\n", stdout)
 	equal(t, "", stderr)

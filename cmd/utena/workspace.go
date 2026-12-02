@@ -10,10 +10,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-func newWorkspace(stderr io.Writer, service *workspace.Service) *cobra.Command {
+func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLookup) *cobra.Command {
 	group := &cobra.Command{Use: "workspace", Short: "Create, start, list and remove workspaces"}
 	groupOnly(group, stderr)
-	group.AddCommand(newWorkspaceNew(service), newWorkspaceCheckout(service), newWorkspaceStart(service), newWorkspaceRm(service), newWorkspaceLs(service), newWorkspaceCp(service))
+	group.AddCommand(newWorkspaceNew(service, lookup), newWorkspaceCheckout(service, lookup), newWorkspaceStart(service, lookup), newWorkspaceRm(service, lookup), newWorkspaceLs(service, lookup), newWorkspaceCp(service, lookup))
 	return group
 }
 
@@ -26,13 +26,16 @@ func exactlyOne(what string) cobra.PositionalArgs {
 	}
 }
 
-func newWorkspaceNew(service *workspace.Service) *cobra.Command {
+func newWorkspaceNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var server string
 	cmd := &cobra.Command{
 		Use:   "new NAME",
 		Short: "Create a workspace on a host",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+				return err
+			}
 			path, err := service.New(cmd.Context(), server, args[0])
 			return finish(cmd, path, err)
 		},
@@ -41,7 +44,7 @@ func newWorkspaceNew(service *workspace.Service) *cobra.Command {
 	return cmd
 }
 
-func newWorkspaceCheckout(service *workspace.Service) *cobra.Command {
+func newWorkspaceCheckout(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var (
 		server       string
 		ws           string
@@ -52,6 +55,9 @@ func newWorkspaceCheckout(service *workspace.Service) *cobra.Command {
 		Short: "Check a repo out into a workspace",
 		Args:  exactlyOne("REPO"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+				return err
+			}
 			opts := workspace.CheckoutOptions{Workspace: ws, Repo: args[0]}
 			if cmd.Flags().Changed("branch") {
 				opts.Branch = &branch
@@ -70,13 +76,16 @@ func newWorkspaceCheckout(service *workspace.Service) *cobra.Command {
 	return cmd
 }
 
-func newWorkspaceStart(service *workspace.Service) *cobra.Command {
+func newWorkspaceStart(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var target rex.Target
 	cmd := &cobra.Command{
 		Use:   "start WS",
 		Short: "Open a workspace's session",
 		Args:  exactlyOne("WS"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &target.Server); err != nil {
+				return err
+			}
 			name, err := service.Start(cmd.Context(), target, args[0])
 			return finish(cmd, name, err)
 		},
@@ -85,13 +94,16 @@ func newWorkspaceStart(service *workspace.Service) *cobra.Command {
 	return cmd
 }
 
-func newWorkspaceRm(service *workspace.Service) *cobra.Command {
+func newWorkspaceRm(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var server string
 	cmd := &cobra.Command{
 		Use:   "rm WS",
 		Short: "Stop a workspace and delete it, its worktrees and their branches",
 		Args:  exactlyOne("WS"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+				return err
+			}
 			name, err := service.Remove(cmd.Context(), server, args[0])
 			return finish(cmd, name, err)
 		},
@@ -100,13 +112,16 @@ func newWorkspaceRm(service *workspace.Service) *cobra.Command {
 	return cmd
 }
 
-func newWorkspaceLs(service *workspace.Service) *cobra.Command {
+func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var target rex.Target
 	cmd := &cobra.Command{
 		Use:   "ls",
 		Short: "List a host's workspaces and whether they are running",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &target.Server); err != nil {
+				return err
+			}
 			entries, err := service.List(cmd.Context(), target)
 			var left *workspace.SessionLeftError
 			if err != nil && !errors.As(err, &left) {
@@ -129,7 +144,7 @@ func newWorkspaceLs(service *workspace.Service) *cobra.Command {
 	return cmd
 }
 
-func newWorkspaceCp(service *workspace.Service) *cobra.Command {
+func newWorkspaceCp(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var opts workspace.CopyOptions
 	cmd := &cobra.Command{
 		Use:   "cp SRC DST",
@@ -141,6 +156,12 @@ func newWorkspaceCp(service *workspace.Service) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "src-server", &opts.SrcServer); err != nil {
+				return err
+			}
+			if err := lookup.resolve(cmd.Context(), cmd, "dst-server", &opts.DstServer); err != nil {
+				return err
+			}
 			opts.Src, opts.Dst = args[0], args[1]
 			if err := service.Copy(cmd.Context(), opts); err != nil {
 				return report(cmd, err)

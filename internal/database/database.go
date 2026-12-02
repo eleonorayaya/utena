@@ -25,6 +25,7 @@ func New(url string, timeout time.Duration, queryLogger *slog.Logger) (*DB, erro
 	}
 	g, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
 		DisableAutomaticPing: true,
+		TranslateError:       true,
 		Logger:               newLogger(queryLogger),
 	})
 	if err != nil {
@@ -35,6 +36,10 @@ func New(url string, timeout time.Duration, queryLogger *slog.Logger) (*DB, erro
 }
 
 func (d *DB) Gorm() *gorm.DB { return d.gorm }
+
+func (d *DB) Context(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, d.timeout)
+}
 
 func (d *DB) Ping(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, d.timeout)
