@@ -144,7 +144,7 @@ func TestAssign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.
 	assert.EqualValues(t, 1, w.rows())
 }
 
-func TestAssign_TheStoreMapsAUniqueViolationToTheHolder(t *testing.T) {
+func TestAssign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	store := assignment.NewStore(w.rec.DB)
@@ -154,14 +154,27 @@ func TestAssign_TheStoreMapsAUniqueViolationToTheHolder(t *testing.T) {
 	require.NoError(t, g.Where("name = ?", "ws-b").Take(&wb).Error)
 	var p record.Project
 	require.NoError(t, g.Where("name = ?", "asumi").Take(&p).Error)
-	require.NoError(t, store.Assign(context.Background(), record.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-1"}))
+	assert.True(t, database.IsDuplicate(func() error {
+		require.NoError(t, g.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error)
+		return g.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error
+	}()))
 
-	err := store.Assign(context.Background(), record.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-1"})
+	tx := g.Begin()
+	require.NoError(t, tx.Error)
+	require.NoError(t, tx.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-1"}).Error)
+	result := make(chan error, 1)
+	go func() {
+		result <- store.Assign(context.Background(), record.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-1"})
+	}()
+	time.Sleep(300 * time.Millisecond)
+	require.NoError(t, tx.Commit().Error)
 
 	var held *assignment.HeldError
-	require.ErrorAs(t, err, &held)
-	assert.Equal(t, wa.ID, held.WorkspaceID)
-	assert.True(t, database.IsDuplicate(g.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-1"}).Error))
+	require.ErrorAs(t, <-result, &held)
+	assert.Equal(t, wb.ID, held.WorkspaceID)
+	var n int64
+	require.NoError(t, g.Model(&record.Assignment{}).Where("piece = ?", "ut-1").Count(&n).Error)
+	assert.EqualValues(t, 1, n)
 }
 
 func TestAssign_UnknownWorkspaceAndUnknownProjectAre404(t *testing.T) {

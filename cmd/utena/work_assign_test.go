@@ -952,7 +952,7 @@ func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 				assert.Equal(t, 4, code, stderr)
 				assert.Empty(t, stdout)
 				assert.True(t, strings.HasPrefix(stderr, "utena: work "), stderr)
-				if tc.name != "bd that never ends" {
+				if tc.name != "bd that never ends" || name != "take" {
 					assert.Empty(t, p.writes())
 				}
 				assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "asumi"}}, p.held("ws"))
