@@ -217,6 +217,23 @@ func TestWorkspaceCheckout_AURLMatchIsExactNotAPrefixOrCaseInsensitive(t *testin
 	equal(t, []string(nil), rec.Rows(t))
 }
 
+func TestWorkspaceCheckout_AURLThatIsAPrefixOfAKnownURLIsUnmatchedAndUnrecorded(t *testing.T) {
+	t.Parallel()
+	rec, client := recordClient(t)
+	rec.AddRepo(t, "x", "https://h/o/r.git")
+	rec.AddRepo(t, "y", "https://h/o/Repo")
+
+	for url, name := range map[string]string{"https://h/o/r": "r", "https://h/o/Rep": "Rep", "https://h/o": "o"} {
+		runner := stepFake{ls: withNames("demo")}.runner()
+		code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", url)
+		equal(t, 0, code, url+" "+stderr)
+		equal(t, "~/utena/workspaces/demo/"+name+"\n", stdout, url)
+		call := rexCall(t, runner)
+		equal(t, []string{"demo", url, name, "demo", ""}, call[len(call)-5:], url)
+	}
+	equal(t, []string(nil), rec.Rows(t))
+}
+
 func TestWorkspaceCheckout_TwoReposWithOneURLMatchTheFirstByName(t *testing.T) {
 	t.Parallel()
 	rec, client := recordClient(t)
