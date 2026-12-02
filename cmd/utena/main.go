@@ -108,7 +108,7 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newServer(stderr, env), newConfig(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}))
+	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newServer(stderr, env), newConfig(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()

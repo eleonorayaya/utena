@@ -150,6 +150,31 @@ Leftover cases:
 - Claude: a workspace folder inside a git repository on the host (trust is then keyed on the repository root), a folder with its own `.claude/settings` or hooks, a remote host over `-S`, a host without perl, other versions.
 - Crush: unchecked are a real or self-hosted model, a cold start, a PROMPT starting with `/`, a multi-line or very long PROMPT, two Crush agents in one folder, and a remote host over `-S`.
 
+## pane
+
+`pane run`, `send`, `capture`, `ls` and `rm` run any program in a running workspace, with Rex doing the work: `utena pane run -w WS [-S HOST] --label L [-- COMMAND...]`, `pane send -w WS [-S HOST] -b L [--] TEXT`, `pane capture -w WS [-S HOST] -b L`, `pane ls -w WS [-S HOST]` and `pane rm -w WS [-S HOST] -b L`. Agent panes are ordinary labelled blocks, so all of them work on an agent's pane too.
+
+| # | Difference | Why |
+|---|---|---|
+| P1 | `-w WS` is the workspace, where Rex's `-w` is a window. It is Rex's session labelled WS. | The workspace is a session. |
+| P2 | `-S HOST` is a host name from the record, as in every command. `-s`, `--json`, `-C` and every other Rex flag are cobra's usage error, exit 2. | As A13 and H5. |
+| P3 | `rm` is Rex's `block close`, which takes its block as an argument; here it is `-b L` like the other commands. It prints nothing. | One way to name a pane. |
+| P4 | `capture` always runs with `--trim --unwrap`. | Fixed until a caller needs the other forms. |
+| P5 | `run` requires `--label`, starts in the workspace folder (`~/utena/workspaces/WS`), and with no COMMAND the pane is the host's shell (`$SHELL`, else `sh`), where Rex refuses a missing command. WS and COMMAND reach the pane's script as separate arguments, never in its text. It prints L, does not wait, and does not know whether COMMAND later fails. | The CLI spec makes COMMAND optional. Reversible owner choice. |
+| P6 | `ls` prints `LABEL<TAB>STATE` for terminal blocks only (the block ID when a pane has no label), STATE being the root Program Status state or `-`. It is not `rex block ls`'s output. A block that vanishes during the listing is skipped. Any other status failure is exit 4, `status: BLOCK: ...`. | Rex's listing has no state. |
+| P7 | `-b` takes a label or a block ID (`block:...`). L must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2. | As A3. |
+| P8 | `send` sends TEXT as given, exactly one, not empty. End it with a newline to submit it to a shell. | Checked in a `cat` pane and a shell. |
+| P9 | Exit codes: 0 done; 1 `run` only, the label is taken; 2 bad command line, WS, L or TEXT, or a Rex 2; 3 the workspace is not running (`run`), or a label that is not found or ambiguous (Rex's exit 3); 4 anything else. Messages are `utena: STEP: ...`, STEP being `list`, `panes`, `start`, `send`, `capture`, `status` or `close`. For `send`, `capture`, `ls` and `rm` there is no `list` step, so a missing workspace is Rex's own message. | As T7. |
+| P10 | `-b` completion from live panes is not built; `-S` and `-w` complete. There is no `--keep-open`. | Until a caller needs them. |
+
+Leftover cases:
+
+- A pane whose command exits 0 vanishes at once; one that fails stays.
+- A `claude` started by `pane run` gets no trust handling and shows its dialog in a fresh folder; `agent run` is the supported way to start one.
+- If the workspace's session goes during `ls`, `ls` may print a short list and exit 0; the next call exits 3.
+- Two `pane run` calls for one L at the same instant can both pass the check and leave two blocks with that label, after which every lookup of L is ambiguous (exit 3). Unchecked; deferred until it happens.
+- Whether a newline submits TEXT to a TUI is unchecked.
+
 ## workspace rm
 
 `workspace rm` has no `rex` command to copy. Its other differences are not listed here. Only the `-S` rule is, since it is the same as in every workspace command.

@@ -37,6 +37,7 @@ func completions(c *completer) []completion {
 
 func (c *completer) coreRows() []completion {
 	host := map[string]cobra.CompletionFunc{"S": c.Hosts()}
+	paneFlagRows := map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}
 	return []completion{
 		{command: "workspace new", flags: host},
 		{command: "workspace checkout", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
@@ -49,6 +50,11 @@ func (c *completer) coreRows() []completion {
 			flags:   map[string]cobra.CompletionFunc{"src-server": c.Hosts(), "dst-server": c.Hosts()},
 		},
 		{command: "host rm", args: []cobra.CompletionFunc{c.Hosts()}},
+		{command: "pane run", flags: paneFlagRows},
+		{command: "pane send", flags: paneFlagRows},
+		{command: "pane capture", flags: paneFlagRows},
+		{command: "pane ls", flags: paneFlagRows},
+		{command: "pane rm", flags: paneFlagRows},
 		{command: "agent run", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S"), "kind": kindNames()}},
 	}
 }

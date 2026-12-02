@@ -6,6 +6,11 @@ import (
 	"fmt"
 )
 
+func (c *Client) CloseBlock(ctx context.Context, t Target, block string) error {
+	_, err := c.runner.Run(ctx, append(t.args("block", "close"), block))
+	return err
+}
+
 func (c *Client) RunPane(ctx context.Context, t Target, label, script string, scriptArgs []string) (string, error) {
 	args := append(t.args("run"), "--label", label, "--focus=false", "--json", "--", "sh", "-c", script, "sh")
 	out, err := c.runner.Run(ctx, append(args, scriptArgs...))
