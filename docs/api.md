@@ -1,6 +1,6 @@
 # API differences from Rex
 
-utena's CLI mirrors Rex's where it can. This file lists only the differences, each with why, for the `workspace` commands.
+utena's CLI mirrors Rex's where it can. This file lists only the differences, each with why, for the `workspace` and `agent` commands.
 Checked against `next` at 059369b and `rex 0.1.0-preview.25` (commit b070aae645f5cbfac65d65d031a8b712b2ebca36).
 
 ## workspace new
@@ -100,6 +100,33 @@ Leftover cases:
 - A hung script blocks `wait` forever; no command sets a timeout.
 - Two `ls` runs at once each use their own session. Unchecked.
 - Names containing characters outside `[a-z0-9-]` are dropped by the script, so a directory name with a newline can't forge extra lines.
+
+## agent run
+
+`agent run` has no `rex` command to copy. The comparison is with the CLI spec's `utena agent run -w WS NAME [PROMPT]` ("start an agent and record it", `docs/utena-cli-spec.md`). It starts one coding agent in a new pane (a new window) of the running workspace WS: `utena agent run -w WS [-S HOST] [--kind claude|crush] NAME [PROMPT]`.
+
+| # | Difference | Why |
+|---|---|---|
+| A1 | The binary is `utena`. `--kind claude|crush` (default `claude`) is added; any other value exits 2 and `rex` isn't called. | The CLI spec has no kinds. Claude Code and Crush are both wanted from the start. |
+| A2 | Nothing is recorded and nothing resumes. | Deferred until `workspace start` resumes agents (T2). Claude's ID could be chosen up front with `--session-id`; Crush's can only be read back with `crush session last --json` in the folder (not built). |
+| A3 | NAME and WS must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2 and `rex` isn't called. `--` is needed before a PROMPT only when it starts with `-`. An empty PROMPT counts as absent. | As W6. |
+| A4 | Steps: `list` (no session labelled WS: exit 3), `panes` (a pane labelled NAME exists: exit 1), for Claude `trust`, then `events` is subscribed before `rex run -s WS --label NAME --focus=false --json` starts the pane, so no event is missed. WS (and Claude's PROMPT) reach the launch script as `$1` and `$2`, never in the script text. | Same pattern as T3/T4. |
+| A5 | Claude: before the pane exists, one `rex run --wait` runs a short shell script and a Perl program (`internal/workspace/trust.sh`, `trust.pl`) on the host, with the program as its only argument. They add `"hasTrustDialogAccepted": true` for the resolved `~/utena` (`pwd -P`; one parent record, not one per workspace) to the host's `~/.claude.json`. No keys are ever sent to Claude. An existing true record is left alone (no write, bytes and mtime unchanged); a false record, or one without the field, gets the field; otherwise a record is inserted at the start of `projects`. Every other byte of the file is kept (a text insertion). The result is parsed and compared before it is written to a temp file and renamed over the original; if Claude changed the file in between, it retries up to five times. | Claude Code has no flag, variable or setting that trusts a folder; answering the dialog with keys lost keys in practice. The record is the documented way. Owner decision: one parent record means the file is written once and then left alone. Cost: every plain folder under `~/utena`, including ones utena did not make, is trusted; a workspace folder that is itself a git repository, or a checkout below it, still shows its own dialog (exit 4, deferred). |
+| A6 | The trust step's exits: 0 done or nothing to do; 8 `~/utena` is missing (exit 4, `trust: ~/utena not found on the host`); 20 `~/.claude.json` missing (not created: `trust: ~/.claude.json not found on the host; run claude there once`); 21 unreadable or unexpected shape, file untouched; 22 write failed, file untouched; 23 the file changed under it five times; 24 no `perl` with `JSON::PP`. All of them are exit 4. Nothing is started after a failure. | No `jq` or `python3` is assumed on the host. |
+| A7 | Departure from `docs/code-standards.md` (Rex): the Perl program is logic running on the host, not Go. | The file is on the host and no `jq` is assumed; a Go step would need a copy of the file over `rex cp` and back. |
+| A8 | Claude: the pane's first root Program Status decides. `blocked/permission` with `msg` exactly `trust this folder` means the record did not take: exit 4, `trust: the dialog is still showing`, nothing sent. Any other first record, including `blocked/auth`, is success. No record before the limit: exit 4. | `blocked/auth` is what a Claude that is not logged in reports; `agent run` then exits 0 with the agent at a login prompt. Deciding otherwise is an owner call, not made here. |
+| A9 | Crush: the first root record must be `idle`, then the pane is captured once. The screen must hold `ctrl+p commands` and none of `Would you like to initialize`, `Permission Required`, `choose a provider and model`. A PROMPT is then typed with `rex send` and submitted with `send-key enter`; the command does not wait for the turn to end. The launch script creates `.crush/init` first, so the init dialog (shown only when the folder has a `.crush.json`) never appears. The model picker (no default model in Crush's user config) is not handled: exit 4. | `crush PROMPT` is an error, and Crush's status is `idle` during its dialogs, so only the screen tells them apart. |
+| A10 | The wait of A8 and A9 is event-driven under a context deadline, default 30 s, given to the service as a constructor argument from `main`. No polling, no sleeps. | `docs/code-standards.md` wants module timeouts in config; `utena` has none yet. |
+| A11 | Exit codes: 0 started, prints NAME; 1 the pane exists; 2 bad command line, name or kind, or a `rex` 2 before the pane started; 3 the workspace isn't running or its folder is missing, or a `rex` 3 before the pane started; 4 any other `rex` failure, an unreadable reply, or a failure of the trust or ready step. Messages are `utena: STEP: ...`, STEP being `list`, `panes`, `trust`, `start` or `ready`. | As T7. |
+| A12 | After the pane has started, every failure exits 4, even a `rex` 2 or 3, and names NAME and the block ID. The pane is left running, so a retry exits 1. A failure of the trust step is before the pane, so nothing is left except the exited script block, as W9. | As W9. |
+| A13 | Refused with exit 2: `-s`, `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`. | As T8. |
+
+Leftover cases:
+
+- Two `agent run` calls for the same NAME at the same instant can both pass `panes` and leave two panes with that label. Unchecked; deferred until it happens.
+- The trust write cannot close a change by Claude in the instant between its last check and the rename, nor a running Claude that later writes an older copy of the file without the record; the second shows as the dialog and exit 4.
+- Claude: a workspace folder inside a git repository on the host (trust is then keyed on the repository root), a folder with its own `.claude/settings` or hooks, a remote host over `-S`, a host without perl, other versions.
+- Crush: unchecked are a real or self-hosted model, a cold start, a PROMPT starting with `/`, a multi-line or very long PROMPT, two Crush agents in one folder, and a remote host over `-S`.
 
 ## workspace rm
 

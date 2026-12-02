@@ -49,6 +49,7 @@ func (c *completer) coreRows() []completion {
 			flags:   map[string]cobra.CompletionFunc{"src-server": c.Hosts(), "dst-server": c.Hosts()},
 		},
 		{command: "host rm", args: []cobra.CompletionFunc{c.Hosts()}},
+		{command: "agent run", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S"), "kind": kindNames()}},
 	}
 }
 
@@ -205,6 +206,18 @@ func (c *completer) Sessions(hostFlag string) cobra.CompletionFunc {
 		}
 		return out, nil
 	})
+}
+
+func kindNames() cobra.CompletionFunc {
+	return func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		var out []string
+		for _, kind := range []string{"claude", "crush"} {
+			if strings.HasPrefix(kind, toComplete) {
+				out = append(out, kind)
+			}
+		}
+		return out, cobra.ShellCompDirectiveNoFileComp
+	}
 }
 
 func operand(inner cobra.CompletionFunc) cobra.CompletionFunc {

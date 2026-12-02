@@ -139,7 +139,7 @@ func TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, workspace.FixedSuffix("t0"))
+	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, workspace.FixedSuffix("t0"), time.Second)
 	const src, dst = "cpsrc-rextest", "cpdst-rextest"
 	if _, err := service.New(ctx, a.endpoint, src); err != nil {
 		t.Fatalf("new %s: %v", src, err)
@@ -208,7 +208,7 @@ func TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged(t *testi
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, randomSuffix)
+	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, randomSuffix, time.Second)
 	const ws = "cosess-rextest"
 	if _, err := service.New(ctx, a.endpoint, ws); err != nil {
 		t.Fatalf("new %s: %v", ws, err)
@@ -247,7 +247,7 @@ func TestComplete_ListsWorkspacesAndSessionsFromARealRexServer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	client := rex.NewClient(rex.NewExec("rex"))
-	svc := services{workspace: workspace.NewService(client, osfiles.OS{}, workspace.FixedSuffix("t0")), rex: client}
+	svc := services{workspace: workspace.NewService(client, osfiles.OS{}, workspace.FixedSuffix("t0"), time.Second), rex: client}
 	const ws = "compl-rextest"
 	if _, err := svc.workspace.New(ctx, a.endpoint, ws); err != nil {
 		t.Fatalf("new %s: %v", ws, err)

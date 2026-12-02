@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -39,10 +40,11 @@ type Service struct {
 	client *rex.Client
 	files  Files
 	suffix func() string
+	limit  time.Duration
 }
 
-func NewService(client *rex.Client, files Files, suffix func() string) *Service {
-	return &Service{client: client, files: files, suffix: suffix}
+func NewService(client *rex.Client, files Files, suffix func() string, limit time.Duration) *Service {
+	return &Service{client: client, files: files, suffix: suffix, limit: limit}
 }
 
 func (s *Service) New(ctx context.Context, server, name string) (string, error) {
