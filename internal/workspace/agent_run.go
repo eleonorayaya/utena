@@ -9,29 +9,9 @@ import (
 )
 
 func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string, kind Kind) (string, error) {
-	if !namePattern.MatchString(ws) {
-		return "", usageError("WS %q must match %s", ws, namePattern)
-	}
-	if !namePattern.MatchString(name) {
-		return "", usageError("NAME %q must match %s", name, namePattern)
-	}
-	target := rex.Target{Session: ws, Server: server}
-
-	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
+	target, err := s.preparePane(ctx, server, ws, name)
 	if err != nil {
-		return "", classifyStep("list", err)
-	}
-	if !hasSession(sessions, ws) {
-		return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
-	}
-	blocks, err := s.client.ListBlocks(ctx, target)
-	if err != nil {
-		return "", classifyStep("panes", err)
-	}
-	for _, block := range blocks {
-		if block.Label == name {
-			return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s already exists", name)}
-		}
+		return "", err
 	}
 
 	if err := kind.Prepare(ctx, s.client, target, ws); err != nil {
