@@ -1,6 +1,6 @@
 # API differences from Rex
 
-utena-next's CLI mirrors Rex's where it can. This file lists only the differences, each with why, for the `workspace` commands.
+utena's CLI mirrors Rex's where it can. This file lists only the differences, each with why, for the `workspace` commands.
 Checked against `next` at 059369b and `rex 0.1.0-preview.25` (commit b070aae645f5cbfac65d65d031a8b712b2ebca36).
 
 ## workspace new
@@ -9,13 +9,12 @@ Checked against `next` at 059369b and `rex 0.1.0-preview.25` (commit b070aae645f
 
 | # | Difference | Why |
 |---|---|---|
-| W1 | The binary is `utena-next`, not `utena`. | `docs/requirements.md`: "`next` uses `utena-next` in every default path". |
 | W2 | Flags can go anywhere: `workspace new [-S HOST] NAME` and `workspace new NAME -S HOST` both work, as in the CLI spec. | Cobra parses flags anywhere. |
 | W3 | There is no `-s`. The call opens a short-lived Rex session labelled `UTENA-STEP-` and 8 random hex digits, runs the script in it by session ID, and closes it afterwards, even on an error, a Ctrl-C or SIGTERM. | The directory is made by `rex run --wait`, which needs a session to hold its block, and a new workspace has none. No `rex` command makes a directory (`rex block new` is not implemented, the fs block has no mkdir, `rex cp` needs a session and never creates parents). An interrupt now stops the script, so the script makes `docs` in one `mkdir -p` and treats a workspace as existing only when `docs` does; a rerun finishes a half-made one. |
 | W4 | The workspace is `~/utena/workspaces/NAME/docs` on the host, and the directory is the record. There is no record, host list or config. | Owner choices 2 and 4 in the spec. |
 | W5 | The path printed is the home-relative `~/utena/workspaces/NAME/docs`, built from the root and NAME and not read from the host. Quote it, or use it only as a `rex cp` host path: an unquoted `~` in a local shell is the local home. | No `rex` call returns the host's home directory, and the command's stdout isn't returned by `rex run`. `rex cp` accepts `~` as the host's home. |
-| W6 | NAME must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2, `utena-next: NAME ...`, and `rex` isn't called. | `docs/code-standards.md`: host-side code "rejects anything that could escape its root". |
-| W7 | Exit codes: 0 created, 1 the workspace exists (script exit 9), 2 bad command line or a `rex` 2, 3 a `rex` 3, 4 any other `rex` failure, including the script's own exit 1 and Rex unreachable. Errors print `utena-next: create: rex's message`, and the exists case `utena-next: create: workspace NAME already exists`. | The mapping in `internal/rex` is unchanged; the service reads `ExitError.Status` first. 9 is not a Rex exit code. Status 9 from a `rex` that isn't running the script is unchecked. |
+| W6 | NAME must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2, `utena: NAME ...`, and `rex` isn't called. | `docs/code-standards.md`: host-side code "rejects anything that could escape its root". |
+| W7 | Exit codes: 0 created, 1 the workspace exists (script exit 9), 2 bad command line or a `rex` 2, 3 a `rex` 3, 4 any other `rex` failure, including the script's own exit 1 and Rex unreachable. Errors print `utena: create: rex's message`, and the exists case `utena: create: workspace NAME already exists`. | The mapping in `internal/rex` is unchanged; the service reads `ExitError.Status` first. 9 is not a Rex exit code. Status 9 from a `rex` that isn't running the script is unchecked. |
 | W8 | If the final `mkdir` of `docs` fails after NAME was made, NAME exists without `docs`, and every retry exits 1. | Create and check are one `mkdir` of NAME, so there is no race. Cleaning up is left out per `docs/rules.md`: "leave it out for now". |
 | W9 | A failed attempt (exit 1 or 9 of the script) leaves an exited block in the host's session. | `Runner.Run` returns no stdout on failure, so the block's ID can't be read to close it. Owner choice 6 in the spec. |
 | W10 | Refused with exit 2: `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`, `-w`. | Left out as not needed yet. `docs/rules.md`: "For each part, ask whether utena would still do something useful without it. If so, leave it out for now; it can come back when a real issue calls for it." |
@@ -26,7 +25,7 @@ Checked against `next` at 059369b and `rex 0.1.0-preview.25` (commit b070aae645f
 
 | # | Difference | Why |
 |---|---|---|
-| C1 | The binary is `utena-next`. Flags can go anywhere: `workspace checkout -w WS [-S HOST] [--branch B] [--base B] REPO`. | As W1, and flags can go anywhere as in W2. |
+| C1 | Flags can go anywhere: `workspace checkout -w WS [-S HOST] [--branch B] [--base B] REPO`. | Flags can go anywhere, as in W2. |
 | C2 | REPO is a git URL (contains `://`, `user@host:path`, or an absolute path), not the name of a known repo. The checkout name is the last segment of the URL's path, without a trailing `/` or one `.git`, and must match `[A-Za-z0-9][A-Za-z0-9._-]{0,62}`, with no `..` and not `docs`. | There is no `repo add` or repo record yet. Two URLs with the same last segment collide (exit 4). The name rules keep the path inside the root (`docs/code-standards.md`). |
 | C3 | There is no `-s`. The call runs in the session labelled WS if there is one, and in a short-lived session as W3 if there is none. Two sessions labelled WS exit 4 and run nothing. | As W3. `start` labels the workspace's session WS, and never makes two. An interrupted checkout can leave a partial `repos/X.git`, which makes the next run exit 10 or 11 until it is deleted by hand; no cleanup yet (decided for this build). |
 | C4 | WS must match the `workspace new` pattern. `--branch` (default WS) and `--base` (default the repo's default branch) must match `[A-Za-z0-9][A-Za-z0-9._/-]{0,127}` with no `..`, `//`, `/.`, trailing `/` or `.`, and no component ending in `.lock`. A bad value exits 2 and `rex` isn't called. | Host-side code rejects anything that could escape its root; the rules mirror git's ref-name rules. |
@@ -48,20 +47,20 @@ Leftover cases:
 
 | # | Difference | Why |
 |---|---|---|
-| T1 | The binary is `utena-next`. `-S` can go anywhere: `workspace start [-S HOST] WS`. | As W1, and flags can go anywhere as in W2. |
+| T1 | `-S` can go anywhere: `workspace start [-S HOST] WS`. | Flags can go anywhere, as in W2. |
 | T2 | Agents are not resumed; `start` opens the session and nothing else. | There is no record of an agent's conversation ID and launch settings, and no `agent` command, so there is nothing to resume. Deferred until `agent run` records them. |
 | T3 | There is no `-s`: the command makes the session. It runs three `rex` calls: `ls --json`, `new WS --json -- sh -c SCRIPT sh WS`, and a `run --wait` check in the new session. | No `rex` call lists, creates or kills a session for utena yet. `rex new` accepts a missing directory (the shell starts in the home directory), so the check is needed. |
 | T4 | The session's label is WS, which is what `-s` takes in `workspace checkout`. WS is passed as `$1` and as the `new` label, never spliced into a script. The printed line is WS, not read back from the host. | The CLI spec doesn't name the label (Owner decision 2: label WS; undo by changing the label in one place and here). Duplicate labels are allowed by `rex new`, and a duplicate makes `rex kill WS` ambiguous. |
-| T5 | If a session labelled WS already exists, exit 1, `utena-next: list: workspace WS is already running`. Nothing is attached or changed. | Owner decision 1: matches `new` and `checkout` (1 for "exists"). The idempotent alternative is left out per `docs/rules.md`: "leave it out for now". |
-| T6 | WS must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2, `utena-next: WS ...`, and `rex` isn't called. | As W6. |
-| T7 | Exit codes: 0 started, prints WS; 1 a session labelled WS exists; 2 bad command line or WS, or a `rex` 2; 3 the workspace doesn't exist (check script 8, the new session is killed) or a `rex` 3; 4 any other `rex` failure, including an undecodable `ls` reply, a `new` reply without `session_id`, a failed `kill` and Rex unreachable. Messages are `utena-next: STEP: rex's message`, STEP being `list`, `start` or `check`; the not-found case is `utena-next: check: workspace WS not found`. | The mapping in `internal/rex` is unchanged; the service reads `ExitError.Status` of the check call first. 8 is the script's, not Rex's. That `rex` itself never exits 8 is unchecked. |
+| T5 | If a session labelled WS already exists, exit 1, `utena: list: workspace WS is already running`. Nothing is attached or changed. | Owner decision 1: matches `new` and `checkout` (1 for "exists"). The idempotent alternative is left out per `docs/rules.md`: "leave it out for now". |
+| T6 | WS must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2, `utena: WS ...`, and `rex` isn't called. | As W6. |
+| T7 | Exit codes: 0 started, prints WS; 1 a session labelled WS exists; 2 bad command line or WS, or a `rex` 2; 3 the workspace doesn't exist (check script 8, the new session is killed) or a `rex` 3; 4 any other `rex` failure, including an undecodable `ls` reply, a `new` reply without `session_id`, a failed `kill` and Rex unreachable. Messages are `utena: STEP: rex's message`, STEP being `list`, `start` or `check`; the not-found case is `utena: check: workspace WS not found`. | The mapping in `internal/rex` is unchanged; the service reads `ExitError.Status` of the check call first. 8 is the script's, not Rex's. That `rex` itself never exits 8 is unchecked. |
 | T8 | Refused with exit 2: `-s`, `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`, `-w`. | Left out as not needed yet. `docs/rules.md`: "For each part, ask whether utena would still do something useful without it. If so, leave it out for now; it can come back when a real issue calls for it." |
 
 Leftover cases:
 
 - Two `start` calls for the same WS at the same instant can both pass `ls`, and the second leaves a duplicate label. Unchecked; deferred until it happens.
 - Agents are not resumed (T2), and plain panes are not re-run (the CLI spec's own open question).
-- A session can be left labelled WS when `kill` itself fails (the message says so), or when utena-next is interrupted or its context cancelled between `new` and the check or `kill`. Then `start WS` exits 1 until `rex kill WS` is run by hand, which works while WS is the only session with that label.
+- A session can be left labelled WS when `kill` itself fails (the message says so), or when utena is interrupted or its context cancelled between `new` and the check or `kill`. Then `start WS` exits 1 until `rex kill WS` is run by hand, which works while WS is the only session with that label.
 - A host with no session at all still can't run `workspace new` or `checkout`; `start` doesn't change that.
 
 ## workspace cp
@@ -70,13 +69,12 @@ Leftover cases:
 
 | # | Difference | Why |
 |---|---|---|
-| P1 | The binary is `utena-next`. | As W1. |
 | P2 | Two flags, `--src-server` and `--dst-server`, each passed to `rex -S` for its side, instead of one `-S`. Omitted means rex's default server. There is no `-s`. | A copy has two hosts. Each side's server needs a session, as W3; with none it exits 3. `-s` per side is deferred until that blocks real use. |
 | P3 | Operands are `WS[:PATH]`, split at the first colon, and both are workspaces. PATH is under `~/utena/workspaces/WS/docs`; empty or absent means the docs directory's contents. A local path is not an operand. | `rex cp` takes `:path` for the server and a plain path for this machine. utena names a workspace's docs, not a host path. |
 | P4 | Nothing is printed on success. | Like `cp` and `rex cp`. `new` prints a path because the path is its result. |
 | P5 | WS must match the `workspace new` pattern. PATH must be relative: no leading `/`, `~` or `-`, no NUL or newline, no empty, `.` or `..` segment (one trailing `/` is allowed). A glob character (`*`, `?`, `[`) is refused in DST's PATH and allowed in SRC's, where it is rex's own. Any of these exits 2 and no `rex` call or file is made. | Host-side code "rejects anything that could escape its root" (`docs/code-standards.md`). A glob in the destination is unchecked on rex. |
 | P6 | Copy semantics are `cp -r`'s as `rex cp` implements them: DST an existing directory takes the sources inside it, otherwise one source takes DST's name; directories merge, a file replaces a file, a file against a directory fails with nothing changed; DST's parent must exist and utena creates nothing. An empty docs directory as SRC is rex's "matches nothing". | The behaviour is rex's, so it is not re-implemented. |
-| P7 | Exit codes: 0 copied; 2 bad command line or operand, or a `rex` 2; 3 a `rex` 3, for instance no session on a side's server; 4 any other failure, including a `rex` 1 (missing source, missing destination parent, two matches with one name) and Rex unreachable. Exit 1 is never used: copying overwrites and merges. Messages are `utena-next: copy from SRC: rex's message` (nothing was sent) and `utena-next: copy to DST: rex's message`, with the operand as typed. | Rex's own exit 1 would read as "exists" in utena's codes, so it maps to 4. |
+| P7 | Exit codes: 0 copied; 2 bad command line or operand, or a `rex` 2; 3 a `rex` 3, for instance no session on a side's server; 4 any other failure, including a `rex` 1 (missing source, missing destination parent, two matches with one name) and Rex unreachable. Exit 1 is never used: copying overwrites and merges. Messages are `utena: copy from SRC: rex's message` (nothing was sent) and `utena: copy to DST: rex's message`, with the operand as typed. | Rex's own exit 1 would read as "exists" in utena's codes, so it maps to 4. |
 | P8 | A symlink in docs is followed when named as a source, so `WS:link` can read a file outside docs. | utena can't see links on the host without another call; docs are the user's own. Accepted. |
 | P9 | Only `--src-server` and `--dst-server` are offered. `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`, `-s`, `-S` and `--progress` exit 2. Each `rex` call uses rex's default `--timeout 10s` per request. | As W10. A slow link may cut a large copy off; unchecked, deferred until it happens. |
 
@@ -92,13 +90,13 @@ Leftover cases:
 | S4 | Output has no header: one line per workspace, `NAME<TAB>running` or `NAME<TAB>stopped`, sorted by name in byte order. No workspaces: no output, exit 0. | Easy to read and to split. |
 | S5 | A workspace is a directory `~/utena/workspaces/NAME` that contains a `docs` directory, with NAME matching `[a-z0-9][a-z0-9-]{0,62}`. It need not have been made by `workspace new`. | Same test as `start`. |
 | S6 | `running` means only that a Rex session on the host has the label NAME. It says nothing about what is in the session. A session whose label matches no workspace is not shown. | The same test `start` uses for "already running". |
-| S7 | Exit codes: 0 listed (including none) or help; 2 bad command line or a `rex` 2 from `list`, `new`, `run`, `capture` or `kill`; 3 a `rex` 3 from those steps; 4 Rex unreachable, an unreadable `rex` reply or listing, any failure of `wait` whatever its status (it carries the script's status, not Rex's), or any other failure. Messages are `utena-next: STEP: message`, STEP being `list`, `new`, `run`, `wait`, `capture` or `kill`. | As T7. |
+| S7 | Exit codes: 0 listed (including none) or help; 2 bad command line or a `rex` 2 from `list`, `new`, `run`, `capture` or `kill`; 3 a `rex` 3 from those steps; 4 Rex unreachable, an unreadable `rex` reply or listing, any failure of `wait` whatever its status (it carries the script's status, not Rex's), or any other failure. Messages are `utena: STEP: message`, STEP being `list`, `new`, `run`, `wait`, `capture` or `kill`. | As T7. |
 | S8 | Refused with exit 2: `-s`, `-w`, `--json` and every other flag except `-S` and `-h`/`--help`. | Left out as not needed yet. `docs/rules.md`: "For each part, ask whether utena would still do something useful without it. If so, leave it out for now; it can come back when a real issue calls for it." |
 
 Leftover cases:
 
 - A listing whose `utena-ls-begin` and `utena-ls-end` markers are missing, repeated or out of order is an error (exit 4), never an empty list.
-- `kill` runs after every failure from `run` on, with its own fresh 10 s context. If it fails after the listing was read, the list is printed, `utena-next: kill: session SID was left: ...` goes to stderr and the exit is 0. If the listing wasn't read, the failure is added to the error message. An unreadable `new` reply does no `kill` (the only handle is the label `UTENA-LS`, shared by other runs); the error says a session labelled `UTENA-LS` may be left.
+- `kill` runs after every failure from `run` on, with its own fresh 10 s context. If it fails after the listing was read, the list is printed, `utena: kill: session SID was left: ...` goes to stderr and the exit is 0. If the listing wasn't read, the failure is added to the error message. An unreadable `new` reply does no `kill` (the only handle is the label `UTENA-LS`, shared by other runs); the error says a session labelled `UTENA-LS` may be left.
 - A hung script blocks `wait` forever; no command sets a timeout.
 - Two `ls` runs at once each use their own session. Unchecked.
 - Names containing characters outside `[a-z0-9-]` are dropped by the script, so a directory name with a newline can't forge extra lines.
@@ -109,8 +107,8 @@ Leftover cases:
 
 | # | Command | Notes |
 |---|---|---|
-| S1 | `server [--listen A] [--database-url U] [--log-level L] [--database-log-level L] [--database-timeout D] [--shutdown-timeout D]` | Runs the record service. Settings come from defaults, the config file's `server` section, `UTENA_NEXT_*` environment variables, then flags. A bad or missing setting exits 2 naming it; a database that is unreachable, a failed migration, an undecodable config file or a shutdown that times out exits 1. |
-| S2 | `config set server URL` | Sets `client.server` in the config file (`$UTENA_NEXT_CONFIG`, else `utena-next/config.json` under the user config directory). Exit 2 for a URL that isn't an absolute `http` or `https` URL with a host and no query or fragment; exit 1 for a file that can't be decoded. Prints nothing on success. |
+| S1 | `server [--listen A] [--database-url U] [--log-level L] [--database-log-level L] [--database-timeout D] [--shutdown-timeout D]` | Runs the record service. Settings come from defaults, the config file's `server` section, `UTENA_*` environment variables, then flags. A bad or missing setting exits 2 naming it; a database that is unreachable, a failed migration, an undecodable config file or a shutdown that times out exits 1. |
+| S2 | `config set server URL` | Sets `client.server` in the config file (`$UTENA_CONFIG`, else `utena/config.json` under the user config directory). Exit 2 for a URL that isn't an absolute `http` or `https` URL with a host and no query or fragment; exit 1 for a file that can't be decoded. Prints nothing on success. |
 
 ## Command line (all commands)
 
@@ -119,5 +117,5 @@ These are utena's own choices; whether `rex` differs is unchecked.
 | # | Difference | Why |
 |---|---|---|
 | L1 | Long flags need two dashes. `-help` and `-branch x` exit 2 (read as shorthand flags); `-sfoo` is an unknown shorthand flag. `--branch=x` and `--branch x` both work. `-S` and `-w` also work as `--S` and `--w`, because `pflag` needs a long name for each flag. | The CLI is built on cobra and its `pflag`. |
-| L2 | A bad command line exits 2, and on stderr prints `utena-next: MESSAGE` then `Run 'utena-next COMMAND --help' for usage.` The message is cobra's for flag and command errors, and the existing text for a wrong number of arguments. A group with no subcommand also prints its help on stderr. A missing `-w` keeps the service's `utena-next: WS ...` message and has no pointer line. | Cobra's defaults exit 0 for a group; every bad command line exits 2 here. |
+| L2 | A bad command line exits 2, and on stderr prints `utena: MESSAGE` then `Run 'utena COMMAND --help' for usage.` The message is cobra's for flag and command errors, and the existing text for a wrong number of arguments. A group with no subcommand also prints its help on stderr. A missing `-w` keeps the service's `utena: WS ...` message and has no pointer line. | Cobra's defaults exit 0 for a group; every bad command line exits 2 here. |
 | L3 | `--help` and `-h` print help to stdout and exit 0, on the root too. `help COMMAND` works; `help bogus` exits 2. `completion` and `__complete` are not offered and exit 2. | Not needed yet, same `docs/rules.md` line as W10. |

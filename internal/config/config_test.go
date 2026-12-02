@@ -49,12 +49,12 @@ func TestServer_EachLayerWinsOverTheOneBefore(t *testing.T) {
 		get            func(config.Server) string
 		def            string
 	}{
-		{"listen", "UTENA_NEXT_LISTEN", "listen", [4]string{"127.0.0.1:1", "127.0.0.1:2", "127.0.0.1:3", ""}, func(s config.Server) string { return s.Listen }, "127.0.0.1:8484"},
-		{"database_url", "UTENA_NEXT_DATABASE_URL", "database-url", [4]string{"postgres://f", "postgres://e", "postgres://g", ""}, func(s config.Server) string { return s.DatabaseURL }, ""},
-		{"log_level", "UTENA_NEXT_LOG_LEVEL", "log-level", [4]string{"debug", "warn", "error", ""}, func(s config.Server) string { return s.LogLevel }, "info"},
-		{"database_log_level", "UTENA_NEXT_DATABASE_LOG_LEVEL", "database-log-level", [4]string{"debug", "info", "error", ""}, func(s config.Server) string { return s.DatabaseLogLevel }, "warn"},
-		{"database_timeout", "UTENA_NEXT_DATABASE_TIMEOUT", "database-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.DatabaseTimeout }, "5s"},
-		{"shutdown_timeout", "UTENA_NEXT_SHUTDOWN_TIMEOUT", "shutdown-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.ShutdownTimeout }, "10s"},
+		{"listen", "UTENA_LISTEN", "listen", [4]string{"127.0.0.1:1", "127.0.0.1:2", "127.0.0.1:3", ""}, func(s config.Server) string { return s.Listen }, "127.0.0.1:8484"},
+		{"database_url", "UTENA_DATABASE_URL", "database-url", [4]string{"postgres://f", "postgres://e", "postgres://g", ""}, func(s config.Server) string { return s.DatabaseURL }, ""},
+		{"log_level", "UTENA_LOG_LEVEL", "log-level", [4]string{"debug", "warn", "error", ""}, func(s config.Server) string { return s.LogLevel }, "info"},
+		{"database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", [4]string{"debug", "info", "error", ""}, func(s config.Server) string { return s.DatabaseLogLevel }, "warn"},
+		{"database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.DatabaseTimeout }, "5s"},
+		{"shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.ShutdownTimeout }, "10s"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {
@@ -127,5 +127,5 @@ func TestPath_PrefersTheEnvironment(t *testing.T) {
 
 	got, err = config.Path(func(string) (string, bool) { return "", false }, func() (string, error) { return "/home/c", nil })
 	require.NoError(t, err)
-	assert.Equal(t, "/home/c/utena-next/config.json", got)
+	assert.Equal(t, "/home/c/utena/config.json", got)
 }

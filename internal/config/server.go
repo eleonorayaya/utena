@@ -28,12 +28,12 @@ type setting struct {
 
 func (s *Server) settings() []setting {
 	return []setting{
-		{"server.listen", "UTENA_NEXT_LISTEN", "listen", "address to listen on", &s.Listen},
-		{"server.database_url", "UTENA_NEXT_DATABASE_URL", "database-url", "Postgres URL (prefer the file or environment: a flag shows in ps)", &s.DatabaseURL},
-		{"server.log_level", "UTENA_NEXT_LOG_LEVEL", "log-level", "log level: debug, info, warn or error", &s.LogLevel},
-		{"server.database_log_level", "UTENA_NEXT_DATABASE_LOG_LEVEL", "database-log-level", "database log level: debug, info, warn or error", &s.DatabaseLogLevel},
-		{"server.database_timeout", "UTENA_NEXT_DATABASE_TIMEOUT", "database-timeout", "database timeout, a positive Go duration", &s.DatabaseTimeout},
-		{"server.shutdown_timeout", "UTENA_NEXT_SHUTDOWN_TIMEOUT", "shutdown-timeout", "shutdown timeout, a positive Go duration", &s.ShutdownTimeout},
+		{"server.listen", "UTENA_LISTEN", "listen", "address to listen on", &s.Listen},
+		{"server.database_url", "UTENA_DATABASE_URL", "database-url", "Postgres URL (prefer the file or environment: a flag shows in ps)", &s.DatabaseURL},
+		{"server.log_level", "UTENA_LOG_LEVEL", "log-level", "log level: debug, info, warn or error", &s.LogLevel},
+		{"server.database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", "database log level: debug, info, warn or error", &s.DatabaseLogLevel},
+		{"server.database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", "database timeout, a positive Go duration", &s.DatabaseTimeout},
+		{"server.shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", "shutdown timeout, a positive Go duration", &s.ShutdownTimeout},
 	}
 }
 

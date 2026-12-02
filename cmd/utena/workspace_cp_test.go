@@ -138,7 +138,7 @@ func TestWorkspaceCp_RejectsBadOperandsWithoutAnyCall(t *testing.T) {
 
 		equal(t, 2, code, "%q", operands)
 		empty(t, stdout)
-		truth(t, strings.HasPrefix(stderr, "utena-next: "), "%q: %q", operands, stderr)
+		truth(t, strings.HasPrefix(stderr, "utena: "), "%q: %q", operands, stderr)
 		empty(t, runner.Calls(), "%q", operands)
 		empty(t, files.Calls(), "%q", operands)
 	}
@@ -200,7 +200,7 @@ func TestWorkspaceCp_StepTwoFailureSendsNothing(t *testing.T) {
 
 			equal(t, tt.wantCode, code)
 			empty(t, stdout)
-			equal(t, "utena-next: copy from ws1:a.md: boom\n", stderr)
+			equal(t, "utena: copy from ws1:a.md: boom\n", stderr)
 			equal(t, 1, len(runner.Calls()))
 			equal(t, []string{"mkdirtemp utena-cp-", "removeall " + stageDir}, files.Calls())
 		})
@@ -234,7 +234,7 @@ func TestWorkspaceCp_StepThreeFailureNamesTheDestination(t *testing.T) {
 			code, _, stderr := runCp(context.Background(), runner, files, "ws1:a.md", "ws2:notes/")
 
 			equal(t, tt.wantCode, code)
-			equal(t, "utena-next: copy to ws2:notes/: boom\n", stderr)
+			equal(t, "utena: copy to ws2:notes/: boom\n", stderr)
 			equal(t, 2, len(runner.Calls()))
 			equal(t, "removeall "+stageDir, files.Calls()[len(files.Calls())-1])
 		})
@@ -248,7 +248,7 @@ func TestWorkspaceCp_ReportsUnreachableRexAsFour(t *testing.T) {
 	code, _, stderr := runCp(context.Background(), runner, &workspace.FakeFiles{}, "ws1:a.md", "ws2:")
 
 	equal(t, 4, code)
-	truth(t, strings.HasPrefix(stderr, "utena-next: copy from ws1:a.md: "), stderr)
+	truth(t, strings.HasPrefix(stderr, "utena: copy from ws1:a.md: "), stderr)
 }
 
 func TestWorkspaceCp_RemovesTheStageWhenCancelled(t *testing.T) {
@@ -298,7 +298,7 @@ func TestWorkspaceCp_FailsWhenTheStageCannotBeMade(t *testing.T) {
 	code, _, stderr := runCp(context.Background(), runner, files, "ws1:a.md", "ws2:")
 
 	equal(t, 4, code)
-	truth(t, strings.HasPrefix(stderr, "utena-next: copy: "), stderr)
+	truth(t, strings.HasPrefix(stderr, "utena: copy: "), stderr)
 	empty(t, runner.Calls())
 }
 

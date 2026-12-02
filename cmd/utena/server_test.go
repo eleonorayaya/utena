@@ -26,11 +26,11 @@ func TestServer_BadSettingExitsTwoNamingIt(t *testing.T) {
 		want string
 	}{
 		{"missing database url", nil, nil, "server.database_url"},
-		{"bad log level", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x", "UTENA_NEXT_LOG_LEVEL": "loud"}, nil, "server.log_level"},
-		{"bad database log level", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x"}, []string{"--database-log-level", "loud"}, "server.database_log_level"},
-		{"bad database timeout", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x", "UTENA_NEXT_DATABASE_TIMEOUT": "soon"}, nil, "server.database_timeout"},
-		{"zero shutdown timeout", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x"}, []string{"--shutdown-timeout", "0s"}, "server.shutdown_timeout"},
-		{"bad listen", map[string]string{"UTENA_NEXT_DATABASE_URL": "postgres://x", "UTENA_NEXT_LISTEN": "nope"}, nil, "server.listen"},
+		{"bad log level", map[string]string{"UTENA_DATABASE_URL": "postgres://x", "UTENA_LOG_LEVEL": "loud"}, nil, "server.log_level"},
+		{"bad database log level", map[string]string{"UTENA_DATABASE_URL": "postgres://x"}, []string{"--database-log-level", "loud"}, "server.database_log_level"},
+		{"bad database timeout", map[string]string{"UTENA_DATABASE_URL": "postgres://x", "UTENA_DATABASE_TIMEOUT": "soon"}, nil, "server.database_timeout"},
+		{"zero shutdown timeout", map[string]string{"UTENA_DATABASE_URL": "postgres://x"}, []string{"--shutdown-timeout", "0s"}, "server.shutdown_timeout"},
+		{"bad listen", map[string]string{"UTENA_DATABASE_URL": "postgres://x", "UTENA_LISTEN": "nope"}, nil, "server.listen"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -48,7 +48,7 @@ func TestServer_UndecodableConfigFileExitsOne(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "c.json")
 	require.NoError(t, os.WriteFile(path, []byte(`{"mystery":1}`), 0o600))
 
-	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path}), "server")
+	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "server")
 
 	assert.Equal(t, 1, code)
 	assert.Contains(t, stderr, path)
@@ -65,8 +65,8 @@ func TestServer_UnreachableDatabaseExitsOneBeforeListening(t *testing.T) {
 	t.Cleanup(func() { _ = taken.Close() })
 
 	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{
-		"UTENA_NEXT_DATABASE_URL": "postgres://u:p@" + dead + "/d?sslmode=disable",
-		"UTENA_NEXT_LISTEN":       taken.Addr().String(),
+		"UTENA_DATABASE_URL": "postgres://u:p@" + dead + "/d?sslmode=disable",
+		"UTENA_LISTEN":       taken.Addr().String(),
 	}), "server")
 
 	assert.Equal(t, 1, code, stderr)
@@ -80,9 +80,9 @@ func TestServer_DatabaseThatNeverAnswersExitsOneWithinTheTimeout(t *testing.T) {
 
 	start := time.Now()
 	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{
-		"UTENA_NEXT_DATABASE_URL":     "postgres://u:p@" + addr + "/d",
-		"UTENA_NEXT_DATABASE_TIMEOUT": "300ms",
-		"UTENA_NEXT_LISTEN":           "127.0.0.1:0",
+		"UTENA_DATABASE_URL":     "postgres://u:p@" + addr + "/d",
+		"UTENA_DATABASE_TIMEOUT": "300ms",
+		"UTENA_LISTEN":           "127.0.0.1:0",
 	}), "server")
 
 	assert.Equal(t, 1, code, stderr)
@@ -97,7 +97,7 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 	require.NoError(t, probe.Close())
 	path := filepath.Join(t.TempDir(), "c.json")
 	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"listen":"`+addr+`","database_url":"`+dbURL+`","shutdown_timeout":"1s"}}`), 0o600))
-	env := envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path})
+	env := envWith(t, map[string]string{"UTENA_CONFIG": path})
 	code, _, stderr := runWithEnv(t, env, "config", "set", "server", "http://somewhere")
 	require.Equal(t, 0, code, stderr)
 
@@ -133,10 +133,10 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 	addr := probe.Addr().String()
 	require.NoError(t, probe.Close())
 	env := envWith(t, map[string]string{
-		"UTENA_NEXT_DATABASE_URL":     dbURL.String(),
-		"UTENA_NEXT_LISTEN":           addr,
-		"UTENA_NEXT_DATABASE_TIMEOUT": "30s",
-		"UTENA_NEXT_SHUTDOWN_TIMEOUT": "300ms",
+		"UTENA_DATABASE_URL":     dbURL.String(),
+		"UTENA_LISTEN":           addr,
+		"UTENA_DATABASE_TIMEOUT": "30s",
+		"UTENA_SHUTDOWN_TIMEOUT": "300ms",
 	})
 
 	type result struct {

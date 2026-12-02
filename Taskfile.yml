@@ -9,25 +9,25 @@ vars:
 tasks:
   build:
     cmds:
-      - go build -o out/utena-next ./cmd/utena-next
+      - go build -o out/utena ./cmd/utena
 
   test:
     cmds:
       - task: postgres:up
       - go test -race ./...
     env:
-      UTENA_NEXT_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
+      UTENA_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
 
   test-rex:
     preconditions:
       - sh: command -v rex
         msg: test-rex needs the rex command on PATH
     cmds:
-      - go test -race -count=1 -tags rex -run "TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes|TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged" ./cmd/utena-next
+      - go test -race -count=1 -tags rex -run "TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes|TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged" ./cmd/utena
 
   install:
     cmds:
-      - go install ./cmd/utena-next
+      - go install ./cmd/utena
 
   fmt:
     cmds:
