@@ -3,6 +3,7 @@ package workspace_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,13 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 type env struct {
 	t       *testing.T
 	home    string
+	record  *testsupport.RecordServer
 	service *workspace.Service
 }
 
@@ -46,6 +50,7 @@ func newEnv(t *testing.T) *env {
 		t.Skip("git is not installed")
 	}
 	home := t.TempDir()
+	record := testsupport.NewRecordServer(t)
 	runner := &rex.FakeRunner{}
 	runner.OnRun = func(args []string) ([]byte, error) {
 		switch {
@@ -69,7 +74,7 @@ func newEnv(t *testing.T) *env {
 		}
 		return out, err
 	}
-	return &env{t: t, home: home, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second)}
+	return &env{t: t, home: home, record: record, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second, api.NewClient(record.URL, http.DefaultClient, 10*time.Second))}
 }
 
 func (e *env) source(name string) string {

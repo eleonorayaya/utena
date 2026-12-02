@@ -395,7 +395,12 @@ func TestServerFlag_PassesTheStoredEndpointToEveryCommand(t *testing.T) {
 			t.Parallel()
 			runner := runnerFor(name)
 
-			code, _, stderr := runApp(context.Background(), testEnv(), runner, &workspace.FakeFiles{Entries: []string{"a.md"}}, args...)
+			client := unset()
+			if name == "checkout" || name == "rm" {
+				client = newTestClient(testsupport.NewRecordServer(t).URL, 10*time.Second)
+			}
+
+			code, _, stderr := runAppOn(context.Background(), testEnv(), client, runner, &workspace.FakeFiles{Entries: []string{"a.md"}}, args...)
 
 			require.Equal(t, 0, code, stderr)
 			require.NotEmpty(t, runner.Calls())

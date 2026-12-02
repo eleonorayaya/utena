@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/osfiles"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -28,14 +31,33 @@ type environment struct {
 type services struct {
 	workspace *workspace.Service
 	rex       *rex.Client
+	record    *api.Client
 }
 
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
+	record := newRecordClient(environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir})
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit), rex: client})
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, record), rex: client, record: record})
 	stop()
 	os.Exit(code)
+}
+
+func newRecordClient(env environment) *api.Client {
+	path, err := config.Path(env.lookup, env.userConfigDir)
+	if err != nil {
+		return api.NewUnsetClient(err)
+	}
+	var cfg config.Config
+	cfg.Client.Defaults()
+	if _, err := config.Load(path, &cfg); err != nil {
+		return api.NewUnsetClient(fmt.Errorf("%s: %w", path, err))
+	}
+	cfg.Client.ApplyEnv(env.lookup)
+	if err := cfg.Client.Validate(); err != nil {
+		return api.NewUnsetClient(err)
+	}
+	return api.NewClient(cfg.Client.Server, http.DefaultClient, cfg.Client.TimeoutValue())
 }
 
 func newContext(parent context.Context) (context.Context, context.CancelFunc) {
@@ -86,7 +108,7 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newServer(stderr, env), newConfig(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}))
+	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newServer(stderr, env), newConfig(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()

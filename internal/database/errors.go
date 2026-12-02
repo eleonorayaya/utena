@@ -9,6 +9,8 @@ import (
 
 const sqlStateRestrictViolation = "23001"
 
+func IsDuplicate(err error) bool { return errors.Is(err, gorm.ErrDuplicatedKey) }
+
 func IsRestrictViolation(err error) bool {
 	if errors.Is(err, gorm.ErrForeignKeyViolated) {
 		return true

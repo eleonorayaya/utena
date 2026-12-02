@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
@@ -41,10 +43,35 @@ type Service struct {
 	files  Files
 	suffix func() string
 	limit  time.Duration
+	api    *api.Client
 }
 
-func NewService(client *rex.Client, files Files, suffix func() string, limit time.Duration) *Service {
-	return &Service{client: client, files: files, suffix: suffix, limit: limit}
+func NewService(client *rex.Client, files Files, suffix func() string, limit time.Duration, record *api.Client) *Service {
+	return &Service{client: client, files: files, suffix: suffix, limit: limit, api: record}
+}
+
+func (s *Service) requireServer() error {
+	if err := s.api.Configured(); err != nil {
+		return &Error{Code: ExitUsage, Err: err}
+	}
+	return nil
+}
+
+func recordError(step string, err error) *Error {
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) {
+		code := ExitRex
+		switch apiErr.Category {
+		case apperror.Conflict:
+			code = ExitExists
+		case apperror.Invalid:
+			code = ExitUsage
+		case apperror.NotFound:
+			code = ExitNoHost
+		}
+		return &Error{Code: code, Err: fmt.Errorf("%s: %s", step, apiErr.Message)}
+	}
+	return &Error{Code: ExitRex, Err: fmt.Errorf("%s: %w", step, err)}
 }
 
 func (s *Service) New(ctx context.Context, server, name string) (string, error) {
