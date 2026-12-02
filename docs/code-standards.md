@@ -167,13 +167,13 @@
 
 ## Rex
 
-- Every call to Rex goes through the `rex` package, with `--autostart=false`. No other product code runs `rex`. Test setup may, for example to start a throwaway Rex server.
+- Every call to Rex goes through the `rex` package, with `--autostart=false`. No other product code runs `rex`.
 - Lua in a host's Rex config stays tiny: check the arguments, start a pane, return. All logic lives in Go. Actions check every argument themselves, because Rex doesn't reject missing ones.
 - Host-side code trusts nothing it's given. It derives every path from its own config and IDs, rejects anything that could escape its root, and passes `--` before every git source.
 - Program Status messages are one line, at most 2048 bytes after encoding, with control characters removed. A report that breaks those rules is dropped by Rex without a word.
 - A Program Status record counts only from the pane that owns it.
 - Rex event payloads are never logged. They can hold clipboard contents and notification text from sessions that aren't utena's.
-- A claim about how Rex behaves is checked on a throwaway Rex server, with its own socket, state directory and config, before code relies on it. Tests that need Rex do the same, through a task target.
+- A claim about how Rex behaves is checked on a throwaway Rex server, with its own socket, state directory and config, before code relies on it. Tests never run Rex. They use the fake (`rex.FakeRunner`), and the suite fails any test that tries the real one. Checking a claim on a throwaway server is design-time work done by a person, not a test.
 
 ## CLI
 
