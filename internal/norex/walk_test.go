@@ -21,10 +21,6 @@ const (
 	bdImport  = "github.com/eleonorayaya/utena/internal/bd"
 )
 
-// TestEveryPackageThatMeetsRexOrBdIsGuarded fails for a package whose tests
-// import internal/rex or internal/bd or call NewExec, unless one of its
-// TestMain functions calls norex.Run. It also fails a test file that gives
-// rex's NewExec a string literal, or bd's NewExec a literal starting with "/".
 func TestEveryPackageThatMeetsRexOrBdIsGuarded(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -114,7 +110,6 @@ func writeTree(t *testing.T, files map[string]string) string {
 	return root
 }
 
-// scan returns one message per problem found in the test files under root.
 func scan(root string) ([]string, error) {
 	type pkg struct{ touches, guarded bool }
 	pkgs := map[string]*pkg{}
@@ -193,8 +188,6 @@ func scan(root string) ([]string, error) {
 	return problems, nil
 }
 
-// newExecOf reports whether fun is a call of rex's or bd's NewExec, and which.
-// A bare NewExec belongs to the package the file is in.
 func newExecOf(fun ast.Expr, own string) (string, bool) {
 	switch f := fun.(type) {
 	case *ast.SelectorExpr:

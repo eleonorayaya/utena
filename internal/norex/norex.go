@@ -1,5 +1,5 @@
-// Package norex keeps tests away from the real Rex and the real bd. A package
-// that tests anything touching either calls Run from its TestMain.
+// Package norex keeps tests away from the real Rex. A package that tests
+// anything touching Rex calls Run from its TestMain.
 package norex
 
 import (
@@ -16,9 +16,8 @@ const (
 	exitCode = 97
 )
 
-// Run puts stub `rex` and `bd` programs first on PATH, points HOME and
-// REX_SERVER away from anything real, unsets BEADS_* and BD_* and sets
-// DO_NOT_TRACK=1, runs the tests, and fails the run if a stub was called. It
+// Run puts a stub `rex` first on PATH, points HOME and REX_SERVER away from
+// anything real, runs the tests, and fails the run if the stub was called. It
 // returns the exit code and never calls os.Exit, so a caller can clean up.
 func Run(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "utena-norex-")
@@ -79,7 +78,7 @@ func stubScript(name, log string) string {
 		fmt.Sprintf("exit %d\n", exitCode)
 }
 
-// verify checks that `name` resolves to its stub.
+// verify checks that `rex` resolves to the stub.
 func verify(name, stub string) error {
 	found, err := exec.LookPath(name)
 	if err != nil {

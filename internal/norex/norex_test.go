@@ -55,8 +55,6 @@ func TestRun_SetsUpAnIsolatedEnvironment(t *testing.T) {
 	}
 }
 
-// TestHelperCallsBd only does anything when re-run by
-// TestRun_FailsWhenATestRunsBd.
 func TestHelperCallsBd(t *testing.T) {
 	if os.Getenv("NOREX_HELPER_BD") != "1" {
 		return
@@ -64,8 +62,6 @@ func TestHelperCallsBd(t *testing.T) {
 	_ = exec.Command("bd", "norex-bd-probe").Run()
 }
 
-// TestHelperChecksBdEnvironment only does anything when re-run by
-// TestRun_UnsetsBeadsVariablesAndSetsDoNotTrack.
 func TestHelperChecksBdEnvironment(t *testing.T) {
 	if os.Getenv("NOREX_HELPER_ENV") != "1" {
 		return

@@ -1,5 +1,3 @@
-// Package bd is the one way utena runs bd (beads). Every call gets the same
-// settings, so none can reach a database or server the work settings don't name.
 package bd
 
 import (
@@ -29,7 +27,6 @@ const (
 	waitDelay = 2 * time.Second
 )
 
-// ExitError is a bd call that ended with a non-zero status.
 type ExitError struct {
 	Status int
 	Stderr string
@@ -48,9 +45,6 @@ type Exec struct {
 	env  []string
 }
 
-// NewExec returns a runner for the bd at path (an absolute path: bd is never
-// looked up here). baseEnv is the environment to start from; every BEADS_* and
-// BD_* variable in it is dropped and the work settings are added.
 func NewExec(path string, w config.Work, baseEnv []string) (*Exec, error) {
 	if path == "" || !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("%w, got %q", ErrBadPath, path)
@@ -81,8 +75,6 @@ func buildEnv(base []string, w config.Work) []string {
 	)
 }
 
-// Run runs `bd --actor ACTOR -C DIR ARGS...` and returns its stdout. ARGS
-// starts with the subcommand. The caller's context sets the timeout.
 func (x *Exec) Run(ctx context.Context, actor string, args []string) ([]byte, error) {
 	if actor == "" || strings.HasPrefix(actor, "-") || strings.IndexFunc(actor, unicode.IsSpace) >= 0 {
 		return nil, fmt.Errorf("%w, got %q", ErrBadActor, actor)

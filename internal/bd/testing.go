@@ -9,7 +9,6 @@ import (
 	"sync"
 )
 
-// T is the part of *testing.T the shim needs; a test can pass a recorder.
 type T interface {
 	Helper()
 	TempDir() string
@@ -17,15 +16,11 @@ type T interface {
 	Errorf(format string, args ...any)
 }
 
-// Call is one call the shim accepted.
 type Call struct {
 	Args []string
-	// Env holds the BEADS_*, BD_* and DO_NOT_TRACK variables of the call.
-	Env map[string]string
+	Env  map[string]string
 }
 
-// Shim is a script that stands in for bd. It never runs a real bd. It refuses
-// (exit 97) a call that could reach a real server.
 type Shim struct {
 	t        T
 	path     string
@@ -36,8 +31,6 @@ type Shim struct {
 
 const shimRefusalStatus = 97
 
-// NewShim writes the script into t.TempDir(). A refusal the test did not
-// declare with ExpectRefusals is reported with t.Errorf at cleanup.
 func NewShim(t T) *Shim {
 	t.Helper()
 	dir := t.TempDir()
@@ -60,10 +53,8 @@ func NewShim(t T) *Shim {
 	return s
 }
 
-// Path is the shim's absolute path.
 func (s *Shim) Path() string { return s.path }
 
-// Reply sets the canned reply of every accepted call.
 func (s *Shim) Reply(stdout, stderr string, status int) {
 	s.t.Helper()
 	s.writeState("stdout", stdout)
@@ -71,20 +62,17 @@ func (s *Shim) Reply(stdout, stderr string, status int) {
 	s.writeState("status", strconv.Itoa(status))
 }
 
-// BlockUntilKilled makes accepted calls record themselves and then wait.
 func (s *Shim) BlockUntilKilled() {
 	s.t.Helper()
 	s.writeState("block", "")
 }
 
-// ExpectRefusals declares that this test makes the shim refuse calls.
 func (s *Shim) ExpectRefusals() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expected = true
 }
 
-// Calls returns the accepted calls, oldest first.
 func (s *Shim) Calls() []Call {
 	entries, err := os.ReadDir(filepath.Join(s.state, "calls"))
 	if err != nil {
@@ -120,7 +108,6 @@ func (s *Shim) Calls() []Call {
 	return calls
 }
 
-// Refusals returns the reasons of the calls the shim refused.
 func (s *Shim) Refusals() []string {
 	data, err := os.ReadFile(filepath.Join(s.state, "refusals"))
 	if err != nil {
