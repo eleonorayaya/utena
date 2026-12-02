@@ -1,0 +1,104 @@
+package database
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+const advisoryLockID = 7261839
+
+type migration struct {
+	version    string
+	statements []string
+}
+
+var migrations = []migration{
+	{
+		version: "0001_record",
+		statements: []string{
+			`CREATE TABLE hosts (
+				id text PRIMARY KEY,
+				name text NOT NULL UNIQUE,
+				endpoint text NOT NULL,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE TABLE repos (
+				id text PRIMARY KEY,
+				name text NOT NULL UNIQUE,
+				url text NOT NULL,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE TABLE workspaces (
+				id text PRIMARY KEY,
+				name text NOT NULL UNIQUE,
+				host_id text NOT NULL REFERENCES hosts (id) ON DELETE RESTRICT,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE TABLE agents (
+				id text PRIMARY KEY,
+				workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+				name text NOT NULL,
+				kind text NOT NULL DEFAULT 'claude' CHECK (kind IN ('claude', 'crush')),
+				conversation_id text,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX agents_workspace_id_name_idx ON agents (workspace_id, name)`,
+		},
+	},
+}
+
+func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {
+	for _, m := range migrations {
+		applied, err := d.apply(ctx, m)
+		if err != nil {
+			return fmt.Errorf("migration %s: %w", m.version, err)
+		}
+		if applied {
+			logger.InfoContext(ctx, "migration applied", "version", m.version)
+		}
+	}
+	return nil
+}
+
+func (d *DB) apply(ctx context.Context, m migration) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, d.timeout)
+	defer cancel()
+	applied := false
+	err := d.gorm.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", advisoryLockID).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+			version text PRIMARY KEY,
+			applied_at timestamptz NOT NULL
+		)`).Error; err != nil {
+			return err
+		}
+		var count int64
+		if err := tx.Raw("SELECT count(*) FROM schema_migrations WHERE version = ?", m.version).Scan(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return nil
+		}
+		for _, s := range m.statements {
+			if err := tx.Exec(s).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Exec("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", m.version, time.Now().UTC()).Error; err != nil {
+			return err
+		}
+		applied = true
+		return nil
+	})
+	return applied, err
+}

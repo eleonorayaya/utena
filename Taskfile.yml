@@ -1,5 +1,11 @@
 version: '3'
 
+vars:
+  POSTGRES_NAME: utena-next-test-postgres
+  POSTGRES_IMAGE: postgres:18-alpine
+  POSTGRES_PORT: '54329'
+  POSTGRES_ADMIN_URL: postgres://postgres:utena@127.0.0.1:54329/postgres
+
 tasks:
   build:
     cmds:
@@ -7,7 +13,10 @@ tasks:
 
   test:
     cmds:
+      - task: postgres:up
       - go test -race ./...
+    env:
+      UTENA_NEXT_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
 
   test-rex:
     preconditions:
@@ -27,3 +36,35 @@ tasks:
   lint:
     cmds:
       - go tool -modfile=tools/go.mod golangci-lint run
+
+  postgres:up:
+    cmds:
+      - |
+        if [ -z "$(docker ps -q --filter name=^{{.POSTGRES_NAME}}$)" ]; then
+          docker rm -f -v {{.POSTGRES_NAME}} >/dev/null 2>&1 || true
+          docker run -d --name {{.POSTGRES_NAME}} \
+            -p 127.0.0.1:{{.POSTGRES_PORT}}:5432 \
+            -e POSTGRES_PASSWORD=utena \
+            {{.POSTGRES_IMAGE}} -c fsync=off -c max_connections=500 >/dev/null
+        fi
+        for i in $(seq 1 60); do
+          if docker exec {{.POSTGRES_NAME}} pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+            echo "{{.POSTGRES_NAME}} accepts connections on 127.0.0.1:{{.POSTGRES_PORT}}"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "{{.POSTGRES_NAME}} did not accept connections within 60s" >&2
+        exit 1
+
+  postgres:down:
+    cmds:
+      - docker rm -f -v {{.POSTGRES_NAME}}
+
+  smoke:
+    cmds:
+      - task: build
+      - bash scripts/smoke.sh
+    env:
+      POSTGRES_NAME: '{{.POSTGRES_NAME}}'
+      POSTGRES_PORT: '{{.POSTGRES_PORT}}'

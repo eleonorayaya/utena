@@ -19,6 +19,11 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
+type environment struct {
+	lookup        func(string) (string, bool)
+	userConfigDir func() (string, error)
+}
+
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
 	ctx, stop := newContext(context.Background())
@@ -46,7 +51,11 @@ type exitCodeError struct{ code int }
 func (e *exitCodeError) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service) int {
-	root := newRoot(stdout, stderr, service)
+	return runWithEnvironment(ctx, args, stdout, stderr, service, environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir})
+}
+
+func runWithEnvironment(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service, env environment) int {
+	root := newRoot(stdout, stderr, service, env)
 	if len(args) > 0 && strings.HasPrefix(args[0], cobra.ShellCompRequestCmd) {
 		printf(stderr, "utena-next: unknown command %q for %q\nRun '%s --help' for usage.\n", args[0], root.CommandPath(), root.CommandPath())
 		return workspace.ExitUsage
@@ -64,7 +73,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, service *
 	return workspace.ExitUsage
 }
 
-func newRoot(stdout, stderr io.Writer, service *workspace.Service) *cobra.Command {
+func newRoot(stdout, stderr io.Writer, service *workspace.Service, env environment) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "utena-next",
 		Short:         "Drive coding agents that run in Rex panes",
@@ -74,7 +83,7 @@ func newRoot(stdout, stderr io.Writer, service *workspace.Service) *cobra.Comman
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.AddCommand(newWorkspace(stderr, service))
+	root.AddCommand(newWorkspace(stderr, service), newServer(stderr, env), newConfig(stderr, env))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	return root
