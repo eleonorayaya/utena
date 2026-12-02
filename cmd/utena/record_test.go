@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
@@ -81,7 +82,7 @@ func testEnv() environment { return configEnv(sharedConfig) }
 
 func testServices(runner *rex.FakeRunner, files workspace.Files) services {
 	client := rex.NewClient(runner)
-	return services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0")), rex: client}
+	return services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0"), time.Second), rex: client}
 }
 
 func runApp(ctx context.Context, env environment, runner *rex.FakeRunner, files workspace.Files, args ...string) (int, string, string) {

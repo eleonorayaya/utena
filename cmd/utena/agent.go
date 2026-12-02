@@ -9,7 +9,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-func newAgentRun(service *workspace.Service) *cobra.Command {
+func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var ws, server, kind string
 	cmd := &cobra.Command{
 		Use:   "run -w WS [-S HOST] [--kind claude|crush] NAME [PROMPT]",
@@ -21,6 +21,9 @@ func newAgentRun(service *workspace.Service) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+				return err
+			}
 			var k workspace.Kind
 			switch kind {
 			case "claude":

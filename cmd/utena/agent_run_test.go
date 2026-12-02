@@ -208,15 +208,15 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 		},
 		{
 			name: "-S is on every rex call",
-			args: []string{"-S", "host1", "-w", "demo", "agent1", "x"},
+			args: []string{"-S", "sock", "-w", "demo", "agent1", "x"},
 			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
 				calls := runner.Calls()
 				if len(calls) < 6 {
 					t.Fatalf("calls %q", calls)
 				}
 				for _, call := range calls {
-					if i := slices.Index(call, "-S"); i != 1 || call[2] != "host1" {
-						t.Errorf("call %q lacks -S host1", call)
+					if i := slices.Index(call, "-S"); i != 1 || call[2] != "unix:///x/r.sock" {
+						t.Errorf("call %q lacks -S unix:///x/r.sock (the record entry for sock)", call)
 					}
 				}
 			},
