@@ -10,9 +10,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const claudeScript = `cd "$HOME/utena/workspaces/$1" && exec claude --settings '{"tui":"default"}' --session-id "$3" ${2:+-- "$2"}`
+const claudeScript = `cd "$HOME/utena/workspaces/$1" && p=$2 && i=$3 && shift 3 && exec claude --settings '{"tui":"default"}' --session-id "$i" "$@" ${p:+-- "$p"}`
 
-const claudeResumeScript = `cd "$HOME/utena/workspaces/$1" || exit 1; claude --settings '{"tui":"default"}' --resume "$2" || claude --settings '{"tui":"default"}' --session-id "$2"`
+const claudeResumeScript = `cd "$HOME/utena/workspaces/$1" || exit 1; i=$2; shift 2; claude --settings '{"tui":"default"}' "$@" --resume "$i" || claude --settings '{"tui":"default"}' "$@" --session-id "$i"`
 
 const trustMsg = "trust this folder"
 
@@ -47,12 +47,26 @@ func (Claude) NewID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-func (Claude) Launch(ws, _, prompt, id string) (string, []string) {
-	return claudeScript, []string{ws, prompt, id}
+func (Claude) Launch(ws, name, prompt, id string, opts LaunchOptions) (string, []string) {
+	args := []string{ws, prompt, id}
+	if opts.Model != "" {
+		args = append(args, "--model", opts.Model)
+	}
+	args = append(args, opts.Args...)
+	return claudeScript, args
 }
 
-func (Claude) Resume(ws, _, id string) (string, []string) {
-	return claudeResumeScript, []string{ws, id}
+func (Claude) Resume(ws, name, id string, opts LaunchOptions) (string, []string) {
+	args := []string{ws, id}
+	if opts.Model != "" {
+		args = append(args, "--model", opts.Model)
+	}
+	args = append(args, opts.Args...)
+	return claudeResumeScript, args
+}
+
+func (Claude) CheckOptions(opts LaunchOptions) error {
+	return nil
 }
 
 func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, _ string) error {

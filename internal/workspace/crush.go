@@ -7,7 +7,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const crushScript = `cd "$HOME/utena/workspaces/$1" && mkdir -p ".utena/crush/$2" && { [ -e ".utena/crush/$2/init" ] || : > ".utena/crush/$2/init"; } && exec crush --data-dir ".utena/crush/$2" --continue`
+const crushScript = `cd "$HOME/utena/workspaces/$1" && n=$2 && shift 2 && mkdir -p ".utena/crush/$n" && { [ -e ".utena/crush/$n/init" ] || : > ".utena/crush/$n/init"; } && exec crush --data-dir ".utena/crush/$n" --continue "$@"`
 
 const readyMarker = "ctrl+p commands"
 
@@ -21,12 +21,23 @@ func (Crush) Name() string { return "crush" }
 
 func (Crush) NewID() string { return "" }
 
-func (Crush) Launch(ws, name, _, _ string) (string, []string) {
-	return crushScript, []string{ws, name}
+func (Crush) Launch(ws, name, _, _ string, opts LaunchOptions) (string, []string) {
+	args := []string{ws, name}
+	args = append(args, opts.Args...)
+	return crushScript, args
 }
 
-func (Crush) Resume(ws, name, _ string) (string, []string) {
-	return crushScript, []string{ws, name}
+func (Crush) Resume(ws, name, _ string, opts LaunchOptions) (string, []string) {
+	args := []string{ws, name}
+	args = append(args, opts.Args...)
+	return crushScript, args
+}
+
+func (Crush) CheckOptions(opts LaunchOptions) error {
+	if opts.Model != "" {
+		return usageError("--model is not supported by kind crush: crush has no model flag outside crush run")
+	}
+	return nil
 }
 
 func (Crush) Prepare(context.Context, *rex.Client, rex.Target, string) error {
