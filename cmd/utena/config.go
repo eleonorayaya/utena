@@ -16,7 +16,7 @@ func newConfig(stderr io.Writer, env environment) *cobra.Command {
 	groupOnly(group, stderr)
 	set := &cobra.Command{Use: "set", Short: "Set a config value"}
 	groupOnly(set, stderr)
-	set.AddCommand(newConfigSetServer(stderr, env), newConfigSetHost(stderr, env), newConfigSetToken(stderr, env))
+	set.AddCommand(newConfigSetServer(stderr, env), newConfigSetHost(stderr, env), newConfigSetWork(stderr, env), newConfigSetToken(stderr, env))
 	group.AddCommand(set)
 	return group
 }
@@ -78,6 +78,62 @@ func newConfigSetHost(stderr io.Writer, env environment) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func newConfigSetWork(stderr io.Writer, env environment) *cobra.Command {
+	var sharedDir string
+	var port int
+	cmd := &cobra.Command{
+		Use:   "work DIR [--shared-dir DIR] [--port PORT]",
+		Short: "Set where bd keeps its database and which Dolt server it uses",
+		Args:  exactlyOne("DIR"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			given := config.Work{Dir: args[0]}
+			if cmd.Flags().Changed("shared-dir") {
+				given.SharedDir = sharedDir
+				if sharedDir == "" {
+					return errors.New("--shared-dir must be an absolute path")
+				}
+			}
+			if cmd.Flags().Changed("port") {
+				if err := config.ValidatePort(port); err != nil {
+					return err
+				}
+				given.Port = port
+			}
+			if args[0] == "" {
+				return errors.New("DIR must be an absolute path")
+			}
+			if err := given.Validate(); err != nil {
+				return err
+			}
+			path, err := config.Path(env.lookup, env.userConfigDir)
+			if err != nil {
+				printf(stderr, "utena: config set work: %v\n", err)
+				return &exitCodeError{code: exitcode.Failure}
+			}
+			var cfg config.Config
+			if _, err := config.Load(path, &cfg); err != nil {
+				printf(stderr, "utena: config set work: %s: %v\n", path, err)
+				return &exitCodeError{code: exitcode.Failure}
+			}
+			cfg.Work.Dir = given.Dir
+			if given.SharedDir != "" {
+				cfg.Work.SharedDir = given.SharedDir
+			}
+			if given.Port != 0 {
+				cfg.Work.Port = given.Port
+			}
+			if err := config.Save(path, cfg); err != nil {
+				printf(stderr, "utena: config set work: %s: %v\n", path, err)
+				return &exitCodeError{code: exitcode.Failure}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&sharedDir, "shared-dir", "", "the directory of the shared Dolt server (absolute)")
+	cmd.Flags().IntVar(&port, "port", 0, "the port of the shared Dolt server (1 to 65535)")
+	return cmd
 }
 
 func newConfigSetToken(stderr io.Writer, env environment) *cobra.Command {

@@ -16,6 +16,7 @@ const EnvConfig = "UTENA_CONFIG"
 type Config struct {
 	Client Client `json:"client,omitzero"`
 	Server Server `json:"server,omitzero"`
+	Work   Work   `json:"work,omitzero"`
 }
 
 func Path(lookup func(string) (string, bool), userConfigDir func() (string, error)) (string, error) {
