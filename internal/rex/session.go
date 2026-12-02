@@ -50,6 +50,10 @@ func (c *Client) NewSession(ctx context.Context, t Target, label, script string,
 	if err != nil {
 		return "", err
 	}
+	return readSessionID(out)
+}
+
+func readSessionID(out []byte) (string, error) {
 	var wire newWire
 	if err := json.Unmarshal(out, &wire); err != nil {
 		return "", fmt.Errorf("read new output: %w: %v", ErrReply, err)
@@ -58,6 +62,14 @@ func (c *Client) NewSession(ctx context.Context, t Target, label, script string,
 		return "", fmt.Errorf("read new output: %w: no session id", ErrReply)
 	}
 	return wire.SessionID, nil
+}
+
+func (c *Client) NewPlainSession(ctx context.Context, t Target, label string) (string, error) {
+	out, err := c.runner.Run(ctx, append(t.base(), "new", label, "--json"))
+	if err != nil {
+		return "", err
+	}
+	return readSessionID(out)
 }
 
 func (c *Client) KillSession(ctx context.Context, t Target, session string) error {

@@ -86,7 +86,7 @@ func TestWorkspaceNew_RejectsBadCommandLines(t *testing.T) {
 
 	tests := [][]string{
 		nil,
-		{"ls"},
+		{"bogus"},
 		{"new"},
 		{"new", "a", "b"},
 		{"new", "--json", "demo"},

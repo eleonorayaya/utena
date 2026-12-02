@@ -11,9 +11,9 @@ import (
 )
 
 func newWorkspace(stderr io.Writer, service *workspace.Service) *cobra.Command {
-	group := &cobra.Command{Use: "workspace", Short: "Create, start and remove workspaces"}
+	group := &cobra.Command{Use: "workspace", Short: "Create, start, list and remove workspaces"}
 	groupOnly(group, stderr)
-	group.AddCommand(newWorkspaceNew(service), newWorkspaceCheckout(service), newWorkspaceStart(service), newWorkspaceRm(service), newWorkspaceCp(service))
+	group.AddCommand(newWorkspaceNew(service), newWorkspaceCheckout(service), newWorkspaceStart(service), newWorkspaceRm(service), newWorkspaceLs(service), newWorkspaceCp(service))
 	return group
 }
 
@@ -99,6 +99,35 @@ func newWorkspaceRm(service *workspace.Service) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&target.Session, "s", "s", "", "rex session that runs the scripts")
+	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
+	return cmd
+}
+
+func newWorkspaceLs(service *workspace.Service) *cobra.Command {
+	var target rex.Target
+	cmd := &cobra.Command{
+		Use:   "ls",
+		Short: "List a host's workspaces and whether they are running",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			entries, err := service.List(cmd.Context(), target)
+			var left *workspace.SessionLeftError
+			if err != nil && !errors.As(err, &left) {
+				return report(cmd, err)
+			}
+			for _, e := range entries {
+				state := "stopped"
+				if e.Running {
+					state = "running"
+				}
+				printf(cmd.OutOrStdout(), "%s\t%s\n", e.Name, state)
+			}
+			if left != nil {
+				printf(cmd.ErrOrStderr(), "utena-next: %v\n", left)
+			}
+			return nil
+		},
+	}
 	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
 	return cmd
 }
