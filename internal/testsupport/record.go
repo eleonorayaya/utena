@@ -1,6 +1,7 @@
 package testsupport
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/database"
+	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/record"
 	"github.com/eleonorayaya/utena/internal/repo"
@@ -40,15 +42,19 @@ func NewRecordServer(t testing.TB) *RecordServer {
 	t.Helper()
 	db := NewMigratedDB(t)
 	logger := Logger()
-	service := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
-	hosts := host.NewService(host.NewStore(db))
-	srv := httptest.NewServer(server.NewHandler(logger, Token,
-		host.NewController(hosts, logger),
-		roster.NewController(roster.NewService(roster.NewStore(db), hosts), logger),
-		repo.NewController(service, logger),
-	))
+	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger)...))
 	t.Cleanup(srv.Close)
 	return &RecordServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), srv: srv}
+}
+
+func Controllers(db *database.DB, logger *slog.Logger) []server.Controller {
+	hosts := host.NewService(host.NewStore(db))
+	return []server.Controller{
+		health.NewController(health.NewService(db), logger),
+		host.NewController(hosts, logger),
+		roster.NewController(roster.NewService(roster.NewStore(db), hosts), logger),
+		repo.NewController(repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db)), logger),
+	}
 }
 
 func (r *RecordServer) Close() { r.srv.Close() }

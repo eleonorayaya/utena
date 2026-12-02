@@ -13,9 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/eleonorayaya/utena/internal/health"
-	"github.com/eleonorayaya/utena/internal/host"
-	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
@@ -24,12 +21,7 @@ const unauthorizedBody = `{"error":{"category":"unauthorized","message":"missing
 
 func realControllers(t *testing.T, logger *slog.Logger) []server.Controller {
 	t.Helper()
-	db := testsupport.NewMigratedDB(t)
-	return []server.Controller{
-		health.NewController(health.NewService(db), logger),
-		host.NewController(host.NewService(host.NewStore(db)), logger),
-		repo.NewController(repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db)), logger),
-	}
+	return testsupport.Controllers(testsupport.NewMigratedDB(t), logger)
 }
 
 type route struct{ method, path string }
@@ -39,7 +31,7 @@ func routesOf(t *testing.T, controllers []server.Controller) []route {
 	var out []route
 	for _, c := range controllers {
 		err := chi.Walk(c.Routes(), func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-			path = strings.NewReplacer("{name}", "x", "{workspace}", "x", "{repo}", "x").Replace(path)
+			path = strings.NewReplacer("{name}", "x", "{workspace}", "x", "{repo}", "x", "{agent}", "x").Replace(path)
 			out = append(out, route{method, path})
 			return nil
 		})
@@ -70,6 +62,7 @@ func TestNewHandler_EveryRouteRefusesAMissingWrongOrMalformedToken(t *testing.T)
 
 	routes := routesOf(t, controllers)
 	require.NotEmpty(t, routes)
+	require.Contains(t, routes, route{"DELETE", "/workspaces/x/agents/x"})
 	routes = append(routes, route{"GET", "/no/such/route"}, route{"PATCH", "/repos"}, route{"DELETE", "/hosts"})
 	headers := map[string]string{
 		"missing":          "",
@@ -130,6 +123,10 @@ func TestNewHandler_TheRightTokenReachesEveryControllerWithItsOldBehavior(t *tes
 	hosts := send(t, handler, "GET", "/hosts", auth)
 	assert.Equal(t, 200, hosts.Code)
 	assert.JSONEq(t, `{"hosts":[]}`, hosts.Body.String())
+	workspaces := send(t, handler, "GET", "/workspaces", auth)
+	assert.Equal(t, 200, workspaces.Code)
+	assert.Contains(t, workspaces.Body.String(), "workspaces")
+	assert.Equal(t, 404, send(t, handler, "GET", "/workspaces/nope", auth).Code)
 	assert.Equal(t, 404, send(t, handler, "GET", "/hosts/nope", auth).Code)
 	assert.Equal(t, 404, send(t, handler, "GET", "/no/such/route", auth).Code)
 	assert.Equal(t, 400, send(t, handler, "PATCH", "/repos", auth).Code)
@@ -156,7 +153,7 @@ func TestNewHandler_NoLogLineOrBodyHoldsTheTokenOrTheWrongOneSent(t *testing.T) 
 
 	var bodies []string
 	for _, header := range []string{"", "Bearer " + wrong, "Basic " + wrong, wrong, "Bearer " + testsupport.Token} {
-		for _, rt := range []route{{"GET", "/hosts"}, {"GET", "/nope"}, {"POST", "/healthz"}, {"GET", "/healthz"}} {
+		for _, rt := range []route{{"GET", "/hosts"}, {"GET", "/workspaces"}, {"POST", "/workspaces/x/agents"}, {"GET", "/nope"}, {"POST", "/healthz"}, {"GET", "/healthz"}} {
 			rec := send(t, handler, rt.method, rt.path, header)
 			body, err := io.ReadAll(rec.Body)
 			require.NoError(t, err)
