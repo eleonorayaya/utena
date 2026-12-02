@@ -72,6 +72,9 @@ type link struct {
 
 func (f *follower) connect(ws, name string) (*link, error) {
 	s := f.svc
+	if s.local.Home == "" {
+		return nil, &Error{Code: ExitRex, Err: errors.New("feed: the home directory is unknown, so the port file can't be found")}
+	}
 	file := path.Join(s.local.Home, root, ws, ".utena", "opencode", name, "port")
 	limit, cancelLimit := context.WithTimeout(f.ctx, s.limit)
 	defer cancelLimit()
