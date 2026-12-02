@@ -200,3 +200,57 @@ func TestShim_ReplyForWinsOverReplyForItsSubcommandOnly(t *testing.T) {
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "generic", out)
 }
+
+func TestShim_ReplyWhenMatchesAPrefixOfTheArgumentsAfterTheRunnersFlags(t *testing.T) {
+	t.Parallel()
+	shim := NewShim(t)
+	shim.Reply("generic", "", 0)
+	shim.ReplyFor("children", "for", "", 0)
+	shim.ReplyWhen([]string{"children", "ut-1"}, "one", "", 0)
+	run := func(args ...string) (int, string) {
+		return runShim(t, shim, goodShimEnv(t), append([]string{"--actor", "a", "-C", "/d"}, args...)...)
+	}
+
+	_, out := run("children", "ut-1", "--json")
+	assert.Equal(t, "one", out, "ReplyWhen beats ReplyFor")
+	_, out = run("children", "ut-2", "--json")
+	assert.Equal(t, "for", out)
+	_, out = run("show", "ut-1")
+	assert.Equal(t, "generic", out)
+	_, out = run("x", "children", "ut-1")
+	assert.Equal(t, "generic", out, "the prefix starts at the first argument")
+	_, out = run("children", "ut-10")
+	assert.Equal(t, "for", out, "whole arguments are compared, not characters")
+}
+
+func TestShim_ReplyWhenTheLongestPrefixWinsAndALaterRuleBreaksATie(t *testing.T) {
+	t.Parallel()
+	shim := NewShim(t)
+	shim.ReplyWhen([]string{"label", "add", "ut-1"}, "long", "", 3)
+	shim.ReplyWhen([]string{"label"}, "short", "", 0)
+	run := func(args ...string) (int, string) {
+		return runShim(t, shim, goodShimEnv(t), append([]string{"--actor", "a", "-C", "/d"}, args...)...)
+	}
+
+	code, out := run("label", "add", "ut-1", "x")
+	assert.Equal(t, 3, code)
+	assert.Equal(t, "long", out)
+	code, out = run("label", "add", "ut-2", "x")
+	assert.Equal(t, 0, code)
+	assert.Equal(t, "short", out)
+
+	shim.ReplyWhen([]string{"label", "add", "ut-1"}, "later", "", 0)
+	code, out = run("label", "add", "ut-1", "x")
+	assert.Equal(t, 0, code)
+	assert.Equal(t, "later", out)
+}
+
+func TestShim_ReplyWhenWithoutTheRunnersFlagsMatchesFromTheFirstArgument(t *testing.T) {
+	t.Parallel()
+	shim := NewShim(t)
+	shim.ReplyWhen([]string{"show"}, "shown", "", 0)
+
+	_, out := runShim(t, shim, goodShimEnv(t), "show", "ut-1")
+
+	assert.Equal(t, "shown", out)
+}
