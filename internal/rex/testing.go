@@ -31,8 +31,11 @@ func (f *FakeRunner) Calls() [][]string {
 	return append([][]string(nil), f.calls...)
 }
 
-func (f *FakeRunner) Run(_ context.Context, args []string) ([]byte, error) {
+func (f *FakeRunner) Run(ctx context.Context, args []string) ([]byte, error) {
 	f.record(args)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if f.OnRun == nil {
 		return nil, nil
 	}

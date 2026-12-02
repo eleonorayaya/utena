@@ -228,10 +228,14 @@ func TestWorkspaceLs_KillsWithCancelledContext(t *testing.T) {
 		cancel()
 		return nil, errors.New("cancelled")
 	}}.runner()
-	code := run(ctx, []string{"workspace", "ls"}, &strings.Builder{}, &strings.Builder{}, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}))
+	var stderr strings.Builder
+	code := run(ctx, []string{"workspace", "ls"}, &strings.Builder{}, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}))
 	equal(t, 4, code)
 	calls := runner.Calls()
 	equal(t, []string{"--autostart=false", "kill", "session:ls"}, calls[len(calls)-1])
+	if strings.Contains(stderr.String(), "was left") {
+		t.Errorf("kill failed under the cancelled context: %q", stderr.String())
+	}
 }
 
 func TestWorkspaceLs_FailedKillAfterGoodListingWarns(t *testing.T) {
