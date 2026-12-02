@@ -1,6 +1,6 @@
 # API differences from Rex
 
-utena's CLI mirrors Rex's where it can. This file lists only the differences, each with why, for the `workspace` commands.
+utena's CLI mirrors Rex's where it can. This file lists only the differences, each with why, for the `workspace` and `agent` commands.
 Checked against `next` at 059369b and `rex 0.1.0-preview.25` (commit b070aae645f5cbfac65d65d031a8b712b2ebca36).
 
 ## workspace new
@@ -100,6 +100,29 @@ Leftover cases:
 - A hung script blocks `wait` forever; no command sets a timeout.
 - Two `ls` runs at once each use their own session. Unchecked.
 - Names containing characters outside `[a-z0-9-]` are dropped by the script, so a directory name with a newline can't forge extra lines.
+## agent run
+
+`agent run` has no `rex` command to copy. The comparison is with the CLI spec's `utena agent run -w WS NAME [PROMPT]` ("start an agent and record it", `docs/utena-cli-spec.md`). It starts one coding agent in a new pane (a new window) of the running workspace WS: `utena-next agent run -w WS [-S HOST] [--kind claude|crush] NAME [PROMPT]`.
+
+| # | Difference | Why |
+|---|---|---|
+| A1 | The binary is `utena-next`. `--kind claude|crush` (default `claude`) is added; any other value exits 2 and `rex` isn't called. | The CLI spec has no kinds. The owner wants Claude Code and Crush from the start. |
+| A2 | Nothing is recorded and nothing resumes. | Deferred until `workspace start` resumes agents (T2). Claude's ID could be chosen up front with `--session-id`; Crush's can only be read back with `crush session last --json` in the folder (not built). |
+| A3 | NAME and WS must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2 and `rex` isn't called. `--` is needed before a PROMPT only when it starts with `-`. An empty PROMPT counts as absent. | As W6. |
+| A4 | Steps: `list` (no session labelled WS: exit 3), `panes` (a pane labelled NAME exists: exit 1), then `events` is subscribed before `rex run -s WS --label NAME --focus=false --json` starts the pane, so no event is missed. WS (and Claude's PROMPT) reach the launch script as `$1` and `$2`, never in the script text. | Same pattern as T3/T4. |
+| A5 | Claude: the pane's first root Program Status is read, then its events. `blocked/permission` with `msg` exactly `trust this folder` is the dialog: the pane is captured and, only if the screen shows `Yes, I trust this folder`, `down` is sent if `No, exit` is highlighted, then `enter`, each once, when `Yes` is highlighted. Any other first root record means no dialog: nothing is sent. | "No, exit" is the default, so a bare Enter would answer No. |
+| A6 | Crush: the first root record must be `idle`, then the pane is captured once. The screen must hold `ctrl+p commands` and none of `Would you like to initialize`, `Permission Required`, `choose a provider and model`. A PROMPT is then typed with `rex send` and submitted with `send-key enter`; the command does not wait for the turn to end. The launch script creates `.crush/init` first, so the init dialog (shown only when the folder has a `.crush.json`) never appears. The model picker (no default model in Crush's user config) is not handled: exit 4. | `crush PROMPT` is an error, and Crush's status is `idle` during its dialogs, so only the screen tells them apart. |
+| A7 | The wait of A5 and A6 is event-driven under a context deadline, default 30 s, given to the service as a constructor argument from `main`. No polling, no sleeps. | `docs/code-standards.md` wants module timeouts in config; `utena-next` has none yet. |
+| A8 | Exit codes: 0 started, prints NAME; 1 the pane exists; 2 bad command line, name or kind, or a `rex` 2 before the pane started; 3 the workspace isn't running, or a `rex` 3 before the pane started; 4 any other `rex` failure, an unreadable reply, or a failure of the `trust` or `ready` step. Messages are `utena-next: STEP: ...`, STEP being `list`, `panes`, `start`, `trust` or `ready`. | As T7. |
+| A9 | After the pane has started, every failure exits 4, even a `rex` 2 or 3, and names NAME and the block ID. The pane is left running, so a retry exits 1. | The spec's step 9 takes precedence over the pass-through of A8. As W9. |
+| A10 | If `down` does not move the highlight to `Yes`, no `enter` is sent and the exit is 4. | A choice the spec left open: Enter would answer No. |
+| A11 | Refused with exit 2: `-s`, `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`. | As T8. |
+
+Leftover cases:
+
+- Two `agent run` calls for the same NAME at the same instant can both pass `panes` and leave two panes with that label. Unchecked; deferred until it happens.
+- Claude: keys sent within about 200 ms after the trust dialog first reports `blocked` are lost (see the PR description). This is the case where the dialog is answered through Rex as specified: the run then times out with exit 4 and the dialog stays up.
+- Crush: unchecked are a real or self-hosted model, a cold start, a PROMPT starting with `/`, a multi-line or very long PROMPT, two Crush agents in one folder, and a remote host over `-S`. Claude: a remote host, a folder with its own `.claude/settings`, other versions.
 
 ## workspace rm
 

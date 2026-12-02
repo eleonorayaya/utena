@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -32,7 +33,7 @@ type services struct {
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix), rex: client})
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit), rex: client})
 	stop()
 	os.Exit(code)
 }
@@ -50,6 +51,8 @@ func randomSuffix() string {
 	}
 	return hex.EncodeToString(b)
 }
+
+const readyLimit = 30 * time.Second
 
 type exitCodeError struct{ code int }
 
@@ -83,7 +86,7 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newServer(stderr, env), newConfig(stderr, env))
+	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newServer(stderr, env), newConfig(stderr, env), newAgent(stderr, svc.workspace))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()
