@@ -283,6 +283,9 @@ func TestPaneLs_ListsTerminalPanesWithTheirRootState(t *testing.T) {
 			calls++
 			equal(t, []string{"--autostart=false", "block", "call", "-s", "demo", "-b"}, call[:6])
 			equal(t, "program_status", call[len(call)-1])
+			if id := call[6]; !slices.Contains([]string{"block:a", "block:b", "block:c", "block:d"}, id) {
+				t.Errorf("status asked for %q, not a block ID from the listing: %q", id, call)
+			}
 		}
 	}
 	equal(t, 4, calls)
