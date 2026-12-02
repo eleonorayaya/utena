@@ -1,115 +1,101 @@
 package main
 
 import (
-	"context"
 	"errors"
-	"flag"
 	"io"
+
+	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-const (
-	workspaceNewUsage      = "usage: utena-next workspace new [-s SESSION] [-S HOST] NAME"
-	workspaceCheckoutUsage = "usage: utena-next workspace checkout -w WS [-s SESSION] [-S HOST] [--branch B] [--base B] REPO"
-	workspaceStartUsage    = "usage: utena-next workspace start [-S HOST] WS"
-	workspaceUsage         = workspaceNewUsage + "\n" + workspaceCheckoutUsage + "\n" + workspaceStartUsage
-)
-
-func runWorkspace(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service) int {
-	if len(args) > 0 && args[0] == "checkout" {
-		return runCheckout(ctx, args[1:], stdout, stderr, service)
-	}
-	if len(args) > 0 && args[0] == "start" {
-		return runStart(ctx, args[1:], stdout, stderr, service)
-	}
-	if len(args) == 0 || args[0] != "new" {
-		printf(stderr, "%s\n", workspaceUsage)
-		return workspace.ExitUsage
-	}
-	flags := flag.NewFlagSet("workspace new", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	flags.Usage = func() { printf(stderr, "%s\n", workspaceNewUsage) }
-	session := flags.String("s", "", "rex session")
-	server := flags.String("S", "", "rex server")
-	if err := flags.Parse(args[1:]); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return workspace.ExitDone
-		}
-		return workspace.ExitUsage
-	}
-	if flags.NArg() != 1 {
-		printf(stderr, "utena-next: exactly one NAME is required\n%s\n", workspaceNewUsage)
-		return workspace.ExitUsage
-	}
-
-	path, err := service.New(ctx, rex.Target{Session: *session, Server: *server}, flags.Arg(0))
-	return finish(stdout, stderr, path, err)
+func newWorkspace(stderr io.Writer, service *workspace.Service) *cobra.Command {
+	group := &cobra.Command{Use: "workspace", Short: "Create and start workspaces"}
+	groupOnly(group, stderr)
+	group.AddCommand(newWorkspaceNew(service), newWorkspaceCheckout(service), newWorkspaceStart(service))
+	return group
 }
 
-func runCheckout(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service) int {
-	flags := flag.NewFlagSet("workspace checkout", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	flags.Usage = func() { printf(stderr, "%s\n", workspaceCheckoutUsage) }
-	ws := flags.String("w", "", "workspace")
-	session := flags.String("s", "", "rex session")
-	server := flags.String("S", "", "rex server")
-	branch := flags.String("branch", "", "new branch, default the workspace name")
-	base := flags.String("base", "", "base branch, default the repo's default branch")
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return workspace.ExitDone
+func exactlyOne(what string) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		if len(args) != 1 {
+			return errors.New("exactly one " + what + " is required")
 		}
-		return workspace.ExitUsage
+		return nil
 	}
-	if flags.NArg() != 1 {
-		printf(stderr, "utena-next: exactly one REPO is required\n%s\n", workspaceCheckoutUsage)
-		return workspace.ExitUsage
-	}
-	opts := workspace.CheckoutOptions{Workspace: *ws, Repo: flags.Arg(0)}
-	flags.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "branch":
-			opts.Branch = branch
-		case "base":
-			opts.Base = base
-		}
-	})
-
-	path, err := service.Checkout(ctx, rex.Target{Session: *session, Server: *server}, opts)
-	return finish(stdout, stderr, path, err)
 }
 
-func runStart(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service) int {
-	flags := flag.NewFlagSet("workspace start", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	flags.Usage = func() { printf(stderr, "%s\n", workspaceStartUsage) }
-	server := flags.String("S", "", "rex server")
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return workspace.ExitDone
-		}
-		return workspace.ExitUsage
+func newWorkspaceNew(service *workspace.Service) *cobra.Command {
+	var target rex.Target
+	cmd := &cobra.Command{
+		Use:   "new NAME",
+		Short: "Create a workspace on a host",
+		Args:  exactlyOne("NAME"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			path, err := service.New(cmd.Context(), target, args[0])
+			return finish(cmd, path, err)
+		},
 	}
-	if flags.NArg() != 1 {
-		printf(stderr, "utena-next: exactly one WS is required\n%s\n", workspaceStartUsage)
-		return workspace.ExitUsage
-	}
-
-	name, err := service.Start(ctx, rex.Target{Server: *server}, flags.Arg(0))
-	return finish(stdout, stderr, name, err)
+	cmd.Flags().StringVarP(&target.Session, "session", "s", "", "rex session")
+	cmd.Flags().StringVarP(&target.Server, "server", "S", "", "rex server")
+	return cmd
 }
 
-func finish(stdout, stderr io.Writer, path string, err error) int {
+func newWorkspaceCheckout(service *workspace.Service) *cobra.Command {
+	var (
+		target       rex.Target
+		ws           string
+		branch, base string
+	)
+	cmd := &cobra.Command{
+		Use:   "checkout REPO",
+		Short: "Check a repo out into a workspace",
+		Args:  exactlyOne("REPO"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts := workspace.CheckoutOptions{Workspace: ws, Repo: args[0]}
+			if cmd.Flags().Changed("branch") {
+				opts.Branch = &branch
+			}
+			if cmd.Flags().Changed("base") {
+				opts.Base = &base
+			}
+			path, err := service.Checkout(cmd.Context(), target, opts)
+			return finish(cmd, path, err)
+		},
+	}
+	cmd.Flags().StringVarP(&ws, "workspace", "w", "", "workspace (required)")
+	cmd.Flags().StringVarP(&target.Session, "session", "s", "", "rex session")
+	cmd.Flags().StringVarP(&target.Server, "server", "S", "", "rex server")
+	cmd.Flags().StringVar(&branch, "branch", "", "new branch, default the workspace name")
+	cmd.Flags().StringVar(&base, "base", "", "base branch, default the repo's default branch")
+	return cmd
+}
+
+func newWorkspaceStart(service *workspace.Service) *cobra.Command {
+	var target rex.Target
+	cmd := &cobra.Command{
+		Use:   "start WS",
+		Short: "Open a workspace's session",
+		Args:  exactlyOne("WS"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name, err := service.Start(cmd.Context(), target, args[0])
+			return finish(cmd, name, err)
+		},
+	}
+	cmd.Flags().StringVarP(&target.Server, "server", "S", "", "rex server")
+	return cmd
+}
+
+func finish(cmd *cobra.Command, path string, err error) error {
 	if err != nil {
-		printf(stderr, "utena-next: %v\n", err)
+		printf(cmd.ErrOrStderr(), "utena-next: %v\n", err)
 		var wsErr *workspace.Error
 		if errors.As(err, &wsErr) {
-			return wsErr.Code
+			return &exitCodeError{code: wsErr.Code}
 		}
-		return workspace.ExitRex
+		return &exitCodeError{code: workspace.ExitRex}
 	}
-	printf(stdout, "%s\n", path)
-	return workspace.ExitDone
+	printf(cmd.OutOrStdout(), "%s\n", path)
+	return nil
 }

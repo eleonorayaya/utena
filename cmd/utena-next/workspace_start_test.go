@@ -268,7 +268,6 @@ func TestWorkspaceStart_RejectsBadCommandLines(t *testing.T) {
 	tests := [][]string{
 		{"start"},
 		{"start", "a", "b"},
-		{"start", "demo", "-S", "h"},
 		{"start", "-s", "x", "demo"},
 		{"start", "--json", "demo"},
 		{"start", "-b", "x", "demo"},
