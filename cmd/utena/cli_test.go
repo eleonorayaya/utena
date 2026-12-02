@@ -89,9 +89,8 @@ func TestCLI_BadCommandLinesExitTwoOnStderr(t *testing.T) {
 		{"send", []string{"send"}, "unknown command \"send\""},
 		{"status", []string{"status"}, "unknown command \"status\""},
 		{"help bogus", []string{"help", "bogus"}, "bogus"},
-		{"completion", []string{"completion"}, "unknown command \"completion\""},
-		{"__complete", []string{"__complete", "workspace", ""}, "unknown command"},
-		{"__completeNoDesc", []string{"__completeNoDesc", "workspace", ""}, "unknown command"},
+		{"completion", []string{"completion"}, "a subcommand is required"},
+		{"completion bogus", []string{"completion", "bogus"}, "unknown command \"bogus\" for \"utena completion\""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

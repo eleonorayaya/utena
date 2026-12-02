@@ -23,7 +23,7 @@ tasks:
       - sh: command -v rex
         msg: test-rex needs the rex command on PATH
     cmds:
-      - go test -race -count=1 -tags rex -run "TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes|TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged" ./cmd/utena
+      - go test -race -count=1 -tags rex -run "TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes|TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged|TestComplete_ListsWorkspacesAndSessionsFromARealRexServer" ./cmd/utena
 
   install:
     cmds:

@@ -1,0 +1,218 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/workspace"
+)
+
+type completion struct {
+	command string
+	args    []cobra.CompletionFunc
+	flags   map[string]cobra.CompletionFunc
+}
+
+type completer struct {
+	workspace *workspace.Service
+	rex       *rex.Client
+	env       environment
+	lookup    hostLookup
+}
+
+func newCompleter(svc services, env environment) *completer {
+	return &completer{workspace: svc.workspace, rex: svc.rex, env: env, lookup: hostLookup{env: env}}
+}
+
+func completions(c *completer) []completion {
+	rows := c.coreRows()
+	return rows
+}
+
+func (c *completer) coreRows() []completion {
+	host := map[string]cobra.CompletionFunc{"S": c.Hosts()}
+	return []completion{
+		{command: "workspace new", flags: host},
+		{command: "workspace checkout", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
+		{command: "workspace start", args: []cobra.CompletionFunc{c.Workspaces("S")}, flags: host},
+		{command: "workspace rm", args: []cobra.CompletionFunc{c.Workspaces("S")}, flags: host},
+		{command: "workspace ls", flags: host},
+		{
+			command: "workspace cp",
+			args:    []cobra.CompletionFunc{operand(c.Workspaces("src-server")), operand(c.Workspaces("dst-server"))},
+			flags:   map[string]cobra.CompletionFunc{"src-server": c.Hosts(), "dst-server": c.Hosts()},
+		},
+		{command: "host rm", args: []cobra.CompletionFunc{c.Hosts()}},
+	}
+}
+
+func registerCompletions(root *cobra.Command, table []completion) {
+	for _, row := range table {
+		cmd := root
+		for _, name := range strings.Fields(row.command) {
+			var next *cobra.Command
+			for _, sub := range cmd.Commands() {
+				if sub.Name() == name {
+					next = sub
+				}
+			}
+			if next == nil {
+				panic(fmt.Sprintf("completion row for unknown command %q", row.command))
+			}
+			cmd = next
+		}
+		args := row.args
+		cmd.ValidArgsFunction = func(cmd *cobra.Command, got []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+			if len(got) >= len(args) {
+				return nil, cobra.ShellCompDirectiveNoFileComp
+			}
+			return args[len(got)](cmd, got, toComplete)
+		}
+		for flag, fn := range row.flags {
+			if err := cmd.RegisterFlagCompletionFunc(flag, fn); err != nil {
+				panic(fmt.Sprintf("completion row for %q: %v", row.command, err))
+			}
+		}
+	}
+	sweep(root)
+}
+
+func sweep(cmd *cobra.Command) {
+	if cmd.Runnable() && cmd.ValidArgsFunction == nil && len(cmd.ValidArgs) == 0 {
+		cmd.ValidArgsFunction = cobra.NoFileCompletions
+	}
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if f.Value.Type() == "bool" {
+			return
+		}
+		if _, ok := cmd.GetFlagCompletionFunc(f.Name); !ok {
+			_ = cmd.RegisterFlagCompletionFunc(f.Name, cobra.NoFileCompletions)
+		}
+	})
+	for _, sub := range cmd.Commands() {
+		sweep(sub)
+	}
+}
+
+type source func(ctx context.Context, cmd *cobra.Command, toComplete string) ([]string, error)
+
+func (c *completer) wrap(list source) cobra.CompletionFunc {
+	return func(cmd *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		cfg, err := loadClientConfig(c.env)
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		ctx := cmd.Context()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		ctx, cancel := context.WithTimeout(ctx, cfg.ProbeTimeoutValue())
+		defer cancel()
+		candidates, err := list(ctx, cmd, toComplete)
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		var out []string
+		for _, candidate := range candidates {
+			if strings.HasPrefix(candidate, toComplete) {
+				out = append(out, candidate)
+			}
+		}
+		return out, cobra.ShellCompDirectiveNoFileComp
+	}
+}
+
+func (c *completer) Hosts() cobra.CompletionFunc {
+	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
+		rec, err := loadRecord(c.env)
+		if err != nil {
+			return nil, err
+		}
+		hosts, err := rec.api.ListHosts(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(hosts))
+		for _, h := range hosts {
+			out = append(out, h.Name+"\t"+h.Endpoint)
+		}
+		return out, nil
+	})
+}
+
+func (c *completer) target(ctx context.Context, cmd *cobra.Command, hostFlag string) (rex.Target, error) {
+	if !cmd.Flags().Changed(hostFlag) {
+		return rex.Target{}, nil
+	}
+	name, err := cmd.Flags().GetString(hostFlag)
+	if err != nil {
+		return rex.Target{}, err
+	}
+	endpoint, err := c.lookup.endpoint(ctx, name)
+	if err != nil {
+		return rex.Target{}, err
+	}
+	return rex.Target{Server: endpoint}, nil
+}
+
+func (c *completer) Workspaces(hostFlag string) cobra.CompletionFunc {
+	return c.wrap(func(ctx context.Context, cmd *cobra.Command, _ string) ([]string, error) {
+		target, err := c.target(ctx, cmd, hostFlag)
+		if err != nil {
+			return nil, err
+		}
+		entries, err := c.workspace.List(ctx, target)
+		var left *workspace.SessionLeftError
+		if err != nil && !errors.As(err, &left) {
+			return nil, err
+		}
+		out := make([]string, 0, len(entries))
+		for _, e := range entries {
+			state := "stopped"
+			if e.Running {
+				state = "running"
+			}
+			out = append(out, e.Name+"\t"+state)
+		}
+		return out, nil
+	})
+}
+
+func (c *completer) Sessions(hostFlag string) cobra.CompletionFunc {
+	return c.wrap(func(ctx context.Context, cmd *cobra.Command, _ string) ([]string, error) {
+		target, err := c.target(ctx, cmd, hostFlag)
+		if err != nil {
+			return nil, err
+		}
+		sessions, err := c.rex.ListSessions(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		seen := make(map[string]bool, len(sessions))
+		var out []string
+		for _, s := range sessions {
+			if s.Label == "" || seen[s.Label] {
+				continue
+			}
+			seen[s.Label] = true
+			out = append(out, s.Label+"\t"+s.SessionID)
+		}
+		return out, nil
+	})
+}
+
+func operand(inner cobra.CompletionFunc) cobra.CompletionFunc {
+	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if strings.Contains(toComplete, ":") {
+			return nil, cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
+		}
+		out, directive := inner(cmd, args, toComplete)
+		return out, directive | cobra.ShellCompDirectiveNoSpace
+	}
+}

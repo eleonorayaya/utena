@@ -5,12 +5,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/osfiles"
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -227,5 +230,65 @@ func TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged(t *testi
 	}
 	if _, err := os.Stat(filepath.Join(a.home, "utena", "workspaces", ws, "r", ".git")); err != nil {
 		t.Errorf("checkout not made: %v", err)
+	}
+}
+
+func TestComplete_ListsWorkspacesAndSessionsFromARealRexServer(t *testing.T) {
+	if _, err := exec.LookPath("rex"); err != nil {
+		t.Fatalf("task test-rex needs the rex command on PATH: %v", err)
+	}
+	base, err := os.MkdirTemp("", "rxcm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	a := startServer(t, base, "a")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	client := rex.NewClient(rex.NewExec("rex"))
+	svc := services{workspace: workspace.NewService(client, osfiles.OS{}, workspace.FixedSuffix("t0")), rex: client}
+	const ws = "compl-rextest"
+	if _, err := svc.workspace.New(ctx, a.endpoint, ws); err != nil {
+		t.Fatalf("new %s: %v", ws, err)
+	}
+	if _, err := svc.workspace.Start(ctx, rex.Target{Server: a.endpoint}, ws); err != nil {
+		t.Fatalf("start %s: %v", ws, err)
+	}
+	writeFile(t, filepath.Join(a.home, "utena", "workspaces", "compl-other", "docs", "x.md"), "x")
+
+	srv := httptest.NewServer(recordHandler(map[string]string{"here": a.endpoint}, nil))
+	t.Cleanup(srv.Close)
+	path, err := writeConfig(t.TempDir(), `{"client":{"server":"`+srv.URL+`","probe_timeout":"30s"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := configEnv(path)
+
+	var stdout, stderr bytes.Buffer
+	code := runWithEnvironment(ctx, []string{"__complete", "workspace", "start", "-S", "here", "compl-"}, &stdout, &stderr, svc, env)
+	want := "compl-other\tstopped\ncompl-rextest\trunning\n:4\n"
+	if code != 0 || stdout.String() != want {
+		t.Errorf("workspaces: code %d, got %q, want %q (stderr %q)", code, stdout.String(), want, stderr.String())
+	}
+
+	c := newCompleter(svc, env)
+	cmd := &cobra.Command{Use: "x"}
+	cmd.Flags().String("S", "", "")
+	cmd.SetContext(ctx)
+	if err := cmd.Flags().Set("S", "here"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := c.Sessions("S")(cmd, nil, "compl-")
+	if len(got) != 1 || !strings.HasPrefix(got[0], ws+"\t") {
+		t.Errorf("sessions: got %q", got)
+	}
+
+	out, err := rexRun(a.env, "--autostart=false", "-S", a.endpoint, "ls", "--json")
+	if err != nil {
+		t.Fatalf("ls: %v: %s", err, out)
+	}
+	if strings.Contains(out, "UTENA-LS") {
+		t.Errorf("UTENA-LS session left: %s", out)
 	}
 }
