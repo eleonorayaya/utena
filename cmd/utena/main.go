@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
@@ -26,7 +28,23 @@ import (
 type environment struct {
 	lookup        func(string) (string, bool)
 	userConfigDir func() (string, error)
+	userHomeDir   func() (string, error)
+	lookPath      func(string) (string, error)
+	dial          func(ctx context.Context, addr string) error
 	stdin         io.Reader
+}
+
+func osEnvironment(stdin io.Reader) environment {
+	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, stdin: stdin}
+}
+
+func dialTCP(ctx context.Context, addr string) error {
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	return conn.Close()
 }
 
 type services struct {
@@ -38,9 +56,9 @@ type services struct {
 
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
-	record := newRecordClient(environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir})
+	record := newRecordClient(osEnvironment(nil))
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, record, localOpenCode()), rex: client, record: record, work: newWorkSource(environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir}, os.Environ())})
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, record, localOpenCode()), rex: client, record: record, work: newWorkSource(osEnvironment(nil), os.Environ())})
 	stop()
 	os.Exit(code)
 }
@@ -95,7 +113,7 @@ type exitCodeError struct{ code int }
 func (e *exitCodeError) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, svc services) int {
-	return runWithEnvironment(ctx, args, stdout, stderr, svc, environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, stdin: os.Stdin})
+	return runWithEnvironment(ctx, args, stdout, stderr, svc, osEnvironment(os.Stdin))
 }
 
 func runWithEnvironment(ctx context.Context, args []string, stdout, stderr io.Writer, svc services, env environment) int {

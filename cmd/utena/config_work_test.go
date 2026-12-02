@@ -121,3 +121,55 @@ func TestConfigSetWork_KeepsTheTimeout(t *testing.T) {
 	assert.Equal(t, 0, code, stderr)
 	assert.JSONEq(t, `{"work":{"dir":"/new","shared_dir":"/s","port":3400,"timeout":"45s"}}`, read(t, path))
 }
+
+func TestConfigSetWork_DirAloneFlagsAloneAndBothAreOverrides(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"work":{"dir":"/d","shared_dir":"/s","port":3400,"timeout":"9s","init_timeout":"3m"}}`), 0o600))
+
+	code, _, stderr := runWithEnv(t, workEnv(t, path), "config", "set", "work", "--port", "33500")
+	assert.Equal(t, 0, code, stderr)
+	assert.JSONEq(t, `{"work":{"dir":"/d","shared_dir":"/s","port":33500,"timeout":"9s","init_timeout":"3m"}}`, read(t, path))
+
+	code, _, stderr = runWithEnv(t, workEnv(t, path), "config", "set", "work", "--shared-dir", "/s2")
+	assert.Equal(t, 0, code, stderr)
+	assert.JSONEq(t, `{"work":{"dir":"/d","shared_dir":"/s2","port":33500,"timeout":"9s","init_timeout":"3m"}}`, read(t, path))
+
+	code, _, stderr = runWithEnv(t, workEnv(t, path), "config", "set", "work", "/d2", "--port", "33600")
+	assert.Equal(t, 0, code, stderr)
+	assert.JSONEq(t, `{"work":{"dir":"/d2","shared_dir":"/s2","port":33600,"timeout":"9s","init_timeout":"3m"}}`, read(t, path))
+}
+
+func TestConfigSetWork_OnAFreshFileFlagsAloneWriteOnlyThatKey(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.json")
+
+	code, _, stderr := runWithEnv(t, workEnv(t, path), "config", "set", "work", "--port", "33500")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.JSONEq(t, `{"work":{"port":33500}}`, read(t, path))
+}
+
+func TestConfigSetWork_NoDirAndNoFlagExitsTwoAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.json")
+
+	code, stdout, stderr := runWithEnv(t, workEnv(t, path), "config", "set", "work")
+
+	assert.Equal(t, 2, code)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, "give DIR or a flag")
+	assert.NoFileExists(t, path)
+}
+
+func TestConfigSetWork_HelpNamesTheDefaultsAndTheAvoidedPort(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.json")
+
+	code, stdout, stderr := runWithEnv(t, workEnv(t, path), "config", "set", "work", "--help")
+
+	assert.Equal(t, 0, code, stderr)
+	for _, want := range []string{"~/utena/work", "~/utena/work-server", "31411", "3308"} {
+		assert.Contains(t, stdout, want)
+	}
+}

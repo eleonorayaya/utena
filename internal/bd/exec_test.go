@@ -147,7 +147,7 @@ func TestExec_RefusesWithoutSettings(t *testing.T) {
 		t.Parallel()
 		_, err := NewExec(NewShim(t).Path(), config.Work{Dir: "/d"}, nil)
 		require.ErrorIs(t, err, ErrNotConfigured)
-		assert.Contains(t, err.Error(), "utena config set work DIR --shared-dir DIR --port PORT")
+		assert.Contains(t, err.Error(), "utena config set work [DIR] [--shared-dir DIR] [--port PORT]")
 	})
 }
 

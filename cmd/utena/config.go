@@ -84,11 +84,28 @@ func newConfigSetWork(stderr io.Writer, env environment) *cobra.Command {
 	var sharedDir string
 	var port int
 	cmd := &cobra.Command{
-		Use:   "work DIR [--shared-dir DIR] [--port PORT]",
-		Short: "Set where bd keeps its database and which Dolt server it uses",
-		Args:  exactlyOne("DIR"),
+		Use:   "work [DIR] [--shared-dir DIR] [--port PORT]",
+		Short: "Override where bd keeps its database and which Dolt server it uses",
+		Long: `Override the work settings. Without them utena uses ~/utena/work for the bd project,
+~/utena/work-server for the shared Dolt server's files and port 31411 (not 3308, the usual
+bd server port, which utena avoids). A value given here wins; one left out keeps its value.`,
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) > 1 {
+				return errors.New("at most one DIR is allowed")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			given := config.Work{Dir: args[0]}
+			if len(args) == 0 && !cmd.Flags().Changed("shared-dir") && !cmd.Flags().Changed("port") {
+				return errors.New("give DIR or a flag")
+			}
+			given := config.Work{}
+			if len(args) == 1 {
+				given.Dir = args[0]
+				if args[0] == "" {
+					return errors.New("DIR must be an absolute path")
+				}
+			}
 			if cmd.Flags().Changed("shared-dir") {
 				given.SharedDir = sharedDir
 				if sharedDir == "" {
@@ -100,9 +117,6 @@ func newConfigSetWork(stderr io.Writer, env environment) *cobra.Command {
 					return err
 				}
 				given.Port = port
-			}
-			if args[0] == "" {
-				return errors.New("DIR must be an absolute path")
 			}
 			if err := given.Validate(); err != nil {
 				return err
@@ -117,7 +131,9 @@ func newConfigSetWork(stderr io.Writer, env environment) *cobra.Command {
 				printf(stderr, "utena: config set work: %s: %v\n", path, err)
 				return &exitCodeError{code: exitcode.Failure}
 			}
-			cfg.Work.Dir = given.Dir
+			if given.Dir != "" {
+				cfg.Work.Dir = given.Dir
+			}
 			if given.SharedDir != "" {
 				cfg.Work.SharedDir = given.SharedDir
 			}

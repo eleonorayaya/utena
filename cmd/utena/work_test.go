@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -526,7 +527,7 @@ func TestWorkNoteTagClose_BdAnswers(t *testing.T) {
 
 			assert.Equal(t, tc.code, code, stderr)
 			assert.Empty(t, stdout)
-			assert.True(t, strings.HasPrefix(stderr, "utena: work "), stderr)
+			assert.True(t, strings.HasPrefix(stderr, "utena: work"), stderr)
 			assert.Contains(t, stderr, tc.msg)
 		})
 	}
@@ -719,10 +720,12 @@ func workUnavailable() []struct {
 		name  string
 		setup func(p *projectWorld) workSource
 	}{
-		{"work settings unset", func(p *projectWorld) workSource {
+		{"no home directory", func(p *projectWorld) workSource {
 			path := filepath.Join(p.t.TempDir(), "config.json")
 			require.NoError(p.t, writeConfigFile(path, `{"client":{"host":"host-a"}}`))
-			return newWorkSource(configEnv(path), nil)
+			env := configEnv(path)
+			env.userHomeDir = func() (string, error) { return "", errors.New("no home here") }
+			return newWorkSource(env, nil)
 		}},
 		{"bd not found", func(*projectWorld) workSource {
 			return func() (*work.Client, error) { return nil, fmt.Errorf("find bd: executable file not found in $PATH") }
@@ -760,7 +763,7 @@ func TestWork_EveryCommandExitsFourWhenBdCannotBeRun(t *testing.T) {
 
 				assert.Equal(t, 4, code, stderr)
 				assert.Empty(t, stdout)
-				assert.True(t, strings.HasPrefix(stderr, "utena: work "), stderr)
+				assert.True(t, strings.HasPrefix(stderr, "utena: work"), stderr)
 				if tc.name != "bd that never ends" {
 					assert.Empty(t, p.writes())
 				}
