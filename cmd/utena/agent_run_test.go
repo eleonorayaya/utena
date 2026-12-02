@@ -422,7 +422,7 @@ func TestAgentRunClaude_TrustStepIsOneWaitingRunBeforeSubscribeAndThePane(t *tes
 		t.Fatalf("trust calls %q", trust)
 	}
 	call := trust[0]
-	want := []string{"--autostart=false", "-S", "h", "run", "-s", "demo", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", "demo", workspace.TrustProgram}
+	want := []string{"--autostart=false", "-S", "h", "run", "-s", "demo", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram}
 	equal(t, want, call)
 	if strings.Contains(workspace.TrustScript, "demo") || strings.Contains(workspace.TrustScript, "perl -e '") || strings.Contains(workspace.TrustScript, "hasTrustDialogAccepted") {
 		t.Errorf("script %q", workspace.TrustScript)
@@ -460,7 +460,7 @@ func TestAgentRunClaude_TrustScriptExitsMapToExitCodes(t *testing.T) {
 		code   int
 		msg    string
 	}{
-		{8, 3, "utena-next: trust: workspace demo not found\n"},
+		{8, 4, "utena-next: trust: ~/utena not found on the host\n"},
 		{20, 4, "utena-next: trust: ~/.claude.json not found on the host; run claude there once\n"},
 		{21, 4, "utena-next: trust: ~/.claude.json not changed: not in the expected shape\n"},
 		{22, 4, "utena-next: trust: could not write ~/.claude.json; it was left as it was\n"},

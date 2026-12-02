@@ -72,26 +72,26 @@ func (e *trustEnv) read() string {
 	return string(data)
 }
 
-func (e *trustEnv) workspace(name string) string {
+func (e *trustEnv) utena() string {
 	e.t.Helper()
-	dir := filepath.Join(e.home, "utena", "workspaces", name)
+	dir := filepath.Join(e.home, "utena")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		e.t.Fatal(err)
 	}
 	return dir
 }
 
-func (e *trustEnv) run(ws string) int {
+func (e *trustEnv) run() int {
 	e.t.Helper()
-	return e.runWithPath(ws, e.path)
+	return e.runWithPath(e.path)
 }
 
-func (e *trustEnv) runWithPath(ws, path string) int {
+func (e *trustEnv) runWithPath(path string) int {
 	e.t.Helper()
 	if !strings.HasPrefix(e.home, e.root) || !strings.HasPrefix(e.root, os.TempDir()) && !strings.HasPrefix(e.root, "/private"+os.TempDir()) {
 		e.t.Fatalf("HOME %q is not inside the test's temporary directory", e.home)
 	}
-	cmd := exec.Command("/bin/sh", "-c", workspace.TrustScript, "sh", ws, workspace.TrustProgram)
+	cmd := exec.Command("/bin/sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram)
 	cmd.Env = []string{"HOME=" + e.home, "PATH=" + path}
 	err := cmd.Run()
 	if err == nil {
@@ -117,8 +117,8 @@ func TestTrustScript_AddsOneRecordAndKeepsEveryOtherLine(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, sampleFile)
-	dir := e.workspace("demo")
-	equal(t, 0, e.run("demo"))
+	dir := e.utena()
+	equal(t, 0, e.run())
 
 	old, got := lines(sampleFile), lines(e.read())
 	inserted := []string{
@@ -143,11 +143,11 @@ func TestTrustScript_KeepsTheFileMode(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, sampleFile)
-	e.workspace("demo")
+	e.utena()
 	if err := os.Chmod(e.file(), 0o640); err != nil {
 		t.Fatal(err)
 	}
-	equal(t, 0, e.run("demo"))
+	equal(t, 0, e.run())
 	info, err := os.Stat(e.file())
 	if err != nil {
 		t.Fatal(err)
@@ -159,14 +159,14 @@ func TestTrustScript_AlreadyTrueLeavesBytesAndMtime(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, "")
-	dir := e.workspace("demo")
+	dir := e.utena()
 	e.write(strings.Replace(sampleFile, "/Users/x/trusted", dir, 1))
 	past := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
 	if err := os.Chtimes(e.file(), past, past); err != nil {
 		t.Fatal(err)
 	}
 	before := e.read()
-	equal(t, 0, e.run("demo"))
+	equal(t, 0, e.run())
 	equal(t, before, e.read())
 	info, err := os.Stat(e.file())
 	if err != nil {
@@ -181,9 +181,9 @@ func TestTrustScript_FalseBecomesTrueWithOtherFieldsKept(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, "")
-	dir := e.workspace("demo")
+	dir := e.utena()
 	e.write(strings.Replace(sampleFile, "/Users/x/other", dir, 1))
-	equal(t, 0, e.run("demo"))
+	equal(t, 0, e.run())
 	want := strings.Replace(strings.Replace(sampleFile, "/Users/x/other", dir, 1), "\"hasTrustDialogAccepted\": false", "\"hasTrustDialogAccepted\": true", 1)
 	equal(t, want, e.read())
 }
@@ -192,12 +192,12 @@ func TestTrustScript_RecordWithoutTheFieldGetsItAndOtherFalsesStay(t *testing.T)
 	t.Parallel()
 
 	e := newTrustEnv(t, "")
-	dir := e.workspace("demo")
+	dir := e.utena()
 	body := strings.Replace(sampleFile, "      \"allowedTools\": [],\n      \"hasTrustDialogAccepted\": false,\n", "      \"allowedTools\": [],\n", 1)
 	body = strings.Replace(body, "/Users/x/other", dir, 1)
 	other := strings.Replace(body, "  }\n}\n", "    ,\n    \"/Users/x/falsy\": {\n      \"hasTrustDialogAccepted\": false\n    }\n  }\n}\n", 1)
 	e.write(other)
-	equal(t, 0, e.run("demo"))
+	equal(t, 0, e.run())
 	got := e.read()
 	if !strings.Contains(got, "\""+dir+"\": {\n      \"hasTrustDialogAccepted\": true,\n      \"allowedTools\": []") {
 		t.Errorf("got %q", got)
@@ -211,9 +211,9 @@ func TestTrustScript_EmptyRecordGetsTheField(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, "")
-	dir := e.workspace("demo")
+	dir := e.utena()
 	e.write("{\n  \"projects\": {\n    \"" + dir + "\": {},\n    \"/Users/x/falsy\": {\n      \"hasTrustDialogAccepted\": false\n    }\n  }\n}\n")
-	equal(t, 0, e.run("demo"))
+	equal(t, 0, e.run())
 	equal(t, "{\n  \"projects\": {\n    \""+dir+"\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"/Users/x/falsy\": {\n      \"hasTrustDialogAccepted\": false\n    }\n  }\n}\n", e.read())
 }
 
@@ -221,8 +221,8 @@ func TestTrustScript_EmptyProjectsWorks(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, "{\n  \"numStartups\": 1,\n  \"projects\": {}\n}\n")
-	dir := e.workspace("demo")
-	equal(t, 0, e.run("demo"))
+	dir := e.utena()
+	equal(t, 0, e.run())
 	equal(t, "{\n  \"numStartups\": 1,\n  \"projects\": {\n    \""+dir+"\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}\n", e.read())
 }
 
@@ -237,10 +237,10 @@ func TestTrustScript_UnexpectedShapesLeaveTheFileUnchanged(t *testing.T) {
 		"projects a list": "{\n  \"projects\": []\n}\n",
 	} {
 		e := newTrustEnv(t, "")
-		dir := e.workspace("demo")
+		dir := e.utena()
 		e.write(strings.ReplaceAll(body, "DIR", dir))
 		before := e.read()
-		equal(t, 21, e.run("demo"), name)
+		equal(t, 21, e.run(), name)
 		equal(t, before, e.read(), name)
 	}
 }
@@ -249,8 +249,8 @@ func TestTrustScript_MissingFileIsExit20AndIsNotCreated(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, "")
-	e.workspace("demo")
-	equal(t, 20, e.run("demo"))
+	e.utena()
+	equal(t, 20, e.run())
 	if _, err := os.Stat(e.file()); !os.IsNotExist(err) {
 		t.Errorf("file was created: %v", err)
 	}
@@ -260,12 +260,12 @@ func TestTrustScript_UnwritableFolderIsExit22WithNothingLeft(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, sampleFile)
-	e.workspace("demo")
+	e.utena()
 	if err := os.Chmod(e.home, 0o500); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(e.home, 0o700) })
-	code := e.run("demo")
+	code := e.run()
 	if err := os.Chmod(e.home, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -282,11 +282,11 @@ func TestTrustScript_UnwritableFolderIsExit22WithNothingLeft(t *testing.T) {
 	}
 }
 
-func TestTrustScript_MissingWorkspaceIsExit8(t *testing.T) {
+func TestTrustScript_MissingUtenaFolderIsExit8(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, sampleFile)
-	equal(t, 8, e.run("nope"))
+	equal(t, 8, e.run())
 	equal(t, sampleFile, e.read())
 }
 
@@ -294,8 +294,8 @@ func TestTrustScript_NoPerlIsExit24(t *testing.T) {
 	t.Parallel()
 
 	e := newTrustEnv(t, sampleFile)
-	e.workspace("demo")
-	equal(t, 24, e.runWithPath("demo", t.TempDir()))
+	e.utena()
+	equal(t, 24, e.runWithPath(t.TempDir()))
 	equal(t, sampleFile, e.read())
 }
 
@@ -307,14 +307,11 @@ func TestTrustScript_KeyIsTheResolvedPath(t *testing.T) {
 	if err := os.MkdirAll(real, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(e.home, "utena", "workspaces"), 0o700); err != nil {
+	if err := os.Symlink(real, filepath.Join(e.home, "utena")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(real, filepath.Join(e.home, "utena", "workspaces", "demo")); err != nil {
-		t.Fatal(err)
-	}
-	equal(t, 0, e.run("demo"))
-	if !strings.Contains(e.read(), "\""+real+"\": {") || strings.Contains(e.read(), "workspaces/demo\"") {
+	equal(t, 0, e.run())
+	if !strings.Contains(e.read(), "\""+real+"\": {") || strings.Contains(e.read(), e.home+"/utena\"") {
 		t.Errorf("got %q", e.read())
 	}
 }
@@ -325,9 +322,8 @@ func TestTrustScript_AWriterRewritingBetweenRunsNeverLosesEitherChange(t *testin
 	e := newTrustEnv(t, sampleFile)
 	const runs = 25
 	for i := range runs {
-		name := "ws" + string(rune('a'+i))
-		e.workspace(name)
-		code := e.run(name)
+		e.utena()
+		code := e.run()
 		if code != 0 && code != 23 {
 			t.Fatalf("run %d: exit %d", i, code)
 		}
@@ -337,7 +333,7 @@ func TestTrustScript_AWriterRewritingBetweenRunsNeverLosesEitherChange(t *testin
 		}
 		if code == 0 {
 			projects := parsed["projects"].(map[string]any)
-			record, _ := projects[filepath.Join(e.home, "utena", "workspaces", name)].(map[string]any)
+			record, _ := projects[filepath.Join(e.home, "utena")].(map[string]any)
 			if record["hasTrustDialogAccepted"] != true {
 				t.Fatalf("run %d: record lost", i)
 			}
@@ -346,6 +342,7 @@ func TestTrustScript_AWriterRewritingBetweenRunsNeverLosesEitherChange(t *testin
 			equal[any](t, float64(i), parsed["writerCount"], "the writer's change survived")
 		}
 		parsed["writerCount"] = float64(i + 1)
+		delete(parsed["projects"].(map[string]any), filepath.Join(e.home, "utena"))
 		data, err := json.MarshalIndent(parsed, "", "  ")
 		if err != nil {
 			t.Fatal(err)

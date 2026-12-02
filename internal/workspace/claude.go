@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"errors"
-	"fmt"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -14,12 +13,12 @@ const claudeScript = `cd "$HOME/utena/workspaces/$1" && exec claude --settings '
 const trustMsg = "trust this folder"
 
 const (
-	exitTrustNoWorkspace = 8
-	exitTrustNoFile      = 20
-	exitTrustShape       = 21
-	exitTrustWrite       = 22
-	exitTrustChanged     = 23
-	exitTrustNoPerl      = 24
+	exitTrustNoUtena = 8
+	exitTrustNoFile  = 20
+	exitTrustShape   = 21
+	exitTrustWrite   = 22
+	exitTrustChanged = 23
+	exitTrustNoPerl  = 24
 )
 
 //go:embed trust.sh
@@ -40,8 +39,8 @@ func (Claude) Launch(ws, prompt string) (string, []string) {
 	return claudeScript, args
 }
 
-func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error {
-	err := client.RunScript(ctx, target, TrustScript, []string{ws, TrustProgram})
+func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, _ string) error {
+	err := client.RunScript(ctx, target, TrustScript, []string{TrustProgram})
 	if err == nil {
 		return nil
 	}
@@ -56,8 +55,8 @@ func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target
 		exitTrustChanged: "~/.claude.json kept changing; try again",
 		exitTrustNoPerl:  "perl with JSON::PP not found on the host",
 	}
-	if exitErr.Status == exitTrustNoWorkspace {
-		return &Error{Code: ExitNoHost, Err: fmt.Errorf("trust: workspace %s not found", ws)}
+	if exitErr.Status == exitTrustNoUtena {
+		return &Error{Code: ExitRex, Err: errors.New("trust: ~/utena not found on the host")}
 	}
 	if msg, ok := messages[exitErr.Status]; ok {
 		return &Error{Code: ExitRex, Err: errors.New("trust: " + msg)}
