@@ -13,12 +13,16 @@ import (
 const (
 	workspaceNewUsage      = "usage: utena-next workspace new [-s SESSION] [-S HOST] NAME"
 	workspaceCheckoutUsage = "usage: utena-next workspace checkout -w WS [-s SESSION] [-S HOST] [--branch B] [--base B] REPO"
-	workspaceUsage         = workspaceNewUsage + "\n" + workspaceCheckoutUsage
+	workspaceStartUsage    = "usage: utena-next workspace start [-S HOST] WS"
+	workspaceUsage         = workspaceNewUsage + "\n" + workspaceCheckoutUsage + "\n" + workspaceStartUsage
 )
 
 func runWorkspace(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service) int {
 	if len(args) > 0 && args[0] == "checkout" {
 		return runCheckout(ctx, args[1:], stdout, stderr, service)
+	}
+	if len(args) > 0 && args[0] == "start" {
+		return runStart(ctx, args[1:], stdout, stderr, service)
 	}
 	if len(args) == 0 || args[0] != "new" {
 		printf(stderr, "%s\n", workspaceUsage)
@@ -75,6 +79,26 @@ func runCheckout(ctx context.Context, args []string, stdout, stderr io.Writer, s
 
 	path, err := service.Checkout(ctx, rex.Target{Session: *session, Server: *server}, opts)
 	return finish(stdout, stderr, path, err)
+}
+
+func runStart(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service) int {
+	flags := flag.NewFlagSet("workspace start", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = func() { printf(stderr, "%s\n", workspaceStartUsage) }
+	server := flags.String("S", "", "rex server")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return workspace.ExitDone
+		}
+		return workspace.ExitUsage
+	}
+	if flags.NArg() != 1 {
+		printf(stderr, "utena-next: exactly one WS is required\n%s\n", workspaceStartUsage)
+		return workspace.ExitUsage
+	}
+
+	name, err := service.Start(ctx, rex.Target{Server: *server}, flags.Arg(0))
+	return finish(stdout, stderr, name, err)
 }
 
 func finish(stdout, stderr io.Writer, path string, err error) int {

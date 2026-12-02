@@ -65,3 +65,25 @@ Leftover cases:
 - The default base is the bare clone's `HEAD` as of its first clone. It does not follow a later change of the remote's default branch.
 - The worktree's branch tracks `origin/BASE` under a different name, so a plain `git push` there fails: "The upstream branch of your current branch does not match the name of your current branch".
 - A failed attempt leaves an exited block in the host's session, as W9.
+
+## workspace start
+
+`workspace start` has no `rex` command to copy. The comparison is with the CLI spec's `utena workspace start WS` ("open its session and resume its agents", `docs/utena-cli-spec.md`). Checked on a throwaway Rex server, `rex 0.1.0-preview.25`. The session is opened on the host `-S` names, with one shell in `~/utena/workspaces/WS`.
+
+| # | Difference | Why |
+|---|---|---|
+| T1 | The binary is `utena-next`, and `-S` goes before WS: `workspace start [-S HOST] WS`. | As W1 and W2. |
+| T2 | Agents are not resumed; `start` opens the session and nothing else. | There is no record of an agent's conversation ID and launch settings, and no `agent` command, so there is nothing to resume. Deferred until `agent run` records them. |
+| T3 | There is no `-s`: the command makes the session. It runs three `rex` calls: `ls --json`, `new WS --json -- sh -c SCRIPT sh WS`, and a `run --wait` check in the new session. | No `rex` call lists, creates or kills a session for utena yet. `rex new` accepts a missing directory (the shell starts in the home directory), so the check is needed. |
+| T4 | The session's label is WS, which is what `-s` takes in `workspace checkout`, `send` and `status`. WS is passed as `$1` and as the `new` label, never spliced into a script. The printed line is WS, not read back from the host. | The CLI spec doesn't name the label (Owner decision 2: label WS; undo by changing the label in one place and here). Duplicate labels are allowed by `rex new`, and a duplicate makes `rex kill WS` ambiguous. |
+| T5 | If a session labelled WS already exists, exit 1, `utena-next: list: workspace WS is already running`. Nothing is attached or changed. | Owner decision 1: matches `new` and `checkout` (1 for "exists"). The idempotent alternative is left out per `docs/rules.md`: "leave it out for now". |
+| T6 | WS must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2, `utena-next: WS ...`, and `rex` isn't called. | As W6. |
+| T7 | Exit codes: 0 started, prints WS; 1 a session labelled WS exists; 2 bad command line or WS, or a `rex` 2; 3 the workspace doesn't exist (check script 8, the new session is killed) or a `rex` 3; 4 any other `rex` failure, including an undecodable `ls` reply, a `new` reply without `session_id`, a failed `kill` and Rex unreachable. Messages are `utena-next: STEP: rex's message`, STEP being `list`, `start` or `check`; the not-found case is `utena-next: check: workspace WS not found`. | The mapping in `internal/rex` is unchanged; the service reads `ExitError.Status` of the check call first. 8 is the script's, not Rex's. That `rex` itself never exits 8 is unchecked. |
+| T8 | Refused with exit 2: `-s`, `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`, `-w`. | As D1: not needed yet. |
+
+Leftover cases:
+
+- Two `start` calls for the same WS at the same instant can both pass `ls`, and the second leaves a duplicate label. Unchecked; deferred until it happens.
+- Agents are not resumed (T2), and plain panes are not re-run (the CLI spec's own open question).
+- A session can be left labelled WS when `kill` itself fails (the message says so), or when utena-next is interrupted or its context cancelled between `new` and the check or `kill`. Then `start WS` exits 1 until `rex kill WS` is run by hand, which works while WS is the only session with that label.
+- A host with no session at all still can't run `workspace new` or `checkout`; `start` doesn't change that.
