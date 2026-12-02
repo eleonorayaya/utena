@@ -26,3 +26,20 @@ Checked against `next` at 8b439d4 and `rex 0.1.0-preview.25` (commit b070aae645f
 | S4 | Only terminal panes are listed. `rex block ls` lists every block. | Unchecked: the code skips other kinds, on the belief that `program_status` on another kind of block fails and would stop `status` for every agent. |
 | S5 | Exit 0 whatever the states. Exit 3 also when every pane it called had closed (unchecked). On a `rex` failure it prints `rex`'s stderr alone, with no `utena-next:` prefix. | The author's reading, not a recorded decision: `status` reports other agents' state, not its own outcome. |
 | S6 | With `REX_SESSION` set and no `-s`, `status` exits 2 with `rex`'s "rex block ls --json requires one session. Pass -s SESSION". With `REX_BLOCK` set it uses that pane's session, as `rex block ls` does. | `status` always runs `rex block ls --json`, which needs one session. No reason recorded; left out per `docs/rules.md`. |
+
+## workspace new
+
+`workspace new` has no `rex` command to copy: `rex` has no `workspace`. The comparison is with the CLI spec's `utena workspace new NAME [-S HOST]` (`docs/utena-cli-spec.md`). Checked on a throwaway Rex server, `rex 0.1.0-preview.25`.
+
+| # | Difference | Why |
+|---|---|---|
+| W1 | The binary is `utena-next`, not `utena`. | `docs/requirements.md`: "`next` uses `utena-next` in every default path". |
+| W2 | Flags go before NAME: `workspace new [-s SESSION] [-S HOST] NAME`. The CLI spec's `NAME [-S HOST]` order is refused with exit 2. | As D2: not needed yet. |
+| W3 | `-s SESSION` is offered, and the call needs a session on the host. With none, or several and no `-s`, it exits 3. | The directory is made by `rex run --wait`, which needs a session to hold its block. No `rex` command makes a directory (`rex block new` is not implemented, the fs block has no mkdir, `rex cp` needs a session and never creates parents). |
+| W4 | The workspace is `~/utena/workspaces/NAME/docs` on the host, and the directory is the record. There is no record, host list or config. | Owner choices 2 and 4 in the spec. |
+| W5 | The path printed is the home-relative `~/utena/workspaces/NAME/docs`, built from the root and NAME and not read from the host. Quote it, or use it only as a `rex cp` host path: an unquoted `~` in a local shell is the local home. | No `rex` call returns the host's home directory, and the command's stdout isn't returned by `rex run`. `rex cp` accepts `~` as the host's home. |
+| W6 | NAME must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2, `utena-next: NAME ...`, and `rex` isn't called. | `docs/code-standards.md`: host-side code "rejects anything that could escape its root". |
+| W7 | Exit codes: 0 created, 1 the workspace exists (script exit 9), 2 bad command line or a `rex` 2, 3 a `rex` 3, 4 any other `rex` failure, including the script's own exit 1 and Rex unreachable. Errors print `utena-next: create: rex's message`, and the exists case `utena-next: create: workspace NAME already exists`. | The mapping in `internal/rex` is unchanged; the service reads `ExitError.Status` first. 9 is not a Rex exit code. Status 9 from a `rex` that isn't running the script is unchecked. |
+| W8 | If the final `mkdir` of `docs` fails after NAME was made, NAME exists without `docs`, and every retry exits 1. | Create and check are one `mkdir` of NAME, so there is no race. Cleaning up is left out per `docs/rules.md`: "leave it out for now". |
+| W9 | A failed attempt (exit 1 or 9 of the script) leaves an exited block in the host's session. | `Runner.Run` returns no stdout on failure, so the block's ID can't be read to close it. Owner choice 6 in the spec. |
+| W10 | Refused with exit 2: `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`, `-w`. | As D1: not needed yet. |
