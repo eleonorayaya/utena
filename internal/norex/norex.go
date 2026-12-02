@@ -27,11 +27,15 @@ func Run(m *testing.M) int {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 
-	log := filepath.Join(dir, "calls.log")
-	stub := filepath.Join(dir, "rex")
-	if err := os.WriteFile(stub, []byte(stubScript(log)), 0o700); err != nil {
-		fmt.Fprintln(os.Stderr, "norex: write stub:", err)
-		return 1
+	stubs := map[string]string{}
+	logs := map[string]string{}
+	for _, name := range []string{"rex", "bd"} {
+		logs[name] = filepath.Join(dir, name+"-calls.log")
+		stubs[name] = filepath.Join(dir, name)
+		if err := os.WriteFile(stubs[name], []byte(stubScript(name, logs[name])), 0o700); err != nil {
+			fmt.Fprintln(os.Stderr, "norex: write stub:", err)
+			return 1
+		}
 	}
 	home := filepath.Join(dir, "home")
 	if err := os.Mkdir(home, 0o700); err != nil {
@@ -40,43 +44,48 @@ func Run(m *testing.M) int {
 	}
 
 	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "REX_") {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "REX_") || strings.HasPrefix(name, "BEADS_") || strings.HasPrefix(name, "BD_") {
 			_ = os.Unsetenv(name)
 		}
 	}
 	_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	_ = os.Setenv("HOME", home)
 	_ = os.Setenv("REX_SERVER", "unix:///nonexistent/utena-test-no-rex.sock")
+	_ = os.Setenv("DO_NOT_TRACK", "1")
 
-	if err := verify(stub); err != nil {
-		fmt.Fprintln(os.Stderr, "norex:", err)
-		return 1
+	for _, name := range []string{"rex", "bd"} {
+		if err := verify(name, stubs[name]); err != nil {
+			fmt.Fprintln(os.Stderr, "norex:", err)
+			return 1
+		}
 	}
 
 	code := m.Run()
 
-	if calls, err := os.ReadFile(log); err == nil && len(calls) > 0 {
-		fmt.Fprintf(os.Stderr, "norex: tests must not run rex, but these calls reached the stub:\n%s", calls)
-		return 1
+	for _, name := range []string{"rex", "bd"} {
+		if calls, err := os.ReadFile(logs[name]); err == nil && len(calls) > 0 {
+			fmt.Fprintf(os.Stderr, "norex: tests must not run %s, but these calls reached the stub:\n%s", name, calls)
+			code = 1
+		}
 	}
 	return code
 }
 
-func stubScript(log string) string {
+func stubScript(name, log string) string {
 	return "#!/bin/sh\n" + sentinel + "\n" +
 		"printf '%s\\n' \"$*\" >> '" + strings.ReplaceAll(log, "'", "'\\''") + "'\n" +
-		"echo 'tests must not run rex' >&2\n" +
+		"echo 'tests must not run " + name + "' >&2\n" +
 		fmt.Sprintf("exit %d\n", exitCode)
 }
 
 // verify checks that `rex` resolves to the stub.
-func verify(stub string) error {
-	found, err := exec.LookPath("rex")
+func verify(name, stub string) error {
+	found, err := exec.LookPath(name)
 	if err != nil {
-		return fmt.Errorf("rex not found on PATH after setup: %w", err)
+		return fmt.Errorf("%s not found on PATH after setup: %w", name, err)
 	}
 	if found != stub {
-		return fmt.Errorf("rex resolves to %s, not the stub %s", found, stub)
+		return fmt.Errorf("%s resolves to %s, not the stub %s", name, found, stub)
 	}
 	body, err := os.ReadFile(found)
 	if err != nil || !strings.Contains(string(body), "\n"+sentinel+"\n") {
