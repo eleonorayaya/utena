@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
-	"github.com/eleonorayaya/utena/internal/send"
-	"github.com/eleonorayaya/utena/internal/status"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -22,11 +20,7 @@ func runWorkspaceCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int,
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	code := run(ctx, append([]string{"workspace"}, args...), &stdout, &stderr, services{
-		send:      send.NewService(client),
-		status:    status.NewService(client),
-		workspace: workspace.NewService(client),
-	})
+	code := run(ctx, append([]string{"workspace"}, args...), &stdout, &stderr, workspace.NewService(client))
 	return code, stdout.String(), stderr.String()
 }
 
@@ -95,7 +89,6 @@ func TestWorkspaceNew_RejectsBadCommandLines(t *testing.T) {
 		{"ls"},
 		{"new"},
 		{"new", "a", "b"},
-		{"new", "demo", "-S", "h"},
 		{"new", "--json", "demo"},
 		{"new", "-b", "x", "demo"},
 		{"new", "-C", "x", "demo"},

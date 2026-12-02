@@ -2,40 +2,88 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/rex"
-	"github.com/eleonorayaya/utena/internal/send"
-	"github.com/eleonorayaya/utena/internal/status"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-const rootUsage = usage + "\n" + statusUsage + "\n" + workspaceUsage
-
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
-	services := services{send: send.NewService(client), status: status.NewService(client), workspace: workspace.NewService(client)}
-	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, services))
+	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, workspace.NewService(client)))
 }
 
-type services struct {
-	send      *send.Service
-	status    *status.Service
-	workspace *workspace.Service
-}
+type exitCodeError struct{ code int }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, s services) int {
-	if len(args) > 0 {
-		switch args[0] {
-		case "send":
-			return runSend(ctx, args[1:], stdout, stderr, s.send)
-		case "workspace":
-			return runWorkspace(ctx, args[1:], stdout, stderr, s.workspace)
-		case "status":
-			return runStatus(ctx, args[1:], stdout, stderr, s.status)
-		}
+func (e *exitCodeError) Error() string { return fmt.Sprintf("exit %d", e.code) }
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service) int {
+	root := newRoot(stdout, stderr, service)
+	if len(args) > 0 && strings.HasPrefix(args[0], cobra.ShellCompRequestCmd) {
+		printf(stderr, "utena-next: unknown command %q for %q\nRun '%s --help' for usage.\n", args[0], root.CommandPath(), root.CommandPath())
+		return workspace.ExitUsage
 	}
-	printf(stderr, "%s\n", rootUsage)
-	return send.ExitUsage
+	root.SetArgs(args)
+	cmd, err := root.ExecuteContextC(ctx)
+	if err == nil {
+		return workspace.ExitDone
+	}
+	var codeErr *exitCodeError
+	if errors.As(err, &codeErr) {
+		return codeErr.code
+	}
+	printf(stderr, "utena-next: %v\nRun '%s --help' for usage.\n", err, cmd.CommandPath())
+	return workspace.ExitUsage
+}
+
+func newRoot(stdout, stderr io.Writer, service *workspace.Service) *cobra.Command {
+	root := &cobra.Command{
+		Use:           "utena-next",
+		Short:         "Drive coding agents that run in Rex panes",
+		SilenceErrors: true,
+		SilenceUsage:  true,
+	}
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	root.CompletionOptions.DisableDefaultCmd = true
+	root.AddCommand(newWorkspace(stderr, service))
+	groupOnly(root, stderr)
+	root.SetHelpCommand(newHelp(root))
+	return root
+}
+
+func newHelp(root *cobra.Command) *cobra.Command {
+	return &cobra.Command{
+		Use:   "help [command]",
+		Short: "Help about a command",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			target, _, err := root.Find(args)
+			if err != nil {
+				return err
+			}
+			if len(args) > 0 && target == root {
+				return fmt.Errorf("unknown help topic %q", args[0])
+			}
+			target.InitDefaultHelpFlag()
+			return target.Help()
+		},
+	}
+}
+
+func groupOnly(cmd *cobra.Command, stderr io.Writer) {
+	cmd.Args = cobra.NoArgs
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		printf(stderr, "%s\n\n%s", cmd.Short, cmd.UsageString())
+		return errors.New("a subcommand is required")
+	}
+}
+
+func printf(w io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(w, format, args...)
 }
