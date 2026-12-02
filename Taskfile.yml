@@ -4,6 +4,8 @@ vars:
   POSTGRES_NAME: utena-next-test-postgres
   POSTGRES_IMAGE: postgres:18-alpine
   POSTGRES_PORT: '54329'
+  IMAGE: ghcr.io/eleonorayaya/utena
+  IMAGE_LOCAL: utena:dev
   POSTGRES_ADMIN_URL: postgres://postgres:utena@127.0.0.1:54329/postgres
 
 tasks:
@@ -53,6 +55,49 @@ tasks:
   postgres:down:
     cmds:
       - docker rm -f -v {{.POSTGRES_NAME}}
+
+  image:build:
+    cmds:
+      - docker build -t {{.IMAGE_LOCAL}} .
+
+  image:check:
+    cmds:
+      - task: image:build
+      - |
+        set -eu
+        docker run --rm {{.IMAGE_LOCAL}} --help
+        rc=0
+        out=$(docker run --rm -e UTENA_DATABASE_URL=postgres://x {{.IMAGE_LOCAL}} 2>&1) || rc=$?
+        echo "$out"
+        if [ "$rc" -ne 2 ]; then
+          echo "expected exit 2 without a token, got $rc" >&2
+          exit 1
+        fi
+        case "$out" in
+          *"a token is required: set it in environment UTENA_TOKEN"*) ;;
+          *) echo "missing token error message" >&2; exit 1 ;;
+        esac
+        user=$(docker image inspect --format '{{"{{.Config.User}}"}}' {{.IMAGE_LOCAL}})
+        if [ "$user" != "65532:65532" ]; then
+          echo "expected user 65532:65532, got $user" >&2
+          exit 1
+        fi
+        if docker image inspect --format '{{"{{range .Config.Env}}{{println .}}{{end}}"}}' {{.IMAGE_LOCAL}} | grep -E '^UTENA_(TOKEN|DATABASE_URL)='; then
+          echo "image bakes in a secret setting" >&2
+          exit 1
+        fi
+        echo "image check ok"
+
+  # CI only: needs a prior `docker login ghcr.io`, and RUN_NUMBER and GIT_SHA in the environment.
+  image:publish:
+    requires:
+      vars: [RUN_NUMBER, GIT_SHA]
+    cmds:
+      - >-
+        docker buildx build --platform linux/amd64,linux/arm64 --push
+        -t {{.IMAGE}}:next-{{.RUN_NUMBER}}
+        -t {{.IMAGE}}:sha-{{.GIT_SHA | trunc 7}}
+        .
 
   smoke:
     cmds:
