@@ -102,3 +102,15 @@ func withNames(names ...string) func() ([]byte, error) {
 		return []byte(`{"sessions":[` + strings.Join(parts, ",") + `]}`), nil
 	}
 }
+
+func sessionsReply(labels ...string) func() ([]byte, error) {
+	var parts []string
+	for _, l := range labels {
+		if l == "" {
+			parts = append(parts, `{"session_id":"x"}`)
+		} else {
+			parts = append(parts, `{"session_id":"x","label":"`+l+`"}`)
+		}
+	}
+	return func() ([]byte, error) { return []byte(`{"sessions":[` + strings.Join(parts, ",") + `]}`), nil }
+}

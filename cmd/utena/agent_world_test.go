@@ -210,12 +210,19 @@ func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args
 
 func runWith(t *testing.T, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
+	rw := newRecWorld(t, "", "demo")
+	rw.seedFrom("demo", files)
+	return runWithRec(t, rw, runner, files, limit, args...)
+}
+
+func runWithRec(t *testing.T, rw *recWorld, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0"), limit, unset()), rex: client}
-	code := runWithEnvironment(ctx, args, &stdout, &stderr, svc, testEnv())
+	svc := services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0"), limit, rw.client), rex: client, record: rw.client}
+	code := runWithEnvironment(ctx, args, &stdout, &stderr, svc, rw.env)
 	return code, stdout.String(), stderr.String()
 }
 

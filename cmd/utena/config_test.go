@@ -1,8 +1,11 @@
 package main
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -121,4 +124,40 @@ func read(t *testing.T, path string) string {
 	b, err := os.ReadFile(path)
 	require.NoError(t, err)
 	return string(b)
+}
+
+func TestConfigSetHost(t *testing.T) {
+	t.Parallel()
+
+	t.Run("saves a valid name and keeps the rest", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "config.json")
+		require.NoError(t, os.WriteFile(path, []byte(`{"client":{"server":"http://old"}}`), 0o644))
+
+		code, stdout, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "config", "set", "host", "my-box")
+
+		assert.Equal(t, 0, code, stderr)
+		assert.Empty(t, stdout)
+		assert.JSONEq(t, `{"client":{"server":"http://old","host":"my-box"}}`, read(t, path))
+	})
+
+	t.Run("refuses a bad name, changes nothing and calls no record", func(t *testing.T) {
+		t.Parallel()
+		var hits atomic.Int64
+		srv := httptest.NewServer(recordHandler(knownHosts, &hits))
+		t.Cleanup(srv.Close)
+		path := filepath.Join(t.TempDir(), "config.json")
+		original := `{"client":{"server":"` + srv.URL + `"}}`
+		require.NoError(t, os.WriteFile(path, []byte(original), 0o644))
+
+		for _, bad := range []string{"Upper", "a b", "a/b", "-x", "", strings.Repeat("a", 64)} {
+			code, stdout, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "config", "set", "host", "--", bad)
+
+			assert.Equal(t, 2, code, "%q: %s", bad, stderr)
+			assert.Empty(t, stdout)
+			assert.Contains(t, stderr, "NAME")
+			assert.JSONEq(t, original, read(t, path))
+		}
+		assert.Zero(t, hits.Load())
+	})
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -176,22 +175,24 @@ func (c *completer) target(ctx context.Context, cmd *cobra.Command, hostFlag str
 
 func (c *completer) Workspaces(hostFlag string) cobra.CompletionFunc {
 	return c.wrap(func(ctx context.Context, cmd *cobra.Command, _ string) ([]string, error) {
-		target, err := c.target(ctx, cmd, hostFlag)
-		if err != nil {
-			return nil, err
+		host := ""
+		if cmd.Flags().Changed(hostFlag) {
+			name, err := cmd.Flags().GetString(hostFlag)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := c.lookup.endpoint(ctx, name); err != nil {
+				return nil, err
+			}
+			host = name
 		}
-		entries, err := c.workspace.List(ctx, target)
-		var left *workspace.SessionLeftError
-		if err != nil && !errors.As(err, &left) {
+		entries, err := c.workspace.List(ctx, host)
+		if err != nil {
 			return nil, err
 		}
 		out := make([]string, 0, len(entries))
 		for _, e := range entries {
-			state := "stopped"
-			if e.Running {
-				state = "running"
-			}
-			out = append(out, e.Name+"\t"+state)
+			out = append(out, e.Name+"\t"+e.State)
 		}
 		return out, nil
 	})

@@ -154,11 +154,11 @@ func TestWorkspaceStepCommands_CloseFailureAfterSuccessExitsWithItsCodeAndPrints
 func TestWorkspaceStepCommands_CloseFailureAfterStepFailureKeepsTheStepsCode(t *testing.T) {
 	t.Parallel()
 
-	runner := stepFake{run: runFailing(9, ""), kill: runFailing(5, "boom")}.runner()
+	runner := stepFake{run: runFailing(3, "no session\n"), kill: runFailing(5, "boom")}.runner()
 	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "demo")
-	equal(t, 1, code)
+	equal(t, 3, code)
 	equal(t, "", stdout)
-	if !strings.HasPrefix(stderr, "utena: create: workspace demo already exists") || !strings.Contains(stderr, "session "+stepID+" was left") {
+	if !strings.HasPrefix(stderr, "utena: create: ") || !strings.Contains(stderr, "session "+stepID+" was left") {
 		t.Errorf("stderr %q", stderr)
 	}
 }

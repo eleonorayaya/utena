@@ -104,7 +104,7 @@ func TestWorkspaceRm_NotFoundExitsThreeClearsNothingAndTheRepoIsStillRefused(t *
 	equal(t, "utena: rm: repo api is used by workspaces: demo\n", stderr)
 }
 
-func TestWorkspaceRm_ARecordFailureAfterTheHostStepIsExitFourAndASecondRmClearsNothing(t *testing.T) {
+func TestWorkspaceRm_ARecordFailureAfterTheHostStepIsExitFourAndARerunWithTheRecordDownChangesNothing(t *testing.T) {
 	t.Parallel()
 	rec, client := recordClient(t)
 	usedBy(t, rec, client, "demo", "api")
@@ -117,17 +117,18 @@ func TestWorkspaceRm_ARecordFailureAfterTheHostStepIsExitFourAndASecondRmClearsN
 
 	equal(t, 4, code)
 	equal(t, "", stdout)
-	if !strings.HasPrefix(stderr, "utena: remove: workspace demo was removed, but the record still lists its checkouts: ") {
+	if !strings.HasPrefix(stderr, "utena: remove: workspace demo was removed, but the record still lists its checkouts and the workspace; run workspace rm demo again to finish: ") {
 		t.Errorf("stderr %q", stderr)
 	}
 	equal(t, []string{"demo/api"}, rec.Rows(t))
 
-	code, _, stderr = rmOn(t, client, rmFake{preflight: failWith(8, "")}.runner(), "demo")
-	equal(t, 3, code)
-	equal(t, []string{"demo/api"}, rec.Rows(t))
-	if stderr == "" {
-		t.Error("no message")
+	again := rmFake{preflight: failWith(8, "")}.runner()
+	code, _, stderr = rmOn(t, client, again, "demo")
+	equal(t, 4, code)
+	if !strings.HasPrefix(stderr, "utena: record: ") {
+		t.Errorf("stderr %q", stderr)
 	}
+	equal(t, [][]string(nil), again.Calls(), "the record is read before the host is touched")
 }
 
 func TestWorkspaceRm_NoServerSetExitsTwoWithZeroRexCalls(t *testing.T) {

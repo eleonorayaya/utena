@@ -41,7 +41,7 @@ func TestMigrate_TablesHaveExactlyTheSpecifiedColumns(t *testing.T) {
 		"hosts":             {"created_at", "endpoint", "id", "name", "updated_at"},
 		"repos":             {"created_at", "id", "name", "updated_at", "url"},
 		"workspaces":        {"created_at", "host_id", "id", "name", "updated_at"},
-		"agents":            {"conversation_id", "created_at", "id", "kind", "name", "updated_at", "workspace_id"},
+		"agents":            {"conversation_id", "created_at", "id", "kind", "launch", "name", "updated_at", "workspace_id"},
 		"checkouts":         {"created_at", "id", "repo_id", "updated_at", "workspace"},
 		"schema_migrations": {"applied_at", "version"},
 	}
@@ -72,7 +72,7 @@ func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 
 	assert.Equal(t, before, schemaSnapshot(t, db.Gorm()))
 	assert.Equal(t, versionsBefore, strs(t, db.Gorm(), "SELECT version FROM schema_migrations"))
-	assert.Equal(t, []string{"0001_record", "0002_checkouts"}, versionsBefore)
+	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents"}, versionsBefore)
 }
 
 func TestMigrate_AppliesAreLoggedOnceAndNotAgain(t *testing.T) {
@@ -88,7 +88,28 @@ func TestMigrate_AppliesAreLoggedOnceAndNotAgain(t *testing.T) {
 
 	assert.Equal(t, 1, first.count("migration applied", "version=0001_record"))
 	assert.Equal(t, 1, first.count("migration applied", "version=0002_checkouts"))
+	assert.Equal(t, 1, first.count("migration applied", "version=0003_workspace_agents"))
 	assert.Equal(t, 0, second.count("migration applied", ""))
+}
+
+func TestMigrate_0003AppliesOnADatabaseStoppedAt0002AndKeepsItsRows(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewDB(t)
+	g := db.Gorm()
+	ctx := context.Background()
+	require.NoError(t, db.MigrateFirst(ctx, testsupport.Logger(), 2))
+	require.NoError(t, g.Exec("INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'box', 'unix:///s', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO workspaces (id, name, host_id, created_at, updated_at) VALUES ('w1', 'demo', 'h1', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, conversation_id, created_at, updated_at) VALUES ('a1', 'w1', 'impl', 'claude', 'c1', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a2', 'w1', 'crush', 'crush', now(), now())").Error)
+	require.Empty(t, strs(t, g, "SELECT column_name FROM information_schema.columns WHERE table_name = 'agents' AND column_name = 'launch'"))
+
+	require.NoError(t, db.Migrate(ctx, testsupport.Logger()))
+
+	assert.Equal(t, []string{"crush:", "impl:c1"}, strs(t, g, "SELECT name || ':' || coalesce(conversation_id, '') FROM agents"))
+	assert.Equal(t, []string{"{}", "{}"}, strs(t, g, "SELECT launch::text FROM agents"))
+	assert.Equal(t, []string{"demo"}, strs(t, g, "SELECT name FROM workspaces"))
+	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents"}, strs(t, g, "SELECT version FROM schema_migrations"))
 }
 
 func TestMigrate_ConstraintsHold(t *testing.T) {

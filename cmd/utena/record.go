@@ -110,6 +110,58 @@ func (l hostLookup) resolve(ctx context.Context, cmd *cobra.Command, flag string
 	return nil
 }
 
+func (l hostLookup) resolveNamed(ctx context.Context, cmd *cobra.Command, flag string, value *string) (string, error) {
+	if !cmd.Flags().Changed(flag) {
+		return "", nil
+	}
+	name := *value
+	if err := l.resolve(ctx, cmd, flag, value); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+func (l hostLookup) ownHost() (string, error) {
+	cfg, err := loadClientConfig(l.env)
+	if err != nil {
+		return "", printCoded(l.stderr, "client.host", err)
+	}
+	return cfg.Host, nil
+}
+
+func (l hostLookup) rowHost(ctx context.Context, cmd *cobra.Command, flag string, value *string) (string, error) {
+	name, err := l.resolveNamed(ctx, cmd, flag, value)
+	if err != nil || name != "" {
+		return name, err
+	}
+	own, err := l.ownHost()
+	if err != nil {
+		return "", err
+	}
+	if own == "" {
+		return "", exitWith(l.stderr, exitcode.Usage, "no host for the workspace: pass -S HOST or run utena config set host NAME")
+	}
+	return own, nil
+}
+
+func (l hostLookup) hereEndpoint(ctx context.Context, cmd *cobra.Command, flag string, value *string) (string, error) {
+	if cmd.Flags().Changed(flag) {
+		if err := l.resolve(ctx, cmd, flag, value); err != nil {
+			return "", err
+		}
+		return *value, nil
+	}
+	cfg, err := loadClientConfig(l.env)
+	if err != nil || cfg.Host == "" {
+		return "", nil
+	}
+	endpoint, err := l.endpoint(ctx, cfg.Host)
+	if err != nil {
+		return "", nil
+	}
+	return endpoint, nil
+}
+
 func (l hostLookup) endpoint(ctx context.Context, name string) (string, error) {
 	if err := api.ValidateHostName(name); err != nil {
 		return "", &codedError{code: exitcode.Usage, msg: err.Error()}

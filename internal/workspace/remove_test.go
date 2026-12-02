@@ -51,6 +51,8 @@ func newEnv(t *testing.T) *env {
 	}
 	home := t.TempDir()
 	record := testsupport.NewRecordServer(t)
+	_, err := api.NewClient(record.URL, http.DefaultClient, 10*time.Second).AddHost(context.Background(), "box", "unix:///box")
+	require(t, err)
 	runner := &rex.FakeRunner{}
 	runner.OnRun = func(args []string) ([]byte, error) {
 		switch {
@@ -99,7 +101,7 @@ func require(t *testing.T, err error) {
 func (e *env) newWS(name string, checkouts ...workspace.CheckoutOptions) {
 	e.t.Helper()
 	ctx := context.Background()
-	_, err := e.service.New(ctx, "", name)
+	_, err := e.service.New(ctx, "", "box", name)
 	require(e.t, err)
 	for _, c := range checkouts {
 		c.Workspace = name
@@ -124,7 +126,7 @@ func (e *env) branches(repo string) []string {
 
 func (e *env) rm(name string) (int, string) {
 	e.t.Helper()
-	_, err := e.service.Remove(context.Background(), "", name)
+	_, err := e.service.Remove(context.Background(), "", "", name)
 	if err == nil {
 		return 0, ""
 	}

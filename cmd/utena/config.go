@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
 )
@@ -14,7 +15,7 @@ func newConfig(stderr io.Writer, env environment) *cobra.Command {
 	groupOnly(group, stderr)
 	set := &cobra.Command{Use: "set", Short: "Set a config value"}
 	groupOnly(set, stderr)
-	set.AddCommand(newConfigSetServer(stderr, env))
+	set.AddCommand(newConfigSetServer(stderr, env), newConfigSetHost(stderr, env))
 	group.AddCommand(set)
 	return group
 }
@@ -42,6 +43,35 @@ func newConfigSetServer(stderr io.Writer, env environment) *cobra.Command {
 			cfg.Client.Server = value
 			if err := config.Save(path, cfg); err != nil {
 				printf(stderr, "utena: config set server: %s: %v\n", path, err)
+				return &exitCodeError{code: exitcode.Failure}
+			}
+			return nil
+		},
+	}
+}
+
+func newConfigSetHost(stderr io.Writer, env environment) *cobra.Command {
+	return &cobra.Command{
+		Use:   "host NAME",
+		Short: "Name this machine's own host row in the record",
+		Args:  exactlyOne("NAME"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := api.ValidateHostName(args[0]); err != nil {
+				return err
+			}
+			path, err := config.Path(env.lookup, env.userConfigDir)
+			if err != nil {
+				printf(stderr, "utena: config set host: %v\n", err)
+				return &exitCodeError{code: exitcode.Failure}
+			}
+			var cfg config.Config
+			if _, err := config.Load(path, &cfg); err != nil {
+				printf(stderr, "utena: config set host: %s: %v\n", path, err)
+				return &exitCodeError{code: exitcode.Failure}
+			}
+			cfg.Client.Host = args[0]
+			if err := config.Save(path, cfg); err != nil {
+				printf(stderr, "utena: config set host: %s: %v\n", path, err)
 				return &exitCodeError{code: exitcode.Failure}
 			}
 			return nil

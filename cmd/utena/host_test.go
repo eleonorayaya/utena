@@ -306,7 +306,7 @@ func runnerFor(name string) *rex.FakeRunner {
 	case "rm":
 		return rmFake{}.runner()
 	case "ls":
-		return lsFake{capture: listing("a")}.runner()
+		return stepFake{ls: withNames("a")}.runner()
 	case "cp":
 		return &rex.FakeRunner{}
 	}
@@ -395,12 +395,15 @@ func TestServerFlag_PassesTheStoredEndpointToEveryCommand(t *testing.T) {
 			t.Parallel()
 			runner := runnerFor(name)
 
-			client := unset()
-			if name == "checkout" || name == "rm" {
-				client = newTestClient(testsupport.NewRecordServer(t).URL, 10*time.Second)
+			var seed []string
+			if name != "new" && name != "ls" && name != "cp" {
+				seed = []string{"demo"}
 			}
+			rw := newRecWorld(t, "", seed...)
+			_, err := rw.client.AddWorkspace(context.Background(), "other", "sock")
+			require.NoError(t, err)
 
-			code, _, stderr := runAppOn(context.Background(), testEnv(), client, runner, &workspace.FakeFiles{Entries: []string{"a.md"}}, args...)
+			code, _, stderr := runAppOn(context.Background(), rw.env, rw.client, runner, &workspace.FakeFiles{Entries: []string{"a.md"}}, args...)
 
 			require.Equal(t, 0, code, stderr)
 			require.NotEmpty(t, runner.Calls())
@@ -420,10 +423,7 @@ func TestServerFlag_WithoutItTheRecordIsNotContactedEvenWithABrokenConfig(t *tes
 	require.NoError(t, err)
 
 	for name, args := range map[string][]string{
-		"new":   {"workspace", "new", "demo"},
-		"start": {"workspace", "start", "demo"},
-		"ls":    {"workspace", "ls"},
-		"cp":    {"workspace", "cp", "ws1:a.md", "ws2:"},
+		"cp": {"workspace", "cp", "ws1:a.md", "ws2:"},
 	} {
 		runner := runnerFor(name)
 
