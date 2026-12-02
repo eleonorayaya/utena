@@ -112,7 +112,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 				w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"},{"session_id":"s2"}]}`
 			},
 			code:   3,
-			stderr: func(string) string { return "utena-next: list: workspace demo is not running\n" },
+			stderr: func(string) string { return "utena: list: workspace demo is not running\n" },
 			check: func(t *testing.T, _ string, _ *world, runner *rex.FakeRunner) {
 				equal(t, 1, len(runner.Calls()))
 			},
@@ -124,7 +124,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 				w.blocks = `{"blocks":[{"block_id":"block:x","label":"agent1"}]}`
 			},
 			code:   1,
-			stderr: func(string) string { return "utena-next: panes: agent1 already exists\n" },
+			stderr: func(string) string { return "utena: panes: agent1 already exists\n" },
 			check: func(t *testing.T, _ string, _ *world, runner *rex.FakeRunner) {
 				equal(t, 0, len(callsOf(runner, "run")))
 				equal(t, 0, len(callsOf(runner, "events")))
@@ -182,7 +182,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 			},
 			code: 4,
 			stderr: func(kind string) string {
-				return "utena-next: ready: " + "timed out waiting for agent1 (pane agent1, " + paneID + ", was left running)\n"
+				return "utena: ready: " + "timed out waiting for agent1 (pane agent1, " + paneID + ", was left running)\n"
 			},
 			check: func(t *testing.T, _ string, w *world, _ *rex.FakeRunner) {
 				equal(t, []string(nil), w.sent())
@@ -277,7 +277,7 @@ func TestAgentRun_ExitCodesOfRexStepsPassThrough(t *testing.T) {
 				}
 				code, _, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "--kind", kind, "agent1")
 				name := map[string]string{"ls": "list", "block": "panes", "run": "start"}[step]
-				if code != want || !strings.HasPrefix(stderr, "utena-next: "+name+": ") {
+				if code != want || !strings.HasPrefix(stderr, "utena: "+name+": ") {
 					t.Errorf("%s %s %d: exit %d, stderr %q", kind, step, status, code, stderr)
 				}
 			}
@@ -370,7 +370,7 @@ func TestAgentRunCrush_ScreensThatAreNotReadySendNothing(t *testing.T) {
 			code, stdout, stderr := runAgentCLI(t, w.runner(), longLimit, args...)
 			equal(t, 4, code, name)
 			equal(t, "", stdout)
-			equal(t, "utena-next: ready: the screen is not the ready screen (pane agent1, "+paneID+", was left running)\n", stderr, name)
+			equal(t, "utena: ready: the screen is not the ready screen (pane agent1, "+paneID+", was left running)\n", stderr, name)
 			equal(t, []string{"capture"}, w.log, name)
 		}
 	}
@@ -384,7 +384,7 @@ func TestAgentRunCrush_FirstRecordThatIsNotIdleSendsNothing(t *testing.T) {
 		w.status = statusReply(recordJSON("", state, "", ""))
 		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "crush", "-w", "demo", "agent1", "reply")
 		equal(t, 4, code, state)
-		equal(t, "utena-next: ready: state "+state+" (pane agent1, "+paneID+", was left running)\n", stderr)
+		equal(t, "utena: ready: state "+state+" (pane agent1, "+paneID+", was left running)\n", stderr)
 		equal(t, []string(nil), w.log)
 	}
 }
@@ -460,12 +460,12 @@ func TestAgentRunClaude_TrustScriptExitsMapToExitCodes(t *testing.T) {
 		code   int
 		msg    string
 	}{
-		{8, 4, "utena-next: trust: ~/utena not found on the host\n"},
-		{20, 4, "utena-next: trust: ~/.claude.json not found on the host; run claude there once\n"},
-		{21, 4, "utena-next: trust: ~/.claude.json not changed: not in the expected shape\n"},
-		{22, 4, "utena-next: trust: could not write ~/.claude.json; it was left as it was\n"},
-		{23, 4, "utena-next: trust: ~/.claude.json kept changing; try again\n"},
-		{24, 4, "utena-next: trust: perl with JSON::PP not found on the host\n"},
+		{8, 4, "utena: trust: ~/utena not found on the host\n"},
+		{20, 4, "utena: trust: ~/.claude.json not found on the host; run claude there once\n"},
+		{21, 4, "utena: trust: ~/.claude.json not changed: not in the expected shape\n"},
+		{22, 4, "utena: trust: could not write ~/.claude.json; it was left as it was\n"},
+		{23, 4, "utena: trust: ~/.claude.json kept changing; try again\n"},
+		{24, 4, "utena: trust: perl with JSON::PP not found on the host\n"},
 		{2, 2, ""},
 		{3, 3, ""},
 		{5, 4, ""},
@@ -479,7 +479,7 @@ func TestAgentRunClaude_TrustScriptExitsMapToExitCodes(t *testing.T) {
 		equal(t, "", stdout)
 		if tt.msg != "" {
 			equal(t, tt.msg, stderr, tt.status)
-		} else if !strings.HasPrefix(stderr, "utena-next: trust: ") {
+		} else if !strings.HasPrefix(stderr, "utena: trust: ") {
 			t.Errorf("status %d: stderr %q", tt.status, stderr)
 		}
 		equal(t, 0, len(callsOf(runner, "events")), "nothing subscribed")
@@ -508,7 +508,7 @@ func TestAgentRunClaude_FirstRecordDecides(t *testing.T) {
 		code   int
 		stderr string
 	}{
-		{"trust dialog", recordJSON("", "blocked", "permission", "trust this folder"), 4, "utena-next: trust: the dialog is still showing (pane agent1, " + paneID + ", was left running)\n"},
+		{"trust dialog", recordJSON("", "blocked", "permission", "trust this folder"), 4, "utena: trust: the dialog is still showing (pane agent1, " + paneID + ", was left running)\n"},
 		{"idle", recordJSON("", "idle", "", ""), 0, ""},
 		{"working", recordJSON("", "working", "", ""), 0, ""},
 		{"done", recordJSON("", "done", "", ""), 0, ""},
@@ -532,7 +532,7 @@ func TestAgentRunClaude_FirstRecordMayComeFromEvents(t *testing.T) {
 	w.proc.Push(statusEvent(paneID, "", "blocked", "permission", "trust this folder"))
 	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
 	equal(t, 4, code)
-	equal(t, "utena-next: trust: the dialog is still showing (pane agent1, "+paneID+", was left running)\n", stderr)
+	equal(t, "utena: trust: the dialog is still showing (pane agent1, "+paneID+", was left running)\n", stderr)
 
 	w = newWorld()
 	w.status = statusReply()
