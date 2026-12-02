@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/eleonorayaya/utena/internal/api"
@@ -22,8 +22,7 @@ const (
 var (
 	ErrInvalid = errors.New("invalid input")
 
-	idPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-	tagPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9:._-]{0,62}$`)
+	idPattern = api.ItemIDPattern
 )
 
 type RuleError struct{ Msg string }
@@ -56,18 +55,15 @@ func invalid(format string, args ...any) error {
 }
 
 func ValidateID(id string) error {
-	if !idPattern.MatchString(id) {
-		return invalid("ID %q must match %s", id, idPattern)
+	if err := api.ValidateItemID(id); err != nil {
+		return invalid("%v", err)
 	}
 	return nil
 }
 
 func ValidateTag(tag string) error {
-	if !tagPattern.MatchString(tag) {
-		return invalid("tag %q must match %s", tag, tagPattern)
-	}
-	if strings.HasPrefix(tag, projectPrefix) {
-		return invalid("tag %q must not start with %s", tag, projectPrefix)
+	if err := api.ValidateTag(tag); err != nil {
+		return invalid("%v", err)
 	}
 	return nil
 }
@@ -91,8 +87,9 @@ func IsNotFound(err error) bool {
 }
 
 type Dependency struct {
-	ID   string
-	Type string
+	ID     string
+	Type   string
+	Status string
 }
 
 type Item struct {
@@ -137,6 +134,34 @@ func (i Item) After() []string {
 	return out
 }
 
+func (i Item) NotReady() string {
+	if i.Type != taskType {
+		kind := i.Type
+		if kind == "epic" {
+			kind = "piece"
+		}
+		return fmt.Sprintf("it is a %s, not a task", kind)
+	}
+	if i.Status != statusOpen {
+		return fmt.Sprintf("its status is %s, not %s", i.Status, statusOpen)
+	}
+	for _, d := range i.Dependencies {
+		if d.Type == "blocks" && d.Status != statusDone {
+			return fmt.Sprintf("it waits for %s (%s)", d.ID, d.Status)
+		}
+	}
+	return ""
+}
+
+func InScope(id string, pieces []api.Piece) bool {
+	for _, p := range pieces {
+		if id == p.ID || strings.HasPrefix(id, p.ID+".") {
+			return true
+		}
+	}
+	return false
+}
+
 type rawItem struct {
 	ID           string   `json:"id"`
 	Title        string   `json:"title"`
@@ -151,6 +176,7 @@ type rawItem struct {
 		DependsOnID    string `json:"depends_on_id"`
 		Type           string `json:"type"`
 		DependencyType string `json:"dependency_type"`
+		Status         string `json:"status"`
 	} `json:"dependencies"`
 }
 
@@ -164,7 +190,7 @@ func (r rawItem) item() Item {
 		if d.DependencyType != "" {
 			kind = d.DependencyType
 		}
-		it.Dependencies = append(it.Dependencies, Dependency{ID: other, Type: kind})
+		it.Dependencies = append(it.Dependencies, Dependency{ID: other, Type: kind, Status: d.Status})
 	}
 	return it
 }
@@ -411,7 +437,162 @@ func (c *Client) Close(ctx context.Context, who, id, reason string) error {
 	return nil
 }
 
-func (c *Client) Move(ctx context.Context, who, id, project string) error {
+func (c *Client) Claim(ctx context.Context, who, id string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if _, err := c.write(ctx, who, "update", id, "--claim"); err != nil {
+		return fmt.Errorf("claim %s: %w", id, err)
+	}
+	return nil
+}
+
+func (c *Client) Unclaim(ctx context.Context, who, id string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if _, err := c.write(ctx, who, "unclaim", id); err != nil {
+		return fmt.Errorf("release %s: %w", id, err)
+	}
+	return nil
+}
+
+func tagLabels(tags []string) ([]string, error) {
+	var args []string
+	for _, t := range tags {
+		if err := ValidateTag(t); err != nil {
+			return nil, err
+		}
+		args = append(args, "-l", t)
+	}
+	return args, nil
+}
+
+func (c *Client) ClaimReady(ctx context.Context, who, piece string, tags []string) ([]Item, error) {
+	if err := ValidateID(piece); err != nil {
+		return nil, err
+	}
+	labels, err := tagLabels(tags)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"ready", "--parent", piece, "-t", taskType}, labels...)
+	out, err := c.write(ctx, who, append(args, "--claim", "--json", "--limit", "1")...)
+	if err != nil {
+		return nil, fmt.Errorf("claim a ready task of %s: %w", piece, err)
+	}
+	items, err := parseItems(out)
+	if err != nil {
+		return nil, fmt.Errorf("claim a ready task of %s: %w", piece, err)
+	}
+	return items, nil
+}
+
+func (c *Client) InProgress(ctx context.Context, who, project string) ([]Item, error) {
+	l, err := label(project)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	out, err := c.read(ctx, who, "list", "-l", l, "--status", "in_progress", "--json", "--limit", "0", "--brief")
+	if err != nil {
+		return nil, fmt.Errorf("list the tasks in progress of %s: %w", project, err)
+	}
+	items, err := parseItems(out)
+	if err != nil {
+		return nil, fmt.Errorf("list the tasks in progress of %s: %w", project, err)
+	}
+	return items, nil
+}
+
+type ScopedOptions struct {
+	Pieces  []api.Piece
+	Project string
+	Tags    []string
+	Kind    ListKind
+}
+
+func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
+	labels, err := tagLabels(o.Tags)
+	if err != nil {
+		return nil, err
+	}
+	var pieces []api.Piece
+	projects := map[string]bool{}
+	for _, p := range o.Pieces {
+		if o.Project != "" && p.Project != o.Project {
+			continue
+		}
+		pieces = append(pieces, p)
+		projects[p.Project] = true
+	}
+	var names []string
+	for p := range projects {
+		names = append(names, p)
+	}
+	slices.Sort(names)
+	var out []Item
+	add := func(items []Item, keep func(Item) bool) {
+		for _, it := range items {
+			if len(out) < ListLimit && keep(it) {
+				out = append(out, it)
+			}
+		}
+	}
+	inScope := func(it Item) bool { return InScope(it.ID, pieces) }
+	if o.Kind == ListReady {
+		for _, p := range pieces {
+			if len(out) >= ListLimit {
+				break
+			}
+			args := append([]string{"ready", "--parent", p.ID, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...)
+			items, err := c.readItems(ctx, who, "list ready tasks of "+p.ID, args)
+			if err != nil {
+				return nil, err
+			}
+			add(items, func(Item) bool { return true })
+		}
+		return out, nil
+	}
+	for _, name := range names {
+		if len(out) >= ListLimit {
+			break
+		}
+		l, err := label(name)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		if o.Kind == ListBlocked {
+			args := append(append([]string{"blocked", "-l", l}, labels...), "--json")
+			items, err := c.readItems(ctx, who, "list blocked tasks of "+name, args)
+			if err != nil {
+				return nil, err
+			}
+			add(items, func(it Item) bool { return it.Type == taskType && inScope(it) })
+			continue
+		}
+		args := append([]string{"list", "--json", "--limit", "0", "-l", l}, labels...)
+		items, err := c.readItems(ctx, who, "list work of "+name, args)
+		if err != nil {
+			return nil, err
+		}
+		add(items, inScope)
+	}
+	return out, nil
+}
+
+func (c *Client) readItems(ctx context.Context, who, what string, args []string) ([]Item, error) {
+	out, err := c.read(ctx, who, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	items, err := parseItems(out)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return items, nil
+}
+
+func (c *Client) Move(ctx context.Context, who, id, project string, before func(context.Context) error) error {
 	if err := ValidateID(id); err != nil {
 		return err
 	}
@@ -429,6 +610,11 @@ func (c *Client) Move(ctx context.Context, who, id, project string) error {
 	tree, err := c.walk(ctx, who, root)
 	if err != nil {
 		return err
+	}
+	if before != nil {
+		if err := before(ctx); err != nil {
+			return err
+		}
 	}
 	for i, it := range tree {
 		if err := c.relabel(ctx, who, it, target); err != nil {

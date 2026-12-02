@@ -12,7 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const opencodeScript = `cd "$HOME/utena/workspaces/$1" && n=$2 && p=$3 && shift 3 && d=".utena/opencode/$n" && mkdir -p "$d" && rm -f "$d/port" && printf '%s\n' "$p" > "$d/port.tmp" && mv "$d/port.tmp" "$d/port" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 exec opencode --hostname 127.0.0.1 --port "$p" "$@"`
+const opencodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && p=$3 && shift 3 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && d=".utena/opencode/$n" && mkdir -p "$d" && rm -f "$d/port" && printf '%s\n' "$p" > "$d/port.tmp" && mv "$d/port.tmp" "$d/port" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 exec opencode --hostname 127.0.0.1 --port "$p" "$@"`
 
 const (
 	readyMarker = "ctrl+p commands"

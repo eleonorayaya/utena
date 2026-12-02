@@ -137,6 +137,11 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 	status, body = hostResp(http.MethodGet, "/hosts/box/projects", "")
 	assert.Equal(t, http.StatusOK, status, body)
 	assert.JSONEq(t, `{"projects":[]}`, body)
+	status, body = hostResp(http.MethodPost, "/workspaces", `{"name":"demo","host":"box"}`)
+	require.Equal(t, http.StatusCreated, status, body)
+	status, body = hostResp(http.MethodGet, "/workspaces/demo/pieces", "")
+	assert.Equal(t, http.StatusOK, status, body)
+	assert.JSONEq(t, `{"pieces":[]}`, body)
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
 	select {
 	case c := <-done:

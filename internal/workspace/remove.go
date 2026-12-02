@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -70,6 +71,19 @@ func (s *Service) Remove(ctx context.Context, server, here, name string) (string
 	hasRow := err == nil
 	if err != nil && !notFoundErr(err) {
 		return "", recordError("record", err)
+	}
+	if hasRow {
+		pieces, err := s.api.ListPieces(ctx, name)
+		if err != nil {
+			return "", recordError("record", err)
+		}
+		if len(pieces) > 0 {
+			ids := make([]string, len(pieces))
+			for i, p := range pieces {
+				ids[i] = p.ID
+			}
+			return "", &Error{Code: ExitExists, Err: fmt.Errorf("workspace %s still holds pieces: %s; give them back with work release", name, strings.Join(ids, " "))}
+		}
 	}
 	cleanupOnly := hasRow && here != "" && row.Endpoint == here
 	err = s.withSession(ctx, server, func(id string) error {

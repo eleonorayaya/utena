@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/assignment"
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
@@ -51,12 +52,15 @@ func NewRecordServer(t testing.TB) *RecordServer {
 func Controllers(db *database.DB, logger *slog.Logger) []server.Controller {
 	hosts := host.NewService(host.NewStore(db))
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
+	rosters := roster.NewService(roster.NewStore(db), hosts)
+	projects := project.NewService(project.NewStore(db), hosts, repos)
 	return []server.Controller{
 		health.NewController(health.NewService(db), logger),
 		host.NewController(hosts, logger),
-		roster.NewController(roster.NewService(roster.NewStore(db), hosts), logger),
+		roster.NewController(rosters, logger),
 		repo.NewController(repos, logger),
-		project.NewController(project.NewService(project.NewStore(db), hosts, repos), logger),
+		project.NewController(projects, logger),
+		assignment.NewController(assignment.NewService(assignment.NewStore(db), hosts, rosters, projects), logger),
 	}
 }
 

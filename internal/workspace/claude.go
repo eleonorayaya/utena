@@ -10,9 +10,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const claudeScript = `cd "$HOME/utena/workspaces/$1" && p=$2 && i=$3 && shift 3 && exec claude --settings '{"tui":"default"}' --session-id "$i" "$@" ${p:+-- "$p"}`
+const claudeScript = `cd "$HOME/utena/workspaces/$1" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && p=$3 && i=$4 && shift 4 && exec claude --settings '{"tui":"default"}' --session-id "$i" "$@" ${p:+-- "$p"}`
 
-const claudeResumeScript = `cd "$HOME/utena/workspaces/$1" || exit 1; i=$2; shift 2; claude --settings '{"tui":"default"}' "$@" --resume "$i" || claude --settings '{"tui":"default"}' "$@" --session-id "$i"`
+const claudeResumeScript = `cd "$HOME/utena/workspaces/$1" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; i=$3; shift 3; claude --settings '{"tui":"default"}' "$@" --resume "$i" || claude --settings '{"tui":"default"}' "$@" --session-id "$i"`
 
 const trustMsg = "trust this folder"
 
@@ -55,12 +55,12 @@ func claudeOptionArgs(opts LaunchOptions) []string {
 	return append(args, opts.Args...)
 }
 
-func (Claude) Launch(ws, _, prompt, id string, opts LaunchOptions) (string, []string) {
-	return claudeScript, append([]string{ws, prompt, id}, claudeOptionArgs(opts)...)
+func (Claude) Launch(ws, name, prompt, id string, opts LaunchOptions) (string, []string) {
+	return claudeScript, append([]string{ws, name, prompt, id}, claudeOptionArgs(opts)...)
 }
 
-func (Claude) Resume(ws, _, id string, opts LaunchOptions) (string, []string) {
-	return claudeResumeScript, append([]string{ws, id}, claudeOptionArgs(opts)...)
+func (Claude) Resume(ws, name, id string, opts LaunchOptions) (string, []string) {
+	return claudeResumeScript, append([]string{ws, name, id}, claudeOptionArgs(opts)...)
 }
 
 func (Claude) CheckOptions(LaunchOptions) error {

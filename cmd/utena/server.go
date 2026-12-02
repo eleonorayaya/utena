@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eleonorayaya/utena/internal/assignment"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/exitcode"
@@ -97,12 +98,15 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			}
 			hosts := host.NewService(host.NewStore(db))
 			repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
+			rosters := roster.NewService(roster.NewStore(db), hosts)
+			projects := project.NewService(project.NewStore(db), hosts, repos)
 			handler := server.NewHandler(logger, token,
 				health.NewController(health.NewService(db), logger),
 				host.NewController(hosts, logger),
-				roster.NewController(roster.NewService(roster.NewStore(db), hosts), logger),
+				roster.NewController(rosters, logger),
 				repo.NewController(repos, logger),
-				project.NewController(project.NewService(project.NewStore(db), hosts, repos), logger),
+				project.NewController(projects, logger),
+				assignment.NewController(assignment.NewService(assignment.NewStore(db), hosts, rosters, projects), logger),
 			)
 			if err := server.Run(ctx, ln, handler, s.ShutdownTimeoutValue(), logger); err != nil {
 				return fail(exitcode.Failure, "%v", err)

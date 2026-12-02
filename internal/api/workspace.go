@@ -26,6 +26,7 @@ type Agent struct {
 	Kind           string          `json:"kind"`
 	ConversationID *string         `json:"conversation_id,omitempty"`
 	Launch         json.RawMessage `json:"launch,omitempty"`
+	Tags           []string        `json:"tags,omitempty"`
 }
 
 type CreateAgentRequest struct {
@@ -33,6 +34,7 @@ type CreateAgentRequest struct {
 	Kind           string          `json:"kind"`
 	ConversationID *string         `json:"conversation_id,omitempty"`
 	Launch         json.RawMessage `json:"launch,omitempty"`
+	Tags           []string        `json:"tags,omitempty"`
 }
 
 type AgentResponse struct {

@@ -37,10 +37,10 @@ func TestAgentRunClaude_ModelPassThroughAndPromptAreSeparateArguments(t *testing
 	equal(t, 0, code, stderr)
 
 	tail := runTail(t, paneRun(runner))
-	require.Len(t, tail, 9)
-	require.True(t, uuidV4.MatchString(tail[3]), "ID %q", tail[3])
-	equal(t, []string{"sh", "demo", "reply"}, tail[:3])
-	equal(t, []string{"--model", "opus", "--settings", `{"a":1}`, "--verbose"}, tail[4:])
+	require.Len(t, tail, 10)
+	require.True(t, uuidV4.MatchString(tail[4]), "ID %q", tail[4])
+	equal(t, []string{"sh", "demo", "agent1", "reply"}, tail[:4])
+	equal(t, []string{"--model", "opus", "--settings", `{"a":1}`, "--verbose"}, tail[5:])
 	require.JSONEq(t, `{"model":"opus","args":["--settings","{\"a\":1}","--verbose"]}`, onlyLaunch(t, rw))
 }
 
@@ -52,10 +52,10 @@ func TestAgentRunClaude_ModelOnlyAndPassThroughOnly(t *testing.T) {
 	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--model", "opus", "agent1")
 	equal(t, 0, code, stderr)
 	tail := runTail(t, paneRun(runner))
-	require.Len(t, tail, 6)
-	require.True(t, uuidV4.MatchString(tail[3]))
-	equal(t, []string{"sh", "demo", ""}, tail[:3])
-	equal(t, []string{"--model", "opus"}, tail[4:])
+	require.Len(t, tail, 7)
+	require.True(t, uuidV4.MatchString(tail[4]))
+	equal(t, []string{"sh", "demo", "agent1", ""}, tail[:4])
+	equal(t, []string{"--model", "opus"}, tail[5:])
 	require.JSONEq(t, `{"model":"opus"}`, onlyLaunch(t, rw))
 
 	rw = newRecWorld(t, "", "demo")
@@ -63,10 +63,10 @@ func TestAgentRunClaude_ModelOnlyAndPassThroughOnly(t *testing.T) {
 	code, _, stderr = runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1", "--", "--verbose")
 	equal(t, 0, code, stderr)
 	tail = runTail(t, paneRun(runner))
-	require.Len(t, tail, 5)
-	require.True(t, uuidV4.MatchString(tail[3]))
-	equal(t, []string{"sh", "demo", ""}, tail[:3])
-	equal(t, []string{"--verbose"}, tail[4:])
+	require.Len(t, tail, 6)
+	require.True(t, uuidV4.MatchString(tail[4]))
+	equal(t, []string{"sh", "demo", "agent1", ""}, tail[:4])
+	equal(t, []string{"--verbose"}, tail[5:])
 	require.JSONEq(t, `{"args":["--verbose"]}`, onlyLaunch(t, rw))
 }
 
@@ -80,8 +80,8 @@ func TestAgentRunClaude_PassThroughKeepsQuotesAndSpacesOutOfTheScript(t *testing
 	run := paneRun(runner)
 	equal(t, wantClaudeScript, run[slices.Index(run, "-c")+1])
 	tail := runTail(t, run)
-	require.Len(t, tail, 6)
-	equal(t, []string{"--append-system-prompt", prompt}, tail[4:])
+	require.Len(t, tail, 7)
+	equal(t, []string{"--append-system-prompt", prompt}, tail[5:])
 	require.JSONEq(t, mustJSON(t, map[string]any{"args": []string{"--append-system-prompt", prompt}}), onlyLaunch(t, rw))
 }
 
@@ -144,9 +144,9 @@ func TestAgentRun_NoOptionsAddsNoArgumentsAndStoresAnEmptyLaunch(t *testing.T) {
 		equal(t, 0, code, stderr)
 		tail := runTail(t, paneRun(runner))
 		if kind == "claude" {
-			require.Len(t, tail, 4)
-			equal(t, []string{"sh", "demo", ""}, tail[:3])
-			require.True(t, uuidV4.MatchString(tail[3]))
+			require.Len(t, tail, 5)
+			equal(t, []string{"sh", "demo", "agent1", ""}, tail[:4])
+			require.True(t, uuidV4.MatchString(tail[4]))
 		} else {
 			equal(t, []string{"sh", "demo", "agent1", "PORT"}, withoutPort(t, tail))
 		}
@@ -177,7 +177,7 @@ func TestWorkspaceStart_ResumeAppliesTheSavedLaunchOptions(t *testing.T) {
 
 	runs := resumeRuns(runner)
 	require.Len(t, runs, 2)
-	equal(t, []string{wantClaudeResume, "sh", "demo", claudeID, "--model", "opus", "--verbose"}, runs[0][len(runs[0])-7:])
+	equal(t, []string{wantClaudeResume, "sh", "demo", "c1", claudeID, "--model", "opus", "--verbose"}, runs[0][len(runs[0])-8:])
 	equal(t, wantOpenCodeScript, runs[1][slices.Index(runs[1], "-c")+1])
 	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue", "-m", "p/m", "-y"}, withoutPort(t, runTail(t, runs[1])))
 }

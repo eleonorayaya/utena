@@ -192,7 +192,7 @@ func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImpor
 	if len(runs) != 2 {
 		t.Fatalf("runs %q", runs)
 	}
-	equal(t, []string{wantClaudeResume, "sh", "demo", claudeID}, runs[0][len(runs[0])-4:])
+	equal(t, []string{wantClaudeResume, "sh", "demo", "impl", claudeID}, runs[0][len(runs[0])-5:])
 	equal(t, wantOpenCodeScript, runs[1][slices.Index(runs[1], "-c")+1])
 	equal(t, []string{"sh", "demo", "scratch", "PORT", "--continue"}, withoutPort(t, runTail(t, runs[1])))
 }

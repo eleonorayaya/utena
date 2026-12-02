@@ -118,5 +118,31 @@ func (s *Service) Remove(ctx context.Context, hostName, name string) error {
 	if errors.Is(err, ErrNotFound) {
 		return apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, hostName))
 	}
+	if errors.Is(err, ErrHasPieces) {
+		return apperror.New(apperror.Conflict, fmt.Sprintf("project %s has pieces given to workspaces; release them with work release", name))
+	}
 	return err
+}
+
+func (s *Service) Find(ctx context.Context, host record.Host, name string) (record.Project, error) {
+	if err := api.ValidateProjectName(name); err != nil {
+		return record.Project{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
+	}
+	p, err := s.store.Get(ctx, host.ID, name)
+	if errors.Is(err, ErrNotFound) {
+		return record.Project{}, apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, host.Name))
+	}
+	return p, err
+}
+
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]record.Project, error) {
+	rows, err := s.store.ByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]record.Project, len(rows))
+	for _, p := range rows {
+		out[p.ID] = p
+	}
+	return out, nil
 }

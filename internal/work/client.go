@@ -16,6 +16,7 @@ const (
 	actor      = "owner"
 	taskType   = "task"
 	statusDone = "closed"
+	statusOpen = "open"
 )
 
 type Client struct {

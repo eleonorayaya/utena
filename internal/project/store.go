@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
@@ -12,8 +13,9 @@ import (
 )
 
 var (
-	ErrNotFound = apperror.New(apperror.NotFound, "project not found")
-	ErrExists   = apperror.New(apperror.Conflict, "project exists")
+	ErrNotFound  = apperror.New(apperror.NotFound, "project not found")
+	ErrExists    = apperror.New(apperror.Conflict, "project exists")
+	ErrHasPieces = apperror.New(apperror.Conflict, "project has pieces given to workspaces")
 )
 
 type Store struct {
@@ -68,10 +70,40 @@ func (s *Store) Links(ctx context.Context, projectIDs []string) ([]record.Projec
 	return out, nil
 }
 
+func (s *Store) Get(ctx context.Context, hostID, name string) (record.Project, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var p record.Project
+	err := s.db.Gorm().WithContext(ctx).Where("host_id = ? AND name = ?", hostID, name).Take(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return record.Project{}, ErrNotFound
+	}
+	if err != nil {
+		return record.Project{}, fmt.Errorf("get project: %w", err)
+	}
+	return p, nil
+}
+
+func (s *Store) ByIDs(ctx context.Context, ids []string) ([]record.Project, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var out []record.Project
+	if err := s.db.Gorm().WithContext(ctx).Where("id IN ?", ids).Find(&out).Error; err != nil {
+		return nil, fmt.Errorf("list projects by id: %w", err)
+	}
+	return out, nil
+}
+
 func (s *Store) Delete(ctx context.Context, hostID, name string) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	res := s.db.Gorm().WithContext(ctx).Where("host_id = ? AND name = ?", hostID, name).Delete(&record.Project{})
+	if database.IsRestrictViolation(res.Error) {
+		return ErrHasPieces
+	}
 	if res.Error != nil {
 		return fmt.Errorf("delete project: %w", res.Error)
 	}
