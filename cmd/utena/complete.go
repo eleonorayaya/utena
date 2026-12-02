@@ -116,7 +116,7 @@ type source func(ctx context.Context, cmd *cobra.Command, toComplete string) ([]
 
 func (c *completer) wrap(list source) cobra.CompletionFunc {
 	return func(cmd *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		cfg, err := loadClientConfig(c.env)
+		cfg, _, err := loadClientConfig(c.env)
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}

@@ -32,7 +32,7 @@ func startRecord(t *testing.T, vars map[string]string) testRecord {
 	t.Helper()
 	db := testsupport.NewMigratedDB(t)
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewRouter(logger, host.NewController(host.NewService(host.NewStore(db)), logger)))
+	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, host.NewController(host.NewService(host.NewStore(db)), logger)))
 	t.Cleanup(srv.Close)
 	return testRecord{db: db, url: srv.URL, env: envFor(t, srv.URL, vars)}
 }

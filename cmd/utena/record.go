@@ -40,32 +40,57 @@ func printCoded(w io.Writer, prefix string, err error) error {
 	return exitWith(w, exitcode.Other, "%s: %v", prefix, err)
 }
 
-func loadClientConfig(env environment) (config.Client, error) {
+func buildRecordClient(env environment, path string, cfg config.Client) (*api.Client, error) {
+	if cfg.Server == "" {
+		return api.NewClient("", http.DefaultClient, cfg.TimeoutValue()), nil
+	}
+	if err := api.CheckServerURL(cfg.Server); err != nil {
+		return nil, err
+	}
+	token, err := config.LoadToken(env.lookup, path)
+	if errors.Is(err, config.ErrNoToken) {
+		return nil, api.ErrNoToken
+	}
+	if err != nil {
+		return nil, err
+	}
+	httpClient, err := api.NewTokenClient(cfg.Server, token, http.DefaultTransport)
+	if err != nil {
+		return nil, err
+	}
+	return api.NewClient(cfg.Server, httpClient, cfg.TimeoutValue()), nil
+}
+
+func loadClientConfig(env environment) (config.Client, string, error) {
 	path, err := config.Path(env.lookup, env.userConfigDir)
 	if err != nil {
-		return config.Client{}, &codedError{code: exitcode.Other, msg: err.Error()}
+		return config.Client{}, "", &codedError{code: exitcode.Other, msg: err.Error()}
 	}
 	var cfg config.Config
 	cfg.Client.Defaults()
 	if _, err := config.Load(path, &cfg); err != nil {
-		return config.Client{}, &codedError{code: exitcode.Other, msg: fmt.Sprintf("%s: %v", path, err)}
+		return config.Client{}, "", &codedError{code: exitcode.Other, msg: fmt.Sprintf("%s: %v", path, err)}
 	}
 	cfg.Client.ApplyEnv(env.lookup)
 	if err := cfg.Client.Validate(); err != nil {
-		return config.Client{}, &codedError{code: exitcode.Usage, msg: err.Error()}
+		return config.Client{}, "", &codedError{code: exitcode.Usage, msg: err.Error()}
 	}
-	return cfg.Client, nil
+	return cfg.Client, path, nil
 }
 
 func loadRecord(env environment) (recordConn, error) {
-	cfg, err := loadClientConfig(env)
+	cfg, path, err := loadClientConfig(env)
 	if err != nil {
 		return recordConn{}, err
 	}
 	if cfg.Server == "" {
 		return recordConn{}, &codedError{code: exitcode.Other, msg: api.ErrNoServer.Error()}
 	}
-	return recordConn{api: api.NewClient(cfg.Server, http.DefaultClient, cfg.TimeoutValue()), cfg: cfg}, nil
+	client, err := buildRecordClient(env, path, cfg)
+	if err != nil {
+		return recordConn{}, &codedError{code: exitcode.Usage, msg: err.Error()}
+	}
+	return recordConn{api: client, cfg: cfg}, nil
 }
 
 func openRecord(stderr io.Writer, env environment, prefix string) (recordConn, error) {
@@ -122,7 +147,7 @@ func (l hostLookup) resolveNamed(ctx context.Context, cmd *cobra.Command, flag s
 }
 
 func (l hostLookup) ownHost() (string, error) {
-	cfg, err := loadClientConfig(l.env)
+	cfg, _, err := loadClientConfig(l.env)
 	if err != nil {
 		return "", printCoded(l.stderr, "client.host", err)
 	}
@@ -151,7 +176,7 @@ func (l hostLookup) hereEndpoint(ctx context.Context, cmd *cobra.Command, flag s
 		}
 		return *value, nil
 	}
-	cfg, err := loadClientConfig(l.env)
+	cfg, _, err := loadClientConfig(l.env)
 	if err != nil || cfg.Host == "" {
 		return "", nil
 	}

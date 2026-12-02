@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +19,26 @@ import (
 	"github.com/eleonorayaya/utena/internal/server"
 )
 
+func serverToken(env environment, path string, pathErr error) (string, error) {
+	where := "environment " + config.EnvToken
+	if pathErr == nil {
+		where += " or the file " + config.TokenPath(path)
+	}
+	if pathErr != nil {
+		path = ""
+	}
+	token, err := config.LoadToken(env.lookup, path)
+	switch {
+	case errors.Is(err, config.ErrNoToken):
+		return "", fmt.Errorf("a token is required: set it in %s", where)
+	case err != nil:
+		return "", fmt.Errorf("%v (%s)", err, where)
+	case len(token) < config.MinTokenLength:
+		return "", fmt.Errorf("the token must be at least %d characters (%s)", config.MinTokenLength, where)
+	}
+	return token, nil
+}
+
 func newServer(stderr io.Writer, env environment) *cobra.Command {
 	var flagSettings config.Server
 	cmd := &cobra.Command{
@@ -29,18 +51,25 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				return &exitCodeError{code: code}
 			}
 
-			path, err := config.Path(env.lookup, env.userConfigDir)
-			if err != nil {
-				return fail(exitcode.Failure, "%v", err)
+			path, pathErr := config.Path(env.lookup, env.userConfigDir)
+			_, hasEnvToken := env.lookup(config.EnvToken)
+			if pathErr != nil && !hasEnvToken {
+				return fail(exitcode.Failure, "%v", pathErr)
 			}
 			var cfg config.Config
 			cfg.Server.Defaults()
-			if _, err := config.Load(path, &cfg); err != nil {
-				return fail(exitcode.Failure, "%s: %v", path, err)
+			if pathErr == nil {
+				if _, err := config.Load(path, &cfg); err != nil {
+					return fail(exitcode.Failure, "%s: %v", path, err)
+				}
 			}
 			cfg.Server.ApplyEnv(env.lookup)
 			cfg.Server.ApplyFlags(cmd.Flags())
 			if err := cfg.Server.Validate(); err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
+			token, err := serverToken(env, path, pathErr)
+			if err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
 			s := cfg.Server
@@ -66,7 +95,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				return fail(exitcode.Failure, "listen: %v", err)
 			}
 			hosts := host.NewService(host.NewStore(db))
-			handler := server.NewRouter(logger,
+			handler := server.NewHandler(logger, token,
 				health.NewController(health.NewService(db), logger),
 				host.NewController(hosts, logger),
 				roster.NewController(roster.NewService(roster.NewStore(db), hosts), logger),

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -67,6 +68,7 @@ func TestServer_UnreachableDatabaseExitsOneBeforeListening(t *testing.T) {
 	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{
 		"UTENA_DATABASE_URL": "postgres://u:p@" + dead + "/d?sslmode=disable",
 		"UTENA_LISTEN":       taken.Addr().String(),
+		"UTENA_TOKEN":        testsupport.Token,
 	}), "server")
 
 	assert.Equal(t, 1, code, stderr)
@@ -83,6 +85,7 @@ func TestServer_DatabaseThatNeverAnswersExitsOneWithinTheTimeout(t *testing.T) {
 		"UTENA_DATABASE_URL":     "postgres://u:p@" + addr + "/d",
 		"UTENA_DATABASE_TIMEOUT": "300ms",
 		"UTENA_LISTEN":           "127.0.0.1:0",
+		"UTENA_TOKEN":            testsupport.Token,
 	}), "server")
 
 	assert.Equal(t, 1, code, stderr)
@@ -99,6 +102,10 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"listen":"`+addr+`","database_url":"`+dbURL+`","shutdown_timeout":"1s"}}`), 0o600))
 	env := envWith(t, map[string]string{"UTENA_CONFIG": path})
 	code, _, stderr := runWithEnv(t, env, "config", "set", "server", "http://somewhere")
+	require.Equal(t, 0, code, stderr)
+	withStdin := env
+	withStdin.stdin = strings.NewReader(testsupport.Token + "\n")
+	code, _, stderr = runWithEnv(t, withStdin, "config", "set", "token")
 	require.Equal(t, 0, code, stderr)
 
 	done := make(chan int, 1)
@@ -137,6 +144,7 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 		"UTENA_LISTEN":           addr,
 		"UTENA_DATABASE_TIMEOUT": "30s",
 		"UTENA_SHUTDOWN_TIMEOUT": "300ms",
+		"UTENA_TOKEN":            testsupport.Token,
 	})
 
 	type result struct {

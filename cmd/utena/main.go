@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -57,7 +56,11 @@ func newRecordClient(env environment) *api.Client {
 	if err := cfg.Client.Validate(); err != nil {
 		return api.NewUnsetClient(err)
 	}
-	return api.NewClient(cfg.Client.Server, http.DefaultClient, cfg.Client.TimeoutValue())
+	client, err := buildRecordClient(env, path, cfg.Client)
+	if err != nil {
+		return api.NewUnsetClient(err)
+	}
+	return client
 }
 
 func newContext(parent context.Context) (context.Context, context.CancelFunc) {

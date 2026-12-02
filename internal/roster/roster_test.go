@@ -3,7 +3,6 @@ package roster_test
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"testing"
 	"time"
 
@@ -18,7 +17,7 @@ import (
 func newClient(t *testing.T) (*testsupport.RecordServer, *api.Client) {
 	t.Helper()
 	rec := testsupport.NewRecordServer(t)
-	return rec, api.NewClient(rec.URL, http.DefaultClient, 5*time.Second)
+	return rec, api.NewClient(rec.URL, rec.HTTP, 5*time.Second)
 }
 
 func category(t *testing.T, err error) apperror.Category {

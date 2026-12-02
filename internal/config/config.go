@@ -53,12 +53,15 @@ func Save(path string, c Config) error {
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
+	return writeFile(path, append(data, '\n'), ".config-*.tmp")
+}
+
+func writeFile(path string, data []byte, pattern string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
+	tmp, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return err
 	}

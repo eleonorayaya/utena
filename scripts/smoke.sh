@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset UTENA_TOKEN
 
 name=${POSTGRES_NAME:?}
 port=${POSTGRES_PORT:?}
@@ -31,6 +32,8 @@ cat >"$tmp/config.json" <<EOF
 {"server":{"listen":"$listen","database_url":"postgres://postgres:utena@127.0.0.1:$port/$db","shutdown_timeout":"5s"}}
 EOF
 export UTENA_CONFIG="$tmp/config.json"
+openssl rand -hex 32 | out/utena config set token
+test "$(stat -f %Lp "$tmp/token" 2>/dev/null || stat -c %a "$tmp/token")" = 600
 
 start() {
   out/utena server >"$1" 2>&1 &
@@ -99,6 +102,26 @@ expect 0 out/utena repo rm smoke
 expect 3 out/utena repo rm smoke
 expect 0 out/utena repo ls
 test ! -s "$tmp/out"
+
+echo "== authentication"
+mkdir "$tmp/notoken"
+export UTENA_CONFIG="$tmp/notoken/client.json"
+out/utena config set server "http://$listen"
+expect 2 out/utena repo ls
+test ! -s "$tmp/out"
+unauth=$(curl -s -o /dev/null -w '%{http_code}' "http://$listen/hosts")
+echo "GET /hosts without a token: $unauth"
+test "$unauth" = 401
+unauth=$(curl -s -o /dev/null -w '%{http_code}' "http://$listen/no/such/route")
+echo "GET /no/such/route without a token: $unauth"
+test "$unauth" = 401
+open=$(curl -s -o /dev/null -w '%{http_code}' "http://$listen/healthz")
+echo "GET /healthz without a token: $open"
+test "$open" = 200
+cp "$tmp/config.json" "$tmp/notoken/config.json"
+export UTENA_CONFIG="$tmp/notoken/config.json"
+expect 2 out/utena server
+grep -q UTENA_TOKEN "$tmp/err"
 
 export UTENA_CONFIG="$tmp/config.json"
 code=0; stop || code=$?
