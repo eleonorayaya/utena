@@ -27,6 +27,7 @@ type Shim struct {
 	state    string
 	mu       sync.Mutex
 	expected bool
+	rules    int
 }
 
 const shimRefusalStatus = 97
@@ -67,6 +68,28 @@ func (s *Shim) ReplyFor(subcommand, stdout, stderr string, status int) {
 	s.writeState("for-"+subcommand+"-stdout", stdout)
 	s.writeState("for-"+subcommand+"-stderr", stderr)
 	s.writeState("for-"+subcommand+"-status", strconv.Itoa(status))
+}
+
+func (s *Shim) ReplyWhen(args []string, stdout, stderr string, status int) {
+	s.t.Helper()
+	s.mu.Lock()
+	s.rules++
+	n := s.rules
+	s.mu.Unlock()
+	prefix := "when-" + strconv.Itoa(n) + "-"
+	s.writeState(prefix+"stdout", stdout)
+	s.writeState(prefix+"stderr", stderr)
+	s.writeState(prefix+"status", strconv.Itoa(status))
+	s.writeState(prefix+"key", joinKey(args))
+}
+
+func joinKey(args []string) string {
+	var b strings.Builder
+	for _, a := range args {
+		b.WriteString(a)
+		b.WriteByte(0x1f)
+	}
+	return b.String()
 }
 
 func (s *Shim) BlockUntilKilled() {
@@ -161,11 +184,23 @@ if [ $# -gt 0 ]; then printf '%s\0' "$@" > "$c/args"; fi
 env | grep -E '^(BEADS_|BD_|DO_NOT_TRACK=)' > "$c/env"
 : > "$c/done"
 if [ -f "$D/block" ]; then exec sleep 3600; fi
+if [ "$1" = "--actor" ] && [ "$3" = "-C" ]; then shift 4; fi
 sub=$1
-if [ "$1" = "--actor" ] && [ "$3" = "-C" ]; then sub=$5; fi
 case "$sub" in *[!a-z0-9-]*) sub= ;; esac
 p="$D/"
 if [ -n "$sub" ] && [ -f "$D/for-$sub-status" ]; then p="$D/for-$sub-"; fi
+key=$(printf '%s\037' "$@")
+i=1
+best=-1
+while [ -f "$D/when-$i-key" ]; do
+	rk=$(cat "$D/when-$i-key")
+	case "$key" in
+	"$rk"*)
+		if [ ${#rk} -ge "$best" ]; then best=${#rk}; p="$D/when-$i-"; fi
+		;;
+	esac
+	i=$((i+1))
+done
 if [ -f "${p}stdout" ]; then cat "${p}stdout"; fi
 if [ -f "${p}stderr" ]; then cat "${p}stderr" >&2; fi
 s=0

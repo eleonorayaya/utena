@@ -1,0 +1,822 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/work"
+)
+
+func pieceJSON(id string, labels ...string) string {
+	return item(id, "Piece", "epic", "open", "", "", labels...)
+}
+
+func item(id, title, typ, status, assignee, parent string, labels ...string) string {
+	quoted := make([]string, len(labels))
+	for i, l := range labels {
+		quoted[i] = fmt.Sprintf("%q", l)
+	}
+	s := fmt.Sprintf("{\"id\":%q,\"title\":%q,\"status\":%q,\"issue_type\":%q,\"labels\":[%s]", id, title, status, typ, strings.Join(quoted, ","))
+	if assignee != "" {
+		s += fmt.Sprintf(",\"assignee\":%q", assignee)
+	}
+	if parent != "" {
+		s += fmt.Sprintf(",\"parent\":%q", parent)
+	}
+	return s + "}"
+}
+
+func list(items ...string) string { return "[" + strings.Join(items, ",") + "]" }
+
+func (p *projectWorld) pre(actor string) []string {
+	return []string{"--actor", actor, "-C", p.work.Dir}
+}
+
+func (p *projectWorld) args() [][]string {
+	var out [][]string
+	for _, c := range p.shim.Calls() {
+		out = append(out, c.Args)
+	}
+	return out
+}
+
+func (p *projectWorld) call(actor string, rest ...string) []string {
+	return append(p.pre(actor), rest...)
+}
+
+func (p *projectWorld) writes() [][]string {
+	var out [][]string
+	for _, a := range p.args() {
+		switch a[4] {
+		case "create", "note", "label", "close":
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (p *projectWorld) withAgent(ws, name string) {
+	p.t.Helper()
+	_, err := p.client.AddWorkspace(context.Background(), ws, "host-a")
+	require.NoError(p.t, err)
+	p.addAgent(ws, name, "claude", "c1")
+}
+
+func TestWorkCaller_NeitherFlagIsOwnerAndTheEnvironmentIsNotRead(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.env = withEnv(p.env, map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "impl"})
+	p.shim.Reply("[]", "", 0)
+
+	code, _, stderr := p.run(p.source, "work", "ls")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "100", "--readonly")}, p.args())
+}
+
+func TestWorkCaller_BothFlagsGiveWsDotName(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.withAgent("ws", "impl")
+	p.shim.Reply("[]", "", 0)
+
+	code, _, stderr := p.run(p.source, "work", "ls", "-w", "ws", "--as", "impl")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "100", "--readonly")}, p.args())
+}
+
+func TestWorkCaller_Refusals(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		args []string
+		code int
+		msg  string
+	}{
+		"-w alone":                    {[]string{"-w", "ws"}, 2, "go together"},
+		"--as alone":                  {[]string{"--as", "impl"}, 2, "go together"},
+		"bad workspace":               {[]string{"-w", "W S", "--as", "impl"}, 2, "-w"},
+		"bad agent":                   {[]string{"-w", "ws", "--as", "Impl"}, 2, "--as"},
+		"empty agent":                 {[]string{"-w", "ws", "--as", ""}, 2, "--as"},
+		"agent not in the record":     {[]string{"-w", "ws", "--as", "ghost"}, 3, "agent ghost is not in workspace ws in the record"},
+		"workspace not in the record": {[]string{"-w", "nows", "--as", "impl"}, 3, "agent impl is not in workspace nows in the record"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.withAgent("ws", "impl")
+
+			code, stdout, stderr := p.run(p.source, append([]string{"work", "ls"}, tc.args...)...)
+
+			assert.Equal(t, tc.code, code, stderr)
+			assert.Empty(t, stdout)
+			assert.Contains(t, stderr, tc.msg)
+			assert.Empty(t, p.args())
+		})
+	}
+}
+
+func TestWorkNew_APieceIsAnEpicWithTheProjectLabel(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.add("host-a", "asumi")
+	p.shim.ReplyFor("create", "ut-p1\n", "", 0)
+
+	code, stdout, stderr := p.run(p.source, "work", "new", "-p", "asumi", "A piece")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "ut-p1\n", stdout)
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A piece", "-t", "epic", "-l", "project:asumi", "--silent")}, p.args())
+}
+
+func TestWorkNew_ATaskTakesTheParentsProject(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		flags  []string
+		parent string
+		want   []string
+	}{
+		"plain":             {nil, pieceJSON("ut-p1", "project:asumi"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:asumi", "--silent"}},
+		"-p equal":          {[]string{"-p", "asumi"}, pieceJSON("ut-p1", "project:asumi"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:asumi", "--silent"}},
+		"after and tags":    {[]string{"--after", "ut-p1.1", "--after", "ut-other.2", "--tag", "role:x", "--tag", "slow"}, pieceJSON("ut-p1", "project:asumi"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "--deps", "ut-p1.1,ut-other.2", "-l", "project:asumi,role:x,slow", "--silent"}},
+		"a split of a task": {nil, item("ut-p1", "Task", "task", "open", "", "ut-p0", "project:asumi", "role:y"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:asumi", "--silent"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", list(tc.parent), "", 0)
+			p.shim.ReplyFor("create", "ut-p1.7\n", "", 0)
+
+			code, stdout, stderr := p.run(p.source, append([]string{"work", "new", "T", "--parent", "ut-p1"}, tc.flags...)...)
+
+			assert.Equal(t, 0, code, stderr)
+			assert.Equal(t, "ut-p1.7\n", stdout)
+			assert.Equal(t, [][]string{p.call("owner", "show", "ut-p1", "--json", "--readonly"), p.call("owner", tc.want...)}, p.args())
+		})
+	}
+}
+
+func TestWorkNew_ATaskAsACallerRunsAsThatActor(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.withAgent("ws", "impl")
+	p.shim.ReplyFor("show", list(pieceJSON("ut-p1", "project:asumi")), "", 0)
+	p.shim.ReplyFor("create", "ut-p1.1\n", "", 0)
+
+	code, _, stderr := p.run(p.source, "work", "new", "T", "--parent", "ut-p1", "-w", "ws", "--as", "impl")
+
+	assert.Equal(t, 0, code, stderr)
+	for _, a := range p.args() {
+		assert.Equal(t, []string{"--actor", "ws.impl"}, a[:2])
+	}
+}
+
+func TestWorkNew_ATitleThatStartsWithADashReachesBdAttached(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("show", list(pieceJSON("ut-p1", "project:asumi")), "", 0)
+	p.shim.ReplyFor("create", "ut-p1.1\n", "", 0)
+
+	code, _, stderr := p.run(p.source, "work", "new", "--parent", "ut-p1", "--", "-dash title")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, p.call("owner", "create", "--title=-dash title", "-t", "task", "--parent", "ut-p1", "-l", "project:asumi", "--silent"), p.args()[1])
+}
+
+func TestWorkNew_RulesThatCreateNothing(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		show  string
+		flags []string
+		code  int
+		msg   string
+	}{
+		"another project than the parent's": {list(pieceJSON("ut-p1", "project:asumi")), []string{"-p", "other"}, 1, "belongs to project asumi, not other"},
+		"a parent with no label":            {list(pieceJSON("ut-p1")), nil, 1, "ut-p1 has no project label"},
+		"a parent with two labels":          {list(pieceJSON("ut-p1", "project:a", "project:b")), nil, 1, "ut-p1 has more than one project label"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", tc.show, "", 0)
+
+			code, stdout, stderr := p.run(p.source, append([]string{"work", "new", "T", "--parent", "ut-p1"}, tc.flags...)...)
+
+			assert.Equal(t, tc.code, code, stderr)
+			assert.Empty(t, stdout)
+			assert.Contains(t, stderr, tc.msg)
+			assert.Empty(t, p.writes())
+		})
+	}
+
+	t.Run("an unknown parent", func(t *testing.T) {
+		t.Parallel()
+		p := newProjectWorld(t, "host-a")
+		p.shim.ReplyFor("show", "", "Issue ut-nope not found", 1)
+
+		code, _, stderr := p.run(p.source, "work", "new", "T", "--parent", "ut-nope")
+
+		assert.Equal(t, 3, code, stderr)
+		assert.Contains(t, stderr, "not found")
+		assert.Empty(t, p.writes())
+	})
+
+	t.Run("an unknown project for a piece", func(t *testing.T) {
+		t.Parallel()
+		p := newProjectWorld(t, "host-a")
+		p.add("host-b", "asumi")
+
+		code, _, stderr := p.run(p.source, "work", "new", "-p", "asumi", "T")
+
+		assert.Equal(t, 3, code, stderr)
+		assert.Contains(t, stderr, "project asumi is not known on host host-a")
+		assert.Empty(t, p.args())
+	})
+}
+
+func TestWorkNew_UsageErrorsMakeNoBdCall(t *testing.T) {
+	t.Parallel()
+	tests := map[string][]string{
+		"a project tag":             {"work", "new", "T", "--parent", "ut-1", "--tag", "project:x"},
+		"a bad tag":                 {"work", "new", "T", "--parent", "ut-1", "--tag", "-x"},
+		"a bad id":                  {"work", "new", "T", "--parent", "bad id"},
+		"a bad after id":            {"work", "new", "T", "--parent", "ut-1", "--after", "a b"},
+		"no title":                  {"work", "new", "--parent", "ut-1"},
+		"an empty title":            {"work", "new", "", "--parent", "ut-1"},
+		"a title with a newline":    {"work", "new", "a\nb", "-p", "asumi"},
+		"after without a parent":    {"work", "new", "T", "-p", "asumi", "--after", "ut-1"},
+		"tag without a parent":      {"work", "new", "T", "-p", "asumi", "--tag", "x"},
+		"a piece without a project": {"work", "new", "T"},
+		"a bad project name":        {"work", "new", "T", "-p", "Bad Name"},
+		"two titles":                {"work", "new", "A", "B", "-p", "asumi"},
+	}
+	for name, args := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.add("host-a", "asumi")
+
+			code, stdout, stderr := p.run(p.source, args...)
+
+			assert.Equal(t, 2, code, stderr)
+			assert.Empty(t, stdout)
+			assert.Empty(t, p.args())
+		})
+	}
+}
+
+func TestWorkNew_OutputThatIsNotAnIdExitsFour(t *testing.T) {
+	t.Parallel()
+	for _, out := range []string{"", "two words\n", "ut-1\nut-2\n", "-x\n"} {
+		p := newProjectWorld(t, "host-a")
+		p.add("host-a", "asumi")
+		p.shim.ReplyFor("create", out, "", 0)
+
+		code, stdout, stderr := p.run(p.source, "work", "new", "-p", "asumi", "T")
+
+		assert.Equal(t, 4, code, "%q: %s", out, stderr)
+		assert.Empty(t, stdout)
+	}
+}
+
+func TestWorkLs_EachFormsExactBdArguments(t *testing.T) {
+	t.Parallel()
+	blockedReply := list(item("a", "T", "task", "open", "", ""), item("b", "E", "epic", "open", "", ""))
+	tests := map[string]struct {
+		args  []string
+		reply string
+		want  []string
+	}{
+		"default":          {[]string{"work", "ls"}, "[]", []string{"list", "--json", "--limit", "100", "--readonly"}},
+		"project and tags": {[]string{"work", "ls", "-p", "asumi", "--tag", "role:x", "--tag", "slow"}, "[]", []string{"list", "--json", "--limit", "100", "-l", "project:asumi", "-l", "role:x", "-l", "slow", "--readonly"}},
+		"ready":            {[]string{"work", "ls", "--ready", "-p", "asumi"}, "[]", []string{"ready", "--json", "--limit", "100", "-t", "task", "-l", "project:asumi", "--readonly"}},
+		"blocked":          {[]string{"work", "ls", "--blocked", "--tag", "x"}, blockedReply, []string{"blocked", "--json", "-l", "x", "--readonly"}},
+		"mine":             {[]string{"work", "ls", "--mine"}, "[]", []string{"list", "--json", "--limit", "100", "--assignee", "owner", "--readonly"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.Reply(tc.reply, "", 0)
+
+			code, _, stderr := p.run(p.source, tc.args...)
+
+			assert.Equal(t, 0, code, stderr)
+			assert.Equal(t, [][]string{p.call("owner", tc.want...)}, p.args())
+		})
+	}
+
+	t.Run("mine is the callers actor", func(t *testing.T) {
+		t.Parallel()
+		p := newProjectWorld(t, "host-a")
+		p.withAgent("ws", "impl")
+		p.shim.Reply("[]", "", 0)
+
+		code, _, stderr := p.run(p.source, "work", "ls", "--mine", "-w", "ws", "--as", "impl")
+
+		assert.Equal(t, 0, code, stderr)
+		assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "100", "--assignee", "ws.impl", "--readonly")}, p.args())
+	})
+}
+
+func TestWorkLs_ListLines(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.Reply(list(
+		item("ut-1", "A piece", "epic", "open", "", "", "project:asumi"),
+		item("ut-1.1", "A task", "task", "in_progress", "ws.impl", "ut-1", "project:asumi", "role:x"),
+		item("ut-2", "A bug", "bug", "open", "", "", "project:a", "project:b"),
+		item("ut-3", "No label", "task", "open", "", ""),
+	), "", 0)
+
+	code, stdout, stderr := p.run(p.source, "work", "ls")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Empty(t, stderr)
+	assert.Equal(t, "ut-1\tpiece\topen\t-\tasumi\tA piece\n"+
+		"ut-1.1\ttask\tin_progress\tws.impl\tasumi\tA task\n"+
+		"ut-2\tbug\topen\t-\ta,b\tA bug\n"+
+		"ut-3\ttask\topen\t-\t-\tNo label\n", stdout)
+}
+
+func TestWorkLs_BlockedListsTasksOnly(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.Reply(list(item("a", "T", "task", "open", "", "", "project:x"), item("b", "E", "epic", "open", "", "", "project:x")), "", 0)
+
+	_, stdout, _ := p.run(p.source, "work", "ls", "--blocked")
+
+	assert.Equal(t, "a\ttask\topen\t-\tx\tT\n", stdout)
+}
+
+func TestWorkLs_AHundredResultsPrintTheNote(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{99, 100} {
+		p := newProjectWorld(t, "host-a")
+		var items []string
+		for i := 0; i < n; i++ {
+			items = append(items, item(fmt.Sprintf("ut-%d", i), "T", "task", "open", "", "", "project:x"))
+		}
+		p.shim.Reply(list(items...), "", 0)
+
+		code, stdout, stderr := p.run(p.source, "work", "ls")
+
+		assert.Equal(t, 0, code)
+		assert.Equal(t, n, strings.Count(stdout, "\n"))
+		if n == 100 {
+			assert.Equal(t, "utena: work ls: showing the first 100 items\n", stderr)
+		} else {
+			assert.Empty(t, stderr)
+		}
+	}
+	p := newProjectWorld(t, "host-a")
+	var items []string
+	for i := 0; i < 130; i++ {
+		items = append(items, item(fmt.Sprintf("ut-%d", i), "T", "task", "open", "", "", "project:x"))
+	}
+	p.shim.Reply(list(items...), "", 0)
+	code, stdout, stderr := p.run(p.source, "work", "ls", "--blocked")
+	assert.Equal(t, 0, code)
+	assert.Equal(t, 100, strings.Count(stdout, "\n"), "blocked has no bd limit, so it is cut here")
+	assert.Contains(t, stderr, "showing the first 100 items")
+}
+
+func TestWorkLs_OneItemWithItsNotesAndTasks(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	show := "[{\"id\":\"ut-1.2\",\"title\":\"The task\",\"status\":\"in_progress\",\"issue_type\":\"task\",\"assignee\":\"ws.impl\",\"labels\":[\"project:asumi\",\"role:x\",\"slow\"],\"parent\":\"ut-1\",\"notes\":\"pr=7\\nhead=abc\"," +
+		"\"dependencies\":[{\"id\":\"ut-1.1\",\"dependency_type\":\"blocks\",\"labels\":[\"project:asumi\"]},{\"id\":\"ut-1\",\"dependency_type\":\"parent-child\"},{\"id\":\"ut-9\",\"depends_on_id\":\"ut-9\",\"type\":\"blocks\"}]}]"
+	p.shim.ReplyFor("show", show, "", 0)
+	p.shim.ReplyFor("children", list(item("ut-1.2.1", "Sub one", "task", "closed", "", "ut-1.2"), item("ut-1.2.2", "Sub two", "task", "open", "ws.other", "ut-1.2")), "", 0)
+
+	code, stdout, stderr := p.run(p.source, "work", "ls", "ut-1.2")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "ut-1.2\tThe task\n"+
+		"type: task\n"+
+		"project: asumi\n"+
+		"status: in_progress\n"+
+		"holder: ws.impl\n"+
+		"tags: role:x,slow\n"+
+		"parent: ut-1\n"+
+		"after: ut-1.1,ut-9\n"+
+		"notes:\n"+
+		"  pr=7\n"+
+		"  head=abc\n"+
+		"tasks:\n"+
+		"ut-1.2.1\tclosed\t-\tSub one\n"+
+		"ut-1.2.2\topen\tws.other\tSub two\n", stdout)
+	assert.Equal(t, [][]string{p.call("owner", "show", "ut-1.2", "--json", "--readonly"), p.call("owner", "children", "ut-1.2", "--json", "--readonly")}, p.args())
+}
+
+func TestWorkLs_APieceWithNothingElse(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:a", "project:b")), "", 0)
+	p.shim.ReplyFor("children", "[]", "", 0)
+
+	_, stdout, _ := p.run(p.source, "work", "ls", "ut-1")
+
+	assert.Equal(t, "ut-1\tPiece\ntype: piece\nproject: a,b\nstatus: open\nholder: -\ntags: -\n", stdout)
+}
+
+func TestWorkLs_UsageErrors(t *testing.T) {
+	t.Parallel()
+	tests := map[string][]string{
+		"ready and blocked": {"work", "ls", "--ready", "--blocked"},
+		"ready and mine":    {"work", "ls", "--ready", "--mine"},
+		"blocked and mine":  {"work", "ls", "--blocked", "--mine"},
+		"an id and -p":      {"work", "ls", "ut-1", "-p", "asumi"},
+		"an id and --tag":   {"work", "ls", "ut-1", "--tag", "x"},
+		"an id and --ready": {"work", "ls", "ut-1", "--ready"},
+		"a bad id":          {"work", "ls", "bad id"},
+		"a bad tag":         {"work", "ls", "--tag", "project:x"},
+		"two ids":           {"work", "ls", "a", "b"},
+	}
+	for name, args := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+
+			code, stdout, _ := p.run(p.source, args...)
+
+			assert.Equal(t, 2, code)
+			assert.Empty(t, stdout)
+			assert.Empty(t, p.args())
+		})
+	}
+}
+
+func TestWorkNoteTagClose_ExactArguments(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		args []string
+		want []string
+	}{
+		"note":                 {[]string{"work", "note", "ut-1", "pr=7 head=abc"}, []string{"note", "ut-1", "--", "pr=7 head=abc"}},
+		"a note with a dash":   {[]string{"work", "note", "ut-1", "--", "-x leading"}, []string{"note", "ut-1", "--", "-x leading"}},
+		"tag":                  {[]string{"work", "tag", "ut-1", "stuck"}, []string{"label", "add", "ut-1", "stuck"}},
+		"several tags":         {[]string{"work", "tag", "ut-1", "stuck", "role:x", "ready-to-merge"}, []string{"label", "add", "ut-1", "stuck,role:x,ready-to-merge"}},
+		"tag --rm":             {[]string{"work", "tag", "ut-1", "stuck", "slow", "--rm"}, []string{"label", "remove", "ut-1", "stuck,slow"}},
+		"close":                {[]string{"work", "close", "ut-1"}, []string{"close", "ut-1"}},
+		"close with a reason":  {[]string{"work", "close", "ut-1", "--reason", "merged in 7"}, []string{"close", "ut-1", "--reason=merged in 7"}},
+		"a reason with a dash": {[]string{"work", "close", "ut-1", "--reason=-x done"}, []string{"close", "ut-1", "--reason=-x done"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+
+			code, stdout, stderr := p.run(p.source, tc.args...)
+
+			assert.Equal(t, 0, code, stderr)
+			assert.Empty(t, stdout)
+			assert.Equal(t, [][]string{p.call("owner", tc.want...)}, p.args())
+		})
+	}
+
+	t.Run("as a caller", func(t *testing.T) {
+		t.Parallel()
+		p := newProjectWorld(t, "host-a")
+		p.withAgent("ws", "impl")
+
+		code, _, stderr := p.run(p.source, "work", "note", "ut-1", "hi", "-w", "ws", "--as", "impl")
+
+		assert.Equal(t, 0, code, stderr)
+		assert.Equal(t, [][]string{p.call("ws.impl", "note", "ut-1", "--", "hi")}, p.args())
+	})
+}
+
+func TestWorkNoteTagClose_BdAnswers(t *testing.T) {
+	t.Parallel()
+	refusal := "cannot close ut-1: 3 open child issue(s); close children first or use --force to override"
+	tests := map[string]struct {
+		args   []string
+		stderr string
+		status int
+		code   int
+		msg    string
+	}{
+		"close refused":        {[]string{"work", "close", "ut-1"}, refusal, 1, 1, refusal},
+		"close of a held task": {[]string{"work", "close", "ut-1"}, "cannot close ut-1: assignee is \"owner\", actor is \"ws.x\"; reclaim or use --force to override", 1, 1, "assignee is"},
+		"close, no issue":      {[]string{"work", "close", "ut-nope"}, "Error: resolving \"ut-nope\": no issue found matching \"ut-nope\"", 1, 3, "no issue found"},
+		"note, no issue":       {[]string{"work", "note", "ut-nope", "x"}, "Error: resolving \"ut-nope\": no issue found matching \"ut-nope\"", 1, 3, "no issue found"},
+		"tag, no issue":        {[]string{"work", "tag", "ut-nope", "x"}, "Error: resolving \"ut-nope\": no issue found matching \"ut-nope\"", 1, 3, "no issue found"},
+		"another bd failure":   {[]string{"work", "note", "ut-1", "x"}, "dolt exploded", 1, 1, "dolt exploded"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.Reply("", tc.stderr, tc.status)
+
+			code, stdout, stderr := p.run(p.source, tc.args...)
+
+			assert.Equal(t, tc.code, code, stderr)
+			assert.Empty(t, stdout)
+			assert.True(t, strings.HasPrefix(stderr, "utena: work "), stderr)
+			assert.Contains(t, stderr, tc.msg)
+		})
+	}
+}
+
+func TestWorkNoteTagClose_UsageErrorsMakeNoBdCall(t *testing.T) {
+	t.Parallel()
+	tests := map[string][]string{
+		"a note of -f":            {"work", "note", "ut-1", "--", "-f"},
+		"a note of --force":       {"work", "note", "ut-1", "--", "--force"},
+		"an empty note":           {"work", "note", "ut-1", ""},
+		"a note with a newline":   {"work", "note", "ut-1", "a\nb"},
+		"a bad id":                {"work", "note", "bad id", "x"},
+		"note with one operand":   {"work", "note", "ut-1"},
+		"a project tag":           {"work", "tag", "ut-1", "project:x"},
+		"a bad tag":               {"work", "tag", "ut-1", "a b"},
+		"one good, one bad tag":   {"work", "tag", "ut-1", "ok", "-x"},
+		"tag without a tag":       {"work", "tag", "ut-1"},
+		"a bad close id":          {"work", "close", "-x"},
+		"an empty reason":         {"work", "close", "ut-1", "--reason", ""},
+		"a reason with a newline": {"work", "close", "ut-1", "--reason", "a\nb"},
+	}
+	for name, args := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+
+			code, stdout, _ := p.run(p.source, args...)
+
+			assert.Equal(t, 2, code)
+			assert.Empty(t, stdout)
+			assert.Empty(t, p.args())
+		})
+	}
+}
+
+type moveTree struct {
+	p *projectWorld
+}
+
+func (m moveTree) setup(rootLabels, c1Labels, g1Labels []string) {
+	p := m.p
+	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(item("ut-1", "Piece", "epic", "open", "", "", rootLabels...)), "", 0)
+	p.shim.ReplyWhen([]string{"children", "ut-1"}, list(
+		item("ut-1.1", "One", "task", "open", "", "ut-1", c1Labels...),
+		item("ut-1.2", "Two", "task", "open", "", "ut-1", "project:new")), "", 0)
+	p.shim.ReplyWhen([]string{"children", "ut-1.1"}, list(item("ut-1.1.1", "Done", "task", "closed", "", "ut-1.1", g1Labels...)), "", 0)
+	p.shim.Reply("[]", "", 0)
+}
+
+func TestWorkMove_WalksTheTreeAndRelabelsRootFirst(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.add("host-a", "new")
+	moveTree{p}.setup([]string{"project:old"}, []string{"project:old", "project:older"}, []string{"project:old"})
+
+	code, stdout, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "new")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Empty(t, stdout)
+	assert.Equal(t, [][]string{
+		p.call("owner", "show", "ut-1", "--json", "--readonly"),
+		p.call("owner", "children", "ut-1", "--json", "--readonly"),
+		p.call("owner", "children", "ut-1.1", "--json", "--readonly"),
+		p.call("owner", "children", "ut-1.1.1", "--json", "--readonly"),
+		p.call("owner", "children", "ut-1.2", "--json", "--readonly"),
+		p.call("owner", "label", "add", "ut-1", "project:new"),
+		p.call("owner", "label", "remove", "ut-1", "project:old"),
+		p.call("owner", "label", "add", "ut-1.1", "project:new"),
+		p.call("owner", "label", "remove", "ut-1.1", "project:old,project:older"),
+		p.call("owner", "label", "add", "ut-1.1.1", "project:new"),
+		p.call("owner", "label", "remove", "ut-1.1.1", "project:old"),
+	}, p.args())
+	for _, a := range p.args() {
+		assert.NotContains(t, a, "--force")
+	}
+}
+
+func TestWorkMove_ARefusalStopsWithTheCountAndASecondRunFinishes(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.add("host-a", "new")
+	tree := moveTree{p}
+	tree.setup([]string{"project:old"}, []string{"project:old"}, []string{"project:old"})
+	p.shim.ReplyWhen([]string{"label", "add", "ut-1.1"}, "", "label refused", 1)
+
+	code, stdout, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "new")
+
+	assert.Equal(t, 1, code, stderr)
+	assert.Empty(t, stdout)
+	assert.Equal(t, "utena: work move: stopped at ut-1.1: label refused; 1 of 4 items moved; run the same command again to finish\n", stderr)
+	assert.Len(t, p.writes(), 3)
+
+	before := len(p.args())
+	tree.setup([]string{"project:new"}, []string{"project:old"}, []string{"project:old"})
+	p.shim.ReplyWhen([]string{"label", "add", "ut-1.1"}, "", "", 0)
+	code, _, stderr = p.run(p.source, "work", "move", "ut-1", "-p", "new")
+
+	assert.Equal(t, 0, code, stderr)
+	var again [][]string
+	for _, a := range p.args()[before:] {
+		if a[4] == "label" {
+			again = append(again, a)
+		}
+	}
+	assert.Equal(t, [][]string{
+		p.call("owner", "label", "add", "ut-1.1", "project:new"),
+		p.call("owner", "label", "remove", "ut-1.1", "project:old"),
+		p.call("owner", "label", "add", "ut-1.1.1", "project:new"),
+		p.call("owner", "label", "remove", "ut-1.1.1", "project:old"),
+	}, again)
+}
+
+func TestWorkMove_ATaskWithAParentIsRefusedWithNoLabelCall(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.add("host-a", "new")
+	p.shim.ReplyFor("show", list(item("ut-1.1", "T", "task", "open", "", "ut-1", "project:old")), "", 0)
+
+	code, _, stderr := p.run(p.source, "work", "move", "ut-1.1", "-p", "new")
+
+	assert.Equal(t, 1, code, stderr)
+	assert.Contains(t, stderr, "ut-1.1 is a task of ut-1; move the piece")
+	assert.Empty(t, p.writes())
+	assert.Len(t, p.args(), 1)
+}
+
+func TestWorkMove_MoreThanFiveHundredItemsExitOneBeforeAnyChange(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.add("host-a", "new")
+	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(pieceJSON("ut-1", "project:old")), "", 0)
+	var kids []string
+	for i := 0; i < 500; i++ {
+		kids = append(kids, item(fmt.Sprintf("ut-1.%d", i), "T", "task", "open", "", "ut-1", "project:old"))
+	}
+	p.shim.ReplyWhen([]string{"children", "ut-1"}, list(kids...), "", 0)
+	p.shim.Reply("[]", "", 0)
+
+	code, _, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "new")
+
+	assert.Equal(t, 1, code, stderr)
+	assert.Contains(t, stderr, "more than 500 items")
+	assert.Empty(t, p.writes())
+}
+
+func TestWorkMove_UnknownProjectUnknownItemAndUsage(t *testing.T) {
+	t.Parallel()
+	t.Run("an unknown project", func(t *testing.T) {
+		t.Parallel()
+		p := newProjectWorld(t, "host-a")
+
+		code, _, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "ghost")
+
+		assert.Equal(t, 3, code, stderr)
+		assert.Contains(t, stderr, "project ghost is not known")
+		assert.Empty(t, p.args())
+	})
+	t.Run("an unknown item", func(t *testing.T) {
+		t.Parallel()
+		p := newProjectWorld(t, "host-a")
+		p.add("host-a", "new")
+		p.shim.ReplyFor("show", "", "Issue ut-nope not found", 1)
+
+		code, _, stderr := p.run(p.source, "work", "move", "ut-nope", "-p", "new")
+
+		assert.Equal(t, 3, code, stderr)
+		assert.Empty(t, p.writes())
+	})
+	for name, args := range map[string][]string{
+		"no project": {"work", "move", "ut-1"},
+		"a bad id":   {"work", "move", "bad id", "-p", "new"},
+		"a bad name": {"work", "move", "ut-1", "-p", "Bad Name"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			code, _, _ := p.run(p.source, args...)
+			assert.Equal(t, 2, code)
+			assert.Empty(t, p.args())
+		})
+	}
+}
+
+func workUnavailable() []struct {
+	name  string
+	setup func(p *projectWorld) workSource
+} {
+	return []struct {
+		name  string
+		setup func(p *projectWorld) workSource
+	}{
+		{"work settings unset", func(p *projectWorld) workSource {
+			path := filepath.Join(p.t.TempDir(), "config.json")
+			require.NoError(p.t, writeConfigFile(path, `{"client":{"host":"host-a"}}`))
+			return newWorkSource(configEnv(path), nil)
+		}},
+		{"bd not found", func(*projectWorld) workSource {
+			return func() (*work.Client, error) { return nil, fmt.Errorf("find bd: executable file not found in $PATH") }
+		}},
+		{"no source at all", func(*projectWorld) workSource { return nil }},
+		{"bd that never ends", func(p *projectWorld) workSource {
+			p.work.Timeout = "300ms"
+			p.shim.BlockUntilKilled()
+			return p.source
+		}},
+	}
+}
+
+func TestWork_EveryCommandExitsFourWhenBdCannotBeRun(t *testing.T) {
+	t.Parallel()
+	commands := map[string][]string{
+		"new a piece": {"work", "new", "-p", "asumi", "T"},
+		"new a task":  {"work", "new", "T", "--parent", "ut-1"},
+		"ls":          {"work", "ls"},
+		"ls one item": {"work", "ls", "ut-1"},
+		"note":        {"work", "note", "ut-1", "x"},
+		"tag":         {"work", "tag", "ut-1", "x"},
+		"close":       {"work", "close", "ut-1"},
+		"move":        {"work", "move", "ut-1", "-p", "asumi"},
+	}
+	for _, tc := range workUnavailable() {
+		for name, args := range commands {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				p := newProjectWorld(t, "host-a")
+				p.add("host-a", "asumi")
+				src := tc.setup(p)
+
+				code, stdout, stderr := p.run(src, args...)
+
+				assert.Equal(t, 4, code, stderr)
+				assert.Empty(t, stdout)
+				assert.True(t, strings.HasPrefix(stderr, "utena: work "), stderr)
+				if tc.name != "bd that never ends" {
+					assert.Empty(t, p.writes())
+				}
+				assert.Equal(t, []string{"asumi"}, p.names("host-a"), "the record is untouched")
+			})
+		}
+	}
+}
+
+func TestWork_ReadsAreReadOnlyAndWritesAreNot(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.add("host-a", "asumi")
+	p.add("host-a", "new")
+	p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:asumi")), "", 0)
+	p.shim.ReplyFor("create", "ut-1.1\n", "", 0)
+	p.shim.ReplyFor("children", "[]", "", 0)
+	p.shim.ReplyFor("list", "[]", "", 0)
+	p.shim.ReplyFor("ready", "[]", "", 0)
+	p.shim.ReplyFor("blocked", "[]", "", 0)
+
+	for _, args := range [][]string{
+		{"work", "new", "-p", "asumi", "P"},
+		{"work", "new", "T", "--parent", "ut-1"},
+		{"work", "ls"},
+		{"work", "ls", "--ready"},
+		{"work", "ls", "--blocked"},
+		{"work", "ls", "ut-1"},
+		{"work", "note", "ut-1", "x"},
+		{"work", "tag", "ut-1", "x"},
+		{"work", "close", "ut-1"},
+		{"work", "move", "ut-1", "-p", "new"},
+	} {
+		code, _, stderr := p.run(p.source, args...)
+		require.Equal(t, 0, code, "%v: %s", args, stderr)
+	}
+
+	writeVerbs := map[string]bool{"create": true, "note": true, "label": true, "close": true}
+	for _, a := range p.args() {
+		last := a[len(a)-1]
+		if writeVerbs[a[4]] {
+			assert.NotContains(t, a, "--readonly", a)
+		} else {
+			assert.Equal(t, "--readonly", last, a)
+		}
+		assert.NotContains(t, a, "--force")
+		assert.Equal(t, "owner", a[1])
+	}
+}
+
+func TestWorkMove_AWalkThatCannotBeReadExitsFourBeforeAnyChange(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.add("host-a", "new")
+	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(pieceJSON("ut-1", "project:old")), "", 0)
+	p.shim.ReplyWhen([]string{"children", "ut-1"}, "garbage", "", 0)
+
+	code, _, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "new")
+
+	assert.Equal(t, 4, code, stderr)
+	assert.Empty(t, p.writes())
+}

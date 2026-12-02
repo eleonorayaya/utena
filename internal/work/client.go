@@ -28,9 +28,19 @@ func NewClient(x *bd.Exec, timeout time.Duration) *Client {
 }
 
 func (c *Client) run(ctx context.Context, args ...string) ([]byte, error) {
+	return c.read(ctx, actor, args...)
+}
+
+func (c *Client) read(ctx context.Context, who string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	return c.bd.Run(ctx, actor, append(args, "--readonly"))
+	return c.bd.Run(ctx, who, append(args, "--readonly"))
+}
+
+func (c *Client) write(ctx context.Context, who string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	return c.bd.Run(ctx, who, args)
 }
 
 func label(project string) (string, error) {
