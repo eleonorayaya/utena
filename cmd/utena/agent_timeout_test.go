@@ -149,21 +149,21 @@ func TestAgentSendWait_ForGivesTimeout(t *testing.T) {
 
 	for _, app := range []string{appClaude, appCrush} {
 		tw := newTimeoutWorld("working", app, nil)
-		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--for", "30ms", "--stuck", "0")...)
+		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--for", "300ms", "--stuck", "0")...)
 		assert.Equal(t, 5, code, stderr)
-		assert.Equal(t, "timeout\nmsg: no end of turn within 30ms\n", stdout)
+		assert.Equal(t, "timeout\nmsg: no end of turn within 300ms\n", stdout)
 		assert.Equal(t, 0, tw.captureCount())
 
 		tw = newTimeoutWorld("working", app, nil)
-		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--for", "30ms", "--stuck", "0")...)
+		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--for", "300ms", "--stuck", "0")...)
 		assert.Equal(t, 5, code, stderr)
-		assert.Equal(t, "timeout\nmsg: no end of turn within 30ms\ntyped: no\n", stdout)
+		assert.Equal(t, "timeout\nmsg: no end of turn within 300ms\ntyped: no\n", stdout)
 		assert.Empty(t, tw.sent())
 
 		tw = newTimeoutWorld("idle", app, nil)
-		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--for", "30ms", "--stuck", "0")...)
+		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--for", "300ms", "--stuck", "0")...)
 		assert.Equal(t, 5, code, stderr)
-		assert.Equal(t, "timeout\nmsg: no end of turn within 30ms\ntyped: yes\n", stdout)
+		assert.Equal(t, "timeout\nmsg: no end of turn within 300ms\ntyped: yes\n", stdout)
 		assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
 	}
 }
@@ -196,7 +196,7 @@ func TestAgentSendWait_ForCoversEveryStep(t *testing.T) {
 					return nil, true, ctx.Err()
 				}
 			}
-			code, stdout, stderr := tw.run(t, sub, subArgs(sub, "--for", "40ms", "--stuck", "20ms")...)
+			code, stdout, stderr := tw.run(t, sub, subArgs(sub, "--for", "300ms", "--stuck", "20ms")...)
 			assert.Equal(t, 5, code, "%s %s: %s", sub, step.name, stderr)
 			assert.Contains(t, stdout, "(during "+step.name+")", "%s %s", sub, step.name)
 			if sub == "send" {
@@ -243,9 +243,9 @@ func TestAgentSend_DeadlineBetweenTextAndEnterStillSendsEnter(t *testing.T) {
 		}
 		return nil, false, nil
 	}
-	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--for", "40ms", "--stuck", "0")...)
+	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--for", "300ms", "--stuck", "0")...)
 	assert.Equal(t, 5, code, stderr)
-	assert.Equal(t, "timeout\nmsg: no end of turn within 40ms\ntyped: yes\n", stdout)
+	assert.Equal(t, "timeout\nmsg: no end of turn within 300ms\ntyped: yes\n", stdout)
 	assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
 }
 
@@ -266,6 +266,13 @@ func TestAgentSend_WaitsForTheEarlierTurnThenTypesOnce(t *testing.T) {
 		}
 		for _, tc := range tests {
 			tw := newTimeoutWorld("working", app, nil)
+			consumedAtSend := -1
+			tw.hook = func(_ context.Context, args []string) ([]byte, bool, error) {
+				if c, _ := commandOf(args); c == "send" {
+					consumedAtSend = tw.proc.Consumed()
+				}
+				return nil, false, nil
+			}
 			tw.pushed = [][]byte{statusEvent(otherPane, "", "done", "", ""), tc.end}
 			tw.onKey = func(w *world, _ string) {
 				w.proc.Push(statusEvent(paneID, "", "working", "", ""), tc.after)
@@ -274,6 +281,7 @@ func TestAgentSend_WaitsForTheEarlierTurnThenTypesOnce(t *testing.T) {
 			assert.Equal(t, tc.code, code, "%s %s: %s", app, tc.name, stderr)
 			assert.Equal(t, tc.stdout, stdout)
 			assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
+			assert.Equal(t, 3, consumedAtSend, "%s %s: typed before the earlier turn's end event was read", app, tc.name)
 		}
 
 		tw := newTimeoutWorld("working", app, nil)
@@ -359,7 +367,7 @@ func TestAgentWait_ProgressIsNotStuck(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				require.Eventually(t, func() bool { return tw.captureCount() >= 8 }, 20*time.Second, time.Millisecond)
+				assert.Eventually(t, func() bool { return tw.captureCount() >= 8 }, 20*time.Second, time.Millisecond)
 				tw.proc.Push(statusEvent(paneID, "", "done", "", ""))
 			}()
 			code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "500ms")...)
@@ -437,4 +445,42 @@ func TestAgentWait_ForWinsAgainstStuckWhenBothExpire(t *testing.T) {
 	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--for", "200ms", "--stuck", "100ms")...)
 	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "timeout\nmsg: no end of turn within 200ms\n", stdout)
+}
+
+func TestAgentSendWait_DefaultStuckIsTwelveMinutes(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, 12*time.Minute, workspace.DefaultStuck)
+	for _, sub := range []string{"send", "wait"} {
+		tw := newTimeoutWorld("idle", appClaude, nil)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		code, stdout, _ := runAgentWith(ctx, tw.runner, sub, "--help")
+		cancel()
+		assert.Equal(t, 0, code)
+		assert.Contains(t, stdout, "--stuck duration")
+		assert.Contains(t, stdout, "(default 12m0s)")
+		assert.Empty(t, tw.runner.Calls())
+	}
+}
+
+func TestAgentSend_StuckClockRestartsAfterTyping(t *testing.T) {
+	t.Parallel()
+
+	tw := newTimeoutWorld("working", appClaude, e3Screen)
+	tw.onKey = func(w *world, _ string) {
+		w.proc.Push(statusEvent(paneID, "", "working", "", ""))
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		assert.Eventually(t, func() bool { return tw.captureCount() >= 3 }, 20*time.Second, time.Millisecond)
+		tw.proc.Push(statusEvent(paneID, "", "idle", "", ""))
+		assert.Eventually(t, func() bool { return tw.captureCount() >= 7 }, 20*time.Second, time.Millisecond)
+		tw.proc.Push(statusEvent(paneID, "", "done", "", ""))
+	}()
+	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "1s")...)
+	<-done
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "done\n", stdout)
+	assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
 }
