@@ -24,12 +24,16 @@ func NewClient(runner Runner) *Client {
 	return &Client{runner: runner}
 }
 
-func (t Target) args(command ...string) []string {
+func (t Target) base() []string {
 	args := []string{"--autostart=false"}
 	if t.Server != "" {
 		args = append(args, "-S", t.Server)
 	}
-	args = append(args, command...)
+	return args
+}
+
+func (t Target) args(command ...string) []string {
+	args := append(t.base(), command...)
 	if t.Session != "" {
 		args = append(args, "-s", t.Session)
 	}
