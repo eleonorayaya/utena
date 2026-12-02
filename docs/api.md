@@ -150,6 +150,29 @@ Leftover cases:
 - Claude: a workspace folder inside a git repository on the host (trust is then keyed on the repository root), a folder with its own `.claude/settings` or hooks, a remote host over `-S`, a host without perl, other versions.
 - Crush: unchecked are a real or self-hosted model, a cold start, a PROMPT starting with `/`, a multi-line or very long PROMPT, two Crush agents in one folder, and a remote host over `-S`.
 
+## agent send and agent wait
+
+Neither has a `rex` command to copy. The comparison is with the CLI spec's `utena agent send -w WS NAME PROMPT` ("give the agent work; returns when its turn ends or it's stuck") and `utena agent wait -w WS NAME` ("wait for its current turn to end"). Both follow the agent pane's root Program Status through `rex events`: `utena agent send -w WS [-S HOST] NAME PROMPT` and `utena agent wait -w WS [-S HOST] NAME`. Nothing in them depends on the agent's kind.
+
+| # | Difference | Why |
+|---|---|---|
+| S1 | `send` refuses an agent whose root record is `working` or `blocked`: exit 1, nothing typed, message `send: NAME is working` or `send: NAME is blocked: KIND MSG`. | Typing into a working agent would end on its earlier turn, and typing into a dialog nobody has read breaks `docs/rules.md` ("Never send Enter into a dialog you haven't read"). |
+| S2 | `wait` returns at once when no turn is running (root `idle`, `done`, `error` or `blocked`), printing that record. It follows events only from `working`, so it can't wait for a turn that hasn't begun. `agent run NAME PROMPT` then `agent wait` can return `idle` early (the order seen was `idle`, then `working` ~35 ms later). To start work and learn its end, use `agent run NAME` then `agent send`. | The CLI spec's wording implies waiting for the turn. The pane shows no turn until `working`, and `wait` keeps no memory of an earlier call. |
+| S3 | Steps: `list` (no session labelled WS: exit 3), `panes` (no pane NAME: exit 3; more than one: exit 8), `events` is subscribed and read until live, what came before is discarded, then the pane's root record is read (none: exit 8, `NAME reports no status; send/wait can't tell when its turn ends`). `send` then types the PROMPT with `rex send` and `send-key enter`, waits for a root `working`, then for the next root record that isn't `working`. Records of other panes and child records are ignored. | The old `send`'s rule, plus a status read before typing. |
+| S4 | Output: one line, the state; for `blocked` also `kind: KIND` and `msg: MSG` (when set); for `error` `msg: MSG` when set. | As the old `send`. |
+| S5 | Exit codes: 0 turn ended `done` or `idle`; 1 `send` only, agent `working` or `blocked`, nothing typed; 2 bad command line, name, empty PROMPT, refused flag or unknown `-S` host (`rex` not called); 3 workspace not running, no pane NAME, or the pane closed or its program exited during the wait; 4 any other `rex` failure, an unreadable reply, the event stream ending, or the record failing for `-S` (a `rex` 2 or 3 passes through); 6 `blocked`; 7 `error`; 8 the agent can't be followed (no status, or a label held by two panes), nothing typed. Messages are `utena: STEP: ...`. | 1 and 8 are separate so a caller can wait-then-send without parsing messages. 5 is kept free for `--for`. |
+| S6 | If `send-key enter` fails after the text was typed: exit 4, `send: the text is typed but not submitted`. The pane is left as it is. | As the old `send`. |
+| S7 | Waiting has no time limit and no polling: it runs until the turn ends, the pane closes, or the command is cancelled. Departure from `docs/code-standards.md` ("Every call to an outside system has a timeout from config"): a turn is unbounded by nature and a limit would cut off a long, healthy turn. Cases that hang until cancelled: a turn that never reports `working` (a slash command), and an agent that never reports `blocked` when stuck. Each `rex` call that isn't the event stream keeps `rex`'s own default timeout. | `--for DURATION` with its limit in config and exit 5 is the planned fix; not built, because the CLI spec doesn't list it. |
+| S8 | After a `blocked` return the caller answers (`pane send`), checks the pane (`pane capture`), then calls `wait`. `wait` may read the old `blocked` and return 6 again. | `wait` is a separate process and has no earlier record to compare with. |
+| S9 | `-S NAME`, the refused flags and the name pattern are as `agent run` (A13, R1, A3). An agent that reports no Program Status (opencode) is refused. | |
+
+Unchecked:
+
+- By-hand runs on real Claude Code and Crush agents have not been done in this change.
+- Crush `done` at turn end and `blocked` on a permission prompt are from `agent run`'s spec (stub model), not seen here.
+- `send` to a Crush showing a dialog behind `idle` (the model picker): the text would be swallowed.
+- A multi-line PROMPT, two `send` calls to one agent at once, a remote host over `-S`, other Claude versions.
+
 ## pane
 
 `pane run`, `send`, `capture`, `ls` and `rm` run any program in a running workspace, with Rex doing the work: `utena pane run -w WS [-S HOST] --label L [-- COMMAND...]`, `pane send -w WS [-S HOST] -b L [--] TEXT`, `pane capture -w WS [-S HOST] -b L`, `pane ls -w WS [-S HOST]` and `pane rm -w WS [-S HOST] -b L`. Agent panes are ordinary labelled blocks, so all of them work on an agent's pane too.

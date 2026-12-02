@@ -20,7 +20,7 @@ func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLooku
 func newAgent(stderr io.Writer, service *workspace.Service, lookup hostLookup) *cobra.Command {
 	group := &cobra.Command{Use: "agent", Short: "Start coding agents in a workspace"}
 	groupOnly(group, stderr)
-	group.AddCommand(newAgentRun(service, lookup))
+	group.AddCommand(newAgentRun(service, lookup), newAgentSend(service, lookup), newAgentWait(service, lookup))
 	return group
 }
 
