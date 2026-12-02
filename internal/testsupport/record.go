@@ -14,6 +14,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/project"
 	"github.com/eleonorayaya/utena/internal/record"
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
@@ -49,11 +50,13 @@ func NewRecordServer(t testing.TB) *RecordServer {
 
 func Controllers(db *database.DB, logger *slog.Logger) []server.Controller {
 	hosts := host.NewService(host.NewStore(db))
+	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	return []server.Controller{
 		health.NewController(health.NewService(db), logger),
 		host.NewController(hosts, logger),
 		roster.NewController(roster.NewService(roster.NewStore(db), hosts), logger),
-		repo.NewController(repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db)), logger),
+		repo.NewController(repos, logger),
+		project.NewController(project.NewService(project.NewStore(db), hosts, repos), logger),
 	}
 }
 

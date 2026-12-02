@@ -114,7 +114,7 @@ func (s *Service) Remove(ctx context.Context, name string) error {
 		return err
 	}
 	if len(checkouts) == 0 {
-		return apperror.New(apperror.Conflict, fmt.Sprintf("repo %s was in use; try again", name))
+		return apperror.New(apperror.Conflict, fmt.Sprintf("repo %s is used by a project", name))
 	}
 	names := make([]string, len(checkouts))
 	for i, c := range checkouts {
@@ -122,6 +122,35 @@ func (s *Service) Remove(ctx context.Context, name string) error {
 	}
 	sort.Strings(names)
 	return apperror.New(apperror.Conflict, fmt.Sprintf("repo %s is used by workspaces: %s", name, strings.Join(names, ", ")))
+}
+
+func (s *Service) ByNames(ctx context.Context, names []string) (map[string]record.Repo, error) {
+	rows, err := s.repos.ByNames(ctx, names)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]record.Repo, len(rows))
+	for _, r := range rows {
+		out[r.Name] = r
+	}
+	for _, name := range names {
+		if _, ok := out[name]; !ok {
+			return nil, notKnown(name)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]record.Repo, error) {
+	rows, err := s.repos.ByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]record.Repo, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r
+	}
+	return out, nil
 }
 
 func (s *Service) RecordCheckout(ctx context.Context, workspace, name string) (api.Repo, error) {

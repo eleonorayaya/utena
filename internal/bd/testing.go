@@ -62,6 +62,13 @@ func (s *Shim) Reply(stdout, stderr string, status int) {
 	s.writeState("status", strconv.Itoa(status))
 }
 
+func (s *Shim) ReplyFor(subcommand, stdout, stderr string, status int) {
+	s.t.Helper()
+	s.writeState("for-"+subcommand+"-stdout", stdout)
+	s.writeState("for-"+subcommand+"-stderr", stderr)
+	s.writeState("for-"+subcommand+"-status", strconv.Itoa(status))
+}
+
 func (s *Shim) BlockUntilKilled() {
 	s.t.Helper()
 	s.writeState("block", "")
@@ -154,10 +161,15 @@ if [ $# -gt 0 ]; then printf '%s\0' "$@" > "$c/args"; fi
 env | grep -E '^(BEADS_|BD_|DO_NOT_TRACK=)' > "$c/env"
 : > "$c/done"
 if [ -f "$D/block" ]; then exec sleep 3600; fi
-if [ -f "$D/stdout" ]; then cat "$D/stdout"; fi
-if [ -f "$D/stderr" ]; then cat "$D/stderr" >&2; fi
+sub=$1
+if [ "$1" = "--actor" ] && [ "$3" = "-C" ]; then sub=$5; fi
+case "$sub" in *[!a-z0-9-]*) sub= ;; esac
+p="$D/"
+if [ -n "$sub" ] && [ -f "$D/for-$sub-status" ]; then p="$D/for-$sub-"; fi
+if [ -f "${p}stdout" ]; then cat "${p}stdout"; fi
+if [ -f "${p}stderr" ]; then cat "${p}stderr" >&2; fi
 s=0
-if [ -f "$D/status" ]; then s=$(cat "$D/status"); fi
+if [ -f "${p}status" ]; then s=$(cat "${p}status"); fi
 exit "$s"
 `
 }

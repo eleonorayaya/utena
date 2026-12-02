@@ -80,6 +80,27 @@ var migrations = []migration{
 			`ALTER TABLE agents ADD CONSTRAINT agents_kind_check CHECK (kind IN ('claude', 'opencode'))`,
 		},
 	},
+	{
+		version: "0005_projects",
+		statements: []string{
+			`CREATE TABLE projects (
+				id text PRIMARY KEY,
+				name text NOT NULL,
+				host_id text NOT NULL REFERENCES hosts (id) ON DELETE RESTRICT,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX projects_host_id_name_idx ON projects (host_id, name)`,
+			`CREATE TABLE project_repos (
+				id text PRIMARY KEY,
+				project_id text NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+				repo_id text NOT NULL REFERENCES repos (id) ON DELETE RESTRICT,
+				created_at timestamptz NOT NULL,
+				updated_at timestamptz NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX project_repos_project_id_repo_id_idx ON project_repos (project_id, repo_id)`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

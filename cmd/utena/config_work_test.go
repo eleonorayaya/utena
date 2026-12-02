@@ -110,3 +110,14 @@ func TestConfigSetWork_UndecodableFileExitsOneAndIsUntouched(t *testing.T) {
 	assert.Contains(t, stderr, "config set work")
 	assert.Equal(t, "{not json", read(t, path))
 }
+
+func TestConfigSetWork_KeepsTheTimeout(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"work":{"dir":"/old","timeout":"45s"}}`), 0o600))
+
+	code, _, stderr := runWithEnv(t, workEnv(t, path), "config", "set", "work", "/new", "--shared-dir", "/s", "--port", "3400")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.JSONEq(t, `{"work":{"dir":"/new","shared_dir":"/s","port":3400,"timeout":"45s"}}`, read(t, path))
+}

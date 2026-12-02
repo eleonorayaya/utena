@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -50,6 +51,8 @@ func (c *completer) coreRows() []completion {
 			flags:   map[string]cobra.CompletionFunc{"src-server": c.Hosts(), "dst-server": c.Hosts()},
 		},
 		{command: "host rm", args: []cobra.CompletionFunc{c.Hosts()}},
+		{command: "project new", flags: map[string]cobra.CompletionFunc{"repo": c.Repos()}},
+		{command: "project rm", args: []cobra.CompletionFunc{c.Projects()}},
 		{command: "pane run", flags: paneFlagRows},
 		{command: "pane send", flags: paneFlagRows},
 		{command: "pane capture", flags: paneFlagRows},
@@ -153,6 +156,45 @@ func (c *completer) Hosts() cobra.CompletionFunc {
 		out := make([]string, 0, len(hosts))
 		for _, h := range hosts {
 			out = append(out, h.Name+"\t"+h.Endpoint)
+		}
+		return out, nil
+	})
+}
+
+func (c *completer) Repos() cobra.CompletionFunc {
+	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
+		rec, err := loadRecord(c.env)
+		if err != nil {
+			return nil, err
+		}
+		repos, err := rec.api.ListRepos(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(repos))
+		for _, r := range repos {
+			out = append(out, r.Name+"\t"+r.URL)
+		}
+		return out, nil
+	})
+}
+
+func (c *completer) Projects() cobra.CompletionFunc {
+	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
+		rec, err := loadRecord(c.env)
+		if err != nil {
+			return nil, err
+		}
+		if rec.cfg.Host == "" {
+			return nil, errors.New("client.host is not set")
+		}
+		projects, err := rec.api.ListProjects(ctx, rec.cfg.Host)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(projects))
+		for _, p := range projects {
+			out = append(out, p.Name)
 		}
 		return out, nil
 	})

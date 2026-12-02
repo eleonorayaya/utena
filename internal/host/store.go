@@ -14,7 +14,7 @@ import (
 var (
 	ErrNotFound      = apperror.New(apperror.NotFound, "no such host")
 	ErrExists        = apperror.New(apperror.Conflict, "host already exists")
-	ErrHasWorkspaces = apperror.New(apperror.Conflict, "host has workspaces")
+	ErrHasWorkspaces = apperror.New(apperror.Conflict, "host has workspaces or projects")
 )
 
 type Store struct {

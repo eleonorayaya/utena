@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -121,6 +122,21 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp.StatusCode == 200
 	}, 10*time.Second, 20*time.Millisecond)
+	hostResp := func(method, path, body string) (int, string) {
+		req, err := http.NewRequest(method, "http://"+addr+path, strings.NewReader(body))
+		require.NoError(t, err)
+		resp, err := testsupport.HTTPClient("http://" + addr).Do(req)
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+		data, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		return resp.StatusCode, string(data)
+	}
+	status, body := hostResp(http.MethodPost, "/hosts", `{"name":"box","endpoint":"unix:///box.sock"}`)
+	require.Equal(t, http.StatusCreated, status, body)
+	status, body = hostResp(http.MethodGet, "/hosts/box/projects", "")
+	assert.Equal(t, http.StatusOK, status, body)
+	assert.JSONEq(t, `{"projects":[]}`, body)
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
 	select {
 	case c := <-done:

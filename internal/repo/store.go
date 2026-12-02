@@ -51,6 +51,32 @@ func (s *Store) Get(ctx context.Context, name string) (*record.Repo, error) {
 	return &r, nil
 }
 
+func (s *Store) ByNames(ctx context.Context, names []string) ([]record.Repo, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var repos []record.Repo
+	if err := s.db.Gorm().WithContext(ctx).Where("name IN ?", names).Find(&repos).Error; err != nil {
+		return nil, fmt.Errorf("list repos by name: %w", err)
+	}
+	return repos, nil
+}
+
+func (s *Store) ByIDs(ctx context.Context, ids []string) ([]record.Repo, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var repos []record.Repo
+	if err := s.db.Gorm().WithContext(ctx).Where("id IN ?", ids).Find(&repos).Error; err != nil {
+		return nil, fmt.Errorf("list repos by id: %w", err)
+	}
+	return repos, nil
+}
+
 func (s *Store) List(ctx context.Context) ([]record.Repo, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
