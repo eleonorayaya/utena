@@ -50,8 +50,7 @@ func agentWorld(state, kind, msg string) *world {
 	return w
 }
 
-// afterStatus delivers events once the pane's status has been read, as a real stream would.
-func afterStatus(w *world, runner *rex.FakeRunner, events ...[]byte) {
+func pushAfterStatusRead(w *world, runner *rex.FakeRunner, events ...[]byte) {
 	runner.OnRun = func(args []string) ([]byte, error) {
 		out, err := w.onRun(args)
 		if cmd, sub := commandOf(args); cmd == "block" && sub == "call" {
@@ -149,7 +148,7 @@ func TestAgentSendWait_LookupFailures(t *testing.T) {
 	}
 }
 
-func TestAgentSend_TurnEnds(t *testing.T) {
+func TestAgentSend_OnlyTheLiveMarkerIsReadBeforeTypingAndStaleOrForeignRecordsDoNotEndTheTurn(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
@@ -182,13 +181,13 @@ func TestAgentSend_TurnEnds(t *testing.T) {
 						tc.end,
 					)
 				}
-				w.proc.Push(statusEvent(paneID, "", "done", "", "")) // from before the send: discarded
+				w.proc.Push(statusEvent(paneID, "", "done", "", ""))
 				runner := w.runner()
 				code, stdout, stderr := runAgentSub(t, runner, "send", "-w", "demo", "a1", "it's \"quoted\"  x")
 				equal(t, tc.code, code, stderr)
 				equal(t, tc.stdout, stdout)
 				equal(t, "send:it's \"quoted\"  x key:enter", strings.Join(w.sent(), " "))
-				equal(t, 1, consumedAtKey) // only the live marker was read before typing
+				equal(t, 1, consumedAtKey)
 			})
 		}
 	}
@@ -262,15 +261,15 @@ func TestAgentSendWait_NoRootRecordExitsEight(t *testing.T) {
 	}
 }
 
-func TestAgentWait_FollowsAWorkingTurn(t *testing.T) {
+func TestAgentWait_FollowsAWorkingTurnAndDiscardsRecordsFromBeforeTheStreamWasLive(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
 		rec := recordsByKind[kind]
 		w := agentWorld("working", "", "")
-		w.proc.Push(statusEvent(paneID, "", "done", "", "")) // from before the subscription was live: discarded
+		w.proc.Push(statusEvent(paneID, "", "done", "", ""))
 		runner := w.runner()
-		afterStatus(w, runner,
+		pushAfterStatusRead(w, runner,
 			statusEvent(otherPane, "", "idle", "", ""),
 			statusEvent(paneID, "child1", "done", "", ""),
 			statusEvent(paneID, "", "working", "", ""),
@@ -283,7 +282,7 @@ func TestAgentWait_FollowsAWorkingTurn(t *testing.T) {
 	}
 }
 
-func TestAgentWait_ReturnsAtOnceWhenNoTurnIsRunning(t *testing.T) {
+func TestAgentWait_ReturnsAtOnceReadingNoEventWhenNoTurnIsRunning(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
@@ -301,11 +300,11 @@ func TestAgentWait_ReturnsAtOnceWhenNoTurnIsRunning(t *testing.T) {
 		for _, tc := range tests {
 			w := agentWorld(tc.state, tc.kind, tc.msg)
 			runner := w.runner()
-			afterStatus(w, runner, statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
+			pushAfterStatusRead(w, runner, statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
 			code, stdout, stderr := runAgentSub(t, runner, "wait", "-w", "demo", "a1")
 			equal(t, tc.code, code, stderr)
 			equal(t, tc.stdout, stdout)
-			equal(t, 1, w.proc.Consumed()) // only the live marker; no event after it was read
+			equal(t, 1, w.proc.Consumed())
 		}
 	}
 }
@@ -316,7 +315,7 @@ func TestAgentSendWait_IdleBeforeWorking(t *testing.T) {
 	for _, kind := range agentKinds {
 		w := agentWorld("idle", kind, "")
 		runner := w.runner()
-		afterStatus(w, runner, statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
+		pushAfterStatusRead(w, runner, statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
 		code, stdout, _ := runAgentSub(t, runner, "wait", "-w", "demo", "a1")
 		equal(t, 0, code)
 		equal(t, "idle\n", stdout)
@@ -346,7 +345,7 @@ func TestAgentSendWait_PaneClosesDuringTheWait(t *testing.T) {
 				}
 			} else {
 				w.status = statusReply(recordJSON("", "working", "", ""))
-				afterStatus(w, runner, closedOther(), ev)
+				pushAfterStatusRead(w, runner, closedOther(), ev)
 			}
 			code, _, stderr := runAgentSub(t, runner, sub, args...)
 			equal(t, 3, code, stderr)
@@ -386,7 +385,7 @@ func TestAgentSendWait_StreamAndRexFailures(t *testing.T) {
 			w.onKey = func(w *world, _ string) { w.proc.Push([]byte("not json")) }
 		} else {
 			w.status = working
-			afterStatus(w, runner, []byte("not json"))
+			pushAfterStatusRead(w, runner, []byte("not json"))
 		}
 		code, _, stderr = runAgentSub(t, runner, sub, args...)
 		equal(t, 4, code, stderr)

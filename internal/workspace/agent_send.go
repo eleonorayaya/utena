@@ -17,14 +17,12 @@ const (
 	ExitCannotFollow = 8
 )
 
-// Turn is the pane's root record that ended a turn.
 type Turn struct {
 	State string
 	Kind  string
 	Msg   string
 }
 
-// ExitCode is the exit code for the state the turn ended in.
 func (t Turn) ExitCode() int {
 	switch t.State {
 	case "blocked":
@@ -35,7 +33,6 @@ func (t Turn) ExitCode() int {
 	return ExitDone
 }
 
-// Lines is what the command prints: the state, then kind and msg when set.
 func (t Turn) Lines() []string {
 	lines := []string{t.State}
 	if t.State == "blocked" && t.Kind != "" {
@@ -54,7 +51,6 @@ type agentPane struct {
 	root   rex.Record
 }
 
-// SendAgent types prompt into agent name and returns when its turn ends.
 func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string) (Turn, error) {
 	if prompt == "" {
 		return Turn{}, usageError("PROMPT must not be empty")
@@ -62,7 +58,6 @@ func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string
 	return s.followAgent(ctx, server, ws, name, "send", prompt, true)
 }
 
-// WaitAgent returns when the agent's running turn ends, or at once when none is running.
 func (s *Service) WaitAgent(ctx context.Context, server, ws, name string) (Turn, error) {
 	return s.followAgent(ctx, server, ws, name, "wait", "", false)
 }
@@ -176,8 +171,6 @@ func waitLive(ctx context.Context, stream *rex.Stream) error {
 	}
 }
 
-// followTurn reads events until the pane's root record leaves working. With
-// needWorking, a record before the first working one doesn't count.
 func followTurn(ctx context.Context, pane agentPane, needWorking bool) (rex.Record, error) {
 	started := !needWorking
 	for {
