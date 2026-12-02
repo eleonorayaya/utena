@@ -180,3 +180,23 @@ func TestShim_ReplyAndRecordedArguments(t *testing.T) {
 	require.Len(t, shim.Calls(), 1)
 	assert.Equal(t, []string{"a b", "", "c\nd"}, shim.Calls()[0].Args)
 }
+
+func TestShim_ReplyForWinsOverReplyForItsSubcommandOnly(t *testing.T) {
+	t.Parallel()
+	shim := NewShim(t)
+	shim.Reply("generic", "", 0)
+	shim.ReplyFor("count", "counted", "oops", 7)
+
+	code, out := runShim(t, shim, goodShimEnv(t), "--actor", "a", "-C", "/d", "count", "-l", "x")
+	assert.Equal(t, 7, code)
+	assert.Equal(t, "countedoops", out)
+	code, out = runShim(t, shim, goodShimEnv(t), "--actor", "a", "-C", "/d", "ready")
+	assert.Equal(t, 0, code)
+	assert.Equal(t, "generic", out)
+	code, out = runShim(t, shim, goodShimEnv(t), "count")
+	assert.Equal(t, 7, code)
+	assert.Equal(t, "countedoops", out)
+	code, out = runShim(t, shim, goodShimEnv(t), "list", "count")
+	assert.Equal(t, 0, code)
+	assert.Equal(t, "generic", out)
+}

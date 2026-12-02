@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,4 +63,17 @@ func TestConfig_WorkSectionRoundTripsAndIsOmittedWhenEmpty(t *testing.T) {
 	data, err = json.Marshal(Config{})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{}`, string(data))
+}
+
+func TestWork_Timeout(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, 30*time.Second, Work{}.TimeoutValue())
+	assert.Equal(t, 2*time.Minute, Work{Timeout: "2m"}.TimeoutValue())
+	assert.NoError(t, Work{Timeout: "1ms"}.Validate())
+	assert.Empty(t, Work{Dir: "/a", SharedDir: "/b", Port: 1}.Missing(), "the timeout is not a required value")
+	for _, bad := range []string{"0", "0s", "-5s", "soon", "10"} {
+		err := Work{Timeout: bad}.Validate()
+		require.Error(t, err, bad)
+		assert.Contains(t, err.Error(), "work.timeout")
+	}
 }

@@ -1,0 +1,132 @@
+package work
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/bd"
+)
+
+const (
+	actor      = "owner"
+	taskType   = "task"
+	statusDone = "closed"
+)
+
+type Client struct {
+	bd      *bd.Exec
+	timeout time.Duration
+}
+
+func NewClient(x *bd.Exec, timeout time.Duration) *Client {
+	return &Client{bd: x, timeout: timeout}
+}
+
+func (c *Client) run(ctx context.Context, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	return c.bd.Run(ctx, actor, append(args, "--readonly"))
+}
+
+func label(project string) (string, error) {
+	if err := api.ValidateProjectName(project); err != nil {
+		return "", err
+	}
+	return "project:" + project, nil
+}
+
+func (c *Client) Counts(ctx context.Context, project string) (open, ready, blocked int, err error) {
+	l, err := label(project)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	out, err := c.run(ctx, "count", "-l", l, "-t", taskType, "--by-status", "--json")
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("count open tasks of %s: %w", project, err)
+	}
+	if open, err = openFrom(out); err != nil {
+		return 0, 0, 0, fmt.Errorf("count open tasks of %s: %w", project, err)
+	}
+	out, err = c.run(ctx, "ready", "-l", l, "-t", taskType, "--json", "--limit", "0", "--brief")
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("list ready tasks of %s: %w", project, err)
+	}
+	items, err := itemsOf(out)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("list ready tasks of %s: %w", project, err)
+	}
+	ready = len(items)
+	out, err = c.run(ctx, "blocked", "-l", l, "--json")
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("list blocked tasks of %s: %w", project, err)
+	}
+	items, err = itemsOf(out)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("list blocked tasks of %s: %w", project, err)
+	}
+	for _, it := range items {
+		if it.IssueType == taskType {
+			blocked++
+		}
+	}
+	return open, ready, blocked, nil
+}
+
+func (c *Client) LiveItems(ctx context.Context, project string) (int, error) {
+	l, err := label(project)
+	if err != nil {
+		return 0, err
+	}
+	out, err := c.run(ctx, "count", "-l", l, "--by-status", "--json")
+	if err != nil {
+		return 0, fmt.Errorf("count the items of %s: %w", project, err)
+	}
+	n, err := openFrom(out)
+	if err != nil {
+		return 0, fmt.Errorf("count the items of %s: %w", project, err)
+	}
+	return n, nil
+}
+
+func openFrom(out []byte) (int, error) {
+	var reply struct {
+		Groups *[]struct {
+			Count int    `json:"count"`
+			Group string `json:"group"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal(out, &reply); err != nil || reply.Groups == nil {
+		return 0, errors.New("bd printed output that is not a count by status")
+	}
+	open := 0
+	for _, g := range *reply.Groups {
+		if g.Count < 0 {
+			return 0, errors.New("bd printed a negative count")
+		}
+		if g.Group != statusDone {
+			open += g.Count
+		}
+	}
+	return open, nil
+}
+
+type item struct {
+	IssueType string `json:"issue_type"`
+}
+
+func itemsOf(out []byte) ([]item, error) {
+	trimmed := bytes.TrimSpace(out)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil, errors.New("bd printed output that is not a list of items")
+	}
+	var list []item
+	if err := json.Unmarshal(trimmed, &list); err != nil {
+		return nil, errors.New("bd printed output that is not a list of items")
+	}
+	return list, nil
+}

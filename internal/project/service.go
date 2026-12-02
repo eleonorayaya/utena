@@ -1,0 +1,122 @@
+package project
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/repo"
+)
+
+type Service struct {
+	store *Store
+	hosts *host.Service
+	repos *repo.Service
+}
+
+func NewService(store *Store, hosts *host.Service, repos *repo.Service) *Service {
+	return &Service{store: store, hosts: hosts, repos: repos}
+}
+
+func (s *Service) Create(ctx context.Context, hostName, name string, repoNames []string) (api.Project, error) {
+	if err := api.ValidateProjectName(name); err != nil {
+		return api.Project{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
+	}
+	h, err := s.hosts.Lookup(ctx, hostName)
+	if errors.Is(err, host.ErrNotFound) {
+		return api.Project{}, apperror.New(apperror.Invalid, fmt.Sprintf("host %s is not in the record", hostName))
+	}
+	if err != nil {
+		return api.Project{}, err
+	}
+	names := slices.Clone(repoNames)
+	slices.Sort(names)
+	names = slices.Compact(names)
+	found, err := s.repos.ByNames(ctx, names)
+	if err != nil {
+		return api.Project{}, err
+	}
+	ids := make([]string, len(names))
+	for i, n := range names {
+		ids[i] = found[n].ID
+	}
+	p := &record.Project{Name: name, HostID: h.ID}
+	if err := s.store.Create(ctx, p, ids); err != nil {
+		if errors.Is(err, ErrExists) {
+			return api.Project{}, apperror.New(apperror.Conflict, fmt.Sprintf("project %s already exists on host %s", name, hostName))
+		}
+		return api.Project{}, err
+	}
+	return api.Project{Name: name, Host: hostName, Repos: names}, nil
+}
+
+func (s *Service) List(ctx context.Context, hostName string) ([]api.Project, error) {
+	h, err := s.hosts.Lookup(ctx, hostName)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.store.ListByHost(ctx, h.ID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(rows))
+	for i, p := range rows {
+		ids[i] = p.ID
+	}
+	links, err := s.store.Links(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	repoIDs := make([]string, len(links))
+	for i, l := range links {
+		repoIDs[i] = l.RepoID
+	}
+	repos, err := s.repos.ByIDs(ctx, repoIDs)
+	if err != nil {
+		return nil, err
+	}
+	byProject := map[string][]string{}
+	for _, l := range links {
+		r, ok := repos[l.RepoID]
+		if !ok {
+			return nil, fmt.Errorf("project link %s has no repo row", l.ID)
+		}
+		byProject[l.ProjectID] = append(byProject[l.ProjectID], r.Name)
+	}
+	out := make([]api.Project, 0, len(rows))
+	for _, p := range rows {
+		names := byProject[p.ID]
+		if names == nil {
+			names = []string{}
+		}
+		slices.Sort(names)
+		out = append(out, api.Project{Name: p.Name, Host: hostName, Repos: names})
+	}
+	slices.SortFunc(out, func(a, b api.Project) int {
+		switch {
+		case a.Name < b.Name:
+			return -1
+		case a.Name > b.Name:
+			return 1
+		}
+		return 0
+	})
+	return out, nil
+}
+
+func (s *Service) Remove(ctx context.Context, hostName, name string) error {
+	h, err := s.hosts.Lookup(ctx, hostName)
+	if err != nil {
+		return err
+	}
+	err = s.store.Delete(ctx, h.ID, name)
+	if errors.Is(err, ErrNotFound) {
+		return apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, hostName))
+	}
+	return err
+}

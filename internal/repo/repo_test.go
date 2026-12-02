@@ -262,7 +262,7 @@ func TestController_RemoveNamesWorkspacesInByteOrder(t *testing.T) {
 	assert.Equal(t, "repo api is used by workspaces: a, a-b, a1, ab", msg)
 }
 
-func TestController_RemoveSaysTryAgainWhenTheRowsWereClearedMeanwhile(t *testing.T) {
+func TestController_RemoveSaysUsedByAProjectWhenNoCheckoutsRemain(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	h.add("api", "/r/api")
@@ -279,7 +279,7 @@ func TestController_RemoveSaysTryAgainWhenTheRowsWereClearedMeanwhile(t *testing
 	assert.Equal(t, http.StatusConflict, status)
 	cat, msg := category(t, body)
 	assert.Equal(t, "conflict", cat)
-	assert.Equal(t, "repo api was in use; try again", msg)
+	assert.Equal(t, "repo api is used by a project", msg)
 }
 
 func TestController_PutRecordsTheCheckoutAndReturnsTheRepo(t *testing.T) {

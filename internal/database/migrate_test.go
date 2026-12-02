@@ -30,7 +30,7 @@ func TestMigrate_CreatesExactlyTheRecordTables(t *testing.T) {
 
 	tables := strs(t, db.Gorm(), "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")
 
-	assert.Equal(t, []string{"agents", "checkouts", "hosts", "repos", "schema_migrations", "workspaces"}, tables)
+	assert.Equal(t, []string{"agents", "checkouts", "hosts", "project_repos", "projects", "repos", "schema_migrations", "workspaces"}, tables)
 }
 
 func TestMigrate_TablesHaveExactlyTheSpecifiedColumns(t *testing.T) {
@@ -43,6 +43,8 @@ func TestMigrate_TablesHaveExactlyTheSpecifiedColumns(t *testing.T) {
 		"workspaces":        {"created_at", "host_id", "id", "name", "updated_at"},
 		"agents":            {"conversation_id", "created_at", "id", "kind", "launch", "name", "updated_at", "workspace_id"},
 		"checkouts":         {"created_at", "id", "repo_id", "updated_at", "workspace"},
+		"projects":          {"created_at", "host_id", "id", "name", "updated_at"},
+		"project_repos":     {"created_at", "id", "project_id", "repo_id", "updated_at"},
 		"schema_migrations": {"applied_at", "version"},
 	}
 	for table, columns := range want {
@@ -72,7 +74,7 @@ func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 
 	assert.Equal(t, before, schemaSnapshot(t, db.Gorm()))
 	assert.Equal(t, versionsBefore, strs(t, db.Gorm(), "SELECT version FROM schema_migrations"))
-	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind"}, versionsBefore)
+	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects"}, versionsBefore)
 }
 
 func TestMigrate_AppliesAreLoggedOnceAndNotAgain(t *testing.T) {
@@ -90,6 +92,7 @@ func TestMigrate_AppliesAreLoggedOnceAndNotAgain(t *testing.T) {
 	assert.Equal(t, 1, first.count("migration applied", "version=0002_checkouts"))
 	assert.Equal(t, 1, first.count("migration applied", "version=0003_workspace_agents"))
 	assert.Equal(t, 1, first.count("migration applied", "version=0004_opencode_kind"))
+	assert.Equal(t, 1, first.count("migration applied", "version=0005_projects"))
 	assert.Equal(t, 0, second.count("migration applied", ""))
 }
 
@@ -129,7 +132,7 @@ func TestMigrate_0004DeletesTheCrushRowsAndRejectsCrushAfterwards(t *testing.T) 
 	assert.Equal(t, []string{"impl:claude"}, strs(t, g, "SELECT name || ':' || kind FROM agents"))
 	assert.Error(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a3', 'w1', 'again', 'crush', now(), now())").Error)
 	assert.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a4', 'w1', 'oc', 'opencode', now(), now())").Error)
-	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind"}, strs(t, g, "SELECT version FROM schema_migrations"))
+	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects"}, strs(t, g, "SELECT version FROM schema_migrations"))
 }
 
 func TestMigrate_ConstraintsHold(t *testing.T) {
@@ -280,4 +283,42 @@ func TestDB_PingFailsWhenNothingAnswers(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), 3*time.Second)
+}
+
+func TestMigrate_0005CreatesTheProjectTablesFrom0004(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewDB(t)
+	g := db.Gorm()
+	ctx := context.Background()
+	require.NoError(t, db.MigrateFirst(ctx, testsupport.Logger(), 4))
+	require.NoError(t, g.Exec("INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'box', 'unix:///s', now(), now())").Error)
+	require.Empty(t, strs(t, g, "SELECT table_name FROM information_schema.tables WHERE table_name IN ('projects', 'project_repos')"))
+
+	require.NoError(t, db.MigrateFirst(ctx, testsupport.Logger(), 5))
+
+	assert.Equal(t, []string{"project_repos", "projects"}, strs(t, g, "SELECT table_name FROM information_schema.tables WHERE table_name IN ('projects', 'project_repos')"))
+	assert.Equal(t, []string{"project_repos_project_id_repo_id_idx", "projects_host_id_name_idx"}, strs(t, g, "SELECT indexname FROM pg_indexes WHERE indexname IN ('projects_host_id_name_idx', 'project_repos_project_id_repo_id_idx')"))
+	assert.Equal(t, []string{"project_repos_project_id_fkey:c", "project_repos_repo_id_fkey:r", "projects_host_id_fkey:r"}, strs(t, g, "SELECT conname || ':' || confdeltype::text FROM pg_constraint WHERE contype = 'f' AND conrelid IN ('projects'::regclass, 'project_repos'::regclass)"))
+	assert.Equal(t, []string{"box"}, strs(t, g, "SELECT name FROM hosts"))
+}
+
+func TestMigrate_ProjectsAreUniquePerHostAndTheirLinksPerRepo(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewMigratedDB(t)
+	g := db.Gorm()
+	require.NoError(t, g.Exec("INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'a', 'x', now(), now()), ('h2', 'b', 'x', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO repos (id, name, url, created_at, updated_at) VALUES ('r1', 'api', '/r', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p1', 'asumi', 'h1', now(), now()), ('p2', 'asumi', 'h2', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO project_repos (id, project_id, repo_id, created_at, updated_at) VALUES ('l1', 'p1', 'r1', now(), now())").Error)
+
+	err := g.Exec("INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p3', 'asumi', 'h1', now(), now())").Error
+	assert.True(t, database.IsDuplicate(err), "%v", err)
+	err = g.Exec("INSERT INTO project_repos (id, project_id, repo_id, created_at, updated_at) VALUES ('l2', 'p1', 'r1', now(), now())").Error
+	assert.True(t, database.IsDuplicate(err), "%v", err)
+
+	require.NoError(t, g.Exec("DELETE FROM projects WHERE id = 'p1'").Error)
+	assert.Empty(t, strs(t, g, "SELECT id FROM project_repos"), "deleting a project removes its links")
+	require.NoError(t, g.Exec("INSERT INTO project_repos (id, project_id, repo_id, created_at, updated_at) VALUES ('l3', 'p2', 'r1', now(), now())").Error)
+	assert.True(t, database.IsRestrictViolation(g.Exec("DELETE FROM repos WHERE id = 'r1'").Error))
+	assert.True(t, database.IsRestrictViolation(g.Exec("DELETE FROM hosts WHERE id = 'h2'").Error))
 }

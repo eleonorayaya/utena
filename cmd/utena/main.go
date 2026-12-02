@@ -33,13 +33,14 @@ type services struct {
 	workspace *workspace.Service
 	rex       *rex.Client
 	record    *api.Client
+	work      workSource
 }
 
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
 	record := newRecordClient(environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir})
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, record, localOpenCode()), rex: client, record: record})
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, record, localOpenCode()), rex: client, record: record, work: newWorkSource(environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir}, os.Environ())})
 	stop()
 	os.Exit(code)
 }
@@ -121,7 +122,7 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newServer(stderr, env), newConfig(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
+	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newProject(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newServer(stderr, env), newConfig(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()

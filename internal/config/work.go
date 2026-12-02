@@ -4,12 +4,24 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"time"
 )
 
 type Work struct {
 	Dir       string `json:"dir,omitempty"`
 	SharedDir string `json:"shared_dir,omitempty"`
 	Port      int    `json:"port,omitempty"`
+	Timeout   string `json:"timeout,omitempty"`
+}
+
+const DefaultWorkTimeout = 30 * time.Second
+
+func (w Work) TimeoutValue() time.Duration {
+	if w.Timeout == "" {
+		return DefaultWorkTimeout
+	}
+	d, _ := time.ParseDuration(w.Timeout)
+	return d
 }
 
 func (w Work) Validate() error {
@@ -21,6 +33,11 @@ func (w Work) Validate() error {
 	}
 	if w.Port < 0 || w.Port > 65535 {
 		return fmt.Errorf("work.port must be an integer from 1 to 65535, got %d", w.Port)
+	}
+	if w.Timeout != "" {
+		if d, err := time.ParseDuration(w.Timeout); err != nil || d <= 0 {
+			return fmt.Errorf("work.timeout must be a positive duration such as 30s, got %q", w.Timeout)
+		}
 	}
 	return nil
 }

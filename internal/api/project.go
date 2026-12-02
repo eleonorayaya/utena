@@ -1,0 +1,75 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+)
+
+type Project struct {
+	Name  string   `json:"name"`
+	Host  string   `json:"host"`
+	Repos []string `json:"repos"`
+}
+
+type CreateProjectRequest struct {
+	Name  string   `json:"name"`
+	Repos []string `json:"repos"`
+}
+
+type ProjectResponse struct {
+	Project Project `json:"project"`
+}
+
+type ProjectListResponse struct {
+	Projects []Project `json:"projects"`
+}
+
+var projectNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+
+func ValidateProjectName(name string) error {
+	if !projectNamePattern.MatchString(name) {
+		return fmt.Errorf("NAME %q must match %s", name, projectNamePattern)
+	}
+	return nil
+}
+
+func projectsPath(host string) (string, error) {
+	path, err := hostPath(host)
+	if err != nil {
+		return "", err
+	}
+	return path + "/projects", nil
+}
+
+func (c *Client) AddProject(ctx context.Context, host, name string, repos []string) (Project, error) {
+	path, err := projectsPath(host)
+	if err != nil {
+		return Project{}, err
+	}
+	var out ProjectResponse
+	err = c.do(ctx, http.MethodPost, path, CreateProjectRequest{Name: name, Repos: repos}, &out)
+	return out.Project, err
+}
+
+func (c *Client) ListProjects(ctx context.Context, host string) ([]Project, error) {
+	path, err := projectsPath(host)
+	if err != nil {
+		return nil, err
+	}
+	var out ProjectListResponse
+	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Projects, nil
+}
+
+func (c *Client) RemoveProject(ctx context.Context, host, name string) error {
+	path, err := projectsPath(host)
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodDelete, path+"/"+url.PathEscape(name), nil, nil)
+}
