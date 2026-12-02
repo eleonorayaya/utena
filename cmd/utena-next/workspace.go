@@ -11,9 +11,9 @@ import (
 )
 
 func newWorkspace(stderr io.Writer, service *workspace.Service) *cobra.Command {
-	group := &cobra.Command{Use: "workspace", Short: "Create and start workspaces"}
+	group := &cobra.Command{Use: "workspace", Short: "Create, start and remove workspaces"}
 	groupOnly(group, stderr)
-	group.AddCommand(newWorkspaceNew(service), newWorkspaceCheckout(service), newWorkspaceStart(service))
+	group.AddCommand(newWorkspaceNew(service), newWorkspaceCheckout(service), newWorkspaceStart(service), newWorkspaceRm(service))
 	return group
 }
 
@@ -83,6 +83,22 @@ func newWorkspaceStart(service *workspace.Service) *cobra.Command {
 			return finish(cmd, name, err)
 		},
 	}
+	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
+	return cmd
+}
+
+func newWorkspaceRm(service *workspace.Service) *cobra.Command {
+	var target rex.Target
+	cmd := &cobra.Command{
+		Use:   "rm WS",
+		Short: "Stop a workspace and delete it, its worktrees and their branches",
+		Args:  exactlyOne("WS"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name, err := service.Remove(cmd.Context(), target, args[0])
+			return finish(cmd, name, err)
+		},
+	}
+	cmd.Flags().StringVarP(&target.Session, "s", "s", "", "rex session that runs the scripts")
 	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
 	return cmd
 }
