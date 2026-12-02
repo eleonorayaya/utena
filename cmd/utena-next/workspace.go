@@ -13,7 +13,7 @@ import (
 func newWorkspace(stderr io.Writer, service *workspace.Service) *cobra.Command {
 	group := &cobra.Command{Use: "workspace", Short: "Create, start and remove workspaces"}
 	groupOnly(group, stderr)
-	group.AddCommand(newWorkspaceNew(service), newWorkspaceCheckout(service), newWorkspaceStart(service), newWorkspaceRm(service))
+	group.AddCommand(newWorkspaceNew(service), newWorkspaceCheckout(service), newWorkspaceStart(service), newWorkspaceRm(service), newWorkspaceCp(service))
 	return group
 }
 
@@ -103,14 +103,42 @@ func newWorkspaceRm(service *workspace.Service) *cobra.Command {
 	return cmd
 }
 
+func newWorkspaceCp(service *workspace.Service) *cobra.Command {
+	var opts workspace.CopyOptions
+	cmd := &cobra.Command{
+		Use:   "cp SRC DST",
+		Short: "Copy docs between workspaces, across hosts",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != 2 {
+				return errors.New("exactly two operands, SRC and DST, are required")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.Src, opts.Dst = args[0], args[1]
+			if err := service.Copy(cmd.Context(), opts); err != nil {
+				return report(cmd, err)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&opts.SrcServer, "src-server", "", "rex server of SRC's workspace")
+	cmd.Flags().StringVar(&opts.DstServer, "dst-server", "", "rex server of DST's workspace")
+	return cmd
+}
+
+func report(cmd *cobra.Command, err error) error {
+	printf(cmd.ErrOrStderr(), "utena-next: %v\n", err)
+	var wsErr *workspace.Error
+	if errors.As(err, &wsErr) {
+		return &exitCodeError{code: wsErr.Code}
+	}
+	return &exitCodeError{code: workspace.ExitRex}
+}
+
 func finish(cmd *cobra.Command, path string, err error) error {
 	if err != nil {
-		printf(cmd.ErrOrStderr(), "utena-next: %v\n", err)
-		var wsErr *workspace.Error
-		if errors.As(err, &wsErr) {
-			return &exitCodeError{code: wsErr.Code}
-		}
-		return &exitCodeError{code: workspace.ExitRex}
+		return report(cmd, err)
 	}
 	printf(cmd.OutOrStdout(), "%s\n", path)
 	return nil

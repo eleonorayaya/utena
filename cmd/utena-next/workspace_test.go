@@ -20,7 +20,7 @@ func runWorkspaceCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int,
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	code := run(ctx, append([]string{"workspace"}, args...), &stdout, &stderr, workspace.NewService(client))
+	code := run(ctx, append([]string{"workspace"}, args...), &stdout, &stderr, workspace.NewService(client, &workspace.FakeFiles{}))
 	return code, stdout.String(), stderr.String()
 }
 

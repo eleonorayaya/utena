@@ -64,6 +64,22 @@ Leftover cases:
 - A session can be left labelled WS when `kill` itself fails (the message says so), or when utena-next is interrupted or its context cancelled between `new` and the check or `kill`. Then `start WS` exits 1 until `rex kill WS` is run by hand, which works while WS is the only session with that label.
 - A host with no session at all still can't run `workspace new` or `checkout`; `start` doesn't change that.
 
+## workspace cp
+
+`workspace cp` has no single `rex` command to copy: `rex cp` copies between this machine and one server, never between two servers. The comparison is with the CLI spec's `utena workspace cp [--src-server S] [--dst-server S] SRC DST` and with `rex cp -r`. It runs two `rex cp -r` calls with a staging directory on this machine between them: `rex [-S SRC_SERVER] cp -r -- :utena/workspaces/SRCWS/docs/PATH STAGE/`, then `rex [-S DST_SERVER] cp -r -- STAGE/ENTRY... :utena/workspaces/DSTWS/docs/PATH`. STAGE is removed afterwards, whatever happened.
+
+| # | Difference | Why |
+|---|---|---|
+| P1 | The binary is `utena-next`. | As W1. |
+| P2 | Two flags, `--src-server` and `--dst-server`, each passed to `rex -S` for its side, instead of one `-S`. Omitted means rex's default server. There is no `-s`. | A copy has two hosts. Each side's server needs a session, as W3; with none it exits 3. `-s` per side is deferred until that blocks real use. |
+| P3 | Operands are `WS[:PATH]`, split at the first colon, and both are workspaces. PATH is under `~/utena/workspaces/WS/docs`; empty or absent means the docs directory's contents. A local path is not an operand. | `rex cp` takes `:path` for the server and a plain path for this machine. utena names a workspace's docs, not a host path. |
+| P4 | Nothing is printed on success. | Like `cp` and `rex cp`. `new` prints a path because the path is its result. |
+| P5 | WS must match the `workspace new` pattern. PATH must be relative: no leading `/`, `~` or `-`, no NUL or newline, no empty, `.` or `..` segment (one trailing `/` is allowed). A glob character (`*`, `?`, `[`) is refused in DST's PATH and allowed in SRC's, where it is rex's own. Any of these exits 2 and no `rex` call or file is made. | Host-side code "rejects anything that could escape its root" (`docs/code-standards.md`). A glob in the destination is unchecked on rex. |
+| P6 | Copy semantics are `cp -r`'s as `rex cp` implements them: DST an existing directory takes the sources inside it, otherwise one source takes DST's name; directories merge, a file replaces a file, a file against a directory fails with nothing changed; DST's parent must exist and utena creates nothing. An empty docs directory as SRC is rex's "matches nothing". | The behaviour is rex's, so it is not re-implemented. |
+| P7 | Exit codes: 0 copied; 2 bad command line or operand, or a `rex` 2; 3 a `rex` 3, for instance no session on a side's server; 4 any other failure, including a `rex` 1 (missing source, missing destination parent, two matches with one name) and Rex unreachable. Exit 1 is never used: copying overwrites and merges. Messages are `utena-next: copy from SRC: rex's message` (nothing was sent) and `utena-next: copy to DST: rex's message`, with the operand as typed. | Rex's own exit 1 would read as "exists" in utena's codes, so it maps to 4. |
+| P8 | A symlink in docs is followed when named as a source, so `WS:link` can read a file outside docs. | utena can't see links on the host without another call; docs are the user's own. Accepted. |
+| P9 | Only `--src-server` and `--dst-server` are offered. `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`, `-s`, `-S` and `--progress` exit 2. Each `rex` call uses rex's default `--timeout 10s` per request. | As W10. A slow link may cut a large copy off; unchecked, deferred until it happens. |
+
 ## Command line (all commands)
 
 These are utena's own choices; whether `rex` differs is unchecked.

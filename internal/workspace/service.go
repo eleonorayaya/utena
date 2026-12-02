@@ -35,10 +35,11 @@ func (e *Error) Unwrap() error { return e.Err }
 
 type Service struct {
 	client *rex.Client
+	files  Files
 }
 
-func NewService(client *rex.Client) *Service {
-	return &Service{client: client}
+func NewService(client *rex.Client, files Files) *Service {
+	return &Service{client: client, files: files}
 }
 
 func (s *Service) New(ctx context.Context, target rex.Target, name string) (string, error) {

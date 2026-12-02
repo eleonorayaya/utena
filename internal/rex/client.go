@@ -70,6 +70,14 @@ func (c *Client) RunScript(ctx context.Context, t Target, script string, scriptA
 	return err
 }
 
+func (c *Client) Copy(ctx context.Context, server string, sources []string, dest string) error {
+	args := append(Target{Server: server}.base(), "cp", "-r", "--")
+	args = append(args, sources...)
+	args = append(args, dest)
+	_, err := c.runner.Run(ctx, args)
+	return err
+}
+
 func (c *Client) Send(ctx context.Context, t Target, pane, text string) error {
 	args := append(t.args("send"), "-b", pane, "--", text)
 	_, err := c.runner.Run(ctx, args)
