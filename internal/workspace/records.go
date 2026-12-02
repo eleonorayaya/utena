@@ -18,9 +18,11 @@ const (
 	readRecordsScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8
 mkdir -p "$HOME/utena/workspaces/$1/.utena/agents"`
 
-	deleteCrushScript = `[ -n "$1" ] && [ -n "$2" ] || exit 2
-rm -rf "$HOME/utena/workspaces/$1/.utena/crush/$2"`
+	deleteOpenCodeScript = `[ -n "$1" ] && [ -n "$2" ] || exit 2
+rm -rf "$HOME/utena/workspaces/$1/.utena/opencode/$2"`
 )
+
+var errRemovedKind = errors.New("kind removed")
 
 type AgentRecord struct {
 	Name   string
@@ -66,6 +68,9 @@ func (s *Service) readFileRecords(ctx context.Context, target rex.Target, ws str
 			return nil, &Error{Code: ExitRex, Err: fmt.Errorf("records: %s: %w", name, err)}
 		}
 		record, err := parseRecord(name, text)
+		if errors.Is(err, errRemovedKind) {
+			continue
+		}
 		if err != nil {
 			return nil, &Error{Code: ExitRex, Err: fmt.Errorf("records: %s: %w", name, err)}
 		}
@@ -91,6 +96,9 @@ func parseRecord(name, text string) (AgentRecord, error) {
 		default:
 			return AgentRecord{}, fmt.Errorf("unknown key %q", key)
 		}
+	}
+	if record.Kind == "crush" {
+		return AgentRecord{}, errRemovedKind
 	}
 	if _, ok := KindNamed(record.Kind); !ok {
 		return AgentRecord{}, fmt.Errorf("unknown kind %q", record.Kind)
@@ -123,8 +131,8 @@ func fromAPI(agents []api.Agent) []AgentRecord {
 	return records
 }
 
-func (s *Service) deleteCrushData(ctx context.Context, target rex.Target, ws, name string) error {
-	if err := s.client.RunScript(ctx, target, deleteCrushScript, []string{ws, name}); err != nil {
+func (s *Service) deleteOpenCodeData(ctx context.Context, target rex.Target, ws, name string) error {
+	if err := s.client.RunScript(ctx, target, deleteOpenCodeScript, []string{ws, name}); err != nil {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("delete: %w", err)}
 	}
 	return nil
@@ -139,7 +147,7 @@ func (s *Service) deleteAgentRow(ctx context.Context, ws, name string) error {
 }
 
 func (s *Service) forgetAgent(ctx context.Context, target rex.Target, ws, name string) error {
-	if err := s.deleteCrushData(ctx, target, ws, name); err != nil {
+	if err := s.deleteOpenCodeData(ctx, target, ws, name); err != nil {
 		return err
 	}
 	return s.deleteAgentRow(ctx, ws, name)

@@ -46,7 +46,7 @@ func TestClient_PaneCallsPassRunnerErrorsThrough(t *testing.T) {
 	}
 }
 
-func TestCrushStatusFixtures_ReadAsEventsAndAsStatus(t *testing.T) {
+func TestAppStatusFixtures_ReadAsEventsAndAsStatus(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct{ name, state, kind, msg string }{
@@ -57,14 +57,14 @@ func TestCrushStatusFixtures_ReadAsEventsAndAsStatus(t *testing.T) {
 		{"error", "error", "", ""},
 	}
 	for _, tt := range tests {
-		event, err := rex.ParseEvent(rex.Fixture(t, "e-crush-"+tt.name))
+		event, err := rex.ParseEvent(rex.Fixture(t, "e-app-"+tt.name))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if event.Kind != rex.KindStatusChanged || event.StatusID != "" || event.State != tt.state || event.StatusKind != tt.kind || event.Msg != tt.msg {
 			t.Errorf("%s event: got %+v", tt.name, event)
 		}
-		runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return rex.Fixture(t, "status-crush-"+tt.name), nil }}
+		runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return rex.Fixture(t, "status-app-"+tt.name), nil }}
 		records, err := rex.NewClient(runner).ProgramStatus(context.Background(), rex.Target{}, "block:1")
 		if err != nil {
 			t.Fatal(err)

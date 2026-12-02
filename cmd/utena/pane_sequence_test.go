@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,7 @@ type seqWorld struct {
 	blocks []*seqBlock
 	proc   *rex.FakeProcess
 	t      *testing.T
+	ocs    []*fakeOpenCode
 }
 
 func newSeqWorld(t *testing.T) *seqWorld {
@@ -101,8 +103,13 @@ func (w *seqWorld) onRun(args []string) ([]byte, error) {
 		switch {
 		case strings.Contains(script, "exec claude"):
 			b.screen, b.status = claudeIdle, string(rex.Fixture(w.t, "status-e2-idle"))
-		case strings.Contains(script, "exec crush"):
-			b.screen, b.status = crushReady, string(rex.Fixture(w.t, "status-crush-idle"))
+		case strings.Contains(script, "exec opencode"):
+			b.screen, b.status = ocReadyScreen, string(rex.Fixture(w.t, "status-app-idle"))
+			port, err := strconv.Atoi(last)
+			if err != nil {
+				return nil, err
+			}
+			w.ocs = append(w.ocs, newOpenCode(port))
 		default:
 			b.cat = last == "cat"
 		}
@@ -189,7 +196,7 @@ func TestPane_WholeSequenceOnAFakeRex(t *testing.T) {
 
 	for _, kind := range []struct{ name, idle, working string }{
 		{"claude", "status-e2-idle", ""},
-		{"crush", "status-crush-idle", "status-crush-working"},
+		{"opencode", "status-app-idle", "status-app-working"},
 	} {
 		label := "agent-" + kind.name
 		code, stdout, stderr = runAgentCLI(t, runner, longLimit, "-w", "demo", "--kind", kind.name, label)
@@ -210,8 +217,8 @@ func TestPane_WholeSequenceOnAFakeRex(t *testing.T) {
 		}
 
 		want := claudeIdle
-		if kind.name == "crush" {
-			want = crushReady
+		if kind.name == "opencode" {
+			want = ocReadyScreen
 		}
 		code, stdout, _ = pane("capture", "-w", "demo", "-b", label)
 		equal(t, 0, code)

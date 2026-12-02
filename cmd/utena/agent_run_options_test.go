@@ -92,28 +92,42 @@ func mustJSON(t *testing.T, v any) string {
 	return string(data)
 }
 
-func TestAgentRunCrush_PassThroughFollowsWSAndName(t *testing.T) {
+func TestAgentRunOpenCode_PassThroughFollowsTheFixedArguments(t *testing.T) {
 	t.Parallel()
 
 	rw := newRecWorld(t, "", "demo")
 	w := newWorld()
 	runner := w.runner()
-	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", "crush", "-w", "demo", "agent1", "reply", "--", "-y", "--data-dir", "/x")
+	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", "opencode", "-w", "demo", "agent1", "reply", "--", "--agent", "plan", "-y")
 	equal(t, 0, code, stderr)
-	equal(t, []string{"sh", "demo", "agent1", "-y", "--data-dir", "/x"}, runTail(t, paneRun(runner)))
+	equal(t, []string{"sh", "demo", "agent1", "PORT", "--agent", "plan", "-y"}, withoutPort(t, runTail(t, paneRun(runner))))
 	equal(t, []string{"send:reply", "key:enter"}, w.sent())
-	require.JSONEq(t, `{"args":["-y","--data-dir","/x"]}`, onlyLaunch(t, rw))
+	require.JSONEq(t, `{"args":["--agent","plan","-y"]}`, onlyLaunch(t, rw))
 }
 
-func TestAgentRunCrush_ModelExitsTwoWithoutCallingRexOrWritingARow(t *testing.T) {
+func TestAgentRunOpenCode_ModelBecomesDashMBeforeThePassThrough(t *testing.T) {
 	t.Parallel()
 
 	rw := newRecWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", "crush", "-w", "demo", "--model", "x", "agent1")
+	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", "opencode", "-w", "demo", "--model", "homelab/qwen", "agent1", "--", "--agent", "plan")
+	equal(t, 0, code, stderr)
+	equal(t, []string{"sh", "demo", "agent1", "PORT", "-m", "homelab/qwen", "--agent", "plan"}, withoutPort(t, runTail(t, paneRun(runner))))
+	require.JSONEq(t, `{"model":"homelab/qwen","args":["--agent","plan"]}`, onlyLaunch(t, rw))
+	for _, text := range runner.Calls() {
+		require.NotContains(t, strings.Join(text, " "), "-m homelab/qwen opencode")
+	}
+}
+
+func TestAgentRunOpenCode_AnEmptyModelExitsTwoWithoutCallingRexOrWritingARow(t *testing.T) {
+	t.Parallel()
+
+	rw := newRecWorld(t, "", "demo")
+	runner := newWorld().runner()
+	code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", "opencode", "-w", "demo", "--model", "", "agent1")
 	equal(t, 2, code)
 	equal(t, "", stdout)
-	require.Contains(t, stderr, "--model is not supported by kind crush")
+	require.Contains(t, stderr, "--model must not be empty")
 	equal(t, 0, len(runner.Calls()))
 	agents, err := rw.client.ListAgents(context.Background(), "demo")
 	require.NoError(t, err)
@@ -134,7 +148,7 @@ func TestAgentRun_NoOptionsAddsNoArgumentsAndStoresAnEmptyLaunch(t *testing.T) {
 			equal(t, []string{"sh", "demo", ""}, tail[:3])
 			require.True(t, uuidV4.MatchString(tail[3]))
 		} else {
-			equal(t, []string{"sh", "demo", "agent1"}, tail)
+			equal(t, []string{"sh", "demo", "agent1", "PORT"}, withoutPort(t, tail))
 		}
 		require.JSONEq(t, `{}`, onlyLaunch(t, rw), kind)
 	}
@@ -155,7 +169,7 @@ func TestWorkspaceStart_ResumeAppliesTheSavedLaunchOptions(t *testing.T) {
 
 	rw := newRecWorld(t, "", "demo")
 	addAgent(t, rw, "c1", "claude", claudeID, `{"model":"opus","args":["--verbose"]}`)
-	addAgent(t, rw, "k1", "crush", "", `{"args":["-y"]}`)
+	addAgent(t, rw, "k1", "opencode", "", `{"model":"p/m","args":["-y"]}`)
 	w, _ := startWorld(nil)
 	runner := w.runner()
 	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
@@ -164,7 +178,8 @@ func TestWorkspaceStart_ResumeAppliesTheSavedLaunchOptions(t *testing.T) {
 	runs := resumeRuns(runner)
 	require.Len(t, runs, 2)
 	equal(t, []string{wantClaudeResume, "sh", "demo", claudeID, "--model", "opus", "--verbose"}, runs[0][len(runs[0])-7:])
-	equal(t, []string{wantCrushScript, "sh", "demo", "k1", "-y"}, runs[1][len(runs[1])-5:])
+	equal(t, wantOpenCodeScript, runs[1][slices.Index(runs[1], "-c")+1])
+	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue", "-m", "p/m", "-y"}, withoutPort(t, runTail(t, runs[1])))
 }
 
 func TestWorkspaceStart_AnUnreadableLaunchFailsOnlyThatAgent(t *testing.T) {
@@ -172,7 +187,7 @@ func TestWorkspaceStart_AnUnreadableLaunchFailsOnlyThatAgent(t *testing.T) {
 
 	rw := newRecWorld(t, "", "demo")
 	addAgent(t, rw, "c1", "claude", claudeID, `{"model":1}`)
-	addAgent(t, rw, "k1", "crush", "", `{}`)
+	addAgent(t, rw, "k1", "opencode", "", `{}`)
 	w, _ := startWorld(nil)
 	runner := w.runner()
 	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
@@ -180,14 +195,14 @@ func TestWorkspaceStart_AnUnreadableLaunchFailsOnlyThatAgent(t *testing.T) {
 	require.True(t, strings.HasPrefix(stderr, "utena: resume c1: launch: "), stderr)
 	runs := resumeRuns(runner)
 	require.Len(t, runs, 1)
-	equal(t, []string{wantCrushScript, "sh", "demo", "k1"}, runs[0][len(runs[0])-4:])
+	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue"}, withoutPort(t, runTail(t, runs[0])))
 
 	rw = newRecWorld(t, "", "demo")
-	addAgent(t, rw, "k1", "crush", "", `{"model":"x"}`)
+	addAgent(t, rw, "k1", "opencode", "", `{"args":["--port=1"]}`)
 	w, _ = startWorld(nil)
 	runner = w.runner()
 	code, _, stderr = runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
 	equal(t, 4, code)
-	require.Contains(t, stderr, "resume k1: --model is not supported by kind crush")
+	require.Contains(t, stderr, "resume k1: --port is set by utena and can't be passed to kind opencode")
 	require.Empty(t, resumeRuns(runner))
 }

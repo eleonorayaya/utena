@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,18 +18,15 @@ import (
 const (
 	paneID           = "block:pane1"
 	wantClaudeScript = `cd "$HOME/utena/workspaces/$1" && p=$2 && i=$3 && shift 3 && exec claude --settings '{"tui":"default"}' --session-id "$i" "$@" ${p:+-- "$p"}`
-	wantCrushScript  = `cd "$HOME/utena/workspaces/$1" && n=$2 && shift 2 && mkdir -p ".utena/crush/$n" && { [ -e ".utena/crush/$n/init" ] || : > ".utena/crush/$n/init"; } && exec crush --data-dir ".utena/crush/$n" --continue "$@"`
 	wantClaudeResume = `cd "$HOME/utena/workspaces/$1" || exit 1; i=$2; shift 2; claude --settings '{"tui":"default"}' "$@" --resume "$i" || claude --settings '{"tui":"default"}' "$@" --session-id "$i"`
 
 	claudeIdle = "  Claude Code\n\n ❯ reply with just the word ok\n"
-
-	crushReady  = "   /tmp/ws\n\n  ◇ m via Fake\n\n   > Ready?\n :::\n\n tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+m models …\n"
-	crushPicker = " Charm™  v0.104.0\n\n To start, let's choose a provider and model.\n\n > Find your fave\n\n ↑/↓ choose • enter confirm\n"
-	crushInit   = " Would you like to initialize this project?\n\n   Yep!   Nope\n\n ctrl+c quit • ctrl+g more\n"
-	crushPerm   = " Permission Required\n Tool bash\n Allow / Allow touch for Session / Deny\n esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands …\n"
 )
 
-var agentKinds = []string{"claude", "crush"}
+var (
+	agentKinds  = []string{"claude", "opencode"}
+	statusKinds = []string{"claude", "other"}
+)
 
 func recordJSON(id, state, kind, msg string) string {
 	s := fmt.Sprintf(`{"id":%q,"state":%q`, id, state)
@@ -64,6 +62,17 @@ type world struct {
 	trustExit int
 	statuses  map[string]string
 	scriptErr map[string]*rex.ExitError
+	ocs       []*fakeOpenCode
+	ocSetup   func(o *fakeOpenCode)
+}
+
+func (w *world) opencode() *fakeOpenCode {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.ocs) == 0 {
+		return nil
+	}
+	return w.ocs[len(w.ocs)-1]
 }
 
 func newWorld() *world {
@@ -72,7 +81,7 @@ func newWorld() *world {
 		sessions:  `{"sessions":[{"session_id":"s0","label":"boot"},{"session_id":"s1","label":"demo"}]}`,
 		blocks:    `{"blocks":[{"block_id":"block:shell","label":"shell","flavor":"com.superlogical.terminal.shell"}]}`,
 		status:    statusReply(recordJSON("", "idle", "", "")),
-		screen:    crushReady,
+		screen:    ocReadyScreen,
 		failOn:    map[string]error{},
 		statuses:  map[string]string{},
 		scriptErr: map[string]*rex.ExitError{},
@@ -161,6 +170,17 @@ func (w *world) onRun(args []string) ([]byte, error) {
 				return nil, err
 			}
 		}
+		if i := slices.Index(args, wantOpenCodeScript); i >= 0 && !slices.Contains(args, "--wait") {
+			port, err := strconv.Atoi(args[i+4])
+			if err != nil {
+				return nil, err
+			}
+			oc := newOpenCode(port)
+			if w.ocSetup != nil {
+				w.ocSetup(oc)
+			}
+			w.ocs = append(w.ocs, oc)
+		}
 		return []byte(`{"window_id":"window:w","block_ids":["` + paneID + `"],"revision":2}`), nil
 	case "capture":
 		w.log = append(w.log, "capture")
@@ -221,7 +241,7 @@ func runWithRec(t *testing.T, rw *recWorld, runner *rex.FakeRunner, files *works
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0"), limit, rw.client), rex: client, record: rw.client}
+	svc := services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0"), limit, rw.client, testLocal()), rex: client, record: rw.client}
 	code := runWithEnvironment(ctx, args, &stdout, &stderr, svc, rw.env)
 	return code, stdout.String(), stderr.String()
 }

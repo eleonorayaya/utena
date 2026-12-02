@@ -21,7 +21,7 @@ func positionalCount(cmd *cobra.Command, args []string) int {
 func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var ws, server, kind, model string
 	c := &cobra.Command{
-		Use:   "run -w WS [-S HOST] [--kind claude|crush] [--model MODEL] NAME [PROMPT] [-- ARG...]",
+		Use:   "run -w WS [-S HOST] [--kind claude|opencode] [--model MODEL] NAME [PROMPT] [-- ARG...]",
 		Short: "Start a coding agent in a running workspace",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if n := positionalCount(cmd, args); n < 1 || n > 2 {
@@ -42,7 +42,7 @@ func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 		}
 		k, ok := workspace.KindNamed(kind)
 		if !ok {
-			return fmt.Errorf("--kind must be claude or crush, got %q", kind)
+			return fmt.Errorf("--kind must be claude or opencode, got %q", kind)
 		}
 		prompt := ""
 		if len(args) == 2 {
@@ -53,8 +53,8 @@ func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	}
 	c.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
 	c.Flags().StringVarP(&server, "S", "S", "", "rex server")
-	c.Flags().StringVar(&kind, "kind", "claude", "agent kind: claude or crush")
-	c.Flags().StringVar(&model, "model", "", "model for the agent (claude only)")
+	c.Flags().StringVar(&kind, "kind", "claude", "agent kind: claude or opencode")
+	c.Flags().StringVar(&model, "model", "", "model for the agent (claude: --model, opencode: -m)")
 	return c
 }
 

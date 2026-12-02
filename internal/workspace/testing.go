@@ -68,12 +68,23 @@ func (f *FakeFiles) ReadDir(_ context.Context, dir string) ([]string, error) {
 	return slices.Clone(f.Entries), nil
 }
 
+func (f *FakeFiles) SetContent(path, text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Contents == nil {
+		f.Contents = map[string]string{}
+	}
+	f.Contents[path] = text
+}
+
 func (f *FakeFiles) ReadFile(_ context.Context, path string) (string, error) {
 	f.record("readfile " + path)
 	if f.ReadErr != nil {
 		return "", f.ReadErr
 	}
+	f.mu.Lock()
 	text, ok := f.Contents[path]
+	f.mu.Unlock()
 	if !ok {
 		return "", errors.New("no such file: " + path)
 	}

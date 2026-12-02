@@ -133,6 +133,14 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 		f.typed = "no"
 	}
 
+	kind, err := s.rowKind(ctx, ws, name)
+	if err != nil {
+		return f.fail("record", err)
+	}
+	if kind == "opencode" && server != "" {
+		return Turn{}, usageError("-S is not supported for kind opencode: it runs on this machine only")
+	}
+
 	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
 	if err != nil {
 		return f.fail("list", classifyStep("list", err))
@@ -168,6 +176,11 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 		return f.fail("events", err)
 	}
 	stream.Discard()
+
+	if kind == "opencode" {
+		f.pane = agentPane{target: target, id: id, stream: stream}
+		return f.followOpenCode(ws, name, prompt, send)
+	}
 
 	records, err := s.client.ProgramStatus(ctx, target, id)
 	if err != nil {

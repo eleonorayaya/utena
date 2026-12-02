@@ -72,6 +72,14 @@ var migrations = []migration{
 			`ALTER TABLE agents ADD COLUMN launch jsonb NOT NULL DEFAULT '{}'`,
 		},
 	},
+	{
+		version: "0004_opencode_kind",
+		statements: []string{
+			`DELETE FROM agents WHERE kind = 'crush'`,
+			`ALTER TABLE agents DROP CONSTRAINT agents_kind_check`,
+			`ALTER TABLE agents ADD CONSTRAINT agents_kind_check CHECK (kind IN ('claude', 'opencode'))`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

@@ -27,7 +27,7 @@ type kindRecords struct {
 
 var recordsByKind = map[string]kindRecords{
 	"claude": {errorMsg: "API Error", blockedKind: "permission", blockedMsg: "Claude needs your permission"},
-	"crush":  {errorMsg: "", blockedKind: "permission", blockedMsg: "Permission required"},
+	"other":  {errorMsg: "", blockedKind: "permission", blockedMsg: "Permission required"},
 }
 
 func connected() []byte {
@@ -66,7 +66,7 @@ func runAgentSub(t *testing.T, runner *rex.FakeRunner, sub string, args ...strin
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset()), rex: client}
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
 	code := runWithEnvironment(ctx, append([]string{"agent", sub}, args...), &stdout, &stderr, svc, testEnv())
 	return code, stdout.String(), stderr.String()
 }
@@ -101,7 +101,7 @@ func TestAgentSendWait_BadInputsExitTwoWithoutCallingRex(t *testing.T) {
 		}{"wait", []string{"-w", "demo", flag, "x", "a1"}})
 	}
 	for _, tc := range tests {
-		for _, kind := range agentKinds {
+		for _, kind := range statusKinds {
 			runner := agentWorld("idle", kind, "").runner()
 			code, stdout, stderr := runAgentSub(t, runner, tc.sub, tc.args...)
 			if code != 2 || stdout != "" || stderr == "" || len(runner.Calls()) != 0 {
@@ -119,7 +119,7 @@ func TestAgentSendWait_LookupFailures(t *testing.T) {
 		if sub == "send" {
 			args = append(args, "go")
 		}
-		for _, kind := range agentKinds {
+		for _, kind := range statusKinds {
 			w := agentWorld("idle", kind, "")
 			w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
 			code, _, stderr := runAgentSub(t, w.runner(), sub, args...)
@@ -151,7 +151,7 @@ func TestAgentSendWait_LookupFailures(t *testing.T) {
 func TestAgentSend_OnlyTheLiveMarkerIsReadBeforeTypingAndStaleOrForeignRecordsDoNotEndTheTurn(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range agentKinds {
+	for _, kind := range statusKinds {
 		rec := recordsByKind[kind]
 		tests := []struct {
 			name   string
@@ -203,7 +203,7 @@ func msgLine(msg string) string {
 func TestAgentSend_PromptReachesRexAsOneArgumentAfterDoubleDash(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range agentKinds {
+	for _, kind := range statusKinds {
 		w := agentWorld("idle", kind, "")
 		w.onKey = func(w *world, _ string) {
 			w.proc.Push(statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
@@ -223,7 +223,7 @@ func TestAgentSend_PromptReachesRexAsOneArgumentAfterDoubleDash(t *testing.T) {
 func TestAgentSend_RefusesBlocked(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range agentKinds {
+	for _, kind := range statusKinds {
 		rec := recordsByKind[kind]
 		w := agentWorld("blocked", rec.blockedKind, rec.blockedMsg)
 		code, _, stderr := runAgentSub(t, w.runner(), "send", "-w", "demo", "a1", "go")
@@ -257,7 +257,7 @@ func TestAgentSendWait_NoRootRecordExitsEight(t *testing.T) {
 func TestAgentWait_FollowsAWorkingTurnAndDiscardsRecordsFromBeforeTheStreamWasLive(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range agentKinds {
+	for _, kind := range statusKinds {
 		rec := recordsByKind[kind]
 		w := agentWorld("working", "", "")
 		w.proc.Push(statusEvent(paneID, "", "done", "", ""))
@@ -278,7 +278,7 @@ func TestAgentWait_FollowsAWorkingTurnAndDiscardsRecordsFromBeforeTheStreamWasLi
 func TestAgentWait_ReturnsAtOnceReadingNoEventWhenNoTurnIsRunning(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range agentKinds {
+	for _, kind := range statusKinds {
 		rec := recordsByKind[kind]
 		tests := []struct {
 			state, kind, msg string
@@ -305,7 +305,7 @@ func TestAgentWait_ReturnsAtOnceReadingNoEventWhenNoTurnIsRunning(t *testing.T) 
 func TestAgentSendWait_IdleBeforeWorking(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range agentKinds {
+	for _, kind := range statusKinds {
 		w := agentWorld("idle", kind, "")
 		runner := w.runner()
 		pushAfterStatusRead(w, runner, statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
@@ -405,7 +405,7 @@ func TestAgentSendWait_StreamAndRexFailures(t *testing.T) {
 func TestAgentSend_KeyFailsAfterTextTyped(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range agentKinds {
+	for _, kind := range statusKinds {
 		w := agentWorld("idle", kind, "")
 		w.failOn["send-key"] = errors.New("boom")
 		code, _, stderr := runAgentSub(t, w.runner(), "send", "-w", "demo", "a1", "go")

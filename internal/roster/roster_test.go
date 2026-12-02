@@ -158,7 +158,7 @@ func TestAgents_CreateListAndDeleteByName(t *testing.T) {
 		_, err := c.AddAgent(ctx, "demo", api.CreateAgentRequest{Name: name, Kind: "claude", ConversationID: ptr("id-" + name)})
 		require.NoError(t, err)
 	}
-	_, err = c.AddAgent(ctx, "demo", api.CreateAgentRequest{Name: "crush1", Kind: "crush"})
+	_, err = c.AddAgent(ctx, "demo", api.CreateAgentRequest{Name: "oc1", Kind: "opencode"})
 	require.NoError(t, err)
 
 	list, err := c.ListAgents(ctx, "demo")
@@ -167,8 +167,8 @@ func TestAgents_CreateListAndDeleteByName(t *testing.T) {
 	for _, a := range list {
 		names = append(names, a.Name)
 	}
-	assert.Equal(t, []string{"a-2", "a1", "b", "crush1"}, names)
-	assert.Equal(t, "crush", list[3].Kind)
+	assert.Equal(t, []string{"a-2", "a1", "b", "oc1"}, names)
+	assert.Equal(t, "opencode", list[3].Kind)
 	assert.Nil(t, list[3].ConversationID)
 	assert.Equal(t, ptr("id-a-2"), list[0].ConversationID)
 

@@ -51,7 +51,7 @@ func adoptionFiles() *workspace.FakeFiles {
 		Entries: []string{"scratch", "impl"},
 		Contents: map[string]string{
 			lifecycleStage + "/agents/impl":    claudeRec(claudeID),
-			lifecycleStage + "/agents/scratch": crushRec,
+			lifecycleStage + "/agents/scratch": ocRec,
 		},
 	}
 }
@@ -180,7 +180,7 @@ func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImpor
 	}
 	equal(t, []string{wantScript, wantReadRecordsScript}, scripts)
 	equal(t, []string{"demo@sock"}, rw.workspaceRows())
-	equal(t, []string{"demo/impl:claude:" + claudeID + ":{}", "demo/scratch:crush:<null>:{}"}, rw.agentRows())
+	equal(t, []string{"demo/impl:claude:" + claudeID + ":{}", "demo/scratch:opencode:<null>:{}"}, rw.agentRows())
 
 	w := newWorld()
 	w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
@@ -193,7 +193,8 @@ func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImpor
 		t.Fatalf("runs %q", runs)
 	}
 	equal(t, []string{wantClaudeResume, "sh", "demo", claudeID}, runs[0][len(runs[0])-4:])
-	equal(t, []string{wantCrushScript, "sh", "demo", "scratch"}, runs[1][len(runs[1])-4:])
+	equal(t, wantOpenCodeScript, runs[1][slices.Index(runs[1], "-c")+1])
+	equal(t, []string{"sh", "demo", "scratch", "PORT", "--continue"}, withoutPort(t, runTail(t, runs[1])))
 }
 
 func TestWorkspaceNew_AnAdoptionThatCannotReadAFileFailsRemovesTheRowAndImportsNothing(t *testing.T) {
@@ -210,7 +211,7 @@ func TestWorkspaceNew_AnAdoptionThatCannotReadAFileFailsRemovesTheRowAndImportsN
 	equal(t, []string(nil), rw.workspaceRows())
 	equal(t, []string(nil), rw.agentRows())
 
-	files.Contents[lifecycleStage+"/agents/scratch"] = crushRec
+	files.Contents[lifecycleStage+"/agents/scratch"] = ocRec
 	code, _, stderr = newOn(t, rw, newRunner(existsOnHost), files, "demo")
 	equal(t, 0, code, stderr)
 	equal(t, 2, len(rw.agentRows()), "a rerun starts over")
@@ -264,7 +265,7 @@ func TestWorkspaceRm_DeletesTheCheckoutsTheRowAndItsAgents(t *testing.T) {
 	t.Parallel()
 	rw := newRecWorld(t, "h", "demo", "keep")
 	rw.addAgent("demo", "impl", "claude", claudeID)
-	rw.addAgent("keep", "impl", "crush", "")
+	rw.addAgent("keep", "impl", "opencode", "")
 	usedBy(t, rw.rec, rw.client, "demo", "api")
 	usedBy(t, rw.rec, rw.client, "keep", "web")
 
@@ -273,7 +274,7 @@ func TestWorkspaceRm_DeletesTheCheckoutsTheRowAndItsAgents(t *testing.T) {
 	equal(t, 0, code, stderr)
 	equal(t, "demo\n", stdout)
 	equal(t, []string{"keep@host-a"}, rw.workspaceRows())
-	equal(t, []string{"keep/impl:crush:<null>:{}"}, rw.agentRows())
+	equal(t, []string{"keep/impl:opencode:<null>:{}"}, rw.agentRows())
 	equal(t, []string{"keep/web"}, rw.rec.Rows(t))
 }
 

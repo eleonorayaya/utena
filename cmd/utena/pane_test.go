@@ -71,7 +71,7 @@ func runPaneCLI(t *testing.T, env environment, runner *rex.FakeRunner, args ...s
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset()), rex: client}
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
 	code := runWithEnvironment(ctx, append([]string{"pane"}, args...), &stdout, &stderr, svc, env)
 	return code, stdout.String(), stderr.String()
 }

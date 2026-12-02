@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
+	"github.com/eleonorayaya/utena/internal/opencode"
 	"github.com/eleonorayaya/utena/internal/osfiles"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -37,9 +39,14 @@ func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
 	record := newRecordClient(environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir})
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, record), rex: client, record: record})
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, record, localOpenCode()), rex: client, record: record})
 	stop()
 	os.Exit(code)
+}
+
+func localOpenCode() workspace.Local {
+	home, _ := os.UserHomeDir()
+	return workspace.Local{Feed: opencode.NewClient(&http.Client{}, opencodeTimeout), Home: home}
 }
 
 func newRecordClient(env environment) *api.Client {
@@ -77,7 +84,10 @@ func randomSuffix() string {
 	return hex.EncodeToString(b)
 }
 
-const readyLimit = 30 * time.Second
+const (
+	readyLimit      = 30 * time.Second
+	opencodeTimeout = 10 * time.Second
+)
 
 type exitCodeError struct{ code int }
 

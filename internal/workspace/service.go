@@ -44,10 +44,11 @@ type Service struct {
 	suffix func() string
 	limit  time.Duration
 	api    *api.Client
+	local  Local
 }
 
-func NewService(client *rex.Client, files Files, suffix func() string, limit time.Duration, record *api.Client) *Service {
-	return &Service{client: client, files: files, suffix: suffix, limit: limit, api: record}
+func NewService(client *rex.Client, files Files, suffix func() string, limit time.Duration, record *api.Client, local Local) *Service {
+	return &Service{client: client, files: files, suffix: suffix, limit: limit, api: record, local: local}
 }
 
 func (s *Service) requireServer() error {
