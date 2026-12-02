@@ -54,8 +54,8 @@ func KindNamed(name string) (Kind, bool) {
 	switch name {
 	case "claude":
 		return Claude{}, true
-	case "crush":
-		return Crush{}, true
+	case "opencode":
+		return OpenCode{}, true
 	}
 	return nil, false
 }

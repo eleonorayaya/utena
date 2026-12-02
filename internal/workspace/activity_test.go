@@ -60,15 +60,15 @@ func TestActivity_Masking(t *testing.T) {
 			differ: "· Orbiting… (9s)\nfooter",
 		},
 		{
-			name:   "crush: braille and block characters and durations are dropped",
-			app:    "crush",
+			name:   "other app: braille and block characters and durations are dropped",
+			app:    "other",
 			screen: "  ⠋ Thinking… 3s\n▀▄ bar\n> Ready?",
 			same:   "  ⠙ Thinking… 1m 4s\n▄▀ bar\n> Ready?",
 			differ: "  ⠙ Thinking… 1m 4s\n▄▀ bar\nnew line\n> Ready?",
 		},
 		{
 			name:   "only the last 30 lines count",
-			app:    "crush",
+			app:    "other",
 			screen: "old A\n" + strings.Join(long[:30], "\n"),
 			same:   "old B\n" + strings.Join(long[:30], "\n"),
 			differ: "old B\n" + strings.Join(long[:29], "\n") + "\nchanged",
@@ -86,5 +86,5 @@ func TestActivity_Masking(t *testing.T) {
 func TestActivity_ClaudeKeepsGlyphsOutsideTheRulePair(t *testing.T) {
 	t.Parallel()
 
-	assert.NotEqual(t, workspace.Activity("crush", "✻ a"), workspace.Activity("crush", "· a"))
+	assert.NotEqual(t, workspace.Activity("other", "✻ a"), workspace.Activity("other", "· a"))
 }

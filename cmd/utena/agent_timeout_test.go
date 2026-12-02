@@ -18,7 +18,7 @@ import (
 
 const (
 	appClaude = "claude-code"
-	appCrush  = "crush"
+	appOther  = "other"
 	ruleLine  = "────────────────────────────────────────────────────────────────────────────────"
 )
 
@@ -81,7 +81,7 @@ func (tw *timeoutWorld) captureCount() int {
 func runAgentWith(ctx context.Context, runner *rex.FakeRunner, sub string, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset()), rex: client}
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
 	code := runWithEnvironment(ctx, append([]string{"agent", sub}, args...), &stdout, &stderr, svc, testEnv())
 	return code, stdout.String(), stderr.String()
 }
@@ -125,7 +125,7 @@ func e3Screen(int) string {
 	}, "\n")
 }
 
-func crushScreen(i int) string {
+func otherScreen(i int) string {
 	spin := []string{"⠋", "⠙", "⠹", "⠸"}
 	return "   /tmp/ws\n\n  ◇ m via Fake\n\n  " + spin[i%4] + " Thinking " + fmt.Sprintf("%ds", i+1) + "\n   > Ready?\n :::\n"
 }
@@ -147,7 +147,7 @@ func TestAgentSendWait_BadForAndStuckExitTwoWithoutCallingRex(t *testing.T) {
 func TestAgentSendWait_ForGivesTimeout(t *testing.T) {
 	t.Parallel()
 
-	for _, app := range []string{appClaude, appCrush} {
+	for _, app := range []string{appClaude, appOther} {
 		tw := newTimeoutWorld("working", app, nil)
 		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--for", "300ms", "--stuck", "0")...)
 		assert.Equal(t, 5, code, stderr)
@@ -252,7 +252,7 @@ func TestAgentSend_DeadlineBetweenTextAndEnterStillSendsEnter(t *testing.T) {
 func TestAgentSend_WaitsForTheEarlierTurnThenTypesOnce(t *testing.T) {
 	t.Parallel()
 
-	for _, app := range []string{appClaude, appCrush} {
+	for _, app := range []string{appClaude, appOther} {
 		tests := []struct {
 			name   string
 			end    []byte
@@ -312,7 +312,7 @@ func TestAgentSendWait_StuckWhenTheScreenStopsChanging(t *testing.T) {
 	}{
 		{"claude-code E2: glyph and times change, tokens constant", appClaude, e2Screen},
 		{"claude-code E3: identical", appClaude, e3Screen},
-		{"crush: generic rule on an invented screen, not evidence of Crush behaviour", appCrush, crushScreen},
+		{"other app: generic rule on an invented screen", appOther, otherScreen},
 	}
 	for _, tc := range tests {
 		for _, sub := range []string{"wait", "send"} {
@@ -356,8 +356,8 @@ func TestAgentWait_ProgressIsNotStuck(t *testing.T) {
 		{"claude-code: new output lines", appClaude, func(i int) string {
 			return strings.Repeat("tool output\n", i) + e3Screen(i)
 		}},
-		{"crush: generic rule on an invented screen, new output line", appCrush, func(i int) string {
-			return strings.Repeat("output\n", i) + crushScreen(i)
+		{"other app: generic rule on an invented screen, new output line", appOther, func(i int) string {
+			return strings.Repeat("output\n", i) + otherScreen(i)
 		}},
 	}
 	for _, tc := range tests {
@@ -381,7 +381,7 @@ func TestAgentWait_ProgressIsNotStuck(t *testing.T) {
 func TestAgentSendWait_StateEventBeforeTheThresholdGivesTheNormalResult(t *testing.T) {
 	t.Parallel()
 
-	for _, app := range []string{appClaude, appCrush} {
+	for _, app := range []string{appClaude, appOther} {
 		tw := newTimeoutWorld("working", app, e3Screen)
 		tw.pushed = [][]byte{statusEvent(paneID, "", "done", "", "")}
 		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "1h")...)

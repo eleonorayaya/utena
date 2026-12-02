@@ -22,7 +22,7 @@ func writeConfigFile(path, content string) error { return os.WriteFile(path, []b
 
 func testServicesOn(runner *rex.FakeRunner, files workspace.Files, client *api.Client) services {
 	rc := rex.NewClient(runner)
-	return services{workspace: workspace.NewService(rc, files, workspace.FixedSuffix("t0"), time.Second, client), rex: rc, record: client}
+	return services{workspace: workspace.NewService(rc, files, workspace.FixedSuffix("t0"), time.Second, client, testLocal()), rex: rc, record: client}
 }
 
 func runAppOn(ctx context.Context, env environment, client *api.Client, runner *rex.FakeRunner, files workspace.Files, args ...string) (int, string, string) {

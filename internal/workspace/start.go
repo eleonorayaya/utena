@@ -113,6 +113,10 @@ func (s *Service) resumeAgent(ctx context.Context, target rex.Target, ws string,
 	if err := kind.CheckOptions(opts); err != nil {
 		return err
 	}
+	kind, err = s.bind(ctx, kind, target.Server)
+	if err != nil {
+		return err
+	}
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
 		return classifyStep("start", err)

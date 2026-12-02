@@ -107,8 +107,8 @@ func TestComplete_Candidates(t *testing.T) {
 		{"help", []string{"help", ""}, ":4\n"},
 		{"agent run S", []string{"agent", "run", "-S", "be"}, "beta\tssh://b\n:4\n"},
 		{"agent run w", []string{"agent", "run", "-w", "al"}, "alpha\trunning\n:4\n"},
-		{"agent run kind", []string{"agent", "run", "--kind", ""}, "claude\ncrush\n:4\n"},
-		{"agent run kind prefix", []string{"agent", "run", "--kind", "cr"}, "crush\n:4\n"},
+		{"agent run kind", []string{"agent", "run", "--kind", ""}, "claude\nopencode\n:4\n"},
+		{"agent run kind prefix", []string{"agent", "run", "--kind", "op"}, "opencode\n:4\n"},
 		{"agent run name", []string{"agent", "run", "-w", "alpha", ""}, ":4\n"},
 		{"agent run prompt", []string{"agent", "run", "-w", "alpha", "a1", ""}, ":4\n"},
 	}

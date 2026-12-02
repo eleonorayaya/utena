@@ -12,7 +12,7 @@ import (
 const (
 	claudeID       = "7d3f0c1e-5b2a-4c8d-9e1f-0a1b2c3d4e5f"
 	lifecycleStage = "/stage/ws-cp"
-	crushRec       = "kind=crush\nid=\n"
+	ocRec          = "kind=opencode\nid=\n"
 )
 
 func claudeRec(id string) string { return "kind=claude\nid=" + id + "\n" }
@@ -21,7 +21,7 @@ func recordOf(kind string) string {
 	if kind == "claude" {
 		return claudeRec(claudeID)
 	}
-	return crushRec
+	return ocRec
 }
 
 // recordFiles serves records the way the staged copy of .utena/agents would.
@@ -92,11 +92,11 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 	w.statuses["block:u1"] = statusReply(recordJSON("child", "error", "", ""))
 	w.statuses["block:e1"] = statusReply(recordJSON("", "blocked", "permission", "x"))
 	w.statuses["block:x1"] = statusReply(recordJSON("", "error", "", ""))
-	files := recordFiles(map[string]string{"k2": crushRec, "u1": claudeRec(claudeID), "c1": claudeRec(claudeID), "k1": crushRec, "c2": claudeRec(claudeID), "e1": crushRec})
+	files := recordFiles(map[string]string{"k2": ocRec, "u1": claudeRec(claudeID), "c1": claudeRec(claudeID), "k1": ocRec, "c2": claudeRec(claudeID), "e1": ocRec})
 	code, stdout, stderr, runner := runLifecycle(t, w, files, "agent", "ls", "-S", "sock", "-w", "demo")
 	equal(t, 0, code, stderr)
 	equal(t, "", stderr)
-	equal(t, "c1\tclaude\tworking\nc2\tclaude\tstopped\ne1\tcrush\tblocked\nk1\tcrush\tidle\nk2\tcrush\tstopped\nu1\tclaude\tunknown\n", stdout)
+	equal(t, "c1\tclaude\tworking\nc2\tclaude\tstopped\ne1\topencode\tblocked\nk1\topencode\tidle\nk2\topencode\tstopped\nu1\tclaude\tunknown\n", stdout)
 	for _, call := range runner.Calls() {
 		if i := slices.Index(call, "-S"); i != 1 || call[2] != "unix:///x/r.sock" {
 			t.Errorf("call %q lacks -S", call)
@@ -231,7 +231,7 @@ func TestAgentStop_FailuresExitWithTheirCodes(t *testing.T) {
 	}
 }
 
-func TestAgentRm_ClosesThenDeletesTheCrushDataThenTheRow(t *testing.T) {
+func TestAgentRm_ClosesThenDeletesTheOpenCodeDataThenTheRow(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
@@ -263,7 +263,7 @@ func TestAgentRm_ClosesThenDeletesTheCrushDataThenTheRow(t *testing.T) {
 		}
 		equal(t, []string{"sh", "demo", "a1"}, del[len(del)-3:])
 		script := del[slices.Index(del, "-c")+1]
-		for _, want := range []string{".utena/crush/$2", "rm -rf"} {
+		for _, want := range []string{".utena/opencode/$2", "rm -rf"} {
 			if !strings.Contains(script, want) {
 				t.Errorf("delete script %q lacks %q", script, want)
 			}
@@ -429,7 +429,7 @@ func TestAgentRun_WritesTheRowBeforeThePane(t *testing.T) {
 			}
 			equal(t, "demo/agent1:claude:"+id+":{}", rows[0], "the id in the row is the id in the run call")
 		} else {
-			equal(t, "demo/agent1:crush:<null>:{}", rows[0], "a Crush row has a NULL conversation id")
+			equal(t, "demo/agent1:opencode:<null>:{}", rows[0], "an OpenCode row has a NULL conversation id")
 		}
 	}
 }
@@ -560,7 +560,7 @@ func TestAgentRun_AFailingPaneStartDeletesTheRow(t *testing.T) {
 		equal(t, "utena: start: boom\n", stderr)
 		equal(t, []string(nil), rw.agentRows(), "the row is deleted")
 		if ops := w.operations(); !slices.Contains(ops, "script:delete") {
-			t.Errorf("%s: operations %q: the Crush data was not deleted", kind, ops)
+			t.Errorf("%s: operations %q: the OpenCode data was not deleted", kind, ops)
 		}
 
 		w.scriptErr["delete"] = &rex.ExitError{Status: 1, Stderr: "x\n"}
@@ -615,7 +615,7 @@ func resumeRuns(runner *rex.FakeRunner) [][]string {
 func TestWorkspaceStart_ResumesEachRecordInNameOrderWithItsKindsScript(t *testing.T) {
 	t.Parallel()
 
-	w, files := startWorld(map[string]string{"k1": crushRec, "c1": claudeRec(claudeID)})
+	w, files := startWorld(map[string]string{"k1": ocRec, "c1": claudeRec(claudeID)})
 	runner := w.runner()
 	code, stdout, stderr := runWith(t, runner, files, longLimit, "workspace", "start", "demo")
 	equal(t, 0, code, stderr)
@@ -626,18 +626,19 @@ func TestWorkspaceStart_ResumesEachRecordInNameOrderWithItsKindsScript(t *testin
 		t.Fatalf("runs %q", runs)
 	}
 	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "c1", "--focus=false", "--json", "--", "sh", "-c", wantClaudeResume, "sh", "demo", claudeID}, runs[0])
-	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "k1", "--focus=false", "--json", "--", "sh", "-c", wantCrushScript, "sh", "demo", "k1"}, runs[1])
+	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "k1", "--focus=false", "--json", "--", "sh", "-c", wantOpenCodeScript}, runs[1][:12])
+	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue"}, withoutPort(t, runs[1][12:]))
 	if strings.Contains(wantClaudeResume, "exec") || strings.Index(wantClaudeResume, "--resume") > strings.Index(wantClaudeResume, "--session-id") {
 		t.Errorf("resume script %q", wantClaudeResume)
 	}
-	equal(t, []string{"capture"}, w.log, "only Crush is read from the screen, and nothing is sent")
+	equal(t, []string{"capture"}, w.log, "only OpenCode is read from the screen, and nothing is sent")
 	equal(t, []string{"script:trust"}, w.operations())
 }
 
-func TestWorkspaceStart_ClaudePrepareRunsOnceBeforeTheFirstClaudePaneAndNotForCrush(t *testing.T) {
+func TestWorkspaceStart_ClaudePrepareRunsOnceBeforeTheFirstClaudePaneAndNotForOpenCode(t *testing.T) {
 	t.Parallel()
 
-	w, files := startWorld(map[string]string{"c1": claudeRec(claudeID), "c2": claudeRec("0e7f3a52-1c6d-4b9e-8a40-5d2f7c1b9e63"), "k1": crushRec})
+	w, files := startWorld(map[string]string{"c1": claudeRec(claudeID), "c2": claudeRec("0e7f3a52-1c6d-4b9e-8a40-5d2f7c1b9e63"), "k1": ocRec})
 	runner := w.runner()
 	code, _, stderr := runWith(t, runner, files, longLimit, "workspace", "start", "demo")
 	equal(t, 0, code, stderr)
@@ -653,7 +654,7 @@ func TestWorkspaceStart_ClaudePrepareRunsOnceBeforeTheFirstClaudePaneAndNotForCr
 	}
 	equal(t, []string{"trust", "c1", "c2", "k1"}, order)
 
-	w, files = startWorld(map[string]string{"k1": crushRec})
+	w, files = startWorld(map[string]string{"k1": ocRec})
 	runner = w.runner()
 	code, _, stderr = runWith(t, runner, files, longLimit, "workspace", "start", "demo")
 	equal(t, 0, code, stderr)
@@ -664,7 +665,7 @@ func TestWorkspaceStart_OneFailingResumeLeavesTheOthersAndTheSession(t *testing.
 	t.Parallel()
 
 	for _, failing := range []string{"c1", "k1"} {
-		w, files := startWorld(map[string]string{"k1": crushRec, "c1": claudeRec(claudeID)})
+		w, files := startWorld(map[string]string{"k1": ocRec, "c1": claudeRec(claudeID)})
 		runner := w.runner()
 		inner := runner.OnRun
 		runner.OnRun = func(args []string) ([]byte, error) {
@@ -694,16 +695,16 @@ func TestWorkspaceStart_AResumedClaudeAtTheTrustDialogFailsWithoutKeys(t *testin
 	equal(t, 0, len(callsOf(w.runner(), "kill")))
 }
 
-func TestWorkspaceStart_AFailingTrustStepFailsEveryClaudeAndNotCrush(t *testing.T) {
+func TestWorkspaceStart_AFailingTrustStepFailsEveryClaudeAndNotOpenCode(t *testing.T) {
 	t.Parallel()
 
-	w, files := startWorld(map[string]string{"c1": claudeRec(claudeID), "c2": claudeRec(claudeID), "k1": crushRec})
+	w, files := startWorld(map[string]string{"c1": claudeRec(claudeID), "c2": claudeRec(claudeID), "k1": ocRec})
 	w.trustExit = 21
 	runner := w.runner()
 	code, _, stderr := runWith(t, runner, files, longLimit, "workspace", "start", "demo")
 	equal(t, 4, code)
 	equal(t, "utena: resume c1: trust: ~/.claude.json not changed: not in the expected shape\nutena: resume c2: trust: ~/.claude.json not changed: not in the expected shape\n", stderr)
-	equal(t, 1, len(resumeRuns(runner)), "Crush is still resumed")
+	equal(t, 1, len(resumeRuns(runner)), "OpenCode is still resumed")
 	equal(t, 1, len(trustCalls(runner)))
 }
 

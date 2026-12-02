@@ -154,8 +154,8 @@ func (s *Service) CreateAgent(ctx context.Context, workspace string, req api.Cre
 	if err := checkName("agent name", req.Name); err != nil {
 		return api.Agent{}, err
 	}
-	if req.Kind != "claude" && req.Kind != "crush" {
-		return api.Agent{}, invalid("kind %q must be claude or crush", req.Kind)
+	if req.Kind != "claude" && req.Kind != "opencode" {
+		return api.Agent{}, invalid("kind %q must be claude or opencode", req.Kind)
 	}
 	if req.ConversationID != nil && *req.ConversationID == "" {
 		return api.Agent{}, invalid("conversation_id must not be empty")

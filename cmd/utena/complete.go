@@ -224,7 +224,7 @@ func (c *completer) Sessions(hostFlag string) cobra.CompletionFunc {
 func kindNames() cobra.CompletionFunc {
 	return func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		var out []string
-		for _, kind := range []string{"claude", "crush"} {
+		for _, kind := range []string{"claude", "opencode"} {
 			if strings.HasPrefix(kind, toComplete) {
 				out = append(out, kind)
 			}

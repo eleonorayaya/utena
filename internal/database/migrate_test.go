@@ -72,7 +72,7 @@ func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 
 	assert.Equal(t, before, schemaSnapshot(t, db.Gorm()))
 	assert.Equal(t, versionsBefore, strs(t, db.Gorm(), "SELECT version FROM schema_migrations"))
-	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents"}, versionsBefore)
+	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind"}, versionsBefore)
 }
 
 func TestMigrate_AppliesAreLoggedOnceAndNotAgain(t *testing.T) {
@@ -89,6 +89,7 @@ func TestMigrate_AppliesAreLoggedOnceAndNotAgain(t *testing.T) {
 	assert.Equal(t, 1, first.count("migration applied", "version=0001_record"))
 	assert.Equal(t, 1, first.count("migration applied", "version=0002_checkouts"))
 	assert.Equal(t, 1, first.count("migration applied", "version=0003_workspace_agents"))
+	assert.Equal(t, 1, first.count("migration applied", "version=0004_opencode_kind"))
 	assert.Equal(t, 0, second.count("migration applied", ""))
 }
 
@@ -101,15 +102,34 @@ func TestMigrate_0003AppliesOnADatabaseStoppedAt0002AndKeepsItsRows(t *testing.T
 	require.NoError(t, g.Exec("INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'box', 'unix:///s', now(), now())").Error)
 	require.NoError(t, g.Exec("INSERT INTO workspaces (id, name, host_id, created_at, updated_at) VALUES ('w1', 'demo', 'h1', now(), now())").Error)
 	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, conversation_id, created_at, updated_at) VALUES ('a1', 'w1', 'impl', 'claude', 'c1', now(), now())").Error)
-	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a2', 'w1', 'crush', 'crush', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a2', 'w1', 'scratch', 'claude', now(), now())").Error)
 	require.Empty(t, strs(t, g, "SELECT column_name FROM information_schema.columns WHERE table_name = 'agents' AND column_name = 'launch'"))
 
-	require.NoError(t, db.Migrate(ctx, testsupport.Logger()))
+	require.NoError(t, db.MigrateFirst(ctx, testsupport.Logger(), 3))
 
-	assert.Equal(t, []string{"crush:", "impl:c1"}, strs(t, g, "SELECT name || ':' || coalesce(conversation_id, '') FROM agents"))
+	assert.Equal(t, []string{"impl:c1", "scratch:"}, strs(t, g, "SELECT name || ':' || coalesce(conversation_id, '') FROM agents"))
 	assert.Equal(t, []string{"{}", "{}"}, strs(t, g, "SELECT launch::text FROM agents"))
 	assert.Equal(t, []string{"demo"}, strs(t, g, "SELECT name FROM workspaces"))
 	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents"}, strs(t, g, "SELECT version FROM schema_migrations"))
+}
+
+func TestMigrate_0004DeletesTheCrushRowsAndRejectsCrushAfterwards(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewDB(t)
+	g := db.Gorm()
+	ctx := context.Background()
+	require.NoError(t, db.MigrateFirst(ctx, testsupport.Logger(), 3))
+	require.NoError(t, g.Exec("INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'box', 'unix:///s', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO workspaces (id, name, host_id, created_at, updated_at) VALUES ('w1', 'demo', 'h1', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, conversation_id, created_at, updated_at) VALUES ('a1', 'w1', 'impl', 'claude', 'c1', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a2', 'w1', 'scratch', 'crush', now(), now())").Error)
+
+	require.NoError(t, db.Migrate(ctx, testsupport.Logger()))
+
+	assert.Equal(t, []string{"impl:claude"}, strs(t, g, "SELECT name || ':' || kind FROM agents"))
+	assert.Error(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a3', 'w1', 'again', 'crush', now(), now())").Error)
+	assert.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a4', 'w1', 'oc', 'opencode', now(), now())").Error)
+	assert.Equal(t, []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind"}, strs(t, g, "SELECT version FROM schema_migrations"))
 }
 
 func TestMigrate_ConstraintsHold(t *testing.T) {
@@ -136,12 +156,12 @@ func TestMigrate_ConstraintsHold(t *testing.T) {
 		assert.Error(t, g.Create(&record.Workspace{Name: "w1", HostID: host.ID}).Error)
 	})
 	t.Run("duplicate agent name in one workspace", func(t *testing.T) {
-		assert.Error(t, g.Create(&record.Agent{WorkspaceID: ws1.ID, Name: "a", Kind: "crush"}).Error)
+		assert.Error(t, g.Create(&record.Agent{WorkspaceID: ws1.ID, Name: "a", Kind: "opencode"}).Error)
 	})
 	t.Run("same agent name in two workspaces", func(t *testing.T) {
 		assert.NoError(t, g.Create(&record.Agent{WorkspaceID: ws2.ID, Name: "a"}).Error)
 	})
-	t.Run("kind other than claude or crush", func(t *testing.T) {
+	t.Run("kind other than claude or opencode", func(t *testing.T) {
 		assert.Error(t, g.Create(&record.Agent{WorkspaceID: ws1.ID, Name: "bad", Kind: "gpt"}).Error)
 	})
 	t.Run("kind defaults to claude", func(t *testing.T) {

@@ -75,7 +75,7 @@ func newEnv(t *testing.T) *env {
 		}
 		return out, err
 	}
-	return &env{t: t, home: home, record: record, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second, api.NewClient(record.URL, record.HTTP, 10*time.Second))}
+	return &env{t: t, home: home, record: record, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second, api.NewClient(record.URL, record.HTTP, 10*time.Second), workspace.Local{})}
 }
 
 func (e *env) source(name string) string {

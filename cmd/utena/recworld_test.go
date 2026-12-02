@@ -74,7 +74,7 @@ func (r *recWorld) seedFrom(ws string, files *workspace.FakeFiles) {
 				id = v
 			}
 		}
-		if kind != "claude" && kind != "crush" || kind == "claude" && id == "" {
+		if kind != "claude" && kind != "opencode" || kind == "claude" && id == "" {
 			continue
 		}
 		r.addAgent(ws, name, kind, id)

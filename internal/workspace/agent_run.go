@@ -14,6 +14,10 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 	if err := kind.CheckOptions(opts); err != nil {
 		return "", err
 	}
+	kind, err := s.bind(ctx, kind, server)
+	if err != nil {
+		return "", err
+	}
 	target, err := s.preparePane(ctx, server, ws, name)
 	if err != nil {
 		return "", err
