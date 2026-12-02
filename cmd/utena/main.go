@@ -57,7 +57,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, service *
 func runWithEnvironment(ctx context.Context, args []string, stdout, stderr io.Writer, service *workspace.Service, env environment) int {
 	root := newRoot(stdout, stderr, service, env)
 	if len(args) > 0 && strings.HasPrefix(args[0], cobra.ShellCompRequestCmd) {
-		printf(stderr, "utena-next: unknown command %q for %q\nRun '%s --help' for usage.\n", args[0], root.CommandPath(), root.CommandPath())
+		printf(stderr, "utena: unknown command %q for %q\nRun '%s --help' for usage.\n", args[0], root.CommandPath(), root.CommandPath())
 		return workspace.ExitUsage
 	}
 	root.SetArgs(args)
@@ -69,13 +69,13 @@ func runWithEnvironment(ctx context.Context, args []string, stdout, stderr io.Wr
 	if errors.As(err, &codeErr) {
 		return codeErr.code
 	}
-	printf(stderr, "utena-next: %v\nRun '%s --help' for usage.\n", err, cmd.CommandPath())
+	printf(stderr, "utena: %v\nRun '%s --help' for usage.\n", err, cmd.CommandPath())
 	return workspace.ExitUsage
 }
 
 func newRoot(stdout, stderr io.Writer, service *workspace.Service, env environment) *cobra.Command {
 	root := &cobra.Command{
-		Use:           "utena-next",
+		Use:           "utena",
 		Short:         "Drive coding agents that run in Rex panes",
 		SilenceErrors: true,
 		SilenceUsage:  true,

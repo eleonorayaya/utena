@@ -40,7 +40,7 @@ func TestWorkspaceNew_RejectsBadNamesWithoutCallingRex(t *testing.T) {
 		runner := stepFake{}.runner()
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "--", name)
 
-		if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: NAME ") {
+		if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "utena: NAME ") {
 			t.Errorf("name %q: got exit %d, stdout %q, stderr %q", name, code, stdout, stderr)
 		}
 		if calls := runner.Calls(); len(calls) != 0 {
@@ -92,11 +92,11 @@ func TestWorkspaceNew_MapsRexFailures(t *testing.T) {
 		wantCode   int
 		wantStderr string
 	}{
-		{"exists", 9, 1, "utena-next: create: workspace demo already exists\n"},
-		{"script failed", 1, 4, "utena-next: create: boom\n"},
-		{"rex usage", 2, 2, "utena-next: create: boom\n"},
-		{"no session", 3, 3, "utena-next: create: boom\n"},
-		{"other", 5, 4, "utena-next: create: boom\n"},
+		{"exists", 9, 1, "utena: create: workspace demo already exists\n"},
+		{"script failed", 1, 4, "utena: create: boom\n"},
+		{"rex usage", 2, 2, "utena: create: boom\n"},
+		{"no session", 3, 3, "utena: create: boom\n"},
+		{"other", 5, 4, "utena: create: boom\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -118,7 +118,7 @@ func TestWorkspaceNew_ReportsUnreachableRexAsFour(t *testing.T) {
 	runner := stepFake{run: func(string) ([]byte, error) { return nil, context.DeadlineExceeded }}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "new", "demo")
 
-	if code != 4 || !strings.HasPrefix(stderr, "utena-next: create: ") {
+	if code != 4 || !strings.HasPrefix(stderr, "utena: create: ") {
 		t.Fatalf("got exit %d, stderr %q", code, stderr)
 	}
 }

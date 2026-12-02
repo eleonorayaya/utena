@@ -150,7 +150,7 @@ func TestWorkspaceRm_PreflightStatuses(t *testing.T) {
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "rm", "demo")
 		equal(t, tc.code, code, tc.status)
 		equal(t, "", stdout)
-		if !strings.HasPrefix(stderr, "utena-next: preflight: ") {
+		if !strings.HasPrefix(stderr, "utena: preflight: ") {
 			t.Errorf("status %d stderr %q", tc.status, stderr)
 		}
 		hint := strings.Contains(stderr, "look in ~/utena/workspaces/demo and run git status in each checkout")
@@ -168,7 +168,7 @@ func TestWorkspaceRm_RexFailureInPreflightExitsFour(t *testing.T) {
 	runner := rmFake{preflight: func() ([]byte, error) { return nil, errors.New("no rex") }}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "rm", "demo")
 	equal(t, 4, code)
-	if !strings.HasPrefix(stderr, "utena-next: preflight: ") {
+	if !strings.HasPrefix(stderr, "utena: preflight: ") {
 		t.Errorf("stderr %q", stderr)
 	}
 	equal(t, []string{"new", "ls", "preflight", "kill"}, kinds(t, runner.Calls()))
@@ -181,7 +181,7 @@ func TestWorkspaceRm_ListFailureExitsFourBeforePreflight(t *testing.T) {
 		runner := rmFake{list: list}.runner()
 		code, _, stderr := runWorkspaceCLI(t, runner, "rm", "demo")
 		equal(t, 4, code)
-		if !strings.HasPrefix(stderr, "utena-next: list: ") {
+		if !strings.HasPrefix(stderr, "utena: list: ") {
 			t.Errorf("stderr %q", stderr)
 		}
 		equal(t, []string{"new", "ls", "kill"}, kinds(t, runner.Calls()))
@@ -199,7 +199,7 @@ func TestWorkspaceRm_KillFailureExitsFourWithoutRemove(t *testing.T) {
 	}}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "rm", "demo")
 	equal(t, 4, code)
-	if !strings.HasPrefix(stderr, "utena-next: stop: ") || !strings.Contains(stderr, "session:w") {
+	if !strings.HasPrefix(stderr, "utena: stop: ") || !strings.Contains(stderr, "session:w") {
 		t.Errorf("stderr %q", stderr)
 	}
 	equal(t, []string{"new", "ls", "preflight", "kill", "kill"}, kinds(t, runner.Calls()))
@@ -213,7 +213,7 @@ func TestWorkspaceRm_RemoveFailuresExitFour(t *testing.T) {
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "rm", "demo")
 		equal(t, 4, code, status)
 		equal(t, "", stdout)
-		for _, want := range []string{"utena-next: remove: ", "sessions are stopped", "workspace directory was kept"} {
+		for _, want := range []string{"utena: remove: ", "sessions are stopped", "workspace directory was kept"} {
 			if !strings.Contains(stderr, want) {
 				t.Errorf("status %d: stderr %q lacks %q", status, stderr, want)
 			}

@@ -76,7 +76,7 @@ func TestWorkspaceCheckout_TwoSessionsWithTheWorkspaceLabelExitFourAndRunNothing
 	code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "/a/r")
 	equal(t, 4, code)
 	equal(t, "", stdout)
-	for _, want := range []string{"utena-next: list: ", "session:a", "session:c"} {
+	for _, want := range []string{"utena: list: ", "session:a", "session:c"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr %q lacks %q", stderr, want)
 		}
@@ -99,7 +99,7 @@ func TestWorkspaceCheckout_ListFailureMapsLikeStartAndRunsNothing(t *testing.T) 
 		runner := stepFake{ls: tc.ls}.runner()
 		code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "/a/r")
 		equal(t, tc.code, code)
-		if !strings.HasPrefix(stderr, "utena-next: list: ") {
+		if !strings.HasPrefix(stderr, "utena: list: ") {
 			t.Errorf("stderr %q", stderr)
 		}
 		equal(t, []string{"ls"}, verbs(runner.Calls()))
@@ -170,7 +170,7 @@ func TestWorkspaceCheckout_RejectsBadInputWithoutCallingRex(t *testing.T) {
 			code, stdout, stderr := runWorkspaceCLI(t, runner, append([]string{"checkout"}, tt.args...)...)
 			equal(t, 2, code)
 			equal(t, "", stdout)
-			if !strings.HasPrefix(stderr, "utena-next: "+tt.want) && tt.want != "" {
+			if !strings.HasPrefix(stderr, "utena: "+tt.want) && tt.want != "" {
 				t.Error(stderr)
 			}
 			equal(t, [][]string(nil), runner.Calls())
@@ -209,17 +209,17 @@ func TestWorkspaceCheckout_MapsRexFailures(t *testing.T) {
 		wantCode   int
 		wantStderr string
 	}{
-		{1, 4, "utena-next: checkout: boom\n"},
-		{2, 2, "utena-next: checkout: boom\n"},
-		{3, 3, "utena-next: checkout: boom\n"},
-		{8, 3, "utena-next: checkout: workspace demo not found\n"},
-		{9, 1, "utena-next: checkout: /a/r already checked out in demo\n"},
-		{10, 4, "utena-next: checkout: repo name r is already used for another URL\n"},
-		{11, 4, "utena-next: checkout: clone or fetch of /a/r failed\n"},
-		{12, 4, "utena-next: checkout: the repo's default branch was not found\n"},
-		{13, 4, "utena-next: checkout: worktree add failed\n"},
-		{14, 1, "utena-next: checkout: branch demo already exists\n"},
-		{5, 4, "utena-next: checkout: boom\n"},
+		{1, 4, "utena: checkout: boom\n"},
+		{2, 2, "utena: checkout: boom\n"},
+		{3, 3, "utena: checkout: boom\n"},
+		{8, 3, "utena: checkout: workspace demo not found\n"},
+		{9, 1, "utena: checkout: /a/r already checked out in demo\n"},
+		{10, 4, "utena: checkout: repo name r is already used for another URL\n"},
+		{11, 4, "utena: checkout: clone or fetch of /a/r failed\n"},
+		{12, 4, "utena: checkout: the repo's default branch was not found\n"},
+		{13, 4, "utena: checkout: worktree add failed\n"},
+		{14, 1, "utena: checkout: branch demo already exists\n"},
+		{5, 4, "utena: checkout: boom\n"},
 	}
 	for _, tt := range tests {
 		runner := stepFake{run: runFailing(tt.status, "boom\n")}.runner()
@@ -236,7 +236,7 @@ func TestWorkspaceCheckout_NamesMissingBase(t *testing.T) {
 	runner := stepFake{run: runFailing(12, "")}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "--base", "nope", "/a/r")
 	equal(t, 4, code)
-	equal(t, "utena-next: checkout: base nope not found\n", stderr)
+	equal(t, "utena: checkout: base nope not found\n", stderr)
 }
 
 func TestWorkspaceCheckout_ReportsUnreachableRexAsFour(t *testing.T) {
@@ -245,7 +245,7 @@ func TestWorkspaceCheckout_ReportsUnreachableRexAsFour(t *testing.T) {
 	runner := stepFake{run: func(string) ([]byte, error) { return nil, context.DeadlineExceeded }}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "/a/r")
 	equal(t, 4, code)
-	if !strings.HasPrefix(stderr, "utena-next: checkout: ") {
+	if !strings.HasPrefix(stderr, "utena: checkout: ") {
 		t.Error(stderr)
 	}
 }

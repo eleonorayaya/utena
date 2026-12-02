@@ -15,7 +15,7 @@ func TestConfigSetServer_WritesTheFile(t *testing.T) {
 	t.Run("creates the file and directory with mode 0600", func(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "new", "dir", "config.json")
-		code, stdout, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path}), "config", "set", "server", "http://host:8484")
+		code, stdout, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "config", "set", "server", "http://host:8484")
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Empty(t, stdout)
@@ -26,7 +26,7 @@ func TestConfigSetServer_WritesTheFile(t *testing.T) {
 		assert.JSONEq(t, `{"client":{"server":"http://host:8484"}}`, read(t, path))
 	})
 
-	t.Run("uses the user config directory when UTENA_NEXT_CONFIG is unset", func(t *testing.T) {
+	t.Run("uses the user config directory when UTENA_CONFIG is unset", func(t *testing.T) {
 		t.Parallel()
 		env := envWith(t, nil)
 		dir, _ := env.userConfigDir()
@@ -34,7 +34,7 @@ func TestConfigSetServer_WritesTheFile(t *testing.T) {
 		code, _, stderr := runWithEnv(t, env, "config", "set", "server", "http://h")
 
 		assert.Equal(t, 0, code, stderr)
-		assert.FileExists(t, filepath.Join(dir, "utena-next", "config.json"))
+		assert.FileExists(t, filepath.Join(dir, "utena", "config.json"))
 	})
 
 	t.Run("keeps unrelated keys, including the server section", func(t *testing.T) {
@@ -42,7 +42,7 @@ func TestConfigSetServer_WritesTheFile(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "config.json")
 		require.NoError(t, os.WriteFile(path, []byte(`{"client":{"server":"http://old"},"server":{"listen":"127.0.0.1:9","database_url":"postgres://x","shutdown_timeout":"3s"}}`), 0o644))
 
-		code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path}), "config", "set", "server", "http://new")
+		code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "config", "set", "server", "http://new")
 
 		assert.Equal(t, 0, code, stderr)
 		assert.JSONEq(t, `{"client":{"server":"http://new"},"server":{"listen":"127.0.0.1:9","database_url":"postgres://x","shutdown_timeout":"3s"}}`, read(t, path))
@@ -56,7 +56,7 @@ func TestConfigSetServer_WritesTheFile(t *testing.T) {
 		tests := map[string]string{"http://host:8484": "http://host:8484", "https://host/": "https://host"}
 		for given, want := range tests {
 			path := filepath.Join(t.TempDir(), "config.json")
-			code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path}), "config", "set", "server", given)
+			code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "config", "set", "server", given)
 			assert.Equal(t, 0, code, stderr)
 			assert.JSONEq(t, `{"client":{"server":"`+want+`"}}`, read(t, path))
 		}
@@ -66,7 +66,7 @@ func TestConfigSetServer_WritesTheFile(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		path := filepath.Join(dir, "config.json")
-		code, _, _ := runWithEnv(t, envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path}), "config", "set", "server", "http://h")
+		code, _, _ := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "config", "set", "server", "http://h")
 		assert.Equal(t, 0, code)
 		entries, err := os.ReadDir(dir)
 		require.NoError(t, err)
@@ -84,11 +84,11 @@ func TestConfigSetServer_RejectsABadURLWithExitTwoAndLeavesTheFile(t *testing.T)
 			const original = `{"client":{"server":"http://old"}}`
 			require.NoError(t, os.WriteFile(path, []byte(original), 0o644))
 
-			code, stdout, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path}), "config", "set", "server", bad)
+			code, stdout, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "config", "set", "server", bad)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)
-			assert.Contains(t, stderr, "utena-next:")
+			assert.Contains(t, stderr, "utena:")
 			assert.Equal(t, original, read(t, path))
 		})
 	}
@@ -107,7 +107,7 @@ func TestConfigSetServer_UndecodableFileExitsOneAndIsUntouched(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.json")
 			require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
 
-			code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_NEXT_CONFIG": path}), "config", "set", "server", "http://h")
+			code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_CONFIG": path}), "config", "set", "server", "http://h")
 
 			assert.Equal(t, 1, code)
 			assert.Contains(t, stderr, path)

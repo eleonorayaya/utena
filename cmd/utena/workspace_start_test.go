@@ -88,7 +88,7 @@ func TestWorkspaceStart_ListReplyMustDecode(t *testing.T) {
 	for _, r := range []string{"nope", "{}", `{"sessions":null}`, ""} {
 		runner := startFake{list: reply(r)}.runner()
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "start", "demo")
-		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: list: ") || len(runner.Calls()) != 1 {
+		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena: list: ") || len(runner.Calls()) != 1 {
 			t.Errorf("reply %q: exit %d, stdout %q, stderr %q, calls %q", r, code, stdout, stderr, runner.Calls())
 		}
 	}
@@ -111,7 +111,7 @@ func TestWorkspaceStart_AlreadyRunningExitsOne(t *testing.T) {
 	code, stdout, stderr := runWorkspaceCLI(t, runner, "start", "demo")
 	equal(t, 1, code)
 	equal(t, "", stdout)
-	equal(t, "utena-next: list: workspace demo is already running\n", stderr)
+	equal(t, "utena: list: workspace demo is already running\n", stderr)
 	equal(t, 1, len(runner.Calls()))
 }
 
@@ -139,7 +139,7 @@ func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {
 
 		equal(t, 3, code, server)
 		equal(t, "", stdout)
-		equal(t, "utena-next: check: workspace nope not found\n", stderr)
+		equal(t, "utena: check: workspace nope not found\n", stderr)
 		calls := runner.Calls()
 		if len(calls) != 4 {
 			t.Fatalf("calls %q", calls)
@@ -168,7 +168,7 @@ func TestWorkspaceStart_OtherCheckFailuresKillSessionAndMap(t *testing.T) {
 			runner := startFake{check: tt.fn}.runner()
 			code, _, stderr := runWorkspaceCLI(t, runner, "start", "demo")
 			equal(t, tt.code, code)
-			if !strings.HasPrefix(stderr, "utena-next: check: ") {
+			if !strings.HasPrefix(stderr, "utena: check: ") {
 				t.Errorf("stderr %q", stderr)
 			}
 			calls := runner.Calls()
@@ -195,7 +195,7 @@ func TestWorkspaceStart_BadNewReplyKillsByLabel(t *testing.T) {
 	for _, r := range []string{"nope", "{}", `{"session_id":""}`} {
 		runner := startFake{newReply: reply(r)}.runner()
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "start", "-S", "h", "demo")
-		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: start: ") || strings.Contains(stderr, "left") {
+		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena: start: ") || strings.Contains(stderr, "left") {
 			t.Errorf("reply %q: exit %d, stderr %q", r, code, stderr)
 		}
 		calls := runner.Calls()
@@ -210,7 +210,7 @@ func TestWorkspaceStart_BadNewReplyWithFailedKillSaysSessionLeft(t *testing.T) {
 
 	runner := startFake{newReply: reply("nope"), kill: fail(1)}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "start", "demo")
-	if code != 4 || !strings.HasPrefix(stderr, "utena-next: start: ") || !strings.Contains(stderr, "labelled demo was left") {
+	if code != 4 || !strings.HasPrefix(stderr, "utena: start: ") || !strings.Contains(stderr, "labelled demo was left") {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 }
@@ -220,7 +220,7 @@ func TestWorkspaceStart_FailedNewIsNotKilled(t *testing.T) {
 
 	runner := startFake{newReply: fail(1)}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "start", "demo")
-	if code != 4 || stderr != "utena-next: start: boom\n" || len(runner.Calls()) != 2 {
+	if code != 4 || stderr != "utena: start: boom\n" || len(runner.Calls()) != 2 {
 		t.Fatalf("exit %d, stderr %q, calls %q", code, stderr, runner.Calls())
 	}
 }
@@ -234,7 +234,7 @@ func TestWorkspaceStart_PassesRex2And3FromEveryStep(t *testing.T) {
 			"start": {newReply: fail(status)},
 		} {
 			code, _, stderr := runWorkspaceCLI(t, f.runner(), "start", "demo")
-			if code != want || !strings.HasPrefix(stderr, "utena-next: "+step+": ") {
+			if code != want || !strings.HasPrefix(stderr, "utena: "+step+": ") {
 				t.Errorf("%s %d: exit %d, stderr %q", step, status, code, stderr)
 			}
 		}
@@ -247,7 +247,7 @@ func TestWorkspaceStart_RejectsBadNamesWithoutCallingRex(t *testing.T) {
 	for _, name := range []string{"", "Upper", "a/b", "..", "-x", strings.Repeat("a", 64), "a_b"} {
 		runner := startFake{}.runner()
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "start", "--", name)
-		if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: WS ") || len(runner.Calls()) != 0 {
+		if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "utena: WS ") || len(runner.Calls()) != 0 {
 			t.Errorf("name %q: exit %d, stderr %q, calls %q", name, code, stderr, runner.Calls())
 		}
 	}

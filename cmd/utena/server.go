@@ -22,7 +22,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			fail := func(code int, format string, args ...any) error {
-				printf(stderr, "utena-next: server: "+format+"\n", args...)
+				printf(stderr, "utena: server: "+format+"\n", args...)
 				return &exitCodeError{code: code}
 			}
 

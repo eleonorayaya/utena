@@ -87,7 +87,7 @@ func TestCLI_BadCommandLinesExitTwoOnStderr(t *testing.T) {
 		{"checkout extra", []string{"workspace", "checkout", "-w", "demo", "a", "b"}, "exactly one REPO is required"},
 		{"start missing", []string{"workspace", "start"}, "exactly one WS is required"},
 		{"start extra", []string{"workspace", "start", "a", "b"}, "exactly one WS is required"},
-		{"workspace bogus", []string{"workspace", "bogus"}, "unknown command \"bogus\" for \"utena-next workspace\""},
+		{"workspace bogus", []string{"workspace", "bogus"}, "unknown command \"bogus\" for \"utena workspace\""},
 		{"bogus", []string{"bogus"}, "unknown command \"bogus\""},
 		{"send", []string{"send"}, "unknown command \"send\""},
 		{"status", []string{"status"}, "unknown command \"status\""},
@@ -106,8 +106,8 @@ func TestCLI_BadCommandLinesExitTwoOnStderr(t *testing.T) {
 			if !strings.Contains(stderr, tt.want) {
 				t.Errorf("%q lacks %q", stderr, tt.want)
 			}
-			if !strings.Contains(stderr, "utena-next: ") {
-				t.Errorf("%q lacks %q", stderr, "utena-next: ")
+			if !strings.Contains(stderr, "utena: ") {
+				t.Errorf("%q lacks %q", stderr, "utena: ")
 			}
 			if !strings.Contains(stderr, "--help' for usage.") {
 				t.Errorf("%q lacks %q", stderr, "--help' for usage.")
@@ -124,7 +124,7 @@ func TestCLI_CheckoutWithoutWorkspaceKeepsServiceMessage(t *testing.T) {
 	code, stdout, stderr := runCLI(t, runner, "workspace", "checkout", "/a/r")
 	equal(t, 2, code)
 	equal(t, "", stdout)
-	if !strings.HasPrefix(stderr, "utena-next: WS ") {
+	if !strings.HasPrefix(stderr, "utena: WS ") {
 		t.Error(stderr)
 	}
 	equal(t, [][]string(nil), runner.Calls())
@@ -151,8 +151,8 @@ func TestCLI_NoSubcommandPrintsGroupHelpOnStderr(t *testing.T) {
 		if !strings.Contains(stderr, tt.want) {
 			t.Errorf("%q lacks %q", stderr, tt.want)
 		}
-		if !strings.Contains(stderr, "utena-next: a subcommand is required") {
-			t.Errorf("%q lacks %q", stderr, "utena-next: a subcommand is required")
+		if !strings.Contains(stderr, "utena: a subcommand is required") {
+			t.Errorf("%q lacks %q", stderr, "utena: a subcommand is required")
 		}
 		equal(t, [][]string(nil), runner.Calls())
 	}

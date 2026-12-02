@@ -31,17 +31,17 @@ func newConfigSetServer(stderr io.Writer, env environment) *cobra.Command {
 			}
 			path, err := config.Path(env.lookup, env.userConfigDir)
 			if err != nil {
-				printf(stderr, "utena-next: config set server: %v\n", err)
+				printf(stderr, "utena: config set server: %v\n", err)
 				return &exitCodeError{code: exitcode.Failure}
 			}
 			var cfg config.Config
 			if _, err := config.Load(path, &cfg); err != nil {
-				printf(stderr, "utena-next: config set server: %s: %v\n", path, err)
+				printf(stderr, "utena: config set server: %s: %v\n", path, err)
 				return &exitCodeError{code: exitcode.Failure}
 			}
 			cfg.Client.Server = value
 			if err := config.Save(path, cfg); err != nil {
-				printf(stderr, "utena-next: config set server: %s: %v\n", path, err)
+				printf(stderr, "utena: config set server: %s: %v\n", path, err)
 				return &exitCodeError{code: exitcode.Failure}
 			}
 			return nil

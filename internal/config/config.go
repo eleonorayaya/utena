@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 )
 
-const EnvConfig = "UTENA_NEXT_CONFIG"
+const EnvConfig = "UTENA_CONFIG"
 
 type Config struct {
 	Client Client `json:"client,omitzero"`
@@ -30,7 +30,7 @@ func Path(lookup func(string) (string, bool), userConfigDir func() (string, erro
 	if err != nil {
 		return "", fmt.Errorf("find config directory: %w", err)
 	}
-	return filepath.Join(dir, "utena-next", "config.json"), nil
+	return filepath.Join(dir, "utena", "config.json"), nil
 }
 
 func Load(path string, into *Config) (bool, error) {

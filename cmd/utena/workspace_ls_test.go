@@ -120,7 +120,7 @@ func TestWorkspaceLs_BadMarkersAreErrors(t *testing.T) {
 	for _, c := range []string{"", "x\n", "utena-ls-begin\nx\n", "x\nutena-ls-end\n", "utena-ls-begin\nutena-ls-begin\nutena-ls-end\n", "utena-ls-begin\nutena-ls-end\nutena-ls-end\n", "utena-ls-end\nx\nutena-ls-begin\n"} {
 		runner := lsFake{capture: reply(c)}.runner()
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "ls")
-		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: capture: ") {
+		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena: capture: ") {
 			t.Errorf("capture %q: exit %d, stdout %q, stderr %q", c, code, stdout, stderr)
 		}
 		last := runner.Calls()[len(runner.Calls())-1]
@@ -156,7 +156,7 @@ func TestWorkspaceLs_ErrorsMapPerStep(t *testing.T) {
 			if step == "kill" {
 				want = 0
 			}
-			if code != want || !strings.HasPrefix(stderr, "utena-next: "+step+": ") && step != "kill" {
+			if code != want || !strings.HasPrefix(stderr, "utena: "+step+": ") && step != "kill" {
 				t.Errorf("%s %d: exit %d, stderr %q", step, status, code, stderr)
 			}
 			if step != "kill" && stdout != "" {
@@ -171,7 +171,7 @@ func TestWorkspaceLs_WaitFailureIsAlwaysExit4(t *testing.T) {
 
 	for _, status := range []int{2, 3, 5} {
 		code, stdout, stderr := runWorkspaceCLI(t, lsFake{wait: fail(status)}.runner(), "ls")
-		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: wait: ") {
+		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena: wait: ") {
 			t.Errorf("status %d: exit %d, stderr %q", status, code, stderr)
 		}
 	}
@@ -182,13 +182,13 @@ func TestWorkspaceLs_UnreadableRepliesAreExit4(t *testing.T) {
 
 	for _, r := range []string{"nope", "{}", ""} {
 		code, _, stderr := runWorkspaceCLI(t, lsFake{list: reply(r)}.runner(), "ls")
-		if code != 4 || !strings.HasPrefix(stderr, "utena-next: list: ") {
+		if code != 4 || !strings.HasPrefix(stderr, "utena: list: ") {
 			t.Errorf("ls %q: exit %d, stderr %q", r, code, stderr)
 		}
 	}
 	for _, r := range []string{"{}", `{"block_ids":[]}`, `{"block_ids":["a","b"]}`} {
 		code, _, stderr := runWorkspaceCLI(t, lsFake{run: reply(r)}.runner(), "ls")
-		if code != 4 || !strings.HasPrefix(stderr, "utena-next: run: ") {
+		if code != 4 || !strings.HasPrefix(stderr, "utena: run: ") {
 			t.Errorf("run %q: exit %d, stderr %q", r, code, stderr)
 		}
 	}
@@ -199,7 +199,7 @@ func TestWorkspaceLs_UnreadableNewReplyDoesNoKill(t *testing.T) {
 
 	runner := lsFake{newRep: reply("nope")}.runner()
 	code, stdout, stderr := runWorkspaceCLI(t, runner, "ls")
-	if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: new: ") || !strings.Contains(stderr, "UTENA-LS may be left") {
+	if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena: new: ") || !strings.Contains(stderr, "UTENA-LS may be left") {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	equal(t, 2, len(runner.Calls()))
@@ -253,7 +253,7 @@ func TestWorkspaceLs_FailedKillAfterFailedStepJoinsMessage(t *testing.T) {
 	t.Parallel()
 
 	code, stdout, stderr := runWorkspaceCLI(t, lsFake{wait: fail(5), kill: fail(1)}.runner(), "ls")
-	if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: wait: ") || !strings.Contains(stderr, "session session:ls was left") {
+	if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena: wait: ") || !strings.Contains(stderr, "session session:ls was left") {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 }

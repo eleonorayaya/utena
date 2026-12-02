@@ -96,7 +96,7 @@ func TestWorkspaceStepCommands_OpenFailureRunsAndKillsNothing(t *testing.T) {
 			code, stdout, stderr := runWorkspaceCLI(t, runner, args...)
 			equal(t, tc.code, code, name)
 			equal(t, "", stdout)
-			if !strings.HasPrefix(stderr, "utena-next: open: ") {
+			if !strings.HasPrefix(stderr, "utena: open: ") {
 				t.Errorf("%s: stderr %q", name, stderr)
 			}
 			for _, v := range verbs(runner.Calls()) {
@@ -115,7 +115,7 @@ func TestWorkspaceStepCommands_UnreadableOpenReplyKillsByLabel(t *testing.T) {
 		runner := stepFake{open: reply("nope")}.runner()
 		code, _, stderr := runWorkspaceCLI(t, runner, args...)
 		equal(t, 4, code, name)
-		if !strings.HasPrefix(stderr, "utena-next: open: ") {
+		if !strings.HasPrefix(stderr, "utena: open: ") {
 			t.Errorf("%s: stderr %q", name, stderr)
 		}
 		equal(t, []string{"UTENA-STEP-t0"}, killed(runner.Calls()), name)
@@ -144,7 +144,7 @@ func TestWorkspaceStepCommands_CloseFailureAfterSuccessExitsWithItsCodeAndPrints
 			code, stdout, stderr := runWorkspaceCLI(t, runner, args...)
 			equal(t, tc.code, code, name)
 			equal(t, "", stdout, name)
-			if !strings.HasPrefix(stderr, "utena-next: close: ") || !strings.Contains(stderr, stepID+" was left") {
+			if !strings.HasPrefix(stderr, "utena: close: ") || !strings.Contains(stderr, stepID+" was left") {
 				t.Errorf("%s: stderr %q", name, stderr)
 			}
 		}
@@ -158,7 +158,7 @@ func TestWorkspaceStepCommands_CloseFailureAfterStepFailureKeepsTheStepsCode(t *
 	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "demo")
 	equal(t, 1, code)
 	equal(t, "", stdout)
-	if !strings.HasPrefix(stderr, "utena-next: create: workspace demo already exists") || !strings.Contains(stderr, "session "+stepID+" was left") {
+	if !strings.HasPrefix(stderr, "utena: create: workspace demo already exists") || !strings.Contains(stderr, "session "+stepID+" was left") {
 		t.Errorf("stderr %q", stderr)
 	}
 }

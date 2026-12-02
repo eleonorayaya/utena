@@ -30,10 +30,10 @@ docker exec "$name" psql -U postgres -q -c "CREATE DATABASE $db"
 cat >"$tmp/config.json" <<EOF
 {"server":{"listen":"$listen","database_url":"postgres://postgres:utena@127.0.0.1:$port/$db","shutdown_timeout":"5s"}}
 EOF
-export UTENA_NEXT_CONFIG="$tmp/config.json"
+export UTENA_CONFIG="$tmp/config.json"
 
 start() {
-  out/utena-next server >"$1" 2>&1 &
+  out/utena server >"$1" 2>&1 &
   pid=$!
   for _ in $(seq 1 100); do
     if curl -fsS "http://$listen/healthz" >"$tmp/health" 2>/dev/null; then

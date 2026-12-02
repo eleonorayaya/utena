@@ -120,7 +120,7 @@ func newWorkspaceLs(service *workspace.Service) *cobra.Command {
 				printf(cmd.OutOrStdout(), "%s\t%s\n", e.Name, state)
 			}
 			if left != nil {
-				printf(cmd.ErrOrStderr(), "utena-next: %v\n", left)
+				printf(cmd.ErrOrStderr(), "utena: %v\n", left)
 			}
 			return nil
 		},
@@ -154,7 +154,7 @@ func newWorkspaceCp(service *workspace.Service) *cobra.Command {
 }
 
 func report(cmd *cobra.Command, err error) error {
-	printf(cmd.ErrOrStderr(), "utena-next: %v\n", err)
+	printf(cmd.ErrOrStderr(), "utena: %v\n", err)
 	var wsErr *workspace.Error
 	if errors.As(err, &wsErr) {
 		return &exitCodeError{code: wsErr.Code}

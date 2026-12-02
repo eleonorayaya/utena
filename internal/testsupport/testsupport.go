@@ -21,7 +21,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/database"
 )
 
-const EnvDatabaseURL = "UTENA_NEXT_TEST_DATABASE_URL"
+const EnvDatabaseURL = "UTENA_TEST_DATABASE_URL"
 
 func Logger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
