@@ -43,3 +43,25 @@ Checked against `next` at 8b439d4 and `rex 0.1.0-preview.25` (commit b070aae645f
 | W8 | If the final `mkdir` of `docs` fails after NAME was made, NAME exists without `docs`, and every retry exits 1. | Create and check are one `mkdir` of NAME, so there is no race. Cleaning up is left out per `docs/rules.md`: "leave it out for now". |
 | W9 | A failed attempt (exit 1 or 9 of the script) leaves an exited block in the host's session. | `Runner.Run` returns no stdout on failure, so the block's ID can't be read to close it. Owner choice 6 in the spec. |
 | W10 | Refused with exit 2: `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`, `-w`. | As D1: not needed yet. |
+
+## workspace checkout
+
+`workspace checkout` has no `rex` command to copy. The comparison is with the CLI spec's `utena workspace checkout -w WS REPO [--branch B] [--base B]` (`docs/utena-cli-spec.md`). Layout on the host: one bare clone per repo at `~/utena/repos/NAME.git`, shared by every workspace, and the checkout as a worktree at `~/utena/workspaces/WS/NAME` on a new branch cut from `origin/BASE`.
+
+| # | Difference | Why |
+|---|---|---|
+| C1 | The binary is `utena-next`, and flags go before REPO: `workspace checkout -w WS [-s SESSION] [-S HOST] [--branch B] [--base B] REPO`. | As W1 and W2. |
+| C2 | REPO is a git URL (contains `://`, `user@host:path`, or an absolute path), not the name of a known repo. The checkout name is the last segment of the URL's path, without a trailing `/` or one `.git`, and must match `[A-Za-z0-9][A-Za-z0-9._-]{0,62}`, with no `..` and not `docs`. | There is no `repo add` or repo record yet. Two URLs with the same last segment collide (exit 4). The name rules keep the path inside the root (`docs/code-standards.md`). |
+| C3 | `-s SESSION` is offered, and the call needs a session on the host, as W3. | As W3. |
+| C4 | WS must match the `workspace new` pattern. `--branch` (default WS) and `--base` (default the repo's default branch) must match `[A-Za-z0-9][A-Za-z0-9._/-]{0,127}` with no `..`, `//`, `/.`, trailing `/` or `.`, and no component ending in `.lock`. A bad value exits 2 and `rex` isn't called. | Host-side code rejects anything that could escape its root; the rules mirror git's ref-name rules. |
+| C5 | Exit codes: 0 checked out; 1 the checkout already exists in the workspace (script 9) or the branch already exists in the repo (script 14); 2 bad command line or value, or a `rex` 2; 3 a `rex` 3, or the workspace doesn't exist (script 8); 4 clone or fetch failed (11), base missing (12), the repo name is used for another URL (10), `worktree add` failed (13), any other script exit including the script's own 1, or Rex unreachable. Messages are fixed text per script code. | `rex run` returns no output on failure, so git's own message can't be shown. Exit 1 and 3 match `workspace new` and Rex. |
+| C6 | The path printed is `~/utena/workspaces/WS/NAME`, built from WS and NAME and not read from the host. Quote it, or use it only as a `rex cp` host path. | As W5. |
+| C7 | Refused with exit 2: `--json`, `-b`, `-C`, `--timeout`, `-v`, `--color`, `--autostart`. | As D1: not needed yet. |
+
+Leftover cases:
+
+- A failed clone leaves nothing behind. A failed `worktree add` (exit 13) leaves the bare clone in place.
+- Exit 10 compares URL strings exactly. The same source written another way (`./Src`, a symlink, `file://...`, or `https://h/x/r` against `.../r.git`) exits 4 with "already used for another URL". Reuse the string byte for byte.
+- The default base is the bare clone's `HEAD` as of its first clone. It does not follow a later change of the remote's default branch.
+- The worktree's branch tracks `origin/BASE` under a different name, so a plain `git push` there fails: "The upstream branch of your current branch does not match the name of your current branch".
+- A failed attempt leaves an exited block in the host's session, as W9.
