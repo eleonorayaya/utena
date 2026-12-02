@@ -122,6 +122,7 @@
 - A write that spans several rows in one module runs in a transaction.
 - Writes that span modules are made of steps that are safe to re-run, ordered so a partial failure is finished by running it again. There's no hand-written undo.
 - Schema and data changes are versioned migrations, each applied once and recorded in a table. There's no AutoMigrate and no backfilling at startup.
+- A migration is portable SQL or one list per database.
 
 ## Files on disk
 
@@ -207,6 +208,7 @@
 - A table test whenever cases differ only in inputs and outputs.
 - Tests run in parallel by default (`t.Parallel()`).
 - Each test gets its own fresh database from one shared test-database helper. Per-package setup returns a harness struct.
+- The suite runs once per supported database; `task test` runs them all.
 - Every interface has a hand-written fake that can inject errors and record calls.
 - Async work is awaited with `Eventually`, or driven directly through the fake clock and worker system. Never bare sleeps.
 - Shared test helpers live in one test-support package, not copied between packages.

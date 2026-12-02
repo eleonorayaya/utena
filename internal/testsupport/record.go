@@ -42,7 +42,12 @@ type RecordServer struct {
 
 func NewRecordServer(t testing.TB) *RecordServer {
 	t.Helper()
-	db := NewMigratedDB(t)
+	return NewRecordServerWith(t, Settings{})
+}
+
+func NewRecordServerWith(t testing.TB, s Settings) *RecordServer {
+	t.Helper()
+	db := NewMigratedDBWith(t, s)
 	logger := Logger()
 	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger)...))
 	t.Cleanup(srv.Close)

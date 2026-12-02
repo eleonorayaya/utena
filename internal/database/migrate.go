@@ -2,8 +2,12 @@ package database
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -11,35 +15,80 @@ import (
 
 const advisoryLockID = 7261839
 
+// A migration has one of two forms. portable is SQL that runs on both databases;
+// the one token it may use is {timestamp}, expanded to timestamptz on Postgres and
+// datetime on SQLite. postgres and sqlite are one list per database, both
+// non-empty, for anything that is not portable. sqliteRebuild is valid only in the
+// pair form: it marks a SQLite migration that rebuilds a table other tables
+// reference (see applyRebuild).
 type migration struct {
-	version    string
-	statements []string
+	version       string
+	portable      []string
+	postgres      []string
+	sqlite        []string
+	sqliteRebuild bool
+}
+
+const timestampToken = "{timestamp}"
+
+func (m migration) statements(d Dialect) []string {
+	var list []string
+	switch {
+	case len(m.portable) > 0:
+		list = m.portable
+	case d == SQLite:
+		list = m.sqlite
+	default:
+		list = m.postgres
+	}
+	column := "timestamptz"
+	if d == SQLite {
+		column = "datetime"
+	}
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i] = strings.ReplaceAll(s, timestampToken, column)
+	}
+	return out
+}
+
+func (m migration) form() error {
+	pair := len(m.postgres) > 0 || len(m.sqlite) > 0
+	switch {
+	case len(m.portable) > 0 && pair:
+		return fmt.Errorf("migration %s has both portable and per-database statements", m.version)
+	case len(m.portable) == 0 && (len(m.postgres) == 0 || len(m.sqlite) == 0):
+		return fmt.Errorf("migration %s needs portable statements or both postgres and sqlite statements", m.version)
+	case m.sqliteRebuild && !pair:
+		return fmt.Errorf("migration %s sets sqliteRebuild without the pair form", m.version)
+	}
+	return nil
 }
 
 var migrations = []migration{
 	{
 		version: "0001_record",
-		statements: []string{
+		portable: []string{
 			`CREATE TABLE hosts (
 				id text PRIMARY KEY,
 				name text NOT NULL UNIQUE,
 				endpoint text NOT NULL,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE TABLE repos (
 				id text PRIMARY KEY,
 				name text NOT NULL UNIQUE,
 				url text NOT NULL,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE TABLE workspaces (
 				id text PRIMARY KEY,
 				name text NOT NULL UNIQUE,
 				host_id text NOT NULL REFERENCES hosts (id) ON DELETE RESTRICT,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE TABLE agents (
 				id text PRIMARY KEY,
@@ -47,69 +96,91 @@ var migrations = []migration{
 				name text NOT NULL,
 				kind text NOT NULL DEFAULT 'claude' CHECK (kind IN ('claude', 'crush')),
 				conversation_id text,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE UNIQUE INDEX agents_workspace_id_name_idx ON agents (workspace_id, name)`,
 		},
 	},
 	{
 		version: "0002_checkouts",
-		statements: []string{
+		portable: []string{
 			`CREATE TABLE checkouts (
 				id text PRIMARY KEY,
 				workspace text NOT NULL,
 				repo_id text NOT NULL REFERENCES repos (id) ON DELETE RESTRICT,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE UNIQUE INDEX checkouts_workspace_repo_id_idx ON checkouts (workspace, repo_id)`,
 		},
 	},
 	{
 		version: "0003_workspace_agents",
-		statements: []string{
+		postgres: []string{
 			`ALTER TABLE agents ADD COLUMN launch jsonb NOT NULL DEFAULT '{}'`,
+		},
+		sqlite: []string{
+			`ALTER TABLE agents ADD COLUMN launch json_text NOT NULL DEFAULT '{}' CHECK (json_valid(launch))`,
 		},
 	},
 	{
 		version: "0004_opencode_kind",
-		statements: []string{
+		postgres: []string{
 			`DELETE FROM agents WHERE kind = 'crush'`,
 			`ALTER TABLE agents DROP CONSTRAINT agents_kind_check`,
 			`ALTER TABLE agents ADD CONSTRAINT agents_kind_check CHECK (kind IN ('claude', 'opencode'))`,
 		},
+		// SQLite cannot change a CHECK, so the table is rebuilt. Nothing references
+		// agents yet at this version, so the DROP cascades to nothing.
+		sqlite: []string{
+			`CREATE TABLE agents_new (
+				id text PRIMARY KEY,
+				workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+				name text NOT NULL,
+				kind text NOT NULL DEFAULT 'claude' CHECK (kind IN ('claude', 'opencode')),
+				conversation_id text,
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL,
+				launch json_text NOT NULL DEFAULT '{}' CHECK (json_valid(launch))
+			)`,
+			`INSERT INTO agents_new (id, workspace_id, name, kind, conversation_id, created_at, updated_at, launch)
+				SELECT id, workspace_id, name, kind, conversation_id, created_at, updated_at, launch FROM agents WHERE kind <> 'crush'`,
+			`DROP TABLE agents`,
+			`ALTER TABLE agents_new RENAME TO agents`,
+			`CREATE UNIQUE INDEX agents_workspace_id_name_idx ON agents (workspace_id, name)`,
+		},
 	},
 	{
 		version: "0005_projects",
-		statements: []string{
+		portable: []string{
 			`CREATE TABLE projects (
 				id text PRIMARY KEY,
 				name text NOT NULL,
 				host_id text NOT NULL REFERENCES hosts (id) ON DELETE RESTRICT,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE UNIQUE INDEX projects_host_id_name_idx ON projects (host_id, name)`,
 			`CREATE TABLE project_repos (
 				id text PRIMARY KEY,
 				project_id text NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
 				repo_id text NOT NULL REFERENCES repos (id) ON DELETE RESTRICT,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE UNIQUE INDEX project_repos_project_id_repo_id_idx ON project_repos (project_id, repo_id)`,
 		},
 	},
 	{
 		version: "0006_assignments",
-		statements: []string{
+		portable: []string{
 			`CREATE TABLE agent_tags (
 				id text PRIMARY KEY,
 				agent_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
 				tag text NOT NULL,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE UNIQUE INDEX agent_tags_agent_id_tag_idx ON agent_tags (agent_id, tag)`,
 			`CREATE TABLE assignments (
@@ -118,8 +189,8 @@ var migrations = []migration{
 				workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE RESTRICT,
 				project_id text NOT NULL REFERENCES projects (id) ON DELETE RESTRICT,
 				piece text NOT NULL,
-				created_at timestamptz NOT NULL,
-				updated_at timestamptz NOT NULL
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
 			)`,
 			`CREATE UNIQUE INDEX assignments_host_id_piece_idx ON assignments (host_id, piece)`,
 		},
@@ -132,6 +203,9 @@ func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {
 
 func (d *DB) migrate(ctx context.Context, logger *slog.Logger, list []migration) error {
 	for _, m := range list {
+		if err := m.form(); err != nil {
+			return err
+		}
 		applied, err := d.apply(ctx, m)
 		if err != nil {
 			return fmt.Errorf("migration %s: %w", m.version, err)
@@ -143,18 +217,29 @@ func (d *DB) migrate(ctx context.Context, logger *slog.Logger, list []migration)
 	return nil
 }
 
+func (d *DB) bootstrapSQL() string {
+	return strings.ReplaceAll(`CREATE TABLE IF NOT EXISTS schema_migrations (
+		version text PRIMARY KEY,
+		applied_at {timestamp} NOT NULL
+	)`, timestampToken, map[Dialect]string{Postgres: "timestamptz", SQLite: "datetime"}[d.dialect])
+}
+
 func (d *DB) apply(ctx context.Context, m migration) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.timeout)
 	defer cancel()
+	if d.dialect == SQLite && m.sqliteRebuild {
+		return d.applyRebuild(ctx, m)
+	}
 	applied := false
+	// On SQLite the transaction starts as BEGIN IMMEDIATE (_txlock=immediate), which
+	// takes the write lock and so serialises two starters; Postgres uses an advisory lock.
 	err := d.gorm.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", advisoryLockID).Error; err != nil {
-			return err
+		if d.dialect == Postgres {
+			if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", advisoryLockID).Error; err != nil {
+				return err
+			}
 		}
-		if err := tx.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
-			version text PRIMARY KEY,
-			applied_at timestamptz NOT NULL
-		)`).Error; err != nil {
+		if err := tx.Exec(d.bootstrapSQL()).Error; err != nil {
 			return err
 		}
 		var count int64
@@ -164,7 +249,7 @@ func (d *DB) apply(ctx context.Context, m migration) (bool, error) {
 		if count > 0 {
 			return nil
 		}
-		for _, s := range m.statements {
+		for _, s := range m.statements(d.dialect) {
 			if err := tx.Exec(s).Error; err != nil {
 				return err
 			}
@@ -176,4 +261,76 @@ func (d *DB) apply(ctx context.Context, m migration) (bool, error) {
 		return nil
 	})
 	return applied, err
+}
+
+// applyRebuild runs a SQLite migration that rebuilds a table other tables
+// reference, by the procedure in the SQLite documentation: foreign keys off (a
+// no-op inside a transaction, so before BEGIN), the rebuild, foreign_key_check,
+// commit, foreign keys on. It holds one connection throughout. A connection that
+// might still have foreign keys off is discarded, never returned to the pool.
+func (d *DB) applyRebuild(ctx context.Context, m migration) (applied bool, err error) {
+	conn, err := d.sql.Conn(ctx)
+	if err != nil {
+		return false, err
+	}
+	discard := true
+	inTx := false
+	defer func() {
+		if inTx {
+			_, _ = conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		}
+		if discard {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+		_ = conn.Close()
+	}()
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return false, err
+	}
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return false, err
+	}
+	inTx = true
+	if _, err := conn.ExecContext(ctx, d.bootstrapSQL()); err != nil {
+		return false, err
+	}
+	var count int64
+	if err := conn.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations WHERE version = ?", m.version).Scan(&count); err != nil {
+		return false, err
+	}
+	if count == 0 {
+		for _, s := range m.statements(d.dialect) {
+			if _, err := conn.ExecContext(ctx, s); err != nil {
+				return false, err
+			}
+		}
+		if _, err := conn.ExecContext(ctx, "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", m.version, time.Now().UTC()); err != nil {
+			return false, err
+		}
+		if err := foreignKeyCheck(ctx, conn); err != nil {
+			return false, err
+		}
+		applied = true
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return false, err
+	}
+	inTx = false
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
+		return false, err
+	}
+	discard = false
+	return applied, nil
+}
+
+func foreignKeyCheck(ctx context.Context, conn *sql.Conn) error {
+	rows, err := conn.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	if rows.Next() {
+		return errors.New("foreign key check failed: the rebuild left a row without its parent")
+	}
+	return rows.Err()
 }

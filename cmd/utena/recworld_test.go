@@ -84,7 +84,7 @@ func (r *recWorld) seedFrom(ws string, files *workspace.FakeFiles) {
 func (r *recWorld) agentRows() []string {
 	r.t.Helper()
 	var rows []string
-	require.NoError(r.t, r.rec.DB.Gorm().Raw("SELECT w.name || '/' || a.name || ':' || a.kind || ':' || coalesce(a.conversation_id, '<null>') || ':' || a.launch::text FROM agents a JOIN workspaces w ON w.id = a.workspace_id ORDER BY 1").Scan(&rows).Error)
+	require.NoError(r.t, r.rec.DB.Gorm().Raw("SELECT w.name || '/' || a.name || ':' || a.kind || ':' || coalesce(a.conversation_id, '<null>') || ':' || CAST(a.launch AS text) FROM agents a JOIN workspaces w ON w.id = a.workspace_id ORDER BY 1").Scan(&rows).Error)
 	return rows
 }
 

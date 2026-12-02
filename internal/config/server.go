@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"strconv"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -16,16 +17,17 @@ const (
 )
 
 type Server struct {
-	Auth             string `json:"auth,omitempty"`
-	OIDCIssuer       string `json:"oidc_issuer,omitempty"`
-	OIDCAudience     string `json:"oidc_audience,omitempty"`
-	OIDCTimeout      string `json:"oidc_timeout,omitempty"`
-	Listen           string `json:"listen,omitempty"`
-	DatabaseURL      string `json:"database_url,omitempty"`
-	LogLevel         string `json:"log_level,omitempty"`
-	DatabaseLogLevel string `json:"database_log_level,omitempty"`
-	DatabaseTimeout  string `json:"database_timeout,omitempty"`
-	ShutdownTimeout  string `json:"shutdown_timeout,omitempty"`
+	Auth                   string `json:"auth,omitempty"`
+	OIDCIssuer             string `json:"oidc_issuer,omitempty"`
+	OIDCAudience           string `json:"oidc_audience,omitempty"`
+	OIDCTimeout            string `json:"oidc_timeout,omitempty"`
+	Listen                 string `json:"listen,omitempty"`
+	DatabaseURL            string `json:"database_url,omitempty"`
+	LogLevel               string `json:"log_level,omitempty"`
+	DatabaseLogLevel       string `json:"database_log_level,omitempty"`
+	DatabaseTimeout        string `json:"database_timeout,omitempty"`
+	DatabaseMaxConnections string `json:"database_max_connections,omitempty"`
+	ShutdownTimeout        string `json:"shutdown_timeout,omitempty"`
 }
 
 type setting struct {
@@ -47,6 +49,7 @@ func (s *Server) settings() []setting {
 		{"server.log_level", "UTENA_LOG_LEVEL", "log-level", "log level: debug, info, warn or error", &s.LogLevel},
 		{"server.database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", "database log level: debug, info, warn or error", &s.DatabaseLogLevel},
 		{"server.database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", "database timeout, a positive Go duration", &s.DatabaseTimeout},
+		{"server.database_max_connections", "UTENA_DATABASE_MAX_CONNECTIONS", "database-max-connections", "most open database connections, an integer of at least 2", &s.DatabaseMaxConnections},
 		{"server.shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", "shutdown timeout, a positive Go duration", &s.ShutdownTimeout},
 	}
 }
@@ -58,6 +61,7 @@ func (s *Server) Defaults() {
 	s.LogLevel = "info"
 	s.DatabaseLogLevel = "warn"
 	s.DatabaseTimeout = "5s"
+	s.DatabaseMaxConnections = "4"
 	s.ShutdownTimeout = "10s"
 }
 
@@ -143,6 +147,12 @@ func (s *Server) Validate() error {
 		case "server.database_url":
 			if *st.value == "" {
 				problem = "is required"
+			} else if _, err := ParseDatabaseURL(*st.value); err != nil {
+				problem = err.Error()
+			}
+		case "server.database_max_connections":
+			if n, err := strconv.Atoi(*st.value); err != nil || n < MinDatabaseConnections {
+				problem = fmt.Sprintf("must be an integer of at least %d, got %q", MinDatabaseConnections, *st.value)
 			}
 		case "server.log_level", "server.database_log_level":
 			if _, err := ParseLevel(*st.value); err != nil {
@@ -192,6 +202,11 @@ func (s *Server) DatabaseTimeoutValue() time.Duration {
 func (s *Server) OIDCTimeoutValue() time.Duration {
 	d, _ := time.ParseDuration(s.OIDCTimeout)
 	return d
+}
+
+func (s *Server) DatabaseMaxConnectionsValue() int {
+	n, _ := strconv.Atoi(s.DatabaseMaxConnections)
+	return n
 }
 
 func (s *Server) ShutdownTimeoutValue() time.Duration {

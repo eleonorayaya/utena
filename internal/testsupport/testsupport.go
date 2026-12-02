@@ -5,11 +5,14 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -18,15 +21,67 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/database"
 )
 
-const EnvDatabaseURL = "UTENA_TEST_DATABASE_URL"
+const (
+	EnvDatabase    = "UTENA_TEST_DATABASE"
+	EnvDatabaseURL = "UTENA_TEST_DATABASE_URL"
+)
+
+const (
+	DefaultMaxConnections = 4
+	DefaultTimeout        = 5 * time.Second
+)
+
+// Settings are the pool cap and the database timeout of a test database. A zero
+// field means the default.
+type Settings struct {
+	MaxConnections int
+	Timeout        time.Duration
+}
+
+func (s Settings) withDefaults() Settings {
+	if s.MaxConnections == 0 {
+		s.MaxConnections = DefaultMaxConnections
+	}
+	if s.Timeout == 0 {
+		s.Timeout = DefaultTimeout
+	}
+	return s
+}
 
 func Logger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
+// ParseTestDatabase is the only reader of the value of UTENA_TEST_DATABASE: the
+// suite runs against sqlite or postgres, and anything else, or nothing, is an error.
+func ParseTestDatabase(value string) (database.Dialect, error) {
+	switch value {
+	case string(database.SQLite):
+		return database.SQLite, nil
+	case string(database.Postgres):
+		return database.Postgres, nil
+	}
+	return "", fmt.Errorf("%s must be sqlite or postgres, got %q; run the tests with task test", EnvDatabase, value)
+}
+
+func runDialect(t testing.TB) database.Dialect {
+	t.Helper()
+	d, err := ParseTestDatabase(os.Getenv(EnvDatabase))
+	require.NoError(t, err)
+	return d
+}
+
+// NewDatabaseURL makes a fresh database for the run and returns its URL: a file in
+// the test's temporary directory for SQLite, a new database on the test server
+// for Postgres.
 func NewDatabaseURL(t testing.TB) string {
 	t.Helper()
+	if runDialect(t) == database.SQLite {
+		u := url.URL{Scheme: "sqlite", Path: filepath.Join(t.TempDir(), "record.db")}
+		return u.String()
+	}
 	admin := os.Getenv(EnvDatabaseURL)
 	require.NotEmpty(t, admin, "%s must be set; run the tests with task test", EnvDatabaseURL)
 
@@ -55,19 +110,64 @@ func NewDatabaseURL(t testing.TB) string {
 	return u.String()
 }
 
-func NewDB(t testing.TB) *database.DB {
+// OpenURL opens a database URL through the same parse and constructors the server uses.
+func OpenURL(t testing.TB, databaseURL string, s Settings) *database.DB {
 	t.Helper()
-	db, err := database.New(NewDatabaseURL(t), 5*time.Second, Logger())
+	s = s.withDefaults()
+	target, err := config.ParseDatabaseURL(databaseURL)
+	require.NoError(t, err)
+	var db *database.DB
+	if target.Kind == config.KindSQLite {
+		db, err = database.NewSQLite(target.Path, s.Timeout, s.MaxConnections, Logger())
+	} else {
+		db, err = database.NewPostgres(target.URL, s.Timeout, s.MaxConnections, Logger())
+	}
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 
+func NewDB(t testing.TB) *database.DB {
+	t.Helper()
+	return NewDBWith(t, Settings{})
+}
+
+func NewDBWith(t testing.TB, s Settings) *database.DB {
+	t.Helper()
+	return OpenURL(t, NewDatabaseURL(t), s)
+}
+
 func NewMigratedDB(t testing.TB) *database.DB {
 	t.Helper()
-	db := NewDB(t)
+	return NewMigratedDBWith(t, Settings{})
+}
+
+func NewMigratedDBWith(t testing.TB, s Settings) *database.DB {
+	t.Helper()
+	db := NewDBWith(t, s)
 	require.NoError(t, db.Migrate(context.Background(), Logger()))
 	return db
+}
+
+// Arms holds the two halves of a test that differs by database.
+type Arms struct {
+	Postgres func(t testing.TB)
+	SQLite   func(t testing.TB)
+}
+
+// OnDialect runs the arm for db's database and fails the test if either arm is missing.
+func OnDialect(t testing.TB, db *database.DB, arms Arms) {
+	t.Helper()
+	require.NotNil(t, arms.Postgres, "OnDialect needs a Postgres arm")
+	require.NotNil(t, arms.SQLite, "OnDialect needs a SQLite arm")
+	switch db.Dialect() {
+	case database.Postgres:
+		arms.Postgres(t)
+	case database.SQLite:
+		arms.SQLite(t)
+	default:
+		require.Failf(t, "unknown database", "%q", db.Dialect())
+	}
 }
 
 func HangingListener(t testing.TB) string {
@@ -189,4 +289,20 @@ func (f *Forwarder) pipe(from, to net.Conn) {
 			return
 		}
 	}
+}
+
+// PostgresConnections counts the connections to the test database in databaseURL
+// from a separate admin connection, not counting that one.
+func PostgresConnections(t testing.TB, databaseURL string) int {
+	t.Helper()
+	admin := os.Getenv(EnvDatabaseURL)
+	require.NotEmpty(t, admin, "%s must be set; run the tests with task test", EnvDatabaseURL)
+	u, err := url.Parse(databaseURL)
+	require.NoError(t, err)
+	conn, err := sql.Open("pgx", admin)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	var n int
+	require.NoError(t, conn.QueryRow("SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", strings.TrimPrefix(u.Path, "/")).Scan(&n))
+	return n
 }
