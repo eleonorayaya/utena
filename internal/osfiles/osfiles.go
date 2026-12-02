@@ -37,6 +37,14 @@ func (OS) ReadDir(_ context.Context, dir string) ([]string, error) {
 	return names, nil
 }
 
+func (OS) ReadFile(_ context.Context, path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
 func (OS) RemoveAll(_ context.Context, path string) error {
 	return os.RemoveAll(path)
 }

@@ -42,6 +42,7 @@ func (c *completer) coreRows() []completion {
 		{command: "workspace new", flags: host},
 		{command: "workspace checkout", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
 		{command: "workspace start", args: []cobra.CompletionFunc{c.Workspaces("S")}, flags: host},
+		{command: "workspace stop", args: []cobra.CompletionFunc{c.Workspaces("S")}, flags: host},
 		{command: "workspace rm", args: []cobra.CompletionFunc{c.Workspaces("S")}, flags: host},
 		{command: "workspace ls", flags: host},
 		{
@@ -55,6 +56,9 @@ func (c *completer) coreRows() []completion {
 		{command: "pane capture", flags: paneFlagRows},
 		{command: "pane ls", flags: paneFlagRows},
 		{command: "pane rm", flags: paneFlagRows},
+		{command: "agent ls", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
+		{command: "agent stop", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
+		{command: "agent rm", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
 		{command: "agent run", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S"), "kind": kindNames()}},
 		{command: "agent send", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
 		{command: "agent wait", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},

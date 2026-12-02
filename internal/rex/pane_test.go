@@ -97,3 +97,23 @@ func TestTrustPromptFixtures_ReadAsAPermissionBlock(t *testing.T) {
 		t.Fatalf("got %+v", records)
 	}
 }
+
+func TestClient_CloseBlockBuildsTheCallAndPassesErrorsThrough(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{}
+	target := rex.Target{Session: "work", Server: "h"}
+	if err := rex.NewClient(runner).CloseBlock(context.Background(), target, "block:b1"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--autostart=false", "-S", "h", "block", "close", "-s", "work", "block:b1"}
+	if got := runner.Calls()[0]; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+
+	exit := &rex.ExitError{Status: 3, Stderr: "not found\n"}
+	client := rex.NewClient(&rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return nil, exit }})
+	if err := client.CloseBlock(context.Background(), target, "block:b1"); err != exit {
+		t.Errorf("got %v", err)
+	}
+}

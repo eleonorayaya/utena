@@ -12,6 +12,9 @@ import (
 const (
 	wantStartScript = `cd "$HOME/utena/workspaces/$1" && exec "${SHELL:-/bin/sh}"`
 	wantCheckScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8`
+
+	wantReadRecordsScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8
+mkdir -p "$HOME/utena/workspaces/$1/.utena/agents"`
 )
 
 type startFake struct {
@@ -39,6 +42,8 @@ func (f startFake) runner() *rex.FakeRunner {
 				if f.check != nil {
 					return f.check()
 				}
+				return nil, nil
+			case "cp":
 				return nil, nil
 			case "kill":
 				if f.kill != nil {
@@ -77,6 +82,8 @@ func TestWorkspaceStart_RunsListNewCheckAndPrintsWS(t *testing.T) {
 			append(slices.Clone(pre), "ls", "--json"),
 			append(slices.Clone(pre), "new", "demo", "--json", "--", "sh", "-c", wantStartScript, "sh", "demo"),
 			append(slices.Clone(pre), "run", "-s", "session:new", "--wait", "--focus=false", "--", "sh", "-c", wantCheckScript, "sh", "demo"),
+			append(slices.Clone(pre), "run", "-s", "session:new", "--wait", "--focus=false", "--", "sh", "-c", wantReadRecordsScript, "sh", "demo"),
+			append(slices.Clone(pre), "cp", "-r", "--", ":utena/workspaces/demo/.utena/agents", "/stage/ws-cp/"),
 		}
 		equal(t, want, runner.Calls(), server)
 	}
@@ -99,7 +106,7 @@ func TestWorkspaceStart_EntryWithoutLabelDoesNotMatch(t *testing.T) {
 
 	runner := startFake{list: reply(`{"sessions":[{"session_id":"s1"},{"session_id":"s2","label":null}]}`)}.runner()
 	code, stdout, _ := runWorkspaceCLI(t, runner, "start", "demo")
-	if code != 0 || stdout != "demo\n" || len(runner.Calls()) != 3 {
+	if code != 0 || stdout != "demo\n" || len(runner.Calls()) != 5 {
 		t.Fatalf("exit %d, stdout %q, calls %q", code, stdout, runner.Calls())
 	}
 }
@@ -121,7 +128,7 @@ func TestWorkspaceStart_OtherLabelsDoNotCount(t *testing.T) {
 	runner := startFake{list: reply(`{"sessions":[{"session_id":"s1","label":"demo-2"},{"session_id":"s2","label":"xdemo"},{"session_id":"s3","label":"Demo"}]}`)}.runner()
 	code, _, _ := runWorkspaceCLI(t, runner, "start", "demo")
 	equal(t, 0, code)
-	equal(t, 3, len(runner.Calls()))
+	equal(t, 5, len(runner.Calls()))
 }
 
 func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {

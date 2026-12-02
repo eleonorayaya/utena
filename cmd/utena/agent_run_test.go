@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
+
+var uuidV4 = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 const (
 	longLimit = 5 * time.Second
@@ -76,7 +79,7 @@ func TestAgentRun_PromptMayStartWithADashAfterDoubleDash(t *testing.T) {
 	code, _, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "agent1", "--", "-x reply")
 	equal(t, 0, code, stderr)
 	runs := [][]string{paneRun(runner)}
-	equal(t, "-x reply", runs[0][len(runs[0])-1])
+	equal(t, "-x reply", runs[0][len(runs[0])-2])
 }
 
 func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
@@ -133,10 +136,13 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 		{
 			name: "an empty PROMPT counts as absent",
 			args: []string{"-w", "demo", "agent1", ""},
-			check: func(t *testing.T, _ string, w *world, runner *rex.FakeRunner) {
+			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
 				run := paneRun(runner)
-				equal(t, "demo", run[len(run)-1])
-				equal(t, "sh", run[len(run)-2])
+				if kind == "claude" {
+					equal(t, []string{"sh", "demo", ""}, run[len(run)-4:len(run)-1])
+				} else {
+					equal(t, []string{"sh", "demo", "agent1"}, run[len(run)-3:])
+				}
 				equal(t, []string(nil), w.sent())
 			},
 		},
@@ -150,10 +156,10 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 					t.Errorf("script %q", script)
 				}
 				if kind == "claude" {
-					equal(t, []string{"sh", "demo", "-" + prompt}, run[len(run)-3:])
+					equal(t, []string{"sh", "demo", "-" + prompt}, run[len(run)-4:len(run)-1])
 					return
 				}
-				equal(t, []string{"sh", "demo"}, run[len(run)-2:])
+				equal(t, []string{"sh", "demo", "agent1"}, run[len(run)-3:])
 				equal(t, []string{"send:-" + prompt, "key:enter"}, w.sent())
 			},
 		},
@@ -299,11 +305,12 @@ func TestAgentRunClaude_LaunchScriptAndPromptArguments(t *testing.T) {
 		equal(t, 0, code, stderr)
 		run := paneRun(runner)
 		equal(t, wantClaudeScript, run[slices.Index(run, "-c")+1])
-		wantTail := []string{"sh", "demo"}
-		if p != "" {
-			wantTail = append(wantTail, p)
+		tail := run[slices.Index(run, "-c")+2:]
+		equal(t, []string{"sh", "demo", p}, tail[:3])
+		equal(t, 4, len(tail))
+		if !uuidV4.MatchString(tail[3]) {
+			t.Errorf("session id %q is not a version 4 UUID", tail[3])
 		}
-		equal(t, wantTail, run[slices.Index(run, "-c")+2:])
 	}
 	if !strings.Contains(wantClaudeScript, "-- \"$2\"") {
 		t.Fatal("the script has no -- before the prompt expansion")
@@ -320,11 +327,11 @@ func TestAgentRunCrush_LaunchScriptCreatesInitBeforeExecAndTakesNoPrompt(t *test
 	run := paneRun(runner)
 	script := run[slices.Index(run, "-c")+1]
 	equal(t, wantCrushScript, script)
-	initAt := strings.Index(script, ".crush/init")
-	if initAt < 0 || initAt > strings.Index(script, "exec crush") || !strings.HasSuffix(script, "exec crush") {
+	initAt := strings.Index(script, "/init")
+	if initAt < 0 || initAt > strings.Index(script, "exec crush") || !strings.HasSuffix(script, "--continue") || !strings.Contains(script, "exec crush --data-dir") {
 		t.Errorf("script %q", script)
 	}
-	equal(t, []string{"sh", "demo"}, run[slices.Index(run, "-c")+2:])
+	equal(t, []string{"sh", "demo", "agent1"}, run[slices.Index(run, "-c")+2:])
 }
 
 func TestAgentRunCrush_ReadyScreenWithoutPromptSendsNothing(t *testing.T) {
@@ -403,7 +410,7 @@ func TestAgentRunCrush_WaitsForTheFirstRecordFromEvents(t *testing.T) {
 func trustCalls(runner *rex.FakeRunner) [][]string {
 	var out [][]string
 	for _, call := range callsOf(runner, "run") {
-		if slices.Contains(call, "--wait") {
+		if slices.Contains(call, "--wait") && slices.Contains(call, workspace.TrustScript) {
 			out = append(out, call)
 		}
 	}
@@ -431,15 +438,17 @@ func TestAgentRunClaude_TrustStepIsOneWaitingRunBeforeSubscribeAndThePane(t *tes
 	for _, c := range runner.Calls() {
 		cmd, _ := commandOf(c)
 		switch {
-		case cmd == "run" && slices.Contains(c, "--wait"):
+		case cmd == "run" && slices.Contains(c, workspace.TrustScript):
 			order = append(order, "trust")
+		case cmd == "run" && slices.Contains(c, "--wait"):
+			order = append(order, "record")
 		case cmd == "run":
 			order = append(order, "pane")
 		case cmd == "events":
 			order = append(order, "events")
 		}
 	}
-	equal(t, []string{"trust", "events", "pane"}, order)
+	equal(t, []string{"record", "trust", "record", "events", "pane"}, order)
 }
 
 func TestAgentRunCrush_MakesNoTrustCall(t *testing.T) {
@@ -483,7 +492,9 @@ func TestAgentRunClaude_TrustScriptExitsMapToExitCodes(t *testing.T) {
 			t.Errorf("status %d: stderr %q", tt.status, stderr)
 		}
 		equal(t, 0, len(callsOf(runner, "events")), "nothing subscribed")
-		equal(t, 1, len(callsOf(runner, "run")), "no pane started")
+		if paneRun(runner) != nil {
+			t.Errorf("a pane was started: %q", runner.Calls())
+		}
 		equal(t, []string(nil), w.log)
 	}
 }

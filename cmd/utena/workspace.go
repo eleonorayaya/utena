@@ -13,14 +13,14 @@ import (
 func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLookup) *cobra.Command {
 	group := &cobra.Command{Use: "workspace", Short: "Create, start, list and remove workspaces"}
 	groupOnly(group, stderr)
-	group.AddCommand(newWorkspaceNew(service, lookup), newWorkspaceCheckout(service, lookup), newWorkspaceStart(service, lookup), newWorkspaceRm(service, lookup), newWorkspaceLs(service, lookup), newWorkspaceCp(service, lookup))
+	group.AddCommand(newWorkspaceNew(service, lookup), newWorkspaceCheckout(service, lookup), newWorkspaceStart(service, lookup), newWorkspaceStop(service, lookup), newWorkspaceRm(service, lookup), newWorkspaceLs(service, lookup), newWorkspaceCp(service, lookup))
 	return group
 }
 
 func newAgent(stderr io.Writer, service *workspace.Service, lookup hostLookup) *cobra.Command {
 	group := &cobra.Command{Use: "agent", Short: "Start coding agents in a workspace"}
 	groupOnly(group, stderr)
-	group.AddCommand(newAgentRun(service, lookup), newAgentSend(service, lookup), newAgentWait(service, lookup))
+	group.AddCommand(newAgentRun(service, lookup), newAgentSend(service, lookup), newAgentWait(service, lookup), newAgentLs(service, lookup), newAgentStop(service, lookup), newAgentRm(service, lookup))
 	return group
 }
 
@@ -94,10 +94,35 @@ func newWorkspaceStart(service *workspace.Service, lookup hostLookup) *cobra.Com
 				return err
 			}
 			name, err := service.Start(cmd.Context(), target, args[0])
+			var resume *workspace.ResumeError
+			if errors.As(err, &resume) {
+				for _, failure := range resume.Failures {
+					printf(cmd.ErrOrStderr(), "utena: resume %s: %v\n", failure.Name, failure.Err)
+				}
+				return &exitCodeError{code: workspace.ExitRex}
+			}
 			return finish(cmd, name, err)
 		},
 	}
 	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
+	return cmd
+}
+
+func newWorkspaceStop(service *workspace.Service, lookup hostLookup) *cobra.Command {
+	var server string
+	cmd := &cobra.Command{
+		Use:   "stop [-S HOST] WS",
+		Short: "Stop a workspace's session and its agents, keeping everything else",
+		Args:  exactlyOne("WS"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+				return err
+			}
+			name, err := service.Stop(cmd.Context(), server, args[0])
+			return finish(cmd, name, err)
+		},
+	}
+	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
 	return cmd
 }
 

@@ -39,15 +39,83 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("start: %w", err)}
 	}
 
-	err = s.client.RunScript(ctx, rex.Target{Session: id, Server: target.Server}, startCheckScript, []string{name})
+	sessionTarget := rex.Target{Session: id, Server: target.Server}
+	err = s.client.RunScript(ctx, sessionTarget, startCheckScript, []string{name})
 	if err == nil {
-		return name, nil
+		return name, s.resumeAgents(ctx, sessionTarget, name)
 	}
 	checkErr := classifyCheck(name, err)
 	if killErr := s.client.KillSession(ctx, target, id); killErr != nil {
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("%w; session %s was left: %v", checkErr, id, killErr)}
 	}
 	return "", checkErr
+}
+
+type ResumeFailure struct {
+	Name string
+	Err  error
+}
+
+type ResumeError struct {
+	Failures []ResumeFailure
+}
+
+func (e *ResumeError) Error() string {
+	text := ""
+	for i, failure := range e.Failures {
+		if i > 0 {
+			text += "; "
+		}
+		text += fmt.Sprintf("resume %s: %v", failure.Name, failure.Err)
+	}
+	return text
+}
+
+func (s *Service) resumeAgents(ctx context.Context, target rex.Target, ws string) error {
+	records, err := s.readRecords(ctx, target, ws)
+	if err != nil {
+		return err
+	}
+	prepared := map[string]error{}
+	var failures []ResumeFailure
+	for _, record := range records {
+		kind, _ := KindNamed(record.Kind)
+		prepErr, done := prepared[kind.Name()]
+		if !done {
+			prepErr = kind.Prepare(ctx, s.client, target, ws)
+			prepared[kind.Name()] = prepErr
+		}
+		if prepErr == nil {
+			prepErr = s.resumeAgent(ctx, target, ws, kind, record)
+		}
+		if prepErr != nil {
+			failures = append(failures, ResumeFailure{Name: record.Name, Err: prepErr})
+		}
+	}
+	if len(failures) > 0 {
+		return &ResumeError{Failures: failures}
+	}
+	return nil
+}
+
+func (s *Service) resumeAgent(ctx context.Context, target rex.Target, ws string, kind Kind, record AgentRecord) error {
+	stream, err := s.client.Subscribe(ctx, target)
+	if err != nil {
+		return classifyStep("start", err)
+	}
+	defer stream.Close()
+
+	script, scriptArgs := kind.Resume(ws, record.Name, record.ID)
+	id, err := s.client.RunPane(ctx, target, record.Name, script, scriptArgs)
+	if err != nil {
+		return classifyStep("start", err)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, s.limit)
+	defer cancel()
+	if err := kind.Ready(waitCtx, s.client, Pane{Target: target, ID: id, Events: stream}); err != nil {
+		return readyError(ctx, waitCtx, record.Name, id, err)
+	}
+	return nil
 }
 
 func classifyCheck(name string, err error) error {

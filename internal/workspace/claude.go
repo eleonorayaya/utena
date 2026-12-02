@@ -2,13 +2,17 @@ package workspace
 
 import (
 	"context"
+	"crypto/rand"
 	_ "embed"
 	"errors"
+	"fmt"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const claudeScript = `cd "$HOME/utena/workspaces/$1" && exec claude --settings '{"tui":"default"}' ${2:+-- "$2"}`
+const claudeScript = `cd "$HOME/utena/workspaces/$1" && exec claude --settings '{"tui":"default"}' --session-id "$3" ${2:+-- "$2"}`
+
+const claudeResumeScript = `cd "$HOME/utena/workspaces/$1" || exit 1; claude --settings '{"tui":"default"}' --resume "$2" || claude --settings '{"tui":"default"}' --session-id "$2"`
 
 const trustMsg = "trust this folder"
 
@@ -31,12 +35,24 @@ type Claude struct{}
 
 var _ Kind = Claude{}
 
-func (Claude) Launch(ws, prompt string) (string, []string) {
-	args := []string{ws}
-	if prompt != "" {
-		args = append(args, prompt)
+func (Claude) Name() string { return "claude" }
+
+func (Claude) NewID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
 	}
-	return claudeScript, args
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+func (Claude) Launch(ws, _, prompt, id string) (string, []string) {
+	return claudeScript, []string{ws, prompt, id}
+}
+
+func (Claude) Resume(ws, _, id string) (string, []string) {
+	return claudeResumeScript, []string{ws, id}
 }
 
 func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, _ string) error {

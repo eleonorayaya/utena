@@ -15,9 +15,22 @@ type Pane struct {
 }
 
 type Kind interface {
-	Launch(ws, prompt string) (script string, args []string)
+	Name() string
+	NewID() string
+	Launch(ws, name, prompt, id string) (script string, args []string)
+	Resume(ws, name, id string) (script string, args []string)
 	Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error
 	Ready(ctx context.Context, client *rex.Client, pane Pane) error
+}
+
+func KindNamed(name string) (Kind, bool) {
+	switch name {
+	case "claude":
+		return Claude{}, true
+	case "crush":
+		return Crush{}, true
+	}
+	return nil, false
 }
 
 type StepError struct {

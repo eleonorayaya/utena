@@ -18,8 +18,10 @@ type FakeFiles struct {
 
 	Dir        string
 	Entries    []string
+	Contents   map[string]string
 	MkdirErr   error
 	ReadDirErr error
+	ReadErr    error
 	RemoveErr  error
 }
 
@@ -64,6 +66,18 @@ func (f *FakeFiles) ReadDir(_ context.Context, dir string) ([]string, error) {
 		return nil, f.ReadDirErr
 	}
 	return slices.Clone(f.Entries), nil
+}
+
+func (f *FakeFiles) ReadFile(_ context.Context, path string) (string, error) {
+	f.record("readfile " + path)
+	if f.ReadErr != nil {
+		return "", f.ReadErr
+	}
+	text, ok := f.Contents[path]
+	if !ok {
+		return "", errors.New("no such file: " + path)
+	}
+	return text, nil
 }
 
 func (f *FakeFiles) RemoveAll(ctx context.Context, path string) error {

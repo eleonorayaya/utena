@@ -16,8 +16,9 @@ import (
 
 const (
 	paneID           = "block:pane1"
-	wantClaudeScript = `cd "$HOME/utena/workspaces/$1" && exec claude --settings '{"tui":"default"}' ${2:+-- "$2"}`
-	wantCrushScript  = `cd "$HOME/utena/workspaces/$1" && mkdir -p .crush && { [ -e .crush/init ] || : > .crush/init; } && exec crush`
+	wantClaudeScript = `cd "$HOME/utena/workspaces/$1" && exec claude --settings '{"tui":"default"}' --session-id "$3" ${2:+-- "$2"}`
+	wantCrushScript  = `cd "$HOME/utena/workspaces/$1" && mkdir -p ".utena/crush/$2" && { [ -e ".utena/crush/$2/init" ] || : > ".utena/crush/$2/init"; } && exec crush --data-dir ".utena/crush/$2" --continue`
+	wantClaudeResume = `cd "$HOME/utena/workspaces/$1" || exit 1; claude --settings '{"tui":"default"}' --resume "$2" || claude --settings '{"tui":"default"}' --session-id "$2"`
 
 	claudeIdle = "  Claude Code\n\n ❯ reply with just the word ok\n"
 
@@ -57,20 +58,44 @@ type world struct {
 	status    string
 	screen    string
 	log       []string
+	ops       []string
 	failOn    map[string]error
 	onKey     func(w *world, key string)
 	trustExit int
+	statuses  map[string]string
+	scriptErr map[string]*rex.ExitError
 }
 
 func newWorld() *world {
 	return &world{
-		proc:     rex.NewFakeProcess(1),
-		sessions: `{"sessions":[{"session_id":"s0","label":"boot"},{"session_id":"s1","label":"demo"}]}`,
-		blocks:   `{"blocks":[{"block_id":"block:shell","label":"shell","flavor":"com.superlogical.terminal.shell"}]}`,
-		status:   statusReply(recordJSON("", "idle", "", "")),
-		screen:   crushReady,
-		failOn:   map[string]error{},
+		proc:      rex.NewFakeProcess(1),
+		sessions:  `{"sessions":[{"session_id":"s0","label":"boot"},{"session_id":"s1","label":"demo"}]}`,
+		blocks:    `{"blocks":[{"block_id":"block:shell","label":"shell","flavor":"com.superlogical.terminal.shell"}]}`,
+		status:    statusReply(recordJSON("", "idle", "", "")),
+		screen:    crushReady,
+		failOn:    map[string]error{},
+		statuses:  map[string]string{},
+		scriptErr: map[string]*rex.ExitError{},
 	}
+}
+
+func scriptKind(args []string) string {
+	i := slices.Index(args, "-c")
+	if i < 0 || i+1 >= len(args) {
+		return ""
+	}
+	script := args[i+1]
+	switch {
+	case script == workspace.TrustScript:
+		return "trust"
+	case strings.Contains(script, "mkdir -p \"$HOME/utena/workspaces/$1/.utena/agents\"") && strings.Contains(script, "exit 8"):
+		return "read"
+	case strings.Contains(script, "printf 'kind="):
+		return "write"
+	case strings.Contains(script, "rm -rf"):
+		return "delete"
+	}
+	return "other"
 }
 
 func (w *world) runner() *rex.FakeRunner {
@@ -102,14 +127,39 @@ func (w *world) onRun(args []string) ([]byte, error) {
 	switch cmd {
 	case "ls":
 		return []byte(w.sessions), nil
+	case "new":
+		return []byte(`{"session_id":"session:new"}`), nil
+	case "kill":
+		w.ops = append(w.ops, "kill:"+last)
+		return nil, w.failOn["kill"]
+	case "cp":
+		return nil, w.failOn["cp"]
 	case "block":
-		if sub == "ls" {
+		switch sub {
+		case "ls":
 			return []byte(w.blocks), nil
+		case "close":
+			w.ops = append(w.ops, "close:"+last)
+			return nil, w.failOn["close"]
 		}
-		return []byte(w.status), nil
+		if i := slices.Index(args, "-b"); i >= 0 {
+			if status, ok := w.statuses[args[i+1]]; ok {
+				return []byte(status), w.failOn["status"]
+			}
+		}
+		return []byte(w.status), w.failOn["status"]
 	case "run":
-		if slices.Contains(args, "--wait") && w.trustExit != 0 {
-			return nil, &rex.ExitError{Status: w.trustExit, Stderr: "boom\n"}
+		if slices.Contains(args, "--wait") {
+			kind := scriptKind(args)
+			if kind != "other" {
+				w.ops = append(w.ops, "script:"+kind)
+			}
+			if kind == "trust" && w.trustExit != 0 {
+				return nil, &rex.ExitError{Status: w.trustExit, Stderr: "boom\n"}
+			}
+			if err := w.scriptErr[kind]; err != nil {
+				return nil, err
+			}
 		}
 		return []byte(`{"window_id":"window:w","block_ids":["` + paneID + `"],"revision":2}`), nil
 	case "capture":
@@ -155,12 +205,17 @@ func callsOf(runner *rex.FakeRunner, cmd string) [][]string {
 
 func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
+	return runWith(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "run"}, args...)...)
+}
+
+func runWith(t *testing.T, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), limit, unset()), rex: client}
-	code := runWithEnvironment(ctx, append([]string{"agent", "run"}, args...), &stdout, &stderr, svc, testEnv())
+	svc := services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0"), limit, unset()), rex: client}
+	code := runWithEnvironment(ctx, args, &stdout, &stderr, svc, testEnv())
 	return code, stdout.String(), stderr.String()
 }
 
@@ -171,4 +226,10 @@ func paneRun(runner *rex.FakeRunner) []string {
 		}
 	}
 	return nil
+}
+
+func (w *world) operations() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.ops)
 }
