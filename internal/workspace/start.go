@@ -87,13 +87,6 @@ func (s *Service) resumeAgents(ctx context.Context, target rex.Target, ws string
 	var failures []ResumeFailure
 	for _, record := range records {
 		kind, _ := KindNamed(record.Kind)
-		opts, err := parseLaunch(record.Launch)
-		if err != nil {
-			return err
-		}
-		if err := kind.CheckOptions(opts); err != nil {
-			return err
-		}
 		prepErr, done := prepared[kind.Name()]
 		if !done {
 			prepErr = kind.Prepare(ctx, s.client, target, ws)

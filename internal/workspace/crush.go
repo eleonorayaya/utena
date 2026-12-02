@@ -22,15 +22,11 @@ func (Crush) Name() string { return "crush" }
 func (Crush) NewID() string { return "" }
 
 func (Crush) Launch(ws, name, _, _ string, opts LaunchOptions) (string, []string) {
-	args := []string{ws, name}
-	args = append(args, opts.Args...)
-	return crushScript, args
+	return crushScript, append([]string{ws, name}, opts.Args...)
 }
 
 func (Crush) Resume(ws, name, _ string, opts LaunchOptions) (string, []string) {
-	args := []string{ws, name}
-	args = append(args, opts.Args...)
-	return crushScript, args
+	return crushScript, append([]string{ws, name}, opts.Args...)
 }
 
 func (Crush) CheckOptions(opts LaunchOptions) error {

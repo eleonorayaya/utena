@@ -16,9 +16,9 @@ import (
 
 const (
 	paneID           = "block:pane1"
-	wantClaudeScript = `cd "$HOME/utena/workspaces/$1" && exec claude --settings '{"tui":"default"}' --session-id "$3" ${2:+-- "$2"}`
-	wantCrushScript  = `cd "$HOME/utena/workspaces/$1" && mkdir -p ".utena/crush/$2" && { [ -e ".utena/crush/$2/init" ] || : > ".utena/crush/$2/init"; } && exec crush --data-dir ".utena/crush/$2" --continue`
-	wantClaudeResume = `cd "$HOME/utena/workspaces/$1" || exit 1; claude --settings '{"tui":"default"}' --resume "$2" || claude --settings '{"tui":"default"}' --session-id "$2"`
+	wantClaudeScript = `cd "$HOME/utena/workspaces/$1" && p=$2 && i=$3 && shift 3 && exec claude --settings '{"tui":"default"}' --session-id "$i" "$@" ${p:+-- "$p"}`
+	wantCrushScript  = `cd "$HOME/utena/workspaces/$1" && n=$2 && shift 2 && mkdir -p ".utena/crush/$n" && { [ -e ".utena/crush/$n/init" ] || : > ".utena/crush/$n/init"; } && exec crush --data-dir ".utena/crush/$n" --continue "$@"`
+	wantClaudeResume = `cd "$HOME/utena/workspaces/$1" || exit 1; i=$2; shift 2; claude --settings '{"tui":"default"}' "$@" --resume "$i" || claude --settings '{"tui":"default"}' "$@" --session-id "$i"`
 
 	claudeIdle = "  Claude Code\n\n ❯ reply with just the word ok\n"
 

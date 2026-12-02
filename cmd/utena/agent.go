@@ -20,24 +20,26 @@ func positionalCount(cmd *cobra.Command, args []string) int {
 
 func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var ws, server, kind, model string
-	c := &cobra.Command{Use: "run -w WS [-S HOST] [--kind claude|crush] [--model MODEL] NAME [PROMPT] [-- ARG...]", Short: "Start a coding agent in a running workspace"}
-	c.Args = func(_ *cobra.Command, args []string) error {
-		n := positionalCount(c, args)
-		if n < 1 || n > 2 {
-			return errors.New("NAME and at most one PROMPT are required")
-		}
-		return nil
+	c := &cobra.Command{
+		Use:   "run -w WS [-S HOST] [--kind claude|crush] [--model MODEL] NAME [PROMPT] [-- ARG...]",
+		Short: "Start a coding agent in a running workspace",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if n := positionalCount(cmd, args); n < 1 || n > 2 {
+				return errors.New("NAME and at most one PROMPT are required")
+			}
+			return nil
+		},
 	}
 	c.RunE = func(c *cobra.Command, args []string) error {
-		if err := lookup.resolve(c.Context(), c, "S", &server); err != nil {
-			return err
-		}
 		if c.Flags().Changed("model") && model == "" {
 			return errors.New("--model must not be empty")
 		}
 		n := positionalCount(c, args)
 		extra := args[n:]
 		args = args[:n]
+		if err := lookup.resolve(c.Context(), c, "S", &server); err != nil {
+			return err
+		}
 		k, ok := workspace.KindNamed(kind)
 		if !ok {
 			return fmt.Errorf("--kind must be claude or crush, got %q", kind)

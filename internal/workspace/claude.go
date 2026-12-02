@@ -47,25 +47,23 @@ func (Claude) NewID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-func (Claude) Launch(ws, name, prompt, id string, opts LaunchOptions) (string, []string) {
-	args := []string{ws, prompt, id}
+func claudeOptionArgs(opts LaunchOptions) []string {
+	var args []string
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}
-	args = append(args, opts.Args...)
-	return claudeScript, args
+	return append(args, opts.Args...)
 }
 
-func (Claude) Resume(ws, name, id string, opts LaunchOptions) (string, []string) {
-	args := []string{ws, id}
-	if opts.Model != "" {
-		args = append(args, "--model", opts.Model)
-	}
-	args = append(args, opts.Args...)
-	return claudeResumeScript, args
+func (Claude) Launch(ws, _, prompt, id string, opts LaunchOptions) (string, []string) {
+	return claudeScript, append([]string{ws, prompt, id}, claudeOptionArgs(opts)...)
 }
 
-func (Claude) CheckOptions(opts LaunchOptions) error {
+func (Claude) Resume(ws, _, id string, opts LaunchOptions) (string, []string) {
+	return claudeResumeScript, append([]string{ws, id}, claudeOptionArgs(opts)...)
+}
+
+func (Claude) CheckOptions(LaunchOptions) error {
 	return nil
 }
 

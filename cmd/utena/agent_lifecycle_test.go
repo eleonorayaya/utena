@@ -590,7 +590,7 @@ func TestAgentRun_AFailedReadyStepKeepsTheRow(t *testing.T) {
 func TestAgentRun_ClaudeScriptHasTheIDBeforeTheDoubleDash(t *testing.T) {
 	t.Parallel()
 
-	i, j := strings.Index(wantClaudeScript, `--session-id "$3"`), strings.Index(wantClaudeScript, "-- ")
+	i, j := strings.Index(wantClaudeScript, `--session-id "$i"`), strings.Index(wantClaudeScript, "-- ")
 	if i < 0 || i > j {
 		t.Fatalf("script %q", wantClaudeScript)
 	}
