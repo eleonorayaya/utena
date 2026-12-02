@@ -70,7 +70,6 @@ These are utena's own choices; whether `rex` differs is unchecked.
 
 | # | Difference | Why |
 |---|---|---|
-| L1 | Long flags need two dashes. `-help` and `-branch x` exit 2 (read as shorthand flags); `-sfoo` means `-s foo`. `--branch=x` and `--branch x` both work. | The CLI is built on cobra and its `pflag`. |
+| L1 | Long flags need two dashes. `-help` and `-branch x` exit 2 (read as shorthand flags); `-sfoo` means `-s foo`. `--branch=x` and `--branch x` both work. `-s`, `-S` and `-w` also work as `--s`, `--S` and `--w`, because `pflag` needs a long name for each flag. | The CLI is built on cobra and its `pflag`. |
 | L2 | A bad command line exits 2, and on stderr prints `utena-next: MESSAGE` then `Run 'utena-next COMMAND --help' for usage.` The message is cobra's for flag and command errors, and the existing text for a wrong number of arguments. A group with no subcommand also prints its help on stderr. A missing `-w` keeps the service's `utena-next: WS ...` message and has no pointer line. | Cobra's defaults exit 0 for a group; every bad command line exits 2 here. |
 | L3 | `--help` and `-h` print help to stdout and exit 0, on the root too. `help COMMAND` works; `help bogus` exits 2. `completion` and `__complete` are not offered and exit 2. | Not needed yet, same `docs/rules.md` line as W10. |
-| L4 | The flags also have long names: `--session` for `-s`, `--server` for `-S`, `--workspace` for `-w`. | Cobra's help lists a long name for each flag; these match `rex`'s names. |

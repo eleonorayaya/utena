@@ -37,8 +37,8 @@ func newWorkspaceNew(service *workspace.Service) *cobra.Command {
 			return finish(cmd, path, err)
 		},
 	}
-	cmd.Flags().StringVarP(&target.Session, "session", "s", "", "rex session")
-	cmd.Flags().StringVarP(&target.Server, "server", "S", "", "rex server")
+	cmd.Flags().StringVarP(&target.Session, "s", "s", "", "rex session")
+	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
 	return cmd
 }
 
@@ -64,9 +64,9 @@ func newWorkspaceCheckout(service *workspace.Service) *cobra.Command {
 			return finish(cmd, path, err)
 		},
 	}
-	cmd.Flags().StringVarP(&ws, "workspace", "w", "", "workspace (required)")
-	cmd.Flags().StringVarP(&target.Session, "session", "s", "", "rex session")
-	cmd.Flags().StringVarP(&target.Server, "server", "S", "", "rex server")
+	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
+	cmd.Flags().StringVarP(&target.Session, "s", "s", "", "rex session")
+	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
 	cmd.Flags().StringVar(&branch, "branch", "", "new branch, default the workspace name")
 	cmd.Flags().StringVar(&base, "base", "", "base branch, default the repo's default branch")
 	return cmd
@@ -83,7 +83,7 @@ func newWorkspaceStart(service *workspace.Service) *cobra.Command {
 			return finish(cmd, name, err)
 		},
 	}
-	cmd.Flags().StringVarP(&target.Server, "server", "S", "", "rex server")
+	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
 	return cmd
 }
 

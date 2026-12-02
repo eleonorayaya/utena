@@ -170,10 +170,10 @@ func TestCLI_HelpExitsZeroOnStdout(t *testing.T) {
 		{[]string{"--help"}, nil},
 		{[]string{"-h"}, nil},
 		{[]string{"workspace", "--help"}, nil},
-		{[]string{"workspace", "new", "--help"}, []string{"--session", "--server"}},
-		{[]string{"workspace", "new", "-h"}, []string{"--session", "--server"}},
-		{[]string{"workspace", "checkout", "--help"}, []string{"--workspace", "--session", "--server", "--branch", "--base"}},
-		{[]string{"workspace", "start", "--help"}, []string{"--server"}},
+		{[]string{"workspace", "new", "--help"}, []string{"-s, --s ", "-S, --S "}},
+		{[]string{"workspace", "new", "-h"}, []string{"-s, --s ", "-S, --S "}},
+		{[]string{"workspace", "checkout", "--help"}, []string{"-w, --w ", "-s, --s ", "-S, --S ", "--branch", "--base"}},
+		{[]string{"workspace", "start", "--help"}, []string{"-S, --S "}},
 		{[]string{"help", "workspace"}, nil},
 	}
 	for _, tt := range tests {
