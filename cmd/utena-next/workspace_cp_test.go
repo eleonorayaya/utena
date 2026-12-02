@@ -47,7 +47,7 @@ const stageDir = "/stage/ws-cp"
 
 func runCp(ctx context.Context, runner *rex.FakeRunner, files *workspace.FakeFiles, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	service := workspace.NewService(rex.NewClient(runner), files)
+	service := workspace.NewService(rex.NewClient(runner), files, workspace.FixedSuffix("t0"))
 	code := run(ctx, append([]string{"workspace", "cp"}, args...), &stdout, &stderr, service)
 	return code, stdout.String(), stderr.String()
 }
@@ -316,7 +316,7 @@ func TestWorkspaceCp_AppearsInHelp(t *testing.T) {
 	t.Parallel()
 
 	var stdout, stderr bytes.Buffer
-	code := run(context.Background(), []string{"workspace", "cp", "--help"}, &stdout, &stderr, workspace.NewService(rex.NewClient(&rex.FakeRunner{}), &workspace.FakeFiles{}))
+	code := run(context.Background(), []string{"workspace", "cp", "--help"}, &stdout, &stderr, workspace.NewService(rex.NewClient(&rex.FakeRunner{}), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")))
 
 	equal(t, 0, code)
 	contains(t, stdout.String(), "--src-server")

@@ -59,41 +59,46 @@ done
 [ $fail = 0 ] || exit 11
 rm -rf "$D"`
 
-func (s *Service) Remove(ctx context.Context, target rex.Target, name string) (string, error) {
+func (s *Service) Remove(ctx context.Context, server, name string) (string, error) {
 	if !namePattern.MatchString(name) {
 		return "", usageError("WS %q must match %s", name, namePattern)
 	}
-	server := rex.Target{Server: target.Server}
+	err := s.withSession(ctx, server, func(id string) error {
+		return s.remove(ctx, rex.Target{Session: id, Server: server}, name)
+	})
+	if err != nil {
+		return "", err
+	}
+	return name, nil
+}
 
+func (s *Service) remove(ctx context.Context, target rex.Target, name string) error {
+	server := rex.Target{Server: target.Server}
 	sessions, err := s.client.ListSessions(ctx, server)
 	if err != nil {
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("list: %w", err)}
+		return &Error{Code: ExitRex, Err: fmt.Errorf("list: %w", err)}
 	}
 	var ids []string
 	for _, session := range sessions {
-		if session.Label != name {
-			continue
+		if session.Label == name {
+			ids = append(ids, session.SessionID)
 		}
-		if target.Session != "" && (target.Session == session.SessionID || target.Session == session.Label) {
-			return "", usageError("list: -s %s is the session of workspace %s, which rm kills; run it from another session", target.Session, name)
-		}
-		ids = append(ids, session.SessionID)
 	}
 
 	if err := s.client.RunScript(ctx, target, removePreflightScript, []string{name}); err != nil {
-		return "", classifyPreflight(name, err)
+		return classifyPreflight(name, err)
 	}
 
 	for _, id := range ids {
 		if err := s.client.KillSession(ctx, server, id); err != nil {
-			return "", &Error{Code: ExitRex, Err: fmt.Errorf("stop: %w; the session %s was left", err, id)}
+			return &Error{Code: ExitRex, Err: fmt.Errorf("stop: %w; the session %s was left", err, id)}
 		}
 	}
 
 	if err := s.client.RunScript(ctx, target, removeScript, []string{name}); err != nil {
-		return "", classifyRemove(name, err)
+		return classifyRemove(name, err)
 	}
-	return name, nil
+	return nil
 }
 
 func classifyPreflight(name string, err error) error {

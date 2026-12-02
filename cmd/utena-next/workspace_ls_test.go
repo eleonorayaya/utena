@@ -229,7 +229,7 @@ func TestWorkspaceLs_KillsWithCancelledContext(t *testing.T) {
 		return nil, errors.New("cancelled")
 	}}.runner()
 	var stderr strings.Builder
-	code := run(ctx, []string{"workspace", "ls"}, &strings.Builder{}, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}))
+	code := run(ctx, []string{"workspace", "ls"}, &strings.Builder{}, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")))
 	equal(t, 4, code)
 	calls := runner.Calls()
 	equal(t, []string{"--autostart=false", "kill", "session:ls"}, calls[len(calls)-1])

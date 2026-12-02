@@ -3,6 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,54 +16,28 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-const wantScript = `cd "$HOME" && mkdir -p utena/workspaces && { mkdir "utena/workspaces/$1" 2>/dev/null || { [ -e "utena/workspaces/$1" ] && exit 9; exit 1; }; } && mkdir "utena/workspaces/$1/docs"`
+const wantScript = `cd "$HOME" || exit 1
+[ -d "utena/workspaces/$1/docs" ] && exit 9
+mkdir -p "utena/workspaces/$1/docs" || exit 1`
 
 func runWorkspaceCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	client := rex.NewClient(runner)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	return runWorkspaceCLIWith(ctx, runner, args...)
+}
+
+func runWorkspaceCLIWith(ctx context.Context, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := run(ctx, append([]string{"workspace"}, args...), &stdout, &stderr, workspace.NewService(client, &workspace.FakeFiles{}))
+	code := run(ctx, append([]string{"workspace"}, args...), &stdout, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")))
 	return code, stdout.String(), stderr.String()
-}
-
-func TestWorkspaceNew_CreatesAndPrintsHomeRelativePath(t *testing.T) {
-	t.Parallel()
-
-	runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return []byte("/somewhere/else\n"), nil }}
-	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "demo")
-
-	if code != 0 || stdout != "~/utena/workspaces/demo/docs\n" || stderr != "" {
-		t.Fatalf("got exit %d, stdout %q, stderr %q", code, stdout, stderr)
-	}
-	want := []string{"--autostart=false", "run", "--wait", "--focus=false", "--", "sh", "-c", wantScript, "sh", "demo"}
-	calls := runner.Calls()
-	if len(calls) != 1 || !slices.Equal(calls[0], want) {
-		t.Fatalf("got calls %q, want one call %q", calls, want)
-	}
-}
-
-func TestWorkspaceNew_PassesServerAndSessionUnchanged(t *testing.T) {
-	t.Parallel()
-
-	runner := &rex.FakeRunner{}
-	code, _, stderr := runWorkspaceCLI(t, runner, "new", "-S", "unix:///x/r.sock", "-s", "ws", "demo")
-
-	if code != 0 {
-		t.Fatalf("got exit %d (stderr %q)", code, stderr)
-	}
-	want := []string{"--autostart=false", "-S", "unix:///x/r.sock", "run", "-s", "ws", "--wait", "--focus=false", "--", "sh", "-c", wantScript, "sh", "demo"}
-	if calls := runner.Calls(); len(calls) != 1 || !slices.Equal(calls[0], want) {
-		t.Fatalf("got calls %q, want one call %q", calls, want)
-	}
 }
 
 func TestWorkspaceNew_RejectsBadNamesWithoutCallingRex(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"a/b", "..", "../x", "-x", "Upper", "", strings.Repeat("a", 64), "a b", "a_b"} {
-		runner := &rex.FakeRunner{}
+		runner := stepFake{}.runner()
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "--", name)
 
 		if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "utena-next: NAME ") {
@@ -75,7 +53,7 @@ func TestWorkspaceNew_AcceptsLongestName(t *testing.T) {
 	t.Parallel()
 
 	name := strings.Repeat("a", 63)
-	code, stdout, _ := runWorkspaceCLI(t, &rex.FakeRunner{}, "new", name)
+	code, stdout, _ := runWorkspaceCLI(t, stepFake{}.runner(), "new", name)
 	if code != 0 || stdout != "~/utena/workspaces/"+name+"/docs\n" {
 		t.Fatalf("got exit %d, stdout %q", code, stdout)
 	}
@@ -90,13 +68,14 @@ func TestWorkspaceNew_RejectsBadCommandLines(t *testing.T) {
 		{"new"},
 		{"new", "a", "b"},
 		{"new", "--json", "demo"},
+		{"new", "-s", "x", "demo"},
 		{"new", "-b", "x", "demo"},
 		{"new", "-C", "x", "demo"},
 		{"new", "--timeout", "1s", "demo"},
 		{"new", "--autostart", "demo"},
 	}
 	for _, args := range tests {
-		runner := &rex.FakeRunner{}
+		runner := stepFake{}.runner()
 		code, _, _ := runWorkspaceCLI(t, runner, args...)
 		if code != 2 || len(runner.Calls()) != 0 {
 			t.Errorf("args %q: got exit %d, calls %q", args, code, runner.Calls())
@@ -122,14 +101,13 @@ func TestWorkspaceNew_MapsRexFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) {
-				return nil, &rex.ExitError{Status: tt.status, Stderr: "boom\n"}
-			}}
+			runner := stepFake{run: runFailing(tt.status, "boom\n")}.runner()
 			code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "demo")
 
 			if code != tt.wantCode || stdout != "" || stderr != tt.wantStderr {
 				t.Fatalf("got exit %d, stdout %q, stderr %q; want exit %d, stderr %q", code, stdout, stderr, tt.wantCode, tt.wantStderr)
 			}
+			equal(t, []string{"new", "run", "kill"}, verbs(runner.Calls()))
 		})
 	}
 }
@@ -137,10 +115,63 @@ func TestWorkspaceNew_MapsRexFailures(t *testing.T) {
 func TestWorkspaceNew_ReportsUnreachableRexAsFour(t *testing.T) {
 	t.Parallel()
 
-	runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return nil, context.DeadlineExceeded }}
+	runner := stepFake{run: func(string) ([]byte, error) { return nil, context.DeadlineExceeded }}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "new", "demo")
 
 	if code != 4 || !strings.HasPrefix(stderr, "utena-next: create: ") {
 		t.Fatalf("got exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestWorkspaceNew_OpensRunsAndClosesAShortLivedSession(t *testing.T) {
+	t.Parallel()
+
+	runner := stepFake{}.runner()
+	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "-S", "unix:///x/r.sock", "demo")
+
+	equal(t, 0, code, stderr)
+	equal(t, "~/utena/workspaces/demo/docs\n", stdout)
+	equal(t, "", stderr)
+	pre := []string{"--autostart=false", "-S", "unix:///x/r.sock"}
+	want := [][]string{
+		append(slices.Clone(pre), "new", "UTENA-STEP-t0", "--json", "--", "sh", "-c", "true", "sh"),
+		append(slices.Clone(pre), "run", "-s", stepID, "--wait", "--focus=false", "--", "sh", "-c", wantScript, "sh", "demo"),
+		append(slices.Clone(pre), "kill", stepID),
+	}
+	equal(t, want, runner.Calls())
+}
+
+func TestWorkspaceNew_ScriptFinishesAnUnfinishedWorkspace(t *testing.T) {
+	t.Parallel()
+
+	run := func(home string) int {
+		cmd := exec.Command("sh", "-c", wantScript, "sh", "demo")
+		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+		err := cmd.Run()
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return exitErr.ExitCode()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0
+	}
+	docs := func(home string) string { return filepath.Join(home, "utena", "workspaces", "demo", "docs") }
+
+	fresh := t.TempDir()
+	equal(t, 0, run(fresh))
+	if _, err := os.Stat(docs(fresh)); err != nil {
+		t.Error(err)
+	}
+	equal(t, 9, run(fresh))
+
+	stale := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(stale, "utena", "workspaces", "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, 0, run(stale))
+	if _, err := os.Stat(docs(stale)); err != nil {
+		t.Error(err)
 	}
 }

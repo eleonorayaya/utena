@@ -20,7 +20,9 @@ const (
 	root             = "utena/workspaces"
 )
 
-const script = `cd "$HOME" && mkdir -p utena/workspaces && { mkdir "utena/workspaces/$1" 2>/dev/null || { [ -e "utena/workspaces/$1" ] && exit 9; exit 1; }; } && mkdir "utena/workspaces/$1/docs"`
+const script = `cd "$HOME" || exit 1
+[ -d "utena/workspaces/$1/docs" ] && exit 9
+mkdir -p "utena/workspaces/$1/docs" || exit 1`
 
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
@@ -36,18 +38,25 @@ func (e *Error) Unwrap() error { return e.Err }
 type Service struct {
 	client *rex.Client
 	files  Files
+	suffix func() string
 }
 
-func NewService(client *rex.Client, files Files) *Service {
-	return &Service{client: client, files: files}
+func NewService(client *rex.Client, files Files, suffix func() string) *Service {
+	return &Service{client: client, files: files, suffix: suffix}
 }
 
-func (s *Service) New(ctx context.Context, target rex.Target, name string) (string, error) {
+func (s *Service) New(ctx context.Context, server, name string) (string, error) {
 	if !namePattern.MatchString(name) {
 		return "", &Error{Code: ExitUsage, Err: fmt.Errorf("NAME %q must match %s", name, namePattern)}
 	}
-	if err := s.client.RunScript(ctx, target, script, []string{name}); err != nil {
-		return "", classify(name, err)
+	err := s.withSession(ctx, server, func(id string) error {
+		if err := s.client.RunScript(ctx, rex.Target{Session: id, Server: server}, script, []string{name}); err != nil {
+			return classify(name, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
 	return "~/" + root + "/" + name + "/docs", nil
 }

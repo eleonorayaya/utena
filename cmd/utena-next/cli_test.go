@@ -14,7 +14,7 @@ import (
 func runCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := run(context.Background(), args, &stdout, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}))
+	code := run(context.Background(), args, &stdout, &stderr, workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0")))
 	return code, stdout.String(), stderr.String()
 }
 
@@ -59,14 +59,12 @@ func TestCLI_CheckoutTellsSetFromUnsetBranchAndBase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			runner := &rex.FakeRunner{}
+			runner := stepFake{ls: withNames("demo")}.runner()
 			code, _, stderr := runCLI(t, runner, append([]string{"workspace", "checkout", "-w", "demo", "/a/r"}, tt.flags...)...)
 			equal(t, 0, code, stderr)
 			calls := runner.Calls()
-			if len(calls) != 1 {
-				t.Fatalf("got calls %q", calls)
-			}
-			equal(t, tt.want, calls[0][len(calls[0])-2:])
+			equal(t, []string{"ls", "run"}, verbs(calls))
+			equal(t, tt.want, calls[1][len(calls[1])-2:])
 		})
 	}
 }
@@ -170,9 +168,10 @@ func TestCLI_HelpExitsZeroOnStdout(t *testing.T) {
 		{[]string{"--help"}, nil},
 		{[]string{"-h"}, nil},
 		{[]string{"workspace", "--help"}, nil},
-		{[]string{"workspace", "new", "--help"}, []string{"-s, --s ", "-S, --S "}},
-		{[]string{"workspace", "new", "-h"}, []string{"-s, --s ", "-S, --S "}},
-		{[]string{"workspace", "checkout", "--help"}, []string{"-w, --w ", "-s, --s ", "-S, --S ", "--branch", "--base"}},
+		{[]string{"workspace", "new", "--help"}, []string{"-S, --S "}},
+		{[]string{"workspace", "new", "-h"}, []string{"-S, --S "}},
+		{[]string{"workspace", "checkout", "--help"}, []string{"-w, --w ", "-S, --S ", "--branch", "--base"}},
+		{[]string{"workspace", "rm", "--help"}, []string{"-S, --S "}},
 		{[]string{"workspace", "start", "--help"}, []string{"-S, --S "}},
 		{[]string{"help", "workspace"}, nil},
 	}
@@ -188,6 +187,9 @@ func TestCLI_HelpExitsZeroOnStdout(t *testing.T) {
 			if !strings.Contains(stdout, f) {
 				t.Errorf("%q lacks %s", tt.args, f)
 			}
+		}
+		if len(tt.flags) > 0 && strings.Contains(stdout, "-s, --s") {
+			t.Errorf("%q shows -s", tt.args)
 		}
 		equal(t, [][]string(nil), runner.Calls())
 	}
