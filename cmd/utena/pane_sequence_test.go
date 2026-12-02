@@ -91,6 +91,8 @@ func (w *seqWorld) onRun(args []string) ([]byte, error) {
 		}
 		w.blocks = slices.DeleteFunc(w.blocks, func(o *seqBlock) bool { return o == b })
 		return nil, nil
+	case cmd == "cp":
+		return nil, nil
 	case cmd == "run" && slices.Contains(args, "--wait"):
 		return nil, nil
 	case cmd == "run":
