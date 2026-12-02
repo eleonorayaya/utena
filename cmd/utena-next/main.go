@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -17,7 +21,24 @@ import (
 
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
-	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, workspace.NewService(client, osfiles.OS{})))
+	ctx, stop := newContext(context.Background())
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, workspace.NewService(client, osfiles.OS{}, randomSuffix))
+	stop()
+	os.Exit(code)
+}
+
+func newContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(parent, shutdownSignals...)
+}
+
+var shutdownSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+
+func randomSuffix() string {
+	b := make([]byte, 4)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
 }
 
 type exitCodeError struct{ code int }

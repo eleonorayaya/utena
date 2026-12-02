@@ -12,6 +12,7 @@ import (
 type FakeRunner struct {
 	mu       sync.Mutex
 	calls    [][]string
+	ctxErrs  []error
 	OnRun    func(args []string) ([]byte, error)
 	Proc     *FakeProcess
 	StartErr error
@@ -31,8 +32,17 @@ func (f *FakeRunner) Calls() [][]string {
 	return append([][]string(nil), f.calls...)
 }
 
+func (f *FakeRunner) ContextErrs() []error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]error(nil), f.ctxErrs...)
+}
+
 func (f *FakeRunner) Run(ctx context.Context, args []string) ([]byte, error) {
 	f.record(args)
+	f.mu.Lock()
+	f.ctxErrs = append(f.ctxErrs, ctx.Err())
+	f.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

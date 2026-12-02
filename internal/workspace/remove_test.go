@@ -18,7 +18,6 @@ type env struct {
 	t       *testing.T
 	home    string
 	service *workspace.Service
-	target  rex.Target
 }
 
 func gitEnv(home string) []string {
@@ -49,6 +48,8 @@ func newEnv(t *testing.T) *env {
 	runner := &rex.FakeRunner{}
 	runner.OnRun = func(args []string) ([]byte, error) {
 		switch {
+		case len(args) > 1 && args[1] == "new":
+			return []byte(`{"session_id":"session:step"}`), nil
 		case slices.Contains(args, "ls"):
 			return []byte(`{"sessions":[]}`), nil
 		case slices.Contains(args, "kill"):
@@ -67,7 +68,7 @@ func newEnv(t *testing.T) *env {
 		}
 		return out, err
 	}
-	return &env{t: t, home: home, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{})}
+	return &env{t: t, home: home, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"))}
 }
 
 func (e *env) source(name string) string {
@@ -92,11 +93,11 @@ func require(t *testing.T, err error) {
 func (e *env) newWS(name string, checkouts ...workspace.CheckoutOptions) {
 	e.t.Helper()
 	ctx := context.Background()
-	_, err := e.service.New(ctx, e.target, name)
+	_, err := e.service.New(ctx, "", name)
 	require(e.t, err)
 	for _, c := range checkouts {
 		c.Workspace = name
-		_, err := e.service.Checkout(ctx, e.target, c)
+		_, err := e.service.Checkout(ctx, "", c)
 		require(e.t, err)
 	}
 }
@@ -117,7 +118,7 @@ func (e *env) branches(repo string) []string {
 
 func (e *env) rm(name string) (int, string) {
 	e.t.Helper()
-	_, err := e.service.Remove(context.Background(), e.target, name)
+	_, err := e.service.Remove(context.Background(), "", name)
 	if err == nil {
 		return 0, ""
 	}

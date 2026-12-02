@@ -7,6 +7,10 @@ import (
 	"sync"
 )
 
+func FixedSuffix(suffix string) func() string {
+	return func() string { return suffix }
+}
+
 type FakeFiles struct {
 	mu      sync.Mutex
 	calls   []string

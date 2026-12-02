@@ -20,6 +20,7 @@ import (
 type throwawayServer struct {
 	endpoint string
 	home     string
+	env      []string
 }
 
 func startServer(t *testing.T, base, name string) throwawayServer {
@@ -70,7 +71,7 @@ func startServer(t *testing.T, base, name string) throwawayServer {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return throwawayServer{endpoint: endpoint, home: home}
+	return throwawayServer{endpoint: endpoint, home: home, env: env}
 }
 
 func rexRun(env []string, args ...string) (string, error) {
@@ -135,12 +136,12 @@ func TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{})
+	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, workspace.FixedSuffix("t0"))
 	const src, dst = "cpsrc-rextest", "cpdst-rextest"
-	if _, err := service.New(ctx, rex.Target{Server: a.endpoint}, src); err != nil {
+	if _, err := service.New(ctx, a.endpoint, src); err != nil {
 		t.Fatalf("new %s: %v", src, err)
 	}
-	if _, err := service.New(ctx, rex.Target{Server: b.endpoint}, dst); err != nil {
+	if _, err := service.New(ctx, b.endpoint, dst); err != nil {
 		t.Fatalf("new %s: %v", dst, err)
 	}
 
@@ -176,4 +177,55 @@ func TestWorkspaceCp_CopiesBetweenTwoRexServersWithDistinctHomes(t *testing.T) {
 	missing(t, filepath.Join(homeB, "utena", "workspaces", src))
 	missing(t, filepath.Join(realHome, "utena", "workspaces", src))
 	missing(t, filepath.Join(realHome, "utena", "workspaces", dst))
+}
+
+func TestWorkspaceCheckout_WithoutASessionLeavesTheSessionListUnchanged(t *testing.T) {
+	if _, err := exec.LookPath("rex"); err != nil {
+		t.Fatalf("task test-rex needs the rex command on PATH: %v", err)
+	}
+	base, err := os.MkdirTemp("", "rxco")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	a := startServer(t, base, "a")
+
+	source := filepath.Join(base, "src", "r")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitEnv := append(a.env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir, cmd.Env = source, gitEnv
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	service := workspace.NewService(rex.NewClient(rex.NewExec("rex")), osfiles.OS{}, randomSuffix)
+	const ws = "cosess-rextest"
+	if _, err := service.New(ctx, a.endpoint, ws); err != nil {
+		t.Fatalf("new %s: %v", ws, err)
+	}
+
+	before, err := rexRun(a.env, "--autostart=false", "-S", a.endpoint, "ls", "--json")
+	if err != nil {
+		t.Fatalf("ls: %v: %s", err, before)
+	}
+	if _, err := service.Checkout(ctx, a.endpoint, workspace.CheckoutOptions{Workspace: ws, Repo: source}); err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	after, err := rexRun(a.env, "--autostart=false", "-S", a.endpoint, "ls", "--json")
+	if err != nil {
+		t.Fatalf("ls: %v: %s", err, after)
+	}
+	if before != after {
+		t.Errorf("session list changed:\nbefore %s\nafter  %s", before, after)
+	}
+	if _, err := os.Stat(filepath.Join(a.home, "utena", "workspaces", ws, "r", ".git")); err != nil {
+		t.Errorf("checkout not made: %v", err)
+	}
 }

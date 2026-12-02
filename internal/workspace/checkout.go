@@ -48,7 +48,7 @@ type CheckoutOptions struct {
 	Base      *string
 }
 
-func (s *Service) Checkout(ctx context.Context, target rex.Target, opts CheckoutOptions) (string, error) {
+func (s *Service) Checkout(ctx context.Context, server string, opts CheckoutOptions) (string, error) {
 	if !namePattern.MatchString(opts.Workspace) {
 		return "", usageError("WS %q must match %s", opts.Workspace, namePattern)
 	}
@@ -72,8 +72,33 @@ func (s *Service) Checkout(ctx context.Context, target rex.Target, opts Checkout
 	}
 
 	args := []string{opts.Workspace, opts.Repo, name, branch, base}
-	if err := s.client.RunScript(ctx, target, checkoutScript, args); err != nil {
-		return "", classifyCheckout(opts, name, branch, base, err)
+	run := func(id string) error {
+		if err := s.client.RunScript(ctx, rex.Target{Session: id, Server: server}, checkoutScript, args); err != nil {
+			return classifyCheckout(opts, name, branch, base, err)
+		}
+		return nil
+	}
+
+	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
+	if err != nil {
+		return "", classifyStep("list", err)
+	}
+	var ids []string
+	for _, session := range sessions {
+		if session.Label == opts.Workspace {
+			ids = append(ids, session.SessionID)
+		}
+	}
+	switch len(ids) {
+	case 0:
+		err = s.withSession(ctx, server, run)
+	case 1:
+		err = run(ids[0])
+	default:
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("list: %d sessions are labelled %s (%s); stop all but one", len(ids), opts.Workspace, strings.Join(ids, ", "))}
+	}
+	if err != nil {
+		return "", err
 	}
 	return "~/" + root + "/" + opts.Workspace + "/" + name, nil
 }

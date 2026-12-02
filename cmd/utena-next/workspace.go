@@ -27,24 +27,23 @@ func exactlyOne(what string) cobra.PositionalArgs {
 }
 
 func newWorkspaceNew(service *workspace.Service) *cobra.Command {
-	var target rex.Target
+	var server string
 	cmd := &cobra.Command{
 		Use:   "new NAME",
 		Short: "Create a workspace on a host",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			path, err := service.New(cmd.Context(), target, args[0])
+			path, err := service.New(cmd.Context(), server, args[0])
 			return finish(cmd, path, err)
 		},
 	}
-	cmd.Flags().StringVarP(&target.Session, "s", "s", "", "rex session")
-	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
+	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
 	return cmd
 }
 
 func newWorkspaceCheckout(service *workspace.Service) *cobra.Command {
 	var (
-		target       rex.Target
+		server       string
 		ws           string
 		branch, base string
 	)
@@ -60,13 +59,12 @@ func newWorkspaceCheckout(service *workspace.Service) *cobra.Command {
 			if cmd.Flags().Changed("base") {
 				opts.Base = &base
 			}
-			path, err := service.Checkout(cmd.Context(), target, opts)
+			path, err := service.Checkout(cmd.Context(), server, opts)
 			return finish(cmd, path, err)
 		},
 	}
 	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
-	cmd.Flags().StringVarP(&target.Session, "s", "s", "", "rex session")
-	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
+	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
 	cmd.Flags().StringVar(&branch, "branch", "", "new branch, default the workspace name")
 	cmd.Flags().StringVar(&base, "base", "", "base branch, default the repo's default branch")
 	return cmd
@@ -88,18 +86,17 @@ func newWorkspaceStart(service *workspace.Service) *cobra.Command {
 }
 
 func newWorkspaceRm(service *workspace.Service) *cobra.Command {
-	var target rex.Target
+	var server string
 	cmd := &cobra.Command{
 		Use:   "rm WS",
 		Short: "Stop a workspace and delete it, its worktrees and their branches",
 		Args:  exactlyOne("WS"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			name, err := service.Remove(cmd.Context(), target, args[0])
+			name, err := service.Remove(cmd.Context(), server, args[0])
 			return finish(cmd, name, err)
 		},
 	}
-	cmd.Flags().StringVarP(&target.Session, "s", "s", "", "rex session that runs the scripts")
-	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
+	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
 	return cmd
 }
 
