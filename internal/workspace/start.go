@@ -106,13 +106,20 @@ func (s *Service) resumeAgents(ctx context.Context, target rex.Target, ws string
 }
 
 func (s *Service) resumeAgent(ctx context.Context, target rex.Target, ws string, kind Kind, record AgentRecord) error {
+	opts, err := parseLaunch(record.Launch)
+	if err != nil {
+		return err
+	}
+	if err := kind.CheckOptions(opts); err != nil {
+		return err
+	}
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
 		return classifyStep("start", err)
 	}
 	defer stream.Close()
 
-	script, scriptArgs := kind.Resume(ws, record.Name, record.ID)
+	script, scriptArgs := kind.Resume(ws, record.Name, record.ID, opts)
 	id, err := s.client.RunPane(ctx, target, record.Name, script, scriptArgs)
 	if err != nil {
 		return classifyStep("start", err)

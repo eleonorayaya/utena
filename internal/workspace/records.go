@@ -23,9 +23,10 @@ rm -rf "$HOME/utena/workspaces/$1/.utena/crush/$2"`
 )
 
 type AgentRecord struct {
-	Name string
-	Kind string
-	ID   string
+	Name   string
+	Kind   string
+	ID     string
+	Launch json.RawMessage
 }
 
 func (s *Service) readFileRecords(ctx context.Context, target rex.Target, ws string) (records []AgentRecord, err error) {
@@ -116,6 +117,7 @@ func fromAPI(agents []api.Agent) []AgentRecord {
 		if a.ConversationID != nil {
 			record.ID = *a.ConversationID
 		}
+		record.Launch = a.Launch
 		records = append(records, record)
 	}
 	return records

@@ -41,6 +41,9 @@ func TestAgentRun_BadInputsExitTwoWithoutCallingRex(t *testing.T) {
 		{"-w", "demo", "--color", "agent1"},
 		{"-w", "demo", "--autostart", "agent1"},
 		{"-w", "demo", "agent1", "-x text"},
+		{"-w", "demo", "--", "--model", "x"},
+		{"-w", "demo", "a", "b", "c", "--", "x"},
+		{"-w", "demo", "--model", "", "agent1"},
 	}
 	for _, args := range tests {
 		for _, kind := range agentKinds {
@@ -69,17 +72,6 @@ func TestAgentRun_NoKindMeansClaude(t *testing.T) {
 	if len(runs) != 1 || !slices.Contains(runs[0], wantClaudeScript) {
 		t.Fatalf("calls %q", runner.Calls())
 	}
-}
-
-func TestAgentRun_PromptMayStartWithADashAfterDoubleDash(t *testing.T) {
-	t.Parallel()
-
-	w := newWorld()
-	runner := w.runner()
-	code, _, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "agent1", "--", "-x reply")
-	equal(t, 0, code, stderr)
-	runs := [][]string{paneRun(runner)}
-	equal(t, "-x reply", runs[0][len(runs[0])-2])
 }
 
 func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
@@ -148,7 +140,7 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 		},
 		{
 			name: "WS and PROMPT are separate arguments and never in the script text",
-			args: []string{"-w", "demo", "agent1", "--", "-" + prompt},
+			args: []string{"-w", "demo", "agent1", prompt},
 			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
 				run := paneRun(runner)
 				script := run[slices.Index(run, "-c")+1]
@@ -156,11 +148,11 @@ func TestAgentRun_BothKindsShareTheSameBehaviour(t *testing.T) {
 					t.Errorf("script %q", script)
 				}
 				if kind == "claude" {
-					equal(t, []string{"sh", "demo", "-" + prompt}, run[len(run)-4:len(run)-1])
+					equal(t, []string{"sh", "demo", prompt}, run[len(run)-4:len(run)-1])
 					return
 				}
 				equal(t, []string{"sh", "demo", "agent1"}, run[len(run)-3:])
-				equal(t, []string{"send:-" + prompt, "key:enter"}, w.sent())
+				equal(t, []string{"send:" + prompt, "key:enter"}, w.sent())
 			},
 		},
 		{
@@ -312,8 +304,9 @@ func TestAgentRunClaude_LaunchScriptAndPromptArguments(t *testing.T) {
 			t.Errorf("session id %q is not a version 4 UUID", tail[3])
 		}
 	}
-	if !strings.Contains(wantClaudeScript, "-- \"$2\"") {
-		t.Fatal("the script has no -- before the prompt expansion")
+	at, dash := strings.Index(wantClaudeScript, `"$@"`), strings.Index(wantClaudeScript, `-- "$p"`)
+	if at < 0 || dash < 0 || at > dash {
+		t.Fatal("the script must have \"$@\" before -- \"$p\"")
 	}
 }
 
@@ -328,7 +321,7 @@ func TestAgentRunCrush_LaunchScriptCreatesInitBeforeExecAndTakesNoPrompt(t *test
 	script := run[slices.Index(run, "-c")+1]
 	equal(t, wantCrushScript, script)
 	initAt := strings.Index(script, "/init")
-	if initAt < 0 || initAt > strings.Index(script, "exec crush") || !strings.HasSuffix(script, "--continue") || !strings.Contains(script, "exec crush --data-dir") {
+	if initAt < 0 || initAt > strings.Index(script, "exec crush") || !strings.HasSuffix(script, "--continue \"$@\"") || !strings.Contains(script, "exec crush --data-dir") {
 		t.Errorf("script %q", script)
 	}
 	equal(t, []string{"sh", "demo", "agent1"}, run[slices.Index(run, "-c")+2:])
@@ -347,9 +340,9 @@ func TestAgentRunCrush_ReadyScreenWithoutPromptSendsNothing(t *testing.T) {
 func TestAgentRunCrush_PromptIsSentOnceThenEnterAndDoesNotWaitForDone(t *testing.T) {
 	t.Parallel()
 
-	for _, p := range []string{"reply with just the word ok", prompt, "-x reply", "/help"} {
+	for _, p := range []string{"reply with just the word ok", prompt, "/help"} {
 		w := newWorld()
-		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "crush", "-w", "demo", "agent1", "--", p)
+		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "crush", "-w", "demo", "agent1", p)
 		equal(t, 0, code, stderr)
 		equal(t, []string{"capture", "send:" + p, "key:enter"}, w.log)
 	}

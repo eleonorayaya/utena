@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -11,7 +10,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string, kind Kind) (string, error) {
+func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string, kind Kind, opts LaunchOptions) (string, error) {
+	if err := kind.CheckOptions(opts); err != nil {
+		return "", err
+	}
 	target, err := s.preparePane(ctx, server, ws, name)
 	if err != nil {
 		return "", err
@@ -32,7 +34,7 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 	}
 
 	conversation := kind.NewID()
-	req := api.CreateAgentRequest{Name: name, Kind: kind.Name(), Launch: json.RawMessage("{}")}
+	req := api.CreateAgentRequest{Name: name, Kind: kind.Name(), Launch: opts.JSON()}
 	if conversation != "" {
 		req.ConversationID = &conversation
 	}
@@ -46,7 +48,7 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 	}
 	defer stream.Close()
 
-	script, scriptArgs := kind.Launch(ws, name, prompt, conversation)
+	script, scriptArgs := kind.Launch(ws, name, prompt, conversation, opts)
 	id, err := s.client.RunPane(ctx, target, name, script, scriptArgs)
 	if err != nil {
 		return "", s.undoRecord(ctx, target, ws, name, classifyStep("start", err))

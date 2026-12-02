@@ -1,7 +1,9 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -14,13 +16,38 @@ type Pane struct {
 	Prompt string
 }
 
+type LaunchOptions struct {
+	Model string   `json:"model,omitempty"`
+	Args  []string `json:"args,omitempty"`
+}
+
+func (o LaunchOptions) JSON() json.RawMessage {
+	data, err := json.Marshal(o)
+	if err != nil {
+		return json.RawMessage("{}")
+	}
+	return data
+}
+
+func parseLaunch(raw json.RawMessage) (LaunchOptions, error) {
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return LaunchOptions{}, nil
+	}
+	var opts LaunchOptions
+	if err := json.Unmarshal(raw, &opts); err != nil {
+		return LaunchOptions{}, fmt.Errorf("launch: %w", err)
+	}
+	return opts, nil
+}
+
 type Kind interface {
 	Name() string
 	NewID() string
-	Launch(ws, name, prompt, id string) (script string, args []string)
-	Resume(ws, name, id string) (script string, args []string)
+	Launch(ws, name, prompt, id string, opts LaunchOptions) (script string, args []string)
+	Resume(ws, name, id string, opts LaunchOptions) (script string, args []string)
 	Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error
 	Ready(ctx context.Context, client *rex.Client, pane Pane) error
+	CheckOptions(opts LaunchOptions) error
 }
 
 func KindNamed(name string) (Kind, bool) {
