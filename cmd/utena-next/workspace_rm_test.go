@@ -154,15 +154,16 @@ func TestWorkspaceRm_PreflightStatuses(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ status, code int }{{8, 3}, {9, 1}, {10, 4}, {1, 4}, {127, 4}} {
-		runner := rmFake{preflight: failWith(tc.status, "api: has uncommitted changes\n")}.runner()
+		runner := rmFake{preflight: failWith(tc.status, "")}.runner()
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "rm", "demo")
 		equal(t, tc.code, code, tc.status)
 		equal(t, "", stdout)
 		if !strings.HasPrefix(stderr, "utena-next: preflight: ") {
 			t.Errorf("status %d stderr %q", tc.status, stderr)
 		}
-		if tc.status >= 9 && !strings.Contains(stderr, "api: has uncommitted changes") {
-			t.Errorf("status %d: stderr lines lost: %q", tc.status, stderr)
+		hint := strings.Contains(stderr, "look in ~/utena/workspaces/demo and run git status in each checkout")
+		if want := tc.status == 9 || tc.status == 10; hint != want {
+			t.Errorf("status %d: hint present %v, want %v: %q", tc.status, hint, want, stderr)
 		}
 		equal(t, []string{"ls", "preflight"}, kinds(t, runner.Calls()), tc.status)
 	}
@@ -210,14 +211,18 @@ func TestWorkspaceRm_RemoveFailuresExitFour(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{11, 1, 12} {
-		runner := rmFake{remove: failWith(status, "api: update-ref failed\n")}.runner()
+		runner := rmFake{remove: failWith(status, "")}.runner()
 		code, stdout, stderr := runWorkspaceCLI(t, runner, "rm", "demo")
 		equal(t, 4, code, status)
 		equal(t, "", stdout)
-		for _, want := range []string{"utena-next: remove: ", "sessions are stopped", "workspace directory was kept", "api: update-ref failed"} {
+		for _, want := range []string{"utena-next: remove: ", "sessions are stopped", "workspace directory was kept"} {
 			if !strings.Contains(stderr, want) {
 				t.Errorf("status %d: stderr %q lacks %q", status, stderr, want)
 			}
+		}
+		hint := strings.Contains(stderr, "look in ~/utena/workspaces/demo and run git status in each checkout")
+		if want := status == 11; hint != want {
+			t.Errorf("status %d: hint present %v, want %v: %q", status, hint, want, stderr)
 		}
 	}
 }

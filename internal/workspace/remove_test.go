@@ -181,7 +181,7 @@ func TestServiceRemove_DirtyWorktreeIsRefused(t *testing.T) {
 
 		code, msg := e.rm("demo")
 
-		if code != 1 || !strings.Contains(msg, "api: has uncommitted changes") {
+		if code != 1 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") {
 			t.Errorf("%s: exit %d: %s", name, code, msg)
 		}
 		if !e.exists("workspaces", "demo", "api", "f") || !slices.Contains(e.branches("api"), "demo") {
@@ -210,7 +210,7 @@ func TestServiceRemove_RefDeleteFailureKeepsWorkspaceAndRerunFinishes(t *testing
 
 	code, msg := e.rm("demo")
 
-	if code != 4 || !strings.Contains(msg, "api: update-ref failed") || !strings.Contains(msg, "workspace directory was kept") {
+	if code != 4 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") || !strings.Contains(msg, "workspace directory was kept") {
 		t.Fatalf("exit %d: %s", code, msg)
 	}
 	if !e.exists("workspaces", "demo", "docs") || !e.exists("workspaces", "demo", "api") {
@@ -263,7 +263,7 @@ func TestServiceRemove_BrokenWorktreeFailsPreflight(t *testing.T) {
 
 	code, msg := e.rm("demo")
 
-	if code != 4 || !strings.Contains(msg, "api: status failed") || !strings.HasPrefix(msg, "preflight: ") {
+	if code != 4 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") || !strings.HasPrefix(msg, "preflight: ") {
 		t.Fatalf("exit %d: %s", code, msg)
 	}
 	if !e.exists("workspaces", "demo", "web", "f") || !slices.Contains(e.branches("web"), "demo") {

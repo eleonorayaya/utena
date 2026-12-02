@@ -91,7 +91,7 @@ func (s *Service) Remove(ctx context.Context, target rex.Target, name string) (s
 	}
 
 	if err := s.client.RunScript(ctx, target, removeScript, []string{name}); err != nil {
-		return "", classifyRemove(err)
+		return "", classifyRemove(name, err)
 	}
 	return name, nil
 }
@@ -103,19 +103,23 @@ func classifyPreflight(name string, err error) error {
 		case exitScriptRemoveNoWorkspace:
 			return &Error{Code: ExitNoHost, Err: fmt.Errorf("preflight: workspace %s not found", name)}
 		case exitScriptDirty:
-			return &Error{Code: ExitExists, Err: fmt.Errorf("preflight: workspace %s has uncommitted or untracked changes: %w", name, err)}
+			return &Error{Code: ExitExists, Err: fmt.Errorf("preflight: workspace %s has uncommitted or untracked changes; %s: %w", name, lookHint(name), err)}
 		case exitScriptUnreadable:
-			return &Error{Code: ExitRex, Err: fmt.Errorf("preflight: a worktree of %s can't be read: %w", name, err)}
+			return &Error{Code: ExitRex, Err: fmt.Errorf("preflight: a worktree of %s can't be read; %s: %w", name, lookHint(name), err)}
 		}
 	}
 	return &Error{Code: ExitRex, Err: fmt.Errorf("preflight: %w", err)}
 }
 
-func classifyRemove(err error) error {
+func lookHint(name string) string {
+	return "look in ~/" + root + "/" + name + " and run git status in each checkout"
+}
+
+func classifyRemove(name string, err error) error {
 	const kept = "the sessions are stopped and the workspace directory was kept"
 	var exitErr *rex.ExitError
 	if errors.As(err, &exitErr) && exitErr.Status == exitScriptRemoveFailed {
-		return &Error{Code: ExitRex, Err: fmt.Errorf("remove: one or more checkouts failed; %s: %w", kept, err)}
+		return &Error{Code: ExitRex, Err: fmt.Errorf("remove: one or more checkouts failed; %s; %s: %w", kept, lookHint(name), err)}
 	}
 	return &Error{Code: ExitRex, Err: fmt.Errorf("remove: %w; %s", err, kept)}
 }
