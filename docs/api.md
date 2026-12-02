@@ -100,6 +100,7 @@ Leftover cases:
 - A hung script blocks `wait` forever; no command sets a timeout.
 - Two `ls` runs at once each use their own session. Unchecked.
 - Names containing characters outside `[a-z0-9-]` are dropped by the script, so a directory name with a newline can't forge extra lines.
+
 ## agent run
 
 `agent run` has no `rex` command to copy. The comparison is with the CLI spec's `utena agent run -w WS NAME [PROMPT]` ("start an agent and record it", `docs/utena-cli-spec.md`). It starts one coding agent in a new pane (a new window) of the running workspace WS: `utena-next agent run -w WS [-S HOST] [--kind claude|crush] NAME [PROMPT]`.
@@ -121,7 +122,7 @@ Leftover cases:
 Leftover cases:
 
 - Two `agent run` calls for the same NAME at the same instant can both pass `panes` and leave two panes with that label. Unchecked; deferred until it happens.
-- Claude: keys sent within about 200 ms after the trust dialog first reports `blocked` are lost (see the PR description). This is the case where the dialog is answered through Rex as specified: the run then times out with exit 4 and the dialog stays up.
+- Claude: the trust dialog drops keys that arrive in the first 50 to 150 ms after it first reports `blocked` (measured on Claude Code 2.1.334; a key sent 200 ms or more later works). `agent run` answers as soon as it has captured the screen, so on a fast run the `down` can be lost; the highlight check then fails with exit 4 (`trust: the trust option is not highlighted`), or, if `down` was kept and `enter` lost, the run times out with exit 4, and in both cases the dialog stays up. A key that reaches the dialog with the highlight still on `No, exit` closes Claude. Unresolved.
 - Crush: unchecked are a real or self-hosted model, a cold start, a PROMPT starting with `/`, a multi-line or very long PROMPT, two Crush agents in one folder, and a remote host over `-S`. Claude: a remote host, a folder with its own `.claude/settings`, other versions.
 
 ## workspace rm

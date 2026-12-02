@@ -482,11 +482,12 @@ func TestAgentRunCrush_ScreensThatAreNotReadySendNothing(t *testing.T) {
 	t.Parallel()
 
 	screens := map[string]string{
-		"picker":     crushPicker,
-		"init":       crushInit,
-		"permission": crushPerm,
-		"blank":      "",
-		"claude":     claudeIdle,
+		"picker":                 crushPicker,
+		"init":                   crushInit,
+		"permission":             crushPerm,
+		"blank":                  "",
+		"claude":                 claudeIdle,
+		"picker with the marker": crushPicker + " / or ctrl+p commands\n",
 	}
 	for name, screen := range screens {
 		for _, p := range []string{"", "reply"} {
