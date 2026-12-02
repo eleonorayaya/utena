@@ -68,9 +68,9 @@ func TestController_CreatesAProjectWithAndWithoutRepos(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 
-	status, body := h.create("box", `{"name":"asumi","repos":["web","api"]}`)
+	status, body := h.create("box", `{"name":"alpha","repos":["web","api"]}`)
 	assert.Equal(t, http.StatusCreated, status, body)
-	assert.JSONEq(t, `{"project":{"name":"asumi","host":"box","repos":["api","web"]}}`, body)
+	assert.JSONEq(t, `{"project":{"name":"alpha","host":"box","repos":["api","web"]}}`, body)
 
 	status, body = h.create("box", `{"name":"tools","repos":[]}`)
 	assert.Equal(t, http.StatusCreated, status, body)
@@ -85,15 +85,15 @@ func TestController_CreatesAProjectWithAndWithoutRepos(t *testing.T) {
 func TestController_ATakenNameIsAConflictOnlyOnTheSameHost(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	status, body := h.create("box", `{"name":"asumi"}`)
+	status, body := h.create("box", `{"name":"alpha"}`)
 	require.Equal(t, http.StatusCreated, status, body)
 
-	status, body = h.create("box", `{"name":"asumi","repos":["api"]}`)
+	status, body = h.create("box", `{"name":"alpha","repos":["api"]}`)
 	assert.Equal(t, http.StatusConflict, status, body)
 	cat, msg := message(t, body)
 	assert.Equal(t, apperror.Conflict, cat)
-	assert.Contains(t, msg, "asumi")
-	status, body = h.create("lab", `{"name":"asumi"}`)
+	assert.Contains(t, msg, "alpha")
+	status, body = h.create("lab", `{"name":"alpha"}`)
 	assert.Equal(t, http.StatusCreated, status, body)
 	assert.Equal(t, int64(2), h.count("projects"))
 	assert.Equal(t, int64(0), h.count("project_repos"), "a refused create writes no links")
@@ -109,16 +109,16 @@ func TestController_RefusesBadInputWithNothingWritten(t *testing.T) {
 		msg    string
 	}{
 		"empty name":    {"box", `{"name":""}`, http.StatusBadRequest, "NAME"},
-		"upper case":    {"box", `{"name":"Asumi"}`, http.StatusBadRequest, "NAME"},
+		"upper case":    {"box", `{"name":"Alpha"}`, http.StatusBadRequest, "NAME"},
 		"space":         {"box", `{"name":"a b"}`, http.StatusBadRequest, "NAME"},
 		"colon":         {"box", `{"name":"a:b"}`, http.StatusBadRequest, "NAME"},
 		"comma":         {"box", `{"name":"a,b"}`, http.StatusBadRequest, "NAME"},
 		"leading dash":  {"box", `{"name":"-a"}`, http.StatusBadRequest, "NAME"},
 		"too long":      {"box", `{"name":"` + strings.Repeat("a", 64) + `"}`, http.StatusBadRequest, "NAME"},
-		"unknown host":  {"nowhere", `{"name":"asumi"}`, http.StatusBadRequest, "host nowhere is not in the record"},
-		"bad host name": {"Bad_Host", `{"name":"asumi"}`, http.StatusBadRequest, "NAME"},
-		"unknown repo":  {"box", `{"name":"asumi","repos":["api","ghost"]}`, http.StatusNotFound, "repo ghost is not known"},
-		"unknown field": {"box", `{"name":"asumi","extra":1}`, http.StatusBadRequest, "name and repos"},
+		"unknown host":  {"nowhere", `{"name":"alpha"}`, http.StatusBadRequest, "host nowhere is not in the record"},
+		"bad host name": {"Bad_Host", `{"name":"alpha"}`, http.StatusBadRequest, "NAME"},
+		"unknown repo":  {"box", `{"name":"alpha","repos":["api","ghost"]}`, http.StatusNotFound, "repo ghost is not known"},
+		"unknown field": {"box", `{"name":"alpha","extra":1}`, http.StatusBadRequest, "name and repos"},
 		"not an object": {"box", `[]`, http.StatusBadRequest, "name and repos"},
 	}
 	for name, tc := range tests {
@@ -137,10 +137,10 @@ func TestController_RepeatsOfARepoCountOnce(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 
-	status, body := h.create("box", `{"name":"asumi","repos":["api","api","web","api"]}`)
+	status, body := h.create("box", `{"name":"alpha","repos":["api","api","web","api"]}`)
 
 	assert.Equal(t, http.StatusCreated, status, body)
-	assert.JSONEq(t, `{"project":{"name":"asumi","host":"box","repos":["api","web"]}}`, body)
+	assert.JSONEq(t, `{"project":{"name":"alpha","host":"box","repos":["api","web"]}}`, body)
 	assert.Equal(t, int64(2), h.count("project_repos"))
 }
 
@@ -151,7 +151,7 @@ func TestStore_AFailureWritingTheLinksLeavesNoProjectRow(t *testing.T) {
 	require.NoError(t, h.rec.DB.Gorm().Where("name = ?", "box").Take(&box).Error)
 	store := project.NewStore(h.rec.DB)
 
-	err := store.Create(context.Background(), &record.Project{Name: "asumi", HostID: box.ID}, []string{"no-such-repo-id"})
+	err := store.Create(context.Background(), &record.Project{Name: "alpha", HostID: box.ID}, []string{"no-such-repo-id"})
 
 	require.Error(t, err)
 	assert.Equal(t, int64(0), h.count("projects"))
@@ -195,28 +195,28 @@ func TestController_ListOfAnEmptyHostIsAnEmptyArrayAndAnUnknownHostIs404(t *test
 func TestController_DeleteIs204ThenNotFoundAndRemovesTheLinks(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	status, body := h.create("box", `{"name":"asumi","repos":["api","web"]}`)
+	status, body := h.create("box", `{"name":"alpha","repos":["api","web"]}`)
 	require.Equal(t, http.StatusCreated, status, body)
-	status, body = h.create("lab", `{"name":"asumi","repos":["api"]}`)
+	status, body = h.create("lab", `{"name":"alpha","repos":["api"]}`)
 	require.Equal(t, http.StatusCreated, status, body)
 
-	status, body = h.do(http.MethodDelete, "/hosts/box/projects/asumi", "")
+	status, body = h.do(http.MethodDelete, "/hosts/box/projects/alpha", "")
 	assert.Equal(t, http.StatusNoContent, status, body)
 	assert.Equal(t, int64(1), h.count("projects"), "the other host's project stays")
 	assert.Equal(t, int64(1), h.count("project_repos"))
 
-	status, body = h.do(http.MethodDelete, "/hosts/box/projects/asumi", "")
+	status, body = h.do(http.MethodDelete, "/hosts/box/projects/alpha", "")
 	assert.Equal(t, http.StatusNotFound, status)
 	cat, _ := message(t, body)
 	assert.Equal(t, apperror.NotFound, cat)
-	status, _ = h.do(http.MethodDelete, "/hosts/nowhere/projects/asumi", "")
+	status, _ = h.do(http.MethodDelete, "/hosts/nowhere/projects/alpha", "")
 	assert.Equal(t, http.StatusNotFound, status)
 }
 
 func TestController_AHostWithAProjectAndARepoAProjectUsesCannotBeRemoved(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	status, body := h.create("box", `{"name":"asumi","repos":["api"]}`)
+	status, body := h.create("box", `{"name":"alpha","repos":["api"]}`)
 	require.Equal(t, http.StatusCreated, status, body)
 
 	status, body = h.do(http.MethodDelete, "/hosts/box", "")
@@ -231,7 +231,7 @@ func TestController_AHostWithAProjectAndARepoAProjectUsesCannotBeRemoved(t *test
 
 	status, _ = h.do(http.MethodDelete, "/repos/web", "")
 	assert.Equal(t, http.StatusNoContent, status, "an unused repo can still go")
-	status, _ = h.do(http.MethodDelete, "/hosts/box/projects/asumi", "")
+	status, _ = h.do(http.MethodDelete, "/hosts/box/projects/alpha", "")
 	require.Equal(t, http.StatusNoContent, status)
 	status, _ = h.do(http.MethodDelete, "/repos/api", "")
 	assert.Equal(t, http.StatusNoContent, status)

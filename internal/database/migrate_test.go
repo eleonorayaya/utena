@@ -311,10 +311,10 @@ func TestMigrate_ProjectsAreUniquePerHostAndTheirLinksPerRepo(t *testing.T) {
 	g := db.Gorm()
 	require.NoError(t, g.Exec("INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'a', 'x', now(), now()), ('h2', 'b', 'x', now(), now())").Error)
 	require.NoError(t, g.Exec("INSERT INTO repos (id, name, url, created_at, updated_at) VALUES ('r1', 'api', '/r', now(), now())").Error)
-	require.NoError(t, g.Exec("INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p1', 'asumi', 'h1', now(), now()), ('p2', 'asumi', 'h2', now(), now())").Error)
+	require.NoError(t, g.Exec("INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p1', 'alpha', 'h1', now(), now()), ('p2', 'alpha', 'h2', now(), now())").Error)
 	require.NoError(t, g.Exec("INSERT INTO project_repos (id, project_id, repo_id, created_at, updated_at) VALUES ('l1', 'p1', 'r1', now(), now())").Error)
 
-	err := g.Exec("INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p3', 'asumi', 'h1', now(), now())").Error
+	err := g.Exec("INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p3', 'alpha', 'h1', now(), now())").Error
 	assert.True(t, database.IsDuplicate(err), "%v", err)
 	err = g.Exec("INSERT INTO project_repos (id, project_id, repo_id, created_at, updated_at) VALUES ('l2', 'p1', 'r1', now(), now())").Error
 	assert.True(t, database.IsDuplicate(err), "%v", err)
@@ -376,7 +376,7 @@ func TestMigrate_0006DeletingAnAgentRemovesItsTagsAndAnAssignmentBlocksItsWorksp
 	for _, stmt := range []string{
 		"INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'box', 'e', now(), now())",
 		"INSERT INTO workspaces (id, name, host_id, created_at, updated_at) VALUES ('w1', 'demo', 'h1', now(), now())",
-		"INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p1', 'asumi', 'h1', now(), now())",
+		"INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p1', 'alpha', 'h1', now(), now())",
 		"INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a1', 'w1', 'impl', 'claude', now(), now())",
 		"INSERT INTO agent_tags (id, agent_id, tag, created_at, updated_at) VALUES ('t1', 'a1', 'role:impl', now(), now())",
 		"INSERT INTO assignments (id, host_id, workspace_id, project_id, piece, created_at, updated_at) VALUES ('s1', 'h1', 'w1', 'p1', 'ut-1', now(), now())",

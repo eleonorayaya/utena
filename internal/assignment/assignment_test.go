@@ -36,7 +36,7 @@ func newWorld(t *testing.T) *world {
 		_, err := w.c.AddWorkspace(ctx, ws[0], ws[1])
 		require.NoError(t, err)
 	}
-	for _, p := range [][2]string{{"asumi", "box"}, {"beta", "box"}, {"asumi", "other"}, {"solo", "other"}} {
+	for _, p := range [][2]string{{"alpha", "box"}, {"beta", "box"}, {"alpha", "other"}, {"solo", "other"}} {
 		_, err := w.c.AddProject(ctx, p[1], p[0], nil)
 		require.NoError(t, err)
 	}
@@ -62,12 +62,12 @@ func TestAssign_IsIdempotentForTheSameWorkspace(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 
 	pieces, err := w.c.ListPieces(ctx, "ws-a")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "asumi"}}, pieces)
+	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "alpha"}}, pieces)
 	assert.EqualValues(t, 1, w.rows())
 }
 
@@ -75,7 +75,7 @@ func TestAssign_TheSameWorkspaceWithAnotherProjectUpdatesTheRow(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 
 	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "beta"))
 
@@ -89,9 +89,9 @@ func TestAssign_ASecondWorkspaceGetsAConflictWhateverProjectItNames(t *testing.T
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 
-	for _, project := range []string{"asumi", "beta"} {
+	for _, project := range []string{"alpha", "beta"} {
 		err := w.c.AssignPiece(ctx, "ws-b", "ut-1", project)
 
 		require.Error(t, err, project)
@@ -105,10 +105,10 @@ func TestAssign_AfterAProjectChangeAnInterruptedMoveLeavesAnotherWorkspaceStillR
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 	require.NoError(t, w.c.SetPieceProject(ctx, "box", "ut-1", "beta"))
 
-	err := w.c.AssignPiece(ctx, "ws-b", "ut-1", "asumi")
+	err := w.c.AssignPiece(ctx, "ws-b", "ut-1", "alpha")
 
 	require.Error(t, err)
 	assert.Equal(t, apperror.Conflict, category(t, err))
@@ -131,7 +131,7 @@ func TestAssign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.
 			if i%2 == 1 {
 				ws = "ws-b"
 			}
-			results[i] = w.c.AssignPiece(context.Background(), ws, "ut-race", "asumi")
+			results[i] = w.c.AssignPiece(context.Background(), ws, "ut-race", "alpha")
 		}()
 	}
 	wg.Wait()
@@ -153,7 +153,7 @@ func TestAssign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *te
 	require.NoError(t, g.Where("name = ?", "ws-a").Take(&wa).Error)
 	require.NoError(t, g.Where("name = ?", "ws-b").Take(&wb).Error)
 	var p record.Project
-	require.NoError(t, g.Where("name = ?", "asumi").Take(&p).Error)
+	require.NoError(t, g.Where("name = ?", "alpha").Take(&p).Error)
 	assert.True(t, database.IsDuplicate(func() error {
 		require.NoError(t, g.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error)
 		return g.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error
@@ -182,7 +182,7 @@ func TestAssign_UnknownWorkspaceAndUnknownProjectAre404(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	assert.Equal(t, apperror.NotFound, category(t, w.c.AssignPiece(ctx, "nows", "ut-1", "asumi")))
+	assert.Equal(t, apperror.NotFound, category(t, w.c.AssignPiece(ctx, "nows", "ut-1", "alpha")))
 	assert.Equal(t, apperror.NotFound, category(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "nope")))
 	assert.EqualValues(t, 0, w.rows())
 }
@@ -208,8 +208,8 @@ func TestAssign_ThePieceIsUniquePerHostNotAcrossHosts(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-far", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-far", "ut-1", "alpha"))
 
 	assert.EqualValues(t, 2, w.rows())
 }
@@ -219,7 +219,7 @@ func TestAssign_BadInputIsInvalid(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	assert.Equal(t, apperror.Invalid, category(t, w.c.AssignPiece(ctx, "ws-a", "bad id", "asumi")))
+	assert.Equal(t, apperror.Invalid, category(t, w.c.AssignPiece(ctx, "ws-a", "bad id", "alpha")))
 	assert.Equal(t, apperror.Invalid, category(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "Bad Name")))
 	assert.EqualValues(t, 0, w.rows())
 }
@@ -228,7 +228,7 @@ func TestRelease_Is204ThenNotFound(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 
 	require.NoError(t, w.c.ReleasePiece(ctx, "ws-a", "ut-1"))
 	err := w.c.ReleasePiece(ctx, "ws-a", "ut-1")
@@ -242,7 +242,7 @@ func TestRelease_ByAnotherWorkspaceIsNotFoundAndKeepsTheRow(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 
 	err := w.c.ReleasePiece(ctx, "ws-b", "ut-1")
 
@@ -257,7 +257,7 @@ func TestList_IsSortedByIdAndScopedToTheWorkspace(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	for _, id := range []string{"ut-9", "ut-10", "ut-2"} {
-		require.NoError(t, w.c.AssignPiece(ctx, "ws-a", id, "asumi"))
+		require.NoError(t, w.c.AssignPiece(ctx, "ws-a", id, "alpha"))
 	}
 	require.NoError(t, w.c.AssignPiece(ctx, "ws-b", "ut-5", "beta"))
 
@@ -266,7 +266,7 @@ func TestList_IsSortedByIdAndScopedToTheWorkspace(t *testing.T) {
 	none, err := w.c.ListPieces(ctx, "ws-far")
 	require.NoError(t, err)
 
-	assert.Equal(t, []api.Piece{{ID: "ut-10", Project: "asumi"}, {ID: "ut-2", Project: "asumi"}, {ID: "ut-9", Project: "asumi"}}, pieces)
+	assert.Equal(t, []api.Piece{{ID: "ut-10", Project: "alpha"}, {ID: "ut-2", Project: "alpha"}, {ID: "ut-9", Project: "alpha"}}, pieces)
 	assert.Empty(t, none)
 	_, err = w.c.ListPieces(ctx, "nows")
 	assert.Equal(t, apperror.NotFound, category(t, err))
@@ -276,14 +276,14 @@ func TestHolder_NamesTheWorkspaceAndProjectOrIsNotFound(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 
 	holder, err := w.c.PieceHolder(ctx, "box", "ut-1")
 	require.NoError(t, err)
 	_, none := w.c.PieceHolder(ctx, "box", "ut-2")
 	_, elsewhere := w.c.PieceHolder(ctx, "other", "ut-1")
 
-	assert.Equal(t, api.PieceHolder{ID: "ut-1", Project: "asumi", Workspace: "ws-a"}, holder)
+	assert.Equal(t, api.PieceHolder{ID: "ut-1", Project: "alpha", Workspace: "ws-a"}, holder)
 	require.Error(t, none)
 	assert.Equal(t, apperror.NotFound, category(t, none))
 	assert.Equal(t, apperror.NotFound, category(t, elsewhere))
@@ -297,7 +297,7 @@ func TestSetProject_Is204WithAndWithoutARow(t *testing.T) {
 	require.NoError(t, w.c.SetPieceProject(ctx, "box", "ut-1", "beta"))
 	assert.EqualValues(t, 0, w.rows())
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 	require.NoError(t, w.c.SetPieceProject(ctx, "box", "ut-1", "beta"))
 	pieces, err := w.c.ListPieces(ctx, "ws-a")
 	require.NoError(t, err)
@@ -309,7 +309,7 @@ func TestSetProject_UnknownHostOrProjectIsNotFound(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	assert.Equal(t, apperror.NotFound, category(t, w.c.SetPieceProject(ctx, "nohost", "ut-1", "asumi")))
+	assert.Equal(t, apperror.NotFound, category(t, w.c.SetPieceProject(ctx, "nohost", "ut-1", "alpha")))
 	assert.Equal(t, apperror.NotFound, category(t, w.c.SetPieceProject(ctx, "box", "ut-1", "nope")))
 }
 
@@ -317,19 +317,19 @@ func TestRemove_AProjectOrAWorkspaceWithAPieceIsRefused(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "asumi"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
 
-	projectErr := w.c.RemoveProject(ctx, "box", "asumi")
+	projectErr := w.c.RemoveProject(ctx, "box", "alpha")
 	workspaceErr := w.c.RemoveWorkspace(ctx, "ws-a")
 
 	require.Error(t, projectErr)
 	assert.Equal(t, apperror.Conflict, category(t, projectErr))
-	assert.Equal(t, "project asumi has pieces given to workspaces; release them with work release", projectErr.Error())
+	assert.Equal(t, "project alpha has pieces given to workspaces; release them with work release", projectErr.Error())
 	require.Error(t, workspaceErr)
 	assert.Equal(t, apperror.Conflict, category(t, workspaceErr))
 	assert.Equal(t, "workspace ws-a has pieces given to it; release them with work release", workspaceErr.Error())
 
 	require.NoError(t, w.c.ReleasePiece(ctx, "ws-a", "ut-1"))
-	assert.NoError(t, w.c.RemoveProject(ctx, "box", "asumi"))
+	assert.NoError(t, w.c.RemoveProject(ctx, "box", "alpha"))
 	assert.NoError(t, w.c.RemoveWorkspace(ctx, "ws-a"))
 }

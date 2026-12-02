@@ -88,18 +88,18 @@ func TestProjectNew_WritesTheRowAndLinksAndCallsNoBd(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 
-	code, stdout, stderr := p.run(p.source, "project", "new", "asumi", "--repo", "web", "--repo", "api")
+	code, stdout, stderr := p.run(p.source, "project", "new", "alpha", "--repo", "web", "--repo", "api")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
 	assert.Empty(t, stderr)
 	list, err := p.client.ListProjects(context.Background(), "host-a")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Project{{Name: "asumi", Host: "host-a", Repos: []string{"api", "web"}}}, list)
+	assert.Equal(t, []api.Project{{Name: "alpha", Host: "host-a", Repos: []string{"api", "web"}}}, list)
 	assert.Empty(t, p.shim.Calls())
 	code, _, stderr = p.run(nil, "project", "new", "tools")
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, []string{"asumi", "tools"}, p.names("host-a"))
+	assert.Equal(t, []string{"alpha", "tools"}, p.names("host-a"))
 	assert.Empty(t, p.names("host-b"))
 }
 
@@ -138,7 +138,7 @@ func TestProjectLs_PrintsOneLinePerProjectOfThisHost(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.add("host-a", "zeta", "web")
-	p.add("host-a", "asumi", "web", "api")
+	p.add("host-a", "alpha", "web", "api")
 	p.add("host-b", "other")
 	p.reply(countReply, itemsReply, itemsReply)
 
@@ -146,10 +146,10 @@ func TestProjectLs_PrintsOneLinePerProjectOfThisHost(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, "asumi\t3\t1\t1\tapi,web\nzeta\t3\t1\t1\tweb\n", stdout)
+	assert.Equal(t, "alpha\t3\t1\t1\tapi,web\nzeta\t3\t1\t1\tweb\n", stdout)
 	calls := p.shim.Calls()
 	require.Len(t, calls, 6)
-	for i, name := range []string{"asumi", "zeta"} {
+	for i, name := range []string{"alpha", "zeta"} {
 		base := i * 3
 		assert.Equal(t, append(p.prefix(), "count", "-l", "project:"+name, "-t", "task", "--by-status", "--json", "--readonly"), calls[base].Args)
 		assert.Equal(t, append(p.prefix(), "ready", "-l", "project:"+name, "-t", "task", "--json", "--limit", "0", "--brief", "--readonly"), calls[base+1].Args)
@@ -163,17 +163,17 @@ func TestProjectLs_CountsFromTheThreeReplies(t *testing.T) {
 		count, ready, blocked string
 		want                  string
 	}{
-		"a closed group is not open":     {closedOnly, "[]", "[]", "asumi\t0\t0\t0\t\n"},
-		"a blocked epic is not blocked":  {countReply, "[]", `[{"issue_type":"epic"}]`, "asumi\t3\t0\t0\t\n"},
-		"an unknown project is zero":     {noneReply, "[]", "[]", "asumi\t0\t0\t0\t\n"},
-		"a blocked task is blocked":      {countReply, "[]", `[{"issue_type":"task"},{"issue_type":"task"}]`, "asumi\t3\t0\t2\t\n"},
-		"ready counts items, not groups": {countReply, `[{"issue_type":"task"},{"issue_type":"task"}]`, "[]", "asumi\t3\t2\t0\t\n"},
+		"a closed group is not open":     {closedOnly, "[]", "[]", "alpha\t0\t0\t0\t\n"},
+		"a blocked epic is not blocked":  {countReply, "[]", `[{"issue_type":"epic"}]`, "alpha\t3\t0\t0\t\n"},
+		"an unknown project is zero":     {noneReply, "[]", "[]", "alpha\t0\t0\t0\t\n"},
+		"a blocked task is blocked":      {countReply, "[]", `[{"issue_type":"task"},{"issue_type":"task"}]`, "alpha\t3\t0\t2\t\n"},
+		"ready counts items, not groups": {countReply, `[{"issue_type":"task"},{"issue_type":"task"}]`, "[]", "alpha\t3\t2\t0\t\n"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
-			p.add("host-a", "asumi")
+			p.add("host-a", "alpha")
 			p.reply(tc.count, tc.ready, tc.blocked)
 
 			code, stdout, stderr := p.run(p.source, "project", "ls")
@@ -236,7 +236,7 @@ func TestProjectLs_WhenTheCountsCannotBeHadRowsPrintWithDashesAndExitIsFour(t *t
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
-			p.add("host-a", "asumi", "api")
+			p.add("host-a", "alpha", "api")
 			p.add("host-a", "tools")
 			p.reply(countReply, itemsReply, itemsReply)
 			src := tc.setup(p)
@@ -245,7 +245,7 @@ func TestProjectLs_WhenTheCountsCannotBeHadRowsPrintWithDashesAndExitIsFour(t *t
 			code, stdout, stderr := p.run(src, "project", "ls")
 
 			assert.Equal(t, 4, code, stderr)
-			assert.Equal(t, "asumi\t-\t-\t-\tapi\ntools\t-\t-\t-\t\n", stdout)
+			assert.Equal(t, "alpha\t-\t-\t-\tapi\ntools\t-\t-\t-\t\n", stdout)
 			assert.Contains(t, stderr, "utena: project ls: work counts unavailable: ")
 			assert.Contains(t, stderr, tc.reason)
 			assert.Equal(t, 1, bytes.Count([]byte(stderr), []byte("\n")), stderr)
@@ -257,7 +257,7 @@ func TestProjectLs_WhenTheCountsCannotBeHadRowsPrintWithDashesAndExitIsFour(t *t
 func TestProjectLs_ARecordThatFailsPrintsNothingAndExitsFour(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.add("host-a", "asumi")
+	p.add("host-a", "alpha")
 	p.rec.Close()
 
 	code, stdout, stderr := p.run(p.source, "project", "ls")
@@ -281,11 +281,11 @@ func TestProjectLs_NoClientHostExitsTwo(t *testing.T) {
 func TestProjectRm_RemovesTheRecordWhenOnlyClosedItemsRemain(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.add("host-a", "asumi", "api")
+	p.add("host-a", "alpha", "api")
 	p.add("host-a", "tools")
 	p.shim.ReplyFor("count", closedOnly, "", 0)
 
-	code, stdout, stderr := p.run(p.source, "project", "rm", "asumi")
+	code, stdout, stderr := p.run(p.source, "project", "rm", "alpha")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
@@ -293,21 +293,21 @@ func TestProjectRm_RemovesTheRecordWhenOnlyClosedItemsRemain(t *testing.T) {
 	assert.Equal(t, []string{"tools"}, p.names("host-a"))
 	calls := p.shim.Calls()
 	require.Len(t, calls, 1)
-	assert.Equal(t, append(p.prefix(), "count", "-l", "project:asumi", "--by-status", "--json", "--readonly"), calls[0].Args)
+	assert.Equal(t, append(p.prefix(), "count", "-l", "project:alpha", "--by-status", "--json", "--readonly"), calls[0].Args)
 }
 
 func TestProjectRm_RefusesWhileItemsAreOpenAndLeavesTheRecord(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.add("host-a", "asumi")
+	p.add("host-a", "alpha")
 	p.shim.ReplyFor("count", countReply, "", 0)
 
-	code, stdout, stderr := p.run(p.source, "project", "rm", "asumi")
+	code, stdout, stderr := p.run(p.source, "project", "rm", "alpha")
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "project asumi still has 3 open items")
-	assert.Equal(t, []string{"asumi"}, p.names("host-a"))
+	assert.Contains(t, stderr, "project alpha still has 3 open items")
+	assert.Equal(t, []string{"alpha"}, p.names("host-a"))
 }
 
 func TestProjectRm_FailsClosedWhenTheWorkCannotBeChecked(t *testing.T) {
@@ -316,17 +316,17 @@ func TestProjectRm_FailsClosedWhenTheWorkCannotBeChecked(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
-			p.add("host-a", "asumi")
+			p.add("host-a", "alpha")
 			src := tc.setup(p)
 
-			code, stdout, stderr := p.run(src, "project", "rm", "asumi")
+			code, stdout, stderr := p.run(src, "project", "rm", "alpha")
 
 			assert.Equal(t, 4, code, stderr)
 			assert.Empty(t, stdout)
-			assert.Contains(t, stderr, "cannot check the work of project asumi: ")
+			assert.Contains(t, stderr, "cannot check the work of project alpha: ")
 			assert.Contains(t, stderr, "; nothing removed")
 			assert.Contains(t, stderr, tc.reason)
-			assert.Equal(t, []string{"asumi"}, p.names("host-a"))
+			assert.Equal(t, []string{"alpha"}, p.names("host-a"))
 		})
 	}
 }
@@ -334,22 +334,22 @@ func TestProjectRm_FailsClosedWhenTheWorkCannotBeChecked(t *testing.T) {
 func TestProjectRm_AnUnknownProjectExitsThreeWithoutCallingBd(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.add("host-b", "asumi")
+	p.add("host-b", "alpha")
 
-	code, stdout, stderr := p.run(p.source, "project", "rm", "asumi")
+	code, stdout, stderr := p.run(p.source, "project", "rm", "alpha")
 
 	assert.Equal(t, 3, code, stderr)
 	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "project asumi is not known")
+	assert.Contains(t, stderr, "project alpha is not known")
 	assert.Empty(t, p.shim.Calls())
-	assert.Equal(t, []string{"asumi"}, p.names("host-b"))
+	assert.Equal(t, []string{"alpha"}, p.names("host-b"))
 }
 
 func TestProjectRm_NoClientHostExitsTwo(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "")
 
-	code, _, stderr := p.run(p.source, "project", "rm", "asumi")
+	code, _, stderr := p.run(p.source, "project", "rm", "alpha")
 
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stderr, "no host for the project")
@@ -359,10 +359,10 @@ func TestProjectRm_NoClientHostExitsTwo(t *testing.T) {
 func TestProject_EveryBdCallIsReadOnlyAsOwner(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.add("host-a", "asumi")
+	p.add("host-a", "alpha")
 	p.reply(closedOnly, "[]", "[]")
 
-	for _, args := range [][]string{{"project", "ls"}, {"project", "rm", "asumi"}} {
+	for _, args := range [][]string{{"project", "ls"}, {"project", "rm", "alpha"}} {
 		code, _, stderr := p.run(p.source, args...)
 		require.Equal(t, 0, code, stderr)
 	}
@@ -377,7 +377,7 @@ func TestProject_EveryBdCallIsReadOnlyAsOwner(t *testing.T) {
 func TestComplete_ProjectNewRepoAndProjectRm(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.add("host-a", "asumi")
+	p.add("host-a", "alpha")
 	p.add("host-a", "tools")
 	p.add("host-b", "other")
 
@@ -386,7 +386,7 @@ func TestComplete_ProjectNewRepoAndProjectRm(t *testing.T) {
 	assert.Equal(t, "api\t/r/api\nweb\t/r/web\n:4\n", stdout)
 	code, stdout, _ = complete(t, p.env, &rex.FakeRunner{}, "project", "rm", "")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "asumi\ntools\n:4\n", stdout)
+	assert.Equal(t, "alpha\ntools\n:4\n", stdout)
 	code, stdout, _ = complete(t, p.env, &rex.FakeRunner{}, "project", "rm", "to")
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "tools\n:4\n", stdout)
