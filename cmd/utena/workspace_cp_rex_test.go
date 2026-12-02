@@ -247,7 +247,7 @@ func TestComplete_ListsWorkspacesAndSessionsFromARealRexServer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	client := rex.NewClient(rex.NewExec("rex"))
-	svc := services{workspace: workspace.NewService(client, osfiles.OS{}, workspace.FixedSuffix("t0")), rex: client}
+	svc := services{workspace: workspace.NewService(client, osfiles.OS{}, workspace.FixedSuffix("t0"), time.Second), rex: client}
 	const ws = "compl-rextest"
 	if _, err := svc.workspace.New(ctx, a.endpoint, ws); err != nil {
 		t.Fatalf("new %s: %v", ws, err)

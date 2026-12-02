@@ -97,6 +97,12 @@ func TestComplete_Candidates(t *testing.T) {
 		{"new name", []string{"workspace", "new", ""}, ":4\n"},
 		{"branch flag", []string{"workspace", "checkout", "--branch", ""}, ":4\n"},
 		{"help", []string{"help", ""}, ":4\n"},
+		{"agent run S", []string{"agent", "run", "-S", "be"}, "beta\tssh://b\n:4\n"},
+		{"agent run w", []string{"agent", "run", "-w", "al"}, "alpha\trunning\n:4\n"},
+		{"agent run kind", []string{"agent", "run", "--kind", ""}, "claude\ncrush\n:4\n"},
+		{"agent run kind prefix", []string{"agent", "run", "--kind", "cr"}, "crush\n:4\n"},
+		{"agent run name", []string{"agent", "run", "-w", "alpha", ""}, ":4\n"},
+		{"agent run prompt", []string{"agent", "run", "-w", "alpha", "a1", ""}, ":4\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -128,6 +134,18 @@ func TestComplete_HostFlagResolvesThroughTheRecord(t *testing.T) {
 		assert.Equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock"}, call[:3])
 	}
 	assert.EqualValues(t, 1, hits.Load())
+}
+
+func TestComplete_AgentRunWorkspaceUsesTheHostFlag(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int64
+	env := recordEnv(t, listingHandler(&hits), nil)
+	runner := wsRunner()
+	_, stdout, _ := complete(t, env, runner, "agent", "run", "-S", "sock", "-w", "")
+	assert.Equal(t, "alpha\tstopped\nbeta\tstopped\ngamma\tstopped\n:4\n", stdout)
+	require.NotEmpty(t, runner.Calls())
+	assert.Equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock"}, runner.Calls()[0][:3])
 }
 
 func TestComplete_CpUsesEachSide(t *testing.T) {
