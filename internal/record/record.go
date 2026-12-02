@@ -65,6 +65,7 @@ type Agent struct {
 	Name           string
 	Kind           string `gorm:"default:claude"`
 	ConversationID *string
+	Launch         JSON `gorm:"type:jsonb"`
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -72,6 +73,9 @@ type Agent struct {
 func (a *Agent) BeforeCreate(*gorm.DB) error {
 	if a.ID == "" {
 		a.ID = NewID()
+	}
+	if len(a.Launch) == 0 {
+		a.Launch = JSON("{}")
 	}
 	return nil
 }

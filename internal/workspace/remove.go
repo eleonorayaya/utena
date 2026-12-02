@@ -59,26 +59,35 @@ done
 [ $fail = 0 ] || exit 11
 rm -rf "$D"`
 
-func (s *Service) Remove(ctx context.Context, server, name string) (string, error) {
+func (s *Service) Remove(ctx context.Context, server, here, name string) (string, error) {
 	if !namePattern.MatchString(name) {
 		return "", usageError("WS %q must match %s", name, namePattern)
 	}
 	if err := s.requireServer(); err != nil {
 		return "", err
 	}
-	err := s.withSession(ctx, server, func(id string) error {
-		return s.remove(ctx, rex.Target{Session: id, Server: server}, name)
+	row, err := s.api.GetWorkspace(ctx, name)
+	hasRow := err == nil
+	if err != nil && !notFoundErr(err) {
+		return "", recordError("record", err)
+	}
+	cleanupOnly := hasRow && here != "" && row.Endpoint == here
+	err = s.withSession(ctx, server, func(id string) error {
+		return s.remove(ctx, rex.Target{Session: id, Server: server}, name, cleanupOnly)
 	})
 	if err != nil {
 		return "", err
 	}
 	if err := s.api.ClearCheckouts(ctx, name); err != nil {
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the record still lists its checkouts: %w", name, recordError("clear", err).Err)}
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the record still lists its checkouts and the workspace; run workspace rm %s again to finish: %w", name, name, recordError("clear", err).Err)}
+	}
+	if err := s.api.RemoveWorkspace(ctx, name); err != nil && !notFoundErr(err) {
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the record still lists it; run workspace rm %s again to finish: %w", name, name, recordError("record", err).Err)}
 	}
 	return name, nil
 }
 
-func (s *Service) remove(ctx context.Context, target rex.Target, name string) error {
+func (s *Service) remove(ctx context.Context, target rex.Target, name string, cleanupOnly bool) error {
 	server := rex.Target{Server: target.Server}
 	sessions, err := s.client.ListSessions(ctx, server)
 	if err != nil {
@@ -92,6 +101,10 @@ func (s *Service) remove(ctx context.Context, target rex.Target, name string) er
 	}
 
 	if err := s.client.RunScript(ctx, target, removePreflightScript, []string{name}); err != nil {
+		var exitErr *rex.ExitError
+		if cleanupOnly && errors.As(err, &exitErr) && exitErr.Status == exitScriptRemoveNoWorkspace {
+			return nil
+		}
 		return classifyPreflight(name, err)
 	}
 

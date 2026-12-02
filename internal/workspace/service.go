@@ -74,29 +74,54 @@ func recordError(step string, err error) *Error {
 	return &Error{Code: ExitRex, Err: fmt.Errorf("%s: %w", step, err)}
 }
 
-func (s *Service) New(ctx context.Context, server, name string) (string, error) {
+func (s *Service) New(ctx context.Context, server, host, name string) (string, error) {
 	if !namePattern.MatchString(name) {
 		return "", &Error{Code: ExitUsage, Err: fmt.Errorf("NAME %q must match %s", name, namePattern)}
 	}
+	if err := s.requireServer(); err != nil {
+		return "", err
+	}
+	if _, err := s.api.AddWorkspace(ctx, name, host); err != nil {
+		return "", recordError("record", err)
+	}
 	err := s.withSession(ctx, server, func(id string) error {
-		if err := s.client.RunScript(ctx, rex.Target{Session: id, Server: server}, script, []string{name}); err != nil {
-			return classify(name, err)
+		target := rex.Target{Session: id, Server: server}
+		err := s.client.RunScript(ctx, target, script, []string{name})
+		if err == nil {
+			return nil
 		}
-		return nil
+		var exitErr *rex.ExitError
+		if errors.As(err, &exitErr) && exitErr.Status == exitScriptExists {
+			return s.importAgents(ctx, target, name)
+		}
+		return classify(err)
 	})
 	if err != nil {
-		return "", err
+		return "", s.undoWorkspaceRow(ctx, name, err)
 	}
 	return "~/" + root + "/" + name + "/docs", nil
 }
 
-func classify(name string, err error) error {
+func (s *Service) undoWorkspaceRow(ctx context.Context, name string, cause error) error {
+	err := s.api.RemoveWorkspace(context.WithoutCancel(ctx), name)
+	if err == nil || notFoundErr(err) {
+		return cause
+	}
+	return &Error{Code: codeOf(cause), Err: fmt.Errorf("%w; the record row of %s was left: %v; workspace rm %s clears it", cause, name, err, name)}
+}
+
+func codeOf(err error) int {
+	var wsErr *Error
+	if errors.As(err, &wsErr) {
+		return wsErr.Code
+	}
+	return ExitRex
+}
+
+func classify(err error) error {
 	var exitErr *rex.ExitError
 	if !errors.As(err, &exitErr) {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("create: %w", err)}
-	}
-	if exitErr.Status == exitScriptExists {
-		return &Error{Code: ExitExists, Err: fmt.Errorf("create: workspace %s already exists", name)}
 	}
 	return &Error{Code: exitErr.ExitCode(), Err: fmt.Errorf("create: %w", err)}
 }

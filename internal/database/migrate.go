@@ -66,10 +66,20 @@ var migrations = []migration{
 			`CREATE UNIQUE INDEX checkouts_workspace_repo_id_idx ON checkouts (workspace, repo_id)`,
 		},
 	},
+	{
+		version: "0003_workspace_agents",
+		statements: []string{
+			`ALTER TABLE agents ADD COLUMN launch jsonb NOT NULL DEFAULT '{}'`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {
-	for _, m := range migrations {
+	return d.migrate(ctx, logger, migrations)
+}
+
+func (d *DB) migrate(ctx context.Context, logger *slog.Logger, list []migration) error {
+	for _, m := range list {
 		applied, err := d.apply(ctx, m)
 		if err != nil {
 			return fmt.Errorf("migration %s: %w", m.version, err)

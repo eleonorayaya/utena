@@ -448,7 +448,7 @@ func TestAgentRunClaude_TrustStepIsOneWaitingRunBeforeSubscribeAndThePane(t *tes
 			order = append(order, "events")
 		}
 	}
-	equal(t, []string{"record", "trust", "record", "events", "pane"}, order)
+	equal(t, []string{"trust", "events", "pane"}, order)
 }
 
 func TestAgentRunCrush_MakesNoTrustCall(t *testing.T) {

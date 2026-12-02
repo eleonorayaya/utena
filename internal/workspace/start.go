@@ -16,6 +16,17 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 	if !namePattern.MatchString(name) {
 		return "", usageError("WS %q must match %s", name, namePattern)
 	}
+	if err := s.requireServer(); err != nil {
+		return "", err
+	}
+	agents, err := s.api.ListAgents(ctx, name)
+	if err != nil {
+		if notFoundErr(err) {
+			return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("record: workspace %s is not in the record; run workspace new %s to add it", name, name)}
+		}
+		return "", recordError("record", err)
+	}
+	records := fromAPI(agents)
 	target = rex.Target{Server: target.Server}
 
 	sessions, err := s.client.ListSessions(ctx, target)
@@ -42,7 +53,7 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 	sessionTarget := rex.Target{Session: id, Server: target.Server}
 	err = s.client.RunScript(ctx, sessionTarget, startCheckScript, []string{name})
 	if err == nil {
-		return name, s.resumeAgents(ctx, sessionTarget, name)
+		return name, s.resumeAgents(ctx, sessionTarget, name, records)
 	}
 	checkErr := classifyCheck(name, err)
 	if killErr := s.client.KillSession(ctx, target, id); killErr != nil {
@@ -71,11 +82,7 @@ func (e *ResumeError) Error() string {
 	return text
 }
 
-func (s *Service) resumeAgents(ctx context.Context, target rex.Target, ws string) error {
-	records, err := s.readRecords(ctx, target, ws)
-	if err != nil {
-		return err
-	}
+func (s *Service) resumeAgents(ctx context.Context, target rex.Target, ws string, records []AgentRecord) error {
 	prepared := map[string]error{}
 	var failures []ResumeFailure
 	for _, record := range records {

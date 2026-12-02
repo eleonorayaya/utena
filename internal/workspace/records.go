@@ -2,12 +2,15 @@ package workspace
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
 	"slices"
 	"strings"
 
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
@@ -15,13 +18,8 @@ const (
 	readRecordsScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8
 mkdir -p "$HOME/utena/workspaces/$1/.utena/agents"`
 
-	writeRecordScript = `D="$HOME/utena/workspaces/$1/.utena/agents"
-mkdir -p "$D" || exit 1
-[ -e "$D/$2" ] && exit 9
-printf 'kind=%s\nid=%s\n' "$3" "$4" > "$D/$2"`
-
-	deleteRecordScript = `[ -n "$1" ] && [ -n "$2" ] || exit 2
-rm -rf "$HOME/utena/workspaces/$1/.utena/agents/$2" "$HOME/utena/workspaces/$1/.utena/crush/$2"`
+	deleteCrushScript = `[ -n "$1" ] && [ -n "$2" ] || exit 2
+rm -rf "$HOME/utena/workspaces/$1/.utena/crush/$2"`
 )
 
 type AgentRecord struct {
@@ -30,7 +28,7 @@ type AgentRecord struct {
 	ID   string
 }
 
-func (s *Service) readRecords(ctx context.Context, target rex.Target, ws string) (records []AgentRecord, err error) {
+func (s *Service) readFileRecords(ctx context.Context, target rex.Target, ws string) (records []AgentRecord, err error) {
 	if err := s.client.RunScript(ctx, target, readRecordsScript, []string{ws}); err != nil {
 		var exitErr *rex.ExitError
 		if errors.As(err, &exitErr) && exitErr.Status == exitScriptNoWorkspace {
@@ -111,21 +109,59 @@ func findRecord(records []AgentRecord, name string) (AgentRecord, bool) {
 	return AgentRecord{}, false
 }
 
-func (s *Service) writeRecord(ctx context.Context, target rex.Target, ws string, record AgentRecord) error {
-	err := s.client.RunScript(ctx, target, writeRecordScript, []string{ws, record.Name, record.Kind, record.ID})
-	if err == nil {
-		return nil
+func fromAPI(agents []api.Agent) []AgentRecord {
+	records := make([]AgentRecord, 0, len(agents))
+	for _, a := range agents {
+		record := AgentRecord{Name: a.Name, Kind: a.Kind}
+		if a.ConversationID != nil {
+			record.ID = *a.ConversationID
+		}
+		records = append(records, record)
 	}
-	var exitErr *rex.ExitError
-	if errors.As(err, &exitErr) && exitErr.Status == exitScriptExists {
-		return &Error{Code: ExitExists, Err: fmt.Errorf("records: %s already exists", record.Name)}
-	}
-	return classifyStep("records", err)
+	return records
 }
 
-func (s *Service) deleteRecord(ctx context.Context, target rex.Target, ws, name string) error {
-	if err := s.client.RunScript(ctx, target, deleteRecordScript, []string{ws, name}); err != nil {
+func (s *Service) deleteCrushData(ctx context.Context, target rex.Target, ws, name string) error {
+	if err := s.client.RunScript(ctx, target, deleteCrushScript, []string{ws, name}); err != nil {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("delete: %w", err)}
+	}
+	return nil
+}
+
+func (s *Service) deleteAgentRow(ctx context.Context, ws, name string) error {
+	err := s.api.RemoveAgent(ctx, ws, name)
+	if err == nil || notFoundErr(err) {
+		return nil
+	}
+	return recordError("record", err)
+}
+
+func (s *Service) forgetAgent(ctx context.Context, target rex.Target, ws, name string) error {
+	if err := s.deleteCrushData(ctx, target, ws, name); err != nil {
+		return err
+	}
+	return s.deleteAgentRow(ctx, ws, name)
+}
+
+func notFoundErr(err error) bool {
+	var apiErr *api.Error
+	return errors.As(err, &apiErr) && apiErr.Category == apperror.NotFound
+}
+
+func (s *Service) importAgents(ctx context.Context, target rex.Target, ws string) error {
+	records, err := s.readFileRecords(ctx, target, ws)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		req := api.CreateAgentRequest{Name: record.Name, Kind: record.Kind, Launch: json.RawMessage("{}")}
+		if record.ID != "" {
+			id := record.ID
+			req.ConversationID = &id
+		}
+		if _, err := s.api.AddAgent(ctx, ws, req); err != nil {
+			return &Error{Code: ExitRex, Err: fmt.Errorf("import: %s: %w", record.Name, recordError("record", err).Err)}
+		}
 	}
 	return nil
 }

@@ -40,10 +40,11 @@ func newWorkspaceNew(service *workspace.Service, lookup hostLookup) *cobra.Comma
 		Short: "Create a workspace on a host",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+			host, err := lookup.rowHost(cmd.Context(), cmd, "S", &server)
+			if err != nil {
 				return err
 			}
-			path, err := service.New(cmd.Context(), server, args[0])
+			path, err := service.New(cmd.Context(), server, host, args[0])
 			return finish(cmd, path, err)
 		},
 	}
@@ -133,10 +134,11 @@ func newWorkspaceRm(service *workspace.Service, lookup hostLookup) *cobra.Comman
 		Short: "Stop a workspace and delete it, its worktrees and their branches",
 		Args:  exactlyOne("WS"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+			here, err := lookup.hereEndpoint(cmd.Context(), cmd, "S", &server)
+			if err != nil {
 				return err
 			}
-			name, err := service.Remove(cmd.Context(), server, args[0])
+			name, err := service.Remove(cmd.Context(), server, here, args[0])
 			return finish(cmd, name, err)
 		},
 	}
@@ -145,34 +147,34 @@ func newWorkspaceRm(service *workspace.Service, lookup hostLookup) *cobra.Comman
 }
 
 func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	var target rex.Target
+	var server string
 	cmd := &cobra.Command{
-		Use:   "ls",
-		Short: "List a host's workspaces and whether they are running",
+		Use:   "ls [-S HOST]",
+		Short: "List the record's workspaces, their host and whether they are running",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &target.Server); err != nil {
+			host, err := lookup.resolveNamed(cmd.Context(), cmd, "S", &server)
+			if err != nil {
 				return err
 			}
-			entries, err := service.List(cmd.Context(), target)
-			var left *workspace.SessionLeftError
-			if err != nil && !errors.As(err, &left) {
+			entries, err := service.List(cmd.Context(), host)
+			var failed *workspace.HostsError
+			if err != nil && !errors.As(err, &failed) {
 				return report(cmd, err)
 			}
 			for _, e := range entries {
-				state := "stopped"
-				if e.Running {
-					state = "running"
-				}
-				printf(cmd.OutOrStdout(), "%s\t%s\n", e.Name, state)
+				printf(cmd.OutOrStdout(), "%s\t%s\t%s\n", e.Name, e.Host, e.State)
 			}
-			if left != nil {
-				printf(cmd.ErrOrStderr(), "utena: %v\n", left)
+			if failed != nil {
+				for _, f := range failed.Failures {
+					printf(cmd.ErrOrStderr(), "utena: host %s: %v\n", f.Host, f.Err)
+				}
+				return &exitCodeError{code: workspace.ExitRex}
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
+	cmd.Flags().StringVarP(&server, "S", "S", "", "host name in the record")
 	return cmd
 }
 

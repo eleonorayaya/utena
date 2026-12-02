@@ -46,13 +46,19 @@ func (s *Service) workspaceSession(ctx context.Context, server, ws string) (rex.
 }
 
 func (s *Service) agents(ctx context.Context, server, ws string) (rex.Target, []AgentRecord, error) {
+	if err := s.requireServer(); err != nil {
+		return rex.Target{}, nil, err
+	}
 	session, err := s.workspaceSession(ctx, server, ws)
 	if err != nil {
 		return rex.Target{}, nil, err
 	}
 	target := rex.Target{Session: session.SessionID, Server: server}
-	records, err := s.readRecords(ctx, target, ws)
-	return target, records, err
+	agents, err := s.api.ListAgents(ctx, ws)
+	if err != nil {
+		return rex.Target{}, nil, recordError("record", err)
+	}
+	return target, fromAPI(agents), nil
 }
 
 func (s *Service) paneOf(ctx context.Context, target rex.Target, name string) (rex.BlockInfo, bool, error) {
@@ -157,7 +163,7 @@ func (s *Service) RemoveAgent(ctx context.Context, server, ws, name string) (str
 			return "", err
 		}
 	}
-	if err := s.deleteRecord(ctx, target, ws, name); err != nil {
+	if err := s.forgetAgent(ctx, target, ws, name); err != nil {
 		return "", err
 	}
 	return name, nil

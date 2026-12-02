@@ -43,6 +43,25 @@ func (s *Service) Get(ctx context.Context, name string) (api.Host, error) {
 	return toAPI(h), nil
 }
 
+func (s *Service) Lookup(ctx context.Context, name string) (record.Host, error) {
+	if err := api.ValidateHostName(name); err != nil {
+		return record.Host{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
+	}
+	return s.store.Get(ctx, name)
+}
+
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]record.Host, error) {
+	rows, err := s.store.ByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]record.Host, len(rows))
+	for _, h := range rows {
+		out[h.ID] = h
+	}
+	return out, nil
+}
+
 func (s *Service) List(ctx context.Context) ([]api.Host, error) {
 	rows, err := s.store.List(ctx)
 	if err != nil {

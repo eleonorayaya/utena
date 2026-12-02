@@ -13,7 +13,6 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
-	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -30,11 +29,12 @@ func runWorkspaceCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int,
 
 func runWorkspaceCLIWith(t *testing.T, ctx context.Context, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	client := unset()
-	if len(args) > 0 && (args[0] == "checkout" || args[0] == "rm") {
-		client = newTestClient(testsupport.NewRecordServer(t).URL, 10*time.Second)
+	var seed []string
+	if len(args) > 0 && args[0] != "new" {
+		seed = []string{"demo"}
 	}
-	return runWorkspaceCLIOn(ctx, client, runner, args...)
+	rw := newRecWorld(t, "h", seed...)
+	return runAppOn(ctx, rw.env, rw.client, runner, &workspace.FakeFiles{}, append([]string{"workspace"}, args...)...)
 }
 
 func runWorkspaceCLIOn(ctx context.Context, client *api.Client, runner *rex.FakeRunner, args ...string) (int, string, string) {
@@ -100,7 +100,6 @@ func TestWorkspaceNew_MapsRexFailures(t *testing.T) {
 		wantCode   int
 		wantStderr string
 	}{
-		{"exists", 9, 1, "utena: create: workspace demo already exists\n"},
 		{"script failed", 1, 4, "utena: create: boom\n"},
 		{"rex usage", 2, 2, "utena: create: boom\n"},
 		{"no session", 3, 3, "utena: create: boom\n"},

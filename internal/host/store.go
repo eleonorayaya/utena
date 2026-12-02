@@ -44,6 +44,17 @@ func (s *Store) Get(ctx context.Context, name string) (record.Host, error) {
 	return h, err
 }
 
+func (s *Store) ByIDs(ctx context.Context, ids []string) ([]record.Host, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var hosts []record.Host
+	err := s.db.Gorm().WithContext(ctx).Where("id IN ?", ids).Find(&hosts).Error
+	return hosts, err
+}
+
 func (s *Store) List(ctx context.Context) ([]record.Host, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()

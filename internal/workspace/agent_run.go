@@ -2,8 +2,11 @@ package workspace
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/eleonorayaya/utena/internal/api"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -14,12 +17,14 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 		return "", err
 	}
 
-	records, err := s.readRecords(ctx, target, ws)
-	if err != nil {
+	if err := s.requireServer(); err != nil {
 		return "", err
 	}
-	if _, ok := findRecord(records, name); ok {
-		return "", &Error{Code: ExitExists, Err: fmt.Errorf("records: %s already exists", name)}
+	if _, err := s.api.GetWorkspace(ctx, ws); err != nil {
+		if notFoundErr(err) {
+			return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("record: workspace %s is not in the record", ws)}
+		}
+		return "", recordError("record", err)
 	}
 
 	if err := kind.Prepare(ctx, s.client, target, ws); err != nil {
@@ -27,8 +32,12 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 	}
 
 	conversation := kind.NewID()
-	if err := s.writeRecord(ctx, target, ws, AgentRecord{Name: name, Kind: kind.Name(), ID: conversation}); err != nil {
-		return "", err
+	req := api.CreateAgentRequest{Name: name, Kind: kind.Name(), Launch: json.RawMessage("{}")}
+	if conversation != "" {
+		req.ConversationID = &conversation
+	}
+	if _, err := s.api.AddAgent(ctx, ws, req); err != nil {
+		return "", recordError("record", err)
 	}
 
 	stream, err := s.client.Subscribe(ctx, target)
@@ -53,7 +62,7 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 }
 
 func (s *Service) undoRecord(ctx context.Context, target rex.Target, ws, name string, cause error) error {
-	if err := s.deleteRecord(context.WithoutCancel(ctx), target, ws, name); err != nil {
+	if err := s.forgetAgent(context.WithoutCancel(ctx), target, ws, name); err != nil {
 		code := ExitRex
 		var wsErr *Error
 		if errors.As(cause, &wsErr) {

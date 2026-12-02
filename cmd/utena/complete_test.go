@@ -27,12 +27,20 @@ const directiveLine = "Completion ended with directive: ShellCompDirectiveNoFile
 func listingHandler(hits *atomic.Int64) http.Handler {
 	single := recordHandler(knownHosts, hits)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/hosts" {
+		if r.URL.Path != "/hosts" && r.URL.Path != "/workspaces" {
 			single.ServeHTTP(w, r)
 			return
 		}
 		hits.Add(1)
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/workspaces" {
+			_ = json.NewEncoder(w).Encode(api.WorkspaceListResponse{Workspaces: []api.Workspace{
+				{Name: "alpha", Host: "sock", Endpoint: "unix:///x/r.sock"},
+				{Name: "beta", Host: "sock", Endpoint: "unix:///x/r.sock"},
+				{Name: "gamma", Host: "sock", Endpoint: "unix:///x/r.sock"},
+			}})
+			return
+		}
 		_ = json.NewEncoder(w).Encode(api.HostListResponse{Hosts: []api.Host{{Name: "alpha", Endpoint: "unix:///a.sock"}, {Name: "beta", Endpoint: "ssh://b"}, {Name: "sock", Endpoint: "unix:///x/r.sock"}}})
 	})
 }
@@ -59,11 +67,11 @@ func withEnv(env environment, extra map[string]string) environment {
 
 func complete(t *testing.T, env environment, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	return runApp(context.Background(), env, runner, &workspace.FakeFiles{}, append([]string{"__complete"}, args...)...)
+	return runAppOn(context.Background(), env, newRecordClient(env), runner, &workspace.FakeFiles{}, append([]string{"__complete"}, args...)...)
 }
 
 func wsRunner(labels ...string) *rex.FakeRunner {
-	return lsFake{capture: listing("alpha", "beta", "gamma"), list: sessionsReply(labels...)}.runner()
+	return stepFake{ls: sessionsReply(labels...)}.runner()
 }
 
 func TestComplete_Candidates(t *testing.T) {
@@ -133,7 +141,7 @@ func TestComplete_HostFlagResolvesThroughTheRecord(t *testing.T) {
 	for _, call := range runner.Calls() {
 		assert.Equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock"}, call[:3])
 	}
-	assert.EqualValues(t, 1, hits.Load())
+	assert.EqualValues(t, 2, hits.Load())
 }
 
 func TestComplete_AgentRunWorkspaceUsesTheHostFlag(t *testing.T) {
@@ -161,10 +169,10 @@ func TestComplete_CpUsesEachSide(t *testing.T) {
 	complete(t, env, runner, "workspace", "cp", "--src-server", "sock", "a:b", "")
 	require.NotEmpty(t, runner.Calls())
 	assert.Equal(t, "--autostart=false", runner.Calls()[0][0])
-	assert.Equal(t, "ls", runner.Calls()[0][1])
+	assert.Contains(t, runner.Calls()[0], "ls")
 }
 
-func TestComplete_WithoutHostFlagTheRecordIsNotContacted(t *testing.T) {
+func TestComplete_WithoutHostFlagWorkspacesComeFromTheRecordAndEachHostsRex(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int64
@@ -172,8 +180,8 @@ func TestComplete_WithoutHostFlagTheRecordIsNotContacted(t *testing.T) {
 	runner := wsRunner()
 	_, stdout, _ := complete(t, env, runner, "workspace", "start", "")
 	assert.Contains(t, stdout, "alpha\tstopped")
-	assert.EqualValues(t, 0, hits.Load())
-	assert.Equal(t, []string{"--autostart=false", "ls", "--json"}, runner.Calls()[0])
+	assert.EqualValues(t, 1, hits.Load())
+	assert.Equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock", "ls", "--json"}, runner.Calls()[0])
 }
 
 func TestCompleter_Sessions(t *testing.T) {

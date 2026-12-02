@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 const (
@@ -82,8 +84,6 @@ func TestWorkspaceStart_RunsListNewCheckAndPrintsWS(t *testing.T) {
 			append(slices.Clone(pre), "ls", "--json"),
 			append(slices.Clone(pre), "new", "demo", "--json", "--", "sh", "-c", wantStartScript, "sh", "demo"),
 			append(slices.Clone(pre), "run", "-s", "session:new", "--wait", "--focus=false", "--", "sh", "-c", wantCheckScript, "sh", "demo"),
-			append(slices.Clone(pre), "run", "-s", "session:new", "--wait", "--focus=false", "--", "sh", "-c", wantReadRecordsScript, "sh", "demo"),
-			append(slices.Clone(pre), "cp", "-r", "--", ":utena/workspaces/demo/.utena/agents", "/stage/ws-cp/"),
 		}
 		equal(t, want, runner.Calls(), server)
 	}
@@ -106,7 +106,7 @@ func TestWorkspaceStart_EntryWithoutLabelDoesNotMatch(t *testing.T) {
 
 	runner := startFake{list: reply(`{"sessions":[{"session_id":"s1"},{"session_id":"s2","label":null}]}`)}.runner()
 	code, stdout, _ := runWorkspaceCLI(t, runner, "start", "demo")
-	if code != 0 || stdout != "demo\n" || len(runner.Calls()) != 5 {
+	if code != 0 || stdout != "demo\n" || len(runner.Calls()) != 3 {
 		t.Fatalf("exit %d, stdout %q, calls %q", code, stdout, runner.Calls())
 	}
 }
@@ -128,7 +128,7 @@ func TestWorkspaceStart_OtherLabelsDoNotCount(t *testing.T) {
 	runner := startFake{list: reply(`{"sessions":[{"session_id":"s1","label":"demo-2"},{"session_id":"s2","label":"xdemo"},{"session_id":"s3","label":"Demo"}]}`)}.runner()
 	code, _, _ := runWorkspaceCLI(t, runner, "start", "demo")
 	equal(t, 0, code)
-	equal(t, 5, len(runner.Calls()))
+	equal(t, 3, len(runner.Calls()))
 }
 
 func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {
@@ -142,11 +142,11 @@ func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {
 			args = append(args, "-S", "sock")
 			want = append(want, "-S", server)
 		}
-		code, stdout, stderr := runWorkspaceCLI(t, runner, append(args, "nope")...)
+		code, stdout, stderr := runWorkspaceCLI(t, runner, append(args, "demo")...)
 
 		equal(t, 3, code, server)
 		equal(t, "", stdout)
-		equal(t, "utena: check: workspace nope not found\n", stderr)
+		equal(t, "utena: check: workspace demo not found\n", stderr)
 		calls := runner.Calls()
 		if len(calls) != 4 {
 			t.Fatalf("calls %q", calls)
@@ -264,7 +264,8 @@ func TestWorkspaceStart_AcceptsLongestName(t *testing.T) {
 	t.Parallel()
 
 	name := strings.Repeat("a", 63)
-	code, stdout, _ := runWorkspaceCLI(t, startFake{}.runner(), "start", name)
+	rw := newRecWorld(t, "h", name)
+	code, stdout, _ := runAppOn(context.Background(), rw.env, rw.client, startFake{}.runner(), &workspace.FakeFiles{}, "workspace", "start", name)
 	equal(t, 0, code)
 	equal(t, name+"\n", stdout)
 }

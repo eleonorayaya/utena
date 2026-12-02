@@ -11,6 +11,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/record"
 	"github.com/eleonorayaya/utena/internal/repo"
+	"github.com/eleonorayaya/utena/internal/roster"
 	"github.com/eleonorayaya/utena/internal/server"
 )
 
@@ -26,8 +27,10 @@ func NewRecordServer(t testing.TB) *RecordServer {
 	db := NewMigratedDB(t)
 	logger := Logger()
 	service := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
+	hosts := host.NewService(host.NewStore(db))
 	srv := httptest.NewServer(server.NewRouter(logger,
-		host.NewController(host.NewService(host.NewStore(db)), logger),
+		host.NewController(hosts, logger),
+		roster.NewController(roster.NewService(roster.NewStore(db), hosts), logger),
 		repo.NewController(service, logger),
 	))
 	t.Cleanup(srv.Close)

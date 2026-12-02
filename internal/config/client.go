@@ -10,6 +10,7 @@ import (
 
 type Client struct {
 	Server       string `json:"server,omitempty"`
+	Host         string `json:"host,omitempty"`
 	Timeout      string `json:"timeout,omitempty"`
 	ProbeTimeout string `json:"probe_timeout,omitempty"`
 }
