@@ -197,6 +197,33 @@ func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImpor
 	equal(t, []string{"sh", "demo", "scratch", "PORT", "--continue"}, withoutPort(t, runTail(t, runs[1])))
 }
 
+func TestWorkspaceNew_AnAdoptionSkipsAFileOfTheRemovedKindAndImportsTheRest(t *testing.T) {
+	t.Parallel()
+	rw := newRecWorld(t, "h")
+	files := adoptionFiles()
+	files.Entries = append(files.Entries, "old")
+	files.Contents[lifecycleStage+"/agents/old"] = "kind=crush\nid=\n"
+
+	code, stdout, stderr := newOn(t, rw, newRunner(existsOnHost), files, "demo")
+
+	equal(t, 0, code, stderr)
+	equal(t, "~/utena/workspaces/demo/docs\n", stdout)
+	equal(t, []string{"demo/impl:claude:" + claudeID + ":{}", "demo/scratch:opencode:<null>:{}"}, rw.agentRows())
+}
+
+func TestWorkspaceNew_AnAdoptionStillRefusesAnUnknownKind(t *testing.T) {
+	t.Parallel()
+	rw := newRecWorld(t, "h")
+	files := adoptionFiles()
+	files.Contents[lifecycleStage+"/agents/scratch"] = "kind=gpt\nid=\n"
+
+	code, _, stderr := newOn(t, rw, newRunner(existsOnHost), files, "demo")
+
+	equal(t, 4, code)
+	equal(t, "utena: records: scratch: unknown kind \"gpt\"\n", stderr)
+	equal(t, []string(nil), rw.agentRows())
+}
+
 func TestWorkspaceNew_AnAdoptionThatCannotReadAFileFailsRemovesTheRowAndImportsNothing(t *testing.T) {
 	t.Parallel()
 	rw := newRecWorld(t, "h")

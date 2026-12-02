@@ -142,8 +142,10 @@ func (f *follower) startFeed(ws, name string) (*feed, error) {
 			ev, err := events.Next()
 			if err != nil {
 				if feedCtx.Err() == nil {
-					if errors.Is(err, io.EOF) {
+					if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 						err = errors.New("the opencode event stream ended")
+					} else {
+						err = fmt.Errorf("the opencode event stream failed: %w", err)
 					}
 					fd.send(feedCtx, feedItem{err: err})
 				}

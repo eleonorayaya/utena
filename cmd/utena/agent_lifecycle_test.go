@@ -12,7 +12,7 @@ import (
 const (
 	claudeID       = "7d3f0c1e-5b2a-4c8d-9e1f-0a1b2c3d4e5f"
 	lifecycleStage = "/stage/ws-cp"
-	ocRec       = "kind=opencode\nid=\n"
+	ocRec          = "kind=opencode\nid=\n"
 )
 
 func claudeRec(id string) string { return "kind=claude\nid=" + id + "\n" }
