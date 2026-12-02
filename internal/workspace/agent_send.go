@@ -6,21 +6,34 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
 const (
 	ExitBusy         = 1
+	ExitTimeout      = 5
 	ExitBlocked      = 6
 	ExitFailed       = 7
 	ExitCannotFollow = 8
+	ExitStuck        = 9
+
+	DefaultStuck = 12 * time.Minute
+	maxPoll      = 10 * time.Second
+	minPoll      = time.Millisecond
 )
+
+type FollowOptions struct {
+	For   time.Duration
+	Stuck time.Duration
+}
 
 type Turn struct {
 	State string
 	Kind  string
 	Msg   string
+	Typed string
 }
 
 func (t Turn) ExitCode() int {
@@ -29,6 +42,10 @@ func (t Turn) ExitCode() int {
 		return ExitBlocked
 	case "error":
 		return ExitFailed
+	case "timeout":
+		return ExitTimeout
+	case "stuck":
+		return ExitStuck
 	}
 	return ExitDone
 }
@@ -41,6 +58,12 @@ func (t Turn) Lines() []string {
 	if (t.State == "blocked" || t.State == "error") && t.Msg != "" {
 		lines = append(lines, "msg: "+t.Msg)
 	}
+	if t.State == "timeout" || t.State == "stuck" {
+		lines = append(lines, "msg: "+t.Msg)
+		if t.Typed != "" {
+			lines = append(lines, "typed: "+t.Typed)
+		}
+	}
 	return lines
 }
 
@@ -51,18 +74,46 @@ type agentPane struct {
 	root   rex.Record
 }
 
-func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string) (Turn, error) {
+type follower struct {
+	svc    *Service
+	parent context.Context
+	ctx    context.Context
+	opts   FollowOptions
+	pane   agentPane
+	typed  string
+}
+
+func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
 	if prompt == "" {
 		return Turn{}, usageError("PROMPT must not be empty")
 	}
-	return s.followAgent(ctx, server, ws, name, "send", prompt, true)
+	return s.followAgent(ctx, server, ws, name, "send", prompt, true, opts)
 }
 
-func (s *Service) WaitAgent(ctx context.Context, server, ws, name string) (Turn, error) {
-	return s.followAgent(ctx, server, ws, name, "wait", "", false)
+func (s *Service) WaitAgent(ctx context.Context, server, ws, name string, opts FollowOptions) (Turn, error) {
+	return s.followAgent(ctx, server, ws, name, "wait", "", false, opts)
 }
 
-func (s *Service) followAgent(ctx context.Context, server, ws, name, step, prompt string, send bool) (Turn, error) {
+func (f *follower) deadlineHit() bool {
+	return f.parent.Err() == nil && errors.Is(f.ctx.Err(), context.DeadlineExceeded)
+}
+
+func (f *follower) timeout(during string) Turn {
+	msg := "no end of turn within " + f.opts.For.String()
+	if during != "" {
+		msg += " (during " + during + ")"
+	}
+	return Turn{State: "timeout", Msg: msg, Typed: f.typed}
+}
+
+func (f *follower) fail(during string, err error) (Turn, error) {
+	if f.deadlineHit() {
+		return f.timeout(during), nil
+	}
+	return Turn{}, err
+}
+
+func (s *Service) followAgent(parent context.Context, server, ws, name, step, prompt string, send bool, opts FollowOptions) (Turn, error) {
 	if !namePattern.MatchString(ws) {
 		return Turn{}, usageError("WS %q must match %s", ws, namePattern)
 	}
@@ -71,16 +122,27 @@ func (s *Service) followAgent(ctx context.Context, server, ws, name, step, promp
 	}
 	target := rex.Target{Session: ws, Server: server}
 
+	ctx := parent
+	if opts.For > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(parent, opts.For)
+		defer cancel()
+	}
+	f := &follower{svc: s, parent: parent, ctx: ctx, opts: opts}
+	if send {
+		f.typed = "no"
+	}
+
 	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
 	if err != nil {
-		return Turn{}, classifyStep("list", err)
+		return f.fail("list", classifyStep("list", err))
 	}
 	if !hasSession(sessions, ws) {
 		return Turn{}, &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
 	}
 	blocks, err := s.client.ListBlocks(ctx, target)
 	if err != nil {
-		return Turn{}, classifyStep("panes", err)
+		return f.fail("panes", classifyStep("panes", err))
 	}
 	var ids []string
 	for _, block := range blocks {
@@ -99,56 +161,61 @@ func (s *Service) followAgent(ctx context.Context, server, ws, name, step, promp
 
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
-		return Turn{}, classifyStep(step, err)
+		return f.fail("events", classifyStep(step, err))
 	}
 	defer stream.Close()
 	if err := waitLive(ctx, stream); err != nil {
-		return Turn{}, err
+		return f.fail("events", err)
 	}
 	stream.Discard()
 
 	records, err := s.client.ProgramStatus(ctx, target, id)
 	if err != nil {
-		return Turn{}, classifyStep("status", err)
+		return f.fail("status", classifyStep("status", err))
 	}
 	root, ok := rex.Root(records)
 	if !ok {
 		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends", name)}
 	}
-	pane := agentPane{target: target, id: id, stream: stream, root: root}
+	f.pane = agentPane{target: target, id: id, stream: stream, root: root}
 	if send {
-		return s.sendTurn(ctx, pane, name, prompt)
+		return f.sendTurn(name, prompt)
 	}
 	if root.State != "working" {
 		return turnOf(root)
 	}
-	record, err := followTurn(ctx, pane, false)
-	if err != nil {
-		return Turn{}, err
-	}
-	return turnOf(record)
+	return f.follow(false)
 }
 
-func (s *Service) sendTurn(ctx context.Context, pane agentPane, name, prompt string) (Turn, error) {
-	switch pane.root.State {
-	case "working":
-		return Turn{}, &Error{Code: ExitBusy, Err: fmt.Errorf("send: %s is working", name)}
-	case "blocked":
-		detail := strings.TrimSpace(pane.root.Kind + " " + pane.root.Msg)
+func (f *follower) sendTurn(name, prompt string) (Turn, error) {
+	state := f.pane.root.State
+	var earlier rex.Record
+	if state == "working" {
+		turn, err := f.follow(false)
+		if err != nil || turn.State == "timeout" || turn.State == "stuck" {
+			return turn, err
+		}
+		earlier = rex.Record{State: turn.State, Kind: turn.Kind, Msg: turn.Msg}
+		state = turn.State
+	} else {
+		earlier = f.pane.root
+	}
+	if state == "blocked" {
+		detail := strings.TrimSpace(earlier.Kind + " " + earlier.Msg)
 		return Turn{}, &Error{Code: ExitBusy, Err: fmt.Errorf("send: %s is blocked: %s", name, detail)}
 	}
-	if err := s.client.Send(ctx, pane.target, pane.id, prompt); err != nil {
+	if f.deadlineHit() {
+		return f.timeout(""), nil
+	}
+	if err := f.svc.client.Send(f.parent, f.pane.target, f.pane.id, prompt); err != nil {
 		return Turn{}, classifyStep("send", err)
 	}
-	if err := s.client.SendKey(ctx, pane.target, pane.id, "enter"); err != nil {
+	f.typed = "yes"
+	if err := f.svc.client.SendKey(f.parent, f.pane.target, f.pane.id, "enter"); err != nil {
 		stepErr := classifyStep("send", err).(*Error)
 		return Turn{}, &Error{Code: stepErr.Code, Err: fmt.Errorf("send: the text is typed but not submitted: %w", err)}
 	}
-	record, err := followTurn(ctx, pane, true)
-	if err != nil {
-		return Turn{}, err
-	}
-	return turnOf(record)
+	return f.follow(true)
 }
 
 func turnOf(record rex.Record) (Turn, error) {
@@ -171,19 +238,56 @@ func waitLive(ctx context.Context, stream *rex.Stream) error {
 	}
 }
 
-func followTurn(ctx context.Context, pane agentPane, needWorking bool) (rex.Record, error) {
+type poller struct {
+	interval time.Duration
+	next     time.Time
+	last     string
+	since    time.Time
+	have     bool
+}
+
+func pollInterval(stuck time.Duration) time.Duration {
+	return min(max(stuck/5, minPoll), maxPoll)
+}
+
+func (f *follower) follow(needWorking bool) (Turn, error) {
 	started := !needWorking
+	var p *poller
+	if f.opts.Stuck > 0 {
+		interval := pollInterval(f.opts.Stuck)
+		p = &poller{interval: interval, next: time.Now().Add(interval)}
+	}
 	for {
-		event, err := pane.stream.Next(ctx)
-		if err != nil {
-			return rex.Record{}, streamError(err)
+		if f.deadlineHit() {
+			return f.timeout(""), nil
 		}
-		if event.BlockID != pane.id {
+		eventCtx := f.ctx
+		stop := func() {}
+		if p != nil {
+			if !time.Now().Before(p.next) {
+				if turn, done, err := f.poll(p); done {
+					return turn, err
+				}
+				continue
+			}
+			var cancel context.CancelFunc
+			eventCtx, cancel = context.WithDeadline(f.ctx, p.next)
+			stop = cancel
+		}
+		event, err := f.pane.stream.Next(eventCtx)
+		stop()
+		if err != nil {
+			if p != nil && f.ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+				continue
+			}
+			return f.fail("", streamError(err))
+		}
+		if event.BlockID != f.pane.id {
 			continue
 		}
 		switch event.Kind {
 		case rex.KindBlockClosed, rex.KindChildExited:
-			return rex.Record{}, &Error{Code: ExitNoHost, Err: errors.New("follow events: the pane closed or its program exited")}
+			return Turn{}, &Error{Code: ExitNoHost, Err: errors.New("follow events: the pane closed or its program exited")}
 		case rex.KindStatusChanged:
 			if !rex.IsRoot(event.StatusID) {
 				continue
@@ -193,10 +297,32 @@ func followTurn(ctx context.Context, pane agentPane, needWorking bool) (rex.Reco
 				continue
 			}
 			if started {
-				return rex.Record{State: event.State, Kind: event.StatusKind, Msg: event.Msg}, nil
+				return turnOf(rex.Record{State: event.State, Kind: event.StatusKind, Msg: event.Msg})
 			}
 		}
 	}
+}
+
+func (f *follower) poll(p *poller) (Turn, bool, error) {
+	screen, err := f.svc.client.Capture(f.ctx, f.pane.target, f.pane.id)
+	if err != nil {
+		turn, err := f.fail("capture", classifyStep("capture", err))
+		return turn, true, err
+	}
+	if f.deadlineHit() {
+		return f.timeout(""), true, nil
+	}
+	masked := Activity(f.pane.root.App, screen)
+	now := time.Now()
+	p.next = now.Add(p.interval)
+	if !p.have || masked != p.last {
+		p.have, p.last, p.since = true, masked, now
+		return Turn{}, false, nil
+	}
+	if now.Sub(p.since) >= f.opts.Stuck {
+		return Turn{State: "stuck", Msg: "no progress on the pane for " + f.opts.Stuck.String(), Typed: f.typed}, true, nil
+	}
+	return Turn{}, false, nil
 }
 
 func streamError(err error) error {
