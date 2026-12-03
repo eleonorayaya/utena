@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"log/slog"
@@ -12,29 +13,61 @@ import (
 
 const healthPath = "/healthz"
 
-func NewHandler(logger *slog.Logger, token string, controllers ...Controller) http.Handler {
-	return RequireToken(logger, token, NewRouter(logger, controllers...))
+type Authenticator interface {
+	Authenticate(ctx context.Context, authorization string) (subject, reason string)
 }
 
-func RequireToken(logger *slog.Logger, token string, next http.Handler) http.Handler {
-	want := sha256.Sum256([]byte(token))
+type TokenAuth struct {
+	want [sha256.Size]byte
+}
+
+var _ Authenticator = (*TokenAuth)(nil)
+
+func NewTokenAuth(token string) *TokenAuth {
+	return &TokenAuth{want: sha256.Sum256([]byte(token))}
+}
+
+func (a *TokenAuth) Authenticate(_ context.Context, authorization string) (string, string) {
+	if presented, ok := bearer(authorization); ok {
+		got := sha256.Sum256([]byte(presented))
+		if subtle.ConstantTimeCompare(got[:], a.want[:]) == 1 {
+			return "", ""
+		}
+	}
+	if authorization == "" {
+		return "", "missing"
+	}
+	return "", "wrong"
+}
+
+type subjectKey struct{}
+
+func Subject(ctx context.Context) string {
+	s, _ := ctx.Value(subjectKey{}).(string)
+	return s
+}
+
+func NewHandler(logger *slog.Logger, token string, controllers ...Controller) http.Handler {
+	return NewAuthHandler(logger, NewTokenAuth(token), controllers...)
+}
+
+func NewAuthHandler(logger *slog.Logger, auth Authenticator, controllers ...Controller) http.Handler {
+	return RequireAuth(logger, auth, NewRouter(logger, controllers...))
+}
+
+func RequireAuth(logger *slog.Logger, auth Authenticator, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.EscapedPath() == healthPath {
 			next.ServeHTTP(w, r)
 			return
 		}
-		header := r.Header.Get("Authorization")
-		presented, ok := bearer(header)
-		if ok {
-			got := sha256.Sum256([]byte(presented))
-			if subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
-				next.ServeHTTP(w, r)
-				return
+		subject, reason := auth.Authenticate(r.Context(), r.Header.Get("Authorization"))
+		if reason == "" {
+			if subject != "" {
+				r = r.WithContext(context.WithValue(r.Context(), subjectKey{}, subject))
 			}
-		}
-		reason := "wrong"
-		if header == "" {
-			reason = "missing"
+			next.ServeHTTP(w, r)
+			return
 		}
 		logger.WarnContext(r.Context(), "request rejected",
 			"method", r.Method, "path", r.URL.Path, "remote", r.RemoteAddr, "token", reason)

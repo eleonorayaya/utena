@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/oidc"
 	"github.com/eleonorayaya/utena/internal/project"
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
@@ -41,6 +42,21 @@ func serverToken(env environment, path string, pathErr error) (string, error) {
 	return token, nil
 }
 
+func noToken(env environment, path string, pathErr error) error {
+	if pathErr != nil {
+		path = ""
+	}
+	_, err := config.LoadToken(env.lookup, path)
+	if errors.Is(err, config.ErrNoToken) {
+		return nil
+	}
+	where := "environment " + config.EnvToken
+	if pathErr == nil {
+		where += " and remove the file " + config.TokenPath(path)
+	}
+	return fmt.Errorf("server.auth is oidc, so a token must not be set: unset %s", where)
+}
+
 func newServer(stderr io.Writer, env environment) *cobra.Command {
 	var flagSettings config.Server
 	cmd := &cobra.Command{
@@ -55,9 +71,6 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 
 			path, pathErr := config.Path(env.lookup, env.userConfigDir)
 			_, hasEnvToken := env.lookup(config.EnvToken)
-			if pathErr != nil && !hasEnvToken {
-				return fail(exitcode.Failure, "%v", pathErr)
-			}
 			var cfg config.Config
 			cfg.Server.Defaults()
 			if pathErr == nil {
@@ -70,16 +83,35 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			if err := cfg.Server.Validate(); err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
-			token, err := serverToken(env, path, pathErr)
-			if err != nil {
-				return fail(exitcode.Usage, "%v", err)
-			}
 			s := cfg.Server
+			oidcMode := s.Auth == config.AuthOIDC
+			var token string
+			if oidcMode {
+				if err := noToken(env, path, pathErr); err != nil {
+					return fail(exitcode.Usage, "%v", err)
+				}
+			} else {
+				if pathErr != nil && !hasEnvToken {
+					return fail(exitcode.Failure, "%v", pathErr)
+				}
+				var err error
+				if token, err = serverToken(env, path, pathErr); err != nil {
+					return fail(exitcode.Usage, "%v", err)
+				}
+			}
 
 			logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: s.LogLevelValue()}))
 			queryLogger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: s.DatabaseLogLevelValue()}))
 
 			ctx := cmd.Context()
+			var verifier *oidc.Verifier
+			if oidcMode {
+				var err error
+				verifier, err = oidc.NewVerifier(ctx, oidc.Settings{Issuer: s.OIDCIssuer, Audience: s.OIDCAudience, Timeout: s.OIDCTimeoutValue()}, env.providerClient(), env.clock(), logger)
+				if err != nil {
+					return fail(exitcode.Failure, "%v", err)
+				}
+			}
 			db, err := database.New(s.DatabaseURL, s.DatabaseTimeoutValue(), queryLogger)
 			if err != nil {
 				return fail(exitcode.Failure, "%v", err)
@@ -100,14 +132,19 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 			rosters := roster.NewService(roster.NewStore(db), hosts)
 			projects := project.NewService(project.NewStore(db), hosts, repos)
-			handler := server.NewHandler(logger, token,
+			controllers := []server.Controller{
 				health.NewController(health.NewService(db), logger),
 				host.NewController(hosts, logger),
 				roster.NewController(rosters, logger),
 				repo.NewController(repos, logger),
 				project.NewController(projects, logger),
 				assignment.NewController(assignment.NewService(assignment.NewStore(db), hosts, rosters, projects), logger),
-			)
+			}
+			var auth server.Authenticator = server.NewTokenAuth(token)
+			if oidcMode {
+				auth = verifier
+			}
+			handler := server.NewAuthHandler(logger, auth, controllers...)
 			if err := server.Run(ctx, ln, handler, s.ShutdownTimeoutValue(), logger); err != nil {
 				return fail(exitcode.Failure, "%v", err)
 			}

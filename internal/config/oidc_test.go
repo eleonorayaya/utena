@@ -1,0 +1,86 @@
+package config_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/config"
+)
+
+func serverWith(change func(s *config.Server)) config.Server {
+	var s config.Server
+	s.Defaults()
+	s.DatabaseURL = "postgres://x"
+	change(&s)
+	return s
+}
+
+func TestServer_ValidateAuthSettings(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		change func(s *config.Server)
+		key    string
+	}{
+		{"token mode with nothing new set", func(*config.Server) {}, ""},
+		{"a bad mode", func(s *config.Server) { s.Auth = "saml" }, "server.auth"},
+		{"oidc with no issuer", func(s *config.Server) { s.Auth = "oidc"; s.OIDCAudience = "https://r.example.test/api" }, "server.oidc_issuer"},
+		{"oidc with an http issuer", func(s *config.Server) {
+			s.Auth, s.OIDCIssuer, s.OIDCAudience = "oidc", "http://idp.example.test", "https://r.example.test/api"
+		}, "server.oidc_issuer"},
+		{"oidc with a trailing slash", func(s *config.Server) {
+			s.Auth, s.OIDCIssuer, s.OIDCAudience = "oidc", "https://idp.example.test/", "https://r.example.test/api"
+		}, "server.oidc_issuer"},
+		{"oidc with a query", func(s *config.Server) {
+			s.Auth, s.OIDCIssuer, s.OIDCAudience = "oidc", "https://idp.example.test?x=1", "https://r.example.test/api"
+		}, "server.oidc_issuer"},
+		{"oidc with no audience", func(s *config.Server) { s.Auth, s.OIDCIssuer = "oidc", "https://idp.example.test" }, "server.oidc_audience"},
+		{"oidc with a bad timeout", func(s *config.Server) {
+			s.Auth, s.OIDCIssuer, s.OIDCAudience, s.OIDCTimeout = "oidc", "https://idp.example.test", "a", "soon"
+		}, "server.oidc_timeout"},
+		{"oidc complete", func(s *config.Server) {
+			s.Auth, s.OIDCIssuer, s.OIDCAudience, s.OIDCTimeout = "oidc", "https://idp.example.test/path", "a", "2s"
+		}, ""},
+		{"token mode with an issuer", func(s *config.Server) { s.OIDCIssuer = "https://idp.example.test" }, "server.oidc_issuer"},
+		{"token mode with an audience", func(s *config.Server) { s.OIDCAudience = "a" }, "server.oidc_audience"},
+		{"token mode with a timeout", func(s *config.Server) { s.OIDCTimeout = "9s" }, "server.oidc_timeout"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := serverWith(tt.change)
+			err := s.Validate()
+			if tt.key == "" {
+				assert.NoError(t, err)
+				return
+			}
+			var se *config.SettingError
+			require.ErrorAs(t, err, &se)
+			assert.Equal(t, tt.key, se.Key)
+		})
+	}
+}
+
+func TestOrigin_ComparesSchemeHostAndPortWithDefaults(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		a, b string
+		same bool
+	}{
+		{"https://r.example.test", "https://r.example.test:443/api", true},
+		{"https://R.example.test/api", "https://r.example.test", true},
+		{"http://127.0.0.1:8484", "http://127.0.0.1:8484/api", true},
+		{"https://r.example.test", "http://r.example.test", false},
+		{"https://r.example.test", "https://r.example.test:8443", false},
+		{"https://r.example.test", "https://s.example.test", false},
+	}
+	for _, tt := range tests {
+		a, err := config.Origin(tt.a)
+		require.NoError(t, err)
+		b, err := config.Origin(tt.b)
+		require.NoError(t, err)
+		assert.Equal(t, tt.same, a == b, "%s %s", tt.a, tt.b)
+	}
+}
