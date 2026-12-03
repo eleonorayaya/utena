@@ -35,8 +35,6 @@ const (
 	DefaultTimeout        = 5 * time.Second
 )
 
-// Settings are the pool cap and the database timeout of a test database. A zero
-// field means the default.
 type Settings struct {
 	MaxConnections int
 	Timeout        time.Duration
@@ -54,8 +52,6 @@ func (s Settings) withDefaults() Settings {
 
 func Logger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-// ParseTestDatabase is the only reader of the value of UTENA_TEST_DATABASE: the
-// suite runs against sqlite or postgres, and anything else, or nothing, is an error.
 func ParseTestDatabase(value string) (database.Dialect, error) {
 	switch value {
 	case string(database.SQLite):
@@ -73,9 +69,6 @@ func runDialect(t testing.TB) database.Dialect {
 	return d
 }
 
-// NewDatabaseURL makes a fresh database for the run and returns its URL: a file in
-// the test's temporary directory for SQLite, a new database on the test server
-// for Postgres.
 func NewDatabaseURL(t testing.TB) string {
 	t.Helper()
 	if runDialect(t) == database.SQLite {
@@ -110,7 +103,6 @@ func NewDatabaseURL(t testing.TB) string {
 	return u.String()
 }
 
-// OpenURL opens a database URL through the same parse and constructors the server uses.
 func OpenURL(t testing.TB, databaseURL string, s Settings) *database.DB {
 	t.Helper()
 	s = s.withDefaults()
@@ -149,13 +141,11 @@ func NewMigratedDBWith(t testing.TB, s Settings) *database.DB {
 	return db
 }
 
-// Arms holds the two halves of a test that differs by database.
 type Arms struct {
 	Postgres func(t testing.TB)
 	SQLite   func(t testing.TB)
 }
 
-// OnDialect runs the arm for db's database and fails the test if either arm is missing.
 func OnDialect(t testing.TB, db *database.DB, arms Arms) {
 	t.Helper()
 	require.NotNil(t, arms.Postgres, "OnDialect needs a Postgres arm")
@@ -291,8 +281,6 @@ func (f *Forwarder) pipe(from, to net.Conn) {
 	}
 }
 
-// PostgresConnections counts the connections to the test database in databaseURL
-// from a separate admin connection, not counting that one.
 func PostgresConnections(t testing.TB, databaseURL string) int {
 	t.Helper()
 	admin := os.Getenv(EnvDatabaseURL)

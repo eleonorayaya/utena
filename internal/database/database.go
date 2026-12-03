@@ -37,10 +37,6 @@ func NewPostgres(url string, timeout time.Duration, maxConnections int, queryLog
 	return open(postgres.New(postgres.Config{Conn: sqlDB}), sqlDB, Postgres, timeout, maxConnections, queryLogger, nil)
 }
 
-// NewSQLite opens the file at path, an absolute path. The pragmas run in this
-// order on every new connection: busy_timeout first, so the switch to WAL on a
-// fresh file waits no longer than timeout. _time_format is never set, because the
-// driver then ignores _txlock.
 func NewSQLite(path string, timeout time.Duration, maxConnections int, queryLogger *slog.Logger) (*DB, error) {
 	query := url.Values{}
 	query.Add("_pragma", "busy_timeout("+strconv.FormatInt(timeout.Milliseconds(), 10)+")")
@@ -76,7 +72,6 @@ func (d *DB) Gorm() *gorm.DB { return d.gorm }
 
 func (d *DB) Dialect() Dialect { return d.dialect }
 
-// Stats reports the connection pool, for tests of the cap.
 func (d *DB) Stats() sql.DBStats { return d.sql.Stats() }
 
 func (d *DB) Context(ctx context.Context) (context.Context, context.CancelFunc) {

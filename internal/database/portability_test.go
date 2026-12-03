@@ -51,8 +51,6 @@ func TestMigrate_AMigrationInTheOldStyleIsRefusedBeforeItRuns(t *testing.T) {
 	assert.Empty(t, tablesAmong(t, db, "schema_migrations"))
 }
 
-// rebuildAgents is a later migration that adds a third agent kind. SQLite cannot
-// change a CHECK in place, so it rebuilds the table other tables reference.
 func rebuildAgents(version string, copyWhere string) database.Migration {
 	return database.MakeMigration(version, nil,
 		[]string{
@@ -126,9 +124,7 @@ func TestMigrate_ARebuildThatLosesAParentRowFailsAndLeavesTheOldSchemaAndRows(t 
 	before := testsupport.Schema(t, db)
 	var list []database.Migration
 	testsupport.OnDialect(t, db, testsupport.Arms{
-		// The copy skips one agent, so agent_tags is left with a row without its parent.
 		SQLite: func(t testing.TB) { list = withRebuild(rebuildAgents("0099_lossy", "WHERE name <> 'impl'")) },
-		// Postgres has no such check; the equivalent is a statement the existing rows violate.
 		Postgres: func(t testing.TB) {
 			list = withRebuild(database.MakeMigration("0099_lossy", nil,
 				[]string{"ALTER TABLE agents ADD CONSTRAINT agents_only_gemini CHECK (kind = 'gemini')"},
@@ -298,7 +294,6 @@ func TestMigrate_AStuckDatabaseFailsWithinTheTimeout(t *testing.T) {
 			forwarder.Stall()
 			db = testsupport.OpenURL(t, u.String(), testsupport.Settings{Timeout: 300 * time.Millisecond})
 		},
-		// A locked file does not fail SELECT 1, so the startup Migrate, which takes the write lock, is what fails.
 		SQLite: func(t testing.TB) {
 			db = testsupport.OpenURL(t, databaseURL, testsupport.Settings{Timeout: 300 * time.Millisecond})
 			testsupport.HoldWriteLock(t, databaseURL)
@@ -376,7 +371,6 @@ func TestDB_TheCapHoldsUnderLoadWithThePeakForced(t *testing.T) {
 			assert.EqualValues(t, capacity, maxBody.Load(), "three bodies run at once")
 			assert.Equal(t, capacity, serverSide, "server-side connections while held")
 		},
-		// _txlock=immediate lets one transaction body run at a time, the other connections wait in BEGIN.
 		SQLite: func(t testing.TB) { assert.LessOrEqual(t, maxBody.Load(), int64(capacity)) },
 	})
 }

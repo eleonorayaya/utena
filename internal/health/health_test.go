@@ -60,7 +60,6 @@ func TestController_HealthzIs503WithinTheTimeoutWhenTheDatabaseNeverAnswers(t *t
 			db, err = database.NewPostgres(fmt.Sprintf("postgres://u:p@%s/d", testsupport.HangingListener(t)), 300*time.Millisecond, 4, testsupport.Logger())
 			require.NoError(t, err)
 		},
-		// A SQLite file answers SELECT 1 unless no connection is free: hold the whole pool.
 		SQLite: func(t testing.TB) {
 			var err error
 			db, err = database.NewSQLite(filepath.Join(t.TempDir(), "record.db"), 300*time.Millisecond, 2, testsupport.Logger())

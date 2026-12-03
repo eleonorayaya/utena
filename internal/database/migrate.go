@@ -15,12 +15,6 @@ import (
 
 const advisoryLockID = 7261839
 
-// A migration has one of two forms. portable is SQL that runs on both databases;
-// the one token it may use is {timestamp}, expanded to timestamptz on Postgres and
-// datetime on SQLite. postgres and sqlite are one list per database, both
-// non-empty, for anything that is not portable. sqliteRebuild is valid only in the
-// pair form: it marks a SQLite migration that rebuilds a table other tables
-// reference (see applyRebuild).
 type migration struct {
 	version       string
 	portable      []string
@@ -131,8 +125,6 @@ var migrations = []migration{
 			`ALTER TABLE agents DROP CONSTRAINT agents_kind_check`,
 			`ALTER TABLE agents ADD CONSTRAINT agents_kind_check CHECK (kind IN ('claude', 'opencode'))`,
 		},
-		// SQLite cannot change a CHECK, so the table is rebuilt. Nothing references
-		// agents yet at this version, so the DROP cascades to nothing.
 		sqlite: []string{
 			`CREATE TABLE agents_new (
 				id text PRIMARY KEY,
@@ -231,8 +223,6 @@ func (d *DB) apply(ctx context.Context, m migration) (bool, error) {
 		return d.applyRebuild(ctx, m)
 	}
 	applied := false
-	// On SQLite the transaction starts as BEGIN IMMEDIATE (_txlock=immediate), which
-	// takes the write lock and so serialises two starters; Postgres uses an advisory lock.
 	err := d.gorm.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if d.dialect == Postgres {
 			if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", advisoryLockID).Error; err != nil {
@@ -263,11 +253,6 @@ func (d *DB) apply(ctx context.Context, m migration) (bool, error) {
 	return applied, err
 }
 
-// applyRebuild runs a SQLite migration that rebuilds a table other tables
-// reference, by the procedure in the SQLite documentation: foreign keys off (a
-// no-op inside a transaction, so before BEGIN), the rebuild, foreign_key_check,
-// commit, foreign keys on. It holds one connection throughout. A connection that
-// might still have foreign keys off is discarded, never returned to the pool.
 func (d *DB) applyRebuild(ctx context.Context, m migration) (applied bool, err error) {
 	conn, err := d.sql.Conn(ctx)
 	if err != nil {

@@ -82,7 +82,6 @@ func TestServer_DatabaseThatCannotBeReachedExitsOneWithinTheTimeout(t *testing.T
 	var databaseURL string
 	testsupport.OnDialect(t, testsupport.NewDB(t), testsupport.Arms{
 		Postgres: func(t testing.TB) { databaseURL = "postgres://u:p@" + testsupport.HangingListener(t) + "/d" },
-		// The wiring creates a missing parent directory, so the parent here is a regular file.
 		SQLite: func(t testing.TB) {
 			file := filepath.Join(t.TempDir(), "file")
 			require.NoError(t, os.WriteFile(file, nil, 0o600))
@@ -176,14 +175,12 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 			hold = forwarder.Stall
 			stuck = func() bool { return forwarder.Held() > 0 }
 		},
-		// On SQLite the stuck request is a write that waits behind a second connection holding the write lock.
 		SQLite: func(t testing.TB) {
 			var from time.Time
 			hold = func() {
 				from = time.Now()
 				testsupport.HoldWriteLock(t, dbURL.String())
 			}
-			// Nothing on the server side shows the request waiting, so it counts as stuck after a moment.
 			stuck = func() bool { return time.Since(from) > 300*time.Millisecond }
 		},
 	})

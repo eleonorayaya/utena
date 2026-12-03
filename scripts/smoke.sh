@@ -8,7 +8,7 @@ case "$kind" in
   *) echo "usage: smoke.sh sqlite|postgres" >&2; exit 2 ;;
 esac
 listen=127.0.0.1:18484
-db="utena_smoke_$"
+db="utena_smoke_$$"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/utena-smoke.XXXXXX")
 pid=""
 was_running=""
@@ -40,8 +40,6 @@ if [ "$kind" = postgres ]; then
   docker exec "$name" psql -U postgres -q -c "CREATE DATABASE $db"
   database_url="postgres://postgres:utena@127.0.0.1:$port/$db"
 else
-  # The bare sqlite: URL means $HOME/utena/record.db, so HOME is a temporary directory:
-  # nothing under the real ~/utena is touched.
   mkdir "$tmp/home"
   export HOME="$tmp/home"
   database_url="sqlite:"
@@ -88,7 +86,6 @@ if [ "$kind" = postgres ]; then
   test "$expected" -ge 1
   test "$applied" -eq "$expected"
 else
-  # The migrations are read from the server's log lines; there is no psql.
   echo "'migration applied' lines: $applied"
   test "$applied" -ge 1
   test -f "$tmp/home/utena/record.db"

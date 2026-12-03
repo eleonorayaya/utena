@@ -59,7 +59,6 @@ func noToken(env environment, path string, pathErr error) error {
 	return fmt.Errorf("server.auth is oidc, so a token must not be set: unset %s", where)
 }
 
-// openDatabase is the one place that picks the database from server.database_url.
 func openDatabase(env environment, s config.Server, queryLogger *slog.Logger) (*database.DB, error) {
 	target, err := config.ParseDatabaseURL(s.DatabaseURL)
 	if err != nil {

@@ -18,8 +18,6 @@ type Column struct {
 	NotNull bool
 }
 
-// Index is a primary key (named TABLE_pkey), a UNIQUE constraint (named
-// TABLE_COLUMNS_key) or a CREATE INDEX, so the two databases agree on names.
 type Index struct {
 	Name    string
 	Unique  bool
@@ -40,9 +38,6 @@ type Table struct {
 
 type SchemaInfo map[string]Table
 
-// Schema reads the tables of db from its catalog. Kinds are strict: only the
-// declared types the record uses are accepted, per database, and any other type
-// fails the test with its name.
 func Schema(t testing.TB, db *database.DB) SchemaInfo {
 	t.Helper()
 	var s SchemaInfo

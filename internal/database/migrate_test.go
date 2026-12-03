@@ -199,8 +199,7 @@ func TestMigrate_ARowWithoutAnIDIsRejectedOnPostgresOnlyAndIDsComeFromTheModels(
 
 	testsupport.OnDialect(t, db, testsupport.Arms{
 		Postgres: func(t testing.TB) { assert.Error(t, g.Exec(insert).Error) },
-		// A SQLite text PRIMARY KEY may be NULL. Ids always come from the models' BeforeCreate.
-		SQLite: func(t testing.TB) { assert.NoError(t, g.Exec(insert).Error) },
+		SQLite:   func(t testing.TB) { assert.NoError(t, g.Exec(insert).Error) },
 	})
 	host := &record.Host{Name: "h1", Endpoint: "e"}
 	require.NoError(t, g.Create(host).Error)
@@ -284,7 +283,6 @@ func TestDB_PingFailsWhenNothingAnswers(t *testing.T) {
 				return database.NewPostgres(fmt.Sprintf("postgres://u:p@%s/d", addr), 300*time.Millisecond, 4, testsupport.Logger())
 			}
 		},
-		// A path whose parent does not exist: the driver cannot open it, at once or at the first query.
 		SQLite: func(t testing.TB) {
 			path := filepath.Join(t.TempDir(), "missing", "record.db")
 			open = func() (*database.DB, error) {

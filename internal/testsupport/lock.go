@@ -16,9 +16,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/database"
 )
 
-// HoldWriteLock takes the write lock of a SQLite database from a second
-// connection (BEGIN IMMEDIATE) and keeps it until the returned function is
-// called or the test ends.
 func HoldWriteLock(t testing.TB, databaseURL string) (release func()) {
 	t.Helper()
 	target, err := config.ParseDatabaseURL(databaseURL)
@@ -45,8 +42,6 @@ func HoldWriteLock(t testing.TB, databaseURL string) (release func()) {
 	return release
 }
 
-// OnConnections holds n pooled connections at the same time, each pinned to its
-// own *gorm.DB, and runs f on each. The pool cap must be at least n.
 func OnConnections(t testing.TB, db *database.DB, n int, f func(g *gorm.DB)) {
 	t.Helper()
 	var arrived atomic.Int64
@@ -75,8 +70,6 @@ func OnConnections(t testing.TB, db *database.DB, n int, f func(g *gorm.DB)) {
 	}
 }
 
-// HoldConnections pins n pooled connections until the returned function is
-// called or the test ends, so the pool is exhausted when n is its cap.
 func HoldConnections(t testing.TB, db *database.DB, n int) (release func()) {
 	t.Helper()
 	done := make(chan struct{})
