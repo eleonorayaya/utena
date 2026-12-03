@@ -38,14 +38,13 @@ trap cleanup EXIT
 if [ "$kind" = postgres ]; then
   task postgres:up
   docker exec "$name" psql -U postgres -q -c "CREATE DATABASE $db"
-  cat >"$tmp/config.json" <<EOF
-{"server":{"listen":"$listen","database_url":"postgres://postgres:utena@127.0.0.1:$port/$db","shutdown_timeout":"5s"}}
-EOF
+  database="\"database_url\":\"postgres://postgres:utena@127.0.0.1:$port/$db\""
 else
-  cat >"$tmp/config.json" <<EOF
-{"server":{"listen":"$listen","sqlite":"$tmp/record.db","shutdown_timeout":"5s"}}
-EOF
+  database="\"sqlite\":\"$tmp/record.db\""
 fi
+cat >"$tmp/config.json" <<EOF
+{"server":{"listen":"$listen",$database,"shutdown_timeout":"5s"}}
+EOF
 export UTENA_CONFIG="$tmp/config.json"
 openssl rand -hex 32 | out/utena config set token
 test "$(stat -f %Lp "$tmp/token" 2>/dev/null || stat -c %a "$tmp/token")" = 600

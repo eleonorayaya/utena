@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -20,8 +19,6 @@ const (
 )
 
 const MinDatabaseConnections = 2
-
-var errBothDatabases = errors.New("server.database_url and server.sqlite are both set: set only one (Postgres: file key server.database_url or environment UTENA_DATABASE_URL; SQLite: file key server.sqlite, environment UTENA_SQLITE or flag --sqlite)")
 
 type Server struct {
 	Auth                   string `json:"auth,omitempty"`
@@ -154,15 +151,14 @@ func (s *Server) Validate() error {
 				problem = fmt.Sprintf("must be host:port, got %q", *st.value)
 			}
 		case "server.database_url":
-			switch {
-			case *st.value != "" && s.SQLite != "":
-				return errBothDatabases
-			case *st.value == "" && s.SQLite == "":
+			if *st.value == "" && s.SQLite == "" {
 				problem = "is required"
 			}
 		case "server.sqlite":
 			switch {
 			case *st.value == "":
+			case s.DatabaseURL != "":
+				problem = "and server.database_url are both set; set only one"
 			case strings.Contains(*st.value, ":memory:"):
 				problem = "must name a file on disk, not :memory:"
 			case !path.IsAbs(*st.value):

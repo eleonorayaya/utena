@@ -193,7 +193,7 @@ func TestServer_SQLiteIsNotSetByAnEmptyEnvironmentValueAndIsAFileKey(t *testing.
 
 func TestServer_ValidateTheDatabaseChoice(t *testing.T) {
 	t.Parallel()
-	const both = "server.database_url and server.sqlite are both set"
+	const both = "server.sqlite and server.database_url are both set; set only one (file key server.sqlite, environment UTENA_SQLITE, flag --sqlite)"
 
 	tests := []struct {
 		name      string
