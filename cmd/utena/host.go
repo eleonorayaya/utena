@@ -38,12 +38,12 @@ func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 			if err := api.ValidateEndpoint(endpoint); err != nil {
 				return exitWith(stderr, exitcode.Usage, "host add: %v", err)
 			}
-			rec, err := openServer(stderr, env, "host add")
+			conn, err := openServer(stderr, env, "host add")
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
-			_, err = rec.api.GetHost(ctx, name)
+			_, err = conn.api.GetHost(ctx, name)
 			switch {
 			case err == nil:
 				return exitWith(stderr, exitcode.Failure, "host add: host %s already exists", name)
@@ -55,7 +55,7 @@ func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 					return exitWith(stderr, exitcode.Other, "host add: install: %v", err)
 				}
 			}
-			if _, err := rec.api.AddHost(ctx, name, endpoint); err != nil {
+			if _, err := conn.api.AddHost(ctx, name, endpoint); err != nil {
 				code := exitcode.Other
 				if refusal(err) {
 					code = exitcode.Failure
@@ -75,12 +75,12 @@ func newHostLs(stderr io.Writer, client *rex.Client, env environment) *cobra.Com
 		Short: "List hosts and whether Rex answers on them",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			rec, err := openServer(stderr, env, "host ls")
+			conn, err := openServer(stderr, env, "host ls")
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
-			hosts, err := rec.api.ListHosts(ctx)
+			hosts, err := conn.api.ListHosts(ctx)
 			if err != nil {
 				return exitWith(stderr, exitcode.Other, "%s", hostError("host ls", err))
 			}
@@ -91,7 +91,7 @@ func newHostLs(stderr io.Writer, client *rex.Client, env environment) *cobra.Com
 				go func() {
 					defer wg.Done()
 					status[i] = "not reachable"
-					if client.Probe(ctx, h.Endpoint, rec.cfg.ProbeTimeoutValue()) == nil {
+					if client.Probe(ctx, h.Endpoint, conn.cfg.ProbeTimeoutValue()) == nil {
 						status[i] = "reachable"
 					}
 				}()
@@ -114,11 +114,11 @@ func newHostRm(stderr io.Writer, env environment) *cobra.Command {
 			if err := api.ValidateHostName(args[0]); err != nil {
 				return exitWith(stderr, exitcode.Usage, "host rm: %v", err)
 			}
-			rec, err := openServer(stderr, env, "host rm")
+			conn, err := openServer(stderr, env, "host rm")
 			if err != nil {
 				return err
 			}
-			if err := rec.api.RemoveHost(cmd.Context(), args[0]); err != nil {
+			if err := conn.api.RemoveHost(cmd.Context(), args[0]); err != nil {
 				code := exitcode.Other
 				if refusal(err) {
 					code = exitcode.Failure

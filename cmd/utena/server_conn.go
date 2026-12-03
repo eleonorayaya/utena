@@ -124,11 +124,11 @@ func loadServer(env environment) (serverConn, error) {
 }
 
 func openServer(stderr io.Writer, env environment, prefix string) (serverConn, error) {
-	rec, err := loadServer(env)
+	conn, err := loadServer(env)
 	if err != nil {
 		return serverConn{}, printCoded(stderr, prefix, err)
 	}
-	return rec, nil
+	return conn, nil
 }
 
 func refusal(err error) bool {
@@ -221,11 +221,11 @@ func (l hostLookup) endpoint(ctx context.Context, name string) (string, error) {
 	if err := api.ValidateHostName(name); err != nil {
 		return "", &codedError{code: exitcode.Usage, msg: err.Error()}
 	}
-	rec, err := loadServer(l.env)
+	conn, err := loadServer(l.env)
 	if err != nil {
 		return "", err
 	}
-	host, err := rec.api.GetHost(ctx, name)
+	host, err := conn.api.GetHost(ctx, name)
 	switch {
 	case err == nil:
 		return host.Endpoint, nil
