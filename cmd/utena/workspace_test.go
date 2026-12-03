@@ -33,7 +33,7 @@ func runWorkspaceCLIWith(t *testing.T, ctx context.Context, runner *rex.FakeRunn
 	if len(args) > 0 && args[0] != "new" {
 		seed = []string{"demo"}
 	}
-	rw := newRecWorld(t, "h", seed...)
+	rw := newFakeWorld(t, "h", seed...)
 	return runAppOn(ctx, rw.env, rw.client, runner, &workspace.FakeFiles{}, append([]string{"workspace"}, args...)...)
 }
 

@@ -9,7 +9,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/host"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/repo"
 )
 
@@ -29,7 +29,7 @@ func (s *Service) Create(ctx context.Context, hostName, name string, repoNames [
 	}
 	h, err := s.hosts.Lookup(ctx, hostName)
 	if errors.Is(err, host.ErrNotFound) {
-		return api.Project{}, apperror.New(apperror.Invalid, fmt.Sprintf("host %s is not in the record", hostName))
+		return api.Project{}, apperror.New(apperror.Invalid, fmt.Sprintf("host %s is not on the utena server", hostName))
 	}
 	if err != nil {
 		return api.Project{}, err
@@ -45,7 +45,7 @@ func (s *Service) Create(ctx context.Context, hostName, name string, repoNames [
 	for i, n := range names {
 		ids[i] = found[n].ID
 	}
-	p := &record.Project{Name: name, HostID: h.ID}
+	p := &model.Project{Name: name, HostID: h.ID}
 	if err := s.store.Create(ctx, p, ids); err != nil {
 		if errors.Is(err, ErrExists) {
 			return api.Project{}, apperror.New(apperror.Conflict, fmt.Sprintf("project %s already exists on host %s", name, hostName))
@@ -124,23 +124,23 @@ func (s *Service) Remove(ctx context.Context, hostName, name string) error {
 	return err
 }
 
-func (s *Service) Find(ctx context.Context, host record.Host, name string) (record.Project, error) {
+func (s *Service) Find(ctx context.Context, host model.Host, name string) (model.Project, error) {
 	if err := api.ValidateProjectName(name); err != nil {
-		return record.Project{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
+		return model.Project{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
 	}
 	p, err := s.store.Get(ctx, host.ID, name)
 	if errors.Is(err, ErrNotFound) {
-		return record.Project{}, apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, host.Name))
+		return model.Project{}, apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, host.Name))
 	}
 	return p, err
 }
 
-func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]record.Project, error) {
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]model.Project, error) {
 	rows, err := s.store.ByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]record.Project, len(rows))
+	out := make(map[string]model.Project, len(rows))
 	for _, p := range rows {
 		out[p.ID] = p
 	}

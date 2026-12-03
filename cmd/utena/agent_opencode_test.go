@@ -21,7 +21,7 @@ type ocFollow struct {
 	w      *world
 	oc     *fakeOpenCode
 	files  *workspace.FakeFiles
-	rw     *recWorld
+	rw     *fakeWorld
 	runner *rex.FakeRunner
 	stop   chan struct{}
 }
@@ -31,7 +31,7 @@ func newOCFollow(t *testing.T) *ocFollow {
 	f := &ocFollow{t: t, w: agentWorld("idle", "", ""), oc: startOpenCode(t, 0), files: &workspace.FakeFiles{}, stop: make(chan struct{})}
 	t.Cleanup(func() { close(f.stop) })
 	f.files.SetContent(ocPortPath("demo", "a1"), f.oc.portText())
-	f.rw = newRecWorld(t, "", "demo")
+	f.rw = newFakeWorld(t, "", "demo")
 	f.rw.addAgent("demo", "a1", "opencode", "")
 	f.runner = f.w.runner()
 	return f
@@ -58,7 +58,7 @@ func (f *ocFollow) onEnter(fn func(o *fakeOpenCode)) {
 
 func (f *ocFollow) cli(sub string, args ...string) (int, string, string) {
 	f.t.Helper()
-	return runWithRec(f.t, f.rw, f.runner, f.files, longLimit, append([]string{"agent", sub, "-w", "demo"}, args...)...)
+	return runWithFake(f.t, f.rw, f.runner, f.files, longLimit, append([]string{"agent", sub, "-w", "demo"}, args...)...)
 }
 
 func (f *ocFollow) wait(args ...string) (int, string, string) {
@@ -383,7 +383,7 @@ func TestAgentOpenCode_ARefusedPortWithoutForExitsFourAtTheReadyLimit(t *testing
 
 	f := newOCFollow(t)
 	f.oc.srv.Close()
-	code, stdout, stderr := runWithRec(t, f.rw, f.runner, f.files, 300*time.Millisecond, "agent", "wait", "-w", "demo", "a1")
+	code, stdout, stderr := runWithFake(t, f.rw, f.runner, f.files, 300*time.Millisecond, "agent", "wait", "-w", "demo", "a1")
 	equal(t, 4, code)
 	equal(t, "", stdout)
 	require.True(t, strings.HasPrefix(stderr, "utena: feed: no answer from opencode for a1 within 300ms"), stderr)
@@ -478,11 +478,11 @@ func TestAgentSendWait_NoRowTakesTheRexPath(t *testing.T) {
 	t.Parallel()
 
 	w := agentWorld("working", "", "")
-	rw := newRecWorld(t, "", "demo")
+	rw := newFakeWorld(t, "", "demo")
 	w.proc.Push(statusEvent(paneID, "", "idle", "", ""))
 	runner := w.runner()
 	pushAfterStatusRead(w, runner, statusEvent(paneID, "", "idle", "", ""))
-	code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
+	code, stdout, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
 	equal(t, 0, code, stderr)
 	equal(t, "idle\n", stdout)
 	require.NotEmpty(t, callsOf(runner, "block"), "the Rex status was read")
@@ -492,51 +492,51 @@ func TestAgentSendWait_AClaudeRowTakesTheRexPath(t *testing.T) {
 	t.Parallel()
 
 	w := agentWorld("working", "", "")
-	rw := newRecWorld(t, "", "demo")
+	rw := newFakeWorld(t, "", "demo")
 	rw.addAgent("demo", "a1", "claude", claudeID)
 	runner := w.runner()
 	pushAfterStatusRead(w, runner, statusEvent(paneID, "", "idle", "", ""))
-	code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
+	code, stdout, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
 	equal(t, 0, code, stderr)
 	equal(t, "idle\n", stdout)
 	require.NotEmpty(t, callsOf(runner, "block"))
 }
 
-func TestAgentSendWait_ADownRecordServiceExitsFourBeforeAnyRexCallForEveryKind(t *testing.T) {
+func TestAgentSendWait_ADownUtenaServerExitsFourBeforeAnyRexCallForEveryKind(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
 		for _, sub := range []string{"send", "wait"} {
 			w := agentWorld("idle", "", "")
-			rw := newRecWorld(t, "", "demo")
+			rw := newFakeWorld(t, "", "demo")
 			id := ""
 			if kind == "claude" {
 				id = claudeID
 			}
 			rw.addAgent("demo", "a1", kind, id)
-			rw.rec.Close()
+			rw.fake.Close()
 			runner := w.runner()
 			args := []string{"agent", sub, "-w", "demo", "a1"}
 			if sub == "send" {
 				args = append(args, "go")
 			}
-			code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, args...)
+			code, stdout, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, args...)
 			equal(t, 4, code, kind+" "+sub)
 			equal(t, "", stdout)
-			require.True(t, strings.HasPrefix(stderr, "utena: record: "), stderr)
+			require.True(t, strings.HasPrefix(stderr, "utena: api: "), stderr)
 			equal(t, 0, len(runner.Calls()), kind+" "+sub)
 			require.Empty(t, w.sent())
 		}
 	}
 }
 
-func TestAgentSendWait_AWorkspaceNotInTheRecordTakesTheRexPath(t *testing.T) {
+func TestAgentSendWait_AWorkspaceNotOnTheUtenaServerTakesTheRexPath(t *testing.T) {
 	t.Parallel()
 
 	w := agentWorld("idle", "", "")
-	rw := newRecWorld(t, "")
+	rw := newFakeWorld(t, "")
 	runner := w.runner()
-	code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
+	code, stdout, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
 	equal(t, 0, code, stderr)
 	equal(t, "idle\n", stdout)
 	require.NotEmpty(t, callsOf(runner, "block"))

@@ -69,7 +69,7 @@ func (s *Service) Remove(ctx context.Context, server, here, name string, claims 
 	row, err := s.api.GetWorkspace(ctx, name)
 	hasRow := err == nil
 	if err != nil && !notFoundErr(err) {
-		return "", recordError("record", err)
+		return "", serverError("api", err)
 	}
 	if hasRow {
 		if err := claims.Guard(ctx, name); err != nil {
@@ -84,10 +84,10 @@ func (s *Service) Remove(ctx context.Context, server, here, name string, claims 
 		return "", err
 	}
 	if err := s.api.ClearCheckouts(ctx, name); err != nil {
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the record still lists its checkouts and the workspace; run workspace rm %s again to finish: %w", name, name, recordError("clear", err).Err)}
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the utena server still lists its checkouts and the workspace; run workspace rm %s again to finish: %w", name, name, serverError("clear", err).Err)}
 	}
 	if err := s.api.RemoveWorkspace(ctx, name); err != nil && !notFoundErr(err) {
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the record still lists it; run workspace rm %s again to finish: %w", name, name, recordError("record", err).Err)}
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the utena server still lists it; run workspace rm %s again to finish: %w", name, name, serverError("api", err).Err)}
 	}
 	return name, nil
 }

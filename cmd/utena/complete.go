@@ -148,7 +148,7 @@ func (c *completer) wrap(list source) cobra.CompletionFunc {
 
 func (c *completer) Hosts() cobra.CompletionFunc {
 	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
-		rec, err := loadRecord(c.env)
+		rec, err := loadServer(c.env)
 		if err != nil {
 			return nil, err
 		}
@@ -166,7 +166,7 @@ func (c *completer) Hosts() cobra.CompletionFunc {
 
 func (c *completer) Repos() cobra.CompletionFunc {
 	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
-		rec, err := loadRecord(c.env)
+		rec, err := loadServer(c.env)
 		if err != nil {
 			return nil, err
 		}
@@ -184,7 +184,7 @@ func (c *completer) Repos() cobra.CompletionFunc {
 
 func (c *completer) Projects() cobra.CompletionFunc {
 	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
-		rec, err := loadRecord(c.env)
+		rec, err := loadServer(c.env)
 		if err != nil {
 			return nil, err
 		}

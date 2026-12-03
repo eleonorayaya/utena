@@ -45,7 +45,7 @@ func (s *Service) List(ctx context.Context, host string) ([]Entry, error) {
 	}
 	rows, err := s.api.ListWorkspaces(ctx)
 	if err != nil {
-		return nil, recordError("record", err)
+		return nil, serverError("api", err)
 	}
 	byHost := map[string][]api.Workspace{}
 	var hosts []string

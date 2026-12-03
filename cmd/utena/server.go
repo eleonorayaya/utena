@@ -91,7 +91,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	var flagSettings config.Server
 	cmd := &cobra.Command{
 		Use:   "server",
-		Short: "Run the record service",
+		Short: "Run the utena server",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			fail := func(code int, format string, args ...any) error {

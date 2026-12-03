@@ -15,7 +15,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/host"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/testsupport"
@@ -74,7 +74,7 @@ func runHost(t *testing.T, env environment, runner *rex.FakeRunner, stdin io.Rea
 func (r testRecord) names(t *testing.T) []string {
 	t.Helper()
 	var names []string
-	require.NoError(t, r.db.Gorm().Model(&record.Host{}).Order("name").Pluck("name", &names).Error)
+	require.NoError(t, r.db.Gorm().Model(&model.Host{}).Order("name").Pluck("name", &names).Error)
 	return names
 }
 
@@ -167,7 +167,7 @@ func TestHostAdd_ARefusedNameOrEndpointNeverCallsRex(t *testing.T) {
 	assert.Equal(t, []string{"taken"}, rec.names(t))
 }
 
-func TestHostAdd_ExitsFourWithoutAServerOrWhenTheRecordFails(t *testing.T) {
+func TestHostAdd_ExitsFourWithoutAServerOrWhenTheUtenaServerFails(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -216,7 +216,7 @@ func TestHostLs_ProbesEachHostAndPrintsInNameOrder(t *testing.T) {
 	}, runner.Calls())
 }
 
-func TestHostLs_PrintsNothingForAnEmptyRecord(t *testing.T) {
+func TestHostLs_PrintsNothingForAnEmptyUtenaServer(t *testing.T) {
 	t.Parallel()
 	rec := startRecord(t, nil)
 	runner := &rex.FakeRunner{}
@@ -252,9 +252,9 @@ func TestHostRm_RemovesAndRefuses(t *testing.T) {
 	for _, name := range []string{"gone", "busy"} {
 		require.Zero(t, runHost(t, rec.env, &rex.FakeRunner{}, nil, "host", "add", name, "unix:///"+name+".sock").code)
 	}
-	var busy record.Host
+	var busy model.Host
 	require.NoError(t, rec.db.Gorm().Where("name = ?", "busy").Take(&busy).Error)
-	require.NoError(t, rec.db.Gorm().Create(&record.Workspace{Name: "w", HostID: busy.ID}).Error)
+	require.NoError(t, rec.db.Gorm().Create(&model.Workspace{Name: "w", HostID: busy.ID}).Error)
 	runner := &rex.FakeRunner{}
 
 	tests := []struct {
@@ -347,7 +347,7 @@ func TestServerFlag_AnUnknownNameExitsTwoWithoutCallingRex(t *testing.T) {
 func TestServerFlag_ARawValueOrAPathIsRefusedWithoutARequest(t *testing.T) {
 	t.Parallel()
 	var hits atomic.Int64
-	srv := httptest.NewServer(recordHandler(knownHosts, &hits))
+	srv := httptest.NewServer(fakeHandler(knownHosts, &hits))
 	t.Cleanup(srv.Close)
 	env := envFor(t, srv.URL, nil)
 	for _, value := range []string{"a/b", "unix:///x/r.sock", "Upper", "", "../x"} {
@@ -361,7 +361,7 @@ func TestServerFlag_ARawValueOrAPathIsRefusedWithoutARequest(t *testing.T) {
 	assert.Zero(t, hits.Load())
 }
 
-func TestServerFlag_ExitsFourWithoutAServerOrWhenTheRecordFailsAndNeverCallsRex(t *testing.T) {
+func TestServerFlag_ExitsFourWithoutAServerOrWhenTheUtenaServerFailsAndNeverCallsRex(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -399,7 +399,7 @@ func TestServerFlag_PassesTheStoredEndpointToEveryCommand(t *testing.T) {
 			if name != "new" && name != "ls" && name != "cp" {
 				seed = []string{"demo"}
 			}
-			rw := newRecWorld(t, "", seed...)
+			rw := newFakeWorld(t, "", seed...)
 			_, err := rw.client.AddWorkspace(context.Background(), "other", "sock")
 			require.NoError(t, err)
 
@@ -414,10 +414,10 @@ func TestServerFlag_PassesTheStoredEndpointToEveryCommand(t *testing.T) {
 	}
 }
 
-func TestServerFlag_WithoutItTheRecordIsNotContactedEvenWithABrokenConfig(t *testing.T) {
+func TestServerFlag_WithoutItTheUtenaServerIsNotContactedEvenWithABrokenConfig(t *testing.T) {
 	t.Parallel()
 	var hits atomic.Int64
-	srv := httptest.NewServer(recordHandler(knownHosts, &hits))
+	srv := httptest.NewServer(fakeHandler(knownHosts, &hits))
 	t.Cleanup(srv.Close)
 	path, err := writeConfig(t.TempDir(), "{not json")
 	require.NoError(t, err)

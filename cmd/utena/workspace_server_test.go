@@ -17,9 +17,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-func flakyClient(t *testing.T, rw *recWorld, fail func(*http.Request) bool) *api.Client {
+func flakyClient(t *testing.T, rw *fakeWorld, fail func(*http.Request) bool) *api.Client {
 	t.Helper()
-	target, err := url.Parse(rw.rec.URL)
+	target, err := url.Parse(rw.fake.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,14 +56,14 @@ func adoptionFiles() *workspace.FakeFiles {
 	}
 }
 
-func newOn(t *testing.T, rw *recWorld, runner *rex.FakeRunner, files *workspace.FakeFiles, args ...string) (int, string, string) {
+func newOn(t *testing.T, rw *fakeWorld, runner *rex.FakeRunner, files *workspace.FakeFiles, args ...string) (int, string, string) {
 	t.Helper()
 	return runAppOn(context.Background(), rw.env, rw.client, runner, files, append([]string{"workspace", "new"}, args...)...)
 }
 
 func TestWorkspaceNew_TheRowTakesTheNameOfTheDashSHost(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	runner := newRunner(nil)
 
 	code, stdout, stderr := newOn(t, rw, runner, &workspace.FakeFiles{}, "-S", "sock", "demo")
@@ -78,7 +78,7 @@ func TestWorkspaceNew_TheRowTakesTheNameOfTheDashSHost(t *testing.T) {
 
 func TestWorkspaceNew_WithoutDashSTheRowTakesClientHostAndRexIsThisMachines(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "host-b")
+	rw := newFakeWorld(t, "host-b")
 	runner := newRunner(nil)
 
 	code, _, stderr := newOn(t, rw, runner, &workspace.FakeFiles{}, "demo")
@@ -94,7 +94,7 @@ func TestWorkspaceNew_WithoutDashSTheRowTakesClientHostAndRexIsThisMachines(t *t
 
 func TestWorkspaceNew_NeitherDashSNorClientHostExitsTwoAndTouchesNothing(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "")
+	rw := newFakeWorld(t, "")
 	runner := newRunner(nil)
 
 	code, stdout, stderr := newOn(t, rw, runner, &workspace.FakeFiles{}, "demo")
@@ -106,37 +106,37 @@ func TestWorkspaceNew_NeitherDashSNorClientHostExitsTwoAndTouchesNothing(t *test
 	equal(t, []string(nil), rw.workspaceRows())
 }
 
-func TestWorkspaceNew_AClientHostThatTheRecordDoesNotHoldExitsTwoAndTouchesNothing(t *testing.T) {
+func TestWorkspaceNew_AClientHostThatTheUtenaServerDoesNotHoldExitsTwoAndTouchesNothing(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "nosuch")
+	rw := newFakeWorld(t, "nosuch")
 	runner := newRunner(nil)
 
 	code, stdout, stderr := newOn(t, rw, runner, &workspace.FakeFiles{}, "demo")
 
 	equal(t, 2, code)
 	equal(t, "", stdout)
-	equal(t, "utena: record: host nosuch is not in the record\n", stderr)
+	equal(t, "utena: api: host nosuch is not on the utena server\n", stderr)
 	equal(t, [][]string(nil), runner.Calls())
 	equal(t, []string(nil), rw.workspaceRows())
 }
 
 func TestWorkspaceNew_ATakenNameExitsOneBeforeTheHostIsTouched(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h", "demo")
+	rw := newFakeWorld(t, "h", "demo")
 	runner := newRunner(nil)
 
 	code, stdout, stderr := newOn(t, rw, runner, &workspace.FakeFiles{}, "demo")
 
 	equal(t, 1, code)
 	equal(t, "", stdout)
-	equal(t, "utena: record: workspace demo already exists\n", stderr)
+	equal(t, "utena: api: workspace demo already exists\n", stderr)
 	equal(t, [][]string(nil), runner.Calls())
 	equal(t, []string{"demo@host-a"}, rw.workspaceRows())
 }
 
 func TestWorkspaceNew_AFailingDirectoryStepRemovesTheRow(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	runner := newRunner(runFailing(1, "boom\n"))
 
 	code, stdout, stderr := newOn(t, rw, runner, &workspace.FakeFiles{}, "demo")
@@ -149,9 +149,9 @@ func TestWorkspaceNew_AFailingDirectoryStepRemovesTheRow(t *testing.T) {
 
 func TestWorkspaceNew_AFailedRowDeleteSaysTheRowWasLeftAndRmClearsIt(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	runner := newRunner(func(string) ([]byte, error) {
-		rw.rec.Close()
+		rw.fake.Close()
 		return nil, &rex.ExitError{Status: 1, Stderr: "boom\n"}
 	})
 
@@ -159,14 +159,14 @@ func TestWorkspaceNew_AFailedRowDeleteSaysTheRowWasLeftAndRmClearsIt(t *testing.
 
 	equal(t, 4, code)
 	equal(t, "", stdout)
-	if !strings.Contains(stderr, "the record row of demo was left") || !strings.Contains(stderr, "workspace rm demo clears it") {
+	if !strings.Contains(stderr, "the utena server's entry for demo was left") || !strings.Contains(stderr, "workspace rm demo clears it") {
 		t.Errorf("stderr %q", stderr)
 	}
 }
 
 func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImported(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	files := adoptionFiles()
 	runner := newRunner(existsOnHost)
 
@@ -185,7 +185,7 @@ func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImpor
 	w := newWorld()
 	w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
 	startRunner := w.runner()
-	code, stdout, stderr = runWithRec(t, rw, startRunner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
+	code, stdout, stderr = runWithFake(t, rw, startRunner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
 	equal(t, 0, code, stderr)
 	equal(t, "demo\n", stdout)
 	runs := resumeRuns(startRunner)
@@ -199,7 +199,7 @@ func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImpor
 
 func TestWorkspaceNew_AnAdoptionSkipsAFileOfTheRemovedKindAndImportsTheRest(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	files := adoptionFiles()
 	files.Entries = append(files.Entries, "old")
 	files.Contents[lifecycleStage+"/agents/old"] = "kind=crush\nid=\n"
@@ -213,7 +213,7 @@ func TestWorkspaceNew_AnAdoptionSkipsAFileOfTheRemovedKindAndImportsTheRest(t *t
 
 func TestWorkspaceNew_AnAdoptionStillRefusesAnUnknownKind(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	files := adoptionFiles()
 	files.Contents[lifecycleStage+"/agents/scratch"] = "kind=gpt\nid=\n"
 
@@ -226,7 +226,7 @@ func TestWorkspaceNew_AnAdoptionStillRefusesAnUnknownKind(t *testing.T) {
 
 func TestWorkspaceNew_AnAdoptionThatCannotReadAFileFailsRemovesTheRowAndImportsNothing(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	files := adoptionFiles()
 	files.Contents[lifecycleStage+"/agents/scratch"] = "nonsense\n"
 
@@ -246,7 +246,7 @@ func TestWorkspaceNew_AnAdoptionThatCannotReadAFileFailsRemovesTheRowAndImportsN
 
 func TestWorkspaceNew_ASecondNewAfterAdoptionExitsOneAndImportsNothing(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	files := adoptionFiles()
 	code, _, stderr := newOn(t, rw, newRunner(existsOnHost), files, "demo")
 	equal(t, 0, code, stderr)
@@ -256,7 +256,7 @@ func TestWorkspaceNew_ASecondNewAfterAdoptionExitsOneAndImportsNothing(t *testin
 	code, _, stderr = newOn(t, rw, runner, files, "demo")
 
 	equal(t, 1, code)
-	equal(t, "utena: record: workspace demo already exists\n", stderr)
+	equal(t, "utena: api: workspace demo already exists\n", stderr)
 	equal(t, before, rw.agentRows())
 	equal(t, calls, len(files.Calls()))
 	equal(t, [][]string(nil), runner.Calls())
@@ -264,37 +264,37 @@ func TestWorkspaceNew_ASecondNewAfterAdoptionExitsOneAndImportsNothing(t *testin
 
 func TestWorkspaceNew_AFailedImportRowDeleteSaysTheRowWasLeft(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	files := adoptionFiles()
 	files.Contents[lifecycleStage+"/agents/scratch"] = "nonsense\n"
 	runner := newRunner(func(script string) ([]byte, error) {
 		if script == wantScript {
 			return nil, &rex.ExitError{Status: 9, Stderr: "x\n"}
 		}
-		rw.rec.Close()
+		rw.fake.Close()
 		return nil, nil
 	})
 
 	code, _, stderr := newOn(t, rw, runner, files, "demo")
 
 	equal(t, 4, code)
-	if !strings.Contains(stderr, "the record row of demo was left") {
+	if !strings.Contains(stderr, "the utena server's entry for demo was left") {
 		t.Errorf("stderr %q", stderr)
 	}
 }
 
-func rmWith(t *testing.T, rw *recWorld, client *api.Client, runner *rex.FakeRunner, args ...string) (int, string, string) {
+func rmWith(t *testing.T, rw *fakeWorld, client *api.Client, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
 	return runAppOn(context.Background(), rw.env, client, runner, &workspace.FakeFiles{}, append([]string{"workspace", "rm"}, args...)...)
 }
 
 func TestWorkspaceRm_DeletesTheCheckoutsTheRowAndItsAgents(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h", "demo", "keep")
+	rw := newFakeWorld(t, "h", "demo", "keep")
 	rw.addAgent("demo", "impl", "claude", claudeID)
 	rw.addAgent("keep", "impl", "opencode", "")
-	usedBy(t, rw.rec, rw.client, "demo", "api")
-	usedBy(t, rw.rec, rw.client, "keep", "web")
+	usedBy(t, rw.fake, rw.client, "demo", "api")
+	usedBy(t, rw.fake, rw.client, "keep", "web")
 
 	code, stdout, stderr := rmWith(t, rw, rw.client, rmFake{}.runner(), "demo")
 
@@ -302,7 +302,7 @@ func TestWorkspaceRm_DeletesTheCheckoutsTheRowAndItsAgents(t *testing.T) {
 	equal(t, "demo\n", stdout)
 	equal(t, []string{"keep@host-a"}, rw.workspaceRows())
 	equal(t, []string{"keep/impl:opencode:<null>:{}"}, rw.agentRows())
-	equal(t, []string{"keep/web"}, rw.rec.Rows(t))
+	equal(t, []string{"keep/web"}, rw.fake.Rows(t))
 }
 
 func TestWorkspaceRm_ADirectoryThatIsGoneIsCleanedUpOnTheRowsOwnHost(t *testing.T) {
@@ -312,9 +312,9 @@ func TestWorkspaceRm_ADirectoryThatIsGoneIsCleanedUpOnTheRowsOwnHost(t *testing.
 		if name == "client.host" {
 			own = "host-a"
 		}
-		rw := newRecWorld(t, own, "demo", "keep")
+		rw := newFakeWorld(t, own, "demo", "keep")
 		rw.addAgent("demo", "impl", "claude", claudeID)
-		usedBy(t, rw.rec, rw.client, "demo", "api")
+		usedBy(t, rw.fake, rw.client, "demo", "api")
 		runner := rmFake{preflight: failWith(8, "")}.runner()
 
 		code, stdout, stderr := rmWith(t, rw, rw.client, runner, args...)
@@ -323,7 +323,7 @@ func TestWorkspaceRm_ADirectoryThatIsGoneIsCleanedUpOnTheRowsOwnHost(t *testing.
 		equal(t, "demo\n", stdout, name)
 		equal(t, []string{"keep@host-a"}, rw.workspaceRows(), name)
 		equal(t, []string(nil), rw.agentRows(), name)
-		equal(t, []string(nil), rw.rec.Rows(t), name)
+		equal(t, []string(nil), rw.fake.Rows(t), name)
 		for _, id := range killed(runner.Calls()) {
 			if id != stepID {
 				t.Errorf("%s: killed %s", name, id)
@@ -332,11 +332,11 @@ func TestWorkspaceRm_ADirectoryThatIsGoneIsCleanedUpOnTheRowsOwnHost(t *testing.
 	}
 }
 
-func TestWorkspaceRm_ARerunAfterAFailedRecordStepFinishesTheCleanup(t *testing.T) {
+func TestWorkspaceRm_ARerunAfterAFailedUtenaServerStepFinishesTheCleanup(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "host-a", "demo")
+	rw := newFakeWorld(t, "host-a", "demo")
 	rw.addAgent("demo", "impl", "claude", claudeID)
-	usedBy(t, rw.rec, rw.client, "demo", "api")
+	usedBy(t, rw.fake, rw.client, "demo", "api")
 	var failRow atomic.Bool
 	failRow.Store(true)
 	flaky := flakyClient(t, rw, func(r *http.Request) bool {
@@ -347,11 +347,11 @@ func TestWorkspaceRm_ARerunAfterAFailedRecordStepFinishesTheCleanup(t *testing.T
 
 	equal(t, 4, code)
 	equal(t, "", stdout)
-	if !strings.Contains(stderr, "the record still lists it; run workspace rm demo again to finish") {
+	if !strings.Contains(stderr, "the utena server still lists it; run workspace rm demo again to finish") {
 		t.Errorf("stderr %q", stderr)
 	}
 	equal(t, []string{"demo@host-a"}, rw.workspaceRows())
-	equal(t, []string(nil), rw.rec.Rows(t), "the checkouts step came first and is done")
+	equal(t, []string(nil), rw.fake.Rows(t), "the checkouts step came first and is done")
 
 	failRow.Store(false)
 	code, _, stderr = rmWith(t, rw, flaky, rmFake{preflight: failWith(8, "")}.runner(), "demo")
@@ -371,9 +371,9 @@ func TestWorkspaceRm_ADirectoryThatIsGoneOnAnotherHostChangesNothing(t *testing.
 		if name == "no -S and no client.host" {
 			own = ""
 		}
-		rw := newRecWorld(t, own, "demo")
+		rw := newFakeWorld(t, own, "demo")
 		rw.addAgent("demo", "impl", "claude", claudeID)
-		usedBy(t, rw.rec, rw.client, "demo", "api")
+		usedBy(t, rw.fake, rw.client, "demo", "api")
 
 		code, stdout, stderr := rmWith(t, rw, rw.client, rmFake{preflight: failWith(8, "")}.runner(), args...)
 
@@ -382,13 +382,13 @@ func TestWorkspaceRm_ADirectoryThatIsGoneOnAnotherHostChangesNothing(t *testing.
 		equal(t, "utena: preflight: workspace demo not found\n", stderr, name)
 		equal(t, []string{"demo@host-a"}, rw.workspaceRows(), name)
 		equal(t, 1, len(rw.agentRows()), name)
-		equal(t, []string{"demo/api"}, rw.rec.Rows(t), name)
+		equal(t, []string{"demo/api"}, rw.fake.Rows(t), name)
 	}
 }
 
 func TestWorkspaceRm_WithNeitherARowNorADirectoryExitsThree(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "host-a")
+	rw := newFakeWorld(t, "host-a")
 
 	code, stdout, stderr := rmWith(t, rw, rw.client, rmFake{preflight: failWith(8, "")}.runner(), "demo")
 
@@ -413,14 +413,14 @@ func lsRunner(sessions map[string]string, failing ...string) *rex.FakeRunner {
 	}}
 }
 
-func lsIn(t *testing.T, rw *recWorld, runner *rex.FakeRunner, args ...string) (int, string, string) {
+func lsIn(t *testing.T, rw *fakeWorld, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
 	return runAppOn(context.Background(), rw.env, rw.client, runner, &workspace.FakeFiles{}, append([]string{"workspace", "ls"}, args...)...)
 }
 
-func lsWorld(t *testing.T) *recWorld {
+func lsWorld(t *testing.T) *fakeWorld {
 	t.Helper()
-	rw := newRecWorld(t, "h", "alpha", "gamma")
+	rw := newFakeWorld(t, "h", "alpha", "gamma")
 	_, err := rw.client.AddWorkspace(context.Background(), "beta", "sock")
 	if err != nil {
 		t.Fatal(err)
@@ -428,7 +428,7 @@ func lsWorld(t *testing.T) *recWorld {
 	return rw
 }
 
-func TestWorkspaceLs_ListsTheRecordsWorkspacesWithHostAndStateOneSessionListPerHost(t *testing.T) {
+func TestWorkspaceLs_ListsTheUtenaServersWorkspacesWithHostAndStateOneSessionListPerHost(t *testing.T) {
 	t.Parallel()
 	rw := lsWorld(t)
 	runner := lsRunner(map[string]string{
@@ -495,9 +495,9 @@ func TestWorkspaceLs_NeverStartsASessionOrRunsAScript(t *testing.T) {
 	}
 }
 
-func TestWorkspaceLs_AnEmptyRecordPrintsNothingAndCallsNoRex(t *testing.T) {
+func TestWorkspaceLs_AnEmptyUtenaServerPrintsNothingAndCallsNoRex(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "h")
+	rw := newFakeWorld(t, "h")
 	runner := lsRunner(nil)
 
 	code, stdout, stderr := lsIn(t, rw, runner)

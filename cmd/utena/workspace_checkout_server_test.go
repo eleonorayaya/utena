@@ -37,8 +37,8 @@ func rexCall(t *testing.T, runner *rex.FakeRunner) []string {
 
 func TestWorkspaceCheckout_ByNameRecordsFirstAndRunsWithTheRecordedURLAndName(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "api", "https://h/o/api.git")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "api", "https://h/o/api.git")
 	runner := stepFake{ls: withNames("boot", "demo")}.runner()
 
 	code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "api")
@@ -49,16 +49,16 @@ func TestWorkspaceCheckout_ByNameRecordsFirstAndRunsWithTheRecordedURLAndName(t 
 	equal(t, []string{"ls", "run"}, verbs(runner.Calls()))
 	script := scriptOf(t, runner.Calls()[1])
 	equal(t, []string{"--autostart=false", "run", "-s", "session:b", "--wait", "--focus=false", "--", "sh", "-c", script, "sh", "demo", "https://h/o/api.git", "api", "demo", ""}, runner.Calls()[1])
-	equal(t, []string{"demo/api"}, rec.Rows(t))
+	equal(t, []string{"demo/api"}, fake.Rows(t))
 }
 
-func TestWorkspaceCheckout_ByNameWritesTheRecordBeforeTheHostStep(t *testing.T) {
+func TestWorkspaceCheckout_ByNameWritesTheEntryBeforeTheHostStep(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "api", "/r/api")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "api", "/r/api")
 	var rowsAtRun []string
 	runner := stepFake{ls: withNames("demo"), run: func(string) ([]byte, error) {
-		rowsAtRun = rec.Rows(t)
+		rowsAtRun = fake.Rows(t)
 		return nil, nil
 	}}.runner()
 
@@ -70,7 +70,7 @@ func TestWorkspaceCheckout_ByNameWritesTheRecordBeforeTheHostStep(t *testing.T) 
 
 func TestWorkspaceCheckout_UnknownNameExitsThreeWithNoRexCall(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
+	fake, client := fakeServerClient(t)
 	runner := &rex.FakeRunner{}
 
 	code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "nope")
@@ -79,7 +79,7 @@ func TestWorkspaceCheckout_UnknownNameExitsThreeWithNoRexCall(t *testing.T) {
 	equal(t, "", stdout)
 	equal(t, "utena: checkout: repo nope is not known\n", stderr)
 	equal(t, [][]string(nil), runner.Calls())
-	equal(t, []string(nil), rec.Rows(t))
+	equal(t, []string(nil), fake.Rows(t))
 }
 
 func TestWorkspaceCheckout_ARepoThatIsNeitherANameNorAURLExitsTwoWithNoCalls(t *testing.T) {
@@ -126,7 +126,7 @@ func TestWorkspaceCheckout_NoServerSetExitsTwoWithNoRexCall(t *testing.T) {
 
 func TestWorkspaceCheckout_AServiceFailureExitsFourWithNoRexCall(t *testing.T) {
 	t.Parallel()
-	down := testsupport.NewRecordServer(t)
+	down := testsupport.NewUtenaServer(t)
 	down.Close()
 	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
@@ -152,8 +152,8 @@ func TestWorkspaceCheckout_AServiceFailureExitsFourWithNoRexCall(t *testing.T) {
 
 func TestWorkspaceCheckout_AURLEqualToAKnownReposURLRunsLikeItsNameAndRecordsTheCheckout(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "mine", "https://h/o/theirs.git")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "mine", "https://h/o/theirs.git")
 	byName := stepFake{ls: withNames("demo")}.runner()
 	byURL := stepFake{ls: withNames("demo")}.runner()
 
@@ -167,7 +167,7 @@ func TestWorkspaceCheckout_AURLEqualToAKnownReposURLRunsLikeItsNameAndRecordsThe
 	nameCall, urlCall := rexCall(t, byName), rexCall(t, byURL)
 	equal(t, []string{"demo", "https://h/o/theirs.git", "mine", "demo", ""}, nameCall[len(nameCall)-5:])
 	equal(t, []string{"demo2", "https://h/o/theirs.git", "mine", "demo2", ""}, urlCall[len(urlCall)-5:])
-	equal(t, []string{"demo/mine", "demo2/mine"}, rec.Rows(t))
+	equal(t, []string{"demo/mine", "demo2/mine"}, fake.Rows(t))
 	code, _, stderr = runRepoOn(client, "rm", "mine")
 	equal(t, 1, code)
 	equal(t, "utena: rm: repo mine is used by workspaces: demo, demo2\n", stderr)
@@ -175,8 +175,8 @@ func TestWorkspaceCheckout_AURLEqualToAKnownReposURLRunsLikeItsNameAndRecordsThe
 
 func TestWorkspaceCheckout_AURLNoKnownRepoHasRunsWithTheDerivedNameAndWritesNoRow(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "other", "https://h/o/other.git")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "other", "https://h/o/other.git")
 	runner := stepFake{ls: withNames("demo")}.runner()
 
 	code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "https://h/o/r.git")
@@ -185,15 +185,15 @@ func TestWorkspaceCheckout_AURLNoKnownRepoHasRunsWithTheDerivedNameAndWritesNoRo
 	equal(t, "~/utena/workspaces/demo/r\n", stdout)
 	call := rexCall(t, runner)
 	equal(t, []string{"demo", "https://h/o/r.git", "r", "demo", ""}, call[len(call)-5:])
-	equal(t, []string(nil), rec.Rows(t))
+	equal(t, []string(nil), fake.Rows(t))
 	code, _, stderr = runRepoOn(client, "rm", "other")
 	equal(t, 0, code, stderr)
 }
 
 func TestWorkspaceCheckout_AURLDifferingByATrailingDotGitIsUnmatchedAndUnrecorded(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "r", "https://h/o/r")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "r", "https://h/o/r")
 	runner := stepFake{ls: withNames("demo")}.runner()
 
 	code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "https://h/o/r.git")
@@ -202,26 +202,26 @@ func TestWorkspaceCheckout_AURLDifferingByATrailingDotGitIsUnmatchedAndUnrecorde
 	equal(t, "~/utena/workspaces/demo/r\n", stdout)
 	call := rexCall(t, runner)
 	equal(t, []string{"demo", "https://h/o/r.git", "r", "demo", ""}, call[len(call)-5:])
-	equal(t, []string(nil), rec.Rows(t))
+	equal(t, []string(nil), fake.Rows(t))
 }
 
 func TestWorkspaceCheckout_AURLMatchIsExactNotAPrefixOrCaseInsensitive(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "mine", "https://h/o/Repo")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "mine", "https://h/o/Repo")
 
 	for _, url := range []string{"https://h/o/Repo/x", "https://H/o/Repo", "https://h/o/repo", "https://h/o/Repo/"} {
 		code, _, stderr := checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "-w", "demo", url)
 		equal(t, 0, code, url+" "+stderr)
 	}
-	equal(t, []string(nil), rec.Rows(t))
+	equal(t, []string(nil), fake.Rows(t))
 }
 
 func TestWorkspaceCheckout_AURLThatIsAPrefixOfAKnownURLIsUnmatchedAndUnrecorded(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "x", "https://h/o/r.git")
-	rec.AddRepo(t, "y", "https://h/o/Repo")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "x", "https://h/o/r.git")
+	fake.AddRepo(t, "y", "https://h/o/Repo")
 
 	for url, name := range map[string]string{"https://h/o/r": "r", "https://h/o/Rep": "Rep", "https://h/o": "o"} {
 		runner := stepFake{ls: withNames("demo")}.runner()
@@ -231,37 +231,37 @@ func TestWorkspaceCheckout_AURLThatIsAPrefixOfAKnownURLIsUnmatchedAndUnrecorded(
 		call := rexCall(t, runner)
 		equal(t, []string{"demo", url, name, "demo", ""}, call[len(call)-5:], url)
 	}
-	equal(t, []string(nil), rec.Rows(t))
+	equal(t, []string(nil), fake.Rows(t))
 }
 
 func TestWorkspaceCheckout_TwoReposWithOneURLMatchTheFirstByName(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "zeta", "/abs/r")
-	rec.AddRepo(t, "alpha", "/abs/r")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "zeta", "/abs/r")
+	fake.AddRepo(t, "alpha", "/abs/r")
 
 	code, stdout, stderr := checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "-w", "demo", "/abs/r")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/alpha\n", stdout)
-	equal(t, []string{"demo/alpha"}, rec.Rows(t))
+	equal(t, []string{"demo/alpha"}, fake.Rows(t))
 }
 
 func TestWorkspaceCheckout_TheRowStaysWhenTheHostStepFailsAndTheRetryLeavesOne(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "api", "/r/api")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "api", "/r/api")
 
 	code, _, _ := checkoutOn(t, client, stepFake{ls: withNames("demo"), run: runFailing(11, "")}.runner(), "-w", "demo", "api")
 	equal(t, 4, code)
-	equal(t, []string{"demo/api"}, rec.Rows(t))
+	equal(t, []string{"demo/api"}, fake.Rows(t))
 	code, _, stderr := runRepoOn(client, "rm", "api")
 	equal(t, 1, code)
 	equal(t, "utena: rm: repo api is used by workspaces: demo\n", stderr)
 
 	code, _, stderr = checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "-w", "demo", "api")
 	equal(t, 0, code, stderr)
-	equal(t, []string{"demo/api"}, rec.Rows(t))
+	equal(t, []string{"demo/api"}, fake.Rows(t))
 }
 
 func TestWorkspaceCheckout_ByNameMapsTheScriptExitsAsByURL(t *testing.T) {
@@ -278,7 +278,7 @@ func TestWorkspaceCheckout_ByNameMapsTheScriptExitsAsByURL(t *testing.T) {
 		{14, 1, "utena: checkout: branch demo already exists\n"},
 	}
 	for _, tt := range tests {
-		_, client := recordClient(t)
+		_, client := fakeServerClient(t)
 		_, err := client.AddRepo(context.Background(), "api", "/r/api")
 		if err != nil {
 			t.Fatal(err)
@@ -292,8 +292,8 @@ func TestWorkspaceCheckout_ByNameMapsTheScriptExitsAsByURL(t *testing.T) {
 
 func TestWorkspaceCheckout_ByNamePassesBranchBaseAndServerUnchanged(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
-	rec.AddRepo(t, "api", "/r/api")
+	fake, client := fakeServerClient(t)
+	fake.AddRepo(t, "api", "/r/api")
 	runner := stepFake{ls: withNames("demo")}.runner()
 
 	code, _, stderr := checkoutOn(t, client, runner, "-S", "sock", "-w", "demo", "--branch", "x", "--base", "dev", "api")

@@ -89,7 +89,7 @@ func TestClaims_AConfigWithNoDirAndNoHomeCountsAsNotPrepared(t *testing.T) {
 	c.agents("a1")
 	env := c.env
 	env.userHomeDir = nil
-	hook := &claimHook{record: c.client, source: c.src, lookup: hostLookup{env: env}, env: env}
+	hook := &claimHook{utena: c.client, source: c.src, lookup: hostLookup{env: env}, env: env}
 
 	held, mark, err := hook.AgentClaims(context.Background(), "demo", []string{"a1"})
 
@@ -111,7 +111,7 @@ func TestClaims_ADirSetWithNoHomeFunctionIsJudgedByThatDirectoryAlone(t *testing
 	c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1")), "", 0)
 	env := c.env
 	env.userHomeDir = nil
-	hook := &claimHook{record: c.client, source: c.src, lookup: hostLookup{env: env}, env: env}
+	hook := &claimHook{utena: c.client, source: c.src, lookup: hostLookup{env: env}, env: env}
 
 	held, mark, err := hook.AgentClaims(context.Background(), "demo", []string{"a1"})
 

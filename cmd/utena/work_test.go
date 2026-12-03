@@ -103,13 +103,13 @@ func TestWorkCaller_Refusals(t *testing.T) {
 		code int
 		msg  string
 	}{
-		"-w alone":                    {[]string{"-w", "ws"}, 2, "go together"},
-		"--as alone":                  {[]string{"--as", "impl"}, 2, "go together"},
-		"bad workspace":               {[]string{"-w", "W S", "--as", "impl"}, 2, "-w"},
-		"bad agent":                   {[]string{"-w", "ws", "--as", "Impl"}, 2, "--as"},
-		"empty agent":                 {[]string{"-w", "ws", "--as", ""}, 2, "--as"},
-		"agent not in the record":     {[]string{"-w", "ws", "--as", "ghost"}, 3, "agent ghost is not in workspace ws in the record"},
-		"workspace not in the record": {[]string{"-w", "nows", "--as", "impl"}, 3, "agent impl is not in workspace nows in the record"},
+		"-w alone":                          {[]string{"-w", "ws"}, 2, "go together"},
+		"--as alone":                        {[]string{"--as", "impl"}, 2, "go together"},
+		"bad workspace":                     {[]string{"-w", "W S", "--as", "impl"}, 2, "-w"},
+		"bad agent":                         {[]string{"-w", "ws", "--as", "Impl"}, 2, "--as"},
+		"empty agent":                       {[]string{"-w", "ws", "--as", ""}, 2, "--as"},
+		"agent not on the utena server":     {[]string{"-w", "ws", "--as", "ghost"}, 3, "agent ghost is not in workspace ws on the utena server"},
+		"workspace not on the utena server": {[]string{"-w", "nows", "--as", "impl"}, 3, "agent impl is not in workspace nows on the utena server"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -767,7 +767,7 @@ func TestWork_EveryCommandExitsFourWhenBdCannotBeRun(t *testing.T) {
 				if tc.name != "bd that never ends" {
 					assert.Empty(t, p.writes())
 				}
-				assert.Equal(t, []string{"alpha"}, p.names("host-a"), "the record is untouched")
+				assert.Equal(t, []string{"alpha"}, p.names("host-a"), "the utena server is untouched")
 			})
 		}
 	}

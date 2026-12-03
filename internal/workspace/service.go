@@ -47,8 +47,8 @@ type Service struct {
 	local  Local
 }
 
-func NewService(client *rex.Client, files Files, suffix func() string, limit time.Duration, record *api.Client, local Local) *Service {
-	return &Service{client: client, files: files, suffix: suffix, limit: limit, api: record, local: local}
+func NewService(client *rex.Client, files Files, suffix func() string, limit time.Duration, utena *api.Client, local Local) *Service {
+	return &Service{client: client, files: files, suffix: suffix, limit: limit, api: utena, local: local}
 }
 
 func (s *Service) requireServer() error {
@@ -66,7 +66,7 @@ func configuredExit(err error) int {
 	return ExitUsage
 }
 
-func recordError(step string, err error) *Error {
+func serverError(step string, err error) *Error {
 	var apiErr *api.Error
 	if errors.As(err, &apiErr) {
 		code := ExitRex
@@ -91,7 +91,7 @@ func (s *Service) New(ctx context.Context, server, host, name string) (string, e
 		return "", err
 	}
 	if _, err := s.api.AddWorkspace(ctx, name, host); err != nil {
-		return "", recordError("record", err)
+		return "", serverError("api", err)
 	}
 	err := s.withSession(ctx, server, func(id string) error {
 		target := rex.Target{Session: id, Server: server}
@@ -116,7 +116,7 @@ func (s *Service) undoWorkspaceRow(ctx context.Context, name string, cause error
 	if err == nil || notFoundErr(err) {
 		return cause
 	}
-	return &Error{Code: codeOf(cause), Err: fmt.Errorf("%w; the record row of %s was left: %v; workspace rm %s clears it", cause, name, err, name)}
+	return &Error{Code: codeOf(cause), Err: fmt.Errorf("%w; the utena server's entry for %s was left: %v; workspace rm %s clears it", cause, name, err, name)}
 }
 
 func codeOf(err error) int {

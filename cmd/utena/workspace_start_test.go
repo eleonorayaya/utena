@@ -264,7 +264,7 @@ func TestWorkspaceStart_AcceptsLongestName(t *testing.T) {
 	t.Parallel()
 
 	name := strings.Repeat("a", 63)
-	rw := newRecWorld(t, "h", name)
+	rw := newFakeWorld(t, "h", name)
 	code, stdout, _ := runAppOn(context.Background(), rw.env, rw.client, startFake{}.runner(), &workspace.FakeFiles{}, "workspace", "start", name)
 	equal(t, 0, code)
 	equal(t, name+"\n", stdout)

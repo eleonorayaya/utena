@@ -141,10 +141,10 @@ func TestConfigSetHost(t *testing.T) {
 		assert.JSONEq(t, `{"client":{"server":"http://old","host":"my-box"}}`, read(t, path))
 	})
 
-	t.Run("refuses a bad name, changes nothing and calls no record", func(t *testing.T) {
+	t.Run("refuses a bad name, changes nothing and calls no utena server", func(t *testing.T) {
 		t.Parallel()
 		var hits atomic.Int64
-		srv := httptest.NewServer(recordHandler(knownHosts, &hits))
+		srv := httptest.NewServer(fakeHandler(knownHosts, &hits))
 		t.Cleanup(srv.Close)
 		path := filepath.Join(t.TempDir(), "config.json")
 		original := `{"client":{"server":"` + srv.URL + `"}}`

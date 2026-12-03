@@ -170,7 +170,7 @@ func projectCounts(ctx context.Context, source workSource, projects []api.Projec
 func newProjectRm(client *api.Client, lookup hostLookup, source workSource) *cobra.Command {
 	return &cobra.Command{
 		Use:   "rm NAME",
-		Short: "Forget a project's record, unless it still has open work",
+		Short: "Forget a project on the utena server, unless it still has open work",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]

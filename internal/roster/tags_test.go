@@ -13,13 +13,13 @@ import (
 
 func tagWorld(t *testing.T) (context.Context, *api.Client, func() int64) {
 	t.Helper()
-	rec, c := newClient(t)
+	fake, c := newClient(t)
 	addHost(t, c, "box", "unix:///s/box")
 	_, err := c.AddWorkspace(context.Background(), "demo", "box")
 	require.NoError(t, err)
 	count := func() int64 {
 		var n int64
-		require.NoError(t, rec.DB.Gorm().Raw("SELECT count(*) FROM agent_tags").Scan(&n).Error)
+		require.NoError(t, fake.DB.Gorm().Raw("SELECT count(*) FROM agent_tags").Scan(&n).Error)
 		return n
 	}
 	return context.Background(), c, count

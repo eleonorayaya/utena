@@ -134,7 +134,7 @@ func TestAgentLs_WhereClaimsMayExistButWereNotReadTasksAreQuestionMarks(t *testi
 	})
 }
 
-func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheRecord(t *testing.T) {
+func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheEntry(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
 	c.prepare()
 	c.agents("a1", "a2")
@@ -159,7 +159,7 @@ func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheRecord(t *testin
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "a1\n", stdout)
 	assert.Equal(t, []int{0}, atClose, "the pane is closed before any bd call")
-	assert.Equal(t, []int{4}, atForget, "the record is forgotten after the last release")
+	assert.Equal(t, []int{4}, atForget, "the entry is forgotten after the last release")
 	assert.Equal(t, []string{"close:block:a1", "script:delete"}, w.operations())
 	assert.Equal(t, [][]string{
 		c.heldByCall("demo.a1"),
@@ -216,9 +216,9 @@ func TestAgentRm_FailsClosedAndARerunFinishes(t *testing.T) {
 			assert.Equal(t, 4, code, stderr)
 			assert.Empty(t, stdout)
 			assert.Contains(t, stderr, "utena: release: ")
-			assert.Contains(t, stderr, "the record of a1 was kept, run agent rm again")
+			assert.Contains(t, stderr, "the utena server's entry for a1 was kept, run agent rm again")
 			assert.Equal(t, []string{"close:block:a1"}, w.operations(), "the pane is closed")
-			assert.Equal(t, []string{"a1"}, c.agentNamesIn("demo"), "the record is kept")
+			assert.Equal(t, []string{"a1"}, c.agentNamesIn("demo"), "its entry on the utena server is kept")
 
 			c.shim.ReplyFor("unclaim", "", "", 0)
 			c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1")), "", 0)

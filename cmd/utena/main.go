@@ -77,15 +77,15 @@ func dialTCP(ctx context.Context, addr string) error {
 type services struct {
 	workspace *workspace.Service
 	rex       *rex.Client
-	record    *api.Client
+	utena     *api.Client
 	work      workSource
 }
 
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
-	record := newRecordClient(osEnvironment(nil))
+	utena := newServerClient(osEnvironment(nil))
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, record, localOpenCode()), rex: client, record: record, work: newWorkSource(osEnvironment(nil), os.Environ())})
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localOpenCode()), rex: client, utena: utena, work: newWorkSource(osEnvironment(nil), os.Environ())})
 	stop()
 	os.Exit(code)
 }
@@ -95,7 +95,7 @@ func localOpenCode() workspace.Local {
 	return workspace.Local{Feed: opencode.NewClient(&http.Client{}, opencodeTimeout), Home: home}
 }
 
-func newRecordClient(env environment) *api.Client {
+func newServerClient(env environment) *api.Client {
 	path, err := config.Path(env.lookup, env.userConfigDir)
 	if err != nil {
 		return api.NewUnsetClient(err)
@@ -109,7 +109,7 @@ func newRecordClient(env environment) *api.Client {
 	if err := cfg.Client.Validate(); err != nil {
 		return api.NewUnsetClient(err)
 	}
-	client, err := buildRecordClient(env, path, cfg.Client)
+	client, err := buildServerClient(env, path, cfg.Client)
 	if err != nil {
 		return api.NewUnsetClient(err)
 	}
@@ -168,8 +168,8 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	lookup := hostLookup{stderr: stderr, env: env}
-	claims := &claimHook{record: svc.record, source: svc.work, lookup: lookup, env: env, stderr: stderr}
-	root.AddCommand(newWorkspace(stderr, svc.workspace, lookup, claims), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newProject(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newWork(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, lookup, claims), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
+	claims := &claimHook{utena: svc.utena, source: svc.work, lookup: lookup, env: env, stderr: stderr}
+	root.AddCommand(newWorkspace(stderr, svc.workspace, lookup, claims), newHost(stderr, svc.rex, env), newRepo(stderr, svc.utena), newProject(stderr, svc.utena, hostLookup{stderr: stderr, env: env}, svc.work), newWork(stderr, svc.utena, hostLookup{stderr: stderr, env: env}, svc.work), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, lookup, claims), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()

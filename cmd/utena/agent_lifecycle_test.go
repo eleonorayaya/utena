@@ -107,7 +107,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 			t.Errorf("a pane with no record was asked for its status: %q", call)
 		}
 	}
-	equal(t, 0, len(callsOf(runner, "cp")), "the agents come from the record, not from host files")
+	equal(t, 0, len(callsOf(runner, "cp")), "the agents come from the utena server, not from host files")
 	equal(t, 0, len(callsOf(runner, "run")), "no script runs")
 	equal(t, 0, len(files.Calls()))
 }
@@ -143,23 +143,23 @@ func TestLifecycle_RecordsAndSessionFailuresAreTheSameForEveryCommand(t *testing
 			equal(t, 1, len(runner.Calls()))
 
 			w = newWorld()
-			rw := newRecWorld(t, "")
+			rw := newFakeWorld(t, "")
 			runner = w.runner()
-			code, stdout, stderr := runWithRec(t, rw, runner, files(), longLimit, args...)
+			code, stdout, stderr := runWithFake(t, rw, runner, files(), longLimit, args...)
 			equal(t, 3, code, args)
 			equal(t, "", stdout)
-			equal(t, "utena: record: workspace demo is not in the record\n", stderr)
+			equal(t, "utena: api: workspace demo is not on the utena server\n", stderr)
 			equal(t, 1, len(runner.Calls()), "only the session list ran")
 
 			w = newWorld()
-			rw = newRecWorld(t, "", "demo")
+			rw = newFakeWorld(t, "", "demo")
 			rw.addAgent("demo", "a1", kind, map[string]string{"claude": claudeID}[kind])
-			rw.rec.Close()
+			rw.fake.Close()
 			runner = w.runner()
-			code, stdout, stderr = runWithRec(t, rw, runner, files(), longLimit, args...)
+			code, stdout, stderr = runWithFake(t, rw, runner, files(), longLimit, args...)
 			equal(t, 4, code, args)
 			equal(t, "", stdout)
-			if !strings.HasPrefix(stderr, "utena: record: ") {
+			if !strings.HasPrefix(stderr, "utena: api: ") {
 				t.Errorf("stderr %q", stderr)
 			}
 			equal(t, 0, len(callsOf(runner, "block")))
@@ -167,18 +167,18 @@ func TestLifecycle_RecordsAndSessionFailuresAreTheSameForEveryCommand(t *testing
 	}
 }
 
-func TestAgentStop_ClosesThePaneByBlockIDAndKeepsTheRecord(t *testing.T) {
+func TestAgentStop_ClosesThePaneByBlockIDAndKeepsTheEntry(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
 		w := newWorld()
 		w.blocks = blocksOf("shell", "block:sh", "a1", "block:a1", "a10", "block:a10")
 		files := recordFiles(map[string]string{"a1": recordOf(kind), "a10": recordOf(kind)})
-		rw := newRecWorld(t, "", "demo")
+		rw := newFakeWorld(t, "", "demo")
 		rw.seedFrom("demo", files)
 		before := rw.agentRows()
 		runner := w.runner()
-		code, stdout, stderr := runWithRec(t, rw, runner, files, longLimit, "agent", "stop", "-w", "demo", "a1")
+		code, stdout, stderr := runWithFake(t, rw, runner, files, longLimit, "agent", "stop", "-w", "demo", "a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
 		equal(t, []string{"close:block:a1"}, w.operations(), kind)
@@ -216,7 +216,7 @@ func TestAgentStop_FailuresExitWithTheirCodes(t *testing.T) {
 			t.Errorf("stderr %q", stderr)
 		}
 		if slices.Contains(w.operations(), "script:delete") {
-			t.Error("the record was deleted")
+			t.Error("the entry was deleted")
 		}
 
 		w = newWorld()
@@ -238,7 +238,7 @@ func TestAgentRm_ClosesThenDeletesTheOpenCodeDataThenTheRow(t *testing.T) {
 		w := newWorld()
 		w.blocks = blocksOf("a1", "block:a1")
 		files := recordFiles(map[string]string{"a1": recordOf(kind), "a2": recordOf(kind)})
-		rw := newRecWorld(t, "", "demo")
+		rw := newFakeWorld(t, "", "demo")
 		rw.seedFrom("demo", files)
 		runner := w.runner()
 		var rowsAtDelete []string
@@ -249,7 +249,7 @@ func TestAgentRm_ClosesThenDeletesTheOpenCodeDataThenTheRow(t *testing.T) {
 			}
 			return inner(args)
 		}
-		code, stdout, stderr := runWithRec(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, stdout, stderr := runWithFake(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
 		equal(t, []string{"close:block:a1", "script:delete"}, w.operations(), kind)
@@ -280,9 +280,9 @@ func TestAgentRm_StoppedAgentIsOnlyDeleted(t *testing.T) {
 	for _, kind := range agentKinds {
 		w := newWorld()
 		files := recordFiles(map[string]string{"a1": recordOf(kind)})
-		rw := newRecWorld(t, "", "demo")
+		rw := newFakeWorld(t, "", "demo")
 		rw.seedFrom("demo", files)
-		code, stdout, stderr := runWithRec(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, stdout, stderr := runWithFake(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
 		equal(t, []string{"script:delete"}, w.operations(), kind)
@@ -294,9 +294,9 @@ func TestAgentRm_Failures(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
-		seeded := func() (*recWorld, *workspace.FakeFiles) {
+		seeded := func() (*fakeWorld, *workspace.FakeFiles) {
 			files := recordFiles(map[string]string{"a1": recordOf(kind)})
-			rw := newRecWorld(t, "", "demo")
+			rw := newFakeWorld(t, "", "demo")
 			rw.seedFrom("demo", files)
 			return rw, files
 		}
@@ -304,7 +304,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		w := newWorld()
 		rw, files := seeded()
 		runner := w.runner()
-		code, _, stderr := runWithRec(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "zz")
+		code, _, stderr := runWithFake(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "zz")
 		equal(t, 3, code)
 		equal(t, "utena: records: zz is not an agent of demo\n", stderr)
 		equal(t, 0, len(callsOf(runner, "block")))
@@ -313,7 +313,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		w.blocks = blocksOf("a1", "block:a1")
 		w.failOn["close"] = &rex.ExitError{Status: 5, Stderr: "boom\n"}
 		rw, files = seeded()
-		code, _, stderr = runWithRec(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, _, stderr = runWithFake(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
 		equal(t, 4, code)
 		if !strings.HasPrefix(stderr, "utena: close: ") {
 			t.Errorf("stderr %q", stderr)
@@ -325,7 +325,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		w.blocks = blocksOf("a1", "block:a1")
 		w.scriptErr["delete"] = &rex.ExitError{Status: 1, Stderr: "boom\n"}
 		rw, files = seeded()
-		code, stdout, stderr := runWithRec(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, stdout, stderr := runWithFake(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
 		equal(t, 4, code)
 		equal(t, "", stdout)
 		if !strings.HasPrefix(stderr, "utena: delete: ") {
@@ -342,14 +342,14 @@ func TestAgentRm_Failures(t *testing.T) {
 		runner.OnRun = func(args []string) ([]byte, error) {
 			out, err := inner(args)
 			if cmd, _ := commandOf(args); cmd == "run" && scriptKind(args) == "delete" {
-				rw.rec.Close()
+				rw.fake.Close()
 			}
 			return out, err
 		}
-		code, stdout, stderr = runWithRec(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, stdout, stderr = runWithFake(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "a1")
 		equal(t, 4, code)
 		equal(t, "", stdout)
-		if !strings.HasPrefix(stderr, "utena: record: ") {
+		if !strings.HasPrefix(stderr, "utena: api: ") {
 			t.Errorf("stderr %q", stderr)
 		}
 		equal(t, []string{"close:block:a1", "script:delete"}, w.operations())
@@ -404,7 +404,7 @@ func TestAgentRun_WritesTheRowBeforeThePane(t *testing.T) {
 
 	for _, kind := range agentKinds {
 		w := newWorld()
-		rw := newRecWorld(t, "", "demo")
+		rw := newFakeWorld(t, "", "demo")
 		runner := w.runner()
 		var rowsAtPane []string
 		inner := runner.OnRun
@@ -414,7 +414,7 @@ func TestAgentRun_WritesTheRowBeforeThePane(t *testing.T) {
 			}
 			return inner(args)
 		}
-		code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1", "reply")
+		code, _, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1", "reply")
 		equal(t, 0, code, stderr)
 		rows := rw.agentRows()
 		if len(rows) != 1 {
@@ -441,13 +441,13 @@ func TestAgentRun_ARowThatAlreadyExistsExitsOneAndStartsNothing(t *testing.T) {
 		w := newWorld()
 		runner := w.runner()
 		files := recordFiles(map[string]string{"agent1": recordOf(kind)})
-		rw := newRecWorld(t, "", "demo")
+		rw := newFakeWorld(t, "", "demo")
 		rw.seedFrom("demo", files)
 		before := rw.agentRows()
-		code, stdout, stderr := runWithRec(t, rw, runner, files, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
+		code, stdout, stderr := runWithFake(t, rw, runner, files, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
 		equal(t, 1, code, kind)
 		equal(t, "", stdout)
-		equal(t, "utena: record: agent agent1 already exists\n", stderr)
+		equal(t, "utena: api: agent agent1 already exists\n", stderr)
 		equal(t, 0, len(callsOf(runner, "events")))
 		if paneRun(runner) != nil {
 			t.Error("a pane was started")
@@ -462,11 +462,11 @@ func TestAgentRun_AWorkspaceWithNoRowExitsThreeAndStartsNothing(t *testing.T) {
 	for _, kind := range agentKinds {
 		w := newWorld()
 		runner := w.runner()
-		rw := newRecWorld(t, "")
-		code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
+		rw := newFakeWorld(t, "")
+		code, stdout, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
 		equal(t, 3, code, kind)
 		equal(t, "", stdout)
-		equal(t, "utena: record: workspace demo is not in the record\n", stderr)
+		equal(t, "utena: api: workspace demo is not on the utena server\n", stderr)
 		equal(t, []string(nil), w.operations(), "not even the trust step ran")
 		if paneRun(runner) != nil {
 			t.Error("a pane was started")
@@ -479,8 +479,8 @@ func TestAgentRun_AWorkspaceThatIsNotRunningExitsThreeBeforeTheRecordIsRead(t *t
 
 	w := newWorld()
 	w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
-	rw := newRecWorld(t, "")
-	code, _, stderr := runWithRec(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
+	rw := newFakeWorld(t, "")
+	code, _, stderr := runWithFake(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
 	equal(t, 3, code)
 	equal(t, "utena: list: workspace demo is not running\n", stderr)
 }
@@ -491,12 +491,12 @@ func TestAgentRun_ARecordThatIsDownExitsFourAndStartsNothing(t *testing.T) {
 	for _, kind := range agentKinds {
 		w := newWorld()
 		runner := w.runner()
-		rw := newRecWorld(t, "", "demo")
-		rw.rec.Close()
-		code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
+		rw := newFakeWorld(t, "", "demo")
+		rw.fake.Close()
+		code, stdout, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
 		equal(t, 4, code, kind)
 		equal(t, "", stdout)
-		if !strings.HasPrefix(stderr, "utena: record: ") {
+		if !strings.HasPrefix(stderr, "utena: api: ") {
 			t.Errorf("stderr %q", stderr)
 		}
 		if paneRun(runner) != nil || len(callsOf(runner, "events")) != 0 {
@@ -509,19 +509,19 @@ func TestAgentRun_AWriteThatFailsAfterTheCheckStartsNothing(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld()
-	rw := newRecWorld(t, "", "demo")
+	rw := newFakeWorld(t, "", "demo")
 	runner := w.runner()
 	inner := runner.OnRun
 	runner.OnRun = func(args []string) ([]byte, error) {
 		out, err := inner(args)
 		if cmd, _ := commandOf(args); cmd == "run" && slices.Contains(args, workspace.TrustScript) {
-			rw.rec.Close()
+			rw.fake.Close()
 		}
 		return out, err
 	}
-	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
+	code, _, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
 	equal(t, 4, code)
-	if !strings.HasPrefix(stderr, "utena: record: ") {
+	if !strings.HasPrefix(stderr, "utena: api: ") {
 		t.Errorf("stderr %q", stderr)
 	}
 	if paneRun(runner) != nil || len(callsOf(runner, "events")) != 0 {
@@ -533,9 +533,9 @@ func TestAgentRunClaude_AFailingTrustStepLeavesNoRow(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld()
-	rw := newRecWorld(t, "", "demo")
+	rw := newFakeWorld(t, "", "demo")
 	w.trustExit = 21
-	code, _, _ := runWithRec(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
+	code, _, _ := runWithFake(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
 	equal(t, 4, code)
 	equal(t, []string{"script:trust"}, w.operations())
 	equal(t, []string(nil), rw.agentRows())
@@ -546,7 +546,7 @@ func TestAgentRun_AFailingPaneStartDeletesTheRow(t *testing.T) {
 
 	for _, kind := range agentKinds {
 		w := newWorld()
-		rw := newRecWorld(t, "", "demo")
+		rw := newFakeWorld(t, "", "demo")
 		runner := w.runner()
 		inner := runner.OnRun
 		runner.OnRun = func(args []string) ([]byte, error) {
@@ -555,7 +555,7 @@ func TestAgentRun_AFailingPaneStartDeletesTheRow(t *testing.T) {
 			}
 			return inner(args)
 		}
-		code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
+		code, _, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
 		equal(t, 4, code, kind)
 		equal(t, "utena: start: boom\n", stderr)
 		equal(t, []string(nil), rw.agentRows(), "the row is deleted")
@@ -564,9 +564,9 @@ func TestAgentRun_AFailingPaneStartDeletesTheRow(t *testing.T) {
 		}
 
 		w.scriptErr["delete"] = &rex.ExitError{Status: 1, Stderr: "x\n"}
-		code, _, stderr = runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
+		code, _, stderr = runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", kind, "-w", "demo", "agent1")
 		equal(t, 4, code)
-		if !strings.Contains(stderr, "the record of agent1 was left") {
+		if !strings.Contains(stderr, "the utena server's entry for agent1 was left") {
 			t.Errorf("stderr %q", stderr)
 		}
 		equal(t, 1, len(rw.agentRows()), "a failed directory delete keeps the row")
@@ -577,9 +577,9 @@ func TestAgentRun_AFailedReadyStepKeepsTheRow(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld()
-	rw := newRecWorld(t, "", "demo")
+	rw := newFakeWorld(t, "", "demo")
 	w.status = statusReply(recordJSON("", "blocked", "permission", "trust this folder"))
-	code, _, _ := runWithRec(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
+	code, _, _ := runWithFake(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
 	equal(t, 4, code)
 	if slices.Contains(w.operations(), "script:delete") {
 		t.Error("the row was deleted although the pane was left")
@@ -713,21 +713,21 @@ func TestWorkspaceStart_ARecordThatCannotBeReadOpensNothing(t *testing.T) {
 
 	w := newWorld()
 	runner := w.runner()
-	rw := newRecWorld(t, "")
-	code, stdout, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
+	rw := newFakeWorld(t, "")
+	code, stdout, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
 	equal(t, 3, code)
 	equal(t, "", stdout)
-	equal(t, "utena: record: workspace demo is not in the record; run workspace new demo to add it\n", stderr)
+	equal(t, "utena: api: workspace demo is not on the utena server; run workspace new demo to add it\n", stderr)
 	equal(t, [][]string(nil), runner.Calls(), "no session was opened")
 
 	w = newWorld()
 	runner = w.runner()
-	rw = newRecWorld(t, "", "demo")
-	rw.rec.Close()
-	code, stdout, stderr = runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
+	rw = newFakeWorld(t, "", "demo")
+	rw.fake.Close()
+	code, stdout, stderr = runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
 	equal(t, 4, code)
 	equal(t, "", stdout)
-	if !strings.HasPrefix(stderr, "utena: record: ") {
+	if !strings.HasPrefix(stderr, "utena: api: ") {
 		t.Errorf("stderr %q", stderr)
 	}
 	equal(t, [][]string(nil), runner.Calls(), "no session was opened")

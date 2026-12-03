@@ -80,7 +80,7 @@ func (c *claimsWorld) missingBd() {
 
 func (c *claimsWorld) services(runner *rex.FakeRunner, limit time.Duration) services {
 	client := rex.NewClient(runner)
-	return services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), limit, c.client, testLocal()), rex: client, record: c.client, work: c.src}
+	return services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), limit, c.client, testLocal()), rex: client, utena: c.client, work: c.src}
 }
 
 func (c *claimsWorld) run(runner *rex.FakeRunner, args ...string) (int, string, string) {

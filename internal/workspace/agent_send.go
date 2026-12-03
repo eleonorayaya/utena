@@ -135,7 +135,7 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 
 	kind, err := s.rowKind(ctx, ws, name)
 	if err != nil {
-		return f.fail("record", err)
+		return f.fail("api", err)
 	}
 	if kind == "opencode" && server != "" {
 		return Turn{}, usageError("-S is not supported for kind opencode: it runs on this machine only")

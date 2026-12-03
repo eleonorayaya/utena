@@ -29,7 +29,7 @@ const testsupportToken = "tttttttttttttttttttttttttttttttt"
 
 var sharedConfig string
 
-func recordHandler(hosts map[string]string, hits *atomic.Int64) http.Handler {
+func fakeHandler(hosts map[string]string, hits *atomic.Int64) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if hits != nil {
 			hits.Add(1)
@@ -52,7 +52,7 @@ func writeConfig(dir, body string) (string, error) {
 }
 
 func TestMain(m *testing.M) {
-	srv := httptest.NewServer(recordHandler(knownHosts, nil))
+	srv := httptest.NewServer(fakeHandler(knownHosts, nil))
 	dir, err := os.MkdirTemp("", "utena-cmd-test-")
 	if err != nil {
 		panic(err)

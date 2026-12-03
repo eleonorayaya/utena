@@ -78,12 +78,12 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("call record service: %w", err)
+		return fmt.Errorf("call the utena server: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
-		return fmt.Errorf("read record service reply: %w", err)
+		return fmt.Errorf("read the utena server's reply: %w", err)
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
 		return &Error{Status: resp.StatusCode, Category: apperror.Unauthorized, Message: c.reject}
@@ -95,7 +95,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return nil
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("read record service reply: %w", err)
+		return fmt.Errorf("read the utena server's reply: %w", err)
 	}
 	return nil
 }
@@ -103,7 +103,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 func decodeError(status int, data []byte) error {
 	var body apperror.Body
 	if err := json.Unmarshal(data, &body); err != nil || body.Error.Category == "" {
-		return &Error{Status: status, Category: apperror.Internal, Message: fmt.Sprintf("record service answered %d", status)}
+		return &Error{Status: status, Category: apperror.Internal, Message: fmt.Sprintf("the utena server answered %d", status)}
 	}
 	return &Error{Status: status, Category: body.Error.Category, Message: body.Error.Message}
 }

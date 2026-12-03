@@ -9,7 +9,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/database"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 )
 
 var (
@@ -24,7 +24,7 @@ type Store struct {
 
 func NewStore(db *database.DB) *Store { return &Store{db: db} }
 
-func (s *Store) Create(ctx context.Context, r *record.Repo) error {
+func (s *Store) Create(ctx context.Context, r *model.Repo) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	err := s.db.Gorm().WithContext(ctx).Create(r).Error
@@ -37,10 +37,10 @@ func (s *Store) Create(ctx context.Context, r *record.Repo) error {
 	return nil
 }
 
-func (s *Store) Get(ctx context.Context, name string) (*record.Repo, error) {
+func (s *Store) Get(ctx context.Context, name string) (*model.Repo, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var r record.Repo
+	var r model.Repo
 	err := s.db.Gorm().WithContext(ctx).Where("name = ?", name).Take(&r).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
@@ -51,36 +51,36 @@ func (s *Store) Get(ctx context.Context, name string) (*record.Repo, error) {
 	return &r, nil
 }
 
-func (s *Store) ByNames(ctx context.Context, names []string) ([]record.Repo, error) {
+func (s *Store) ByNames(ctx context.Context, names []string) ([]model.Repo, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var repos []record.Repo
+	var repos []model.Repo
 	if err := s.db.Gorm().WithContext(ctx).Where("name IN ?", names).Find(&repos).Error; err != nil {
 		return nil, fmt.Errorf("list repos by name: %w", err)
 	}
 	return repos, nil
 }
 
-func (s *Store) ByIDs(ctx context.Context, ids []string) ([]record.Repo, error) {
+func (s *Store) ByIDs(ctx context.Context, ids []string) ([]model.Repo, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var repos []record.Repo
+	var repos []model.Repo
 	if err := s.db.Gorm().WithContext(ctx).Where("id IN ?", ids).Find(&repos).Error; err != nil {
 		return nil, fmt.Errorf("list repos by id: %w", err)
 	}
 	return repos, nil
 }
 
-func (s *Store) List(ctx context.Context) ([]record.Repo, error) {
+func (s *Store) List(ctx context.Context) ([]model.Repo, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var repos []record.Repo
+	var repos []model.Repo
 	if err := s.db.Gorm().WithContext(ctx).Find(&repos).Error; err != nil {
 		return nil, fmt.Errorf("list repos: %w", err)
 	}
@@ -90,7 +90,7 @@ func (s *Store) List(ctx context.Context) ([]record.Repo, error) {
 func (s *Store) Delete(ctx context.Context, name string) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	res := s.db.Gorm().WithContext(ctx).Where("name = ?", name).Delete(&record.Repo{})
+	res := s.db.Gorm().WithContext(ctx).Where("name = ?", name).Delete(&model.Repo{})
 	if database.IsRestrictViolation(res.Error) {
 		return ErrInUse
 	}

@@ -13,7 +13,7 @@ import (
 )
 
 func newHost(stderr io.Writer, client *rex.Client, env environment) *cobra.Command {
-	group := &cobra.Command{Use: "host", Short: "Add, list and remove hosts in the record"}
+	group := &cobra.Command{Use: "host", Short: "Add, list and remove hosts on the utena server"}
 	groupOnly(group, stderr)
 	group.AddCommand(newHostAdd(stderr, client, env), newHostLs(stderr, client, env), newHostRm(stderr, env))
 	return group
@@ -38,7 +38,7 @@ func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 			if err := api.ValidateEndpoint(endpoint); err != nil {
 				return exitWith(stderr, exitcode.Usage, "host add: %v", err)
 			}
-			rec, err := openRecord(stderr, env, "host add")
+			rec, err := openServer(stderr, env, "host add")
 			if err != nil {
 				return err
 			}
@@ -75,7 +75,7 @@ func newHostLs(stderr io.Writer, client *rex.Client, env environment) *cobra.Com
 		Short: "List hosts and whether Rex answers on them",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			rec, err := openRecord(stderr, env, "host ls")
+			rec, err := openServer(stderr, env, "host ls")
 			if err != nil {
 				return err
 			}
@@ -108,13 +108,13 @@ func newHostLs(stderr io.Writer, client *rex.Client, env environment) *cobra.Com
 func newHostRm(stderr io.Writer, env environment) *cobra.Command {
 	return &cobra.Command{
 		Use:   "rm NAME",
-		Short: "Remove a host from the record",
+		Short: "Remove a host from the utena server",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := api.ValidateHostName(args[0]); err != nil {
 				return exitWith(stderr, exitcode.Usage, "host rm: %v", err)
 			}
-			rec, err := openRecord(stderr, env, "host rm")
+			rec, err := openServer(stderr, env, "host rm")
 			if err != nil {
 				return err
 			}

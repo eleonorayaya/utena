@@ -14,10 +14,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
-func newClient(t *testing.T) (*testsupport.RecordServer, *api.Client) {
+func newClient(t *testing.T) (*testsupport.UtenaServer, *api.Client) {
 	t.Helper()
-	rec := testsupport.NewRecordServer(t)
-	return rec, api.NewClient(rec.URL, rec.HTTP, 5*time.Second)
+	fake := testsupport.NewUtenaServer(t)
+	return fake, api.NewClient(fake.URL, fake.HTTP, 5*time.Second)
 }
 
 func category(t *testing.T, err error) apperror.Category {
@@ -78,7 +78,7 @@ func TestWorkspaces_CreateWithAnUnknownHostOrABadNameIsInvalid(t *testing.T) {
 	_, err := c.AddWorkspace(ctx, "demo", "nope")
 	require.Error(t, err)
 	assert.Equal(t, apperror.Invalid, category(t, err))
-	assert.Contains(t, err.Error(), "host nope is not in the record")
+	assert.Contains(t, err.Error(), "host nope is not on the utena server")
 
 	_, err = c.AddWorkspace(ctx, "Bad_Name", "box")
 	assert.Equal(t, apperror.Invalid, category(t, err))
@@ -127,7 +127,7 @@ func TestWorkspaces_ListIsInByteOrderOfName(t *testing.T) {
 
 func TestWorkspaces_DeletingOneDeletesItsAgentsAndNoOthers(t *testing.T) {
 	t.Parallel()
-	rec, c := newClient(t)
+	fake, c := newClient(t)
 	ctx := context.Background()
 	addHost(t, c, "box", "unix:///s")
 	for _, ws := range []string{"one", "two"} {
@@ -140,7 +140,7 @@ func TestWorkspaces_DeletingOneDeletesItsAgentsAndNoOthers(t *testing.T) {
 	require.NoError(t, c.RemoveWorkspace(ctx, "one"))
 
 	var names []string
-	require.NoError(t, rec.DB.Gorm().Raw("SELECT w.name FROM agents a JOIN workspaces w ON w.id = a.workspace_id").Scan(&names).Error)
+	require.NoError(t, fake.DB.Gorm().Raw("SELECT w.name FROM agents a JOIN workspaces w ON w.id = a.workspace_id").Scan(&names).Error)
 	assert.Equal(t, []string{"two"}, names)
 	assert.Equal(t, apperror.NotFound, category(t, c.RemoveWorkspace(ctx, "one")))
 }

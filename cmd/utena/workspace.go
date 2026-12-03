@@ -150,7 +150,7 @@ func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Comman
 	var server string
 	cmd := &cobra.Command{
 		Use:   "ls [-S HOST]",
-		Short: "List the record's workspaces, their host and whether they are running",
+		Short: "List the utena server's workspaces, their host and whether they are running",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			host, err := lookup.resolveNamed(cmd.Context(), cmd, "S", &server)
@@ -174,7 +174,7 @@ func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Comman
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&server, "S", "S", "", "host name in the record")
+	cmd.Flags().StringVarP(&server, "S", "S", "", "host name on the utena server")
 	return cmd
 }
 

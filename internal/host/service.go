@@ -7,7 +7,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 )
 
 type Service struct {
@@ -16,7 +16,7 @@ type Service struct {
 
 func NewService(store *Store) *Service { return &Service{store: store} }
 
-func toAPI(h record.Host) api.Host { return api.Host{Name: h.Name, Endpoint: h.Endpoint} }
+func toAPI(h model.Host) api.Host { return api.Host{Name: h.Name, Endpoint: h.Endpoint} }
 
 func (s *Service) Create(ctx context.Context, name, endpoint string) (api.Host, error) {
 	if err := api.ValidateHostName(name); err != nil {
@@ -25,7 +25,7 @@ func (s *Service) Create(ctx context.Context, name, endpoint string) (api.Host, 
 	if err := api.ValidateEndpoint(endpoint); err != nil {
 		return api.Host{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
 	}
-	h := record.Host{Name: name, Endpoint: endpoint}
+	h := model.Host{Name: name, Endpoint: endpoint}
 	if err := s.store.Create(ctx, &h); err != nil {
 		return api.Host{}, err
 	}
@@ -43,19 +43,19 @@ func (s *Service) Get(ctx context.Context, name string) (api.Host, error) {
 	return toAPI(h), nil
 }
 
-func (s *Service) Lookup(ctx context.Context, name string) (record.Host, error) {
+func (s *Service) Lookup(ctx context.Context, name string) (model.Host, error) {
 	if err := api.ValidateHostName(name); err != nil {
-		return record.Host{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
+		return model.Host{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
 	}
 	return s.store.Get(ctx, name)
 }
 
-func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]record.Host, error) {
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]model.Host, error) {
 	rows, err := s.store.ByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]record.Host, len(rows))
+	out := make(map[string]model.Host, len(rows))
 	for _, h := range rows {
 		out[h.ID] = h
 	}

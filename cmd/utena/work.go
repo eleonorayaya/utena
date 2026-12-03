@@ -91,7 +91,7 @@ func (e workCtx) identify(cmd *cobra.Command, step string, c caller) (identity, 
 	if err := repoConfigured(cmd, e.client); err != nil {
 		return identity{}, err
 	}
-	missing := fmt.Sprintf("agent %s is not in workspace %s in the record", c.agent, c.ws)
+	missing := fmt.Sprintf("agent %s is not in workspace %s on the utena server", c.agent, c.ws)
 	agents, err := e.client.ListAgents(cmd.Context(), c.ws)
 	if err != nil {
 		if notFound(err) {
@@ -678,7 +678,7 @@ func (e workCtx) assignTask(cmd *cobra.Command, id, ws, agent string) error {
 		found = found || a.Name == agent
 	}
 	if !found {
-		printf(cmd.ErrOrStderr(), "utena: work %s: agent %s is not in workspace %s in the record\n", step, agent, ws)
+		printf(cmd.ErrOrStderr(), "utena: work %s: agent %s is not in workspace %s on the utena server\n", step, agent, ws)
 		return &exitCodeError{code: repoExitNotFound}
 	}
 	pieces, err := e.client.ListPieces(cmd.Context(), ws)

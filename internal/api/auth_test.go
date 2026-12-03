@@ -94,7 +94,7 @@ func TestClient_AnyUnauthorizedAnswerIsTheRejectedTokenError(t *testing.T) {
 			var apiErr *api.Error
 			require.ErrorAs(t, err, &apiErr)
 			assert.Equal(t, apperror.Unauthorized, apiErr.Category)
-			assert.Equal(t, "record service rejected the token; set it with utena config set token", apiErr.Message)
+			assert.Equal(t, "the utena server rejected the token; set it with utena config set token", apiErr.Message)
 		})
 	}
 }

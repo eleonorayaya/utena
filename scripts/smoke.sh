@@ -125,7 +125,7 @@ expect 3 out/utena repo rm smoke
 expect 0 out/utena repo ls
 test ! -s "$tmp/out"
 
-echo "== a record survives a restart"
+echo "== an entry on the utena server survives a restart"
 expect 0 out/utena repo add kept https://example.com/o/kept.git
 export UTENA_CONFIG="$tmp/config.json"
 code=0; stop || code=$?

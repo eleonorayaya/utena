@@ -56,7 +56,7 @@ func (s *Service) agents(ctx context.Context, server, ws string) (rex.Target, []
 	target := rex.Target{Session: session.SessionID, Server: server}
 	agents, err := s.api.ListAgents(ctx, ws)
 	if err != nil {
-		return rex.Target{}, nil, recordError("record", err)
+		return rex.Target{}, nil, serverError("api", err)
 	}
 	return target, fromAPI(agents), nil
 }
@@ -164,7 +164,7 @@ func (s *Service) RemoveAgent(ctx context.Context, server, ws, name string, clai
 		}
 	}
 	if err := claims.ReleaseAgent(ctx, ws, name); err != nil {
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("release: %w; the record of %s was kept, run agent rm again", err, name)}
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("release: %w; the utena server's entry for %s was kept, run agent rm again", err, name)}
 	}
 	if err := s.forgetAgent(ctx, target, ws, name); err != nil {
 		return "", err

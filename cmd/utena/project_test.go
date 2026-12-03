@@ -28,7 +28,7 @@ const (
 )
 
 type projectWorld struct {
-	*recWorld
+	*fakeWorld
 	shim   *bd.Shim
 	source workSource
 	work   config.Work
@@ -36,15 +36,15 @@ type projectWorld struct {
 
 func newProjectWorld(t *testing.T, ownHost string) *projectWorld {
 	t.Helper()
-	rw := newRecWorld(t, ownHost)
-	rw.rec.AddRepo(t, "api", "/r/api")
-	rw.rec.AddRepo(t, "web", "/r/web")
+	rw := newFakeWorld(t, ownHost)
+	rw.fake.AddRepo(t, "api", "/r/api")
+	rw.fake.AddRepo(t, "web", "/r/web")
 	shim := bd.NewShim(t)
 	w := config.Work{Dir: t.TempDir(), SharedDir: t.TempDir(), Port: 34567, Timeout: "5s"}
 	source := func() (*work.Client, error) {
 		return buildWorkClient(shim.Path(), w, []string{"PATH=" + os.Getenv("PATH")})
 	}
-	return &projectWorld{recWorld: rw, shim: shim, source: source, work: w}
+	return &projectWorld{fakeWorld: rw, shim: shim, source: source, work: w}
 }
 
 func (p *projectWorld) run(src workSource, args ...string) (int, string, string) {
@@ -254,11 +254,11 @@ func TestProjectLs_WhenTheCountsCannotBeHadRowsPrintWithDashesAndExitIsFour(t *t
 	}
 }
 
-func TestProjectLs_ARecordThatFailsPrintsNothingAndExitsFour(t *testing.T) {
+func TestProjectLs_AUtenaServerThatFailsPrintsNothingAndExitsFour(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.add("host-a", "alpha")
-	p.rec.Close()
+	p.fake.Close()
 
 	code, stdout, stderr := p.run(p.source, "project", "ls")
 
@@ -278,7 +278,7 @@ func TestProjectLs_NoClientHostExitsTwo(t *testing.T) {
 	assert.Contains(t, stderr, "no host for the project: run utena config set host NAME")
 }
 
-func TestProjectRm_RemovesTheRecordWhenOnlyClosedItemsRemain(t *testing.T) {
+func TestProjectRm_RemovesTheEntryWhenOnlyClosedItemsRemain(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.add("host-a", "alpha", "api")
@@ -296,7 +296,7 @@ func TestProjectRm_RemovesTheRecordWhenOnlyClosedItemsRemain(t *testing.T) {
 	assert.Equal(t, append(p.prefix(), "count", "-l", "project:alpha", "--by-status", "--json", "--readonly"), calls[0].Args)
 }
 
-func TestProjectRm_RefusesWhileItemsAreOpenAndLeavesTheRecord(t *testing.T) {
+func TestProjectRm_RefusesWhileItemsAreOpenAndLeavesTheEntry(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.add("host-a", "alpha")

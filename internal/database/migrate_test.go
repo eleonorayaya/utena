@@ -14,7 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/eleonorayaya/utena/internal/database"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
@@ -129,32 +129,32 @@ func TestMigrate_ConstraintsHold(t *testing.T) {
 	db := testsupport.NewMigratedDB(t)
 	g := db.Gorm()
 
-	host := &record.Host{Name: "h1", Endpoint: "e"}
+	host := &model.Host{Name: "h1", Endpoint: "e"}
 	require.NoError(t, g.Create(host).Error)
-	require.NoError(t, g.Create(&record.Repo{Name: "r1", URL: "u"}).Error)
-	ws1 := &record.Workspace{Name: "w1", HostID: host.ID}
-	ws2 := &record.Workspace{Name: "w2", HostID: host.ID}
+	require.NoError(t, g.Create(&model.Repo{Name: "r1", URL: "u"}).Error)
+	ws1 := &model.Workspace{Name: "w1", HostID: host.ID}
+	ws2 := &model.Workspace{Name: "w2", HostID: host.ID}
 	require.NoError(t, g.Create(ws1).Error)
 	require.NoError(t, g.Create(ws2).Error)
-	require.NoError(t, g.Create(&record.Agent{WorkspaceID: ws1.ID, Name: "a", Kind: "claude"}).Error)
+	require.NoError(t, g.Create(&model.Agent{WorkspaceID: ws1.ID, Name: "a", Kind: "claude"}).Error)
 
 	t.Run("duplicate host name", func(t *testing.T) {
-		assert.Error(t, g.Create(&record.Host{Name: "h1", Endpoint: "other"}).Error)
+		assert.Error(t, g.Create(&model.Host{Name: "h1", Endpoint: "other"}).Error)
 	})
 	t.Run("duplicate repo name", func(t *testing.T) {
-		assert.Error(t, g.Create(&record.Repo{Name: "r1", URL: "other"}).Error)
+		assert.Error(t, g.Create(&model.Repo{Name: "r1", URL: "other"}).Error)
 	})
 	t.Run("duplicate workspace name", func(t *testing.T) {
-		assert.Error(t, g.Create(&record.Workspace{Name: "w1", HostID: host.ID}).Error)
+		assert.Error(t, g.Create(&model.Workspace{Name: "w1", HostID: host.ID}).Error)
 	})
 	t.Run("duplicate agent name in one workspace", func(t *testing.T) {
-		assert.Error(t, g.Create(&record.Agent{WorkspaceID: ws1.ID, Name: "a", Kind: "opencode"}).Error)
+		assert.Error(t, g.Create(&model.Agent{WorkspaceID: ws1.ID, Name: "a", Kind: "opencode"}).Error)
 	})
 	t.Run("same agent name in two workspaces", func(t *testing.T) {
-		assert.NoError(t, g.Create(&record.Agent{WorkspaceID: ws2.ID, Name: "a"}).Error)
+		assert.NoError(t, g.Create(&model.Agent{WorkspaceID: ws2.ID, Name: "a"}).Error)
 	})
 	t.Run("kind other than claude or opencode", func(t *testing.T) {
-		assert.Error(t, g.Create(&record.Agent{WorkspaceID: ws1.ID, Name: "bad", Kind: "gpt"}).Error)
+		assert.Error(t, g.Create(&model.Agent{WorkspaceID: ws1.ID, Name: "bad", Kind: "gpt"}).Error)
 	})
 	t.Run("kind defaults to claude", func(t *testing.T) {
 		require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, created_at, updated_at) VALUES ('k1', ?, 'dflt', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", ws1.ID).Error)
@@ -163,7 +163,7 @@ func TestMigrate_ConstraintsHold(t *testing.T) {
 		assert.Equal(t, "claude", kind)
 	})
 	t.Run("workspace with an unknown host", func(t *testing.T) {
-		assert.Error(t, g.Create(&record.Workspace{Name: "orphan", HostID: "nope"}).Error)
+		assert.Error(t, g.Create(&model.Workspace{Name: "orphan", HostID: "nope"}).Error)
 	})
 	t.Run("rows omitting required columns", func(t *testing.T) {
 		for _, q := range []string{
@@ -201,7 +201,7 @@ func TestMigrate_ARowWithoutAnIDIsRejectedOnPostgresOnlyAndIDsComeFromTheModels(
 		Postgres: func(t testing.TB) { assert.Error(t, g.Exec(insert).Error) },
 		SQLite:   func(t testing.TB) { assert.NoError(t, g.Exec(insert).Error) },
 	})
-	host := &record.Host{Name: "h1", Endpoint: "e"}
+	host := &model.Host{Name: "h1", Endpoint: "e"}
 	require.NoError(t, g.Create(host).Error)
 	assert.Len(t, host.ID, 32)
 }
@@ -210,11 +210,11 @@ func TestMigrate_CheckoutsConstraintsHold(t *testing.T) {
 	t.Parallel()
 	db := testsupport.NewMigratedDB(t)
 	g := db.Gorm()
-	r1 := &record.Repo{Name: "r1", URL: "u1"}
-	r2 := &record.Repo{Name: "r2", URL: "u2"}
+	r1 := &model.Repo{Name: "r1", URL: "u1"}
+	r2 := &model.Repo{Name: "r2", URL: "u2"}
 	require.NoError(t, g.Create(r1).Error)
 	require.NoError(t, g.Create(r2).Error)
-	require.NoError(t, g.Create(&record.Checkout{Workspace: "w1", RepoID: r1.ID}).Error)
+	require.NoError(t, g.Create(&model.Checkout{Workspace: "w1", RepoID: r1.ID}).Error)
 
 	t.Run("deleting a repo that has a checkout is rejected", func(t *testing.T) {
 		err := g.Exec("DELETE FROM repos WHERE id = ?", r1.ID).Error
@@ -225,15 +225,15 @@ func TestMigrate_CheckoutsConstraintsHold(t *testing.T) {
 		assert.EqualValues(t, 1, n)
 	})
 	t.Run("the same workspace and repo twice is rejected", func(t *testing.T) {
-		err := g.Create(&record.Checkout{Workspace: "w1", RepoID: r1.ID}).Error
+		err := g.Create(&model.Checkout{Workspace: "w1", RepoID: r1.ID}).Error
 		assert.True(t, database.IsDuplicate(err), "%v", err)
 	})
 	t.Run("the same workspace with another repo, and another workspace with the same repo, are fine", func(t *testing.T) {
-		assert.NoError(t, g.Create(&record.Checkout{Workspace: "w1", RepoID: r2.ID}).Error)
-		assert.NoError(t, g.Create(&record.Checkout{Workspace: "w2", RepoID: r1.ID}).Error)
+		assert.NoError(t, g.Create(&model.Checkout{Workspace: "w1", RepoID: r2.ID}).Error)
+		assert.NoError(t, g.Create(&model.Checkout{Workspace: "w2", RepoID: r1.ID}).Error)
 	})
 	t.Run("a checkout of an unknown repo is rejected", func(t *testing.T) {
-		err := g.Create(&record.Checkout{Workspace: "w3", RepoID: "nope"}).Error
+		err := g.Create(&model.Checkout{Workspace: "w3", RepoID: "nope"}).Error
 		assert.True(t, database.IsRestrictViolation(err), "%v", err)
 	})
 	t.Run("rows omitting required columns", func(t *testing.T) {
@@ -257,14 +257,14 @@ func TestMigrate_ModelsMatchTheTables(t *testing.T) {
 	g := db.Gorm()
 	conv := "c1"
 
-	host := &record.Host{Name: "h", Endpoint: "e"}
+	host := &model.Host{Name: "h", Endpoint: "e"}
 	require.NoError(t, g.Create(host).Error)
-	ws := &record.Workspace{Name: "w", HostID: host.ID}
+	ws := &model.Workspace{Name: "w", HostID: host.ID}
 	require.NoError(t, g.Create(ws).Error)
-	agent := &record.Agent{WorkspaceID: ws.ID, Name: "a", ConversationID: &conv}
+	agent := &model.Agent{WorkspaceID: ws.ID, Name: "a", ConversationID: &conv}
 	require.NoError(t, g.Create(agent).Error)
 
-	var got record.Agent
+	var got model.Agent
 	require.NoError(t, g.First(&got, "id = ?", agent.ID).Error)
 	assert.Len(t, got.ID, 32)
 	assert.Equal(t, "claude", got.Kind)
