@@ -1,2 +1,9 @@
+.git
+.github
+.claude
+.task
+.worktrees
 .env
 out
+docs
+**/*_test.go
