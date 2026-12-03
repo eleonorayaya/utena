@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -52,8 +53,20 @@ func TestController_HealthzIs503WithTheConnectionClosed(t *testing.T) {
 
 func TestController_HealthzIs503WithinTheTimeoutWhenTheDatabaseNeverAnswers(t *testing.T) {
 	t.Parallel()
-	db, err := database.New(fmt.Sprintf("postgres://u:p@%s/d", testsupport.HangingListener(t)), 300*time.Millisecond, testsupport.Logger())
-	require.NoError(t, err)
+	var db *database.DB
+	testsupport.OnDialect(t, testsupport.NewDB(t), testsupport.Arms{
+		Postgres: func(t testing.TB) {
+			var err error
+			db, err = database.NewPostgres(fmt.Sprintf("postgres://u:p@%s/d", testsupport.HangingListener(t)), 300*time.Millisecond, 4, testsupport.Logger())
+			require.NoError(t, err)
+		},
+		SQLite: func(t testing.TB) {
+			var err error
+			db, err = database.NewSQLite(filepath.Join(t.TempDir(), "record.db"), 300*time.Millisecond, 2, testsupport.Logger())
+			require.NoError(t, err)
+			testsupport.HoldConnections(t, db, 2)
+		},
+	})
 	t.Cleanup(func() { _ = db.Close() })
 
 	resp, body, took := get(t, db)

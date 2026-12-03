@@ -13,10 +13,26 @@ tasks:
 
   test:
     cmds:
-      - task: postgres:up
-      - go test -race ./...
+      - task: test:sqlite
+      - task: test:postgres
+
+  test:sqlite:
+    cmds:
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
     env:
+      UTENA_TEST_DATABASE: sqlite
+
+  test:postgres:
+    cmds:
+      - task: postgres:up
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
+    env:
+      UTENA_TEST_DATABASE: postgres
       UTENA_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
+
+  tidy:
+    cmds:
+      - go mod tidy
 
   install:
     cmds:
@@ -56,8 +72,18 @@ tasks:
 
   smoke:
     cmds:
+      - task: smoke:sqlite
+      - task: smoke:postgres
+
+  smoke:sqlite:
+    cmds:
       - task: build
-      - bash scripts/smoke.sh
+      - bash scripts/smoke.sh sqlite
+
+  smoke:postgres:
+    cmds:
+      - task: build
+      - bash scripts/smoke.sh postgres
     env:
       POSTGRES_NAME: '{{.POSTGRES_NAME}}'
       POSTGRES_PORT: '{{.POSTGRES_PORT}}'

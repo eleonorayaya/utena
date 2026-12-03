@@ -77,13 +77,21 @@ func TestServer_UnreachableDatabaseExitsOneBeforeListening(t *testing.T) {
 	assert.NotContains(t, stderr, "listen:")
 }
 
-func TestServer_DatabaseThatNeverAnswersExitsOneWithinTheTimeout(t *testing.T) {
+func TestServer_DatabaseThatCannotBeReachedExitsOneWithinTheTimeout(t *testing.T) {
 	t.Parallel()
-	addr := testsupport.HangingListener(t)
+	var databaseURL string
+	testsupport.OnDialect(t, testsupport.NewDB(t), testsupport.Arms{
+		Postgres: func(t testing.TB) { databaseURL = "postgres://u:p@" + testsupport.HangingListener(t) + "/d" },
+		SQLite: func(t testing.TB) {
+			file := filepath.Join(t.TempDir(), "file")
+			require.NoError(t, os.WriteFile(file, nil, 0o600))
+			databaseURL = "sqlite://" + file + "/sub/record.db"
+		},
+	})
 
 	start := time.Now()
 	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{
-		"UTENA_DATABASE_URL":     "postgres://u:p@" + addr + "/d",
+		"UTENA_DATABASE_URL":     databaseURL,
 		"UTENA_DATABASE_TIMEOUT": "300ms",
 		"UTENA_LISTEN":           "127.0.0.1:0",
 		"UTENA_TOKEN":            testsupport.Token,
@@ -109,10 +117,14 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 	code, _, stderr = runWithEnv(t, withStdin, "config", "set", "token")
 	require.Equal(t, 0, code, stderr)
 
-	done := make(chan int, 1)
+	type result struct {
+		code   int
+		stderr string
+	}
+	done := make(chan result, 1)
 	go func() {
-		c, _, _ := runWithEnv(t, env, "server")
-		done <- c
+		c, _, stderr := runWithEnv(t, env, "server")
+		done <- result{c, stderr}
 	}()
 	require.Eventually(t, func() bool {
 		resp, err := http.Get("http://" + addr + "/healthz")
@@ -144,8 +156,8 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 	assert.JSONEq(t, `{"pieces":[]}`, body)
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
 	select {
-	case c := <-done:
-		assert.Equal(t, 0, c)
+	case r := <-done:
+		assert.Equal(t, 0, r.code, r.stderr)
 	case <-time.After(10 * time.Second):
 		t.Fatal("server did not stop")
 	}
@@ -154,8 +166,24 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testing.T) {
 	dbURL, err := url.Parse(testsupport.NewDatabaseURL(t))
 	require.NoError(t, err)
-	forwarder := testsupport.NewForwarder(t, dbURL.Host)
-	dbURL.Host = forwarder.Addr
+	var hold func()
+	var stuck func() bool
+	testsupport.OnDialect(t, testsupport.NewDB(t), testsupport.Arms{
+		Postgres: func(t testing.TB) {
+			forwarder := testsupport.NewForwarder(t, dbURL.Host)
+			dbURL.Host = forwarder.Addr
+			hold = forwarder.Stall
+			stuck = func() bool { return forwarder.Held() > 0 }
+		},
+		SQLite: func(t testing.TB) {
+			var from time.Time
+			hold = func() {
+				from = time.Now()
+				testsupport.HoldWriteLock(t, dbURL.String())
+			}
+			stuck = func() bool { return time.Since(from) > 300*time.Millisecond }
+		},
+	})
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	addr := probe.Addr().String()
@@ -186,14 +214,18 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 		return resp.StatusCode == 200
 	}, 10*time.Second, 20*time.Millisecond)
 
-	forwarder.Stall()
+	hold()
 	go func() {
-		resp, err := http.Get("http://" + addr + "/healthz")
+		req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/hosts", strings.NewReader(`{"name":"box","endpoint":"unix:///box.sock"}`))
+		if err != nil {
+			return
+		}
+		resp, err := testsupport.HTTPClient("http://" + addr).Do(req)
 		if err == nil {
 			_ = resp.Body.Close()
 		}
 	}()
-	require.Eventually(t, func() bool { return forwarder.Held() > 0 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, stuck, 5*time.Second, 10*time.Millisecond)
 
 	begin := time.Now()
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))

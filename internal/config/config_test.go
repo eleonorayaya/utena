@@ -53,6 +53,7 @@ func TestServer_EachLayerWinsOverTheOneBefore(t *testing.T) {
 		{"log_level", "UTENA_LOG_LEVEL", "log-level", [4]string{"debug", "warn", "error", ""}, func(s config.Server) string { return s.LogLevel }, "info"},
 		{"database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", [4]string{"debug", "info", "error", ""}, func(s config.Server) string { return s.DatabaseLogLevel }, "warn"},
 		{"database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.DatabaseTimeout }, "5s"},
+		{"database_max_connections", "UTENA_DATABASE_MAX_CONNECTIONS", "database-max-connections", [4]string{"2", "3", "5", ""}, func(s config.Server) string { return s.DatabaseMaxConnections }, "4"},
 		{"shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.ShutdownTimeout }, "10s"},
 	}
 	for _, tt := range tests {
@@ -99,6 +100,19 @@ func TestServer_ValidateNamesTheBadSetting(t *testing.T) {
 		{"bad level", func(s *config.Server) { s.LogLevel = "loud" }, "server.log_level"},
 		{"bad database level", func(s *config.Server) { s.DatabaseLogLevel = "" }, "server.database_log_level"},
 		{"bad duration", func(s *config.Server) { s.DatabaseTimeout = "soon" }, "server.database_timeout"},
+		{"one connection", func(s *config.Server) { s.DatabaseMaxConnections = "1" }, "server.database_max_connections"},
+		{"zero connections", func(s *config.Server) { s.DatabaseMaxConnections = "0" }, "server.database_max_connections"},
+		{"negative connections", func(s *config.Server) { s.DatabaseMaxConnections = "-3" }, "server.database_max_connections"},
+		{"connections not a number", func(s *config.Server) { s.DatabaseMaxConnections = "abc" }, "server.database_max_connections"},
+		{"empty connections", func(s *config.Server) { s.DatabaseMaxConnections = "" }, "server.database_max_connections"},
+		{"relative sqlite path", func(s *config.Server) { s.DatabaseURL = "sqlite:record.db" }, "server.database_url"},
+		{"sqlite with a host", func(s *config.Server) { s.DatabaseURL = "sqlite://host/record.db" }, "server.database_url"},
+		{"sqlite with a query", func(s *config.Server) { s.DatabaseURL = "sqlite:///tmp/record.db?mode=ro" }, "server.database_url"},
+		{"sqlite with a fragment", func(s *config.Server) { s.DatabaseURL = "sqlite:///tmp/record.db#x" }, "server.database_url"},
+		{"sqlite in memory", func(s *config.Server) { s.DatabaseURL = "sqlite::memory:" }, "server.database_url"},
+		{"sqlite in memory with a path", func(s *config.Server) { s.DatabaseURL = "sqlite:///:memory:" }, "server.database_url"},
+		{"sqlite memory mode", func(s *config.Server) { s.DatabaseURL = "sqlite:///tmp/x.db?mode=memory" }, "server.database_url"},
+		{"sqlite with no file", func(s *config.Server) { s.DatabaseURL = "sqlite:///tmp/" }, "server.database_url"},
 		{"zero duration", func(s *config.Server) { s.ShutdownTimeout = "0s" }, "server.shutdown_timeout"},
 		{"negative duration", func(s *config.Server) { s.ShutdownTimeout = "-1s" }, "server.shutdown_timeout"},
 	}
@@ -146,4 +160,38 @@ func TestPath_PrefersTheEnvironment(t *testing.T) {
 	got, err = config.Path(func(string) (string, bool) { return "", false }, func() (string, error) { return "/home/c", nil })
 	require.NoError(t, err)
 	assert.Equal(t, "/home/c/utena/config.json", got)
+}
+
+func TestServer_MaxConnectionsDefaultsToFourAndIsAStringInTheFile(t *testing.T) {
+	t.Parallel()
+	var c config.Config
+	c.Server.Defaults()
+	assert.Equal(t, 4, c.Server.DatabaseMaxConnectionsValue())
+
+	path := filepath.Join(t.TempDir(), "config.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"database_max_connections":"7"}}`), 0o600))
+	_, err := config.Load(path, &c)
+	require.NoError(t, err)
+	assert.Equal(t, 7, c.Server.DatabaseMaxConnectionsValue())
+
+	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"database_max_connections":7}}`), 0o600))
+	_, err = config.Load(path, &config.Config{})
+	assert.Error(t, err, "a JSON number is a decode error")
+}
+
+func TestParseDatabaseURL_SqliteFormsAndEverythingElseIsPostgres(t *testing.T) {
+	t.Parallel()
+
+	for value, want := range map[string]config.DatabaseURL{
+		"postgres://u:p@h/d":          {Kind: config.KindPostgres, URL: "postgres://u:p@h/d"},
+		"host=h dbname=d":             {Kind: config.KindPostgres, URL: "host=h dbname=d"},
+		"SQLITE:///x":                 {Kind: config.KindPostgres, URL: "SQLITE:///x"},
+		"sqlite:":                     {Kind: config.KindSQLite},
+		"sqlite:///var/lib/record.db": {Kind: config.KindSQLite, Path: "/var/lib/record.db"},
+		"sqlite:///a%20b/c.db":        {Kind: config.KindSQLite, Path: "/a b/c.db"},
+	} {
+		got, err := config.ParseDatabaseURL(value)
+		require.NoError(t, err, value)
+		assert.Equal(t, want, got, value)
+	}
 }

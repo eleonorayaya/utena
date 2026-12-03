@@ -2,6 +2,7 @@ package assignment_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -332,4 +333,63 @@ func TestRemove_AProjectOrAWorkspaceWithAPieceIsRefused(t *testing.T) {
 	require.NoError(t, w.c.ReleasePiece(ctx, "ws-a", "ut-1"))
 	assert.NoError(t, w.c.RemoveProject(ctx, "box", "asumi"))
 	assert.NoError(t, w.c.RemoveWorkspace(ctx, "ws-a"))
+}
+
+func TestAssign_EightWorkspacesRacingForOnePieceEndWithOneHolderAndSevenHeldErrors(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := context.Background()
+	const racers = 8
+	for i := range racers {
+		_, err := w.c.AddWorkspace(ctx, fmt.Sprintf("racer-%d", i), "box")
+		require.NoError(t, err)
+	}
+	results := make([]error, racers)
+	var wg sync.WaitGroup
+	start := time.Now()
+	for i := range racers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i] = w.c.AssignPiece(ctx, fmt.Sprintf("racer-%d", i), "ut-one", "asumi")
+		}()
+	}
+	wg.Wait()
+
+	won, held := 0, 0
+	for _, err := range results {
+		if err == nil {
+			won++
+			continue
+		}
+		assert.Equal(t, apperror.Conflict, category(t, err), err)
+		held++
+	}
+	assert.Equal(t, 1, won)
+	assert.Equal(t, racers-1, held)
+	assert.EqualValues(t, 1, w.rows())
+	assert.Less(t, time.Since(start), 5*time.Second, "inside the database timeout")
+}
+
+func TestAssign_TwentyDifferentPiecesAtOnceAllSucceed(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	const pieces = 20
+	results := make([]error, pieces)
+	var wg sync.WaitGroup
+	start := time.Now()
+	for i := range pieces {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i] = w.c.AssignPiece(context.Background(), "ws-a", fmt.Sprintf("ut-%d", i), "asumi")
+		}()
+	}
+	wg.Wait()
+
+	for i, err := range results {
+		assert.NoError(t, err, i)
+	}
+	assert.EqualValues(t, pieces, w.rows())
+	assert.Less(t, time.Since(start), 5*time.Second, "inside the database timeout")
 }
