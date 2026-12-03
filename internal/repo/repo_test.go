@@ -326,7 +326,7 @@ func TestController_PutIs404WhenTheRepoIsDeletedBetweenTheLookupAndTheInsert(t *
 	h.add("api", "/r/api")
 	root := h.rec.DB.Gorm().Session(&gorm.Session{NewDB: true})
 	deleted := 0
-	require.NoError(t, h.rec.DB.Gorm().Callback().Create().Before("gorm:create").Register("test:delete-repo", func(tx *gorm.DB) {
+	require.NoError(t, h.rec.DB.Gorm().Callback().Create().Before("gorm:begin_transaction").Register("test:delete-repo", func(tx *gorm.DB) {
 		if tx.Statement.Table == "checkouts" {
 			res := root.Exec("DELETE FROM repos")
 			require.NoError(t, res.Error)

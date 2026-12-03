@@ -2,14 +2,21 @@
 set -euo pipefail
 unset UTENA_TOKEN
 
-name=${POSTGRES_NAME:?}
-port=${POSTGRES_PORT:?}
+kind=${1:?usage: smoke.sh sqlite|postgres}
+case "$kind" in
+  sqlite|postgres) ;;
+  *) echo "usage: smoke.sh sqlite|postgres" >&2; exit 2 ;;
+esac
 listen=127.0.0.1:18484
 db="utena_smoke_$$"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/utena-smoke.XXXXXX")
 pid=""
-
-was_running=$(docker ps -q --filter "name=^$name$")
+was_running=""
+if [ "$kind" = postgres ]; then
+  name=${POSTGRES_NAME:?}
+  port=${POSTGRES_PORT:?}
+  was_running=$(docker ps -q --filter "name=^$name$")
+fi
 
 cleanup() {
   status=$?
@@ -17,19 +24,28 @@ cleanup() {
     kill -TERM "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
   fi
-  docker exec "$name" psql -U postgres -q -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null 2>&1 || true
+  if [ "$kind" = postgres ]; then
+    docker exec "$name" psql -U postgres -q -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null 2>&1 || true
+  fi
   rm -rf "$tmp"
-  if [ -z "$was_running" ]; then
+  if [ "$kind" = postgres ] && [ -z "$was_running" ]; then
     task postgres:down >/dev/null 2>&1 || true
   fi
   exit "$status"
 }
 trap cleanup EXIT
 
-task postgres:up
-docker exec "$name" psql -U postgres -q -c "CREATE DATABASE $db"
+if [ "$kind" = postgres ]; then
+  task postgres:up
+  docker exec "$name" psql -U postgres -q -c "CREATE DATABASE $db"
+  database_url="postgres://postgres:utena@127.0.0.1:$port/$db"
+else
+  mkdir "$tmp/home"
+  export HOME="$tmp/home"
+  database_url="sqlite:"
+fi
 cat >"$tmp/config.json" <<EOF
-{"server":{"listen":"$listen","database_url":"postgres://postgres:utena@127.0.0.1:$port/$db","shutdown_timeout":"5s"}}
+{"server":{"listen":"$listen","database_url":"$database_url","shutdown_timeout":"5s"}}
 EOF
 export UTENA_CONFIG="$tmp/config.json"
 openssl rand -hex 32 | out/utena config set token
@@ -63,11 +79,17 @@ test "$(cat "$tmp/health")" = '{"status":"ok"}'
 code=0; stop || code=$?
 echo "exit after SIGTERM: $code"
 test "$code" -eq 0
-expected=$(docker exec "$name" psql -U postgres -d "$db" -tA -c "SELECT count(*) FROM schema_migrations")
 applied=$(grep -c 'migration applied' "$tmp/first.log" || true)
-echo "migrations recorded: $expected, 'migration applied' lines: $applied"
-test "$expected" -ge 1
-test "$applied" -eq "$expected"
+if [ "$kind" = postgres ]; then
+  expected=$(docker exec "$name" psql -U postgres -d "$db" -tA -c "SELECT count(*) FROM schema_migrations")
+  echo "migrations recorded: $expected, 'migration applied' lines: $applied"
+  test "$expected" -ge 1
+  test "$applied" -eq "$expected"
+else
+  echo "'migration applied' lines: $applied"
+  test "$applied" -ge 1
+  test -f "$tmp/home/utena/record.db"
+fi
 
 echo "== second start, same database"
 start "$tmp/second.log"
@@ -102,6 +124,17 @@ expect 0 out/utena repo rm smoke
 expect 3 out/utena repo rm smoke
 expect 0 out/utena repo ls
 test ! -s "$tmp/out"
+
+echo "== a record survives a restart"
+expect 0 out/utena repo add kept https://example.com/o/kept.git
+export UTENA_CONFIG="$tmp/config.json"
+code=0; stop || code=$?
+test "$code" -eq 0
+start "$tmp/fourth.log"
+export UTENA_CONFIG="$tmp/client.json"
+expect 0 out/utena repo ls
+test "$(cat "$tmp/out")" = "$(printf 'kept\thttps://example.com/o/kept.git')"
+test "$(grep -c 'migration applied' "$tmp/fourth.log" || true)" -eq 0
 
 echo "== authentication"
 mkdir "$tmp/notoken"
