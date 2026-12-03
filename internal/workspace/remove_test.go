@@ -125,7 +125,7 @@ func (e *env) branches(repo string) []string {
 
 func (e *env) rm(name string) (int, string) {
 	e.t.Helper()
-	_, err := e.service.Remove(context.Background(), "", "", name)
+	_, err := e.service.Remove(context.Background(), "", "", name, &workspace.FakeClaims{})
 	if err == nil {
 		return 0, ""
 	}

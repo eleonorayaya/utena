@@ -167,7 +167,9 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	}
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	root.AddCommand(newWorkspace(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newProject(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newWork(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, hostLookup{stderr: stderr, env: env}), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
+	lookup := hostLookup{stderr: stderr, env: env}
+	claims := &claimHook{record: svc.record, source: svc.work, lookup: lookup, env: env, stderr: stderr}
+	root.AddCommand(newWorkspace(stderr, svc.workspace, lookup, claims), newHost(stderr, svc.rex, env), newRepo(stderr, svc.record), newProject(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newWork(stderr, svc.record, hostLookup{stderr: stderr, env: env}, svc.work), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, lookup, claims), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()
