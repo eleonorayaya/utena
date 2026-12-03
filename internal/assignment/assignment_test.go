@@ -351,7 +351,7 @@ func TestAssign_EightWorkspacesRacingForOnePieceEndWithOneHolderAndSevenHeldErro
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = w.c.AssignPiece(ctx, fmt.Sprintf("racer-%d", i), "ut-one", "asumi")
+			results[i] = w.c.AssignPiece(ctx, fmt.Sprintf("racer-%d", i), "ut-one", "alpha")
 		}()
 	}
 	wg.Wait()
@@ -382,7 +382,7 @@ func TestAssign_TwentyDifferentPiecesAtOnceAllSucceed(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = w.c.AssignPiece(context.Background(), "ws-a", fmt.Sprintf("ut-%d", i), "asumi")
+			results[i] = w.c.AssignPiece(context.Background(), "ws-a", fmt.Sprintf("ut-%d", i), "alpha")
 		}()
 	}
 	wg.Wait()
