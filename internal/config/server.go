@@ -1,10 +1,13 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -16,6 +19,10 @@ const (
 	DefaultOIDCTimeout = "5s"
 )
 
+const MinDatabaseConnections = 2
+
+var errBothDatabases = errors.New("server.database_url and server.sqlite are both set: set only one (Postgres: file key server.database_url or environment UTENA_DATABASE_URL; SQLite: file key server.sqlite, environment UTENA_SQLITE or flag --sqlite)")
+
 type Server struct {
 	Auth                   string `json:"auth,omitempty"`
 	OIDCIssuer             string `json:"oidc_issuer,omitempty"`
@@ -23,6 +30,7 @@ type Server struct {
 	OIDCTimeout            string `json:"oidc_timeout,omitempty"`
 	Listen                 string `json:"listen,omitempty"`
 	DatabaseURL            string `json:"database_url,omitempty"`
+	SQLite                 string `json:"sqlite,omitempty"`
 	LogLevel               string `json:"log_level,omitempty"`
 	DatabaseLogLevel       string `json:"database_log_level,omitempty"`
 	DatabaseTimeout        string `json:"database_timeout,omitempty"`
@@ -46,6 +54,7 @@ func (s *Server) settings() []setting {
 		{"server.oidc_timeout", "UTENA_OIDC_TIMEOUT", "oidc-timeout", "timeout of each call to the OIDC provider, a positive Go duration", &s.OIDCTimeout},
 		{"server.listen", "UTENA_LISTEN", "listen", "address to listen on", &s.Listen},
 		{"server.database_url", "UTENA_DATABASE_URL", "", "", &s.DatabaseURL},
+		{"server.sqlite", "UTENA_SQLITE", "sqlite", "absolute path of the SQLite database file, used instead of server.database_url", &s.SQLite},
 		{"server.log_level", "UTENA_LOG_LEVEL", "log-level", "log level: debug, info, warn or error", &s.LogLevel},
 		{"server.database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", "database log level: debug, info, warn or error", &s.DatabaseLogLevel},
 		{"server.database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", "database timeout, a positive Go duration", &s.DatabaseTimeout},
@@ -145,10 +154,21 @@ func (s *Server) Validate() error {
 				problem = fmt.Sprintf("must be host:port, got %q", *st.value)
 			}
 		case "server.database_url":
-			if *st.value == "" {
+			switch {
+			case *st.value != "" && s.SQLite != "":
+				return errBothDatabases
+			case *st.value == "" && s.SQLite == "":
 				problem = "is required"
-			} else if _, err := ParseDatabaseURL(*st.value); err != nil {
-				problem = err.Error()
+			}
+		case "server.sqlite":
+			switch {
+			case *st.value == "":
+			case strings.Contains(*st.value, ":memory:"):
+				problem = "must name a file on disk, not :memory:"
+			case !path.IsAbs(*st.value):
+				problem = fmt.Sprintf("must be an absolute path, got %q", *st.value)
+			case strings.HasSuffix(*st.value, "/"):
+				problem = "must name a file, not a directory"
 			}
 		case "server.database_max_connections":
 			if n, err := strconv.Atoi(*st.value); err != nil || n < MinDatabaseConnections {

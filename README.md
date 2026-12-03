@@ -4,10 +4,10 @@
 
 ## Running the utena server
 
-`utena server` needs a database URL (`server.database_url` in the config file, or `UTENA_DATABASE_URL`), and a token.
+`utena server` needs a database, either SQLite or Postgres (set one, not both), and a token.
 
-- Postgres: any URL that is not `sqlite:`, for example `postgres://USER:PASSWORD@HOST/DB`.
-- SQLite: `sqlite:///ABSOLUTE/PATH`, or the bare `sqlite:`, which means `$HOME/utena/record.db` (the directory is created with mode 0700).
+- Postgres: `server.database_url` in the config file, or `UTENA_DATABASE_URL`, for example `postgres://USER:PASSWORD@HOST/DB`.
+- SQLite: `server.sqlite` in the config file, `UTENA_SQLITE`, or `--sqlite`, an absolute path to the database file (the directory is created with mode 0700).
 
 Copy `record.db` only with the server stopped: SQLite also keeps `record.db-wal` and `record.db-shm` next to it. See `docs/design.md`, "Utena server database".
 

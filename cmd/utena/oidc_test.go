@@ -456,8 +456,9 @@ func TestServer_AProviderThatFailsAtStartupExitsOne(t *testing.T) {
 func TestServer_OIDCModeAcceptsAProviderTokenAndRefusesTheSharedTokenAndLogsTheSubject(t *testing.T) {
 	addr := freeAddr(t)
 	p := oidc.NewFakeProvider(t, "https://record.example.test/api")
+	db := testsupport.SettingFor(t, testsupport.NewDatabaseURL(t))
 	env := envWith(t, map[string]string{
-		"UTENA_DATABASE_URL":     testsupport.NewDatabaseURL(t),
+		db.Env:                   db.Value,
 		"UTENA_LISTEN":           addr,
 		"UTENA_AUTH":             "oidc",
 		"UTENA_OIDC_ISSUER":      p.URL,

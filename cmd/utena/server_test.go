@@ -79,19 +79,20 @@ func TestServer_UnreachableDatabaseExitsOneBeforeListening(t *testing.T) {
 
 func TestServer_DatabaseThatCannotBeReachedExitsOneWithinTheTimeout(t *testing.T) {
 	t.Parallel()
-	var databaseURL string
+	var databaseValue string
 	testsupport.OnDialect(t, testsupport.NewDB(t), testsupport.Arms{
-		Postgres: func(t testing.TB) { databaseURL = "postgres://u:p@" + testsupport.HangingListener(t) + "/d" },
+		Postgres: func(t testing.TB) { databaseValue = "postgres://u:p@" + testsupport.HangingListener(t) + "/d" },
 		SQLite: func(t testing.TB) {
 			file := filepath.Join(t.TempDir(), "file")
 			require.NoError(t, os.WriteFile(file, nil, 0o600))
-			databaseURL = "sqlite://" + file + "/sub/record.db"
+			databaseValue = file + "/sub/record.db"
 		},
 	})
+	db := testsupport.SettingFor(t, databaseValue)
 
 	start := time.Now()
 	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{
-		"UTENA_DATABASE_URL":     databaseURL,
+		db.Env:                   db.Value,
 		"UTENA_DATABASE_TIMEOUT": "300ms",
 		"UTENA_LISTEN":           "127.0.0.1:0",
 		"UTENA_TOKEN":            testsupport.Token,
@@ -102,13 +103,13 @@ func TestServer_DatabaseThatCannotBeReachedExitsOneWithinTheTimeout(t *testing.T
 }
 
 func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
-	dbURL := testsupport.NewDatabaseURL(t)
+	db := testsupport.SettingFor(t, testsupport.NewDatabaseURL(t))
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	addr := probe.Addr().String()
 	require.NoError(t, probe.Close())
 	path := filepath.Join(t.TempDir(), "c.json")
-	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"listen":"`+addr+`","database_url":"`+dbURL+`","shutdown_timeout":"1s"}}`), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"listen":"`+addr+`","`+db.Key+`":"`+db.Value+`","shutdown_timeout":"1s"}}`), 0o600))
 	env := envWith(t, map[string]string{"UTENA_CONFIG": path})
 	code, _, stderr := runWithEnv(t, env, "config", "set", "server", "http://somewhere")
 	require.Equal(t, 0, code, stderr)
@@ -164,14 +165,17 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 }
 
 func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testing.T) {
-	dbURL, err := url.Parse(testsupport.NewDatabaseURL(t))
+	dbPath := testsupport.NewDatabaseURL(t)
+	dbURL, err := url.Parse(dbPath)
 	require.NoError(t, err)
+	value := dbPath
 	var hold func()
 	var stuck func() bool
 	testsupport.OnDialect(t, testsupport.NewDB(t), testsupport.Arms{
 		Postgres: func(t testing.TB) {
 			forwarder := testsupport.NewForwarder(t, dbURL.Host)
 			dbURL.Host = forwarder.Addr
+			value = dbURL.String()
 			hold = forwarder.Stall
 			stuck = func() bool { return forwarder.Held() > 0 }
 		},
@@ -179,7 +183,7 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 			var from time.Time
 			hold = func() {
 				from = time.Now()
-				testsupport.HoldWriteLock(t, dbURL.String())
+				testsupport.HoldWriteLock(t, dbPath)
 			}
 			stuck = func() bool { return time.Since(from) > 300*time.Millisecond }
 		},
@@ -188,8 +192,9 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 	require.NoError(t, err)
 	addr := probe.Addr().String()
 	require.NoError(t, probe.Close())
+	db := testsupport.SettingFor(t, value)
 	env := envWith(t, map[string]string{
-		"UTENA_DATABASE_URL":     dbURL.String(),
+		db.Env:                   db.Value,
 		"UTENA_LISTEN":           addr,
 		"UTENA_DATABASE_TIMEOUT": "30s",
 		"UTENA_SHUTDOWN_TIMEOUT": "300ms",

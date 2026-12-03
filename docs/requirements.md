@@ -17,7 +17,7 @@ What utena has to do, as decided with the owner. The design and the specs follow
 - Agents are addressed by pane label. A role's label is its role name.
 - All product code reaches Rex only through `internal/rex`, which always passes `--autostart=false`.
 - Packages outside the standard library need the owner's approval. Approved so far: chi, GORM, testify, OpenTelemetry, golangci-lint, `gorm.io/driver/postgres`, `jackc/pgx`, `github.com/glebarez/sqlite` (SQLite without cgo, on a fork of `modernc.org/sqlite`; it brings `glebarez/go-sqlite`, `modernc.org/sqlite`, `libc`, `mathutil` and `memory`, `dustin/go-humanize`, `google/uuid`, `mattn/go-isatty`, `remyoudompheng/bigfft` and `golang.org/x/sys` as indirect modules) and `spf13/cobra` (with `pflag` and `mousetrap`). Most were approved for the central-server design, so check they still fit before using them.
-- The utena server runs on Postgres or SQLite, chosen by its database URL (see `docs/design.md`, "Utena server database").
+- The utena server runs on Postgres or SQLite, chosen by which of `server.database_url` and `server.sqlite` is set (see `docs/design.md`, "Utena server database").
 - Remote hosts are part of the design from the start, reached through Rex, even before utena builds anything specific for them. utena never treats the machine it runs on specially.
 
 ## Wanted later, added only when a real need shows up
