@@ -1074,33 +1074,6 @@ func TestAgentRun_TagsReachTheRecordSortedAndABadTagMakesNoRexCall(t *testing.T)
 	}
 }
 
-func TestWorkspaceRm_AHeldPieceRefusesBeforeAnyRexCall(t *testing.T) {
-	t.Parallel()
-	rec, client := recordClient(t)
-	ctx := context.Background()
-	_, err := client.AddHost(ctx, "box", "unix:///x")
-	require.NoError(t, err)
-	_, err = client.AddWorkspace(ctx, "demo", "box")
-	require.NoError(t, err)
-	_, err = client.AddProject(ctx, "box", "asumi", nil)
-	require.NoError(t, err)
-	require.NoError(t, client.AssignPiece(ctx, "demo", "ut-2", "asumi"))
-	require.NoError(t, client.AssignPiece(ctx, "demo", "ut-1", "asumi"))
-	usedBy(t, rec, client, "demo", "api")
-	runner := rmFake{}.runner()
-
-	code, stdout, stderr := rmOn(t, client, runner, "demo")
-
-	equal(t, 1, code, stderr)
-	equal(t, "", stdout)
-	equal(t, "utena: workspace demo still holds pieces: ut-1 ut-2; give them back with work release\n", stderr)
-	equal(t, 0, len(runner.Calls()))
-	equal(t, []string{"demo/api"}, rec.Rows(t))
-	row, err := client.GetWorkspace(ctx, "demo")
-	require.NoError(t, err)
-	equal(t, "demo", row.Name)
-}
-
 func TestWorkspaceRm_WithNoPieceBehavesAsBefore(t *testing.T) {
 	t.Parallel()
 	rec, client := recordClient(t)

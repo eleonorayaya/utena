@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -60,7 +59,7 @@ done
 [ $fail = 0 ] || exit 11
 rm -rf "$D"`
 
-func (s *Service) Remove(ctx context.Context, server, here, name string) (string, error) {
+func (s *Service) Remove(ctx context.Context, server, here, name string, claims Claims) (string, error) {
 	if !namePattern.MatchString(name) {
 		return "", usageError("WS %q must match %s", name, namePattern)
 	}
@@ -73,21 +72,13 @@ func (s *Service) Remove(ctx context.Context, server, here, name string) (string
 		return "", recordError("record", err)
 	}
 	if hasRow {
-		pieces, err := s.api.ListPieces(ctx, name)
-		if err != nil {
-			return "", recordError("record", err)
-		}
-		if len(pieces) > 0 {
-			ids := make([]string, len(pieces))
-			for i, p := range pieces {
-				ids[i] = p.ID
-			}
-			return "", &Error{Code: ExitExists, Err: fmt.Errorf("workspace %s still holds pieces: %s; give them back with work release", name, strings.Join(ids, " "))}
+		if err := claims.Guard(ctx, name); err != nil {
+			return "", guardError(err)
 		}
 	}
 	cleanupOnly := hasRow && here != "" && row.Endpoint == here
 	err = s.withSession(ctx, server, func(id string) error {
-		return s.remove(ctx, rex.Target{Session: id, Server: server}, name, cleanupOnly)
+		return s.remove(ctx, rex.Target{Session: id, Server: server}, name, cleanupOnly && hasRow, hasRow, claims)
 	})
 	if err != nil {
 		return "", err
@@ -101,7 +92,7 @@ func (s *Service) Remove(ctx context.Context, server, here, name string) (string
 	return name, nil
 }
 
-func (s *Service) remove(ctx context.Context, target rex.Target, name string, cleanupOnly bool) error {
+func (s *Service) remove(ctx context.Context, target rex.Target, name string, cleanupOnly, hasRow bool, claims Claims) error {
 	server := rex.Target{Server: target.Server}
 	sessions, err := s.client.ListSessions(ctx, server)
 	if err != nil {
@@ -117,7 +108,7 @@ func (s *Service) remove(ctx context.Context, target rex.Target, name string, cl
 	if err := s.client.RunScript(ctx, target, removePreflightScript, []string{name}); err != nil {
 		var exitErr *rex.ExitError
 		if cleanupOnly && errors.As(err, &exitErr) && exitErr.Status == exitScriptRemoveNoWorkspace {
-			return nil
+			return handBack(ctx, name, hasRow, claims, "the sessions were not touched and nothing was removed")
 		}
 		return classifyPreflight(name, err)
 	}
@@ -128,8 +119,22 @@ func (s *Service) remove(ctx context.Context, target rex.Target, name string, cl
 		}
 	}
 
+	if err := handBack(ctx, name, hasRow, claims, "the sessions are stopped and the worktrees were kept"); err != nil {
+		return err
+	}
+
 	if err := s.client.RunScript(ctx, target, removeScript, []string{name}); err != nil {
 		return classifyRemove(name, err)
+	}
+	return nil
+}
+
+func handBack(ctx context.Context, name string, hasRow bool, claims Claims, state string) error {
+	if !hasRow {
+		return nil
+	}
+	if err := claims.HandBack(ctx, name); err != nil {
+		return &Error{Code: ExitRex, Err: fmt.Errorf("remove: %s; claims were not all released: %w; run workspace rm %s again", state, err, name)}
 	}
 	return nil
 }

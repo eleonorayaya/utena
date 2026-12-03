@@ -10,17 +10,17 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
 	group := &cobra.Command{Use: "workspace", Short: "Create, start, list and remove workspaces"}
 	groupOnly(group, stderr)
-	group.AddCommand(newWorkspaceNew(service, lookup), newWorkspaceCheckout(service, lookup), newWorkspaceStart(service, lookup), newWorkspaceStop(service, lookup), newWorkspaceRm(service, lookup), newWorkspaceLs(service, lookup), newWorkspaceCp(service, lookup))
+	group.AddCommand(newWorkspaceNew(service, lookup), newWorkspaceCheckout(service, lookup), newWorkspaceStart(service, lookup), newWorkspaceStop(service, lookup), newWorkspaceRm(service, lookup, claims), newWorkspaceLs(service, lookup), newWorkspaceCp(service, lookup))
 	return group
 }
 
-func newAgent(stderr io.Writer, service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newAgent(stderr io.Writer, service *workspace.Service, lookup hostLookup, claims *claimHook) *cobra.Command {
 	group := &cobra.Command{Use: "agent", Short: "Start coding agents in a workspace"}
 	groupOnly(group, stderr)
-	group.AddCommand(newAgentRun(service, lookup), newAgentSend(service, lookup), newAgentWait(service, lookup), newAgentLs(service, lookup), newAgentStop(service, lookup), newAgentRm(service, lookup))
+	group.AddCommand(newAgentRun(service, lookup), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentRm(service, lookup, claims))
 	return group
 }
 
@@ -127,7 +127,7 @@ func newWorkspaceStop(service *workspace.Service, lookup hostLookup) *cobra.Comm
 	return cmd
 }
 
-func newWorkspaceRm(service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newWorkspaceRm(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
 	var server string
 	cmd := &cobra.Command{
 		Use:   "rm WS",
@@ -138,7 +138,7 @@ func newWorkspaceRm(service *workspace.Service, lookup hostLookup) *cobra.Comman
 			if err != nil {
 				return err
 			}
-			name, err := service.Remove(cmd.Context(), server, here, args[0])
+			name, err := service.Remove(cmd.Context(), server, here, args[0], claims)
 			return finish(cmd, name, err)
 		},
 	}

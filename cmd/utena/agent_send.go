@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -9,7 +10,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-func newAgentSend(service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHook) *cobra.Command {
 	var ws, server string
 	var follow followFlags
 	cmd := &cobra.Command{
@@ -30,7 +31,7 @@ func newAgentSend(service *workspace.Service, lookup hostLookup) *cobra.Command 
 				return err
 			}
 			turn, err := service.SendAgent(cmd.Context(), server, ws, args[0], args[1], opts)
-			return finishTurn(cmd, turn, err)
+			return finishTurn(cmd, turn, err, claims, ws, args[0], "agent send")
 		},
 	}
 	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
@@ -39,7 +40,7 @@ func newAgentSend(service *workspace.Service, lookup hostLookup) *cobra.Command 
 	return cmd
 }
 
-func newAgentWait(service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newAgentWait(service *workspace.Service, lookup hostLookup, claims *claimHook) *cobra.Command {
 	var ws, server string
 	var follow followFlags
 	cmd := &cobra.Command{
@@ -55,7 +56,7 @@ func newAgentWait(service *workspace.Service, lookup hostLookup) *cobra.Command 
 				return err
 			}
 			turn, err := service.WaitAgent(cmd.Context(), server, ws, args[0], opts)
-			return finishTurn(cmd, turn, err)
+			return finishTurn(cmd, turn, err, claims, ws, args[0], "agent wait")
 		},
 	}
 	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
@@ -84,12 +85,21 @@ func (f *followFlags) options(cmd *cobra.Command) (workspace.FollowOptions, erro
 	return workspace.FollowOptions{For: f.limit, Stuck: f.stuck}, nil
 }
 
-func finishTurn(cmd *cobra.Command, turn workspace.Turn, err error) error {
+func finishTurn(cmd *cobra.Command, turn workspace.Turn, err error, claims *claimHook, ws, name, step string) error {
 	if err != nil {
 		return report(cmd, err)
 	}
 	for _, line := range turn.Lines() {
 		printf(cmd.OutOrStdout(), "%s\n", line)
+	}
+	if turn.State == "stuck" && cmd.Context().Err() == nil {
+		tagged, markErr := claims.MarkStuck(cmd.Context(), ws, name, turn.Msg)
+		switch {
+		case markErr != nil:
+			printf(cmd.ErrOrStderr(), "utena: %s: the stuck agent's claimed tasks were not tagged: %v\n", step, markErr)
+		case len(tagged) > 0:
+			printf(cmd.ErrOrStderr(), "utena: %s: tagged %s stuck\n", step, strings.Join(tagged, " "))
+		}
 	}
 	if code := turn.ExitCode(); code != workspace.ExitDone {
 		return &exitCodeError{code: code}

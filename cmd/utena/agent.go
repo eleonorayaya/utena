@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -66,7 +67,7 @@ func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	return c
 }
 
-func newAgentLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
 	var ws, server string
 	cmd := &cobra.Command{
 		Use:   "ls -w WS [-S HOST]",
@@ -80,8 +81,26 @@ func newAgentLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
 			if err != nil {
 				return report(cmd, err)
 			}
+			held, mark, claimErr := map[string][]string{}, "-", error(nil)
+			if len(entries) > 0 {
+				names := make([]string, len(entries))
+				for i, e := range entries {
+					names[i] = e.Name
+				}
+				held, mark, claimErr = claims.AgentClaims(cmd.Context(), ws, names)
+			}
 			for _, e := range entries {
-				printf(cmd.OutOrStdout(), "%s\t%s\t%s\n", e.Name, e.Kind, e.State)
+				tasks := mark
+				if mark == "" {
+					tasks = "-"
+					if ids := held[e.Name]; len(ids) > 0 {
+						tasks = strings.Join(ids, ",")
+					}
+				}
+				printf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s\n", e.Name, e.Kind, e.State, tasks)
+			}
+			if claimErr != nil {
+				printf(cmd.ErrOrStderr(), "utena: agent ls: the work database was not read: %v; TASKS shows ?\n", claimErr)
 			}
 			return nil
 		},
@@ -114,6 +133,9 @@ func newAgentStop(service *workspace.Service, lookup hostLookup) *cobra.Command 
 	return newAgentNamed("stop -w WS [-S HOST] NAME", "Stop an agent and keep its record", (*workspace.Service).StopAgent, service, lookup)
 }
 
-func newAgentRm(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	return newAgentNamed("rm -w WS [-S HOST] NAME", "Stop an agent and forget it", (*workspace.Service).RemoveAgent, service, lookup)
+func newAgentRm(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
+	remove := func(s *workspace.Service, ctx context.Context, server, ws, name string) (string, error) {
+		return s.RemoveAgent(ctx, server, ws, name, claims)
+	}
+	return newAgentNamed("rm -w WS [-S HOST] NAME", "Stop an agent, free the tasks it holds and forget it", remove, service, lookup)
 }

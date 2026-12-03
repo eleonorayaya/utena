@@ -143,7 +143,7 @@ func (s *Service) StopAgent(ctx context.Context, server, ws, name string) (strin
 	return name, nil
 }
 
-func (s *Service) RemoveAgent(ctx context.Context, server, ws, name string) (string, error) {
+func (s *Service) RemoveAgent(ctx context.Context, server, ws, name string, claims Claims) (string, error) {
 	if err := checkNames(ws, name); err != nil {
 		return "", err
 	}
@@ -162,6 +162,9 @@ func (s *Service) RemoveAgent(ctx context.Context, server, ws, name string) (str
 		if err := s.closePane(ctx, target, block); err != nil {
 			return "", err
 		}
+	}
+	if err := claims.ReleaseAgent(ctx, ws, name); err != nil {
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("release: %w; the record of %s was kept, run agent rm again", err, name)}
 	}
 	if err := s.forgetAgent(ctx, target, ws, name); err != nil {
 		return "", err
