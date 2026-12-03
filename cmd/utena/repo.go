@@ -44,6 +44,10 @@ func repoFail(cmd *cobra.Command, step string, err error) error {
 func repoConfigured(cmd *cobra.Command, client *api.Client) error {
 	if err := client.Configured(); err != nil {
 		printf(cmd.ErrOrStderr(), "utena: %v\n", err)
+		var coded *codedError
+		if errors.As(err, &coded) {
+			return &exitCodeError{code: coded.code}
+		}
 		return &exitCodeError{code: repoExitUsage}
 	}
 	return nil

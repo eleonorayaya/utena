@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
+	"github.com/eleonorayaya/utena/internal/session"
 )
 
 func exitWith(w io.Writer, code int, format string, args ...any) error {
@@ -32,6 +33,8 @@ type codedError struct {
 
 func (e *codedError) Error() string { return e.msg }
 
+func (e *codedError) ExitCode() int { return e.code }
+
 func printCoded(w io.Writer, prefix string, err error) error {
 	var coded *codedError
 	if errors.As(err, &coded) {
@@ -47,8 +50,31 @@ func buildRecordClient(env environment, path string, cfg config.Client) (*api.Cl
 	if err := api.CheckServerURL(cfg.Server); err != nil {
 		return nil, err
 	}
+	store := session.NewStore(config.SessionPath(path))
+	sess, hasSession, err := store.Read()
+	if err != nil {
+		return nil, &codedError{code: exitcode.Other, msg: err.Error()}
+	}
+	if hasSession {
+		serverOrigin, err := config.Origin(cfg.Server)
+		if err != nil {
+			return nil, err
+		}
+		audienceOrigin, err := config.Origin(sess.Audience)
+		if err != nil {
+			return nil, &codedError{code: exitcode.Other, msg: (&session.FileError{Path: store.Path(), Err: err}).Error()}
+		}
+		if serverOrigin == audienceOrigin {
+			refresher := session.NewRefresher(store, env.providerClient(), env.clock(), cfg.TimeoutValue())
+			httpClient := &http.Client{Transport: session.NewTransport(refresher, serverOrigin, http.DefaultTransport)}
+			return api.NewClientRejecting(cfg.Server, httpClient, cfg.TimeoutValue(), session.ErrExpired.Error()), nil
+		}
+	}
 	token, err := config.LoadToken(env.lookup, path)
 	if errors.Is(err, config.ErrNoToken) {
+		if hasSession {
+			return nil, errors.New(api.ErrNoToken.Error() + " or run utena login for " + cfg.Server)
+		}
 		return nil, api.ErrNoToken
 	}
 	if err != nil {
@@ -88,6 +114,10 @@ func loadRecord(env environment) (recordConn, error) {
 	}
 	client, err := buildRecordClient(env, path, cfg)
 	if err != nil {
+		var coded *codedError
+		if errors.As(err, &coded) {
+			return recordConn{}, coded
+		}
 		return recordConn{}, &codedError{code: exitcode.Usage, msg: err.Error()}
 	}
 	return recordConn{api: client, cfg: cfg}, nil

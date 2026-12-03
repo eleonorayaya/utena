@@ -18,7 +18,11 @@ import (
 const feedGrace = time.Second
 
 func (s *Service) rowKind(ctx context.Context, ws, name string) (string, error) {
-	if s.api.Configured() != nil {
+	if err := s.api.Configured(); err != nil {
+		var coded interface{ ExitCode() int }
+		if errors.As(err, &coded) {
+			return "", &Error{Code: coded.ExitCode(), Err: err}
+		}
 		return "", nil
 	}
 	agents, err := s.api.ListAgents(ctx, ws)
