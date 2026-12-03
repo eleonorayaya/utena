@@ -96,7 +96,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 	code, stdout, stderr, runner := runLifecycle(t, w, files, "agent", "ls", "-S", "sock", "-w", "demo")
 	equal(t, 0, code, stderr)
 	equal(t, "", stderr)
-	equal(t, "c1\tclaude\tworking\nc2\tclaude\tstopped\ne1\topencode\tblocked\nk1\topencode\tidle\nk2\topencode\tstopped\nu1\tclaude\tunknown\n", stdout)
+	equal(t, "c1\tclaude\tworking\t-\nc2\tclaude\tstopped\t-\ne1\topencode\tblocked\t-\nk1\topencode\tidle\t-\nk2\topencode\tstopped\t-\nu1\tclaude\tunknown\t-\n", stdout)
 	for _, call := range runner.Calls() {
 		if i := slices.Index(call, "-S"); i != 1 || call[2] != "unix:///x/r.sock" {
 			t.Errorf("call %q lacks -S", call)
