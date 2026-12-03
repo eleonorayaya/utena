@@ -49,15 +49,15 @@ func TestClient_CountsRunsThreeReadOnlyCallsAsOwner(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.reply(tasksBy, `[{"id":"ut-1.1","issue_type":"task"}]`, `[{"id":"ut-1.2","issue_type":"task"}]`)
 
-	open, ready, blocked, err := f.client.Counts(context.Background(), "asumi")
+	open, ready, blocked, err := f.client.Counts(context.Background(), "alpha")
 
 	require.NoError(t, err)
 	assert.Equal(t, []int{3, 1, 1}, []int{open, ready, blocked})
 	calls := f.shim.Calls()
 	require.Len(t, calls, 3)
-	assert.Equal(t, append(f.prefix(), "count", "-l", "project:asumi", "-t", "task", "--by-status", "--json", "--readonly"), calls[0].Args)
-	assert.Equal(t, append(f.prefix(), "ready", "-l", "project:asumi", "-t", "task", "--json", "--limit", "0", "--brief", "--readonly"), calls[1].Args)
-	assert.Equal(t, append(f.prefix(), "blocked", "-l", "project:asumi", "--json", "--readonly"), calls[2].Args)
+	assert.Equal(t, append(f.prefix(), "count", "-l", "project:alpha", "-t", "task", "--by-status", "--json", "--readonly"), calls[0].Args)
+	assert.Equal(t, append(f.prefix(), "ready", "-l", "project:alpha", "-t", "task", "--json", "--limit", "0", "--brief", "--readonly"), calls[1].Args)
+	assert.Equal(t, append(f.prefix(), "blocked", "-l", "project:alpha", "--json", "--readonly"), calls[2].Args)
 }
 
 func TestClient_CountsOfDifferentShapes(t *testing.T) {
@@ -89,7 +89,7 @@ func TestClient_CountsOfDifferentShapes(t *testing.T) {
 			f := newFixture(t, time.Minute)
 			f.reply(tc.count, tc.ready, tc.blocked)
 
-			open, ready, blocked, err := f.client.Counts(context.Background(), "asumi")
+			open, ready, blocked, err := f.client.Counts(context.Background(), "alpha")
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, [3]int{open, ready, blocked})
@@ -123,7 +123,7 @@ func TestClient_OutputThatIsNotTheExpectedJSONIsAnError(t *testing.T) {
 				f.shim.ReplyFor(name, reply, "", 0)
 			}
 
-			_, _, _, err := f.client.Counts(context.Background(), "asumi")
+			_, _, _, err := f.client.Counts(context.Background(), "alpha")
 
 			assert.Error(t, err, "%s: %q", sub, out)
 		}
@@ -137,7 +137,7 @@ func TestClient_ABdExitIsAnError(t *testing.T) {
 		f.reply(tasksBy, `[]`, `[]`)
 		f.shim.ReplyFor(sub, "", "database is down", 1)
 
-		_, _, _, err := f.client.Counts(context.Background(), "asumi")
+		_, _, _, err := f.client.Counts(context.Background(), "alpha")
 
 		require.Error(t, err, sub)
 		var exitErr *bd.ExitError
@@ -152,11 +152,11 @@ func TestClient_ACallThatNeverEndsStopsAtTheTimeout(t *testing.T) {
 	f.shim.BlockUntilKilled()
 	start := time.Now()
 
-	_, err := f.client.LiveItems(context.Background(), "asumi")
+	_, err := f.client.LiveItems(context.Background(), "alpha")
 
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Less(t, time.Since(start), 10*time.Second)
-	_, _, _, err = f.client.Counts(context.Background(), "asumi")
+	_, _, _, err = f.client.Counts(context.Background(), "alpha")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
@@ -165,13 +165,13 @@ func TestClient_LiveItemsCountsEveryItemButClosedPiecesIncluded(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("count", byStatus, "", 0)
 
-	n, err := f.client.LiveItems(context.Background(), "asumi")
+	n, err := f.client.LiveItems(context.Background(), "alpha")
 
 	require.NoError(t, err)
 	assert.Equal(t, 4, n)
 	calls := f.shim.Calls()
 	require.Len(t, calls, 1)
-	assert.Equal(t, append(f.prefix(), "count", "-l", "project:asumi", "--by-status", "--json", "--readonly"), calls[0].Args)
+	assert.Equal(t, append(f.prefix(), "count", "-l", "project:alpha", "--by-status", "--json", "--readonly"), calls[0].Args)
 }
 
 func TestClient_LiveItemsOfAnUnknownProjectIsZero(t *testing.T) {
@@ -204,9 +204,9 @@ func TestClient_NoCallWrites(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.reply(tasksBy, `[]`, `[]`)
 
-	_, _, _, err := f.client.Counts(context.Background(), "asumi")
+	_, _, _, err := f.client.Counts(context.Background(), "alpha")
 	require.NoError(t, err)
-	_, err = f.client.LiveItems(context.Background(), "asumi")
+	_, err = f.client.LiveItems(context.Background(), "alpha")
 	require.NoError(t, err)
 
 	for _, call := range f.shim.Calls() {

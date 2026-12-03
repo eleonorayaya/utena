@@ -331,12 +331,12 @@ func TestServerDown_ProjectLsPrintsDashesAndTheSameMessage(t *testing.T) {
 	t.Parallel()
 	port := closedPort(t)
 	d := newDefaults(t, map[string]any{"port": port}, dialTCP)
-	d.add("host-a", "asumi")
+	d.add("host-a", "alpha")
 
 	code, stdout, stderr := d.run(d.src, "project", "ls")
 
 	assert.Equal(t, 4, code, stderr)
-	assert.Equal(t, "asumi\t-\t-\t-\t\n", stdout)
+	assert.Equal(t, "alpha\t-\t-\t-\t\n", stdout)
 	assert.Contains(t, stderr, "work counts unavailable: the work server is not running on 127.0.0.1:"+strconv.Itoa(port))
 	assert.Empty(t, d.shim.Calls())
 	assert.NoDirExists(t, d.workDir())
@@ -348,19 +348,19 @@ func TestFirstUse_ProjectNewMakesNoBdCallAndProjectLsAndRmReachTheirShimWithAnEm
 	d.shim.WriteOnInit("ut")
 	d.reply(countReply, itemsReply, itemsReply)
 
-	code, _, stderr := d.run(d.src, "project", "new", "asumi")
+	code, _, stderr := d.run(d.src, "project", "new", "alpha")
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, d.shim.Calls())
 	assert.NoDirExists(t, d.workDir())
 
 	code, stdout, stderr := d.run(d.src, "project", "ls")
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "asumi\t3\t1\t1\t\n", stdout)
+	assert.Equal(t, "alpha\t3\t1\t1\t\n", stdout)
 
 	d.shim.ReplyFor("count", noneReply, "", 0)
 	d.shim.ReplyFor("ready", "[]", "", 0)
 	d.shim.ReplyFor("blocked", "[]", "", 0)
-	code, _, stderr = d.run(d.src, "project", "rm", "asumi")
+	code, _, stderr = d.run(d.src, "project", "rm", "alpha")
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, []string{}, d.names("host-a"))
 	assert.True(t, strings.HasPrefix(d.shim.Calls()[0].Args[0], "init"))

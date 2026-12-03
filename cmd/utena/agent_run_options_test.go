@@ -110,12 +110,12 @@ func TestAgentRunOpenCode_ModelBecomesDashMBeforeThePassThrough(t *testing.T) {
 
 	rw := newRecWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", "opencode", "-w", "demo", "--model", "homelab/qwen", "agent1", "--", "--agent", "plan")
+	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", "opencode", "-w", "demo", "--model", "local/model", "agent1", "--", "--agent", "plan")
 	equal(t, 0, code, stderr)
-	equal(t, []string{"sh", "demo", "agent1", "PORT", "-m", "homelab/qwen", "--agent", "plan"}, withoutPort(t, runTail(t, paneRun(runner))))
-	require.JSONEq(t, `{"model":"homelab/qwen","args":["--agent","plan"]}`, onlyLaunch(t, rw))
+	equal(t, []string{"sh", "demo", "agent1", "PORT", "-m", "local/model", "--agent", "plan"}, withoutPort(t, runTail(t, paneRun(runner))))
+	require.JSONEq(t, `{"model":"local/model","args":["--agent","plan"]}`, onlyLaunch(t, rw))
 	for _, text := range runner.Calls() {
-		require.NotContains(t, strings.Join(text, " "), "-m homelab/qwen opencode")
+		require.NotContains(t, strings.Join(text, " "), "-m local/model opencode")
 	}
 }
 
