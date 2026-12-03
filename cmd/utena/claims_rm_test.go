@@ -217,7 +217,9 @@ func TestWorkspaceRm_WhereNoClaimCanBeReachedThePiecesAreStillHandedBackBeforeTh
 			assert.Empty(t, c.workspaceRows())
 			assert.Empty(t, c.piecesLeft())
 			if name == "another host" {
-				assert.Contains(t, stderr, "utena: demo is on host host-b; its work database is not reachable from here, claims there were not touched")
+				assert.Equal(t, "utena: demo is on host host-b; its work database is not reachable from here, claims there were not touched\n", stderr)
+			} else {
+				assert.Empty(t, stderr)
 			}
 		})
 	}

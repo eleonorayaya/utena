@@ -143,10 +143,13 @@ func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheRecord(t *testin
 	w.blocks = blocksOf("shell", "block:sh", "a1", "block:a1")
 	runner := w.runner()
 	orig := runner.OnRun
-	var atClose []int
+	var atClose, atForget []int
 	runner.OnRun = func(args []string) ([]byte, error) {
 		if cmd, sub := commandOf(args); cmd == "block" && sub == "close" {
 			atClose = append(atClose, len(c.shim.Calls()))
+		}
+		if scriptKind(args) == "delete" {
+			atForget = append(atForget, len(c.shim.Calls()))
 		}
 		return orig(args)
 	}
@@ -156,6 +159,7 @@ func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheRecord(t *testin
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "a1\n", stdout)
 	assert.Equal(t, []int{0}, atClose, "the pane is closed before any bd call")
+	assert.Equal(t, []int{4}, atForget, "the record is forgotten after the last release")
 	assert.Equal(t, []string{"close:block:a1", "script:delete"}, w.operations())
 	assert.Equal(t, [][]string{
 		c.heldByCall("demo.a1"),

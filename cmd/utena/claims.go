@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
@@ -18,6 +19,8 @@ import (
 )
 
 type claimHook struct {
+	mu     sync.Mutex
+	noted  map[string]bool
 	record *api.Client
 	source workSource
 	lookup hostLookup
@@ -96,6 +99,15 @@ func (h *claimHook) client() (*work.Client, bool, error) {
 }
 
 func (h *claimHook) noteOtherHost(ws string, sc claimScope) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.noted == nil {
+		h.noted = map[string]bool{}
+	}
+	if h.noted[ws] {
+		return
+	}
+	h.noted[ws] = true
 	printf(h.stderr, "utena: %s is on host %s; its work database is not reachable from here, claims there were not touched\n", ws, sc.host)
 }
 
