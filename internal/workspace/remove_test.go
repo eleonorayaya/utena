@@ -20,7 +20,7 @@ import (
 type env struct {
 	t       *testing.T
 	home    string
-	fake    *testsupport.UtenaServer
+	utena   *testsupport.UtenaServer
 	service *workspace.Service
 }
 
@@ -49,8 +49,8 @@ func newEnv(t *testing.T) *env {
 		t.Skip("git is not installed")
 	}
 	home := t.TempDir()
-	fake := testsupport.NewUtenaServer(t)
-	_, err := api.NewClient(fake.URL, fake.HTTP, 10*time.Second).AddHost(context.Background(), "box", "unix:///box")
+	utena := testsupport.NewUtenaServer(t)
+	_, err := api.NewClient(utena.URL, utena.HTTP, 10*time.Second).AddHost(context.Background(), "box", "unix:///box")
 	require(t, err)
 	runner := &rex.FakeRunner{}
 	runner.OnRun = func(args []string) ([]byte, error) {
@@ -75,7 +75,7 @@ func newEnv(t *testing.T) *env {
 		}
 		return out, err
 	}
-	return &env{t: t, home: home, fake: fake, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second, api.NewClient(fake.URL, fake.HTTP, 10*time.Second), workspace.Local{})}
+	return &env{t: t, home: home, utena: utena, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second, api.NewClient(utena.URL, utena.HTTP, 10*time.Second), workspace.Local{})}
 }
 
 func (e *env) source(name string) string {

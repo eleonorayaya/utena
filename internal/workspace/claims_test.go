@@ -32,7 +32,7 @@ func TestRemove_AHandBackFailureIsExitFourAndKeepsTheWorktrees(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.newWS("w1")
-	claims := &workspace.FakeClaims{HandErr: errors.New("api: down")}
+	claims := &workspace.FakeClaims{HandErr: errors.New("server: down")}
 
 	_, err := e.service.Remove(context.Background(), "", "", "w1", claims)
 
@@ -41,7 +41,7 @@ func TestRemove_AHandBackFailureIsExitFourAndKeepsTheWorktrees(t *testing.T) {
 		t.Fatalf("not a workspace error: %v", err)
 	}
 	assert.Equal(t, workspace.ExitRex, wsErr.Code)
-	assert.Equal(t, "remove: the sessions are stopped and the worktrees were kept; claims were not all released: api: down; run workspace rm w1 again", err.Error())
+	assert.Equal(t, "remove: the sessions are stopped and the worktrees were kept; claims were not all released: server: down; run workspace rm w1 again", err.Error())
 	assert.True(t, e.exists("workspaces", "w1"))
 	assert.Equal(t, []string{"guard w1", "handback w1"}, claims.Ops())
 }

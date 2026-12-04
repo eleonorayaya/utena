@@ -69,7 +69,7 @@ func (s *Service) Remove(ctx context.Context, server, here, name string, claims 
 	row, err := s.api.GetWorkspace(ctx, name)
 	hasRow := err == nil
 	if err != nil && !notFoundErr(err) {
-		return "", serverError("api", err)
+		return "", serverError("server", err)
 	}
 	if hasRow {
 		if err := claims.Guard(ctx, name); err != nil {
@@ -87,7 +87,7 @@ func (s *Service) Remove(ctx context.Context, server, here, name string, claims 
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the utena server still lists its checkouts and the workspace; run workspace rm %s again to finish: %w", name, name, serverError("clear", err).Err)}
 	}
 	if err := s.api.RemoveWorkspace(ctx, name); err != nil && !notFoundErr(err) {
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the utena server still lists it; run workspace rm %s again to finish: %w", name, name, serverError("api", err).Err)}
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("remove: workspace %s was removed, but the utena server still lists it; run workspace rm %s again to finish: %w", name, name, serverError("server", err).Err)}
 	}
 	return name, nil
 }

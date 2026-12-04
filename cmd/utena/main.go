@@ -83,7 +83,7 @@ type services struct {
 
 func main() {
 	client := rex.NewClient(rex.NewExec("rex"))
-	utena := newServerClient(osEnvironment(nil))
+	utena := newUtenaClient(osEnvironment(nil))
 	ctx, stop := newContext(context.Background())
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localOpenCode()), rex: client, utena: utena, work: newWorkSource(osEnvironment(nil), os.Environ())})
 	stop()
@@ -95,7 +95,7 @@ func localOpenCode() workspace.Local {
 	return workspace.Local{Feed: opencode.NewClient(&http.Client{}, opencodeTimeout), Home: home}
 }
 
-func newServerClient(env environment) *api.Client {
+func newUtenaClient(env environment) *api.Client {
 	path, err := config.Path(env.lookup, env.userConfigDir)
 	if err != nil {
 		return api.NewUnsetClient(err)
@@ -109,7 +109,7 @@ func newServerClient(env environment) *api.Client {
 	if err := cfg.Client.Validate(); err != nil {
 		return api.NewUnsetClient(err)
 	}
-	client, err := buildServerClient(env, path, cfg.Client)
+	client, err := buildUtenaClient(env, path, cfg.Client)
 	if err != nil {
 		return api.NewUnsetClient(err)
 	}

@@ -54,7 +54,7 @@ func newConfigSetServer(stderr io.Writer, env environment) *cobra.Command {
 func newConfigSetHost(stderr io.Writer, env environment) *cobra.Command {
 	return &cobra.Command{
 		Use:   "host NAME",
-		Short: "Name this machine's own host entry on the utena server",
+		Short: "Name this machine's own host row on the utena server",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := api.ValidateHostName(args[0]); err != nil {

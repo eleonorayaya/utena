@@ -67,7 +67,7 @@ func withEnv(env environment, extra map[string]string) environment {
 
 func complete(t *testing.T, env environment, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	return runAppOn(context.Background(), env, newServerClient(env), runner, &workspace.FakeFiles{}, append([]string{"__complete"}, args...)...)
+	return runAppOn(context.Background(), env, newUtenaClient(env), runner, &workspace.FakeFiles{}, append([]string{"__complete"}, args...)...)
 }
 
 func wsRunner(labels ...string) *rex.FakeRunner {

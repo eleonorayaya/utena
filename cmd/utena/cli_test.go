@@ -16,7 +16,7 @@ func runCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int, string, 
 	if !slices.Contains(args, "new") {
 		seed = []string{"demo"}
 	}
-	rw := newFakeWorld(t, "h", seed...)
+	rw := newUtenaWorld(t, "h", seed...)
 	return runAppOn(context.Background(), rw.env, rw.client, runner, &workspace.FakeFiles{}, args...)
 }
 

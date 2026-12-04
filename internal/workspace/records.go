@@ -143,7 +143,7 @@ func (s *Service) deleteAgentRow(ctx context.Context, ws, name string) error {
 	if err == nil || notFoundErr(err) {
 		return nil
 	}
-	return serverError("api", err)
+	return serverError("server", err)
 }
 
 func (s *Service) forgetAgent(ctx context.Context, target rex.Target, ws, name string) error {
@@ -170,7 +170,7 @@ func (s *Service) importAgents(ctx context.Context, target rex.Target, ws string
 			req.ConversationID = &id
 		}
 		if _, err := s.api.AddAgent(ctx, ws, req); err != nil {
-			return &Error{Code: ExitRex, Err: fmt.Errorf("import: %s: %w", record.Name, serverError("api", err).Err)}
+			return &Error{Code: ExitRex, Err: fmt.Errorf("import: %s: %w", record.Name, serverError("server", err).Err)}
 		}
 	}
 	return nil

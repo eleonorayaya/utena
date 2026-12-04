@@ -57,7 +57,7 @@ func (h *claimHook) scope(ctx context.Context, ws string) (claimScope, error) {
 	}
 	row, err := h.utena.GetWorkspace(ctx, ws)
 	if err != nil {
-		return claimScope{}, fmt.Errorf("api: %w", err)
+		return claimScope{}, fmt.Errorf("server: %w", err)
 	}
 	if row.Host != own {
 		return claimScope{side: claimsOtherHost, host: row.Host}, nil
@@ -176,7 +176,7 @@ func (h *claimHook) Guard(ctx context.Context, ws string) error {
 	}
 	pieces, err := h.utena.ListPieces(ctx, ws)
 	if err != nil {
-		return fmt.Errorf("api: %w", err)
+		return fmt.Errorf("server: %w", err)
 	}
 	if len(pieces) == 0 {
 		return nil
@@ -226,11 +226,11 @@ func (h *claimHook) HandBack(ctx context.Context, ws string) error {
 	}
 	pieces, err := h.utena.ListPieces(ctx, ws)
 	if err != nil {
-		return fmt.Errorf("api: %w", err)
+		return fmt.Errorf("server: %w", err)
 	}
 	agents, err := h.utena.ListAgents(ctx, ws)
 	if err != nil {
-		return fmt.Errorf("api: %w", err)
+		return fmt.Errorf("server: %w", err)
 	}
 	if len(pieces) > 0 || len(agents) > 0 {
 		if err := h.releaseAll(ctx, ws); err != nil {
@@ -240,7 +240,7 @@ func (h *claimHook) HandBack(ctx context.Context, ws string) error {
 	sort.Slice(pieces, func(i, j int) bool { return pieces[i].ID < pieces[j].ID })
 	for _, p := range pieces {
 		if err := h.utena.ReleasePiece(ctx, ws, p.ID); err != nil {
-			return fmt.Errorf("api: give back %s: %w", p.ID, err)
+			return fmt.Errorf("server: give back %s: %w", p.ID, err)
 		}
 	}
 	return nil

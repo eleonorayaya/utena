@@ -91,7 +91,7 @@ func (s *Service) New(ctx context.Context, server, host, name string) (string, e
 		return "", err
 	}
 	if _, err := s.api.AddWorkspace(ctx, name, host); err != nil {
-		return "", serverError("api", err)
+		return "", serverError("server", err)
 	}
 	err := s.withSession(ctx, server, func(id string) error {
 		target := rex.Target{Session: id, Server: server}
@@ -116,7 +116,7 @@ func (s *Service) undoWorkspaceRow(ctx context.Context, name string, cause error
 	if err == nil || notFoundErr(err) {
 		return cause
 	}
-	return &Error{Code: codeOf(cause), Err: fmt.Errorf("%w; the utena server's entry for %s was left: %v; workspace rm %s clears it", cause, name, err, name)}
+	return &Error{Code: codeOf(cause), Err: fmt.Errorf("%w; the utena server's row for %s was left: %v; workspace rm %s clears it", cause, name, err, name)}
 }
 
 func codeOf(err error) int {

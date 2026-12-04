@@ -38,7 +38,7 @@ func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 			if err := api.ValidateEndpoint(endpoint); err != nil {
 				return exitWith(stderr, exitcode.Usage, "host add: %v", err)
 			}
-			conn, err := openServer(stderr, env, "host add")
+			conn, err := openUtena(stderr, env, "host add")
 			if err != nil {
 				return err
 			}
@@ -75,7 +75,7 @@ func newHostLs(stderr io.Writer, client *rex.Client, env environment) *cobra.Com
 		Short: "List hosts and whether Rex answers on them",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := openServer(stderr, env, "host ls")
+			conn, err := openUtena(stderr, env, "host ls")
 			if err != nil {
 				return err
 			}
@@ -114,7 +114,7 @@ func newHostRm(stderr io.Writer, env environment) *cobra.Command {
 			if err := api.ValidateHostName(args[0]); err != nil {
 				return exitWith(stderr, exitcode.Usage, "host rm: %v", err)
 			}
-			conn, err := openServer(stderr, env, "host rm")
+			conn, err := openUtena(stderr, env, "host rm")
 			if err != nil {
 				return err
 			}

@@ -16,8 +16,8 @@ import (
 
 func newClient(t *testing.T) (*testsupport.UtenaServer, *api.Client) {
 	t.Helper()
-	fake := testsupport.NewUtenaServer(t)
-	return fake, api.NewClient(fake.URL, fake.HTTP, 5*time.Second)
+	utena := testsupport.NewUtenaServer(t)
+	return utena, api.NewClient(utena.URL, utena.HTTP, 5*time.Second)
 }
 
 func category(t *testing.T, err error) apperror.Category {
@@ -127,7 +127,7 @@ func TestWorkspaces_ListIsInByteOrderOfName(t *testing.T) {
 
 func TestWorkspaces_DeletingOneDeletesItsAgentsAndNoOthers(t *testing.T) {
 	t.Parallel()
-	fake, c := newClient(t)
+	utena, c := newClient(t)
 	ctx := context.Background()
 	addHost(t, c, "box", "unix:///s")
 	for _, ws := range []string{"one", "two"} {
@@ -140,7 +140,7 @@ func TestWorkspaces_DeletingOneDeletesItsAgentsAndNoOthers(t *testing.T) {
 	require.NoError(t, c.RemoveWorkspace(ctx, "one"))
 
 	var names []string
-	require.NoError(t, fake.DB.Gorm().Raw("SELECT w.name FROM agents a JOIN workspaces w ON w.id = a.workspace_id").Scan(&names).Error)
+	require.NoError(t, utena.DB.Gorm().Raw("SELECT w.name FROM agents a JOIN workspaces w ON w.id = a.workspace_id").Scan(&names).Error)
 	assert.Equal(t, []string{"two"}, names)
 	assert.Equal(t, apperror.NotFound, category(t, c.RemoveWorkspace(ctx, "one")))
 }

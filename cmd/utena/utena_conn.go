@@ -21,7 +21,7 @@ func exitWith(w io.Writer, code int, format string, args ...any) error {
 	return &exitCodeError{code: code}
 }
 
-type serverConn struct {
+type utenaConn struct {
 	api *api.Client
 	cfg config.Client
 }
@@ -43,7 +43,7 @@ func printCoded(w io.Writer, prefix string, err error) error {
 	return exitWith(w, exitcode.Other, "%s: %v", prefix, err)
 }
 
-func buildServerClient(env environment, path string, cfg config.Client) (*api.Client, error) {
+func buildUtenaClient(env environment, path string, cfg config.Client) (*api.Client, error) {
 	if cfg.Server == "" {
 		return api.NewClient("", http.DefaultClient, cfg.TimeoutValue()), nil
 	}
@@ -104,29 +104,29 @@ func loadClientConfig(env environment) (config.Client, string, error) {
 	return cfg.Client, path, nil
 }
 
-func loadServer(env environment) (serverConn, error) {
+func loadUtena(env environment) (utenaConn, error) {
 	cfg, path, err := loadClientConfig(env)
 	if err != nil {
-		return serverConn{}, err
+		return utenaConn{}, err
 	}
 	if cfg.Server == "" {
-		return serverConn{}, &codedError{code: exitcode.Other, msg: api.ErrNoServer.Error()}
+		return utenaConn{}, &codedError{code: exitcode.Other, msg: api.ErrNoServer.Error()}
 	}
-	client, err := buildServerClient(env, path, cfg)
+	client, err := buildUtenaClient(env, path, cfg)
 	if err != nil {
 		var coded *codedError
 		if errors.As(err, &coded) {
-			return serverConn{}, coded
+			return utenaConn{}, coded
 		}
-		return serverConn{}, &codedError{code: exitcode.Usage, msg: err.Error()}
+		return utenaConn{}, &codedError{code: exitcode.Usage, msg: err.Error()}
 	}
-	return serverConn{api: client, cfg: cfg}, nil
+	return utenaConn{api: client, cfg: cfg}, nil
 }
 
-func openServer(stderr io.Writer, env environment, prefix string) (serverConn, error) {
-	conn, err := loadServer(env)
+func openUtena(stderr io.Writer, env environment, prefix string) (utenaConn, error) {
+	conn, err := loadUtena(env)
 	if err != nil {
-		return serverConn{}, printCoded(stderr, prefix, err)
+		return utenaConn{}, printCoded(stderr, prefix, err)
 	}
 	return conn, nil
 }
@@ -221,7 +221,7 @@ func (l hostLookup) endpoint(ctx context.Context, name string) (string, error) {
 	if err := api.ValidateHostName(name); err != nil {
 		return "", &codedError{code: exitcode.Usage, msg: err.Error()}
 	}
-	conn, err := loadServer(l.env)
+	conn, err := loadUtena(l.env)
 	if err != nil {
 		return "", err
 	}

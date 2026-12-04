@@ -18,27 +18,27 @@ func runRepoOn(client *api.Client, args ...string) (int, string, string) {
 	return runAppOn(context.Background(), testEnv(), client, &rex.FakeRunner{}, &workspace.FakeFiles{}, append([]string{"repo"}, args...)...)
 }
 
-func fakeServerClient(t *testing.T) (*testsupport.UtenaServer, *api.Client) {
+func utenaClient(t *testing.T) (*testsupport.UtenaServer, *api.Client) {
 	t.Helper()
-	fake := testsupport.NewUtenaServer(t)
-	return fake, newTestClient(fake.URL, 10*time.Second)
+	utena := testsupport.NewUtenaServer(t)
+	return utena, newTestClient(utena.URL, 10*time.Second)
 }
 
 func TestRepoAdd_PrintsNothingAndRecordsTheRepo(t *testing.T) {
 	t.Parallel()
-	fake, client := fakeServerClient(t)
+	utena, client := utenaClient(t)
 
 	code, stdout, stderr := runRepoOn(client, "add", "api", "https://h/o/api.git")
 
 	equal(t, 0, code, stderr)
 	equal(t, "", stdout)
 	equal(t, "", stderr)
-	equal(t, []string{"api"}, fake.RepoNames(t))
+	equal(t, []string{"api"}, utena.RepoNames(t))
 }
 
 func TestRepoAdd_DuplicateNameExitsOne(t *testing.T) {
 	t.Parallel()
-	_, client := fakeServerClient(t)
+	_, client := utenaClient(t)
 	runRepoOn(client, "add", "api", "/r/api")
 
 	code, stdout, stderr := runRepoOn(client, "add", "api", "/r/other")
@@ -50,7 +50,7 @@ func TestRepoAdd_DuplicateNameExitsOne(t *testing.T) {
 
 func TestRepoAdd_BadNameOrURLExitsTwoWithTheServicesMessage(t *testing.T) {
 	t.Parallel()
-	fake, client := fakeServerClient(t)
+	utena, client := utenaClient(t)
 
 	for _, args := range [][]string{{"..", "/r"}, {"docs", "/r"}, {"a b", "/r"}, {"good", "x"}, {"good", "https://h/a b"}} {
 		code, stdout, stderr := runRepoOn(client, append([]string{"add", "--"}, args...)...)
@@ -60,23 +60,23 @@ func TestRepoAdd_BadNameOrURLExitsTwoWithTheServicesMessage(t *testing.T) {
 			t.Errorf("%q: stderr %q", args, stderr)
 		}
 	}
-	equal(t, []string(nil), fake.RepoNames(t))
+	equal(t, []string(nil), utena.RepoNames(t))
 }
 
 func TestRepoAdd_WrongNumberOfOperandsExitsTwo(t *testing.T) {
 	t.Parallel()
-	fake, client := fakeServerClient(t)
+	utena, client := utenaClient(t)
 
 	for _, args := range [][]string{{"add"}, {"add", "a"}, {"add", "a", "/b", "c"}, {"ls", "x"}, {"rm"}, {"rm", "a", "b"}, {"add", "-x", "a", "/b"}, {"ls", "--json"}} {
 		code, _, _ := runRepoOn(client, args...)
 		equal(t, 2, code, args)
 	}
-	equal(t, []string(nil), fake.RepoNames(t))
+	equal(t, []string(nil), utena.RepoNames(t))
 }
 
 func TestRepoLs_PrintsNameTabURLSortedAndNothingWhenEmpty(t *testing.T) {
 	t.Parallel()
-	_, client := fakeServerClient(t)
+	_, client := utenaClient(t)
 
 	code, stdout, stderr := runRepoOn(client, "ls")
 	equal(t, 0, code, stderr)
@@ -94,14 +94,14 @@ func TestRepoLs_PrintsNameTabURLSortedAndNothingWhenEmpty(t *testing.T) {
 
 func TestRepoRm_ForgetsARepoAndAnUnknownNameExitsThree(t *testing.T) {
 	t.Parallel()
-	fake, client := fakeServerClient(t)
+	utena, client := utenaClient(t)
 	runRepoOn(client, "add", "api", "/r/api")
 
 	code, stdout, stderr := runRepoOn(client, "rm", "api")
 	equal(t, 0, code, stderr)
 	equal(t, "", stdout)
 	equal(t, "", stderr)
-	equal(t, []string(nil), fake.RepoNames(t))
+	equal(t, []string(nil), utena.RepoNames(t))
 
 	code, stdout, stderr = runRepoOn(client, "rm", "api")
 	equal(t, 3, code)
@@ -111,7 +111,7 @@ func TestRepoRm_ForgetsARepoAndAnUnknownNameExitsThree(t *testing.T) {
 
 func TestRepoRm_IsRefusedWhileWorkspacesUseItNamingThem(t *testing.T) {
 	t.Parallel()
-	fake, client := fakeServerClient(t)
+	utena, client := utenaClient(t)
 	runRepoOn(client, "add", "api", "/r/api")
 	for _, ws := range []string{"b", "a"} {
 		_, err := client.RecordCheckout(context.Background(), ws, "api")
@@ -125,7 +125,7 @@ func TestRepoRm_IsRefusedWhileWorkspacesUseItNamingThem(t *testing.T) {
 	equal(t, 1, code)
 	equal(t, "", stdout)
 	equal(t, "utena: rm: repo api is used by workspaces: a, b\n", stderr)
-	equal(t, []string{"api"}, fake.RepoNames(t))
+	equal(t, []string{"api"}, utena.RepoNames(t))
 }
 
 func TestRepoCommands_NoServerSetExitsTwoWithoutARequest(t *testing.T) {
@@ -151,7 +151,7 @@ func TestRepoCommands_AnUndecodableConfigIsExitTwoWithItsMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := envWith(t, map[string]string{"UTENA_CONFIG": path})
-	client := newServerClient(env)
+	client := newUtenaClient(env)
 
 	code, _, stderr := runRepoOn(client, "ls")
 
@@ -163,8 +163,8 @@ func TestRepoCommands_AnUndecodableConfigIsExitTwoWithItsMessage(t *testing.T) {
 
 func TestRepoCommands_ServiceDownExitsFour(t *testing.T) {
 	t.Parallel()
-	fake, client := fakeServerClient(t)
-	fake.Close()
+	utena, client := utenaClient(t)
+	utena.Close()
 
 	for _, args := range [][]string{{"add", "a", "/b"}, {"ls"}, {"rm", "a"}} {
 		code, stdout, stderr := runRepoOn(client, args...)
@@ -178,8 +178,8 @@ func TestRepoCommands_ServiceDownExitsFour(t *testing.T) {
 
 func TestRepoCommands_BadNameWithTheServiceDownIsExitFour(t *testing.T) {
 	t.Parallel()
-	fake, client := fakeServerClient(t)
-	fake.Close()
+	utena, client := utenaClient(t)
+	utena.Close()
 
 	code, _, _ := runRepoOn(client, "add", "--", "../x", "/r")
 

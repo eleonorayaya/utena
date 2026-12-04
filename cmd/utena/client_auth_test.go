@@ -66,7 +66,7 @@ func TestClient_NoTokenExitsTwoWithTheHintAndSendsNothing(t *testing.T) {
 	srv := newCountingServer(t, 200, `{"repos":[],"hosts":[]}`)
 	env, _ := clientEnv(t, srv.URL, nil)
 
-	code, _, stderr := runRepoOn(newServerClient(env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(env), "ls")
 	assert.Equal(t, 2, code)
 	assert.Equal(t, noTokenMessage, stderr)
 
@@ -81,7 +81,7 @@ func TestClient_MissingServerComesBeforeAMissingToken(t *testing.T) {
 	t.Parallel()
 	env, _ := clientEnv(t, "", nil)
 
-	code, _, stderr := runRepoOn(newServerClient(env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(env), "ls")
 	assert.Equal(t, 2, code)
 	assert.Equal(t, noServerMessage, stderr)
 
@@ -94,7 +94,7 @@ func TestClient_PlainHTTPToARemoteHostExitsTwoAndNothingIsSent(t *testing.T) {
 	t.Parallel()
 	env, _ := clientEnv(t, "http://record.example.com:7400", map[string]string{"UTENA_TOKEN": testsupportToken})
 
-	code, _, stderr := runRepoOn(newServerClient(env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(env), "ls")
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stderr, insecureMessage)
 
@@ -110,7 +110,7 @@ func TestClient_HTTPSToARemoteHostIsAccepted(t *testing.T) {
 	t.Parallel()
 	env, _ := clientEnv(t, "https://record.example.com", map[string]string{"UTENA_TOKEN": testsupportToken})
 
-	assert.NoError(t, newServerClient(env).Configured())
+	assert.NoError(t, newUtenaClient(env).Configured())
 }
 
 func TestClient_ATokenFromTheFileWithATrailingNewlineIsSentWithoutIt(t *testing.T) {
@@ -119,7 +119,7 @@ func TestClient_ATokenFromTheFileWithATrailingNewlineIsSentWithoutIt(t *testing.
 	env, dir := clientEnv(t, srv.URL, nil)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "token"), []byte(testsupportToken+"\r\n"), 0o600))
 
-	code, _, stderr := runRepoOn(newServerClient(env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(env), "ls")
 	assert.Equal(t, 0, code, stderr)
 	code, _, stderr = runWithEnv(t, env, "host", "ls")
 	assert.Equal(t, 0, code, stderr)
@@ -133,7 +133,7 @@ func TestClient_TheEnvironmentTokenWinsOverTheFile(t *testing.T) {
 	env, dir := clientEnv(t, srv.URL, map[string]string{"UTENA_TOKEN": "from-environment\n"})
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "token"), []byte("from-file\n"), 0o600))
 
-	code, _, stderr := runRepoOn(newServerClient(env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(env), "ls")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, []string{"Bearer from-environment"}, srv.seen())
@@ -145,7 +145,7 @@ func TestClient_ABadTokenFileExitsTwoWithoutEchoingIt(t *testing.T) {
 	env, dir := clientEnv(t, srv.URL, nil)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "token"), []byte("secret value\n"), 0o600))
 
-	code, _, stderr := runRepoOn(newServerClient(env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(env), "ls")
 
 	assert.Equal(t, 2, code)
 	assert.NotContains(t, stderr, "secret")
@@ -158,7 +158,7 @@ func TestClient_A401FromTheServiceExitsFourWithTheHint(t *testing.T) {
 	env, _ := clientEnv(t, srv.URL, map[string]string{"UTENA_TOKEN": testsupportToken})
 
 	for _, args := range [][]string{{"ls"}, {"add", "a", "/b"}, {"rm", "a"}} {
-		code, stdout, stderr := runRepoOn(newServerClient(env), args...)
+		code, stdout, stderr := runRepoOn(newUtenaClient(env), args...)
 		assert.Equal(t, 4, code, args)
 		assert.Empty(t, stdout)
 		assert.Contains(t, stderr, rejectedMessage)

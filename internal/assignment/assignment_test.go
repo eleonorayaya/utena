@@ -19,15 +19,15 @@ import (
 )
 
 type world struct {
-	t    *testing.T
-	fake *testsupport.UtenaServer
-	c    *api.Client
+	t     *testing.T
+	utena *testsupport.UtenaServer
+	c     *api.Client
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	fake := testsupport.NewUtenaServer(t)
-	w := &world{t: t, fake: fake, c: api.NewClient(fake.URL, fake.HTTP, 5*time.Second)}
+	utena := testsupport.NewUtenaServer(t)
+	w := &world{t: t, utena: utena, c: api.NewClient(utena.URL, utena.HTTP, 5*time.Second)}
 	ctx := context.Background()
 	for _, h := range [][2]string{{"box", "unix:///box"}, {"other", "unix:///other"}} {
 		_, err := w.c.AddHost(ctx, h[0], h[1])
@@ -47,7 +47,7 @@ func newWorld(t *testing.T) *world {
 func (w *world) rows() int64 {
 	w.t.Helper()
 	var n int64
-	require.NoError(w.t, w.fake.DB.Gorm().Model(&model.Assignment{}).Count(&n).Error)
+	require.NoError(w.t, w.utena.DB.Gorm().Model(&model.Assignment{}).Count(&n).Error)
 	return n
 }
 
@@ -148,8 +148,8 @@ func TestAssign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.
 func TestAssign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	store := assignment.NewStore(w.fake.DB)
-	g := w.fake.DB.Gorm()
+	store := assignment.NewStore(w.utena.DB)
+	g := w.utena.DB.Gorm()
 	var wa, wb model.Workspace
 	require.NoError(t, g.Where("name = ?", "ws-a").Take(&wa).Error)
 	require.NoError(t, g.Where("name = ?", "ws-b").Take(&wb).Error)

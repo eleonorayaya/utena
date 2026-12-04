@@ -1048,10 +1048,10 @@ func containsArg(args []string, want string) bool {
 
 func TestAgentRun_TagsReachTheUtenaServerSortedAndABadTagMakesNoRexCall(t *testing.T) {
 	t.Parallel()
-	rw := newFakeWorld(t, "", "demo")
+	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
 
-	code, _, stderr := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", "slow", "--tag", "role:impl", "agent1")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", "slow", "--tag", "role:impl", "agent1")
 
 	equal(t, 0, code, stderr)
 	agents, err := rw.client.ListAgents(context.Background(), "demo")
@@ -1060,10 +1060,10 @@ func TestAgentRun_TagsReachTheUtenaServerSortedAndABadTagMakesNoRexCall(t *testi
 	equal(t, []string{"role:impl", "slow"}, agents[0].Tags)
 
 	for _, bad := range []string{"project:x", "has space", "", "-x"} {
-		rw := newFakeWorld(t, "", "demo")
+		rw := newUtenaWorld(t, "", "demo")
 		runner := newWorld().runner()
 
-		code, stdout, _ := runWithFake(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", bad, "agent1")
+		code, stdout, _ := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", bad, "agent1")
 
 		equal(t, 2, code, bad)
 		equal(t, "", stdout)
@@ -1076,19 +1076,19 @@ func TestAgentRun_TagsReachTheUtenaServerSortedAndABadTagMakesNoRexCall(t *testi
 
 func TestWorkspaceRm_WithNoPieceBehavesAsBefore(t *testing.T) {
 	t.Parallel()
-	fake, client := fakeServerClient(t)
+	utena, client := utenaClient(t)
 	ctx := context.Background()
 	_, err := client.AddHost(ctx, "box", "unix:///x")
 	require.NoError(t, err)
 	_, err = client.AddWorkspace(ctx, "demo", "box")
 	require.NoError(t, err)
-	usedBy(t, fake, client, "demo", "api")
+	usedBy(t, utena, client, "demo", "api")
 
 	code, stdout, stderr := rmOn(t, client, rmFake{}.runner(), "demo")
 
 	equal(t, 0, code, stderr)
 	equal(t, "demo\n", stdout)
-	equal(t, []string(nil), fake.Rows(t))
+	equal(t, []string(nil), utena.Rows(t))
 }
 
 func TestWorkspaceRm_APiecesLookupThatFailsFailsClosed(t *testing.T) {

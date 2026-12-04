@@ -22,9 +22,9 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 	agents, err := s.api.ListAgents(ctx, name)
 	if err != nil {
 		if notFoundErr(err) {
-			return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("api: workspace %s is not on the utena server; run workspace new %s to add it", name, name)}
+			return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("server: workspace %s is not on the utena server; run workspace new %s to add it", name, name)}
 		}
-		return "", serverError("api", err)
+		return "", serverError("server", err)
 	}
 	records := fromAPI(agents)
 	target = rex.Target{Server: target.Server}

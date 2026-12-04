@@ -391,7 +391,7 @@ func TestDB_ExhaustingThePoolEndsInATimeoutNotAHang(t *testing.T) {
 
 func TestUtenaServer_ThirtyConcurrentCallsWithACapOfThreeAllSucceed(t *testing.T) {
 	t.Parallel()
-	fake := testsupport.NewUtenaServerWith(t, testsupport.Settings{MaxConnections: 3})
+	utena := testsupport.NewUtenaServerWith(t, testsupport.Settings{MaxConnections: 3})
 	var wg sync.WaitGroup
 	statuses := make([]int, 30)
 	for i := range statuses {
@@ -401,14 +401,14 @@ func TestUtenaServer_ThirtyConcurrentCallsWithACapOfThreeAllSucceed(t *testing.T
 			var req *http.Request
 			var err error
 			if i%2 == 0 {
-				req, err = http.NewRequest(http.MethodGet, fake.URL+"/hosts", nil)
+				req, err = http.NewRequest(http.MethodGet, utena.URL+"/hosts", nil)
 			} else {
-				req, err = http.NewRequest(http.MethodPost, fake.URL+"/hosts", jsonBody(fmt.Sprintf(`{"name":"box-%d","endpoint":"unix:///box-%d.sock"}`, i, i)))
+				req, err = http.NewRequest(http.MethodPost, utena.URL+"/hosts", jsonBody(fmt.Sprintf(`{"name":"box-%d","endpoint":"unix:///box-%d.sock"}`, i, i)))
 			}
 			if err != nil {
 				return
 			}
-			resp, err := fake.HTTP.Do(req)
+			resp, err := utena.HTTP.Do(req)
 			if err != nil {
 				return
 			}
@@ -425,5 +425,5 @@ func TestUtenaServer_ThirtyConcurrentCallsWithACapOfThreeAllSucceed(t *testing.T
 			assert.Equal(t, http.StatusCreated, status, i)
 		}
 	}
-	assert.LessOrEqual(t, fake.DB.Stats().OpenConnections, 3)
+	assert.LessOrEqual(t, utena.DB.Stats().OpenConnections, 3)
 }

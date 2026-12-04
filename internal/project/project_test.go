@@ -18,26 +18,26 @@ import (
 )
 
 type harness struct {
-	t    *testing.T
-	fake *testsupport.UtenaServer
+	t     *testing.T
+	utena *testsupport.UtenaServer
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{t: t, fake: testsupport.NewUtenaServer(t)}
+	h := &harness{t: t, utena: testsupport.NewUtenaServer(t)}
 	for _, name := range []string{"box", "lab"} {
-		require.NoError(t, h.fake.DB.Gorm().Create(&model.Host{Name: name, Endpoint: "unix:///" + name}).Error)
+		require.NoError(t, h.utena.DB.Gorm().Create(&model.Host{Name: name, Endpoint: "unix:///" + name}).Error)
 	}
-	h.fake.AddRepo(t, "api", "/r/api")
-	h.fake.AddRepo(t, "web", "/r/web")
+	h.utena.AddRepo(t, "api", "/r/api")
+	h.utena.AddRepo(t, "web", "/r/web")
 	return h
 }
 
 func (h *harness) do(method, path, body string) (int, string) {
 	h.t.Helper()
-	req, err := http.NewRequest(method, h.fake.URL+path, strings.NewReader(body))
+	req, err := http.NewRequest(method, h.utena.URL+path, strings.NewReader(body))
 	require.NoError(h.t, err)
-	resp, err := h.fake.HTTP.Do(req)
+	resp, err := h.utena.HTTP.Do(req)
 	require.NoError(h.t, err)
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
@@ -53,7 +53,7 @@ func (h *harness) create(host, body string) (int, string) {
 func (h *harness) count(table string) int64 {
 	h.t.Helper()
 	var n int64
-	require.NoError(h.t, h.fake.DB.Gorm().Table(table).Count(&n).Error)
+	require.NoError(h.t, h.utena.DB.Gorm().Table(table).Count(&n).Error)
 	return n
 }
 
@@ -148,8 +148,8 @@ func TestStore_AFailureWritingTheLinksLeavesNoProjectRow(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	var box model.Host
-	require.NoError(t, h.fake.DB.Gorm().Where("name = ?", "box").Take(&box).Error)
-	store := project.NewStore(h.fake.DB)
+	require.NoError(t, h.utena.DB.Gorm().Where("name = ?", "box").Take(&box).Error)
+	store := project.NewStore(h.utena.DB)
 
 	err := store.Create(context.Background(), &model.Project{Name: "alpha", HostID: box.ID}, []string{"no-such-repo-id"})
 

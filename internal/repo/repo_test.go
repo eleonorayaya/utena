@@ -18,20 +18,20 @@ import (
 )
 
 type harness struct {
-	t    *testing.T
-	fake *testsupport.UtenaServer
+	t     *testing.T
+	utena *testsupport.UtenaServer
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	return &harness{t: t, fake: testsupport.NewUtenaServer(t)}
+	return &harness{t: t, utena: testsupport.NewUtenaServer(t)}
 }
 
 func (h *harness) do(method, path, body string) (int, string) {
 	h.t.Helper()
-	req, err := http.NewRequest(method, h.fake.URL+path, strings.NewReader(body))
+	req, err := http.NewRequest(method, h.utena.URL+path, strings.NewReader(body))
 	require.NoError(h.t, err)
-	resp, err := h.fake.HTTP.Do(req)
+	resp, err := h.utena.HTTP.Do(req)
 	require.NoError(h.t, err)
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
@@ -81,7 +81,7 @@ func TestController_AddCreatesAndAnswers201(t *testing.T) {
 
 	assert.Equal(t, http.StatusCreated, status)
 	assert.JSONEq(t, `{"repo":{"name":"api","url":"https://h/o/api.git"}}`, body)
-	assert.Equal(t, []string{"api"}, h.fake.RepoNames(t))
+	assert.Equal(t, []string{"api"}, h.utena.RepoNames(t))
 }
 
 func TestController_AddTwiceIs409AndKeepsTheFirstURL(t *testing.T) {
@@ -137,7 +137,7 @@ func TestController_AddRejectsBadNamesAndURLsAndWritesNothing(t *testing.T) {
 		cat, _ := category(t, body)
 		assert.Equal(t, "invalid", cat, name)
 	}
-	assert.Empty(t, h.fake.RepoNames(t))
+	assert.Empty(t, h.utena.RepoNames(t))
 }
 
 func TestController_AddAcceptsEveryURLForm(t *testing.T) {
@@ -160,7 +160,7 @@ func TestController_AddRejectsAMalformedBody(t *testing.T) {
 		cat, _ := category(t, resp)
 		assert.Equal(t, "invalid", cat, body)
 	}
-	assert.Empty(t, h.fake.RepoNames(t))
+	assert.Empty(t, h.utena.RepoNames(t))
 }
 
 func TestController_ListIsEmptyWithNoRepos(t *testing.T) {
@@ -214,7 +214,7 @@ func TestController_RemoveDeletesAnUnusedRepo(t *testing.T) {
 
 	assert.Equal(t, http.StatusNoContent, status)
 	assert.Empty(t, body)
-	assert.Equal(t, []string{"web"}, h.fake.RepoNames(t))
+	assert.Equal(t, []string{"web"}, h.utena.RepoNames(t))
 }
 
 func TestController_RemoveIsRefusedWhileWorkspacesUseTheRepoNamingThemSorted(t *testing.T) {
@@ -233,7 +233,7 @@ func TestController_RemoveIsRefusedWhileWorkspacesUseTheRepoNamingThemSorted(t *
 	cat, msg := category(t, body)
 	assert.Equal(t, "conflict", cat)
 	assert.Equal(t, "repo api is used by workspaces: a, b", msg)
-	assert.Equal(t, []string{"api", "web"}, h.fake.RepoNames(t))
+	assert.Equal(t, []string{"api", "web"}, h.utena.RepoNames(t))
 
 	status, _ = h.clear("a")
 	require.Equal(t, http.StatusNoContent, status)
@@ -245,7 +245,7 @@ func TestController_RemoveIsRefusedWhileWorkspacesUseTheRepoNamingThemSorted(t *
 	require.Equal(t, http.StatusNoContent, status)
 	status, _ = h.rm("api")
 	assert.Equal(t, http.StatusNoContent, status)
-	assert.Equal(t, []string{"web"}, h.fake.RepoNames(t))
+	assert.Equal(t, []string{"web"}, h.utena.RepoNames(t))
 }
 
 func TestController_RemoveNamesWorkspacesInByteOrder(t *testing.T) {
@@ -267,8 +267,8 @@ func TestController_RemoveSaysUsedByAProjectWhenNoCheckoutsRemain(t *testing.T) 
 	h := newHarness(t)
 	h.add("api", "/r/api")
 	h.put("a", "api")
-	root := h.fake.DB.Gorm().Session(&gorm.Session{NewDB: true})
-	require.NoError(t, h.fake.DB.Gorm().Callback().Delete().After("gorm:delete").Register("test:clear", func(tx *gorm.DB) {
+	root := h.utena.DB.Gorm().Session(&gorm.Session{NewDB: true})
+	require.NoError(t, h.utena.DB.Gorm().Callback().Delete().After("gorm:delete").Register("test:clear", func(tx *gorm.DB) {
 		if tx.Statement.Table == "repos" && tx.Error != nil {
 			require.NoError(t, root.Exec("DELETE FROM checkouts").Error)
 		}
@@ -291,7 +291,7 @@ func TestController_PutRecordsTheCheckoutAndReturnsTheRepo(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, status)
 	assert.JSONEq(t, `{"repo":{"name":"api","url":"https://h/o/api.git"}}`, body)
-	assert.Equal(t, []string{"demo/api"}, h.fake.Rows(t))
+	assert.Equal(t, []string{"demo/api"}, h.utena.Rows(t))
 }
 
 func TestController_PutTwiceLeavesOneRow(t *testing.T) {
@@ -304,7 +304,7 @@ func TestController_PutTwiceLeavesOneRow(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, s1)
 	assert.Equal(t, http.StatusOK, s2)
-	assert.Equal(t, []string{"demo/api"}, h.fake.Rows(t))
+	assert.Equal(t, []string{"demo/api"}, h.utena.Rows(t))
 }
 
 func TestController_PutForAnUnknownRepoIs404AndLeavesNoRow(t *testing.T) {
@@ -317,16 +317,16 @@ func TestController_PutForAnUnknownRepoIs404AndLeavesNoRow(t *testing.T) {
 	cat, msg := category(t, body)
 	assert.Equal(t, "not_found", cat)
 	assert.Equal(t, "repo nope is not known", msg)
-	assert.Empty(t, h.fake.Rows(t))
+	assert.Empty(t, h.utena.Rows(t))
 }
 
 func TestController_PutIs404WhenTheRepoIsDeletedBetweenTheLookupAndTheInsert(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	h.add("api", "/r/api")
-	root := h.fake.DB.Gorm().Session(&gorm.Session{NewDB: true})
+	root := h.utena.DB.Gorm().Session(&gorm.Session{NewDB: true})
 	deleted := 0
-	require.NoError(t, h.fake.DB.Gorm().Callback().Create().Before("gorm:begin_transaction").Register("test:delete-repo", func(tx *gorm.DB) {
+	require.NoError(t, h.utena.DB.Gorm().Callback().Create().Before("gorm:begin_transaction").Register("test:delete-repo", func(tx *gorm.DB) {
 		if tx.Statement.Table == "checkouts" {
 			res := root.Exec("DELETE FROM repos")
 			require.NoError(t, res.Error)
@@ -340,7 +340,7 @@ func TestController_PutIs404WhenTheRepoIsDeletedBetweenTheLookupAndTheInsert(t *
 	assert.Equal(t, http.StatusNotFound, status)
 	cat, _ := category(t, body)
 	assert.Equal(t, "not_found", cat)
-	assert.Empty(t, h.fake.Rows(t))
+	assert.Empty(t, h.utena.Rows(t))
 }
 
 func TestController_PutRejectsABadWorkspaceName(t *testing.T) {
@@ -354,7 +354,7 @@ func TestController_PutRejectsABadWorkspaceName(t *testing.T) {
 		cat, _ := category(t, body)
 		assert.Equal(t, "invalid", cat, ws)
 	}
-	assert.Empty(t, h.fake.Rows(t))
+	assert.Empty(t, h.utena.Rows(t))
 }
 
 func TestController_ClearRemovesEveryRowOfTheWorkspaceOnly(t *testing.T) {
@@ -370,7 +370,7 @@ func TestController_ClearRemovesEveryRowOfTheWorkspaceOnly(t *testing.T) {
 
 	assert.Equal(t, http.StatusNoContent, status)
 	assert.Empty(t, body)
-	assert.Equal(t, []string{"b/api"}, h.fake.Rows(t))
+	assert.Equal(t, []string{"b/api"}, h.utena.Rows(t))
 }
 
 func TestController_ClearWithNoRowsIs204(t *testing.T) {
@@ -395,12 +395,12 @@ func TestController_ClearRejectsABadWorkspaceName(t *testing.T) {
 
 func TestCheckoutStore_UpsertWithANonexistentRepoIDReturnsTheSentinel(t *testing.T) {
 	t.Parallel()
-	fake := testsupport.NewUtenaServer(t)
+	utena := testsupport.NewUtenaServer(t)
 
-	err := repo.NewCheckoutStore(fake.DB).Upsert(context.Background(), "demo", "no-such-repo-id")
+	err := repo.NewCheckoutStore(utena.DB).Upsert(context.Background(), "demo", "no-such-repo-id")
 
 	assert.ErrorIs(t, err, repo.ErrNotFound)
-	assert.Empty(t, fake.Rows(t))
+	assert.Empty(t, utena.Rows(t))
 }
 
 func TestStore_DeleteOfARepoWithACheckoutReturnsTheInUseSentinel(t *testing.T) {
@@ -409,17 +409,17 @@ func TestStore_DeleteOfARepoWithACheckoutReturnsTheInUseSentinel(t *testing.T) {
 	h.add("api", "/r/api")
 	h.put("demo", "api")
 
-	err := repo.NewStore(h.fake.DB).Delete(context.Background(), "api")
+	err := repo.NewStore(h.utena.DB).Delete(context.Background(), "api")
 
 	assert.ErrorIs(t, err, repo.ErrInUse)
-	assert.Equal(t, []string{"api"}, h.fake.RepoNames(t))
+	assert.Equal(t, []string{"api"}, h.utena.RepoNames(t))
 }
 
 func TestStore_DeleteOfAnUnknownNameReturnsTheNotFoundSentinel(t *testing.T) {
 	t.Parallel()
-	fake := testsupport.NewUtenaServer(t)
+	utena := testsupport.NewUtenaServer(t)
 
-	err := repo.NewStore(fake.DB).Delete(context.Background(), "nope")
+	err := repo.NewStore(utena.DB).Delete(context.Background(), "nope")
 
 	assert.ErrorIs(t, err, repo.ErrNotFound)
 }

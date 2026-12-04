@@ -230,12 +230,12 @@ func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args
 
 func runWith(t *testing.T, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
-	rw := newFakeWorld(t, "", "demo")
+	rw := newUtenaWorld(t, "", "demo")
 	rw.seedFrom("demo", files)
-	return runWithFake(t, rw, runner, files, limit, args...)
+	return runWithUtena(t, rw, runner, files, limit, args...)
 }
 
-func runWithFake(t *testing.T, rw *fakeWorld, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
+func runWithUtena(t *testing.T, rw *utenaWorld, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -399,7 +399,7 @@ func TestServerFlag_PassesTheStoredEndpointToEveryCommand(t *testing.T) {
 			if name != "new" && name != "ls" && name != "cp" {
 				seed = []string{"demo"}
 			}
-			rw := newFakeWorld(t, "", seed...)
+			rw := newUtenaWorld(t, "", seed...)
 			_, err := rw.client.AddWorkspace(context.Background(), "other", "sock")
 			require.NoError(t, err)
 
