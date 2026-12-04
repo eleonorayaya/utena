@@ -405,7 +405,7 @@ func TestAgentSend_BlockedAfterTheTurnStartedHasTypedYesAndTheHintWaitHasNone(t 
 	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "0")...)
 	assert.Equal(t, 6, code)
 	assert.Equal(t, "blocked\nkind: permission\nmsg: Allow?\ntyped: yes\n", stdout)
-	assert.Equal(t, "utena: agent send: a1 (permission) is blocked: read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait -w demo a1\n", stderr)
+	assert.Equal(t, "utena: agent send: a1 is blocked (permission): read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait -w demo a1\n", stderr)
 
 	tw = newTimeoutWorld("working", appClaude, nil)
 	tw.pushed = [][]byte{statusEvent(paneID, "", "blocked", "permission", "Allow?")}

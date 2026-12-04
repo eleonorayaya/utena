@@ -178,7 +178,7 @@ func TestAgentOpenCode_PermissionAskIsBlockedWithTheToolAndItsPatterns(t *testin
 	code, stdout, stderr := f.send("go")
 	equal(t, 6, code, stderr)
 	equal(t, "blocked\nkind: permission\nmsg: bash uname\ntyped: yes\n", stdout)
-	equal(t, "utena: agent send: a1 (permission) is blocked: read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait -w demo a1\n", stderr)
+	equal(t, "utena: agent send: a1 is blocked (permission): read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait -w demo a1\n", stderr)
 }
 
 func TestAgentOpenCode_QuestionAskIsBlockedWithTheFirstHeader(t *testing.T) {

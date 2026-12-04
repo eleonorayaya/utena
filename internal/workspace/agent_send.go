@@ -311,7 +311,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 		if p != nil {
 			if !time.Now().Before(p.next) {
 				if turn, done, err := f.poll(p); done {
-					if !started && !time.Now().Before(confirmBy) {
+					if turn.State == "stuck" && !started && !time.Now().Before(confirmBy) {
 						return Turn{}, unconfirmed(window)
 					}
 					return turn, err
