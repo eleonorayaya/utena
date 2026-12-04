@@ -9,11 +9,9 @@ import (
 )
 
 const (
-	EnvOIDCIssuer   = "UTENA_OIDC_ISSUER"
-	EnvOIDCAudience = "UTENA_OIDC_AUDIENCE"
-	SessionFileName = "oidc.json"
-	LoginClientID   = "utena"
-	LoginPort       = 47362
+	SessionFileName     = "oidc.json"
+	DefaultOIDCClientID = "utena"
+	LoginPort           = 47362
 )
 
 func SessionPath(configPath string) string {

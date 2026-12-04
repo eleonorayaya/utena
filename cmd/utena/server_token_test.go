@@ -137,6 +137,7 @@ func TestServer_StartsWithOnlyTheEnvironmentTokenAndNoConfigDirectoryAndTrimsIt(
 		done <- result{c, stderr}
 	}()
 	require.Eventually(t, func() bool { return get(t, "http://"+addr+"/healthz", "") == 200 }, 10*time.Second, 20*time.Millisecond)
+	assert.Equal(t, 401, get(t, "http://"+addr+"/.well-known/oauth-protected-resource", ""))
 
 	assert.Equal(t, 401, get(t, "http://"+addr+"/hosts", ""))
 	assert.Equal(t, 401, get(t, "http://"+addr+"/hosts", "Bearer "+strings.Repeat("x", 32)))

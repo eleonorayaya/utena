@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/assignment"
 	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
@@ -182,6 +183,9 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			var auth server.Authenticator = server.NewTokenAuth(token)
 			if oidcMode {
 				auth = verifier
+				if login := loginController(s, logger); login != nil {
+					controllers = append(controllers, login)
+				}
 			}
 			handler := server.NewAuthHandler(logger, auth, controllers...)
 			if err := server.Run(ctx, ln, handler, s.ShutdownTimeoutValue(), logger); err != nil {
@@ -194,6 +198,20 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	var flagWork config.Work
 	flagWork.RegisterFlags(cmd.Flags())
 	return cmd
+}
+
+func loginController(s config.Server, logger *slog.Logger) *oidc.Controller {
+	c, err := oidc.NewController(api.ResourceMetadata{
+		Resource:               s.OIDCAudience,
+		AuthorizationServers:   []string{s.OIDCIssuer},
+		BearerMethodsSupported: []string{"header"},
+		UtenaClientID:          &s.OIDCClientID,
+	}, logger)
+	if err != nil {
+		logger.Warn("login information is not published: server.oidc_audience is not an absolute http or https URL", "error", err)
+		return nil
+	}
+	return c
 }
 
 func resolveWork(env environment, w config.Work) (config.Work, error) {

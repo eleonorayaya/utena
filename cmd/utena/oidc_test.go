@@ -1,14 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -16,8 +21,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/oidc"
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/session"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -276,40 +284,287 @@ func followURL(t *testing.T, p *oidc.FakeProvider) func(string) error {
 	}
 }
 
-func TestLogin_LogsInAndWritesTheSessionWithTheDefaultsFromTheEnvironment(t *testing.T) {
+type swapHandler struct{ h atomic.Pointer[http.Handler] }
+
+func (s *swapHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	(*s.h.Load()).ServeHTTP(w, r)
+}
+
+type loginWorld struct {
+	t    *testing.T
+	srv  *httptest.Server
+	p    *oidc.FakeProvider
+	swap *swapHandler
+	env  environment
+	dir  string
+
+	mu   sync.Mutex
+	seen []loginRequest
+}
+
+type loginRequest struct{ path, authorization string }
+
+func newLoginWorld(t *testing.T) *loginWorld {
+	t.Helper()
+	w := &loginWorld{t: t, swap: &swapHandler{}}
+	w.srv = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		w.mu.Lock()
+		w.seen = append(w.seen, loginRequest{r.URL.EscapedPath(), r.Header.Get("Authorization")})
+		w.mu.Unlock()
+		w.swap.ServeHTTP(rw, r)
+	}))
+	t.Cleanup(w.srv.Close)
+	w.p = oidc.NewFakeProvider(t, w.srv.URL+"/api")
+	w.env, w.dir = clientEnv(t, w.srv.URL, map[string]string{"UTENA_TOKEN": testsupportToken, "UTENA_TIMEOUT": "3s"})
+	w.env.provider = w.p.Client()
+	w.env.openURL = followURL(t, w.p)
+	w.env.loginWait = 2 * time.Second
+	w.serve(w.handler(w.doc()))
+	return w
+}
+
+func (w *loginWorld) doc() api.ResourceMetadata {
+	clientID := oidc.FakeClientID
+	return api.ResourceMetadata{
+		Resource:               w.p.Audience,
+		AuthorizationServers:   []string{w.p.URL},
+		BearerMethodsSupported: []string{"header"},
+		UtenaClientID:          &clientID,
+	}
+}
+
+func (w *loginWorld) handler(doc api.ResourceMetadata) http.Handler {
+	w.t.Helper()
+	logger := testsupport.Logger()
+	v, err := oidc.NewVerifier(context.Background(), oidc.Settings{Issuer: w.p.URL, Audience: w.p.Audience, Timeout: 2 * time.Second}, w.p.Client(), time.Now, logger)
+	require.NoError(w.t, err)
+	c, err := oidc.NewController(doc, logger)
+	require.NoError(w.t, err)
+	return server.NewAuthHandler(logger, v, c)
+}
+
+func (w *loginWorld) serve(h http.Handler) { w.swap.h.Store(&h) }
+
+func (w *loginWorld) setServer(url string) {
+	w.t.Helper()
+	require.NoError(w.t, writeConfigFile(filepath.Join(w.dir, "config.json"), `{"client":{"server":"`+url+`"}}`))
+}
+
+func (w *loginWorld) login(extra ...string) (int, string, string) {
+	w.t.Helper()
+	args := append([]string{"login", "--port", fmt.Sprint(freeLoopbackPort(w.t))}, extra...)
+	return runWithEnv(w.t, w.env, args...)
+}
+
+func (w *loginWorld) sessionPath() string { return filepath.Join(w.dir, "oidc.json") }
+
+func (w *loginWorld) requests() []loginRequest {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]loginRequest(nil), w.seen...)
+}
+
+func TestLogin_WithOnlyTheServerSetLearnsTheProviderAndWritesTheSessionSendingNoCredential(t *testing.T) {
 	t.Parallel()
-	audience := "https://record.example.test/api"
-	p := oidc.NewFakeProvider(t, audience)
-	env, dir := clientEnv(t, "", map[string]string{"UTENA_OIDC_ISSUER": p.URL, "UTENA_OIDC_AUDIENCE": audience})
-	env.provider = p.Client()
-	env.openURL = followURL(t, p)
+	w := newLoginWorld(t)
 	port := freeLoopbackPort(t)
 
-	code, stdout, stderr := runWithEnv(t, env, "login", "--client-id", oidc.FakeClientID, "--port", fmt.Sprint(port))
+	code, stdout, stderr := runWithEnv(t, w.env, "login", "--port", fmt.Sprint(port))
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
 	assert.Contains(t, stderr, "logged in as "+oidc.FakeSubject)
-	sess, exists, err := session.NewStore(filepath.Join(dir, "oidc.json")).Read()
+	sess, exists, err := session.NewStore(w.sessionPath()).Read()
 	require.NoError(t, err)
 	assert.True(t, exists)
-	assert.Equal(t, p.URL, sess.Issuer)
-	assert.Equal(t, audience, sess.Audience)
-	assert.Equal(t, fmt.Sprintf("http://127.0.0.1:%d/callback", port), p.Authorizations()[0].Get("redirect_uri"))
+	assert.Equal(t, w.p.URL, sess.Issuer)
+	assert.Equal(t, w.p.Audience, sess.Audience)
+	assert.Equal(t, oidc.FakeClientID, sess.ClientID)
+	assert.Equal(t, fmt.Sprintf("http://127.0.0.1:%d/callback", port), w.p.Authorizations()[0].Get("redirect_uri"))
+	reqs := w.requests()
+	require.Len(t, reqs, 1)
+	assert.Equal(t, "/.well-known/oauth-protected-resource", reqs[0].path)
+	assert.Empty(t, reqs[0].authorization)
+}
+
+func TestLogin_AServerWithAnAudienceWithNoPathOrATrailingSlashLogsIn(t *testing.T) {
+	t.Parallel()
+	for name, suffix := range map[string]string{"no path": "", "a trailing slash": "/api/"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newLoginWorld(t)
+			w.p.Audience = w.srv.URL + suffix
+			w.serve(w.handler(w.doc()))
+
+			code, _, stderr := w.login()
+
+			assert.Equal(t, 0, code, stderr)
+			assert.FileExists(t, w.sessionPath())
+		})
+	}
+}
+
+func TestLogin_AServerThatPublishesNoClientIDGetsTheDefaultClientID(t *testing.T) {
+	t.Parallel()
+	w := newLoginWorld(t)
+	doc := w.doc()
+	doc.UtenaClientID = nil
+	w.serve(w.handler(doc))
+	w.env.loginWait = 300 * time.Millisecond
+
+	code, _, _ := w.login()
+
+	assert.Equal(t, 1, code)
+	require.NotEmpty(t, w.p.Authorizations())
+	assert.Equal(t, config.DefaultOIDCClientID, w.p.Authorizations()[0].Get("client_id"))
+	assert.NoFileExists(t, w.sessionPath())
+}
+
+func TestLogin_AServerBehindAProxyThatStripsAPrefixIsFoundByTheSecondRequest(t *testing.T) {
+	t.Parallel()
+	w := newLoginWorld(t)
+	real := w.handler(w.doc())
+	w.serve(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/prefix/") {
+			http.Error(rw, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		http.StripPrefix("/prefix", real).ServeHTTP(rw, r)
+	}))
+	w.setServer(w.srv.URL + "/prefix")
+
+	code, _, stderr := w.login()
+
+	assert.Equal(t, 0, code, stderr)
+	assert.FileExists(t, w.sessionPath())
+	var paths []string
+	for _, r := range w.requests() {
+		paths = append(paths, r.path)
+	}
+	assert.Equal(t, []string{"/.well-known/oauth-protected-resource/prefix", "/prefix/.well-known/oauth-protected-resource"}, paths)
+}
+
+func TestLogin_AServerWithAPathThatPublishesAtNeitherPathGetsTheNoLoginInformationMessage(t *testing.T) {
+	t.Parallel()
+	w := newLoginWorld(t)
+	w.serve(w.handler(w.doc()))
+	w.setServer(w.srv.URL + "/prefix")
+
+	code, _, stderr := w.login()
+
+	assert.Equal(t, 4, code)
+	assert.Contains(t, stderr, "publishes no login information")
+	assert.NoFileExists(t, w.sessionPath())
+}
+
+func TestLogin_AServerThatPublishesNothingExitsFourWithTheLoginMessageNotTheTokenMessage(t *testing.T) {
+	t.Parallel()
+	tokenMode := server.NewHandler(testsupport.Logger(), testsupport.Token)
+	tests := []struct {
+		name  string
+		serve http.Handler
+		want  string
+	}{
+		{"a token mode or older server", tokenMode, "publishes no login information: it uses a shared token, is an older utena, or its server.oidc_audience is not a URL on this server"},
+		{"a server that answers 404", http.NotFoundHandler(), "answered 404"},
+		{"a reply that is not JSON", http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write([]byte("<html>")) }), "read the login information"},
+		{"a resource that is not a URL", http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+			_, _ = rw.Write([]byte(`{"resource":"record","authorization_servers":["https://idp.example.test"]}`))
+		}), "the server names itself record"},
+		{"a redirect to http", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			http.Redirect(rw, r, "http://127.0.0.1:1/x", http.StatusFound)
+		}), "answered 302"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			w := newLoginWorld(t)
+			w.serve(tt.serve)
+
+			code, _, stderr := w.login()
+
+			assert.Equal(t, 4, code, stderr)
+			assert.Contains(t, stderr, tt.want)
+			assert.NotContains(t, stderr, "rejected the token")
+			assert.NoFileExists(t, w.sessionPath())
+			assert.Empty(t, w.p.Authorizations())
+			for _, r := range w.requests() {
+				assert.Empty(t, r.authorization)
+			}
+		})
+	}
+}
+
+func TestLogin_ADocumentTheClientCannotUseExitsFourAndNothingIsWritten(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		change func(w *loginWorld, d *api.ResourceMetadata)
+		want   string
+	}{
+		{"a resource on another origin", func(_ *loginWorld, d *api.ResourceMetadata) { d.Resource = "https://other.example.test/api" }, "the server names itself https://other.example.test/api, not"},
+		{"two authorization servers", func(w *loginWorld, d *api.ResourceMetadata) {
+			d.AuthorizationServers = []string{w.p.URL, "https://idp2.example.test"}
+		}, "bad authorization_servers"},
+		{"no authorization server", func(_ *loginWorld, d *api.ResourceMetadata) { d.AuthorizationServers = nil }, "bad authorization_servers"},
+		{"an http issuer", func(_ *loginWorld, d *api.ResourceMetadata) {
+			d.AuthorizationServers = []string{"http://idp.example.test"}
+		}, "bad authorization_servers"},
+		{"an empty client ID", func(_ *loginWorld, d *api.ResourceMetadata) { empty := ""; d.UtenaClientID = &empty }, "bad utena_client_id"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			w := newLoginWorld(t)
+			doc := w.doc()
+			tt.change(w, &doc)
+			w.serve(w.handler(doc))
+
+			code, _, stderr := w.login()
+
+			assert.Equal(t, 4, code, stderr)
+			assert.Contains(t, stderr, tt.want)
+			assert.NoFileExists(t, w.sessionPath())
+			assert.Empty(t, w.p.Authorizations())
+		})
+	}
+}
+
+func TestLogin_AnUnreachableServerExitsFour(t *testing.T) {
+	t.Parallel()
+	w := newLoginWorld(t)
+	w.srv.Close()
+
+	code, _, stderr := w.login()
+
+	assert.Equal(t, 4, code, stderr)
+	assert.NoFileExists(t, w.sessionPath())
+}
+
+func TestLogin_NoServerExitsFourAndAPlainHTTPRemoteServerExitsTwo(t *testing.T) {
+	t.Parallel()
+	p := oidc.NewFakeProvider(t, "https://record.example.test/api")
+	env, _ := clientEnv(t, "", nil)
+	env.provider = p.Client()
+	code, _, stderr := runWithEnv(t, env, "login")
+	assert.Equal(t, 4, code, stderr)
+	assert.Contains(t, stderr, "client.server is not set")
+
+	env, _ = clientEnv(t, "http://record.example.test:7400", nil)
+	code, _, stderr = runWithEnv(t, env, "login")
+	assert.Equal(t, 2, code, stderr)
+	assert.Contains(t, stderr, insecureMessage)
 }
 
 func TestLogin_PastingTheAddressOnStandardInputLogsIn(t *testing.T) {
 	t.Parallel()
-	audience := "https://record.example.test/api"
-	p := oidc.NewFakeProvider(t, audience)
-	env, _ := clientEnv(t, "", nil)
+	w := newLoginWorld(t)
 	reader, writer := io.Pipe()
 	t.Cleanup(func() { _ = writer.Close() })
-	env.stdin = reader
-	env.provider = p.Client()
-	noRedirect := *p.Client()
-	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	env.openURL = func(target string) error {
+	w.env.stdin = reader
+	noRedirect := *w.p.Client()
+	noRedirect.CheckRedirect = refuseRedirect
+	w.env.openURL = func(target string) error {
 		go func() {
 			resp, err := noRedirect.Get(target)
 			if err != nil {
@@ -321,52 +576,97 @@ func TestLogin_PastingTheAddressOnStandardInputLogsIn(t *testing.T) {
 		return nil
 	}
 
-	code, _, stderr := runWithEnv(t, env, "login", "--issuer", p.URL, "--audience", audience, "--client-id", oidc.FakeClientID, "--port", fmt.Sprint(freeLoopbackPort(t)))
+	code, _, stderr := w.login()
 
 	assert.Equal(t, 0, code, stderr)
 }
 
 func TestLogin_BadCommandLinesExitTwoAndNothingIsContacted(t *testing.T) {
 	t.Parallel()
-	p := oidc.NewFakeProvider(t, "https://record.example.test/api")
 	tests := []struct {
 		name string
 		args []string
 		want string
 	}{
-		{"no issuer", []string{"login", "--audience", "https://r.example.test"}, "--issuer"},
-		{"no audience", []string{"login", "--issuer", p.URL}, "--audience"},
-		{"an http issuer", []string{"login", "--issuer", "http://idp.example.test", "--audience", "https://r.example.test"}, "https"},
-		{"an issuer with a trailing slash", []string{"login", "--issuer", p.URL + "/", "--audience", "https://r.example.test"}, "trailing slash"},
-		{"an audience that is not a URL", []string{"login", "--issuer", p.URL, "--audience", "record"}, "--audience"},
-		{"a bad port", []string{"login", "--issuer", p.URL, "--audience", "https://r.example.test", "--port", "70000"}, "--port"},
+		{"the removed issuer flag", []string{"login", "--issuer", "https://idp.example.test"}, "unknown flag"},
+		{"the removed audience flag", []string{"login", "--audience", "https://r.example.test"}, "unknown flag"},
+		{"the removed client ID flag", []string{"login", "--client-id", "x"}, "unknown flag"},
+		{"a bad port", []string{"login", "--port", "70000"}, "--port"},
 		{"an argument", []string{"login", "extra"}, "unknown command"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env, dir := clientEnv(t, "", nil)
-			env.provider = p.Client()
+			t.Parallel()
+			w := newLoginWorld(t)
 
-			code, _, stderr := runWithEnv(t, env, tt.args...)
+			code, _, stderr := runWithEnv(t, w.env, tt.args...)
 
 			assert.Equal(t, 2, code, stderr)
 			assert.Contains(t, stderr, tt.want)
-			assert.NoFileExists(t, filepath.Join(dir, "oidc.json"))
+			assert.NoFileExists(t, w.sessionPath())
+			assert.Empty(t, w.requests())
+			assert.Empty(t, w.p.Authorizations())
 		})
 	}
-	assert.Empty(t, p.Authorizations())
 }
 
 func TestLogin_AProviderThatIsDownExitsFour(t *testing.T) {
 	t.Parallel()
-	p := oidc.NewFakeProvider(t, "https://record.example.test/api")
-	p.SetFailDiscovery(true)
-	env, _ := clientEnv(t, "", nil)
-	env.provider = p.Client()
+	w := newLoginWorld(t)
+	w.p.SetFailDiscovery(true)
 
-	code, _, stderr := runWithEnv(t, env, "login", "--issuer", p.URL, "--audience", "https://record.example.test/api", "--port", fmt.Sprint(freeLoopbackPort(t)))
+	code, _, stderr := w.login()
 
 	assert.Equal(t, 4, code, stderr)
+	assert.NoFileExists(t, w.sessionPath())
+}
+
+func TestClient_AnExistingSessionStillRefreshesAndWorksWhileTheLoginInformationIs401(t *testing.T) {
+	t.Parallel()
+	w := newLoginWorld(t)
+	w.serve(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/.well-known/") {
+			http.Error(rw, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		_, _ = rw.Write([]byte(`{"repos":[],"hosts":[]}`))
+	}))
+	require.NoError(t, session.NewStore(w.sessionPath()).Write(session.Session{
+		Issuer: w.p.URL, Audience: w.p.Audience, ClientID: oidc.FakeClientID,
+		AccessToken: "old", AccessExpires: time.Now().Add(-time.Minute), RefreshToken: w.p.IssueRefreshToken(),
+	}))
+
+	code, _, stderr := runRepoOn(newUtenaClient(w.env), "ls")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Len(t, w.p.Refreshes(), 1)
+	code, _, _ = w.login()
+	assert.Equal(t, 4, code)
+	_, exists, err := session.NewStore(w.sessionPath()).Read()
+	require.NoError(t, err)
+	assert.True(t, exists)
+}
+
+func TestServer_LoginInformationIsPublishedOnlyForAnAbsoluteURLAudience(t *testing.T) {
+	t.Parallel()
+	logs := &bytes.Buffer{}
+	logger := slog.New(slog.NewTextHandler(logs, nil))
+	s := config.Server{OIDCIssuer: "https://idp.example.test", OIDCClientID: "utena"}
+
+	s.OIDCAudience = "record"
+	c := loginController(s, logger)
+	assert.Nil(t, c)
+	assert.Contains(t, logs.String(), "login information is not published")
+
+	s.OIDCAudience = "https://h.example.test/api"
+	c = loginController(s, logger)
+	require.NotNil(t, c)
+	assert.Equal(t, []string{"/.well-known/oauth-protected-resource/api", "/.well-known/oauth-protected-resource"}, c.OpenPaths())
+
+	s.OIDCAudience = "https://h.example.test"
+	c = loginController(s, logger)
+	assert.Equal(t, []string{"/.well-known/oauth-protected-resource"}, c.OpenPaths())
 }
 
 func serverEnv(t *testing.T, p *oidc.FakeProvider, vars map[string]string) environment {
@@ -399,6 +699,8 @@ func TestServer_AuthSettingsThatAreWrongExitTwoNamingTheSetting(t *testing.T) {
 		{"token mode with an issuer", map[string]string{"UTENA_TOKEN": strings.Repeat("a", 32), "UTENA_OIDC_ISSUER": issuer}, "server.oidc_issuer"},
 		{"token mode with an audience", map[string]string{"UTENA_TOKEN": strings.Repeat("a", 32), "UTENA_OIDC_AUDIENCE": "a"}, "server.oidc_audience"},
 		{"token mode with a timeout", map[string]string{"UTENA_TOKEN": strings.Repeat("a", 32), "UTENA_OIDC_TIMEOUT": "9s"}, "server.oidc_timeout"},
+		{"token mode with a client ID", map[string]string{"UTENA_TOKEN": strings.Repeat("a", 32), "UTENA_OIDC_CLIENT_ID": "other"}, "server.oidc_client_id"},
+		{"oidc with an empty client ID", map[string]string{"UTENA_AUTH": "oidc", "UTENA_OIDC_ISSUER": issuer, "UTENA_OIDC_AUDIENCE": "a", "UTENA_OIDC_CLIENT_ID": ""}, "server.oidc_client_id"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -480,6 +782,9 @@ func TestServer_OIDCModeAcceptsAProviderTokenAndRefusesTheSharedTokenAndLogsTheS
 	assert.Equal(t, 401, get(t, "http://"+addr+"/hosts", ""))
 	assert.Equal(t, 401, get(t, "http://"+addr+"/hosts", "Bearer "+testsupport.Token))
 	assert.Equal(t, 200, get(t, "http://"+addr+"/hosts", "Bearer "+p.Token("user-1")))
+	assert.Equal(t, 200, get(t, "http://"+addr+"/.well-known/oauth-protected-resource/api", ""))
+	assert.Equal(t, 200, get(t, "http://"+addr+"/.well-known/oauth-protected-resource", ""))
+	assert.Equal(t, 401, get(t, "http://"+addr+"/.well-known/oauth-protected-resource/other", ""))
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
 	select {
 	case r := <-done:
