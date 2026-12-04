@@ -59,6 +59,7 @@ jobs:
 
       # Boots the built binary, checks health, and stops it with SIGTERM
       - name: Server check
+        id: server
         env:
           DATABASE: ${{ matrix.database }}
           UTENA_LISTEN: 127.0.0.1:8484
@@ -79,7 +80,7 @@ jobs:
           wait "$pid"
 
       - name: Server log
-        if: failure()
+        if: failure() && steps.server.outcome == 'failure'
         run: cat "$RUNNER_TEMP/server.log"
 
   image:
@@ -90,6 +91,7 @@ jobs:
       - run: docker build -t utena-ci .
 
       - name: Image check
+        id: image
         run: |
           token=$(openssl rand -hex 32)
           docker run -d --name utena-ci -p 127.0.0.1:8484:8484 \
@@ -98,5 +100,5 @@ jobs:
           test "$body" = '{"status":"ok"}'
 
       - name: Container log
-        if: failure()
+        if: failure() && steps.image.outcome == 'failure'
         run: docker logs utena-ci
