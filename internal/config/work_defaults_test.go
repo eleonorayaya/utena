@@ -12,7 +12,7 @@ func TestWork_ResolveFillsEveryEmptyFieldAndKeepsEachSetField(t *testing.T) {
 	t.Parallel()
 	for mask := 0; mask < 8; mask++ {
 		var w Work
-		want := Work{Dir: "/home/u/utena/work", SharedDir: "/home/u/utena/work-server", Port: DefaultWorkPort}
+		want := Work{Dir: "/home/u/utena/work", SharedDir: "/home/u/utena/work-server", Host: DefaultWorkHost, Port: DefaultWorkPort}
 		if mask&1 != 0 {
 			w.Dir, want.Dir = "/set/dir", "/set/dir"
 		}
