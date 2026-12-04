@@ -24,6 +24,7 @@ type Server struct {
 	Auth                   string `json:"auth,omitempty"`
 	OIDCIssuer             string `json:"oidc_issuer,omitempty"`
 	OIDCAudience           string `json:"oidc_audience,omitempty"`
+	OIDCClientID           string `json:"oidc_client_id,omitempty"`
 	OIDCTimeout            string `json:"oidc_timeout,omitempty"`
 	Listen                 string `json:"listen,omitempty"`
 	DatabaseURL            string `json:"database_url,omitempty"`
@@ -48,6 +49,7 @@ func (s *Server) settings() []setting {
 		{"server.auth", "UTENA_AUTH", "auth", "how requests are authenticated: token or oidc", &s.Auth},
 		{"server.oidc_issuer", "UTENA_OIDC_ISSUER", "", "", &s.OIDCIssuer},
 		{"server.oidc_audience", "UTENA_OIDC_AUDIENCE", "", "", &s.OIDCAudience},
+		{"server.oidc_client_id", "UTENA_OIDC_CLIENT_ID", "", "", &s.OIDCClientID},
 		{"server.oidc_timeout", "UTENA_OIDC_TIMEOUT", "oidc-timeout", "timeout of each call to the OIDC provider, a positive Go duration", &s.OIDCTimeout},
 		{"server.listen", "UTENA_LISTEN", "listen", "address to listen on", &s.Listen},
 		{"server.database_url", "UTENA_DATABASE_URL", "", "", &s.DatabaseURL},
@@ -62,6 +64,7 @@ func (s *Server) settings() []setting {
 
 func (s *Server) Defaults() {
 	s.Auth = AuthToken
+	s.OIDCClientID = DefaultOIDCClientID
 	s.OIDCTimeout = DefaultOIDCTimeout
 	s.Listen = "127.0.0.1:8484"
 	s.LogLevel = "info"
@@ -139,6 +142,12 @@ func (s *Server) Validate() error {
 				if *st.value != "" {
 					problem = "is set but server.auth is token"
 				}
+			}
+		case "server.oidc_client_id":
+			if *st.value == "" {
+				problem = "must not be empty"
+			} else if s.Auth == AuthToken && *st.value != DefaultOIDCClientID {
+				problem = "is set but server.auth is token"
 			}
 		case "server.oidc_timeout":
 			if d, err := time.ParseDuration(*st.value); err != nil || d <= 0 {

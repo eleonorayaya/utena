@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/eleonorayaya/utena/internal/apperror"
@@ -51,13 +52,23 @@ func NewHandler(logger *slog.Logger, token string, controllers ...Controller) ht
 	return NewAuthHandler(logger, NewTokenAuth(token), controllers...)
 }
 
-func NewAuthHandler(logger *slog.Logger, auth Authenticator, controllers ...Controller) http.Handler {
-	return RequireAuth(logger, auth, NewRouter(logger, controllers...))
+type OpenPather interface {
+	OpenPaths() []string
 }
 
-func RequireAuth(logger *slog.Logger, auth Authenticator, next http.Handler) http.Handler {
+func NewAuthHandler(logger *slog.Logger, auth Authenticator, controllers ...Controller) http.Handler {
+	var open []string
+	for _, c := range controllers {
+		if o, ok := c.(OpenPather); ok {
+			open = append(open, o.OpenPaths()...)
+		}
+	}
+	return RequireAuth(logger, auth, NewRouter(logger, controllers...), open)
+}
+
+func RequireAuth(logger *slog.Logger, auth Authenticator, next http.Handler, open []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && r.URL.EscapedPath() == healthPath {
+		if r.Method == http.MethodGet && (r.URL.EscapedPath() == healthPath || slices.Contains(open, r.URL.EscapedPath())) {
 			next.ServeHTTP(w, r)
 			return
 		}

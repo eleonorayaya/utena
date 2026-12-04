@@ -46,6 +46,14 @@ func TestServer_ValidateAuthSettings(t *testing.T) {
 		{"token mode with an issuer", func(s *config.Server) { s.OIDCIssuer = "https://idp.example.test" }, "server.oidc_issuer"},
 		{"token mode with an audience", func(s *config.Server) { s.OIDCAudience = "a" }, "server.oidc_audience"},
 		{"token mode with a timeout", func(s *config.Server) { s.OIDCTimeout = "9s" }, "server.oidc_timeout"},
+		{"oidc with a client ID", func(s *config.Server) {
+			s.Auth, s.OIDCIssuer, s.OIDCAudience, s.OIDCClientID = "oidc", "https://idp.example.test", "a", "custom"
+		}, ""},
+		{"oidc with an empty client ID", func(s *config.Server) {
+			s.Auth, s.OIDCIssuer, s.OIDCAudience, s.OIDCClientID = "oidc", "https://idp.example.test", "a", ""
+		}, "server.oidc_client_id"},
+		{"token mode with an empty client ID", func(s *config.Server) { s.OIDCClientID = "" }, "server.oidc_client_id"},
+		{"token mode with a client ID", func(s *config.Server) { s.OIDCClientID = "custom" }, "server.oidc_client_id"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,6 +69,18 @@ func TestServer_ValidateAuthSettings(t *testing.T) {
 			assert.Equal(t, tt.key, se.Key)
 		})
 	}
+}
+
+func TestServer_OIDCClientIDDefaultsToUtenaAndComesFromTheEnvironment(t *testing.T) {
+	t.Parallel()
+	var s config.Server
+	s.Defaults()
+	assert.Equal(t, config.DefaultOIDCClientID, s.OIDCClientID)
+	assert.Equal(t, "utena", s.OIDCClientID)
+
+	s.ApplyEnv(func(name string) (string, bool) { return "custom", name == "UTENA_OIDC_CLIENT_ID" })
+
+	assert.Equal(t, "custom", s.OIDCClientID)
 }
 
 func TestOrigin_ComparesSchemeHostAndPortWithDefaults(t *testing.T) {
