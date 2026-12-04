@@ -1,9 +1,11 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -33,6 +35,34 @@ func TestAgentLs_ShowsTheTasksEachAgentHoldsFromOneCall(t *testing.T) {
 	assert.Empty(t, stderr)
 	assert.Equal(t, "NAME  KIND    STATE    TASKS\na     claude  stopped  ut-1.10,ut-1.2\nab    claude  stopped  ut-1.3\nc     claude  stopped  -\n", stdout)
 	assert.Equal(t, [][]string{c.inProgressCall()}, c.args())
+}
+
+func TestAgentLs_ShowsATaskOutsideTheWorkspacesPieces(t *testing.T) {
+	c := newClaimsWorld(t, "host-a", "host-a")
+	c.givePieces("ut-pj")
+	c.agents("a1")
+	c.shim.ReplyFor("list", briefList(heldItem("ut-zz.1", "demo.a1"), heldItem("ut-pj.1", "demo.a1")), "", 0)
+
+	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
+
+	assert.Equal(t, 0, code, stderr)
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	require.Len(t, lines, 2)
+	assert.Equal(t, []string{"NAME", "KIND", "STATE", "TASKS"}, strings.Fields(lines[0]))
+	assert.Equal(t, []string{"a1", "claude", "stopped", "ut-pj.1,ut-zz.1"}, strings.Fields(lines[1]))
+}
+
+func TestAgentRm_ReleasesATaskOutsideTheWorkspacesPieces(t *testing.T) {
+	c := newClaimsWorld(t, "host-a", "host-a")
+	c.givePieces("ut-pj")
+	c.agents("a1")
+	c.shim.ReplyFor("list", briefList(heldItem("ut-zz.1", "demo.a1")), "", 0)
+
+	code, _, stderr := c.run(plainRunner(), "agent", "rm", "-w", "demo", "a1")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, [][]string{c.heldByCall("demo.a1"), c.unclaim("demo.a1", "ut-zz.1")}, c.args())
+	assert.Empty(t, c.agentNamesIn("demo"))
 }
 
 func TestAgentLs_NoAgentsMakesNoBdCall(t *testing.T) {

@@ -303,13 +303,11 @@ func TestWorkAssign_ATaskIsRefusedWithNoClaim(t *testing.T) {
 		msg  string
 		bd   int
 	}{
-		"not in a piece of the workspace": {"ut-2.1", list(taskWith("ut-2.1", "open", "")), "impl", 1, "ut-2.1 is not in a piece given to ws; give the piece first", 0},
-		"a similar looking prefix":        {"ut-10.1", list(taskWith("ut-10.1", "open", "")), "impl", 1, "give the piece first", 0},
-		"blocked by an open task":         {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "impl", 1, "ut-1.2 is not ready: it waits for ut-1.1 (open)", 1},
-		"blocked by a task in progress":   {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "in_progress"))), "impl", 1, "it waits for ut-1.1 (in_progress)", 1},
-		"not open":                        {"ut-1.2", list(taskWith("ut-1.2", "in_progress", "ws.other")), "impl", 1, "its status is in_progress", 1},
-		"the piece itself":                {"ut-1", list(pieceJSON("ut-1", "project:alpha")), "impl", 1, "it is a piece, not a task", 1},
-		"an agent that is not recorded":   {"ut-1.2", list(taskWith("ut-1.2", "open", "")), "ghost", 3, "agent ghost is not in workspace ws on the utena server", 0},
+		"blocked by an open task":       {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "impl", 1, "ut-1.2 is not ready: it waits for ut-1.1 (open)", 1},
+		"blocked by a task in progress": {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "in_progress"))), "impl", 1, "it waits for ut-1.1 (in_progress)", 1},
+		"not open":                      {"ut-1.2", list(taskWith("ut-1.2", "in_progress", "ws.other")), "impl", 1, "its status is in_progress", 1},
+		"the piece itself":              {"ut-1", list(pieceJSON("ut-1", "project:alpha")), "impl", 1, "it is a piece, not a task", 1},
+		"an agent that is not recorded": {"ut-1.2", list(taskWith("ut-1.2", "open", "")), "ghost", 3, "agent ghost is not in workspace ws on the utena server", 0},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -328,6 +326,56 @@ func TestWorkAssign_ATaskIsRefusedWithNoClaim(t *testing.T) {
 			assert.Empty(t, p.writes())
 		})
 	}
+}
+
+func TestWorkAssign_ATaskOutsideTheWorkspacesPiecesIsClaimedAsThatAgent(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		id   string
+		give bool
+	}{
+		"a piece of another workspace": {"ut-2.1", true},
+		"a similar looking prefix":     {"ut-10.1", true},
+		"a workspace with no pieces":   {"ut-3.1", false},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.team()
+			if tc.give {
+				p.give("ws", "ut-1", "alpha")
+			}
+			p.shim.ReplyFor("show", list(taskWith(tc.id, "open", "")), "", 0)
+			p.shim.ReplyFor("update", "", "", 0)
+
+			code, stdout, stderr := p.run("work", "assign", tc.id, "impl", "-w", "ws")
+
+			assert.Equal(t, 0, code, stderr)
+			assert.Empty(t, stdout)
+			assert.Equal(t, [][]string{
+				p.call("owner", "show", tc.id, "--json", "--readonly"),
+				p.call("ws.impl", "update", tc.id, "--claim"),
+			}, p.args())
+		})
+	}
+}
+
+func TestWorkAssign_ATaskOutsideTheWorkspacesPiecesStillNeedsAnExistingAgentAndToBeReady(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team()
+	p.shim.ReplyFor("show", list(taskWith("ut-2.1", "open", "", dep("ut-2.0", "blocks", "open"))), "", 0)
+
+	code, _, stderr := p.run("work", "assign", "ut-2.1", "ghost", "-w", "ws")
+	assert.Equal(t, 3, code, stderr)
+	assert.Contains(t, stderr, "agent ghost is not in workspace ws on the utena server")
+	assert.Empty(t, p.args())
+
+	code, _, stderr = p.run("work", "assign", "ut-2.1", "impl", "-w", "ws")
+	assert.Equal(t, 1, code, stderr)
+	assert.Contains(t, stderr, "ut-2.1 is not ready: it waits for ut-2.0 (open)")
+	assert.Empty(t, p.writes())
 }
 
 func TestWorkAssign_ATaskAlreadyHeldBySomeoneElseIsRefusedByBd(t *testing.T) {

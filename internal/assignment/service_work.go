@@ -219,13 +219,6 @@ func (s *Service) assignTask(ctx context.Context, id, ws, agent string) error {
 	if _, err := s.agentIn(ctx, ws, agent); err != nil {
 		return err
 	}
-	pieces, err := s.List(ctx, ws)
-	if err != nil {
-		return err
-	}
-	if !work.InScope(id, pieces) {
-		return rule("%s is not in a piece given to %s; give the piece first", id, ws)
-	}
 	it, err := s.work.Show(ctx, Owner.Actor, id)
 	if err != nil {
 		return work.AppError(err)
