@@ -48,16 +48,16 @@ func (c *WorkController) Routes() chi.Router {
 }
 
 func (c *WorkController) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var app *apperror.Error
+	if errors.As(err, &app) && app.Category == apperror.Unauthorized {
+		c.logger.WarnContext(r.Context(), "request rejected", "method", r.Method, "path", r.URL.Path, "reason", app.Message)
+	}
 	apperror.Render(r.Context(), c.logger, w, err)
 }
 
 func (c *WorkController) caller(w http.ResponseWriter, r *http.Request) (Caller, bool) {
 	who, err := c.service.Caller(r.Context(), r.Header.Get(api.CallerHeader))
 	if err != nil {
-		var app *apperror.Error
-		if errors.As(err, &app) && app.Category == apperror.Unauthorized {
-			c.logger.WarnContext(r.Context(), "request rejected", "method", r.Method, "path", r.URL.Path, "reason", app.Message)
-		}
 		c.fail(w, r, err)
 		return Caller{}, false
 	}

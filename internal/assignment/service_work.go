@@ -63,10 +63,11 @@ func (s *Service) agentIn(ctx context.Context, ws, agent string) (api.Agent, err
 const personPrefix = "person:"
 
 func personName(ctx context.Context) (string, error) {
-	for _, name := range []string{api.Username(ctx), api.Subject(ctx)} {
-		if api.PersonPattern().MatchString(name) {
-			return name, nil
-		}
+	if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
+		return name, nil
+	}
+	if name := api.Subject(ctx); api.PersonPattern().MatchString(name) {
+		return name, nil
 	}
 	return "", apperror.New(apperror.Unauthorized, "the login has no usable name")
 }
@@ -304,6 +305,10 @@ func (s *Service) AssignPerson(ctx context.Context, who Caller, id, person strin
 		}
 		actor = personPrefix + person
 	}
+	return s.claimReady(ctx, actor, id)
+}
+
+func (s *Service) claimReady(ctx context.Context, actor, id string) error {
 	it, err := s.work.Show(ctx, Owner.Actor, id)
 	if err != nil {
 		return work.AppError(err)
@@ -318,14 +323,7 @@ func (s *Service) assignTask(ctx context.Context, id, ws, agent string) error {
 	if _, err := s.agentIn(ctx, ws, agent); err != nil {
 		return err
 	}
-	it, err := s.work.Show(ctx, Owner.Actor, id)
-	if err != nil {
-		return work.AppError(err)
-	}
-	if reason := it.NotReady(); reason != "" {
-		return rule("%s is not ready: %s", id, reason)
-	}
-	return work.AppError(s.work.Claim(ctx, ws+"."+agent, id))
+	return s.claimReady(ctx, ws+"."+agent, id)
 }
 
 func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, error) {

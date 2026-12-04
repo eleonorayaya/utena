@@ -68,12 +68,14 @@ func RequireAuth(logger *slog.Logger, auth Authenticator, next http.Handler, ope
 		}
 		subject, username, reason := auth.Authenticate(r.Context(), r.Header.Get("Authorization"))
 		if reason == "" {
+			ctx := r.Context()
 			if subject != "" {
-				r = r.WithContext(api.WithSubject(r.Context(), subject))
+				ctx = api.WithSubject(ctx, subject)
 			}
 			if username != "" {
-				r = r.WithContext(api.WithUsername(r.Context(), username))
+				ctx = api.WithUsername(ctx, username)
 			}
+			r = r.WithContext(ctx)
 			next.ServeHTTP(w, r)
 			return
 		}
