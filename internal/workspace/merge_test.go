@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -191,4 +192,77 @@ func TestMergeProgram_AnUnusableFileIsSkippedWithALineAndTheOthersApply(t *testi
 
 	assert.Equal(t, []string{"Bash(b)"}, listOf(t, at(t, got, "permissions", "allow")))
 	assert.Equal(t, "utena: "+a+"/.claude/settings.json is not applied (not a JSON object)\n", stderr)
+}
+
+func TestMergeProgram_EveryRewrittenFormIsMadeAbsoluteForEachRuleKindAndFilesystemList(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	a := e.checkout("aa", `{"permissions":{"allow":["Write(./w)"],"deny":["MultiEdit(./m)"],"ask":["NotebookEdit(./n.ipynb)","Edit(./e)","Read(./r)"]},"sandbox":{"filesystem":{"allowWrite":["./aw"],"denyWrite":["./dw"],"allowRead":["./ar"],"denyRead":["./dr"]}}}`)
+
+	got, stderr := e.merge(a)
+
+	assert.Equal(t, []string{"Write(/" + a + "/w)"}, listOf(t, at(t, got, "permissions", "allow")))
+	assert.Equal(t, []string{"MultiEdit(/" + a + "/m)"}, listOf(t, at(t, got, "permissions", "deny")))
+	assert.Equal(t, []string{"NotebookEdit(/" + a + "/n.ipynb)", "Edit(/" + a + "/e)", "Read(/" + a + "/r)"}, listOf(t, at(t, got, "permissions", "ask")))
+	for key, want := range map[string]string{"allowWrite": "aw", "denyWrite": "dw", "allowRead": "ar", "denyRead": "dr"} {
+		assert.Equal(t, []string{a + "/" + want}, listOf(t, at(t, got, "sandbox", "filesystem", key)), key)
+	}
+	assert.Empty(t, stderr)
+}
+
+func TestMergeProgram_OnlyALeadingDotSlashIsRewrittenEveryOtherFormStaysAsWritten(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	rules := []string{
+		"Read(secrets/**)", "Read(*.env)", "Read(**/.env)", "Read(/secrets/**)", "Read(//abs/x)", "Read(~/x)",
+		"Read(../up)", "Read(.env)", "Read(.)", "Bash(./run.sh)", "WebFetch(domain:example.com)", "Read",
+	}
+	paths := []string{"out", "/abs/out", "~/out", "../up", ".hidden", "*.tmp", "**/cache", "a/./b"}
+	a := e.checkout("aa", `{"permissions":{"deny":["`+strings.Join(rules, `","`)+`"]},"sandbox":{"filesystem":{"allowWrite":["`+strings.Join(paths, `","`)+`"]}}}`)
+
+	got, _ := e.merge(a)
+
+	assert.Equal(t, rules, listOf(t, at(t, got, "permissions", "deny")), "these still resolve against the root")
+	assert.Equal(t, paths, listOf(t, at(t, got, "sandbox", "filesystem", "allowWrite")), "these still resolve against the root")
+}
+
+func TestMergeProgram_EveryListKindIsUnionedAcrossTwoCheckouts(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	a := e.checkout("aa", `{"permissions":{"allow":["A1"],"deny":["D1"],"ask":["K1"],"additionalDirectories":["/x/1"]},"sandbox":{"excludedCommands":["c1"],"network":{"allowedDomains":["d1"]},"filesystem":{"allowWrite":["/w/1"],"denyWrite":["/dw/1"],"allowRead":["/r/1"],"denyRead":["/dr/1"]}},"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"s1"}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"p1"}]}]}}`)
+	b := e.checkout("bb", `{"permissions":{"allow":["A2"],"deny":["D2"],"ask":["K2"],"additionalDirectories":["/x/2"]},"sandbox":{"excludedCommands":["c2"],"network":{"allowedDomains":["d2"]},"filesystem":{"allowWrite":["/w/2"],"denyWrite":["/dw/2"],"allowRead":["/r/2"],"denyRead":["/dr/2"]}},"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"s2"}]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"q2"}]}]}}`)
+
+	got, stderr := e.merge(a, b)
+
+	for _, path := range [][]string{
+		{"permissions", "allow"},
+		{"permissions", "deny"},
+		{"permissions", "ask"},
+		{"permissions", "additionalDirectories"},
+		{"sandbox", "excludedCommands"},
+		{"sandbox", "network", "allowedDomains"},
+		{"sandbox", "filesystem", "allowWrite"},
+		{"sandbox", "filesystem", "denyWrite"},
+		{"sandbox", "filesystem", "allowRead"},
+		{"sandbox", "filesystem", "denyRead"},
+	} {
+		assert.Len(t, listOf(t, at(t, got, path...)), 2, "%v", path)
+	}
+	assert.Len(t, at(t, got, "hooks", "SessionStart"), 2)
+	assert.Len(t, at(t, got, "hooks", "PreToolUse"), 1)
+	assert.Len(t, at(t, got, "hooks", "PostToolUse"), 1)
+	assert.Empty(t, stderr)
+}
+
+func TestMergeProgram_AListAgainstAStringKeepsTheFirstCheckoutsValue(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	a := e.checkout("aa", `{"sandbox":{"excludedCommands":["docker *"]}}`)
+	b := e.checkout("bb", `{"sandbox":{"excludedCommands":"git *"}}`)
+
+	got, _ := e.merge(a, b)
+	assert.Equal(t, []string{"docker *"}, listOf(t, at(t, got, "sandbox", "excludedCommands")))
+
+	got, _ = e.merge(b, a)
+	assert.Equal(t, []string{"docker *"}, listOf(t, at(t, got, "sandbox", "excludedCommands")), "the first in byte order wins, whatever the argument order")
 }

@@ -17,6 +17,11 @@ my %stricter = (
 # Relative paths in path-based rules name the checkout the file came from, so each is made absolute
 # (the files are read from the workspace root, where "./x" would point at the root). Permission rules
 # for file tools take "//" plus the path for an absolute one; sandbox filesystem entries take a plain one.
+# Only a leading "./" (and "." in a sandbox list) is rewritten. A bare path, a "/"-anchored one and a
+# gitignore-style pattern ("*.env", "**/x") still resolve against the root, because rewriting them would
+# mean guessing what a pattern anchors to. The path is put in as it is: a checkout path with a glob
+# character ("*", "?", "[", "{") would read as a pattern; checkout names are [a-z0-9-] and only the
+# host's home path could carry one.
 sub anchor_paths {
     my ($x, $abs) = @_;
     my $perm = ref $x->{permissions} eq 'HASH' ? $x->{permissions} : {};
