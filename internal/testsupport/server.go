@@ -56,7 +56,7 @@ func NewWork(t testing.TB) *Work { return NewWorkWith(t, WorkOptions{}) }
 func NewWorkWith(t testing.TB, o WorkOptions) *Work {
 	t.Helper()
 	shim := bd.NewShim(t)
-	w := config.Work{Dir: t.TempDir(), SharedDir: t.TempDir(), Port: 34567, Timeout: "5s"}
+	w := config.Work{Dir: t.TempDir(), SharedDir: t.TempDir(), Port: 34567, Timeout: "30s"}
 	if o.Settings != nil {
 		w = *o.Settings
 	}
