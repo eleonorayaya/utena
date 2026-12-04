@@ -35,6 +35,8 @@ type Turn struct {
 	Kind  string
 	Msg   string
 	Typed string
+	// Queued is set for a busy send whose earlier turn did not end: the text is typed and waits behind it.
+	Queued bool
 }
 
 func (t Turn) ExitCode() int {
@@ -60,7 +62,11 @@ func (t Turn) Lines() []string {
 		lines = append(lines, "msg: "+t.Msg)
 	}
 	if t.State == "timeout" || t.State == "stuck" {
-		lines = append(lines, "msg: "+t.Msg)
+		msg := t.Msg
+		if t.Queued {
+			msg += "; the text is typed and waits behind the earlier turn: do not send it again"
+		}
+		lines = append(lines, "msg: "+msg)
 	}
 	if t.Typed != "" && (t.State == "timeout" || t.State == "stuck" || t.State == "blocked") {
 		lines = append(lines, "typed: "+t.Typed)
@@ -130,10 +136,8 @@ func (f *follower) submit(prompt string) error {
 	return nil
 }
 
-const TypedWaitsNote = "; the text is typed and waits behind the earlier turn: do not send it again"
-
-func unconfirmed(window time.Duration, busy bool) error {
-	if busy {
+func (f *follower) unconfirmed(window time.Duration) error {
+	if f.busy {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("send: typed while the turn was running; no new turn started within %s; it may have been taken into that turn; read the pane (utena pane capture) before sending again (typed: unconfirmed)", window)}
 	}
 	return &Error{Code: ExitRex, Err: fmt.Errorf("send: the text was typed but no turn started within %s; it may have been submitted. Read the pane (utena pane capture) before sending again", window)}
@@ -253,7 +257,7 @@ func (f *follower) sendTurn(name, prompt string) (Turn, error) {
 		}
 		switch turn.State {
 		case "timeout", "stuck":
-			turn.Msg += TypedWaitsNote
+			turn.Queued = true
 			return turn, nil
 		case "blocked":
 			return turn, nil
@@ -312,7 +316,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 			return f.timeout(""), nil
 		}
 		if !started && !time.Now().Before(confirmBy) {
-			return Turn{}, unconfirmed(window, f.busy)
+			return Turn{}, f.unconfirmed(window)
 		}
 		eventCtx := f.ctx
 		stop := func() {}
@@ -321,7 +325,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 			if !time.Now().Before(p.next) {
 				if turn, done, err := f.poll(p); done {
 					if turn.State == "stuck" && !started && !time.Now().Before(confirmBy) {
-						return Turn{}, unconfirmed(window, f.busy)
+						return Turn{}, f.unconfirmed(window)
 					}
 					return turn, err
 				}
