@@ -313,7 +313,7 @@ The utena server owns every bd call. The CLI makes none: `work`, `project` and t
 | D5 | Caller | A request may carry `Utena-Agent: WORKSPACE.AGENT`. The server checks the pattern (400), looks the agent up in the roster (404 `agent NAME is not in workspace WS on the utena server`) and uses the actor `WS.NAME` and the agent's tags. Without the header the actor is `owner`. It is a declared identity, not access control. `work assign` sends none. |
 | D6 | Errors | A bd refusal (a rule, or bd's own exit) is 409; a missing item 404; a bad id, tag or text 400; anything else (Dolt down, bd missing, timeout, unreadable output) 503, which the CLI shows as exit 4. |
 | D7 | `project ls` counts | `GET /hosts/{host}/projects?counts=true` adds `open`, `ready` and `blocked` to each project, and `work_error` when bd could not be asked. Without `counts=true` bd is not called. `project new` never needs the work database. |
-| D8 | Where bd runs | bd must be on the PATH of the server process (a missing bd is `unavailable`, 503). The CLI and the machines it runs on need no bd. |
+| D8 | Where bd runs | bd must be on the PATH of the server process (a missing bd is `unavailable`, 503). The CLI and the machines it runs on need no bd. The container image has bd 1.3.4, built from source in the image build (the upstream release binaries need glibc and do not run on Alpine); `UTENA_WORK_DIR` is `/var/lib/utena/work`, and `UTENA_WORK_HOST` and `UTENA_WORK_PORT` are left to the deployment to point at the Dolt sidecar. `/var/lib/utena/work` is inside the container unless a volume is mounted there; a restart then runs the external init again against the existing database. |
 
 ### Work routes
 
