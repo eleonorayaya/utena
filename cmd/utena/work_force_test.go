@@ -8,31 +8,29 @@ import (
 
 func TestWorkClose_ForceChecksTheItemIsATaskThenClosesWithForce(t *testing.T) {
 	t.Parallel()
-	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("show", list(item("ut-1.1", "A task", "task", "open", "ws.impl", "ut-1", "project:alpha")), "", 0)
+	tests := map[string]struct {
+		args []string
+		want []string
+	}{
+		"with a reason":    {[]string{"--reason", "cancelled: not needed"}, []string{"close", "ut-1.1", "--force", "--reason=cancelled: not needed"}},
+		"without a reason": {nil, []string{"close", "ut-1.1", "--force"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", list(item("ut-1.1", "A task", "task", "in_progress", "ws.impl", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.run("work", "close", "ut-1.1", "--force", "--reason", "cancelled: not needed")
+			code, stdout, stderr := p.run(append([]string{"work", "close", "ut-1.1", "--force"}, tc.args...)...)
 
-	assert.Equal(t, 0, code, stderr)
-	assert.Empty(t, stdout)
-	assert.Equal(t, [][]string{
-		p.call("owner", "show", "ut-1.1", "--json", "--readonly"),
-		p.call("owner", "close", "ut-1.1", "--force", "--reason=cancelled: not needed"),
-	}, p.args())
-}
-
-func TestWorkClose_ForceWithoutAReasonStillCloses(t *testing.T) {
-	t.Parallel()
-	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("show", list(item("ut-1.1", "A task", "task", "open", "", "ut-1", "project:alpha")), "", 0)
-
-	code, _, stderr := p.run("work", "close", "ut-1.1", "--force")
-
-	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{
-		p.call("owner", "show", "ut-1.1", "--json", "--readonly"),
-		p.call("owner", "close", "ut-1.1", "--force"),
-	}, p.args())
+			assert.Equal(t, 0, code, stderr)
+			assert.Empty(t, stdout)
+			assert.Equal(t, [][]string{
+				p.call("owner", "show", "ut-1.1", "--json", "--readonly"),
+				p.call("owner", tc.want...),
+			}, p.args())
+		})
+	}
 }
 
 func TestWorkClose_ForceIsRefusedForAnAgentCallerWithNoBdCall(t *testing.T) {
@@ -85,10 +83,10 @@ func TestWorkClose_ABlockedTaskWithoutForceKeepsBdsRefusal(t *testing.T) {
 	assert.Equal(t, [][]string{p.call("owner", "close", "ut-1.2")}, p.args())
 }
 
-func TestWorkClose_AForcedCloseOfAHeldTaskIsRefusedByBdOnlyWhenBdRefuses(t *testing.T) {
+func TestWorkClose_AFailureOfBdOnAForcedCloseIsReported(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("show", list(item("ut-1.1", "A task", "task", "in_progress", "ws.impl", "ut-1", "project:alpha")), "", 0)
+	p.shim.ReplyFor("show", list(item("ut-1.1", "A task", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 	p.shim.ReplyFor("close", "", "dolt exploded", 1)
 
 	code, _, stderr := p.run("work", "close", "ut-1.1", "--force")

@@ -529,6 +529,11 @@ func (c *Client) Close(ctx context.Context, who, id, reason string, force bool) 
 		return err
 	}
 	args := []string{"close", id}
+	if reason != "" {
+		if err := ValidateText("REASON", reason); err != nil {
+			return err
+		}
+	}
 	if force {
 		it, err := c.Show(ctx, who, id)
 		if err != nil {
@@ -540,9 +545,6 @@ func (c *Client) Close(ctx context.Context, who, id, reason string, force bool) 
 		args = append(args, "--force")
 	}
 	if reason != "" {
-		if err := ValidateText("REASON", reason); err != nil {
-			return err
-		}
 		args = append(args, "--reason="+reason)
 	}
 	if _, err := c.write(ctx, who, args...); err != nil {
