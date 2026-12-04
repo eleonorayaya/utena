@@ -10,6 +10,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 )
 
+type watchEvents struct {
+	Items []api.WorkItem `json:"items"`
+}
+
 type watchFlags struct {
 	filter  workFilter
 	creator string
@@ -114,7 +118,7 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 		return false, nil
 	}
 	if w.asJSON {
-		printJSON(cmd.OutOrStdout(), api.WorkListResponse{Items: events})
+		printJSON(cmd.OutOrStdout(), watchEvents{Items: events})
 	} else {
 		for _, it := range events {
 			printf(cmd.OutOrStdout(), "%s\n", strings.Join(workCells(it), "\t"))

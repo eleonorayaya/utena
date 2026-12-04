@@ -61,16 +61,19 @@ type WorkQuery struct {
 	Ready   bool
 	Blocked bool
 	Mine    bool
+	All     bool
 }
 
 type WorkListResponse struct {
-	Items    []WorkItem `json:"items"`
-	NoPieces bool       `json:"no_pieces,omitempty"`
+	Items     []WorkItem `json:"items"`
+	NoPieces  bool       `json:"no_pieces,omitempty"`
+	WaitingOn []WorkItem `json:"waiting_on"`
 }
 
 type WorkShowResponse struct {
-	Item  WorkItem   `json:"item"`
-	Tasks []WorkItem `json:"tasks"`
+	Item      WorkItem   `json:"item"`
+	Tasks     []WorkItem `json:"tasks"`
+	WaitingOn []WorkItem `json:"waiting_on"`
 }
 
 type WorkNoteRequest struct {
@@ -133,7 +136,7 @@ func (c *Client) ListWork(ctx context.Context, q WorkQuery) (WorkListResponse, e
 	for _, t := range q.Tags {
 		v.Add("tag", t)
 	}
-	for name, on := range map[string]bool{"ready": q.Ready, "blocked": q.Blocked, "mine": q.Mine} {
+	for name, on := range map[string]bool{"ready": q.Ready, "blocked": q.Blocked, "mine": q.Mine, "all": q.All} {
 		if on {
 			v.Set(name, "true")
 		}

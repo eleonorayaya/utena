@@ -745,8 +745,8 @@ func TestWorkLs_AnAgentCallerListsOneCallPerProjectAndKeepsOnlyItemsInScope(t *t
 	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Empty(t, stderr)
-	assert.Equal(t, "ID        TYPE   STATUS  HOLDER  PROJECT  TITLE\nut-1      piece  open    -       alpha    Piece one\nut-1.1    task   open    -       alpha    A\nut-2.4.1  task   open    -       alpha    Deep\nut-9.1    task   open    -       beta     B\n", stdout)
+	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\n", stderr)
+	assert.Equal(t, "STATE  TITLE      HOLDER  WAITS ON  PROJECT  ID\npiece  Piece one  -       -         alpha    ut-1\nready    A        -       -         alpha    ut-1.1\nready  Deep       -       -         alpha    ut-2.4.1\nready  B          -       -         beta     ut-9.1\n", stdout)
 	assert.Equal(t, [][]string{
 		p.call("ws.impl", "list", "--json", "--limit", "0", "-l", "project:alpha", "--readonly"),
 		p.call("ws.impl", "list", "--json", "--limit", "0", "-l", "project:beta", "--readonly"),
@@ -831,7 +831,7 @@ func TestWorkLs_AnAgentCallerIsCappedAtAHundredAndSaysSo(t *testing.T) {
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, 101, strings.Count(stdout, "\n"))
-	assert.Equal(t, "utena: work ls: showing the first 100 items\n", stderr)
+	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\nutena: work ls: showing the first 100 items\n", stderr)
 }
 
 func TestWorkLs_AnAgentCallerWithNoPiecesCallsBdZeroTimes(t *testing.T) {
@@ -844,7 +844,7 @@ func TestWorkLs_AnAgentCallerWithNoPiecesCallsBdZeroTimes(t *testing.T) {
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Empty(t, stdout)
-		assert.Equal(t, "utena: work ls: no pieces are given to workspace ws\n", stderr)
+		assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\nutena: work ls: no pieces are given to workspace ws\n", stderr)
 		p.noCalls()
 	}
 }

@@ -237,10 +237,10 @@ func workCells(it api.WorkItem) []string {
 func newWorkLs(e workCtx) *cobra.Command {
 	var c caller
 	var f workFilter
-	var asJSON bool
+	var all, asJSON bool
 	cmd := &cobra.Command{
-		Use:   "ls [-p PROJECT] [--tag TAG]... [--ready | --blocked | --mine | --mine --ready]",
-		Short: "List open work",
+		Use:   "ls [-p PROJECT] [--tag TAG]... [--all] [--ready | --blocked | --mine | --mine --ready]",
+		Short: "List open work as a tree, or the ready, blocked or held tasks as a table",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
 				return errors.New("ls takes no ID; use work show ID")
@@ -256,9 +256,14 @@ func newWorkLs(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			list, err := id.client.ListWork(cmd.Context(), f.query())
+			q := f.query()
+			q.All = all
+			list, err := id.client.ListWork(cmd.Context(), q)
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
+			}
+			if id.isAgent() && (!f.mine || f.ready) {
+				printf(cmd.ErrOrStderr(), "utena: work ls: showing only the pieces given to workspace %s\n", id.ws)
 			}
 			if list.NoPieces {
 				printf(cmd.ErrOrStderr(), "utena: work ls: no pieces are given to workspace %s\n", id.ws)
@@ -267,7 +272,12 @@ func newWorkLs(e workCtx) *cobra.Command {
 				if list.Items == nil {
 					list.Items = []api.WorkItem{}
 				}
+				if list.WaitingOn == nil {
+					list.WaitingOn = []api.WorkItem{}
+				}
 				printJSON(cmd.OutOrStdout(), list)
+			} else if !f.ready && !f.blocked && !f.mine {
+				printWorkTree(cmd.OutOrStdout(), list)
 			} else {
 				rows := make([][]string, 0, len(list.Items))
 				for _, it := range list.Items {
@@ -283,6 +293,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	f.addFlags(cmd)
+	cmd.Flags().BoolVar(&all, "all", false, "include closed items")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
@@ -321,6 +332,9 @@ func showItem(cmd *cobra.Command, client *api.Client, id string, asJSON bool) er
 		if shown.Tasks == nil {
 			shown.Tasks = []api.WorkItem{}
 		}
+		if shown.WaitingOn == nil {
+			shown.WaitingOn = []api.WorkItem{}
+		}
 		printJSON(out, shown)
 		return nil
 	}
@@ -346,7 +360,18 @@ func showItem(cmd *cobra.Command, client *api.Client, id string, asJSON bool) er
 		printf(out, "parent: %s\n", it.Parent)
 	}
 	if len(it.After) > 0 {
-		printf(out, "after: %s\n", strings.Join(it.After, ","))
+		titles := make(map[string]string, len(shown.WaitingOn))
+		for _, w := range shown.WaitingOn {
+			titles[w.ID] = w.Title
+		}
+		after := make([]string, len(it.After))
+		for i, a := range it.After {
+			after[i] = a
+			if title, ok := titles[a]; ok {
+				after[i] = a + " (" + title + ")"
+			}
+		}
+		printf(out, "after: %s\n", strings.Join(after, ", "))
 	}
 	if it.Notes != "" {
 		printf(out, "notes:\n")

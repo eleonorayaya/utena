@@ -91,7 +91,7 @@ func (c *WorkController) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	query := api.WorkQuery{Project: q.Get("project"), Tags: q["tag"], Ready: queryFlag(q, "ready"), Blocked: queryFlag(q, "blocked"), Mine: queryFlag(q, "mine")}
+	query := api.WorkQuery{Project: q.Get("project"), Tags: q["tag"], Ready: queryFlag(q, "ready"), Blocked: queryFlag(q, "blocked"), Mine: queryFlag(q, "mine"), All: queryFlag(q, "all")}
 	out, err := c.service.ListWork(r.Context(), who, query)
 	if err != nil {
 		c.fail(w, r, err)
