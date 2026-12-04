@@ -18,6 +18,7 @@ const (
 n=$(cat "$T/claude.n" 2>/dev/null || echo 0)
 n=$((n+1))
 echo "$n" >"$T/claude.n"
+pwd -P >>"$T/cwd"
 {
 	echo "claude $n"
 	for a in "$@"; do printf '[%s]\n' "$a"; done

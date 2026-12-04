@@ -6,19 +6,24 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
+const claudeDir = `w="$HOME/utena/workspaces/$1"; r=; for d in "$w"/*/; do [ -f "${d}.git" ] && { [ -n "$r" ] && { r=; break; }; r=$d; }; done`
+
+const claudeAddDir = `${r:+--add-dir "$w"}`
+
 const claudeBin = `claude --settings '{"tui":"default"}'`
 
-const claudeParkFuncs = `rc() { q=$1; shift; ` + claudeBin + ` "$@" --resume "$i" ${q:+-- "$q"}; c=$?; [ "$c" -eq 0 ] || [ -f "$f" ] || { ` + claudeBin + ` "$@" --session-id "$i" ${q:+-- "$q"}; c=$?; }; }; pw() { m=$(wc -l <"$f"); m=$((m-1)); set --; k=0; { while [ "$k" -lt "$m" ]; do IFS= read -r l; set -- "$@" "$l"; k=$((k+1)); done; IFS= read -r wp; } <"$f"; printf 'parked %s: waiting for: %s\n' "$UTENA_AGENT" "$*"; while :; do utena work watch --once "$@"; s=$?; case $s in 0) break ;; 4) sleep 30 ;; *) wp="park: work watch exited $s; the condition was not met. $wp"; break ;; esac; done; rm -f "$f"; }; `
+const claudeParkFuncs = `rc() { q=$1; shift; ` + claudeBin + ` "$@" ` + claudeAddDir + ` --resume "$i" ${q:+-- "$q"}; c=$?; [ "$c" -eq 0 ] || [ -f "$f" ] || { ` + claudeBin + ` "$@" ` + claudeAddDir + ` --session-id "$i" ${q:+-- "$q"}; c=$?; }; }; pw() { m=$(wc -l <"$f"); m=$((m-1)); set --; k=0; { while [ "$k" -lt "$m" ]; do IFS= read -r l; set -- "$@" "$l"; k=$((k+1)); done; IFS= read -r wp; } <"$f"; printf 'parked %s: waiting for: %s\n' "$UTENA_AGENT" "$*"; while :; do utena work watch --once "$@"; s=$?; case $s in 0) break ;; 4) sleep 30 ;; *) wp="park: work watch exited $s; the condition was not met. $wp"; break ;; esac; done; rm -f "$f"; }; `
 
 const claudeParkLoop = `while [ -f "$f" ]; do pw; rc "$wp" "$@"; done; exit "$c"`
 
-const claudeScript = `cd "$HOME/utena/workspaces/$1" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && f=.utena/park/$2 && rm -f "$f" && p=$3 && i=$4 && shift 4 && { ` + claudeParkFuncs + `` + claudeBin + ` --session-id "$i" "$@" ${p:+-- "$p"}; c=$?; ` + claudeParkLoop + `; }`
+const claudeScript = claudeDir + `; cd "${r:-$w}" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && f=$w/.utena/park/$2 && rm -f "$f" && p=$3 && i=$4 && shift 4 && { ` + claudeParkFuncs + `` + claudeBin + ` ` + claudeAddDir + ` --session-id "$i" "$@" ${p:+-- "$p"}; c=$?; ` + claudeParkLoop + `; }`
 
-const claudeResumeScript = `cd "$HOME/utena/workspaces/$1" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; f=.utena/park/$2; rm -f "$f"; i=$3; shift 3; ` + claudeParkFuncs + `rc "" "$@"; ` + claudeParkLoop
+const claudeResumeScript = claudeDir + `; cd "${r:-$w}" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; f=$w/.utena/park/$2; rm -f "$f"; i=$3; shift 3; ` + claudeParkFuncs + `rc "" "$@"; ` + claudeParkLoop
 
 const trustMsg = "trust this folder"
 
@@ -32,7 +37,9 @@ const (
 )
 
 //go:embed trust.sh
-var TrustScript string
+var trustFile string
+
+var TrustScript = strings.Replace(trustFile, "#claudeDir", claudeDir, 1)
 
 //go:embed trust.pl
 var TrustProgram string
@@ -73,8 +80,8 @@ func (Claude) CheckOptions(LaunchOptions) error {
 	return nil
 }
 
-func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, _ string) error {
-	err := client.RunScript(ctx, target, TrustScript, []string{TrustProgram})
+func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error {
+	err := client.RunScript(ctx, target, TrustScript, []string{TrustProgram, ws})
 	if err == nil {
 		return nil
 	}
