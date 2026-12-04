@@ -25,16 +25,13 @@ Write `proposals/NNN-name.review.md` in the artifacts directory with these parts
 2. The reasons, briefly, covering each question above.
 3. Questions the proposer has to answer before it can be reconsidered, if any.
 
-Then you're done. Don't edit the proposal.
+Close your task with `utena work close -w <ws> --as requirements-reviewer ID --reason '<verdict> <path>'`, the verdict and the review's path. Then you're done. Don't edit the proposal.
 
-## Launch command and message
+## Launch and task
 
-Start it in a fresh pane with:
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent run -w <ws> requirements-reviewer --tag requirements-reviewer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
 
-```
-rex run -s <session> --focus=false --label requirements-reviewer -c <dir> -- claude --model sonnet --settings '{"tui":"default","permissions":{"additionalDirectories":["<artifacts>"]}}'
-```
-
-Then the orchestrator sends this, with the paths filled in:
-
-> You are the goal alignment and requirements reviewer. Read docs/roles/requirements-reviewer.md in <repo> and follow it exactly for <proposal>. Read inside <repo> and <artifacts>. Write only <proposal without .md>.review.md, in <artifacts>. Don't edit anything else, commit, or push. When it's written, end your turn with your verdict in one line.
+> You are the goal alignment and requirements reviewer. Follow docs/roles/requirements-reviewer.md exactly for <proposal>.
+> Read inside <repo> and <artifacts>. Write only <proposal without .md>.review.md, in <artifacts>.
+> Don't edit anything else, commit, or push.
+> Close this task with your verdict and the review's path as the reason.

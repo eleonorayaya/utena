@@ -25,16 +25,13 @@ Write `tasks/NN-name/design-audit.md` in the artifacts directory with these part
 2. Blocking findings, each with its evidence and what would fix it.
 3. Notes.
 
-Then you're done. Don't edit the spec.
+Close your task with `utena work close -w <ws> --as design-auditor ID --reason '<verdict> <path>'`, the verdict and the audit's path. Then you're done. Don't edit the spec.
 
-## Launch command and message
+## Launch and task
 
-Start it in a fresh pane with:
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent run -w <ws> design-auditor --tag design-auditor --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
 
-```
-rex run -s <session> --focus=false --label design-auditor -c <dir> -- claude --model sonnet --settings '{"tui":"default","permissions":{"additionalDirectories":["<artifacts>"]}}'
-```
-
-Then the orchestrator sends this, with the paths filled in:
-
-> You are the design auditor. Read docs/roles/design-auditor.md in <repo> and follow it exactly for the task directory <task dir>. Read inside <repo> and <artifacts>. Write only <task dir>/design-audit.md, with <task dir> in <artifacts>. Don't edit anything else, commit, or push. When it's written, end your turn with your verdict in one line.
+> You are the design auditor. Follow docs/roles/design-auditor.md exactly for the task directory <task dir>.
+> Read inside <repo> and <artifacts>. Write only <task dir>/design-audit.md, with <task dir> in <artifacts>.
+> Don't edit anything else, commit, or push.
+> Close this task with your verdict and the audit's path as the reason.

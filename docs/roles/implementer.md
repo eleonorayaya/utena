@@ -21,16 +21,12 @@ You build a signed-off spec, as one draft PR into `next`.
 
 A draft PR into `next`. Its description lists every "Done when" item with the output that proves it, and every choice the spec left open. If you stopped on something unexpected, put that in the description instead.
 
-End your turn with the PR's URL. Then you're done.
+Close your task with `utena work close -w <ws> --as implementer ID --reason '<reason>'`. The reason is what the task's notes give: the PR's URL for a build, `DONE` for a fix, `DONE <head commit>` for a simplify. Then you're done.
 
-## Launch command and message
+## Launch and task
 
-Start it in a fresh pane with:
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent run -w <ws> implementer --tag implementer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
 
-```
-rex run -s <session> --focus=false --label implementer -c <dir> -- claude --model sonnet --settings '{"tui":"default","permissions":{"additionalDirectories":["<artifacts>"]}}'
-```
-
-Then the orchestrator sends this, with the paths filled in:
-
-> You are the implementer. Read docs/roles/implementer.md in your checkout <worktree>, on branch <branch> from origin/next, and follow it exactly for the task directory <task dir>. Work only inside <worktree>, and read <task dir>, in <artifacts>. End your turn with the PR's URL.
+> You are the implementer. Follow docs/roles/implementer.md exactly, in the workspace checkout <repo>, on branch <branch> from origin/next, for the task directory <task dir>.
+> Work only inside <repo>, and read <task dir>, in <artifacts>.
+> Close this task with <reason> as the reason: the PR's URL for a build, `DONE` for a fix, `DONE <head commit>` for a simplify.

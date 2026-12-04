@@ -5,7 +5,7 @@ You audit a PR against its spec. You didn't write the code, and your job is to f
 ## Input
 
 - The task directory, `tasks/NN-name/` in the artifacts directory, with its `spec.md` and its sign-offs.
-- The PR, checked out in your own worktree.
+- The PR head, in the workspace's checkout.
 - `docs/rules.md` and `docs/code-standards.md`.
 - You may run `task` targets. Don't edit code, commit, push or comment on the PR.
 
@@ -26,16 +26,13 @@ Write `tasks/NN-name/review-N.md` in the artifacts directory, where N is the rou
 2. Blocking findings, each with evidence (a failing command, a counterexample or a reproduction) and what would fix it.
 3. Notes.
 
-Only findings with evidence block. Then you're done.
+Only findings with evidence block. Close your task with `utena work close -w <ws> --as reviewer ID --reason 'PASS'` or `--reason 'BLOCKED <path>'`, the verdict and, for `BLOCKED`, the review's path. Then you're done.
 
-## Launch command and message
+## Launch and task
 
-Start it in a fresh pane with:
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent run -w <ws> reviewer --tag reviewer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
 
-```
-rex run -s <session> --focus=false --label reviewer -c <dir> -- claude --model sonnet --settings '{"tui":"default","permissions":{"additionalDirectories":["<artifacts>"]}}'
-```
-
-Then the orchestrator sends this, with the paths filled in:
-
-> You are the reviewer. Read docs/roles/reviewer.md in <repo> and follow it exactly for PR <number>, which is checked out at <worktree>, and the task directory <task dir>. Read inside <repo>, <worktree> and <artifacts>. Write only <task dir>/review-<N>.md, in <artifacts>. Don't edit code, commit, push or comment on the PR. When it's written, end your turn with your verdict in one line.
+> You are the reviewer. Follow docs/roles/reviewer.md exactly for PR <number>, which is checked out in <repo>, and the task directory <task dir>.
+> Read inside <repo> and <artifacts>. Write only <task dir>/review-<N>.md, in <artifacts>.
+> Don't edit code, commit, push or comment on the PR.
+> Close this task with your verdict and the review's path as the reason.
