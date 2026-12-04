@@ -147,6 +147,31 @@ func TestWorkEdit_RoutesMapRefusalsToTheirStatuses(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
 }
 
+func TestWorkClose_ForceIsTheOwnersAndTheClaimsListOnlyInProgressItems(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "impl")
+	ctx := context.Background()
+	shim := w.utena.Work.Shim
+	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "ws-a.impl", "project:alpha")), "", 0)
+
+	var apiErr *api.Error
+	require.ErrorAs(t, w.c.As("ws-a", "impl").CloseWork(ctx, "ut-1.1", "x", true), &apiErr)
+	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
+	assert.Empty(t, shim.Calls())
+
+	require.NoError(t, w.c.CloseWork(ctx, "ut-1.1", "cancelled", true))
+	shim.ReplyFor("list", "[]", "", 0)
+	claims, err := w.c.WorkspaceClaims(ctx, "ws-a")
+	require.NoError(t, err)
+	assert.Empty(t, claims.Held["ws-a.impl"])
+
+	calls := shim.Calls()
+	require.Len(t, calls, 3)
+	assert.Equal(t, []string{"close", "ut-1.1", "--force", "--reason=cancelled"}, calls[1].Args[4:])
+	assert.Contains(t, calls[2].Args, "in_progress")
+}
+
 func TestWorkAssign_SendsNoCallerAndNeedsNoHostOfTheCaller(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

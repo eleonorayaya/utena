@@ -165,9 +165,11 @@ func TestExec_RefusesWithoutSettings(t *testing.T) {
 func TestExec_DenyList(t *testing.T) {
 	t.Parallel()
 	denied := map[string][]string{
-		"-- force after --":                   {"close", "ID", "--reason", "--", "--force"},
-		"close --force":                       {"close", "ID", "--force"},
-		"close --force=true":                  {"close", "ID", "--force=true"},
+		"delete --force":                      {"delete", "ID", "--force"},
+		"list --force":                        {"list", "--force"},
+		"show --force=true":                   {"show", "ID", "--force=true"},
+		"dep rm --force":                      {"dep", "rm", "ID", "DEP", "--force"},
+		"update -- --force":                   {"update", "ID", "--", "--force"},
 		"close -f":                            {"close", "ID", "-f"},
 		"close -fq":                           {"close", "ID", "-fq"},
 		"close -qf":                           {"close", "ID", "-qf"},
@@ -214,6 +216,8 @@ func TestExec_DenyList(t *testing.T) {
 	}
 	allowed := map[string][]string{
 		"close with a reason": {"close", "ID", "--reason", "x"},
+		"close --force":       {"close", "ID", "--force", "--reason=x"},
+		"close --force=true":  {"close", "ID", "--force=true"},
 		"update --claim":      {"update", "ID", "--claim"},
 		"create -f FILE":      {"create", "-f", "FILE"},
 		"new -f FILE":         {"new", "-f", "FILE"},

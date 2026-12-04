@@ -94,6 +94,7 @@ type WorkAfterRequest struct {
 
 type WorkCloseRequest struct {
 	Reason string `json:"reason,omitempty"`
+	Force  bool   `json:"force,omitempty"`
 }
 
 type WorkMoveRequest struct {
@@ -188,8 +189,8 @@ func (c *Client) RemoveWorkAfter(ctx context.Context, id, dep string) error {
 	return c.do(ctx, http.MethodDelete, workItemPath(id)+"/after/"+url.PathEscape(dep), nil, nil)
 }
 
-func (c *Client) CloseWork(ctx context.Context, id, reason string) error {
-	return c.do(ctx, http.MethodPost, workItemPath(id)+"/close", WorkCloseRequest{Reason: reason}, nil)
+func (c *Client) CloseWork(ctx context.Context, id, reason string, force bool) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/close", WorkCloseRequest{Reason: reason, Force: force}, nil)
 }
 
 func (c *Client) MoveWork(ctx context.Context, id, project string) error {
