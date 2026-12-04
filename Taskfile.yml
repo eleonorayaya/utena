@@ -4,7 +4,7 @@ vars:
   POSTGRES_NAME: utena-next-test-postgres
   POSTGRES_IMAGE: postgres:18-alpine
   POSTGRES_PORT: '54329'
-  POSTGRES_ADMIN_URL: postgres://postgres:utena@127.0.0.1:54329/postgres
+  POSTGRES_ADMIN_URL: postgres://postgres:utena@127.0.0.1:{{.POSTGRES_PORT}}/postgres
 
 tasks:
   build:
