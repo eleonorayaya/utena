@@ -39,53 +39,61 @@ func loginRejected(server string) string {
 func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 func discoverLogin(ctx context.Context, cfg config.Client, port int) (session.Params, error) {
+	fail := func(code int, format string, args ...any) (session.Params, error) {
+		return session.Params{}, &codedError{code: code, msg: fmt.Sprintf(format, args...)}
+	}
 	if cfg.Server == "" {
-		return session.Params{}, &codedError{code: exitcode.Other, msg: api.ErrNoServer.Error()}
+		return fail(exitcode.Other, "%s", api.ErrNoServer)
 	}
 	if err := api.CheckServerURL(cfg.Server); err != nil {
-		return session.Params{}, &codedError{code: exitcode.Usage, msg: err.Error()}
+		return fail(exitcode.Usage, "%v", err)
 	}
 	u, err := url.Parse(cfg.Server)
 	if err != nil {
-		return session.Params{}, &codedError{code: exitcode.Usage, msg: err.Error()}
+		return fail(exitcode.Usage, "%v", err)
 	}
 	serverOrigin, err := config.OriginOf(u)
 	if err != nil {
-		return session.Params{}, &codedError{code: exitcode.Usage, msg: err.Error()}
+		return fail(exitcode.Usage, "%v", err)
+	}
+	paths := []string{api.WellKnownPath(cfg.Server)}
+	if prefix := strings.TrimSuffix(u.EscapedPath(), "/"); prefix != "" {
+		paths = append(paths, prefix+api.WellKnownResource)
 	}
 	client := api.NewClientRejecting(u.Scheme+"://"+u.Host, &http.Client{CheckRedirect: refuseRedirect}, cfg.TimeoutValue(), loginRejected(cfg.Server))
-	doc, err := client.ResourceMetadata(ctx, api.WellKnownPath(cfg.Server))
-	if prefix := strings.TrimSuffix(u.EscapedPath(), "/"); err != nil && prefix != "" {
+	var doc api.ResourceMetadata
+	for _, path := range paths {
+		doc, err = client.ResourceMetadata(ctx, path)
 		var apiErr *api.Error
-		if errors.As(err, &apiErr) && (apiErr.Status == http.StatusUnauthorized || apiErr.Status == http.StatusNotFound) {
-			doc, err = client.ResourceMetadata(ctx, prefix+api.WellKnownResource)
+		if !errors.As(err, &apiErr) || (apiErr.Status != http.StatusUnauthorized && apiErr.Status != http.StatusNotFound) {
+			break
 		}
 	}
 	if err != nil {
 		var apiErr *api.Error
 		switch {
 		case errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized:
-			return session.Params{}, &codedError{code: exitcode.Other, msg: apiErr.Message}
+			return fail(exitcode.Other, "%s", apiErr.Message)
 		case errors.As(err, &apiErr):
-			return session.Params{}, &codedError{code: exitcode.Other, msg: fmt.Sprintf("the server at %s answered %d for its login information", cfg.Server, apiErr.Status)}
+			return fail(exitcode.Other, "the server at %s answered %d for its login information", cfg.Server, apiErr.Status)
 		}
-		return session.Params{}, &codedError{code: exitcode.Other, msg: fmt.Sprintf("read the login information of %s: %v", cfg.Server, err)}
+		return fail(exitcode.Other, "read the login information of %s: %v", cfg.Server, err)
 	}
 	resourceOrigin, err := config.Origin(doc.Resource)
 	if err != nil || resourceOrigin != serverOrigin {
-		return session.Params{}, &codedError{code: exitcode.Other, msg: fmt.Sprintf("the server names itself %s, not %s", doc.Resource, cfg.Server)}
+		return fail(exitcode.Other, "the server names itself %s, not %s", doc.Resource, cfg.Server)
 	}
 	if len(doc.AuthorizationServers) != 1 {
-		return session.Params{}, &codedError{code: exitcode.Other, msg: fmt.Sprintf("the server sent a bad authorization_servers: want exactly one, got %d", len(doc.AuthorizationServers))}
+		return fail(exitcode.Other, "the server sent a bad authorization_servers: want exactly one, got %d", len(doc.AuthorizationServers))
 	}
 	issuer := doc.AuthorizationServers[0]
 	if err := config.ValidateIssuer(issuer); err != nil {
-		return session.Params{}, &codedError{code: exitcode.Other, msg: fmt.Sprintf("the server sent a bad authorization_servers entry: %v", err)}
+		return fail(exitcode.Other, "the server sent a bad authorization_servers entry: %v", err)
 	}
 	clientID := config.DefaultOIDCClientID
 	if doc.UtenaClientID != nil {
 		if *doc.UtenaClientID == "" {
-			return session.Params{}, &codedError{code: exitcode.Other, msg: "the server sent a bad utena_client_id: must not be empty"}
+			return fail(exitcode.Other, "the server sent a bad utena_client_id: must not be empty")
 		}
 		clientID = *doc.UtenaClientID
 	}

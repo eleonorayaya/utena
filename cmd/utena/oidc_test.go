@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -339,7 +338,7 @@ func (w *loginWorld) handler(doc api.ResourceMetadata) http.Handler {
 	logger := testsupport.Logger()
 	v, err := oidc.NewVerifier(context.Background(), oidc.Settings{Issuer: w.p.URL, Audience: w.p.Audience, Timeout: 2 * time.Second}, w.p.Client(), time.Now, logger)
 	require.NoError(w.t, err)
-	c, err := oidc.NewController(doc, testsupport.Logger())
+	c, err := oidc.NewController(doc, logger)
 	require.NoError(w.t, err)
 	return server.NewAuthHandler(logger, v, c)
 }
@@ -469,6 +468,9 @@ func TestLogin_AServerThatPublishesNothingExitsFourWithTheLoginMessageNotTheToke
 		{"a token mode or older server", tokenMode, "publishes no login information: it uses a shared token, is an older utena, or its server.oidc_audience is not a URL on this server"},
 		{"a server that answers 404", http.NotFoundHandler(), "answered 404"},
 		{"a reply that is not JSON", http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write([]byte("<html>")) }), "read the login information"},
+		{"a resource that is not a URL", http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+			_, _ = rw.Write([]byte(`{"resource":"record","authorization_servers":["https://idp.example.test"]}`))
+		}), "the server names itself record"},
 		{"a redirect to http", http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			http.Redirect(rw, r, "http://127.0.0.1:1/x", http.StatusFound)
 		}), "answered 302"},
@@ -501,12 +503,6 @@ func TestLogin_ADocumentTheClientCannotUseExitsFourAndNothingIsWritten(t *testin
 		want   string
 	}{
 		{"a resource on another origin", func(_ *loginWorld, d *api.ResourceMetadata) { d.Resource = "https://other.example.test/api" }, "the server names itself https://other.example.test/api, not"},
-		{"a resource that is not a URL", func(w *loginWorld, d *api.ResourceMetadata) {
-			d.Resource = "record"
-			body, err := json.Marshal(d)
-			require.NoError(w.t, err)
-			w.serve(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write(body) }))
-		}, "the server names itself record"},
 		{"two authorization servers", func(w *loginWorld, d *api.ResourceMetadata) {
 			d.AuthorizationServers = []string{w.p.URL, "https://idp2.example.test"}
 		}, "bad authorization_servers"},
@@ -522,9 +518,7 @@ func TestLogin_ADocumentTheClientCannotUseExitsFourAndNothingIsWritten(t *testin
 			w := newLoginWorld(t)
 			doc := w.doc()
 			tt.change(w, &doc)
-			if doc.Resource != "record" {
-				w.serve(w.handler(doc))
-			}
+			w.serve(w.handler(doc))
 
 			code, _, stderr := w.login()
 
@@ -661,20 +655,17 @@ func TestServer_LoginInformationIsPublishedOnlyForAnAbsoluteURLAudience(t *testi
 	s := config.Server{OIDCIssuer: "https://idp.example.test", OIDCClientID: "utena"}
 
 	s.OIDCAudience = "record"
-	c, err := loginController(s, logger)
-	require.NoError(t, err)
+	c := loginController(s, logger)
 	assert.Nil(t, c)
 	assert.Contains(t, logs.String(), "login information is not published")
 
 	s.OIDCAudience = "https://h.example.test/api"
-	c, err = loginController(s, logger)
-	require.NoError(t, err)
+	c = loginController(s, logger)
 	require.NotNil(t, c)
 	assert.Equal(t, []string{"/.well-known/oauth-protected-resource/api", "/.well-known/oauth-protected-resource"}, c.OpenPaths())
 
 	s.OIDCAudience = "https://h.example.test"
-	c, err = loginController(s, logger)
-	require.NoError(t, err)
+	c = loginController(s, logger)
 	assert.Equal(t, []string{"/.well-known/oauth-protected-resource"}, c.OpenPaths())
 }
 

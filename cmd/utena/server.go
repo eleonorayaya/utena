@@ -183,11 +183,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			var auth server.Authenticator = server.NewTokenAuth(token)
 			if oidcMode {
 				auth = verifier
-				login, err := loginController(s, logger)
-				if err != nil {
-					return fail(exitcode.Failure, "%v", err)
-				}
-				if login != nil {
+				if login := loginController(s, logger); login != nil {
 					controllers = append(controllers, login)
 				}
 			}
@@ -204,17 +200,18 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	return cmd
 }
 
-func loginController(s config.Server, logger *slog.Logger) (*oidc.Controller, error) {
-	if err := config.ValidateAudience(s.OIDCAudience); err != nil {
-		logger.Warn("login information is not published: server.oidc_audience is not an absolute http or https URL", "error", err)
-		return nil, nil
-	}
-	return oidc.NewController(api.ResourceMetadata{
+func loginController(s config.Server, logger *slog.Logger) *oidc.Controller {
+	c, err := oidc.NewController(api.ResourceMetadata{
 		Resource:               s.OIDCAudience,
 		AuthorizationServers:   []string{s.OIDCIssuer},
 		BearerMethodsSupported: []string{"header"},
 		UtenaClientID:          &s.OIDCClientID,
 	}, logger)
+	if err != nil {
+		logger.Warn("login information is not published: server.oidc_audience is not an absolute http or https URL", "error", err)
+		return nil
+	}
+	return c
 }
 
 func resolveWork(env environment, w config.Work) (config.Work, error) {
