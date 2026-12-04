@@ -463,10 +463,10 @@ func (c *Client) NewWait(ctx context.Context, who, id, text, link string) (strin
 	var made struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(bytes.TrimSpace(out), &made); err != nil {
+	if err := json.Unmarshal(bytes.TrimSpace(out), &made); err != nil || !idPattern.MatchString(made.ID) {
 		return "", errors.New("bd printed output that is not a gate")
 	}
-	return createdID([]byte(made.ID))
+	return made.ID, nil
 }
 
 func (c *Client) Note(ctx context.Context, who, id, text string) error {

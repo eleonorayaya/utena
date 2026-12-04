@@ -25,6 +25,15 @@ func newAgent(stderr io.Writer, service *workspace.Service, client *api.Client, 
 	return group
 }
 
+func exactlyTwo(first, second string) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		if len(args) != 2 {
+			return errors.New("exactly two operands, " + first + " and " + second + ", are required")
+		}
+		return nil
+	}
+}
+
 func exactlyOne(what string) cobra.PositionalArgs {
 	return func(_ *cobra.Command, args []string) error {
 		if len(args) != 1 {

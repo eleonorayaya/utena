@@ -401,12 +401,7 @@ func newWorkWait(e workCtx) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "wait ID TEXT [--link LINK]",
 		Short: "Make a task wait for something outside utena",
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) != 2 {
-				return errors.New("exactly two operands, ID and TEXT, are required")
-			}
-			return nil
-		},
+		Args:  exactlyTwo("ID", "TEXT"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "wait"
 			if err := validateIDs(cmd, step, args[0]); err != nil {
@@ -442,12 +437,7 @@ func newWorkNote(e workCtx) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "note ID TEXT",
 		Short: "Add a note to an item",
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) != 2 {
-				return errors.New("exactly two operands, ID and TEXT, are required")
-			}
-			return nil
-		},
+		Args:  exactlyTwo("ID", "TEXT"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return e.simple(cmd, "note", c, args[0], func(ctx context.Context, client *api.Client) error {
 				return client.AddWorkNote(ctx, args[0], args[1])
