@@ -110,7 +110,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 		}
 	}
 	equal(t, 0, len(callsOf(runner, "cp")), "the agents come from the utena server, not from host files")
-	equal(t, 0, len(callsOf(runner, "run")), "no script runs")
+	equal(t, 1, len(callsOf(runner, "run")), "only u1, a Claude agent with a pane and no root record, pays for the parked check")
 	equal(t, 0, len(files.Calls()))
 }
 
