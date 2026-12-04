@@ -236,14 +236,14 @@ func newWorkLs(e workCtx) *cobra.Command {
 					list.Items = []api.WorkItem{}
 				}
 				printJSON(cmd.OutOrStdout(), list)
-			} else if !list.NoPieces {
+			} else {
 				rows := make([][]string, 0, len(list.Items))
 				for _, it := range list.Items {
 					rows = append(rows, []string{it.ID, it.Type, it.Status, holder(it), joinOrDash(it.Projects), it.Title})
 				}
 				printTable(cmd.OutOrStdout(), []string{"ID", "TYPE", "STATUS", "HOLDER", "PROJECT", "TITLE"}, rows)
 			}
-			if !list.NoPieces && len(list.Items) >= api.WorkListLimit {
+			if len(list.Items) >= api.WorkListLimit {
 				printf(cmd.ErrOrStderr(), "utena: work ls: showing the first %d items\n", api.WorkListLimit)
 			}
 			return nil
