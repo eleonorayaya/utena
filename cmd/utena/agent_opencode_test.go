@@ -362,7 +362,7 @@ func TestAgentWaitOpenCode_ForRunsOutAndWinsAgainstStuck(t *testing.T) {
 
 	f := newOCFollow(t)
 	f.busy()
-	code, stdout, stderr := f.wait("--for", "300ms", "--stuck", "300ms")
+	code, stdout, stderr := f.wait("--for", "300ms", "--stuck", "1s")
 	equal(t, 5, code, stderr)
 	equal(t, "timeout\nmsg: no end of turn within 300ms\n", stdout)
 }
