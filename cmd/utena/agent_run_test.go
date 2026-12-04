@@ -510,7 +510,7 @@ func TestAgentRunClaude_TrustStepIsOneWaitingRunBeforeSubscribeAndThePane(t *tes
 		t.Fatalf("trust calls %q", trust)
 	}
 	call := trust[0]
-	want := []string{"--autostart=false", "-S", "h", "run", "-s", "demo", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram}
+	want := []string{"--autostart=false", "-S", "h", "run", "-s", "demo", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram, "demo"}
 	equal(t, want, call)
 	if strings.Contains(workspace.TrustScript, "demo") || strings.Contains(workspace.TrustScript, "perl -e '") || strings.Contains(workspace.TrustScript, "hasTrustDialogAccepted") {
 		t.Errorf("script %q", workspace.TrustScript)

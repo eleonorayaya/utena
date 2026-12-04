@@ -33,6 +33,7 @@ type trustEnv struct {
 	root string
 	home string
 	path string
+	ws   string
 }
 
 func newTrustEnv(t *testing.T, contents string) *trustEnv {
@@ -44,7 +45,7 @@ func newTrustEnv(t *testing.T, contents string) *trustEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &trustEnv{t: t, root: root, home: filepath.Join(root, "home"), path: os.Getenv("PATH")}
+	e := &trustEnv{t: t, root: root, home: filepath.Join(root, "home"), path: os.Getenv("PATH"), ws: "demo"}
 	if err := os.MkdirAll(e.home, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +92,7 @@ func (e *trustEnv) runWithPath(path string) int {
 	if !strings.HasPrefix(e.home, e.root) || !strings.HasPrefix(e.root, os.TempDir()) && !strings.HasPrefix(e.root, "/private"+os.TempDir()) {
 		e.t.Fatalf("HOME %q is not inside the test's temporary directory", e.home)
 	}
-	cmd := exec.Command("/bin/sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram)
+	cmd := exec.Command("/bin/sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram, e.ws)
 	cmd.Env = []string{"HOME=" + e.home, "PATH=" + path}
 	err := cmd.Run()
 	if err == nil {
