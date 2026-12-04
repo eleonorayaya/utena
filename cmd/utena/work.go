@@ -187,13 +187,58 @@ func joinOrDash(list []string) string {
 	return strings.Join(list, ",")
 }
 
+type workFilter struct {
+	project string
+	tags    []string
+	ready   bool
+	blocked bool
+	mine    bool
+}
+
+func (f *workFilter) addFlags(cmd *cobra.Command) {
+	cmd.Flags().StringVarP(&f.project, "project", "p", "", "only items of this project")
+	cmd.Flags().StringArrayVar(&f.tags, "tag", nil, "only items with this tag (repeatable)")
+	cmd.Flags().BoolVar(&f.ready, "ready", false, "only tasks that are ready")
+	cmd.Flags().BoolVar(&f.blocked, "blocked", false, "only tasks that are blocked")
+	cmd.Flags().BoolVar(&f.mine, "mine", false, "only items the caller holds (with --ready: ready tasks the caller could take)")
+}
+
+func (f workFilter) validate(cmd *cobra.Command, step string, closed bool) error {
+	kinds := 0
+	for _, b := range []bool{f.ready || f.mine, f.blocked, closed} {
+		if b {
+			kinds++
+		}
+	}
+	if kinds > 1 {
+		names := "--ready, --blocked and --mine"
+		if cmd.Flags().Lookup("closed") != nil {
+			names = "--ready, --blocked, --closed and --mine"
+		}
+		return workUsage(cmd, step, "%s exclude each other; --mine --ready is the one pair that combines", names)
+	}
+	if cmd.Flags().Changed("project") {
+		if err := validateProject(cmd, step, f.project); err != nil {
+			return err
+		}
+	}
+	return validateTags(cmd, step, f.tags)
+}
+
+func (f workFilter) query() api.WorkQuery {
+	return api.WorkQuery{Project: f.project, Tags: f.tags, Ready: f.ready, Blocked: f.blocked, Mine: f.mine}
+}
+
+func workCells(it api.WorkItem) []string {
+	return []string{it.ID, it.Type, it.Status, holder(it), joinOrDash(it.Projects), it.Title}
+}
+
 func newWorkLs(e workCtx) *cobra.Command {
 	var c caller
-	var project string
-	var tags []string
-	var ready, blocked, mine, asJSON bool
+	var f workFilter
+	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "ls [-p PROJECT] [--tag TAG]... [--ready | --blocked | --mine]",
+		Use:   "ls [-p PROJECT] [--tag TAG]... [--ready | --blocked | --mine | --mine --ready]",
 		Short: "List open work",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
@@ -203,28 +248,14 @@ func newWorkLs(e workCtx) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const step = "ls"
-			chosen := 0
-			for _, b := range []bool{ready, blocked, mine} {
-				if b {
-					chosen++
-				}
-			}
-			if chosen > 1 {
-				return workUsage(cmd, step, "--ready, --blocked and --mine exclude each other")
-			}
-			if cmd.Flags().Changed("project") {
-				if err := validateProject(cmd, step, project); err != nil {
-					return err
-				}
-			}
-			if err := validateTags(cmd, step, tags); err != nil {
+			if err := f.validate(cmd, step, false); err != nil {
 				return err
 			}
 			id, err := e.identify(cmd, step, c)
 			if err != nil {
 				return err
 			}
-			list, err := id.client.ListWork(cmd.Context(), api.WorkQuery{Project: project, Tags: tags, Ready: ready, Blocked: blocked, Mine: mine})
+			list, err := id.client.ListWork(cmd.Context(), f.query())
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
@@ -239,7 +270,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 			} else {
 				rows := make([][]string, 0, len(list.Items))
 				for _, it := range list.Items {
-					rows = append(rows, []string{it.ID, it.Type, it.Status, holder(it), joinOrDash(it.Projects), it.Title})
+					rows = append(rows, workCells(it))
 				}
 				printTable(cmd.OutOrStdout(), []string{"ID", "TYPE", "STATUS", "HOLDER", "PROJECT", "TITLE"}, rows)
 			}
@@ -250,11 +281,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 		},
 	}
 	addCaller(cmd, &c)
-	cmd.Flags().StringVarP(&project, "project", "p", "", "only items of this project")
-	cmd.Flags().StringArrayVar(&tags, "tag", nil, "only items with this tag (repeatable)")
-	cmd.Flags().BoolVar(&ready, "ready", false, "only tasks that are ready")
-	cmd.Flags().BoolVar(&blocked, "blocked", false, "only tasks that are blocked")
-	cmd.Flags().BoolVar(&mine, "mine", false, "only items the caller holds")
+	f.addFlags(cmd)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }

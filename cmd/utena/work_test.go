@@ -545,7 +545,6 @@ func TestWorkLs_UsageErrors(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
 		"ready and blocked": {"work", "ls", "--ready", "--blocked"},
-		"ready and mine":    {"work", "ls", "--ready", "--mine"},
 		"blocked and mine":  {"work", "ls", "--blocked", "--mine"},
 		"an id":             {"work", "ls", "ut-1"},
 		"an id and -p":      {"work", "ls", "ut-1", "-p", "alpha"},
