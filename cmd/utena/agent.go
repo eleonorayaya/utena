@@ -82,6 +82,7 @@ func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.
 		Short: "List a workspace's agents and what each is doing",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			hostGiven := cmd.Flags().Changed("S")
 			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
 				return err
 			}
@@ -125,6 +126,7 @@ func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.
 			if claimErr != nil {
 				printf(cmd.ErrOrStderr(), "utena: agent ls: the work database was not read: %v; TASKS shows ?\n", claimErr)
 			}
+			printRestartHint(cmd, hostGiven, ws, entries)
 			return nil
 		},
 	}
@@ -132,6 +134,27 @@ func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.
 	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
+}
+
+func printRestartHint(cmd *cobra.Command, hostGiven bool, ws string, entries []workspace.AgentEntry) {
+	var names []string
+	for _, e := range entries {
+		if e.Kind == "claude" && e.State == "unknown" {
+			names = append(names, e.Name)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	host := ""
+	if hostGiven {
+		host = "HOST"
+	}
+	if len(names) == 1 {
+		printf(cmd.ErrOrStderr(), "utena: agent ls: %s reports no status; if Rex restarted, run: %s\n", names[0], workspace.RecoveryCommand(host, ws, names[0]))
+		return
+	}
+	printf(cmd.ErrOrStderr(), "utena: agent ls: %s report no status; if Rex restarted, run: %s\n", strings.Join(names, ", "), workspace.RecoveryLoop(host, ws, names))
 }
 
 func newAgentNamed(use, short string, act func(*workspace.Service, context.Context, string, string, string) (string, error), service *workspace.Service, lookup hostLookup) *cobra.Command {
