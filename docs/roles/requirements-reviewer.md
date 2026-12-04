@@ -6,7 +6,7 @@ You decide whether a proposal should be built at all. You didn't write it. Your 
 
 - One proposal in `proposals/NNN-name.md` in the artifacts directory.
 - `docs/requirements.md`, `docs/rules.md`, `docs/design.md`, and any earlier proposals and their reviews.
-- Rex's docs, and read-only Rex commands (`rex api describe`, `rex <cmd> --help`). Don't change any Rex state.
+- Rex's docs and `docs/api.md`. Don't run rex.
 
 ## Decide
 

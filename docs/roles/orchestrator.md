@@ -8,6 +8,7 @@ You pick the next piece, as `docs/rules.md` says: "You decide what each piece is
 
 ## Starting a role
 
+- Run every `rex` command in this file and in the roles' launch blocks as `"${UTENA_REX:-rex}"`: an agent started by `utena agent run` has a `rex` that refuses by accident, and `UTENA_REX` is the real one; in a plain pane it falls back to `rex`.
 - Create the task's Rex session with `rex new <task>`. A proposal gets a session of its own, named after the proposal.
 - Every role run gets a fresh pane in that session, in its own window labelled with the role's name, started with the launch command in the role's brief.
 - Never reuse a pane with `/clear`. Close a role's pane once its artifact is written.
@@ -18,7 +19,7 @@ You pick the next piece, as `docs/rules.md` says: "You decide what each piece is
 
 ## While roles run
 
-- Watch every role you start, and answer its prompts yourself. `utena status -s <task>` prints one line per pane: the label, then `idle`, `working`, `done`, `blocked` or `error`, then for `blocked` and `error` the `kind: msg` detail. A pane with no agent prints `-`. When a role is blocked, from `status` or from `send` exiting 6, read its screen with `rex capture -s <task> -b <role>` to see what it's asking, then answer it with `rex send` or `rex send-key`.
+- Watch every role you start, and answer its prompts yourself. `utena status -s <task>` prints one line per pane: the label, then `idle`, `working`, `done`, `blocked` or `error`, then for `blocked` and `error` the `kind: msg` detail. A pane with no agent prints `-`. When a role is blocked, from `status` or from `send` exiting 6, read its screen with `utena pane capture -w WS -b <role>` to see what it's asking, then answer it with `utena pane send -w WS -b <role>` or `rex send-key`.
 - Read only each role's verdict or outcome, from its artifact. Don't read or relay its design content. On `WAITING ON OWNER`, say only "waiting on owner, see <path>": the owner reads the artifact's "Owner decisions" section directly.
 - A review or sign-off is stale, and is re-run, when its `Checked:` line names an earlier revision than the artifact's current one, or a `next` commit after which anything outside `docs/tasks/` and `docs/proposals/` changed (`git diff --quiet <commit> origin/next -- . ':!docs/tasks' ':!docs/proposals'` fails).
 - If a role reports something unexpected, stop and reconsider, as `docs/rules.md` says. Do the same when an artifact or a PR has gone round twice without passing. Don't keep looping.

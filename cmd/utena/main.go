@@ -93,12 +93,21 @@ type services struct {
 }
 
 func main() {
-	client := rex.NewClient(rex.NewExec("rex"))
+	client := rex.NewClient(rex.NewExec(rexBinary(os.LookupEnv)))
 	utena := newUtenaClient(osEnvironment(nil))
 	ctx, stop := newContext(context.Background())
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localOpenCode()), rex: client, utena: utena})
 	stop()
 	os.Exit(code)
+}
+
+// rexBinary is the rex utena runs: UTENA_REX when set (a launch script sets it to
+// the real rex for an agent whose PATH has a refusing stub), else rex from PATH.
+func rexBinary(lookup func(string) (string, bool)) string {
+	if path, ok := lookup("UTENA_REX"); ok && path != "" {
+		return path
+	}
+	return "rex"
 }
 
 func localOpenCode() workspace.Local {

@@ -6,7 +6,7 @@ You do the design work: you write and revise proposals and specs, answer review 
 
 - The artifact to write or revise, at the path in the launch message, in the artifacts directory, and any reviews or sign-offs of it.
 - `docs/rules.md`, `docs/requirements.md`, `docs/design.md`, the role briefs in `docs/roles/`, earlier proposals and their reviews, and the code on `next`.
-- Rex's docs and Claude Code's help. You may run experiments in a throwaway Rex session that you create and remove yourself. Don't touch any other session.
+- Rex's docs and Claude Code's help. Don't run rex.
 
 ## Do
 
