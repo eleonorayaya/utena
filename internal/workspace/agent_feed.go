@@ -247,7 +247,7 @@ func (f *follower) feedFollow(fd *feed, needWorking bool) (Turn, error) {
 			return f.timeout(""), nil
 		}
 		if !started && !time.Now().Before(confirmBy) {
-			return Turn{}, unconfirmed(window)
+			return Turn{}, f.unconfirmed(window)
 		}
 		var stuck <-chan time.Time
 		timer := (*time.Timer)(nil)
@@ -271,7 +271,7 @@ func (f *follower) feedFollow(fd *feed, needWorking bool) (Turn, error) {
 				return f.timeout(""), nil
 			}
 			if !started {
-				return Turn{}, unconfirmed(window)
+				return Turn{}, f.unconfirmed(window)
 			}
 			return Turn{State: "stuck", Msg: "no progress on the agent for " + f.opts.Stuck.String(), Typed: f.typed}, nil
 		case item = <-fd.items:

@@ -27,6 +27,10 @@ func appRecord(state, app string) string {
 	return fmt.Sprintf(`{"id":"","state":%q,"app":%q}`, state, app)
 }
 
+func appRecordWith(state, app, kind, msg string) string {
+	return fmt.Sprintf(`{"id":"","state":%q,"app":%q,"kind":%q,"msg":%q}`, state, app, kind, msg)
+}
+
 type timeoutWorld struct {
 	*world
 	runner   *rex.FakeRunner
@@ -158,8 +162,8 @@ func TestAgentSendWait_ForGivesTimeout(t *testing.T) {
 		tw = newTimeoutWorld("working", app, nil)
 		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--for", "300ms", "--stuck", "0")...)
 		assert.Equal(t, 5, code, stderr)
-		assert.Equal(t, "timeout\nmsg: not delivered, nothing typed: no end of turn within 300ms\ntyped: no\n", stdout)
-		assert.Empty(t, tw.sent())
+		assert.Equal(t, "timeout\nmsg: no end of turn within 300ms; the text is typed and waits behind the earlier turn: do not send it again\ntyped: unconfirmed\n", stdout)
+		assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
 
 		tw = newTimeoutWorld("idle", app, nil)
 		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--for", "300ms", "--stuck", "0")...)
@@ -200,10 +204,16 @@ func TestAgentSendWait_ForCoversEveryStep(t *testing.T) {
 			code, stdout, stderr := tw.run(t, sub, subArgs(sub, "--for", "300ms", "--stuck", "20ms")...)
 			assert.Equal(t, 5, code, "%s %s: %s", sub, step.name, stderr)
 			assert.Contains(t, stdout, "(during "+step.name+")", "%s %s", sub, step.name)
-			if sub == "send" {
+			switch {
+			case sub == "send" && step.name == "capture":
+				assert.Contains(t, stdout, "typed: unconfirmed", "the capture happens while following the earlier turn, after typing")
+				assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
+			case sub == "send":
 				assert.Contains(t, stdout, "typed: no")
+				assert.Empty(t, tw.sent())
+			default:
+				assert.Empty(t, tw.sent())
 			}
-			assert.Empty(t, tw.sent())
 		}
 	}
 }
@@ -282,23 +292,30 @@ func TestAgentSend_WaitsForTheEarlierTurnThenTypesOnce(t *testing.T) {
 			assert.Equal(t, tc.code, code, "%s %s: %s", app, tc.name, stderr)
 			assert.Equal(t, tc.stdout, stdout)
 			assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
-			assert.Equal(t, 3, consumedAtSend, "%s %s: typed before the earlier turn's end event was read", app, tc.name)
+			assert.Equal(t, 1, consumedAtSend, "%s %s: typed before the earlier turn's end event was read", app, tc.name)
 		}
 
-		tw := newTimeoutWorld("working", app, nil)
-		tw.pushed = [][]byte{statusEvent(paneID, "", "blocked", "permission", "Allow?")}
+		tw := newTimeoutWorld("blocked", app, nil)
+		tw.status = statusReply(appRecordWith("blocked", app, "permission", "Allow?"))
 		code, stdout, stderr := tw.run(t, "send", subArgs("send")...)
 		assert.Equal(t, 1, code)
 		assert.Empty(t, stdout)
 		assert.Contains(t, stderr, "a1 is blocked: permission Allow?")
-		assert.Empty(t, tw.sent())
+		assert.Empty(t, tw.sent(), "a root that is blocked at the start-of-command read gets nothing typed")
+
+		tw = newTimeoutWorld("working", app, nil)
+		tw.pushed = [][]byte{statusEvent(paneID, "", "blocked", "permission", "Allow?")}
+		code, stdout, _ = tw.run(t, "send", subArgs("send")...)
+		assert.Equal(t, 6, code)
+		assert.Equal(t, "blocked\nkind: permission\nmsg: Allow?\ntyped: unconfirmed\n", stdout)
+		assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
 
 		for _, closed := range [][]byte{closedEvent(paneID), exitedEvent(paneID)} {
 			tw = newTimeoutWorld("working", app, nil)
 			tw.pushed = [][]byte{closed}
 			code, _, stderr = tw.run(t, "send", subArgs("send")...)
 			assert.Equal(t, 3, code, stderr)
-			assert.Empty(t, tw.sent())
+			assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "), "the text is typed before the pane is followed")
 		}
 	}
 }
@@ -324,10 +341,14 @@ func TestAgentSendWait_StuckWhenTheScreenStopsChanging(t *testing.T) {
 				assert.Equal(t, 9, code, stderr)
 				want := "stuck\nmsg: no progress on the pane for 100ms\n"
 				if sub == "send" {
-					want += "typed: no\n"
+					want = "stuck\nmsg: no progress on the pane for 100ms; the text is typed and waits behind the earlier turn: do not send it again\ntyped: unconfirmed\n"
 				}
 				assert.Equal(t, want, stdout)
-				assert.Empty(t, tw.sent())
+				if sub == "send" {
+					assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
+				} else {
+					assert.Empty(t, tw.sent())
+				}
 			})
 		}
 	}
@@ -347,6 +368,8 @@ func TestAgentSend_StuckAfterTheTurnStartedReportsTyped(t *testing.T) {
 	require.NotEmpty(t, log)
 	assert.Equal(t, []string{"send:go", "key:enter"}, log[:2])
 }
+
+const busyUnconfirmedMsg = "utena: send: typed while the turn was running; no new turn started within 100ms; it may have been taken into that turn; read the pane (utena pane capture) before sending again (typed: unconfirmed)\n"
 
 const unconfirmedMsg = "utena: send: the text was typed but no turn started within 100ms; it may have been submitted. Read the pane (utena pane capture) before sending again\n"
 
@@ -392,8 +415,28 @@ func TestAgentSend_AnEarlierTurnsWorkingDoesNotConfirmTheNewOne(t *testing.T) {
 	code, stdout, stderr = tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
 	assert.Equal(t, 4, code, stderr)
 	assert.Empty(t, stdout)
-	assert.Equal(t, unconfirmedMsg, stderr)
+	assert.Equal(t, busyUnconfirmedMsg, stderr)
 	assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
+}
+
+func TestAgentSend_ABusySendWithNoNewTurnAfterTheEarlierEndKeepsExitFourWithTheBusyWording(t *testing.T) {
+	t.Parallel()
+
+	for _, app := range []string{appClaude, appOther} {
+		tw := newTimeoutWorld("working", app, nil)
+		tw.pushed = [][]byte{statusEvent(paneID, "", "idle", "", "")}
+		code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
+		assert.Equal(t, 4, code, stderr)
+		assert.Empty(t, stdout)
+		assert.Equal(t, busyUnconfirmedMsg, stderr)
+		assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
+
+		tw = newTimeoutWorld("idle", app, nil)
+		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
+		assert.Equal(t, 4, code, stderr)
+		assert.Empty(t, stdout)
+		assert.Equal(t, unconfirmedMsg, stderr, "an idle root keeps today's wording: the busy field picks the message")
+	}
 }
 
 func TestAgentSend_BlockedAfterTheTurnStartedHasTypedYesAndTheHintWaitHasNone(t *testing.T) {
@@ -539,14 +582,11 @@ func TestAgentSend_StuckClockRestartsAfterTyping(t *testing.T) {
 	t.Parallel()
 
 	tw := newTimeoutWorld("working", appClaude, e3Screen)
-	tw.onKey = func(w *world, _ string) {
-		w.proc.Push(statusEvent(paneID, "", "working", "", ""))
-	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		assert.Eventually(t, func() bool { return tw.captureCount() >= 3 }, testsupport.PatientTimeout, time.Millisecond)
-		tw.proc.Push(statusEvent(paneID, "", "idle", "", ""))
+		tw.proc.Push(statusEvent(paneID, "", "idle", "", ""), statusEvent(paneID, "", "working", "", ""))
 		assert.Eventually(t, func() bool { return tw.captureCount() >= 7 }, testsupport.PatientTimeout, time.Millisecond)
 		tw.proc.Push(statusEvent(paneID, "", "done", "", ""))
 	}()
