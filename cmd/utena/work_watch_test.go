@@ -17,6 +17,7 @@ import (
 
 var (
 	plainList   = []string{"list", "--json", "--limit", "100"}
+	openList    = []string{"list", "--json", "--limit", "2000", "--include-gates"}
 	readyList   = []string{"ready", "--json", "--limit", "100", "-t", "task"}
 	blockedList = []string{"blocked", "--json"}
 )
@@ -127,25 +128,25 @@ func TestWorkWatch_ReadyOnceWaitsUntilATaskIsReady(t *testing.T) {
 func TestWorkWatch_StreamPrintsNewAndChangedItemsOnly(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open")), "", 0)
+	p.shim.ReplyWhen(openList, list(task("ut-1.1", "open")), "", 0)
 	w := p.watch()
 	w.afterMorePolls()
 	w.waitOut("")
 
-	p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
+	p.shim.ReplyWhen(openList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
 	w.waitOut(taskCells("ut-1.2", "open"))
 	w.afterMorePolls()
 	w.waitOut(taskCells("ut-1.2", "open"))
 
-	p.shim.ReplyWhen(plainList, list(task("ut-1.1", "in_progress"), task("ut-1.2", "open")), "", 0)
+	p.shim.ReplyWhen(openList, list(task("ut-1.1", "in_progress"), task("ut-1.2", "open")), "", 0)
 	w.waitOut(taskCells("ut-1.2", "open") + taskCells("ut-1.1", "in_progress"))
 
-	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha"), task("ut-1.2", "open")), "", 0)
+	p.shim.ReplyWhen(openList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha"), task("ut-1.2", "open")), "", 0)
 	require.Eventually(t, func() bool { return strings.Count(w.stdout.String(), "\n") == 3 }, testsupport.PatientTimeout, 5*time.Millisecond)
 
-	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "b", "a"), task("ut-1.2", "open")), "", 0)
+	p.shim.ReplyWhen(openList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "b", "a"), task("ut-1.2", "open")), "", 0)
 	require.Eventually(t, func() bool { return strings.Count(w.stdout.String(), "\n") == 4 }, testsupport.PatientTimeout, 5*time.Millisecond)
-	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "a", "b"), task("ut-1.2", "open")), "", 0)
+	p.shim.ReplyWhen(openList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "a", "b"), task("ut-1.2", "open")), "", 0)
 	w.afterMorePolls()
 	assert.Equal(t, 4, strings.Count(w.stdout.String(), "\n"))
 	assert.Equal(t, 4, w.stop())
@@ -195,12 +196,12 @@ func TestWorkWatch_ClosedReportsAVanishedItemOnlyWhenItIsClosed(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.shim.ReplyFor("show", list(task("ut-1.1", tc.status)), "", 0)
 			p.shim.ReplyFor("children", "[]", "", 0)
-			p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
+			p.shim.ReplyWhen(openList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
 			w := p.watch("--closed")
 			w.afterMorePolls()
 			w.waitOut("")
 
-			p.shim.ReplyWhen(plainList, list(task("ut-1.2", "open")), "", 0)
+			p.shim.ReplyWhen(openList, list(task("ut-1.2", "open")), "", 0)
 
 			require.Eventually(t, func() bool { return p.count("show") >= 1 }, testsupport.PatientTimeout, 5*time.Millisecond)
 			w.afterMorePolls()
@@ -326,12 +327,12 @@ func TestWorkWatch_CreatorLimitsWhichVanishedItemsAreLookedUp(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("show", list(task("ut-1.1", "closed")), "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
-	p.shim.ReplyWhen(plainList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), createdBy(task("ut-1.2", "open"), "owner")), "", 0)
+	p.shim.ReplyWhen(openList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), createdBy(task("ut-1.2", "open"), "owner")), "", 0)
 	w := p.watch("--closed", "--creator", "ws.impl")
 	w.afterMorePolls()
 	w.waitOut("")
 
-	p.shim.ReplyWhen(plainList, "[]", "", 0)
+	p.shim.ReplyWhen(openList, "[]", "", 0)
 
 	w.waitOut(taskCells("ut-1.1", "closed"))
 	w.afterMorePolls()
@@ -346,7 +347,7 @@ func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
 	for i := range 100 {
 		many = append(many, task(fmt.Sprintf("ut-1.%d", i), "open"))
 	}
-	p.shim.ReplyWhen(plainList, list(many...), "", 0)
+	p.shim.ReplyWhen(openList, list(many...), "", 0)
 	w := p.watch()
 	require.Eventually(t, func() bool { return w.stderr.String() != "" }, testsupport.PatientTimeout, 5*time.Millisecond)
 	w.afterMorePolls()
@@ -409,11 +410,11 @@ func TestWorkWatch_AClosedLookupThatFailsEndsTheWatch(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
 			p.shim.ReplyFor("show", tc.stdout, tc.stderr, tc.status)
-			p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open")), "", 0)
+			p.shim.ReplyWhen(openList, list(task("ut-1.1", "open")), "", 0)
 			w := p.watch("--closed")
 			w.afterMorePolls()
 
-			p.shim.ReplyWhen(plainList, "[]", "", 0)
+			p.shim.ReplyWhen(openList, "[]", "", 0)
 
 			require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
 			assert.Equal(t, tc.want, w.stop())

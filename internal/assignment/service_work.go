@@ -144,6 +144,7 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 	case q.Mine:
 		kind = work.ListMine
 	}
+	oneProcess := kind == work.ListOpen && !q.All
 	if c.IsAgent() && kind != work.ListMine {
 		pieces, err := s.List(ctx, c.Workspace)
 		if err != nil {
@@ -152,11 +153,25 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 		if len(pieces) == 0 {
 			return api.WorkListResponse{Items: []api.WorkItem{}, NoPieces: true, WaitingOn: []api.WorkItem{}}, nil
 		}
-		list, err := s.work.ListScoped(ctx, c.Actor, work.ScopedOptions{Pieces: pieces, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All})
+		scoped := work.ScopedOptions{Pieces: pieces, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All}
+		if oneProcess {
+			return listedOpen(s.work.ListOpenScoped(ctx, c.Actor, scoped))
+		}
+		list, err := s.work.ListScoped(ctx, c.Actor, scoped)
 		return s.listed(ctx, c, kind, list, err)
+	}
+	if oneProcess {
+		return listedOpen(s.work.ListOpen(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags}))
 	}
 	list, err := s.work.List(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All})
 	return s.listed(ctx, c, kind, list, err)
+}
+
+func listedOpen(list work.OpenList, err error) (api.WorkListResponse, error) {
+	if err != nil {
+		return api.WorkListResponse{}, work.AppError(err)
+	}
+	return api.WorkListResponse{Items: items(list.Items), WaitingOn: items(list.WaitingOn)}, nil
 }
 
 func (s *Service) listed(ctx context.Context, c Caller, kind work.ListKind, list []work.Item, err error) (api.WorkListResponse, error) {
@@ -166,20 +181,7 @@ func (s *Service) listed(ctx context.Context, c Caller, kind work.ListKind, list
 	if kind == work.ListReady {
 		return api.WorkListResponse{Items: items(list), WaitingOn: []api.WorkItem{}}, nil
 	}
-	listedIDs := make(map[string]bool, len(list))
-	for _, it := range list {
-		listedIDs[it.ID] = true
-	}
-	var ids []string
-	for _, it := range list {
-		for _, id := range it.After() {
-			if !listedIDs[id] {
-				listedIDs[id] = true
-				ids = append(ids, id)
-			}
-		}
-	}
-	waiting, err := s.openItems(ctx, c, ids)
+	waiting, err := s.openItems(ctx, c, work.WaitingIDs(list))
 	if err != nil {
 		return api.WorkListResponse{}, err
 	}

@@ -97,8 +97,9 @@ func TestWorkLs_ATaskWaitingOnAGateShowsItsTextAndLink(t *testing.T) {
 		item("ut-1", "Piece", "epic", "open", "", "", "project:alpha"),
 		rawTask("ut-1.1", "Build", "open", "ut-1", "ut-g1"),
 		rawTask("ut-1.2", "Ship", "open", "ut-1", "ut-g2"),
+		aGate,
+		aBareGate,
 	), "", 0)
-	p.shim.ReplyWhen([]string{"show", "ut-g1", "ut-g2"}, list(aGate, aBareGate), "", 0)
 
 	code, stdout, stderr := p.run("work", "ls")
 
@@ -110,8 +111,7 @@ func TestWorkLs_ATaskWaitingOnAGateShowsItsTextAndLink(t *testing.T) {
 func TestWorkLs_JSONCarriesAGatesKindAndLinkInWaitingOn(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("list", list(rawTask("ut-1.1", "Build", "open", "ut-1", "ut-g1", "ut-g2")), "", 0)
-	p.shim.ReplyWhen([]string{"show", "ut-g1", "ut-g2"}, list(aGate, aBareGate), "", 0)
+	p.shim.ReplyFor("list", list(rawTask("ut-1.1", "Build", "open", "ut-1", "ut-g1", "ut-g2"), aGate, aBareGate), "", 0)
 
 	code, stdout, stderr := p.run("work", "ls", "--json")
 

@@ -788,27 +788,23 @@ func scopeWorld(t *testing.T) *projectWorld {
 	return p
 }
 
-func TestWorkLs_AnAgentCallerListsOneCallPerProjectAndKeepsOnlyItemsInScope(t *testing.T) {
+func TestWorkLs_AnAgentCallerReadsTheOpenSetOnceAndKeepsOnlyItemsInScope(t *testing.T) {
 	t.Parallel()
 	p := scopeWorld(t)
-	p.shim.ReplyWhen([]string{"list", "--json", "--limit", "0", "-l", "project:alpha"}, list(
+	p.shim.ReplyFor("list", list(item("ut-9.1", "B", "task", "open", "", "ut-9", "project:beta"),
 		item("ut-1", "Piece one", "epic", "open", "", "", "project:alpha"),
 		item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha"),
 		item("ut-3.1", "Another workspace", "task", "open", "", "ut-3", "project:alpha"),
 		item("ut-10.1", "Similar", "task", "open", "", "ut-10", "project:alpha"),
 		item("ut-2.4.1", "Deep", "task", "open", "", "ut-2.4", "project:alpha"),
 	), "", 0)
-	p.shim.ReplyWhen([]string{"list", "--json", "--limit", "0", "-l", "project:beta"}, list(item("ut-9.1", "B", "task", "open", "", "ut-9", "project:beta")), "", 0)
 
 	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\n", stderr)
 	assert.Equal(t, "STATE  TITLE      HOLDER  WAITS ON  PROJECT  ID\npiece  Piece one  -       -         alpha    ut-1\nready    A        -       -         alpha    ut-1.1\nready  Deep       -       -         alpha    ut-2.4.1\nready  B          -       -         beta     ut-9.1\n", stdout)
-	assert.Equal(t, [][]string{
-		p.call("ws.impl", "list", "--json", "--limit", "0", "-l", "project:alpha", "--readonly"),
-		p.call("ws.impl", "list", "--json", "--limit", "0", "-l", "project:beta", "--readonly"),
-	}, p.args())
+	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--readonly")}, p.args())
 }
 
 func TestWorkLs_AnAgentCallerHonoursTheProjectAndTagFlags(t *testing.T) {
@@ -819,7 +815,7 @@ func TestWorkLs_AnAgentCallerHonoursTheProjectAndTagFlags(t *testing.T) {
 	code, _, stderr := p.run("work", "ls", "-p", "beta", "--tag", "role:x", "--tag", "slow", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "0", "-l", "project:beta", "-l", "role:x", "-l", "slow", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--readonly")}, p.args())
 }
 
 func TestWorkLs_AnAgentCallersReadyIsOneCallPerPieceInIdOrder(t *testing.T) {
@@ -882,8 +878,7 @@ func TestWorkLs_AnAgentCallerIsCappedAtAHundredAndSaysSo(t *testing.T) {
 	for i := 0; i < 130; i++ {
 		items = append(items, item(fmt.Sprintf("ut-1.%d", i), "T", "task", "open", "", "ut-1", "project:alpha"))
 	}
-	p.shim.ReplyWhen([]string{"list", "--json", "--limit", "0", "-l", "project:alpha"}, list(items...), "", 0)
-	p.shim.ReplyWhen([]string{"list", "--json", "--limit", "0", "-l", "project:beta"}, "[]", "", 0)
+	p.shim.ReplyFor("list", list(items...), "", 0)
 
 	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl")
 
@@ -934,7 +929,7 @@ func TestWorkLs_TheOwnerStaysUnscopedEvenWhenPiecesAreGiven(t *testing.T) {
 	code, _, stderr := p.run("work", "ls")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "100", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--readonly")}, p.args())
 }
 
 func TestWorkLs_AUtenaServerFailureForAnAgentCallerExitsFourWithNoBdCall(t *testing.T) {
