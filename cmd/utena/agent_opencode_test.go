@@ -177,7 +177,8 @@ func TestAgentOpenCode_PermissionAskIsBlockedWithTheToolAndItsPatterns(t *testin
 	})
 	code, stdout, stderr := f.send("go")
 	equal(t, 6, code, stderr)
-	equal(t, "blocked\nkind: permission\nmsg: bash uname\n", stdout)
+	equal(t, "blocked\nkind: permission\nmsg: bash uname\ntyped: yes\n", stdout)
+	equal(t, "utena: agent send: a1 (permission) is blocked: read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait -w demo a1\n", stderr)
 }
 
 func TestAgentOpenCode_QuestionAskIsBlockedWithTheFirstHeader(t *testing.T) {
@@ -190,7 +191,7 @@ func TestAgentOpenCode_QuestionAskIsBlockedWithTheFirstHeader(t *testing.T) {
 	})
 	code, stdout, stderr := f.send("go")
 	equal(t, 6, code, stderr)
-	equal(t, "blocked\nkind: question\nmsg: Which database?\n", stdout)
+	equal(t, "blocked\nkind: question\nmsg: Which database?\ntyped: yes\n", stdout)
 }
 
 func TestAgentWaitOpenCode_AnAskThatIsAlreadyPendingIsBlockedAtOnce(t *testing.T) {
@@ -317,6 +318,41 @@ func TestAgentSendOpenCode_StuckAfterTypingReportsTypedAndTheClockRestartsAtTypi
 	code, stdout, stderr := f.send("go", "--stuck", "300ms")
 	equal(t, 9, code, stderr)
 	equal(t, "stuck\nmsg: no progress on the agent for 300ms\ntyped: yes\n", stdout)
+	equal(t, []string{"send:go", "key:enter"}, f.w.sent())
+}
+
+func TestAgentSendOpenCode_NoTurnStartingIsUnconfirmedExitFourNeverStuck(t *testing.T) {
+	t.Parallel()
+
+	progress := func(o *fakeOpenCode) {
+		o.emit("message.part.updated", `{"part":{"sessionID":"`+rootSession+`"}}`)
+	}
+	for name, setup := range map[string]func(f *ocFollow){
+		"silent":   func(*ocFollow) {},
+		"progress": func(f *ocFollow) { f.onStream(f.every(10*time.Millisecond, 1000, progress)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newOCFollow(t)
+			setup(f)
+			code, stdout, stderr := f.send("go", "--stuck", "100ms")
+			equal(t, 4, code, stderr)
+			equal(t, "", stdout)
+			equal(t, "utena: send: the text was typed but no turn started within 100ms; it may have been submitted. Read the pane (utena pane capture) before sending again\n", stderr)
+			equal(t, []string{"send:go", "key:enter"}, f.w.sent())
+		})
+	}
+}
+
+func TestAgentSendOpenCode_ForEndingBeforeTheTurnStartsIsUnconfirmedAndAnEarlierBusyDoesNotConfirm(t *testing.T) {
+	t.Parallel()
+
+	f := newOCFollow(t)
+	f.busy()
+	f.onStream(idleEvent)
+	code, stdout, stderr := f.send("go", "--for", "300ms", "--stuck", "0")
+	equal(t, 5, code, stderr)
+	equal(t, "timeout\nmsg: no end of turn within 300ms\ntyped: unconfirmed\n", stdout)
 	equal(t, []string{"send:go", "key:enter"}, f.w.sent())
 }
 

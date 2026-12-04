@@ -20,6 +20,7 @@ const (
 	ExitStuck        = 9
 
 	DefaultStuck = 12 * time.Minute
+	maxConfirm   = 30 * time.Second
 	maxPoll      = 10 * time.Second
 	minPoll      = time.Millisecond
 )
@@ -60,9 +61,9 @@ func (t Turn) Lines() []string {
 	}
 	if t.State == "timeout" || t.State == "stuck" {
 		lines = append(lines, "msg: "+t.Msg)
-		if t.Typed != "" {
-			lines = append(lines, "typed: "+t.Typed)
-		}
+	}
+	if t.Typed != "" && (t.State == "timeout" || t.State == "stuck" || t.State == "blocked") {
+		lines = append(lines, "typed: "+t.Typed)
 	}
 	return lines
 }
@@ -100,10 +101,36 @@ func (f *follower) deadlineHit() bool {
 
 func (f *follower) timeout(during string) Turn {
 	msg := "no end of turn within " + f.opts.For.String()
+	if f.typed == "no" {
+		msg = "not delivered, nothing typed: " + msg
+	}
 	if during != "" {
 		msg += " (during " + during + ")"
 	}
 	return Turn{State: "timeout", Msg: msg, Typed: f.typed}
+}
+
+func confirmWindow(stuck time.Duration) time.Duration {
+	if stuck <= 0 {
+		return maxConfirm
+	}
+	return min(stuck, maxConfirm)
+}
+
+func (f *follower) submit(prompt string) error {
+	if err := f.svc.client.Send(f.parent, f.pane.target, f.pane.id, prompt); err != nil {
+		return classifyStep("send", err)
+	}
+	f.typed = "unconfirmed"
+	if err := f.svc.client.SendKey(f.parent, f.pane.target, f.pane.id, "enter"); err != nil {
+		stepErr := classifyStep("send", err).(*Error)
+		return &Error{Code: stepErr.Code, Err: fmt.Errorf("send: the text is typed but not submitted: %w", err)}
+	}
+	return nil
+}
+
+func unconfirmed(window time.Duration) error {
+	return &Error{Code: ExitRex, Err: fmt.Errorf("send: the text was typed but no turn started within %s; it may have been submitted. Read the pane (utena pane capture) before sending again", window)}
 }
 
 func (f *follower) fail(during string, err error) (Turn, error) {
@@ -220,13 +247,8 @@ func (f *follower) sendTurn(name, prompt string) (Turn, error) {
 	if f.deadlineHit() {
 		return f.timeout(""), nil
 	}
-	if err := f.svc.client.Send(f.parent, f.pane.target, f.pane.id, prompt); err != nil {
-		return Turn{}, classifyStep("send", err)
-	}
-	f.typed = "yes"
-	if err := f.svc.client.SendKey(f.parent, f.pane.target, f.pane.id, "enter"); err != nil {
-		stepErr := classifyStep("send", err).(*Error)
-		return Turn{}, &Error{Code: stepErr.Code, Err: fmt.Errorf("send: the text is typed but not submitted: %w", err)}
+	if err := f.submit(prompt); err != nil {
+		return Turn{}, err
 	}
 	return f.follow(true)
 }
@@ -265,6 +287,12 @@ func pollInterval(stuck time.Duration) time.Duration {
 
 func (f *follower) follow(needWorking bool) (Turn, error) {
 	started := !needWorking
+	var window time.Duration
+	var confirmBy time.Time
+	if needWorking {
+		window = confirmWindow(f.opts.Stuck)
+		confirmBy = time.Now().Add(window)
+	}
 	var p *poller
 	if f.opts.Stuck > 0 {
 		interval := pollInterval(f.opts.Stuck)
@@ -274,23 +302,36 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 		if f.deadlineHit() {
 			return f.timeout(""), nil
 		}
+		if !started && !time.Now().Before(confirmBy) {
+			return Turn{}, unconfirmed(window)
+		}
 		eventCtx := f.ctx
 		stop := func() {}
+		var wake time.Time
 		if p != nil {
 			if !time.Now().Before(p.next) {
 				if turn, done, err := f.poll(p); done {
+					if !started && !time.Now().Before(confirmBy) {
+						return Turn{}, unconfirmed(window)
+					}
 					return turn, err
 				}
 				continue
 			}
+			wake = p.next
+		}
+		if !started && (wake.IsZero() || confirmBy.Before(wake)) {
+			wake = confirmBy
+		}
+		if !wake.IsZero() {
 			var cancel context.CancelFunc
-			eventCtx, cancel = context.WithDeadline(f.ctx, p.next)
+			eventCtx, cancel = context.WithDeadline(f.ctx, wake)
 			stop = cancel
 		}
 		event, err := f.pane.stream.Next(eventCtx)
 		stop()
 		if err != nil {
-			if p != nil && f.ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+			if !wake.IsZero() && f.ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 				continue
 			}
 			return f.fail("", streamError(err))
@@ -306,11 +347,16 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 				continue
 			}
 			if event.State == "working" {
-				started = true
+				if !started {
+					started = true
+					f.typed = "yes"
+				}
 				continue
 			}
 			if started {
-				return turnOf(rex.Record{State: event.State, Kind: event.StatusKind, Msg: event.Msg})
+				turn, err := turnOf(rex.Record{State: event.State, Kind: event.StatusKind, Msg: event.Msg})
+				turn.Typed = f.typed
+				return turn, err
 			}
 		}
 	}
