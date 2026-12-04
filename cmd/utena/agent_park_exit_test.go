@@ -12,6 +12,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
+var typedExitSteps = []string{"script:park", "send:/exit", "send-key:enter"}
+
 func parkSteps(runner *rex.FakeRunner) []string {
 	var out []string
 	for _, call := range runner.Calls() {
@@ -64,7 +66,7 @@ func TestAgentPark_AnIdleAgentGetsTheRequestThenTypedExitAndIsParked(t *testing.
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "c1\n", stdout)
-	assert.Equal(t, []string{"script:park", "send:/exit", "send-key:enter"}, parkSteps(runner))
+	assert.Equal(t, typedExitSteps, parkSteps(runner))
 	runs := scriptRuns(runner)
 	require.Len(t, runs, 1)
 	i := slices.Index(runs[0], "-c")
@@ -125,7 +127,7 @@ func TestAgentPark_NoEnterIsSentWhenNoDialogIsShownAndTheRequestIsKept(t *testin
 			assert.Equal(t, 4, code)
 			assert.Empty(t, stdout)
 			assert.Contains(t, stderr, "c1 is still running after 300ms")
-			assert.Equal(t, []string{"script:park", "send:/exit", "send-key:enter"}, parkSteps(runner))
+			assert.Equal(t, typedExitSteps, parkSteps(runner))
 		})
 	}
 }
@@ -153,7 +155,7 @@ func TestAgentPark_NoEnterIsSentWhereTheDialogIsNotLive(t *testing.T) {
 
 			assert.Equal(t, 4, code)
 			assert.Contains(t, stderr, "still running after 300ms")
-			assert.Equal(t, []string{"script:park", "send:/exit", "send-key:enter"}, parkSteps(runner))
+			assert.Equal(t, typedExitSteps, parkSteps(runner))
 		})
 	}
 }
@@ -330,8 +332,8 @@ func TestAgentPark_FailuresWhileWaitingKeepTheRequest(t *testing.T) {
 	}{
 		"a failing status read": {func(pw *parkWorld) {
 			pw.w.statusSeq["block:c1"] = []statusStep{{reply: wrapperRoot("idle")}, {reply: wrapperRoot("idle")}, {err: assert.AnError}}
-		}, "status:", []string{"script:park", "send:/exit", "send-key:enter"}},
-		"a failing capture": {func(pw *parkWorld) { pw.w.failOn["capture"] = assert.AnError }, "capture:", []string{"script:park", "send:/exit", "send-key:enter"}},
+		}, "status:", typedExitSteps},
+		"a failing capture": {func(pw *parkWorld) { pw.w.failOn["capture"] = assert.AnError }, "capture:", typedExitSteps},
 		"a confirm that cannot be sent": {func(pw *parkWorld) {
 			pw.w.statuses["block:c1"] = wrapperRoot("done")
 			pw.w.screen = exitDialogScreen

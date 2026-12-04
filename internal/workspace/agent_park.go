@@ -14,9 +14,6 @@ import (
 const (
 	exitParkWrite = 42
 	exitNotParked = 20
-
-	exitDialog      = "Exit and stop tasks"
-	exitDialogLines = 12
 )
 
 //go:embed park.sh
@@ -32,8 +29,7 @@ func (s *Service) parked(ctx context.Context, target rex.Target, ws, name string
 	if err == nil {
 		return true, nil
 	}
-	var exitErr *rex.ExitError
-	if errors.As(err, &exitErr) && exitErr.Status == exitNotParked {
+	if exitStatus(err, exitNotParked) {
 		return false, nil
 	}
 	return false, classifyStep("parked", err)
@@ -49,6 +45,11 @@ func agentFlags(hostGiven bool, ws string) string {
 
 func ResumeCommand(hostGiven bool, ws, name string) string {
 	return "utena agent resume" + agentFlags(hostGiven, ws) + " " + name
+}
+
+func exitStatus(err error, want int) bool {
+	var exitErr *rex.ExitError
+	return errors.As(err, &exitErr) && exitErr.Status == want
 }
 
 func RecoveryCommand(hostGiven bool, ws, name string) string {
@@ -161,24 +162,18 @@ func (s *Service) writeRequest(ctx context.Context, target rex.Target, ws, name 
 	if err == nil {
 		return nil
 	}
-	var exitErr *rex.ExitError
-	if errors.As(err, &exitErr) && exitErr.Status == exitParkWrite {
+	if exitStatus(err, exitParkWrite) {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("park: could not write the request on the host; nothing was typed into %s", name)}
 	}
 	return classifyStep("park", err)
 }
 
 func (s *Service) withdraw(ctx context.Context, target rex.Target, ws, name string, cause error) error {
-	code := ExitRex
-	var wsErr *Error
-	if errors.As(cause, &wsErr) {
-		code = wsErr.Code
-	}
 	note := "the request was removed"
 	if err := s.client.RunScript(context.WithoutCancel(ctx), target, parkRemoveScript, []string{ws, name}); err != nil {
 		note = "the request file on the host could not be removed: " + err.Error()
 	}
-	return &Error{Code: code, Err: fmt.Errorf("%w; %s", cause, note)}
+	return &Error{Code: codeOf(cause), Err: fmt.Errorf("%w; %s", cause, note)}
 }
 
 func (s *Service) typeExit(ctx context.Context, target rex.Target, blockID, name string) error {
@@ -226,6 +221,13 @@ func (s *Service) confirmExit(ctx context.Context, target rex.Target, blockID, n
 	return nil
 }
 
+const (
+	exitDialog        = "Exit and stop tasks"
+	exitDialogStay    = "Stay"
+	exitDialogConfirm = "Enter to confirm"
+	exitDialogLines   = 12
+)
+
 func showsExitDialog(screen string) bool {
 	var tail []string
 	for _, line := range strings.Split(screen, "\n") {
@@ -235,7 +237,7 @@ func showsExitDialog(screen string) bool {
 	}
 	tail = tail[max(0, len(tail)-exitDialogLines):]
 	text := strings.Join(tail, "\n")
-	return strings.Contains(text, exitDialog) && (strings.Contains(text, "Stay") || strings.Contains(text, "Enter to confirm"))
+	return strings.Contains(text, exitDialog) && (strings.Contains(text, exitDialogStay) || strings.Contains(text, exitDialogConfirm))
 }
 
 func (s *Service) waitFailed(parent, waitCtx context.Context, name string, err error) error {
