@@ -51,7 +51,7 @@ func (s *Server) settings() []setting {
 		{"server.oidc_timeout", "UTENA_OIDC_TIMEOUT", "oidc-timeout", "timeout of each call to the OIDC provider, a positive Go duration", &s.OIDCTimeout},
 		{"server.listen", "UTENA_LISTEN", "listen", "address to listen on", &s.Listen},
 		{"server.database_url", "UTENA_DATABASE_URL", "", "", &s.DatabaseURL},
-		{"server.sqlite", "UTENA_SQLITE", "sqlite", "absolute path of the SQLite database file, used instead of server.database_url", &s.SQLite},
+		{"server.sqlite", "UTENA_SQLITE", "sqlite", "absolute path of the SQLite database file, instead of server.database_url", &s.SQLite},
 		{"server.log_level", "UTENA_LOG_LEVEL", "log-level", "log level: debug, info, warn or error", &s.LogLevel},
 		{"server.database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", "database log level: debug, info, warn or error", &s.DatabaseLogLevel},
 		{"server.database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", "database timeout, a positive Go duration", &s.DatabaseTimeout},
