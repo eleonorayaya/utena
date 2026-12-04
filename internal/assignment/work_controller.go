@@ -33,6 +33,7 @@ func (c *WorkController) Routes() chi.Router {
 	r.Post("/work/{id}/tags", c.AddTags)
 	r.Delete("/work/{id}/tags/{tag}", c.RemoveTag)
 	r.Post("/work/{id}/title", c.Retitle)
+	r.Post("/work/{id}/waits", c.Wait)
 	r.Post("/work/{id}/after", c.AddAfter)
 	r.Delete("/work/{id}/after/{dep}", c.RemoveAfter)
 	r.Post("/work/{id}/close", c.Close)
@@ -171,6 +172,23 @@ func (c *WorkController) Retitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.done(w, r, c.service.Retitle(r.Context(), who, chi.URLParam(r, "id"), req.Title))
+}
+
+func (c *WorkController) Wait(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkWaitRequest
+	if !c.decode(w, r, &req, "text and optionally link") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	id, err := c.service.Wait(r.Context(), who, chi.URLParam(r, "id"), req)
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusCreated, api.WorkIDResponse{ID: id})
 }
 
 func (c *WorkController) AddAfter(w http.ResponseWriter, r *http.Request) {

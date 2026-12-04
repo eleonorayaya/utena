@@ -41,6 +41,8 @@ type WorkItem struct {
 	Notes       string   `json:"notes,omitempty"`
 	CloseReason string   `json:"close_reason,omitempty"`
 	Creator     string   `json:"creator,omitempty"`
+	AwaitType   string   `json:"await_type,omitempty"`
+	AwaitID     string   `json:"await_id,omitempty"`
 }
 
 type NewWorkRequest struct {
@@ -49,6 +51,11 @@ type NewWorkRequest struct {
 	Parent  string   `json:"parent,omitempty"`
 	After   []string `json:"after,omitempty"`
 	Tags    []string `json:"tags,omitempty"`
+}
+
+type WorkWaitRequest struct {
+	Text string `json:"text"`
+	Link string `json:"link,omitempty"`
 }
 
 type WorkIDResponse struct {
@@ -135,6 +142,12 @@ func workItemPath(id string) string { return "/work/" + url.PathEscape(id) }
 func (c *Client) NewWork(ctx context.Context, req NewWorkRequest) (string, error) {
 	var out WorkIDResponse
 	err := c.do(ctx, http.MethodPost, "/work", req, &out)
+	return out.ID, err
+}
+
+func (c *Client) WaitWork(ctx context.Context, id string, req WorkWaitRequest) (string, error) {
+	var out WorkIDResponse
+	err := c.do(ctx, http.MethodPost, workItemPath(id)+"/waits", req, &out)
 	return out.ID, err
 }
 

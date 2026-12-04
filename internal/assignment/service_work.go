@@ -123,6 +123,11 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 	return id, work.AppError(err)
 }
 
+func (s *Service) Wait(ctx context.Context, c Caller, id string, req api.WorkWaitRequest) (string, error) {
+	gate, err := s.work.NewWait(ctx, c.Actor, id, req.Text, req.Link)
+	return gate, work.AppError(err)
+}
+
 func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.WorkListResponse, error) {
 	kind := work.ListOpen
 	switch {
