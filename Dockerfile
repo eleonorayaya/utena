@@ -27,7 +27,7 @@ FROM docker.io/alpine:3.24
 ENV UTENA_LISTEN=0.0.0.0:8484
 ENV UTENA_WORK_DIR=/var/lib/utena/work
 
-RUN apk add --no-cache ca-certificates icu-libs
+RUN apk add --no-cache ca-certificates git icu-libs
 
 COPY --from=bd /out/bd /usr/local/bin/bd
 COPY --from=builder /app/out/utena /bin/utena
