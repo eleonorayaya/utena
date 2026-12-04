@@ -9,6 +9,8 @@ import (
 const (
 	openSetLimit = 2000
 	gateType     = "gate"
+	statusPinned = "pinned"
+	openStatuses = "open,in_progress,blocked,deferred,pinned,hooked"
 )
 
 type OpenList struct {
@@ -34,12 +36,14 @@ func WaitingIDs(list []Item) []string {
 }
 
 func (c *Client) openSet(ctx context.Context, who string) ([]Item, bool, error) {
-	set, err := c.readItems(ctx, who, "list work", []string{"list", "--json", "--limit", fmt.Sprint(openSetLimit), "--include-gates"})
+	set, err := c.readItems(ctx, who, "list work", []string{"list", "--json", "--limit", fmt.Sprint(openSetLimit), "--include-gates", "--status", openStatuses})
 	if err != nil {
 		return nil, false, err
 	}
 	return set, len(set) < openSetLimit, nil
 }
+
+func listable(it Item) bool { return it.Type != gateType && it.Status != statusPinned }
 
 func hasLabels(it Item, labels []string) bool {
 	for _, l := range labels {
@@ -92,7 +96,7 @@ func (c *Client) ListOpen(ctx context.Context, who string, o ListOptions) (OpenL
 	}
 	var list []Item
 	for _, it := range set {
-		if len(list) < ListLimit && it.Type != gateType && hasLabels(it, labels) {
+		if len(list) < ListLimit && listable(it) && hasLabels(it, labels) {
 			list = append(list, it)
 		}
 	}
@@ -126,7 +130,7 @@ func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions
 	var list []Item
 	for _, labels := range wanted {
 		for _, it := range set {
-			if len(list) < ListLimit && it.Type != gateType && hasLabels(it, labels) && InScope(it.ID, pieces) {
+			if len(list) < ListLimit && listable(it) && hasLabels(it, labels) && InScope(it.ID, pieces) {
 				list = append(list, it)
 			}
 		}

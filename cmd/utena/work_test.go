@@ -80,7 +80,7 @@ func TestWorkCaller_NeitherFlagNorVariableIsOwner(t *testing.T) {
 	code, _, stderr := p.run("work", "ls")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
 func TestWorkCaller_BothFlagsGiveWsDotName(t *testing.T) {
@@ -298,8 +298,8 @@ func TestWorkLs_EachFormsExactBdArguments(t *testing.T) {
 		reply string
 		want  []string
 	}{
-		"default":          {[]string{"work", "ls"}, "[]", []string{"list", "--json", "--limit", "2000", "--include-gates", "--readonly"}},
-		"project and tags": {[]string{"work", "ls", "-p", "alpha", "--tag", "role:x", "--tag", "slow"}, "[]", []string{"list", "--json", "--limit", "2000", "--include-gates", "--readonly"}},
+		"default":          {[]string{"work", "ls"}, "[]", []string{"list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"}},
+		"project and tags": {[]string{"work", "ls", "-p", "alpha", "--tag", "role:x", "--tag", "slow"}, "[]", []string{"list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"}},
 		"ready":            {[]string{"work", "ls", "--ready", "-p", "alpha"}, "[]", []string{"ready", "--json", "--limit", "100", "-t", "task", "-l", "project:alpha", "--readonly"}},
 		"blocked":          {[]string{"work", "ls", "--blocked", "--tag", "x"}, blockedReply, []string{"blocked", "--json", "-l", "x", "--readonly"}},
 		"mine":             {[]string{"work", "ls", "--mine"}, "[]", []string{"list", "--json", "--limit", "100", "--assignee", "owner", "--readonly"}},
@@ -368,7 +368,7 @@ func TestWorkLs_TheTreeNamesWhatATaskWaitsOnWithNoShowCall(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "STATE    TITLE    HOLDER  WAITS ON          PROJECT  ID\npiece    Piece    -       -                 alpha    ut-1\nwaiting    Build  -       Elsewhere (ut-7)  alpha    ut-1.1\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
 func TestWorkLs_JSONCarriesTheOpenItemsTheListedOnesWaitOn(t *testing.T) {

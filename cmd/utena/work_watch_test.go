@@ -17,7 +17,7 @@ import (
 
 var (
 	plainList   = []string{"list", "--json", "--limit", "100"}
-	openList    = []string{"list", "--json", "--limit", "2000", "--include-gates"}
+	openList    = []string{"list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked"}
 	readyList   = []string{"ready", "--json", "--limit", "100", "-t", "task"}
 	blockedList = []string{"blocked", "--json"}
 )

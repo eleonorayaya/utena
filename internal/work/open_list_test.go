@@ -64,7 +64,7 @@ func TestClient_ListOpenIsOneListCallWithTheGatesAndNoShow(t *testing.T) {
 	assert.Equal(t, []string{"ut-1", "ut-1.1", "ut-1.2"}, idsOf(got.Items))
 	assert.Equal(t, []string{"ut-9.1", "ut-g1"}, idsOf(got.WaitingOn))
 	require.Len(t, f.shim.Calls(), 1)
-	assert.Equal(t, append(f.prefix(), "list", "--json", "--limit", "2000", "--include-gates", "--readonly"), f.shim.Calls()[0].Args)
+	assert.Equal(t, append(f.prefix(), "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"), f.shim.Calls()[0].Args)
 }
 
 func TestClient_ListOpenWaitingOnIsWhatTheTwoCallWayFound(t *testing.T) {
@@ -192,7 +192,7 @@ func TestClient_ListOpenScopedReadsTheOneOpenSetAndFiltersByProjectAndScope(t *t
 	assert.Equal(t, []string{"ut-1", "ut-1.1", "ut-1.2", "ut-2"}, idsOf(got.Items))
 	assert.Equal(t, []string{"ut-9.1"}, idsOf(got.WaitingOn))
 	require.Len(t, f.shim.Calls(), 1)
-	assert.Equal(t, []string{"--actor", "ws-a.impl", "-C", f.work.Dir, "list", "--json", "--limit", "2000", "--include-gates", "--readonly"}, f.shim.Calls()[0].Args)
+	assert.Equal(t, []string{"--actor", "ws-a.impl", "-C", f.work.Dir, "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"}, f.shim.Calls()[0].Args)
 }
 
 func TestClient_ListOpenScopedNarrowsToAProjectAndAllTags(t *testing.T) {
@@ -226,4 +226,67 @@ func TestClient_ListOpenScopedFallsBackToOneListPerProjectWhenTheAnswerIsFull(t 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ut-1.1"}, idsOf(got.Items))
 	assert.Equal(t, []string{"list", "list", "list"}, subcommands(f))
+}
+
+func TestClient_ListOpenAsksForTheOpenStatusesIncludingPinned(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("list", "[]", "", 0)
+
+	_, err := f.client.ListOpen(context.Background(), "owner", work.ListOptions{})
+
+	require.NoError(t, err)
+	require.Len(t, f.shim.Calls(), 1)
+	assert.Contains(t, strings.Join(f.shim.Calls()[0].Args, " "), "--status open,in_progress,blocked,deferred,pinned,hooked")
+}
+
+func pinned(id string, labels ...string) string {
+	return strings.Replace(listed(id, "task", labels), `"status":"open"`, `"status":"pinned"`, 1)
+}
+
+func TestClient_ListOpenCountsAPinnedDependencyAsWaitingOnButDoesNotListIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("list", array(
+		listed("ut-1.1", "task", []string{"project:alpha"}, "ut-9.1"),
+		pinned("ut-9.1", "project:beta"),
+	), "", 0)
+
+	got, err := f.client.ListOpen(context.Background(), "owner", work.ListOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ut-1.1"}, idsOf(got.Items))
+	assert.Equal(t, []string{"ut-9.1"}, idsOf(got.WaitingOn))
+	assert.Equal(t, "pinned", got.WaitingOn[0].Status)
+}
+
+func TestClient_ListOpenKeepsPinnedItemsOutOfTheCapAndTheItems(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	set := []string{pinned("ut-0.1", "project:alpha")}
+	for i := range 101 {
+		set = append(set, listed(fmt.Sprintf("ut-1.%03d", i), "task", []string{"project:alpha"}))
+	}
+	f.shim.ReplyFor("list", array(set...), "", 0)
+
+	got, err := f.client.ListOpen(context.Background(), "owner", work.ListOptions{Project: "alpha"})
+
+	require.NoError(t, err)
+	require.Len(t, got.Items, 100)
+	assert.Equal(t, "ut-1.000", got.Items[0].ID)
+}
+
+func TestClient_ListOpenScopedCountsAPinnedDependencyAsWaitingOnButDoesNotListIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("list", array(
+		listed("ut-1.1", "task", []string{"project:alpha"}, "ut-1.2"),
+		pinned("ut-1.2", "project:alpha"),
+	), "", 0)
+
+	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: scopedPieces})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ut-1.1"}, idsOf(got.Items))
+	assert.Equal(t, []string{"ut-1.2"}, idsOf(got.WaitingOn))
 }

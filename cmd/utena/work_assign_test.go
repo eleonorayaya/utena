@@ -804,7 +804,7 @@ func TestWorkLs_AnAgentCallerReadsTheOpenSetOnceAndKeepsOnlyItemsInScope(t *test
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\n", stderr)
 	assert.Equal(t, "STATE  TITLE      HOLDER  WAITS ON  PROJECT  ID\npiece  Piece one  -       -         alpha    ut-1\nready    A        -       -         alpha    ut-1.1\nready  Deep       -       -         alpha    ut-2.4.1\nready  B          -       -         beta     ut-9.1\n", stdout)
-	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
 func TestWorkLs_AnAgentCallerHonoursTheProjectAndTagFlags(t *testing.T) {
@@ -815,7 +815,7 @@ func TestWorkLs_AnAgentCallerHonoursTheProjectAndTagFlags(t *testing.T) {
 	code, _, stderr := p.run("work", "ls", "-p", "beta", "--tag", "role:x", "--tag", "slow", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
 func TestWorkLs_AnAgentCallersReadyIsOneCallPerPieceInIdOrder(t *testing.T) {
@@ -929,7 +929,7 @@ func TestWorkLs_TheOwnerStaysUnscopedEvenWhenPiecesAreGiven(t *testing.T) {
 	code, _, stderr := p.run("work", "ls")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
 func TestWorkLs_AUtenaServerFailureForAnAgentCallerExitsFourWithNoBdCall(t *testing.T) {
