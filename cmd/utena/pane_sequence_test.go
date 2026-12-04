@@ -11,8 +11,13 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-func paneLabelPad(stdout, label string) int {
-	return strings.Index(stdout, "STATE") - len(label)
+func paneState(stdout, label string) string {
+	for _, line := range strings.Split(stdout, "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[0] == label {
+			return f[1]
+		}
+	}
+	return ""
 }
 
 type seqBlock struct {
@@ -209,13 +214,13 @@ func TestPane_WholeSequenceOnAFakeRex(t *testing.T) {
 
 		code, stdout, stderr = pane("ls", "-w", "demo")
 		equal(t, 0, code, stderr)
-		if !slices.Contains(strings.Split(stdout, "\n"), label+strings.Repeat(" ", paneLabelPad(stdout, label))+"idle") {
+		if paneState(stdout, label) != "idle" {
 			t.Errorf("%s: ls %q", kind.name, stdout)
 		}
 		if kind.working != "" {
 			w.setStatus(label, string(rex.Fixture(t, kind.working)))
 			_, stdout, _ = pane("ls", "-w", "demo")
-			if !slices.Contains(strings.Split(stdout, "\n"), label+strings.Repeat(" ", paneLabelPad(stdout, label))+"working") {
+			if paneState(stdout, label) != "working" {
 				t.Errorf("%s: ls %q", kind.name, stdout)
 			}
 		}
