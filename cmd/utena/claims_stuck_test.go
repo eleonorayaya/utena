@@ -26,7 +26,7 @@ const stuckStdout = "stuck\nmsg: no progress on the pane for 100ms\n"
 
 func stuckStdoutFor(sub string) string {
 	if sub == "send" {
-		return stuckStdout + "typed: no\n"
+		return "stuck\nmsg: no progress on the pane for 100ms; the text is typed and waits behind the earlier turn: do not send it again\ntyped: unconfirmed\n"
 	}
 	return stuckStdout
 }
