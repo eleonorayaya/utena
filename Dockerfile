@@ -19,7 +19,7 @@ FROM docker.io/golang:1.27.4-alpine3.24 AS bd
 ARG BD_VERSION=1.3.4
 
 RUN apk add --no-cache build-base git icu-dev \
-    && CGO_ENABLED=1 GOBIN=/out go install github.com/steveyegge/beads/cmd/bd@v${BD_VERSION}
+    && CGO_ENABLED=1 GOBIN=/out go install -ldflags='-s -w' github.com/steveyegge/beads/cmd/bd@v${BD_VERSION}
 
 # Stage 3: Runtime
 FROM docker.io/alpine:3.24
