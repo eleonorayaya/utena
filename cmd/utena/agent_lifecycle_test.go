@@ -474,7 +474,7 @@ func TestAgentRun_AWorkspaceWithNoRowExitsThreeAndStartsNothing(t *testing.T) {
 	}
 }
 
-func TestAgentRun_AWorkspaceThatIsNotRunningExitsThreeBeforeTheRecordIsRead(t *testing.T) {
+func TestAgentRun_AWorkspaceThatIsNotRunningExitsThreeBeforeTheUtenaServerIsRead(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld()
@@ -485,7 +485,7 @@ func TestAgentRun_AWorkspaceThatIsNotRunningExitsThreeBeforeTheRecordIsRead(t *t
 	equal(t, "utena: list: workspace demo is not running\n", stderr)
 }
 
-func TestAgentRun_ARecordThatIsDownExitsFourAndStartsNothing(t *testing.T) {
+func TestAgentRun_AUtenaServerThatIsDownExitsFourAndStartsNothing(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range agentKinds {
@@ -708,7 +708,7 @@ func TestWorkspaceStart_AFailingTrustStepFailsEveryClaudeAndNotOpenCode(t *testi
 	equal(t, 1, len(trustCalls(runner)))
 }
 
-func TestWorkspaceStart_ARecordThatCannotBeReadOpensNothing(t *testing.T) {
+func TestWorkspaceStart_AUtenaServerThatCannotBeReadOpensNothing(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld()
