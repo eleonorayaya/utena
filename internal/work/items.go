@@ -395,10 +395,8 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project string
 			return "", fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
 	}
-	for _, id := range after {
-		if err := ValidateID(id); err != nil {
-			return "", err
-		}
+	if err := validateIDs(after); err != nil {
+		return "", err
 	}
 	for _, t := range tags {
 		if err := ValidateTag(t); err != nil {
@@ -466,6 +464,15 @@ func (c *Client) Tag(ctx context.Context, who, id string, tags []string, remove 
 	return nil
 }
 
+func validateIDs(ids []string) error {
+	for _, id := range ids {
+		if err := ValidateID(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (c *Client) Retitle(ctx context.Context, who, id, title string) error {
 	if err := ValidateID(id); err != nil {
 		return err
@@ -486,10 +493,8 @@ func (c *Client) AddAfter(ctx context.Context, who, id string, deps []string) er
 	if len(deps) == 0 {
 		return invalid("at least one ID to wait for is required")
 	}
-	for _, dep := range deps {
-		if err := ValidateID(dep); err != nil {
-			return err
-		}
+	if err := validateIDs(deps); err != nil {
+		return err
 	}
 	it, err := c.Show(ctx, who, id)
 	if err != nil {

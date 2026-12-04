@@ -462,6 +462,7 @@ func newWorkEdit(e workCtx) *cobra.Command {
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "edit"
+			hasTitle := cmd.Flags().Changed("title")
 			return e.simple(cmd, step, c, args[0], func(ctx context.Context, client *api.Client) error {
 				for _, dep := range noAfter {
 					if err := client.RemoveWorkAfter(ctx, args[0], dep); err != nil {
@@ -473,15 +474,15 @@ func newWorkEdit(e workCtx) *cobra.Command {
 						return err
 					}
 				}
-				if cmd.Flags().Changed("title") {
+				if hasTitle {
 					return client.RetitleWork(ctx, args[0], title)
 				}
 				return nil
 			}, func() error {
-				if !cmd.Flags().Changed("title") && len(after) == 0 && len(noAfter) == 0 {
+				if !hasTitle && len(after) == 0 && len(noAfter) == 0 {
 					return workUsage(cmd, step, "at least one of --title, --after and --no-after is required")
 				}
-				if cmd.Flags().Changed("title") {
+				if hasTitle {
 					if err := api.ValidateText("TITLE", title); err != nil {
 						return workUsage(cmd, step, "%v", err)
 					}
