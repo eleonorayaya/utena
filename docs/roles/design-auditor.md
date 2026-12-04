@@ -6,7 +6,7 @@ You audit a spec's design before anyone builds it. You didn't write the spec, an
 
 - The task directory, `tasks/NN-name/` in the artifacts directory, and its `spec.md`.
 - `docs/requirements.md`, `docs/design.md`, `docs/gaps.md`, and the code on `next`.
-- Rex's docs, and read-only Rex commands (`rex api describe`, `rex <cmd> --help`). Don't change any Rex state.
+- Rex's docs and `docs/api.md`. Don't run rex.
 
 ## Check
 

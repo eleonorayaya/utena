@@ -66,7 +66,7 @@ func TestHelperChecksBdEnvironment(t *testing.T) {
 	if os.Getenv("NOREX_HELPER_ENV") != "1" {
 		return
 	}
-	for _, name := range []string{"BEADS_DIR", "BEADS_ACTOR", "BD_ACTOR", "BEADS_DOLT_SERVER_PORT"} {
+	for _, name := range []string{"BEADS_DIR", "BEADS_ACTOR", "BD_ACTOR", "BEADS_DOLT_SERVER_PORT", "UTENA_REX"} {
 		if v, ok := os.LookupEnv(name); ok {
 			t.Errorf("%s is still set to %q", name, v)
 		}
@@ -90,7 +90,7 @@ func TestRun_FailsWhenATestRunsBd(t *testing.T) {
 
 func TestRun_UnsetsBeadsVariablesAndSetsDoNotTrack(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperChecksBdEnvironment$")
-	cmd.Env = append(os.Environ(), "NOREX_HELPER_ENV=1", "BEADS_DIR=/x", "BEADS_ACTOR=a", "BD_ACTOR=b", "BEADS_DOLT_SERVER_PORT=3308", "DO_NOT_TRACK=0")
+	cmd.Env = append(os.Environ(), "NOREX_HELPER_ENV=1", "BEADS_DIR=/x", "BEADS_ACTOR=a", "BD_ACTOR=b", "BEADS_DOLT_SERVER_PORT=3308", "UTENA_REX=/real/rex", "DO_NOT_TRACK=0")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("the environment was not cleaned: %v\n%s", err, out)
