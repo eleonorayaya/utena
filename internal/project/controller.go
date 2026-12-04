@@ -48,12 +48,12 @@ func (c *Controller) CreateProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Controller) ListProjects(w http.ResponseWriter, r *http.Request) {
-	list, err := c.service.List(r.Context(), chi.URLParam(r, "host"))
+	list, err := c.service.List(r.Context(), chi.URLParam(r, "host"), r.URL.Query().Get("counts") == "true")
 	if err != nil {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return
 	}
-	render.JSON(w, http.StatusOK, api.ProjectListResponse{Projects: list})
+	render.JSON(w, http.StatusOK, list)
 }
 
 func (c *Controller) DeleteProject(w http.ResponseWriter, r *http.Request) {

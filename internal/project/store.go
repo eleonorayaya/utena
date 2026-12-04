@@ -84,6 +84,20 @@ func (s *Store) Get(ctx context.Context, hostID, name string) (model.Project, er
 	return p, nil
 }
 
+func (s *Store) ByName(ctx context.Context, name string) (model.Project, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var p model.Project
+	err := s.db.Gorm().WithContext(ctx).Where("name = ?", name).Order("created_at, id").Take(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.Project{}, ErrNotFound
+	}
+	if err != nil {
+		return model.Project{}, fmt.Errorf("get project by name: %w", err)
+	}
+	return p, nil
+}
+
 func (s *Store) ByIDs(ctx context.Context, ids []string) ([]model.Project, error) {
 	if len(ids) == 0 {
 		return nil, nil

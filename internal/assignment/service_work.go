@@ -1,0 +1,458 @@
+package assignment
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/work"
+)
+
+type Caller struct {
+	Actor     string
+	Workspace string
+	Agent     string
+	Tags      []string
+}
+
+func (c Caller) IsAgent() bool { return c.Workspace != "" }
+
+var Owner = Caller{Actor: "owner"}
+
+func rule(format string, args ...any) error {
+	return apperror.New(apperror.Conflict, fmt.Sprintf(format, args...))
+}
+
+func invalid(format string, args ...any) error {
+	return apperror.New(apperror.Invalid, fmt.Sprintf(format, args...))
+}
+
+func checkName(what, name string) error {
+	if !api.CallerPattern().MatchString(name) {
+		return invalid("%s %q must match %s", what, name, api.CallerPattern())
+	}
+	return nil
+}
+
+func notInWorkspace(agent, ws string) error {
+	return apperror.New(apperror.NotFound, fmt.Sprintf("agent %s is not in workspace %s on the utena server", agent, ws))
+}
+
+func (s *Service) agentIn(ctx context.Context, ws, agent string) (api.Agent, error) {
+	agents, err := s.roster.ListAgents(ctx, ws)
+	var app *apperror.Error
+	if errors.As(err, &app) && app.Category == apperror.NotFound {
+		return api.Agent{}, notInWorkspace(agent, ws)
+	}
+	if err != nil {
+		return api.Agent{}, err
+	}
+	for _, a := range agents {
+		if a.Name == agent {
+			return a, nil
+		}
+	}
+	return api.Agent{}, notInWorkspace(agent, ws)
+}
+
+func (s *Service) Caller(ctx context.Context, header string) (Caller, error) {
+	if header == "" {
+		return Owner, nil
+	}
+	ws, agent, ok := strings.Cut(header, ".")
+	if !ok || !api.CallerPattern().MatchString(ws) || !api.CallerPattern().MatchString(agent) {
+		return Caller{}, invalid("the %s header %q must be WORKSPACE.AGENT, each matching %s", api.CallerHeader, header, api.CallerPattern())
+	}
+	a, err := s.agentIn(ctx, ws, agent)
+	if err != nil {
+		return Caller{}, err
+	}
+	return Caller{Actor: ws + "." + agent, Workspace: ws, Agent: agent, Tags: a.Tags}, nil
+}
+
+func items(list []work.Item) []api.WorkItem {
+	out := make([]api.WorkItem, len(list))
+	for i, it := range list {
+		out[i] = it.API()
+	}
+	return out
+}
+
+func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (string, error) {
+	if err := work.ValidateText("TITLE", req.Title); err != nil {
+		return "", work.AppError(err)
+	}
+	if req.Parent == "" {
+		if len(req.After) > 0 || len(req.Tags) > 0 {
+			return "", invalid("after and tags go with a parent")
+		}
+		if req.Project == "" {
+			return "", invalid("a piece needs a project")
+		}
+		if _, err := s.projects.Named(ctx, req.Project); err != nil {
+			return "", err
+		}
+		id, err := s.work.NewPiece(ctx, c.Actor, req.Title, req.Project)
+		return id, work.AppError(err)
+	}
+	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, req.After, req.Tags)
+	return id, work.AppError(err)
+}
+
+func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.WorkListResponse, error) {
+	kind := work.ListOpen
+	switch {
+	case q.Ready:
+		kind = work.ListReady
+	case q.Blocked:
+		kind = work.ListBlocked
+	case q.Mine:
+		kind = work.ListMine
+	}
+	if c.IsAgent() && kind != work.ListMine {
+		pieces, err := s.List(ctx, c.Workspace)
+		if err != nil {
+			return api.WorkListResponse{}, err
+		}
+		if len(pieces) == 0 {
+			return api.WorkListResponse{Items: []api.WorkItem{}, NoPieces: true}, nil
+		}
+		list, err := s.work.ListScoped(ctx, c.Actor, work.ScopedOptions{Pieces: pieces, Project: q.Project, Tags: q.Tags, Kind: kind})
+		return api.WorkListResponse{Items: items(list)}, work.AppError(err)
+	}
+	list, err := s.work.List(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags, Kind: kind})
+	return api.WorkListResponse{Items: items(list)}, work.AppError(err)
+}
+
+func (s *Service) Show(ctx context.Context, c Caller, id string) (api.WorkShowResponse, error) {
+	it, err := s.work.Show(ctx, c.Actor, id)
+	if err != nil {
+		return api.WorkShowResponse{}, work.AppError(err)
+	}
+	kids, err := s.work.Children(ctx, c.Actor, id)
+	if err != nil {
+		return api.WorkShowResponse{}, work.AppError(err)
+	}
+	return api.WorkShowResponse{Item: it.API(), Tasks: items(kids)}, nil
+}
+
+func (s *Service) Note(ctx context.Context, c Caller, id, text string) error {
+	return work.AppError(s.work.Note(ctx, c.Actor, id, text))
+}
+
+func (s *Service) Tag(ctx context.Context, c Caller, id string, tags []string, remove bool) error {
+	return work.AppError(s.work.Tag(ctx, c.Actor, id, tags, remove))
+}
+
+func (s *Service) Close(ctx context.Context, c Caller, id, reason string) error {
+	return work.AppError(s.work.Close(ctx, c.Actor, id, reason))
+}
+
+func (s *Service) Move(ctx context.Context, c Caller, id, projectName string) error {
+	ctx = context.WithoutCancel(ctx)
+	if err := work.ValidateID(id); err != nil {
+		return work.AppError(err)
+	}
+	p, err := s.projects.Named(ctx, projectName)
+	if err != nil {
+		return err
+	}
+	var recordErr error
+	err = s.work.Move(ctx, c.Actor, id, projectName, func(ctx context.Context) error {
+		recordErr = s.store.SetProjectOfPiece(ctx, id, p.ID)
+		return recordErr
+	})
+	if recordErr != nil {
+		return recordErr
+	}
+	return work.AppError(err)
+}
+
+func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
+	if err := work.ValidateID(id); err != nil {
+		return work.AppError(err)
+	}
+	if err := checkName("workspace", ws); err != nil {
+		return err
+	}
+	if agent != "" {
+		if err := checkName("agent", agent); err != nil {
+			return err
+		}
+		return s.assignTask(ctx, id, ws, agent)
+	}
+	if _, err := s.roster.Find(ctx, ws); err != nil {
+		return err
+	}
+	it, err := s.work.Show(ctx, Owner.Actor, id)
+	if err != nil {
+		return work.AppError(err)
+	}
+	projects := it.Projects()
+	switch {
+	case it.Type != "epic":
+		return rule("%s is a %s, not a piece; give NAME to give a task to an agent", id, it.Type)
+	case it.Parent != "":
+		return rule("%s is inside %s; give the piece", id, it.Parent)
+	case it.Status == "closed":
+		return rule("%s is closed", id)
+	case len(projects) == 0:
+		return rule("%s has no project label", id)
+	case len(projects) > 1:
+		return rule("%s has more than one project label", id)
+	}
+	return s.Assign(ctx, ws, id, projects[0])
+}
+
+func (s *Service) assignTask(ctx context.Context, id, ws, agent string) error {
+	if _, err := s.agentIn(ctx, ws, agent); err != nil {
+		return err
+	}
+	pieces, err := s.List(ctx, ws)
+	if err != nil {
+		return err
+	}
+	if !work.InScope(id, pieces) {
+		return rule("%s is not in a piece given to %s; give the piece first", id, ws)
+	}
+	it, err := s.work.Show(ctx, Owner.Actor, id)
+	if err != nil {
+		return work.AppError(err)
+	}
+	if reason := it.NotReady(); reason != "" {
+		return rule("%s is not ready: %s", id, reason)
+	}
+	return work.AppError(s.work.Claim(ctx, ws+"."+agent, id))
+}
+
+func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, error) {
+	if err := work.ValidateID(id); err != nil {
+		return api.WorkItem{}, work.AppError(err)
+	}
+	if c.IsAgent() {
+		pieces, err := s.List(ctx, c.Workspace)
+		if err != nil {
+			return api.WorkItem{}, err
+		}
+		if !work.InScope(id, pieces) {
+			return api.WorkItem{}, rule("%s is not in a piece given to workspace %s", id, c.Workspace)
+		}
+	}
+	it, err := s.work.Show(ctx, c.Actor, id)
+	if err != nil {
+		return api.WorkItem{}, work.AppError(err)
+	}
+	heldByCaller := it.Type == "task" && it.Assignee == c.Actor
+	if reason := it.NotReady(); reason != "" && !heldByCaller {
+		return api.WorkItem{}, rule("%s is not ready: %s", id, reason)
+	}
+	if err := s.work.Claim(ctx, c.Actor, id); err != nil {
+		return api.WorkItem{}, work.AppError(err)
+	}
+	return it.API(), nil
+}
+
+func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error) {
+	if !c.IsAgent() {
+		return nil, invalid("without an ID the caller must be an agent: give -w WS --as NAME")
+	}
+	if len(c.Tags) == 0 {
+		return nil, invalid("this agent has no tags; give it --tag at agent run, or pass an ID")
+	}
+	pieces, err := s.List(ctx, c.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range pieces {
+		claimed, err := s.work.ClaimReady(ctx, c.Actor, p.ID, c.Tags)
+		if err != nil {
+			return nil, work.AppError(err)
+		}
+		if len(claimed) > 0 {
+			return items(claimed), nil
+		}
+	}
+	return []api.WorkItem{}, nil
+}
+
+func (s *Service) ReleaseWork(ctx context.Context, c Caller, id string) error {
+	if err := work.ValidateID(id); err != nil {
+		return work.AppError(err)
+	}
+	it, err := s.work.Show(ctx, c.Actor, id)
+	if err != nil {
+		return work.AppError(err)
+	}
+	switch it.Type {
+	case "task":
+		return work.AppError(s.work.Unclaim(ctx, c.Actor, id))
+	case "epic":
+		return s.releasePiece(ctx, c.Actor, id)
+	}
+	return rule("%s is a %s; only tasks and pieces can be released", id, it.Type)
+}
+
+func (s *Service) releasePiece(ctx context.Context, who, piece string) error {
+	a, err := s.store.ByPiece(ctx, piece)
+	if errors.Is(err, ErrNotFound) {
+		return rule("%s is not given to a workspace", piece)
+	}
+	if err != nil {
+		return err
+	}
+	projects, err := s.projects.ByIDs(ctx, []string{a.ProjectID})
+	if err != nil {
+		return err
+	}
+	workspaces, err := s.roster.ByIDs(ctx, []string{a.WorkspaceID})
+	if err != nil {
+		return err
+	}
+	p, pok := projects[a.ProjectID]
+	w, wok := workspaces[a.WorkspaceID]
+	if !pok || !wok {
+		return fmt.Errorf("piece %s has no project or workspace row", piece)
+	}
+	held, err := s.work.InProgress(ctx, who, p.Name)
+	if err != nil {
+		return work.AppError(err)
+	}
+	for _, it := range held {
+		if strings.HasPrefix(it.ID, piece+".") {
+			holder := it.Assignee
+			if holder == "" {
+				holder = "-"
+			}
+			return rule("task %s is held by %s; release it first", it.ID, holder)
+		}
+	}
+	return s.Release(ctx, w.Name, piece)
+}
+
+func byID(list []work.Item) {
+	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
+}
+
+func (s *Service) Claims(ctx context.Context, ws string) (api.ClaimsResponse, error) {
+	if err := checkName("workspace", ws); err != nil {
+		return api.ClaimsResponse{}, err
+	}
+	pieces, err := s.List(ctx, ws)
+	if err != nil {
+		return api.ClaimsResponse{}, err
+	}
+	all, err := s.work.InProgressAll(ctx)
+	if err != nil {
+		return api.ClaimsResponse{}, work.AppErrorFull(err)
+	}
+	out := api.ClaimsResponse{Held: map[string][]string{}, ReadyToMerge: []string{}}
+	for _, it := range all {
+		if name, ok := strings.CutPrefix(it.Assignee, ws+"."); ok {
+			out.Held[name] = append(out.Held[name], it.ID)
+		}
+	}
+	for _, ids := range out.Held {
+		slices.Sort(ids)
+	}
+	if len(pieces) == 0 {
+		return out, nil
+	}
+	ready, err := s.work.ReadyToMerge(ctx)
+	if err != nil {
+		return api.ClaimsResponse{}, work.AppErrorFull(err)
+	}
+	byID(ready)
+	for _, it := range ready {
+		if work.InScope(it.ID, pieces) {
+			out.ReadyToMerge = append(out.ReadyToMerge, it.ID)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) ReleaseAgent(ctx context.Context, ws, name string) error {
+	if err := checkName("workspace", ws); err != nil {
+		return err
+	}
+	if err := checkName("agent", name); err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	held, err := s.work.HeldBy(ctx, ws+"."+name)
+	if err != nil {
+		return work.AppErrorFull(err)
+	}
+	byID(held)
+	for _, it := range held {
+		if err := s.work.Release(ctx, it); err != nil {
+			return work.AppErrorFull(err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
+	if err := checkName("workspace", ws); err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	pieces, err := s.List(ctx, ws)
+	if err != nil {
+		return err
+	}
+	agents, err := s.roster.ListAgents(ctx, ws)
+	if err != nil {
+		return err
+	}
+	if len(pieces) > 0 || len(agents) > 0 {
+		all, err := s.work.InProgressAll(ctx)
+		if err != nil {
+			return work.AppErrorFull(err)
+		}
+		byID(all)
+		for _, it := range all {
+			if strings.HasPrefix(it.Assignee, ws+".") {
+				if err := s.work.Release(ctx, it); err != nil {
+					return work.AppErrorFull(err)
+				}
+			}
+		}
+	}
+	slices.SortFunc(pieces, func(a, b api.Piece) int { return strings.Compare(a.ID, b.ID) })
+	for _, p := range pieces {
+		if err := s.Release(ctx, ws, p.ID); err != nil {
+			return fmt.Errorf("give back %s: %w", p.ID, err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) MarkStuck(ctx context.Context, ws, name, message string) ([]string, error) {
+	if err := checkName("workspace", ws); err != nil {
+		return nil, err
+	}
+	if err := checkName("agent", name); err != nil {
+		return nil, err
+	}
+	held, err := s.work.HeldBy(ctx, ws+"."+name)
+	if err != nil {
+		return nil, work.AppErrorFull(err)
+	}
+	byID(held)
+	tagged := []string{}
+	for _, it := range held {
+		if it.HasTag(work.TagStuck) {
+			continue
+		}
+		if err := s.work.MarkStuck(ctx, it.ID, "stuck: "+message+" (agent "+name+")"); err != nil {
+			return tagged, work.AppErrorFull(err)
+		}
+		tagged = append(tagged, it.ID)
+	}
+	return tagged, nil
+}

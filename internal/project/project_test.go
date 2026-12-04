@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/project"
@@ -30,6 +31,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	h.utena.AddRepo(t, "api", "/r/api")
 	h.utena.AddRepo(t, "web", "/r/web")
+	h.utena.Work.Shim.ReplyFor("count", `{"groups":[],"total":0}`, "", 0)
 	return h
 }
 
@@ -82,7 +84,7 @@ func TestController_CreatesAProjectWithAndWithoutRepos(t *testing.T) {
 	assert.Equal(t, int64(2), h.count("project_repos"))
 }
 
-func TestController_ATakenNameIsAConflictOnlyOnTheSameHost(t *testing.T) {
+func TestController_ATakenNameIsAConflictOnAnyHost(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	status, body := h.create("box", `{"name":"alpha"}`)
@@ -94,6 +96,10 @@ func TestController_ATakenNameIsAConflictOnlyOnTheSameHost(t *testing.T) {
 	assert.Equal(t, apperror.Conflict, cat)
 	assert.Contains(t, msg, "alpha")
 	status, body = h.create("lab", `{"name":"alpha"}`)
+	assert.Equal(t, http.StatusConflict, status, body)
+	_, msg = message(t, body)
+	assert.Contains(t, msg, "another host")
+	status, body = h.create("lab", `{"name":"beta"}`)
 	assert.Equal(t, http.StatusCreated, status, body)
 	assert.Equal(t, int64(2), h.count("projects"))
 	assert.Equal(t, int64(0), h.count("project_repos"), "a refused create writes no links")
@@ -197,7 +203,7 @@ func TestController_DeleteIs204ThenNotFoundAndRemovesTheLinks(t *testing.T) {
 	h := newHarness(t)
 	status, body := h.create("box", `{"name":"alpha","repos":["api","web"]}`)
 	require.Equal(t, http.StatusCreated, status, body)
-	status, body = h.create("lab", `{"name":"alpha","repos":["api"]}`)
+	status, body = h.create("lab", `{"name":"beta","repos":["api"]}`)
 	require.Equal(t, http.StatusCreated, status, body)
 
 	status, body = h.do(http.MethodDelete, "/hosts/box/projects/alpha", "")
@@ -237,4 +243,70 @@ func TestController_AHostWithAProjectAndARepoAProjectUsesCannotBeRemoved(t *test
 	assert.Equal(t, http.StatusNoContent, status)
 	status, _ = h.do(http.MethodDelete, "/hosts/box", "")
 	assert.Equal(t, http.StatusNoContent, status)
+}
+
+const (
+	countReply = `{"groups":[{"count":1,"group":"closed"},{"count":2,"group":"open"}],"total":3}`
+	readyReply = `[{"id":"a","issue_type":"task"}]`
+)
+
+func TestController_ListCountsAreOptInAndComeFromBd(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	status, body := h.create("box", `{"name":"alpha"}`)
+	require.Equal(t, http.StatusCreated, status, body)
+	h.utena.Work.Shim.ReplyFor("count", countReply, "", 0)
+	h.utena.Work.Shim.ReplyFor("ready", readyReply, "", 0)
+	h.utena.Work.Shim.ReplyFor("blocked", "[]", "", 0)
+
+	status, body = h.do(http.MethodGet, "/hosts/box/projects", "")
+	assert.Equal(t, http.StatusOK, status)
+	assert.NotContains(t, body, "open")
+	assert.Empty(t, h.utena.Work.Shim.Calls(), "a plain list never calls bd")
+
+	status, body = h.do(http.MethodGet, "/hosts/box/projects?counts=true", "")
+	assert.Equal(t, http.StatusOK, status, body)
+	var got api.ProjectListResponse
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	require.Len(t, got.Projects, 1)
+	assert.Equal(t, 2, *got.Projects[0].Open)
+	assert.Equal(t, 1, *got.Projects[0].Ready)
+	assert.Equal(t, 0, *got.Projects[0].Blocked)
+	assert.Empty(t, got.WorkError)
+}
+
+func TestController_ListCountsThatBdCannotAnswerAreAWorkErrorWithNoCounts(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	status, body := h.create("box", `{"name":"alpha"}`)
+	require.Equal(t, http.StatusCreated, status, body)
+	h.utena.Work.Shim.ReplyFor("count", "", "Error: Dolt server unreachable at 127.0.0.1:1", 1)
+
+	status, body = h.do(http.MethodGet, "/hosts/box/projects?counts=true", "")
+
+	assert.Equal(t, http.StatusOK, status, body)
+	var got api.ProjectListResponse
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	assert.Contains(t, got.WorkError, "not reachable")
+	require.Len(t, got.Projects, 1)
+	assert.Nil(t, got.Projects[0].Open)
+}
+
+func TestController_DeleteIsRefusedWhileItemsAreOpenAndWhenBdCannotBeRead(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	status, body := h.create("box", `{"name":"alpha"}`)
+	require.Equal(t, http.StatusCreated, status, body)
+
+	h.utena.Work.Shim.ReplyFor("count", countReply, "", 0)
+	status, body = h.do(http.MethodDelete, "/hosts/box/projects/alpha", "")
+	assert.Equal(t, http.StatusConflict, status, body)
+	_, msg := message(t, body)
+	assert.Equal(t, "project alpha still has 2 open items", msg)
+
+	h.utena.Work.Shim.ReplyFor("count", "", "Error: Dolt server unreachable at 127.0.0.1:1", 1)
+	status, body = h.do(http.MethodDelete, "/hosts/box/projects/alpha", "")
+	assert.Equal(t, http.StatusServiceUnavailable, status, body)
+	assert.Contains(t, body, "nothing removed")
+	assert.Equal(t, int64(1), h.count("projects"))
 }

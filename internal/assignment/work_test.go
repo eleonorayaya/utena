@@ -1,0 +1,228 @@
+package assignment_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/assignment"
+	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/project"
+	"github.com/eleonorayaya/utena/internal/repo"
+	"github.com/eleonorayaya/utena/internal/roster"
+)
+
+func workItem(id, typ, assignee string, labels ...string) string {
+	quoted := make([]string, len(labels))
+	for i, l := range labels {
+		quoted[i] = fmt.Sprintf("%q", l)
+	}
+	s := fmt.Sprintf(`{"id":%q,"title":"T","status":"open","issue_type":%q,"labels":[%s]`, id, typ, strings.Join(quoted, ","))
+	if assignee != "" {
+		s += fmt.Sprintf(`,"assignee":%q`, assignee)
+	}
+	return s + "}"
+}
+
+func items(list ...string) string { return "[" + strings.Join(list, ",") + "]" }
+
+func (w *world) agent(ws, name string, tags ...string) {
+	w.t.Helper()
+	id := "c-" + name
+	_, err := w.c.AddAgent(context.Background(), ws, api.CreateAgentRequest{Name: name, Kind: "claude", ConversationID: &id, Tags: tags})
+	require.NoError(w.t, err)
+}
+
+func (w *world) actors() []string {
+	var out []string
+	for _, c := range w.utena.Work.Shim.Calls() {
+		out = append(out, c.Args[1])
+	}
+	return out
+}
+
+func TestWorkCaller_NoHeaderIsTheOwnerAndAHeaderNamesTheRosterAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "impl", "role:impl")
+	w.utena.Work.Shim.Reply("[]", "", 0)
+
+	_, err := w.c.ListWork(context.Background(), api.WorkQuery{})
+	require.NoError(t, err)
+	_, err = w.c.As("ws-a", "impl").ListWork(context.Background(), api.WorkQuery{Mine: true})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"owner", "ws-a.impl"}, w.actors())
+}
+
+func TestWorkCaller_AnAgentSeesOnlyItsWorkspacesPieces(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "impl")
+	ctx := context.Background()
+
+	list, err := w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})
+	require.NoError(t, err)
+	assert.True(t, list.NoPieces)
+	assert.Empty(t, w.utena.Work.Shim.Calls())
+
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	w.utena.Work.Shim.ReplyFor("list", items(workItem("ut-1", "epic", "", "project:alpha"), workItem("ut-2", "epic", "", "project:alpha")), "", 0)
+	list, err = w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})
+	require.NoError(t, err)
+	assert.False(t, list.NoPieces)
+	require.Len(t, list.Items, 1)
+	assert.Equal(t, "ut-1", list.Items[0].ID)
+	assert.Equal(t, "piece", list.Items[0].Type)
+}
+
+func TestWorkCaller_RefusalsAreInvalidOrNotFoundWithNoBdCall(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "impl")
+	tests := map[string]struct {
+		header string
+		want   apperror.Category
+		msg    string
+	}{
+		"no dot":             {"impl", apperror.Invalid, "WORKSPACE.AGENT"},
+		"bad characters":     {"WS-A.impl", apperror.Invalid, "WORKSPACE.AGENT"},
+		"an unknown agent":   {"ws-a.ghost", apperror.NotFound, "agent ghost is not in workspace ws-a on the utena server"},
+		"an unknown ws":      {"nows.impl", apperror.NotFound, "agent impl is not in workspace nows on the utena server"},
+		"an extra dot":       {"ws-a.impl.x", apperror.Invalid, "WORKSPACE.AGENT"},
+		"an empty workspace": {".impl", apperror.Invalid, "WORKSPACE.AGENT"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodGet, w.utena.URL+"/work", nil)
+			require.NoError(t, err)
+			req.Header.Set(api.CallerHeader, tc.header)
+			resp, err := w.utena.HTTP.Do(req)
+			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
+			var body apperror.Body
+			require.NoError(t, jsonDecode(resp, &body))
+
+			assert.Equal(t, apperror.Status(tc.want), resp.StatusCode)
+			assert.Contains(t, body.Error.Message, tc.msg)
+		})
+	}
+	assert.Empty(t, w.utena.Work.Shim.Calls())
+}
+
+func TestWorkAssign_SendsNoCallerAndNeedsNoHostOfTheCaller(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := context.Background()
+	w.utena.Work.Shim.ReplyFor("show", items(workItem("ut-7", "epic", "", "project:alpha")), "", 0)
+
+	require.NoError(t, w.c.AssignWork(ctx, "ut-7", "ws-far", ""))
+
+	pieces, err := w.c.ListPieces(ctx, "ws-far")
+	require.NoError(t, err)
+	assert.Equal(t, []api.Piece{{ID: "ut-7", Project: "alpha"}}, pieces)
+	assert.Equal(t, []string{"owner"}, w.actors())
+}
+
+func newService(w *world) *assignment.Service {
+	db := w.utena.DB
+	hosts := host.NewService(host.NewStore(db))
+	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
+	rosters := roster.NewService(roster.NewStore(db), hosts)
+	projects := project.NewService(project.NewStore(db), hosts, repos, w.utena.Work.Client)
+	return assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, w.utena.Work.Client)
+}
+
+func TestWorkMove_ARequestThatIsCancelledStillFinishesTheWholeMove(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := context.Background()
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	shim := w.utena.Work.Shim
+	shim.ReplyWhen([]string{"show", "ut-1"}, items(workItem("ut-1", "epic", "", "project:alpha")), "", 0)
+	shim.ReplyWhen([]string{"children", "ut-1"}, items(workItem("ut-1.1", "task", "", "project:alpha"), workItem("ut-1.2", "task", "", "project:alpha")), "", 0)
+	shim.ReplyWhen([]string{"children", "ut-1.1"}, "[]", "", 0)
+	shim.ReplyWhen([]string{"children", "ut-1.2"}, "[]", "", 0)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+
+	require.NoError(t, newService(w).Move(cancelled, assignment.Owner, "ut-1", "beta"))
+
+	var adds, removes []string
+	for _, c := range shim.Calls() {
+		if len(c.Args) > 6 && c.Args[4] == "label" {
+			if c.Args[5] == "add" {
+				adds = append(adds, c.Args[6])
+			} else {
+				removes = append(removes, c.Args[6])
+			}
+		}
+	}
+	assert.Equal(t, []string{"ut-1", "ut-1.1", "ut-1.2"}, adds)
+	assert.Equal(t, []string{"ut-1", "ut-1.1", "ut-1.2"}, removes)
+	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	require.NoError(t, err)
+	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "beta"}}, pieces)
+}
+
+func TestWorkClaims_HeldPerAgentAndReadyToMergeScopedToThePieces(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := context.Background()
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-pj", "alpha"))
+	shim := w.utena.Work.Shim
+	shim.ReplyWhen([]string{"list", "--status", "in_progress"}, items(
+		workItem("ut-pj.2", "task", "ws-a.b"), workItem("ut-pj.10", "task", "ws-a.a"), workItem("ut-pj.3", "task", "ws-a.a"), workItem("ut-9.1", "task", "ws-b.a"), workItem("ut-9.2", "task", "owner"),
+	), "", 0)
+	shim.ReplyWhen([]string{"list", "-l", "ready-to-merge"}, items(workItem("ut-pj.4", "task", ""), workItem("ut-pjx.1", "task", "")), "", 0)
+
+	got, err := w.c.WorkspaceClaims(ctx, "ws-a")
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"a": {"ut-pj.10", "ut-pj.3"}, "b": {"ut-pj.2"}}, got.Held)
+	assert.Equal(t, []string{"ut-pj.4"}, got.ReadyToMerge)
+
+	got, err = w.c.WorkspaceClaims(ctx, "ws-b")
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"a": {"ut-9.1"}}, got.Held)
+	assert.Empty(t, got.ReadyToMerge, "no pieces, no ready-to-merge read")
+}
+
+func TestWorkRelease_AgentAndWorkspaceHandBackAndStuckMarking(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := context.Background()
+	w.agent("ws-a", "a1")
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-pj", "alpha"))
+	shim := w.utena.Work.Shim
+	shim.ReplyWhen([]string{"list", "--status", "in_progress", "--assignee", "ws-a.a1"}, items(workItem("ut-pj.1", "task", "ws-a.a1", "stuck"), workItem("ut-pj.2", "task", "ws-a.a1")), "", 0)
+	shim.ReplyWhen([]string{"list", "--status", "in_progress"}, items(workItem("ut-pj.1", "task", "ws-a.a1"), workItem("ut-9.1", "task", "ws-b.a1")), "", 0)
+
+	tagged, err := w.c.MarkStuck(ctx, "ws-a", "a1", "needs help")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ut-pj.2"}, tagged)
+
+	require.NoError(t, w.c.ReleaseAgent(ctx, "ws-a", "a1"))
+	require.NoError(t, w.c.ReleaseWorkspace(ctx, "ws-a"))
+
+	var unclaims []string
+	for _, c := range shim.Calls() {
+		if c.Args[4] == "unclaim" {
+			unclaims = append(unclaims, c.Args[1]+":"+c.Args[5])
+		}
+	}
+	assert.Equal(t, []string{"ws-a.a1:ut-pj.1", "ws-a.a1:ut-pj.2", "ws-a.a1:ut-pj.1"}, unclaims)
+	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	require.NoError(t, err)
+	assert.Empty(t, pieces)
+}
+
+func jsonDecode(resp *http.Response, into any) error { return json.NewDecoder(resp.Body).Decode(into) }

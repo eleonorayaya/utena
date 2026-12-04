@@ -11,16 +11,18 @@ import (
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/repo"
+	"github.com/eleonorayaya/utena/internal/work"
 )
 
 type Service struct {
 	store *Store
 	hosts *host.Service
 	repos *repo.Service
+	work  *work.Client
 }
 
-func NewService(store *Store, hosts *host.Service, repos *repo.Service) *Service {
-	return &Service{store: store, hosts: hosts, repos: repos}
+func NewService(store *Store, hosts *host.Service, repos *repo.Service, work *work.Client) *Service {
+	return &Service{store: store, hosts: hosts, repos: repos, work: work}
 }
 
 func (s *Service) Create(ctx context.Context, hostName, name string, repoNames []string) (api.Project, error) {
@@ -32,6 +34,13 @@ func (s *Service) Create(ctx context.Context, hostName, name string, repoNames [
 		return api.Project{}, apperror.New(apperror.Invalid, fmt.Sprintf("host %s is not on the utena server", hostName))
 	}
 	if err != nil {
+		return api.Project{}, err
+	}
+	other, err := s.store.ByName(ctx, name)
+	if err == nil && other.HostID != h.ID {
+		return api.Project{}, apperror.New(apperror.Conflict, fmt.Sprintf("project %s already exists on another host", name))
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return api.Project{}, err
 	}
 	names := slices.Clone(repoNames)
@@ -55,7 +64,30 @@ func (s *Service) Create(ctx context.Context, hostName, name string, repoNames [
 	return api.Project{Name: name, Host: hostName, Repos: names}, nil
 }
 
-func (s *Service) List(ctx context.Context, hostName string) ([]api.Project, error) {
+func (s *Service) List(ctx context.Context, hostName string, counts bool) (api.ProjectListResponse, error) {
+	projects, err := s.list(ctx, hostName)
+	if err != nil {
+		return api.ProjectListResponse{}, err
+	}
+	out := api.ProjectListResponse{Projects: projects}
+	if !counts {
+		return out, nil
+	}
+	for i, p := range projects {
+		open, ready, blocked, err := s.work.Counts(ctx, p.Name)
+		if err != nil {
+			for j := range projects {
+				projects[j].Open, projects[j].Ready, projects[j].Blocked = nil, nil, nil
+			}
+			out.WorkError = work.Message(err)
+			return out, nil
+		}
+		projects[i].Open, projects[i].Ready, projects[i].Blocked = &open, &ready, &blocked
+	}
+	return out, nil
+}
+
+func (s *Service) list(ctx context.Context, hostName string) ([]api.Project, error) {
 	h, err := s.hosts.Lookup(ctx, hostName)
 	if err != nil {
 		return nil, err
@@ -114,6 +146,18 @@ func (s *Service) Remove(ctx context.Context, hostName, name string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := s.store.Get(ctx, h.ID, name); errors.Is(err, ErrNotFound) {
+		return apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, hostName))
+	} else if err != nil {
+		return err
+	}
+	live, err := s.work.LiveItems(ctx, name)
+	if err != nil {
+		return apperror.Wrap(apperror.Unavailable, fmt.Sprintf("cannot check the work of project %s: %v; nothing removed", name, work.Message(err)), err)
+	}
+	if live > 0 {
+		return apperror.New(apperror.Conflict, fmt.Sprintf("project %s still has %d open items", name, live))
+	}
 	err = s.store.Delete(ctx, h.ID, name)
 	if errors.Is(err, ErrNotFound) {
 		return apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, hostName))
@@ -145,4 +189,15 @@ func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]model.Pro
 		out[p.ID] = p
 	}
 	return out, nil
+}
+
+func (s *Service) Named(ctx context.Context, name string) (model.Project, error) {
+	if err := api.ValidateProjectName(name); err != nil {
+		return model.Project{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
+	}
+	p, err := s.store.ByName(ctx, name)
+	if errors.Is(err, ErrNotFound) {
+		return model.Project{}, apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known", name))
+	}
+	return p, err
 }

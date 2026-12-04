@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/project"
 	"github.com/eleonorayaya/utena/internal/roster"
+	"github.com/eleonorayaya/utena/internal/work"
 )
 
 type Service struct {
@@ -20,10 +21,11 @@ type Service struct {
 	hosts    *host.Service
 	roster   *roster.Service
 	projects *project.Service
+	work     *work.Client
 }
 
-func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service) *Service {
-	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects}
+func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client) *Service {
+	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work}
 }
 
 func checkPiece(id string) error {
@@ -57,7 +59,7 @@ func (s *Service) Assign(ctx context.Context, workspace, piece, projectName stri
 	if err != nil {
 		return err
 	}
-	p, err := s.projects.Find(ctx, h, projectName)
+	p, err := s.projects.Named(ctx, projectName)
 	if err != nil {
 		return err
 	}

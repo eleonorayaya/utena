@@ -37,10 +37,11 @@ func newWorld(t *testing.T) *world {
 		_, err := w.c.AddWorkspace(ctx, ws[0], ws[1])
 		require.NoError(t, err)
 	}
-	for _, p := range [][2]string{{"alpha", "box"}, {"beta", "box"}, {"alpha", "other"}, {"solo", "other"}} {
+	for _, p := range [][2]string{{"alpha", "box"}, {"beta", "box"}, {"gamma", "other"}, {"solo", "other"}} {
 		_, err := w.c.AddProject(ctx, p[1], p[0], nil)
 		require.NoError(t, err)
 	}
+	utena.Work.Shim.ReplyFor("count", `{"groups":[],"total":0}`, "", 0)
 	return w
 }
 
@@ -188,18 +189,18 @@ func TestAssign_UnknownWorkspaceAndUnknownProjectAre404(t *testing.T) {
 	assert.EqualValues(t, 0, w.rows())
 }
 
-func TestAssign_TheProjectIsLookedUpOnTheWorkspacesHost(t *testing.T) {
+func TestAssign_TheProjectIsLookedUpByNameOnAnyHost(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 
-	err := w.c.AssignPiece(ctx, "ws-a", "ut-1", "solo")
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "solo"))
+	err := w.c.AssignPiece(ctx, "ws-a", "ut-2", "nope")
 	require.Error(t, err)
 	assert.Equal(t, apperror.NotFound, category(t, err))
-	assert.Equal(t, "project solo is not known on host box", err.Error())
+	assert.Equal(t, "project nope is not known", err.Error())
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-far", "ut-1", "solo"))
-	pieces, err := w.c.ListPieces(ctx, "ws-far")
+	pieces, err := w.c.ListPieces(ctx, "ws-a")
 	require.NoError(t, err)
 	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "solo"}}, pieces)
 }
@@ -210,7 +211,7 @@ func TestAssign_ThePieceIsUniquePerHostNotAcrossHosts(t *testing.T) {
 	ctx := context.Background()
 
 	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-far", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-far", "ut-1", "gamma"))
 
 	assert.EqualValues(t, 2, w.rows())
 }

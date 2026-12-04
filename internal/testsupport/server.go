@@ -1,9 +1,12 @@
 package testsupport
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -12,6 +15,8 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/assignment"
+	"github.com/eleonorayaya/utena/internal/bd"
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
@@ -20,6 +25,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
 	"github.com/eleonorayaya/utena/internal/server"
+	"github.com/eleonorayaya/utena/internal/work"
 )
 
 var Token = strings.Repeat("t", 32)
@@ -32,10 +38,47 @@ func HTTPClient(url string) *http.Client {
 	return client
 }
 
+type Work struct {
+	Shim     *bd.Shim
+	Settings config.Work
+	Exec     *bd.Exec
+	Client   *work.Client
+}
+
+type WorkOptions struct {
+	Settings   *config.Work
+	Unprepared bool
+	Dial       func(ctx context.Context, addr string) error
+}
+
+func NewWork(t testing.TB) *Work { return NewWorkWith(t, WorkOptions{}) }
+
+func NewWorkWith(t testing.TB, o WorkOptions) *Work {
+	t.Helper()
+	shim := bd.NewShim(t)
+	w := config.Work{Dir: t.TempDir(), SharedDir: t.TempDir(), Port: 34567, Timeout: "5s"}
+	if o.Settings != nil {
+		w = *o.Settings
+	}
+	if !o.Unprepared {
+		require.NoError(t, os.MkdirAll(filepath.Join(w.Dir, ".beads"), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(w.Dir, ".beads", "metadata.json"), []byte(`{"dolt_database":"ut"}`), 0o600))
+	}
+	shim.Reply("[]", "", 0)
+	dial := o.Dial
+	if dial == nil {
+		dial = func(context.Context, string) error { return nil }
+	}
+	x, err := bd.NewExec(shim.Path(), w.Resolve(""), []string{"PATH=" + os.Getenv("PATH")}, dial)
+	require.NoError(t, err)
+	return &Work{Shim: shim, Settings: w.Resolve(""), Exec: x, Client: work.NewClient(x, w.TimeoutValue())}
+}
+
 type UtenaServer struct {
 	URL  string
 	DB   *database.DB
 	HTTP *http.Client
+	Work *Work
 
 	srv *httptest.Server
 }
@@ -47,25 +90,32 @@ func NewUtenaServer(t testing.TB) *UtenaServer {
 
 func NewUtenaServerWith(t testing.TB, s Settings) *UtenaServer {
 	t.Helper()
-	db := NewMigratedDBWith(t, s)
-	logger := Logger()
-	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger)...))
-	t.Cleanup(srv.Close)
-	return &UtenaServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), srv: srv}
+	return NewUtenaServerOn(t, s, NewWork(t))
 }
 
-func Controllers(db *database.DB, logger *slog.Logger) []server.Controller {
+func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
+	t.Helper()
+	db := NewMigratedDBWith(t, s)
+	logger := Logger()
+	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger, w.Client)...))
+	t.Cleanup(srv.Close)
+	return &UtenaServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), Work: w, srv: srv}
+}
+
+func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client) []server.Controller {
 	hosts := host.NewService(host.NewStore(db))
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	rosters := roster.NewService(roster.NewStore(db), hosts)
-	projects := project.NewService(project.NewStore(db), hosts, repos)
+	projects := project.NewService(project.NewStore(db), hosts, repos, wc)
+	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc)
 	return []server.Controller{
 		health.NewController(health.NewService(db), logger),
 		host.NewController(hosts, logger),
 		roster.NewController(rosters, logger),
 		repo.NewController(repos, logger),
 		project.NewController(projects, logger),
-		assignment.NewController(assignment.NewService(assignment.NewStore(db), hosts, rosters, projects), logger),
+		assignment.NewController(assignments, logger),
+		assignment.NewWorkController(assignments, logger),
 	}
 }
 
