@@ -56,11 +56,11 @@ func (c *WorkController) caller(w http.ResponseWriter, r *http.Request) (Caller,
 	return who, true
 }
 
-func decode(w http.ResponseWriter, r *http.Request, into any, shape string) bool {
+func (c *WorkController) decode(w http.ResponseWriter, r *http.Request, into any, shape string) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(into); err != nil {
-		apperror.Render(r.Context(), slog.Default(), w, apperror.New(apperror.Invalid, "the body must be a JSON object with "+shape))
+		c.fail(w, r, apperror.New(apperror.Invalid, "the body must be a JSON object with "+shape))
 		return false
 	}
 	return true
@@ -70,7 +70,7 @@ func queryFlag(q url.Values, name string) bool { return q.Get(name) == "true" }
 
 func (c *WorkController) Create(w http.ResponseWriter, r *http.Request) {
 	var req api.NewWorkRequest
-	if !decode(w, r, &req, "title and optionally project, parent, after and tags") {
+	if !c.decode(w, r, &req, "title and optionally project, parent, after and tags") {
 		return
 	}
 	who, ok := c.caller(w, r)
@@ -123,7 +123,7 @@ func (c *WorkController) done(w http.ResponseWriter, r *http.Request, err error)
 
 func (c *WorkController) Note(w http.ResponseWriter, r *http.Request) {
 	var req api.WorkNoteRequest
-	if !decode(w, r, &req, "text") {
+	if !c.decode(w, r, &req, "text") {
 		return
 	}
 	who, ok := c.caller(w, r)
@@ -135,7 +135,7 @@ func (c *WorkController) Note(w http.ResponseWriter, r *http.Request) {
 
 func (c *WorkController) AddTags(w http.ResponseWriter, r *http.Request) {
 	var req api.WorkTagsRequest
-	if !decode(w, r, &req, "tags") {
+	if !c.decode(w, r, &req, "tags") {
 		return
 	}
 	who, ok := c.caller(w, r)
@@ -155,7 +155,7 @@ func (c *WorkController) RemoveTag(w http.ResponseWriter, r *http.Request) {
 
 func (c *WorkController) Close(w http.ResponseWriter, r *http.Request) {
 	var req api.WorkCloseRequest
-	if !decode(w, r, &req, "optionally reason") {
+	if !c.decode(w, r, &req, "optionally reason") {
 		return
 	}
 	who, ok := c.caller(w, r)
@@ -167,7 +167,7 @@ func (c *WorkController) Close(w http.ResponseWriter, r *http.Request) {
 
 func (c *WorkController) Move(w http.ResponseWriter, r *http.Request) {
 	var req api.WorkMoveRequest
-	if !decode(w, r, &req, "project") {
+	if !c.decode(w, r, &req, "project") {
 		return
 	}
 	who, ok := c.caller(w, r)
@@ -179,7 +179,7 @@ func (c *WorkController) Move(w http.ResponseWriter, r *http.Request) {
 
 func (c *WorkController) Assign(w http.ResponseWriter, r *http.Request) {
 	var req api.WorkAssignRequest
-	if !decode(w, r, &req, "workspace and optionally agent") {
+	if !c.decode(w, r, &req, "workspace and optionally agent") {
 		return
 	}
 	c.done(w, r, c.service.AssignWork(r.Context(), chi.URLParam(r, "id"), req.Workspace, req.Agent))
@@ -238,7 +238,7 @@ func (c *WorkController) ReleaseAgent(w http.ResponseWriter, r *http.Request) {
 
 func (c *WorkController) Stuck(w http.ResponseWriter, r *http.Request) {
 	var req api.StuckRequest
-	if !decode(w, r, &req, "message") {
+	if !c.decode(w, r, &req, "message") {
 		return
 	}
 	tagged, err := c.service.MarkStuck(r.Context(), chi.URLParam(r, "workspace"), chi.URLParam(r, "agent"), req.Message)

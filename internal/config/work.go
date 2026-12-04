@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"net"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -126,8 +125,6 @@ func (w Work) Resolve(home string) Work {
 	}
 	return w
 }
-
-func (w Work) Address() string { return net.JoinHostPort(w.Host, strconv.Itoa(w.Port)) }
 
 func (w Work) InitTimeoutValue() time.Duration {
 	if w.InitTimeout == "" {

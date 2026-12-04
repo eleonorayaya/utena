@@ -16,7 +16,8 @@ func TestWork_DefaultsGiveAValidSectionWithTheLoopbackHostAndDefaultPort(t *test
 	assert.Equal(t, DefaultWorkHost, w.Host)
 	assert.Equal(t, DefaultWorkPort, w.Port)
 	assert.NoError(t, w.Validate())
-	assert.Equal(t, "127.0.0.1:31411", w.Resolve("/home/u").Address())
+	assert.Equal(t, "127.0.0.1", w.Resolve("/home/u").Host)
+	assert.Equal(t, 31411, w.Resolve("/home/u").Port)
 }
 
 func TestWork_ApplyEnvOverridesTheFileValuesAndFlagsOverrideTheEnvironment(t *testing.T) {
