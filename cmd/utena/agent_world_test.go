@@ -49,6 +49,11 @@ func statusEvent(block, id, state, kind, msg string) []byte {
 		block, id, strings.Replace(recordJSON("", state, kind, msg), `"id":"",`, "", 1)))
 }
 
+type statusStep struct {
+	reply string
+	err   error
+}
+
 type world struct {
 	mu        sync.Mutex
 	proc      *rex.FakeProcess
@@ -62,6 +67,9 @@ type world struct {
 	onKey     func(w *world, key string)
 	trustExit int
 	statuses  map[string]string
+	statusSeq map[string][]statusStep
+	keys      int
+	keyFail   map[int]error
 	scriptErr map[string]*rex.ExitError
 	parked    map[string]bool
 	ocs       []*fakeOpenCode
@@ -86,6 +94,8 @@ func newWorld() *world {
 		screen:    ocReadyScreen,
 		failOn:    map[string]error{},
 		statuses:  map[string]string{},
+		statusSeq: map[string][]statusStep{},
+		keyFail:   map[int]error{},
 		scriptErr: map[string]*rex.ExitError{},
 		parked:    map[string]bool{},
 	}
@@ -110,6 +120,8 @@ func scriptKind(args []string) string {
 		return "park"
 	case strings.Contains(script, ".utena/park/$2") && strings.Contains(script, "exit 20"):
 		return "parked"
+	case strings.HasPrefix(script, "rm -f ") && strings.Contains(script, ".utena/park/$2"):
+		return "unpark"
 	}
 	return "other"
 }
@@ -159,7 +171,15 @@ func (w *world) onRun(args []string) ([]byte, error) {
 			return nil, w.failOn["close"]
 		}
 		if i := slices.Index(args, "-b"); i >= 0 {
-			if status, ok := w.statuses[args[i+1]]; ok {
+			block := args[i+1]
+			if steps := w.statusSeq[block]; len(steps) > 0 {
+				step := steps[0]
+				if len(steps) > 1 {
+					w.statusSeq[block] = steps[1:]
+				}
+				return []byte(step.reply), step.err
+			}
+			if status, ok := w.statuses[block]; ok {
 				return []byte(status), w.failOn["status"]
 			}
 		}
@@ -200,7 +220,11 @@ func (w *world) onRun(args []string) ([]byte, error) {
 		return nil, w.failOn["send"]
 	case "send-key":
 		w.log = append(w.log, "key:"+last)
+		w.keys++
 		if err := w.failOn["send-key"]; err != nil {
+			return nil, err
+		}
+		if err := w.keyFail[w.keys]; err != nil {
 			return nil, err
 		}
 		if w.onKey != nil {

@@ -20,7 +20,6 @@ type Record struct {
 	Kind  string
 	Msg   string
 	App   string
-	PID   int
 }
 
 func IsRoot(id string) bool {
@@ -62,9 +61,6 @@ type programStatusWire struct {
 		Kind  string `json:"kind"`
 		Msg   string `json:"msg"`
 		App   string `json:"app"`
-		Owner struct {
-			PID int `json:"pid"`
-		} `json:"owner"`
 	} `json:"records"`
 }
 
@@ -97,7 +93,7 @@ func (c *Client) ProgramStatus(ctx context.Context, t Target, blockID string) ([
 	}
 	records := make([]Record, 0, len(wire.Records))
 	for _, r := range wire.Records {
-		records = append(records, Record{ID: r.ID, State: r.State, Kind: r.Kind, Msg: r.Msg, App: r.App, PID: r.Owner.PID})
+		records = append(records, Record{ID: r.ID, State: r.State, Kind: r.Kind, Msg: r.Msg, App: r.App})
 	}
 	return records, nil
 }

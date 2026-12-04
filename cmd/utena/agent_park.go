@@ -16,7 +16,7 @@ func newAgentPark(service *workspace.Service, client *api.Client, lookup hostLoo
 	var ws, server, then string
 	cmd := &cobra.Command{
 		Use:   "park -w WS [-S HOST] NAME --then PROMPT -- WATCH_ARGS...",
-		Short: "End an agent's process until work watch matches, then resume it with PROMPT",
+		Short: "Type /exit into an agent's pane until work watch matches, then resume it with PROMPT",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if positionalCount(cmd, args) != 1 || cmd.ArgsLenAtDash() < 0 || len(args) < 2 {
 				return errors.New("NAME and -- followed by the arguments of work watch are required")
