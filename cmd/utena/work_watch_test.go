@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -342,7 +343,7 @@ func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	var many []string
 	for i := range 100 {
-		many = append(many, task("ut-1."+strings.Repeat("x", i%3)+string(rune('a'+i%26))+string(rune('a'+i/26)), "open"))
+		many = append(many, task(fmt.Sprintf("ut-1.%d", i), "open"))
 	}
 	p.shim.ReplyWhen(plainList, list(many...), "", 0)
 	w := p.watch()
@@ -394,22 +395,19 @@ func TestWorkWatch_AFailedPollEndsTheWatchKeepingWhatWasPrinted(t *testing.T) {
 func TestWorkWatch_AClosedLookupThatFailsEndsTheWatch(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
+		stdout string
 		stderr string
 		status int
 		want   int
 	}{
-		"bd cannot find the item": {"no issue found matching ut-1.1", 1, 3},
-		"bd cannot run":           {"", 0, 4},
+		"bd cannot find the item": {"", "no issue found matching ut-1.1", 1, 3},
+		"bd cannot run":           {"not json", "", 0, 4},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
-			out := ""
-			if tc.status == 0 {
-				out = "not json"
-			}
-			p.shim.ReplyFor("show", out, tc.stderr, tc.status)
+			p.shim.ReplyFor("show", tc.stdout, tc.stderr, tc.status)
 			p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open")), "", 0)
 			w := p.watch("--closed")
 			w.afterMorePolls()

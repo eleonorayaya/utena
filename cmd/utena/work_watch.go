@@ -34,10 +34,12 @@ func watchKey(it api.WorkItem) string {
 
 func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.WorkItem) ([]api.WorkItem, error) {
 	current := make(map[string]string, len(items))
-	order := make([]string, 0, len(items))
+	var order []string
 	for _, it := range items {
 		current[it.ID] = watchKey(it)
-		order = append(order, it.ID)
+		if w.filter.closed {
+			order = append(order, it.ID)
+		}
 	}
 	var events []api.WorkItem
 	switch {
