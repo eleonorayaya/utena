@@ -21,7 +21,6 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 
-	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/database"
 )
 
@@ -72,8 +71,7 @@ func runDialect(t testing.TB) database.Dialect {
 func NewDatabaseURL(t testing.TB) string {
 	t.Helper()
 	if runDialect(t) == database.SQLite {
-		u := url.URL{Scheme: "sqlite", Path: filepath.Join(t.TempDir(), "record.db")}
-		return u.String()
+		return filepath.Join(t.TempDir(), "record.db")
 	}
 	admin := os.Getenv(EnvDatabaseURL)
 	require.NotEmpty(t, admin, "%s must be set; run the tests with task test", EnvDatabaseURL)
@@ -103,16 +101,29 @@ func NewDatabaseURL(t testing.TB) string {
 	return u.String()
 }
 
-func OpenURL(t testing.TB, databaseURL string, s Settings) *database.DB {
+type DatabaseSetting struct {
+	Env   string
+	Key   string
+	Value string
+}
+
+func SettingFor(t testing.TB, value string) DatabaseSetting {
+	t.Helper()
+	if runDialect(t) == database.SQLite {
+		return DatabaseSetting{Env: "UTENA_SQLITE", Key: "sqlite", Value: value}
+	}
+	return DatabaseSetting{Env: "UTENA_DATABASE_URL", Key: "database_url", Value: value}
+}
+
+func OpenURL(t testing.TB, value string, s Settings) *database.DB {
 	t.Helper()
 	s = s.withDefaults()
-	target, err := config.ParseDatabaseURL(databaseURL)
-	require.NoError(t, err)
 	var db *database.DB
-	if target.Kind == config.KindSQLite {
-		db, err = database.NewSQLite(target.Path, s.Timeout, s.MaxConnections, Logger())
+	var err error
+	if runDialect(t) == database.SQLite {
+		db, err = database.NewSQLite(value, s.Timeout, s.MaxConnections, Logger())
 	} else {
-		db, err = database.NewPostgres(target.URL, s.Timeout, s.MaxConnections, Logger())
+		db, err = database.NewPostgres(value, s.Timeout, s.MaxConnections, Logger())
 	}
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })

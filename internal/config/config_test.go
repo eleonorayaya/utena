@@ -54,6 +54,7 @@ func TestServer_EachLayerWinsOverTheOneBefore(t *testing.T) {
 		{"database_log_level", "UTENA_DATABASE_LOG_LEVEL", "database-log-level", [4]string{"debug", "info", "error", ""}, func(s config.Server) string { return s.DatabaseLogLevel }, "warn"},
 		{"database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.DatabaseTimeout }, "5s"},
 		{"database_max_connections", "UTENA_DATABASE_MAX_CONNECTIONS", "database-max-connections", [4]string{"2", "3", "5", ""}, func(s config.Server) string { return s.DatabaseMaxConnections }, "4"},
+		{"sqlite", "UTENA_SQLITE", "sqlite", [4]string{"/a/one.db", "/a/two.db", "/a/three.db", ""}, func(s config.Server) string { return s.SQLite }, ""},
 		{"shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.ShutdownTimeout }, "10s"},
 	}
 	for _, tt := range tests {
@@ -105,14 +106,9 @@ func TestServer_ValidateNamesTheBadSetting(t *testing.T) {
 		{"negative connections", func(s *config.Server) { s.DatabaseMaxConnections = "-3" }, "server.database_max_connections"},
 		{"connections not a number", func(s *config.Server) { s.DatabaseMaxConnections = "abc" }, "server.database_max_connections"},
 		{"empty connections", func(s *config.Server) { s.DatabaseMaxConnections = "" }, "server.database_max_connections"},
-		{"relative sqlite path", func(s *config.Server) { s.DatabaseURL = "sqlite:record.db" }, "server.database_url"},
-		{"sqlite with a host", func(s *config.Server) { s.DatabaseURL = "sqlite://host/record.db" }, "server.database_url"},
-		{"sqlite with a query", func(s *config.Server) { s.DatabaseURL = "sqlite:///tmp/record.db?mode=ro" }, "server.database_url"},
-		{"sqlite with a fragment", func(s *config.Server) { s.DatabaseURL = "sqlite:///tmp/record.db#x" }, "server.database_url"},
-		{"sqlite in memory", func(s *config.Server) { s.DatabaseURL = "sqlite::memory:" }, "server.database_url"},
-		{"sqlite in memory with a path", func(s *config.Server) { s.DatabaseURL = "sqlite:///:memory:" }, "server.database_url"},
-		{"sqlite memory mode", func(s *config.Server) { s.DatabaseURL = "sqlite:///tmp/x.db?mode=memory" }, "server.database_url"},
-		{"sqlite with no file", func(s *config.Server) { s.DatabaseURL = "sqlite:///tmp/" }, "server.database_url"},
+		{"relative sqlite path", func(s *config.Server) { s.DatabaseURL, s.SQLite = "", "record.db" }, "server.sqlite"},
+		{"sqlite in memory", func(s *config.Server) { s.DatabaseURL, s.SQLite = "", ":memory:" }, "server.sqlite"},
+		{"sqlite with no file", func(s *config.Server) { s.DatabaseURL, s.SQLite = "", "/tmp/" }, "server.sqlite"},
 		{"zero duration", func(s *config.Server) { s.ShutdownTimeout = "0s" }, "server.shutdown_timeout"},
 		{"negative duration", func(s *config.Server) { s.ShutdownTimeout = "-1s" }, "server.shutdown_timeout"},
 	}
@@ -179,19 +175,91 @@ func TestServer_MaxConnectionsDefaultsToFourAndIsAStringInTheFile(t *testing.T) 
 	assert.Error(t, err, "a JSON number is a decode error")
 }
 
-func TestParseDatabaseURL_SqliteFormsAndEverythingElseIsPostgres(t *testing.T) {
+func TestServer_SQLiteIsNotSetByAnEmptyEnvironmentValueAndIsAFileKey(t *testing.T) {
 	t.Parallel()
+	var c config.Config
+	c.Server.Defaults()
+	path := filepath.Join(t.TempDir(), "config.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"sqlite":"/a/file.db"}}`), 0o600))
+	_, err := config.Load(path, &c)
+	require.NoError(t, err)
+	assert.Equal(t, "/a/file.db", c.Server.SQLite)
 
-	for value, want := range map[string]config.DatabaseURL{
-		"postgres://u:p@h/d":          {Kind: config.KindPostgres, URL: "postgres://u:p@h/d"},
-		"host=h dbname=d":             {Kind: config.KindPostgres, URL: "host=h dbname=d"},
-		"SQLITE:///x":                 {Kind: config.KindPostgres, URL: "SQLITE:///x"},
-		"sqlite:":                     {Kind: config.KindSQLite},
-		"sqlite:///var/lib/record.db": {Kind: config.KindSQLite, Path: "/var/lib/record.db"},
-		"sqlite:///a%20b/c.db":        {Kind: config.KindSQLite, Path: "/a b/c.db"},
-	} {
-		got, err := config.ParseDatabaseURL(value)
-		require.NoError(t, err, value)
-		assert.Equal(t, want, got, value)
+	c.Server.ApplyEnv(func(name string) (string, bool) { return "", name == "UTENA_SQLITE" })
+	assert.Equal(t, "", c.Server.SQLite, "an empty value is not set")
+	c.Server.DatabaseURL = "postgres://x"
+	assert.NoError(t, c.Server.Validate(), "an empty sqlite does not conflict with database_url")
+}
+
+func TestServer_ValidateTheDatabaseChoice(t *testing.T) {
+	t.Parallel()
+	const both = "server.sqlite and server.database_url are both set; set only one (file key server.sqlite, environment UTENA_SQLITE, flag --sqlite)"
+
+	tests := []struct {
+		name      string
+		url, path string
+		want      []string
+		notWant   []string
+	}{
+		{"sqlite alone", "", "/var/lib/utena/record.db", nil, nil},
+		{"postgres alone", "postgres://x", "", nil, nil},
+		{"both", "postgres://x", "/var/lib/utena/record.db", []string{both}, nil},
+		{"neither", "", "", []string{"server.database_url is required"}, []string{"server.sqlite"}},
+		{"both with a bad path is the conflict", "postgres://x", "record.db", []string{both}, []string{"absolute"}},
+		{"a sqlite: url is a postgres value", "sqlite:", "", nil, nil},
+		{"a sqlite:/// url is a postgres value", "sqlite:///x", "", nil, nil},
+		{"relative", "", "record.db", []string{"server.sqlite", "absolute"}, []string{both}},
+		{"dot relative", "", "./record.db", []string{"server.sqlite", "absolute"}, []string{both}},
+		{"memory", "", ":memory:", []string{"server.sqlite", ":memory:"}, []string{both}},
+		{"memory in a directory", "", "/tmp/:memory:", []string{"server.sqlite", ":memory:"}, []string{both}},
+		{"memory at the root", "", "/:memory:", []string{"server.sqlite", ":memory:"}, []string{both}},
+		{"directory", "", "/tmp/", []string{"server.sqlite", "directory"}, []string{both}},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var s config.Server
+			s.Defaults()
+			s.DatabaseURL, s.SQLite = tt.url, tt.path
+			err := s.Validate()
+			if tt.want == nil {
+				assert.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			for _, w := range tt.want {
+				assert.Contains(t, err.Error(), w)
+			}
+			for _, w := range tt.notWant {
+				assert.NotContains(t, err.Error(), w)
+			}
+		})
+	}
+}
+
+func TestServer_BothDatabasesAreJudgedAfterLayering(t *testing.T) {
+	t.Parallel()
+	var c config.Config
+	c.Server.Defaults()
+	path := filepath.Join(t.TempDir(), "config.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"server":{"database_url":"postgres://file"}}`), 0o600))
+	_, err := config.Load(path, &c)
+	require.NoError(t, err)
+	c.Server.ApplyEnv(func(name string) (string, bool) { return "/a/env.db", name == "UTENA_SQLITE" })
+	err = c.Server.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "server.database_url")
+	assert.Contains(t, err.Error(), "server.sqlite")
+
+	var d config.Config
+	d.Server.Defaults()
+	d.Server.ApplyEnv(func(name string) (string, bool) { return "postgres://env", name == "UTENA_DATABASE_URL" })
+	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
+	d.Server.RegisterFlags(fs)
+	require.NoError(t, fs.Parse([]string{"--sqlite=/a/flag.db"}))
+	d.Server.ApplyFlags(fs)
+	err = d.Server.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "server.database_url")
+	assert.Contains(t, err.Error(), "server.sqlite")
 }

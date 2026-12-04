@@ -12,16 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/database"
 )
 
-func HoldWriteLock(t testing.TB, databaseURL string) (release func()) {
+func HoldWriteLock(t testing.TB, path string) (release func()) {
 	t.Helper()
-	target, err := config.ParseDatabaseURL(databaseURL)
-	require.NoError(t, err)
-	require.Equal(t, config.KindSQLite, target.Kind)
-	u := url.URL{Scheme: "file", Path: target.Path, RawQuery: url.Values{"_pragma": {"busy_timeout(5000)"}}.Encode()}
+	u := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{"_pragma": {"busy_timeout(5000)"}}.Encode()}
 	db, err := sql.Open("sqlite", u.String())
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -59,32 +59,14 @@ func noToken(env environment, path string, pathErr error) error {
 	return fmt.Errorf("server.auth is oidc, so a token must not be set: unset %s", where)
 }
 
-func openDatabase(env environment, s config.Server, queryLogger *slog.Logger) (*database.DB, error) {
-	target, err := config.ParseDatabaseURL(s.DatabaseURL)
-	if err != nil {
-		return nil, err
+func openDatabase(s config.Server, queryLogger *slog.Logger) (*database.DB, error) {
+	if s.SQLite == "" {
+		return database.NewPostgres(s.DatabaseURL, s.DatabaseTimeoutValue(), s.DatabaseMaxConnectionsValue(), queryLogger)
 	}
-	if target.Kind != config.KindSQLite {
-		return database.NewPostgres(target.URL, s.DatabaseTimeoutValue(), s.DatabaseMaxConnectionsValue(), queryLogger)
-	}
-	file := target.Path
-	if file == "" {
-		home, ok := env.lookup("HOME")
-		if !ok || home == "" {
-			if env.userHomeDir == nil {
-				return nil, errors.New("server.database_url is sqlite: but HOME is not set; give sqlite:///ABSOLUTE/PATH")
-			}
-			var err error
-			if home, err = env.userHomeDir(); err != nil {
-				return nil, fmt.Errorf("server.database_url is sqlite: but %v; give sqlite:///ABSOLUTE/PATH", err)
-			}
-		}
-		file = filepath.Join(home, "utena", "record.db")
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.SQLite), 0o700); err != nil {
 		return nil, fmt.Errorf("create the database directory: %w", err)
 	}
-	return database.NewSQLite(file, s.DatabaseTimeoutValue(), s.DatabaseMaxConnectionsValue(), queryLogger)
+	return database.NewSQLite(s.SQLite, s.DatabaseTimeoutValue(), s.DatabaseMaxConnectionsValue(), queryLogger)
 }
 
 func newServer(stderr io.Writer, env environment) *cobra.Command {
@@ -142,7 +124,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 					return fail(exitcode.Failure, "%v", err)
 				}
 			}
-			db, err := openDatabase(env, s, queryLogger)
+			db, err := openDatabase(s, queryLogger)
 			if err != nil {
 				return fail(exitcode.Failure, "%v", err)
 			}

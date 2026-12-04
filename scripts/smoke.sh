@@ -38,14 +38,12 @@ trap cleanup EXIT
 if [ "$kind" = postgres ]; then
   task postgres:up
   docker exec "$name" psql -U postgres -q -c "CREATE DATABASE $db"
-  database_url="postgres://postgres:utena@127.0.0.1:$port/$db"
+  database="\"database_url\":\"postgres://postgres:utena@127.0.0.1:$port/$db\""
 else
-  mkdir "$tmp/home"
-  export HOME="$tmp/home"
-  database_url="sqlite:"
+  database="\"sqlite\":\"$tmp/record.db\""
 fi
 cat >"$tmp/config.json" <<EOF
-{"server":{"listen":"$listen","database_url":"$database_url","shutdown_timeout":"5s"}}
+{"server":{"listen":"$listen",$database,"shutdown_timeout":"5s"}}
 EOF
 export UTENA_CONFIG="$tmp/config.json"
 openssl rand -hex 32 | out/utena config set token
@@ -88,7 +86,7 @@ if [ "$kind" = postgres ]; then
 else
   echo "'migration applied' lines: $applied"
   test "$applied" -ge 1
-  test -f "$tmp/home/utena/record.db"
+  test -f "$tmp/record.db"
 fi
 
 echo "== second start, same database"

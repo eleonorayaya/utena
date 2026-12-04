@@ -110,10 +110,11 @@ func get(t *testing.T, url, authorization string) int {
 
 func TestServer_StartsWithOnlyTheEnvironmentTokenAndNoConfigDirectoryAndTrimsIt(t *testing.T) {
 	addr := freeAddr(t)
+	db := testsupport.SettingFor(t, testsupport.NewDatabaseURL(t))
 	env := environment{
 		lookup: func(name string) (string, bool) {
 			vars := map[string]string{
-				"UTENA_DATABASE_URL":       testsupport.NewDatabaseURL(t),
+				db.Env:                     db.Value,
 				"UTENA_LISTEN":             addr,
 				"UTENA_TOKEN":              testsupport.Token + "\r\n",
 				"UTENA_LOG_LEVEL":          "debug",
@@ -156,9 +157,10 @@ func TestServer_AFileTokenWithATrailingNewlineAuthenticatesAClientWithout(t *tes
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "config.json")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "token"), []byte(testsupport.Token+"\r\n"), 0o600))
+	db := testsupport.SettingFor(t, testsupport.NewDatabaseURL(t))
 	env := envWith(t, map[string]string{
 		"UTENA_CONFIG":           cfg,
-		"UTENA_DATABASE_URL":     testsupport.NewDatabaseURL(t),
+		db.Env:                   db.Value,
 		"UTENA_LISTEN":           addr,
 		"UTENA_SHUTDOWN_TIMEOUT": "1s",
 	})
