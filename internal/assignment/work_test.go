@@ -281,3 +281,16 @@ func TestWorkListReadyMine_RefusalsUseTakesWording(t *testing.T) {
 	}
 	assert.Empty(t, w.utena.Work.Shim.Calls())
 }
+
+func TestWorkList_ItemsCarryTheCreatorBdReports(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.utena.Work.Shim.Reply(`[{"id":"ut-1","title":"T","status":"open","issue_type":"epic","created_by":"ws-a.impl","labels":[]},{"id":"ut-2","title":"T","status":"open","issue_type":"epic","labels":[]}]`, "", 0)
+
+	list, err := w.c.ListWork(context.Background(), api.WorkQuery{})
+
+	require.NoError(t, err)
+	require.Len(t, list.Items, 2)
+	assert.Equal(t, "ws-a.impl", list.Items[0].Creator)
+	assert.Empty(t, list.Items[1].Creator)
+}

@@ -40,6 +40,7 @@ type WorkItem struct {
 	After       []string `json:"after"`
 	Notes       string   `json:"notes,omitempty"`
 	CloseReason string   `json:"close_reason,omitempty"`
+	Creator     string   `json:"creator,omitempty"`
 }
 
 type NewWorkRequest struct {
