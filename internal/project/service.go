@@ -73,16 +73,17 @@ func (s *Service) List(ctx context.Context, hostName string, counts bool) (api.P
 	if !counts {
 		return out, nil
 	}
+	names := make([]string, len(projects))
 	for i, p := range projects {
-		open, ready, blocked, err := s.work.Counts(ctx, p.Name)
-		if err != nil {
-			for j := range projects {
-				projects[j].Open, projects[j].Ready, projects[j].Blocked = nil, nil, nil
-			}
-			out.WorkError = work.Message(err)
-			return out, nil
-		}
-		projects[i].Open, projects[i].Ready, projects[i].Blocked = &open, &ready, &blocked
+		names[i] = p.Name
+	}
+	tallies, err := s.work.Tally(ctx, names)
+	if err != nil {
+		out.WorkError = work.Message(err)
+		return out, nil
+	}
+	for i, t := range tallies {
+		projects[i].Open, projects[i].Ready, projects[i].Blocked = &t.Open, &t.Ready, &t.Blocked
 	}
 	return out, nil
 }

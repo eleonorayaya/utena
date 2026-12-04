@@ -198,14 +198,28 @@ func (s *Service) openItems(ctx context.Context, c Caller, ids []string) ([]api.
 }
 
 func (s *Service) Show(ctx context.Context, c Caller, id string) (api.WorkShowResponse, error) {
+	kidsCtx, cancelKids := context.WithCancel(ctx)
+	defer cancelKids()
+	type children struct {
+		items []work.Item
+		err   error
+	}
+	kidsDone := make(chan children, 1)
+	go func() {
+		items, err := s.work.Children(kidsCtx, c.Actor, id)
+		kidsDone <- children{items, err}
+	}()
 	it, err := s.work.Show(ctx, c.Actor, id)
 	if err != nil {
+		cancelKids()
+		<-kidsDone
 		return api.WorkShowResponse{}, work.AppError(err)
 	}
-	kids, err := s.work.Children(ctx, c.Actor, id)
-	if err != nil {
-		return api.WorkShowResponse{}, work.AppError(err)
+	kidsResult := <-kidsDone
+	if kidsResult.err != nil {
+		return api.WorkShowResponse{}, work.AppError(kidsResult.err)
 	}
+	kids := kidsResult.items
 	waiting, err := s.openItems(ctx, c, it.After())
 	if err != nil {
 		return api.WorkShowResponse{}, err

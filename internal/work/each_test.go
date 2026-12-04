@@ -1,0 +1,89 @@
+package work_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/work"
+)
+
+func TestEach_RunsEveryIndexOnceAndAtMostFourAtATime(t *testing.T) {
+	t.Parallel()
+	var running, most atomic.Int32
+	var mu sync.Mutex
+	seen := map[int]int{}
+
+	err := work.Each(context.Background(), 20, func(_ context.Context, i int) error {
+		now := running.Add(1)
+		for {
+			old := most.Load()
+			if now <= old || most.CompareAndSwap(old, now) {
+				break
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+		running.Add(-1)
+		mu.Lock()
+		seen[i]++
+		mu.Unlock()
+		return nil
+	})
+
+	require.NoError(t, err)
+	assert.Len(t, seen, 20)
+	for i, n := range seen {
+		assert.Equal(t, 1, n, i)
+	}
+	assert.LessOrEqual(t, most.Load(), int32(4))
+	assert.Greater(t, most.Load(), int32(1))
+}
+
+func TestEach_TheFirstErrorCancelsTheRestAndIsReturned(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	var started atomic.Int32
+
+	err := work.Each(context.Background(), 40, func(ctx context.Context, i int) error {
+		started.Add(1)
+		if i == 0 {
+			return boom
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+			return nil
+		}
+	})
+
+	assert.ErrorIs(t, err, boom)
+	assert.Less(t, started.Load(), int32(40))
+}
+
+func TestEach_ACancelledParentStopsItAndReturnsItsError(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls atomic.Int32
+
+	err := work.Each(ctx, 10, func(ctx context.Context, _ int) error {
+		if calls.Add(1) == 1 {
+			cancel()
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	})
+
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+func TestEach_NothingToDoIsNoError(t *testing.T) {
+	t.Parallel()
+	assert.NoError(t, work.Each(context.Background(), 0, func(context.Context, int) error { return errors.New("never") }))
+}

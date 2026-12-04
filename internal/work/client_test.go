@@ -52,15 +52,21 @@ func TestClient_CountsRunsThreeReadOnlyCallsAsOwner(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.reply(tasksBy, `[{"id":"ut-1.1","issue_type":"task"}]`, `[{"id":"ut-1.2","issue_type":"task"}]`)
 
-	open, ready, blocked, err := f.client.Counts(context.Background(), "alpha")
+	open, ready, blocked, err := counts(f.client, "alpha")
 
 	require.NoError(t, err)
 	assert.Equal(t, []int{3, 1, 1}, []int{open, ready, blocked})
 	calls := f.shim.Calls()
 	require.Len(t, calls, 3)
-	assert.Equal(t, append(f.prefix(), "count", "-l", "project:alpha", "-t", "task", "--by-status", "--json", "--readonly"), calls[0].Args)
-	assert.Equal(t, append(f.prefix(), "ready", "-l", "project:alpha", "-t", "task", "--json", "--limit", "0", "--brief", "--readonly"), calls[1].Args)
-	assert.Equal(t, append(f.prefix(), "blocked", "-l", "project:alpha", "--json", "--readonly"), calls[2].Args)
+	var got [][]string
+	for _, call := range calls {
+		got = append(got, call.Args)
+	}
+	assert.ElementsMatch(t, [][]string{
+		append(f.prefix(), "count", "-l", "project:alpha", "-t", "task", "--by-status", "--json", "--readonly"),
+		append(f.prefix(), "ready", "-l", "project:alpha", "-t", "task", "--json", "--limit", "0", "--brief", "--readonly"),
+		append(f.prefix(), "blocked", "-l", "project:alpha", "--json", "--readonly"),
+	}, got)
 }
 
 func TestClient_CountsOfDifferentShapes(t *testing.T) {
@@ -92,12 +98,20 @@ func TestClient_CountsOfDifferentShapes(t *testing.T) {
 			f := newFixture(t, time.Minute)
 			f.reply(tc.count, tc.ready, tc.blocked)
 
-			open, ready, blocked, err := f.client.Counts(context.Background(), "alpha")
+			open, ready, blocked, err := counts(f.client, "alpha")
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, [3]int{open, ready, blocked})
 		})
 	}
+}
+
+func counts(c *work.Client, project string) (open, ready, blocked int, err error) {
+	got, err := c.Tally(context.Background(), []string{project})
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return got[0].Open, got[0].Ready, got[0].Blocked, nil
 }
 
 func repeat(s string, n int) string {
@@ -126,7 +140,7 @@ func TestClient_OutputThatIsNotTheExpectedJSONIsAnError(t *testing.T) {
 				f.shim.ReplyFor(name, reply, "", 0)
 			}
 
-			_, _, _, err := f.client.Counts(context.Background(), "alpha")
+			_, _, _, err := counts(f.client, "alpha")
 
 			assert.Error(t, err, "%s: %q", sub, out)
 		}
@@ -140,7 +154,7 @@ func TestClient_ABdExitIsAnError(t *testing.T) {
 		f.reply(tasksBy, `[]`, `[]`)
 		f.shim.ReplyFor(sub, "", "database is down", 1)
 
-		_, _, _, err := f.client.Counts(context.Background(), "alpha")
+		_, _, _, err := counts(f.client, "alpha")
 
 		require.Error(t, err, sub)
 		var exitErr *bd.ExitError
@@ -159,7 +173,7 @@ func TestClient_ACallThatNeverEndsStopsAtTheTimeout(t *testing.T) {
 
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Less(t, time.Since(start), 10*time.Second)
-	_, _, _, err = f.client.Counts(context.Background(), "alpha")
+	_, _, _, err = counts(f.client, "alpha")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
@@ -195,7 +209,7 @@ func TestClient_AProjectNameThatCouldBeAFlagIsRefusedWithoutACall(t *testing.T) 
 	for _, name := range []string{"", "-x", "A", "a b", "a,b", "a:b"} {
 		_, err := f.client.LiveItems(context.Background(), name)
 		assert.Error(t, err, name)
-		_, _, _, err = f.client.Counts(context.Background(), name)
+		_, _, _, err = counts(f.client, name)
 		assert.Error(t, err, name)
 	}
 
@@ -207,7 +221,7 @@ func TestClient_NoCallWrites(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.reply(tasksBy, `[]`, `[]`)
 
-	_, _, _, err := f.client.Counts(context.Background(), "alpha")
+	_, _, _, err := counts(f.client, "alpha")
 	require.NoError(t, err)
 	_, err = f.client.LiveItems(context.Background(), "alpha")
 	require.NoError(t, err)

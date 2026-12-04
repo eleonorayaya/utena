@@ -710,16 +710,40 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 	}
 	inScope := func(it Item) bool { return InScope(it.ID, pieces) }
 	if o.Kind == ListReady {
-		for _, p := range pieces {
-			if len(out) >= ListLimit {
-				break
-			}
-			args := append([]string{"ready", "--parent", p.ID, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...)
-			items, err := c.readItems(ctx, who, "list ready tasks of "+p.ID, args)
-			if err != nil {
-				return nil, err
-			}
+		results := make([][]Item, len(pieces))
+		err := Each(ctx, len(pieces), func(ctx context.Context, i int) error {
+			args := append([]string{"ready", "--parent", pieces[i].ID, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...)
+			items, err := c.readItems(ctx, who, "list ready tasks of "+pieces[i].ID, args)
+			results[i] = items
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, items := range results {
 			add(items, func(Item) bool { return true })
+		}
+		return out, nil
+	}
+	if o.Kind == ListBlocked {
+		for _, name := range names {
+			if _, err := label(name); err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+		}
+		results := make([][]Item, len(names))
+		err := Each(ctx, len(names), func(ctx context.Context, i int) error {
+			l, _ := label(names[i])
+			args := append(append([]string{"blocked", "-l", l}, labels...), "--json")
+			items, err := c.readItems(ctx, who, "list blocked tasks of "+names[i], args)
+			results[i] = items
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, items := range results {
+			add(items, func(it Item) bool { return it.Type == taskType && inScope(it) })
 		}
 		return out, nil
 	}
@@ -730,15 +754,6 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		l, err := label(name)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-		}
-		if o.Kind == ListBlocked {
-			args := append(append([]string{"blocked", "-l", l}, labels...), "--json")
-			items, err := c.readItems(ctx, who, "list blocked tasks of "+name, args)
-			if err != nil {
-				return nil, err
-			}
-			add(items, func(it Item) bool { return it.Type == taskType && inScope(it) })
-			continue
 		}
 		args := []string{"list", "--json", "--limit", "0", "-l", l}
 		if o.All {

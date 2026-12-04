@@ -142,14 +142,18 @@ func TestProjectLs_PrintsOneLinePerProjectOfThisHost(t *testing.T) {
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
 	assert.Equal(t, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     1      1        api,web\nzeta   3     1      1        web\n", stdout)
-	calls := p.shim.Calls()
-	require.Len(t, calls, 6)
-	for i, name := range []string{"alpha", "zeta"} {
-		base := i * 3
-		assert.Equal(t, append(p.prefix(), "count", "-l", "project:"+name, "-t", "task", "--by-status", "--json", "--readonly"), calls[base].Args)
-		assert.Equal(t, append(p.prefix(), "ready", "-l", "project:"+name, "-t", "task", "--json", "--limit", "0", "--brief", "--readonly"), calls[base+1].Args)
-		assert.Equal(t, append(p.prefix(), "blocked", "-l", "project:"+name, "--json", "--readonly"), calls[base+2].Args)
+	var want [][]string
+	for _, name := range []string{"alpha", "zeta"} {
+		want = append(want,
+			append(p.prefix(), "count", "-l", "project:"+name, "-t", "task", "--by-status", "--json", "--readonly"),
+			append(p.prefix(), "ready", "-l", "project:"+name, "-t", "task", "--json", "--limit", "0", "--brief", "--readonly"),
+			append(p.prefix(), "blocked", "-l", "project:"+name, "--json", "--readonly"))
 	}
+	var got [][]string
+	for _, c := range p.shim.Calls() {
+		got = append(got, c.Args)
+	}
+	assert.ElementsMatch(t, want, got)
 }
 
 func TestProjectLs_CountsFromTheThreeReplies(t *testing.T) {
@@ -215,7 +219,7 @@ func unavailableCases() []unavailableCase {
 		}, reason: "the database is down"},
 		{name: "unparsable output", projectOnly: true, setup: func(p *projectWorld) {
 			replyEverySubcommand(p.shim, "garbage", "", 0)
-		}, reason: "not a count by status"},
+		}, reason: "bd printed output that is not a"},
 		{name: "the work database server is down", setup: func(p *projectWorld) {
 			replyEverySubcommand(p.shim, "", unreachableReply, 1)
 		}, reason: "the work database server is not reachable at 127.0.0.1:34567"},

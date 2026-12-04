@@ -829,7 +829,7 @@ func TestWorkLs_AnAgentCallersReadyIsOneCallPerPieceInIdOrder(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\nut-9.2  task  open    -       beta     B\n", stdout)
-	assert.Equal(t, [][]string{
+	assert.ElementsMatch(t, [][]string{
 		p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
 		p.call("ws.impl", "ready", "--parent", "ut-2", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
 		p.call("ws.impl", "ready", "--parent", "ut-9", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
@@ -844,7 +844,7 @@ func TestWorkLs_AnAgentCallersReadyWithAProjectOnlyAsksItsPieces(t *testing.T) {
 	code, _, stderr := p.run("work", "ls", "--ready", "-p", "alpha", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{
+	assert.ElementsMatch(t, [][]string{
 		p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "--readonly"),
 		p.call("ws.impl", "ready", "--parent", "ut-2", "-t", "task", "--json", "--limit", "100", "--readonly"),
 	}, p.args())
@@ -865,7 +865,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedTasks(t *te
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.3  task  open    -       alpha    Mine\n", stdout)
-	assert.Equal(t, [][]string{
+	assert.ElementsMatch(t, [][]string{
 		p.call("ws.impl", "blocked", "-l", "project:alpha", "-l", "role:x", "--json", "--readonly"),
 		p.call("ws.impl", "blocked", "-l", "project:beta", "-l", "role:x", "--json", "--readonly"),
 	}, p.args())
@@ -914,7 +914,7 @@ func TestWorkLs_MineAndAnItemAreAsBeforeForAnAgentCaller(t *testing.T) {
 	code, _, stderr = p.run("work", "show", "ut-3.1", "-w", "ws", "--as", "impl")
 	assert.Equal(t, 0, code, stderr)
 
-	assert.Equal(t, [][]string{
+	assert.ElementsMatch(t, [][]string{
 		p.call("ws.impl", "list", "--json", "--limit", "100", "--assignee", "ws.impl", "--readonly"),
 		p.call("ws.impl", "show", "ut-3.1", "--json", "--readonly"),
 		p.call("ws.impl", "children", "ut-3.1", "--json", "--readonly"),
