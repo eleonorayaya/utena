@@ -107,6 +107,12 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.WorkListResponse, error) {
 	kind := work.ListOpen
 	switch {
+	case q.Ready && q.Mine:
+		if err := requireTaker(c); err != nil {
+			return api.WorkListResponse{}, err
+		}
+		kind = work.ListReady
+		q.Tags = append(slices.Clone(q.Tags), c.Tags...)
 	case q.Ready:
 		kind = work.ListReady
 	case q.Blocked:
@@ -257,12 +263,19 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 	return it.API(), nil
 }
 
-func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error) {
+func requireTaker(c Caller) error {
 	if !c.IsAgent() {
-		return nil, invalid("without an ID the caller must be an agent: give -w WS --as NAME")
+		return invalid("without an ID the caller must be an agent: give -w WS --as NAME")
 	}
 	if len(c.Tags) == 0 {
-		return nil, invalid("this agent has no tags; give it --tag at agent run, or pass an ID")
+		return invalid("this agent has no tags; give it --tag at agent run, or pass an ID")
+	}
+	return nil
+}
+
+func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error) {
+	if err := requireTaker(c); err != nil {
+		return nil, err
 	}
 	pieces, err := s.List(ctx, c.Workspace)
 	if err != nil {

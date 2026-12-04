@@ -226,3 +226,58 @@ func TestWorkRelease_AgentAndWorkspaceHandBackAndStuckMarking(t *testing.T) {
 }
 
 func jsonDecode(resp *http.Response, into any) error { return json.NewDecoder(resp.Body).Decode(into) }
+
+func TestWorkListReadyMine_AnAgentAsksItsPiecesWithItsTagsAndTheQueryTags(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "impl", "role:impl", "area:x")
+	ctx := context.Background()
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	w.utena.Work.Shim.Reply(items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
+	query := []string{"extra"}
+
+	list, err := w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{Ready: true, Mine: true, Tags: query})
+
+	require.NoError(t, err)
+	require.Len(t, list.Items, 1)
+	calls := w.utena.Work.Shim.Calls()
+	require.Len(t, calls, 1)
+	assert.Equal(t, []string{"ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "extra", "-l", "area:x", "-l", "role:impl", "--readonly"}, calls[0].Args[4:])
+	assert.Equal(t, []string{"extra"}, query)
+}
+
+func TestWorkListReadyMine_AnAgentWithNoPiecesGetsNoPieces(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "impl", "role:impl")
+
+	list, err := w.c.As("ws-a", "impl").ListWork(context.Background(), api.WorkQuery{Ready: true, Mine: true})
+
+	require.NoError(t, err)
+	assert.True(t, list.NoPieces)
+	assert.Empty(t, w.utena.Work.Shim.Calls())
+}
+
+func TestWorkListReadyMine_RefusalsUseTakesWording(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "untagged")
+	tests := map[string]struct {
+		client *api.Client
+		msg    string
+	}{
+		"the owner":             {w.c, "without an ID the caller must be an agent: give -w WS --as NAME"},
+		"an agent with no tags": {w.c.As("ws-a", "untagged"), "this agent has no tags; give it --tag at agent run, or pass an ID"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := tc.client.ListWork(context.Background(), api.WorkQuery{Ready: true, Mine: true})
+
+			var apiErr *api.Error
+			require.ErrorAs(t, err, &apiErr)
+			assert.Equal(t, apperror.Invalid, apiErr.Category)
+			assert.Contains(t, apiErr.Message, tc.msg)
+		})
+	}
+	assert.Empty(t, w.utena.Work.Shim.Calls())
+}
