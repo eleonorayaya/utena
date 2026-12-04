@@ -26,7 +26,7 @@ Write `tasks/NN-name/review-N.md` in the artifacts directory, where N is the rou
 2. Blocking findings, each with evidence (a failing command, a counterexample or a reproduction) and what would fix it.
 3. Notes.
 
-Only findings with evidence block. Close your task with `utena work close ID --reason 'PASS'` or `--reason 'BLOCKED <path>'`, the verdict and, for `BLOCKED`, the review's path. Then you're done.
+Only findings with evidence block. Close your task with `utena work close -w <ws> --as reviewer ID --reason 'PASS'` or `--reason 'BLOCKED <path>'`, the verdict and, for `BLOCKED`, the review's path. Then you're done.
 
 ## Launch and task
 

@@ -24,7 +24,7 @@ Write `tasks/NN-name/rules-check.md` in the artifacts directory with these parts
 2. Every rule the spec breaks, quoted, with where it's broken and what would fix it.
 3. A one-line result for each rule section.
 
-Close your task with `utena work close ID --reason '<verdict> <path>'`, the verdict and the check's path. Then you're done. Don't edit the spec.
+Close your task with `utena work close -w <ws> --as rules-enforcer ID --reason '<verdict> <path>'`, the verdict and the check's path. Then you're done. Don't edit the spec.
 
 ## Launch and task
 

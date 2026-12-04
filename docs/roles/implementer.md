@@ -21,7 +21,7 @@ You build a signed-off spec, as one draft PR into `next`.
 
 A draft PR into `next`. Its description lists every "Done when" item with the output that proves it, and every choice the spec left open. If you stopped on something unexpected, put that in the description instead.
 
-Close your task with `utena work close ID --reason '<URL>'`, the PR's URL. Then you're done.
+Close your task with `utena work close -w <ws> --as implementer ID --reason '<reason>'`. The reason is what the task's notes give: the PR's URL for a build, `DONE` for a fix, `DONE <head commit>` for a simplify. Then you're done.
 
 ## Launch and task
 
@@ -29,4 +29,4 @@ The orchestrator makes your task, with these notes (one line each, paths filled 
 
 > You are the implementer. Follow docs/roles/implementer.md exactly, in the workspace checkout <repo>, on branch <branch> from origin/next, for the task directory <task dir>.
 > Work only inside <repo>, and read <task dir>, in <artifacts>.
-> Close this task with the PR's URL as the reason.
+> Close this task with <reason> as the reason: the PR's URL for a build, `DONE` for a fix, `DONE <head commit>` for a simplify.

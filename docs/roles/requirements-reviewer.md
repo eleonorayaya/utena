@@ -25,7 +25,7 @@ Write `proposals/NNN-name.review.md` in the artifacts directory with these parts
 2. The reasons, briefly, covering each question above.
 3. Questions the proposer has to answer before it can be reconsidered, if any.
 
-Close your task with `utena work close ID --reason '<verdict> <path>'`, the verdict and the review's path. Then you're done. Don't edit the proposal.
+Close your task with `utena work close -w <ws> --as requirements-reviewer ID --reason '<verdict> <path>'`, the verdict and the review's path. Then you're done. Don't edit the proposal.
 
 ## Launch and task
 

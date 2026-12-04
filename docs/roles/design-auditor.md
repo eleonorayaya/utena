@@ -25,7 +25,7 @@ Write `tasks/NN-name/design-audit.md` in the artifacts directory with these part
 2. Blocking findings, each with its evidence and what would fix it.
 3. Notes.
 
-Close your task with `utena work close ID --reason '<verdict> <path>'`, the verdict and the audit's path. Then you're done. Don't edit the spec.
+Close your task with `utena work close -w <ws> --as design-auditor ID --reason '<verdict> <path>'`, the verdict and the audit's path. Then you're done. Don't edit the spec.
 
 ## Launch and task
 
