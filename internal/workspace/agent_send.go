@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ const (
 	ExitStuck        = 9
 
 	DefaultStuck = 12 * time.Minute
+	bgFactor     = 20
 	maxConfirm   = 30 * time.Second
 	maxPoll      = 10 * time.Second
 	minPoll      = time.Millisecond
@@ -122,6 +124,18 @@ func confirmWindow(stuck time.Duration) time.Duration {
 		return maxConfirm
 	}
 	return min(stuck, maxConfirm)
+}
+
+// stuckLimit is how long a silent pane may stay silent: bgFactor times stuck while a
+// record other than the root is working, capped so a huge --stuck cannot overflow.
+func stuckLimit(stuck time.Duration, work bool) time.Duration {
+	if !work {
+		return stuck
+	}
+	if stuck > math.MaxInt64/bgFactor {
+		return math.MaxInt64
+	}
+	return stuck * bgFactor
 }
 
 func (f *follower) submit(prompt string) error {
@@ -391,10 +405,31 @@ func (f *follower) poll(p *poller) (Turn, bool, error) {
 		p.have, p.last, p.since = true, masked, now
 		return Turn{}, false, nil
 	}
-	if now.Sub(p.since) >= f.opts.Stuck {
-		return Turn{State: "stuck", Msg: "no progress on the pane for " + f.opts.Stuck.String(), Typed: f.typed}, true, nil
+	if now.Sub(p.since) < f.opts.Stuck {
+		return Turn{}, false, nil
+	}
+	limit, err := f.limit()
+	if err != nil {
+		turn, err := f.fail("status", classifyStep("status", err))
+		return turn, true, err
+	}
+	if now.Sub(p.since) >= limit {
+		return Turn{State: "stuck", Msg: "no progress on the pane for " + limit.String(), Typed: f.typed}, true, nil
 	}
 	return Turn{}, false, nil
+}
+
+// limit is how long the silent pane may stay silent: --stuck, widened for a
+// claude-code pane while a record other than the root is working.
+func (f *follower) limit() (time.Duration, error) {
+	if f.pane.root.App != appClaudeCode {
+		return f.opts.Stuck, nil
+	}
+	records, err := f.svc.client.ProgramStatus(f.ctx, f.pane.target, f.pane.id)
+	if err != nil {
+		return 0, err
+	}
+	return stuckLimit(f.opts.Stuck, rex.WorkRunning(records)), nil
 }
 
 func streamError(err error) error {
