@@ -32,7 +32,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkNote(e), newWorkTag(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkTag(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
 	return group
 }
 

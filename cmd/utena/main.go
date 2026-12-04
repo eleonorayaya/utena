@@ -37,9 +37,13 @@ type environment struct {
 	now           func() time.Time
 	openURL       func(string) error
 	loginWait     time.Duration
+	watchInterval time.Duration
 }
 
-const defaultLoginWait = 5 * time.Minute
+const (
+	defaultLoginWait     = 5 * time.Minute
+	defaultWatchInterval = 5 * time.Second
+)
 
 func (e environment) providerClient() *http.Client {
 	if e.provider == nil {
@@ -60,6 +64,13 @@ func (e environment) loginWaitValue() time.Duration {
 		return defaultLoginWait
 	}
 	return e.loginWait
+}
+
+func (e environment) watchIntervalValue() time.Duration {
+	if e.watchInterval == 0 {
+		return defaultWatchInterval
+	}
+	return e.watchInterval
 }
 
 func osEnvironment(stdin io.Reader) environment {
