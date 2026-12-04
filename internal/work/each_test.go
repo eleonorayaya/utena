@@ -1,8 +1,12 @@
 package work_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/work"
 )
 
@@ -67,8 +72,34 @@ func TestEach_APanicInACallIsAnErrorAndCancelsTheOthers(t *testing.T) {
 	})
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "panicked: boom")
+	assert.Contains(t, err.Error(), "panic: boom")
 	assert.Less(t, started.Load(), int32(40))
+}
+
+func TestGuard_ThePanicErrorHasNoStackButKeepsItForTheLog(t *testing.T) {
+	t.Parallel()
+	err := work.Guard(func() error { panic("boom") })
+
+	var panicErr *work.PanicError
+	require.ErrorAs(t, err, &panicErr)
+	assert.Equal(t, "panic: boom", err.Error())
+	assert.Contains(t, panicErr.Stack, "goroutine")
+}
+
+func TestAppError_APanicIsInternalAndTheClientSeesNoStackWhileTheLogHasIt(t *testing.T) {
+	t.Parallel()
+	err := work.AppError(work.Guard(func() error { panic("boom") }))
+	var logs bytes.Buffer
+	rec := httptest.NewRecorder()
+
+	apperror.Render(context.Background(), slog.New(slog.NewTextHandler(&logs, nil)), rec, err)
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "goroutine")
+	assert.NotContains(t, rec.Body.String(), ".go:")
+	assert.NotContains(t, rec.Body.String(), "boom")
+	assert.Contains(t, logs.String(), "goroutine")
+	assert.Equal(t, "panic", work.Message(err))
 }
 
 func TestGuard_TurnsAPanicIntoAnErrorAndPassesAnErrorThrough(t *testing.T) {
@@ -79,7 +110,7 @@ func TestGuard_TurnsAPanicIntoAnErrorAndPassesAnErrorThrough(t *testing.T) {
 	assert.NoError(t, work.Guard(func() error { return nil }))
 	err := work.Guard(func() error { panic("boom") })
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "panicked")
+	assert.Contains(t, err.Error(), "panic: boom")
 }
 
 func TestEach_TheFirstErrorCancelsTheRestAndIsReturned(t *testing.T) {

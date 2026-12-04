@@ -3,16 +3,28 @@ package work
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"runtime/debug"
 	"sync"
 )
 
 const sideBySide = 4
 
+type PanicError struct {
+	Value any
+	Stack string
+}
+
+func (e *PanicError) Error() string { return fmt.Sprintf("panic: %v", e.Value) }
+
+func (e *PanicError) LogValue() slog.Value {
+	return slog.GroupValue(slog.Any("panic", e.Value), slog.String("stack", e.Stack))
+}
+
 func Guard(fn func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("a call that runs beside others panicked: %v\n%s", r, debug.Stack())
+			err = &PanicError{Value: r, Stack: string(debug.Stack())}
 		}
 	}()
 	return fn()

@@ -82,7 +82,12 @@ func Render(ctx context.Context, logger *slog.Logger, w http.ResponseWriter, err
 		logger.WarnContext(ctx, "request failed", "category", string(category), "error", err)
 	default:
 		category, message = Internal, internalMessage
-		logger.ErrorContext(ctx, "request failed", "category", string(category), "error", err)
+		attrs := []any{"category", string(category), "error", err}
+		var detail slog.LogValuer
+		if errors.As(err, &detail) {
+			attrs = append(attrs, "detail", detail)
+		}
+		logger.ErrorContext(ctx, "request failed", attrs...)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(Status(category))

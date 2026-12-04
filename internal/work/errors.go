@@ -19,10 +19,13 @@ func appError(err error, full bool) error {
 	if errors.As(err, &app) {
 		return err
 	}
+	var panicErr *PanicError
 	var rule *RuleError
 	var move *MoveError
 	var exitErr *bd.ExitError
 	switch {
+	case errors.As(err, &panicErr):
+		return apperror.Wrap(apperror.Internal, "panic", err)
 	case errors.As(err, &rule):
 		return apperror.Wrap(apperror.Conflict, rule.Msg, err)
 	case errors.Is(err, ErrInvalid), errors.Is(err, bd.ErrDenied), errors.Is(err, bd.ErrBadActor):
