@@ -2,20 +2,22 @@ package bd
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/eleonorayaya/utena/internal/config"
+	"github.com/eleonorayaya/utena/internal/apperror"
 )
 
 func TestInit_RunsTheExternalInitInTheWorkDirectoryWithNoDirectoryFlagOrActor(t *testing.T) {
 	t.Parallel()
-	x, shim, w := newTestExec(t)
+	x, shim, w := newBareExec(t, nil)
 	shim.WriteOnInit("ut")
 
 	require.NoError(t, x.Init(context.Background()))
@@ -37,7 +39,7 @@ func TestInit_RunsTheExternalInitInTheWorkDirectoryWithNoDirectoryFlagOrActor(t 
 
 func TestInit_TheShimWritesNothingWhenNotAskedAndFailsOnANonZeroExit(t *testing.T) {
 	t.Parallel()
-	x, shim, w := newTestExec(t)
+	x, shim, w := newBareExec(t, nil)
 
 	require.NoError(t, x.Init(context.Background()))
 	assert.NoFileExists(t, filepath.Join(w.Dir, ".beads", "metadata.json"))
@@ -56,7 +58,7 @@ func TestInit_IsEndedByTheInitTimeoutFromTheConfig(t *testing.T) {
 	shim := NewShim(t)
 	w := testWork(t)
 	w.InitTimeout = "300ms"
-	x, err := NewExec(shim.Path(), w, baseEnv())
+	x, err := NewExec(shim.Path(), w, baseEnv(), nil)
 	require.NoError(t, err)
 	shim.BlockUntilKilled()
 
@@ -80,29 +82,28 @@ func TestRun_StillRefusesInitAndTheServerCommands(t *testing.T) {
 
 const capturedUnreachable = "Error: failed to open database: Dolt server unreachable at 127.0.0.1:34567: dial tcp 127.0.0.1:34567: connect: connection refused\nThe Dolt server may not be running. Try:\n  bd dolt start"
 
-func TestRun_AServerThatIsUnreachableAfterInitIsTheServerDownErrorWithTheStartCommand(t *testing.T) {
+func TestRun_AServerThatIsUnreachableAfterInitIsTheServerDownErrorWithHostAndPortOnly(t *testing.T) {
 	t.Parallel()
-	x, shim, w := newTestExec(t)
-	require.NoError(t, os.MkdirAll(filepath.Join(w.Dir, ".beads"), 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(w.Dir, ".beads", "metadata.json"), []byte("{}"), 0o600))
+	x, shim, _ := newTestExec(t)
 	shim.Reply("", capturedUnreachable, 1)
 
 	_, err := x.Run(context.Background(), "owner", []string{"list", "--json"})
 
 	require.ErrorIs(t, err, ErrServerDown)
-	assert.Equal(t, "the work server is not running on 127.0.0.1:34567; utena doesn't start it. run: cd "+w.Dir+" && BEADS_DOLT_SHARED_SERVER=1 BEADS_SHARED_SERVER_DIR="+w.SharedDir+" BEADS_DOLT_SERVER_PORT=34567 DO_NOT_TRACK=1 bd dolt start", err.Error())
+	assert.Equal(t, "the work database server is not reachable at 127.0.0.1:34567", err.Error())
 	assert.Len(t, shim.Calls(), 1, "no retry")
 }
 
-func TestRun_AServerThatIsUnreachableBeforeTheFirstInitGetsTheManagedInitCommand(t *testing.T) {
+func TestRun_AServerThatIsUnreachableBeforeTheFirstInitIsTheServerDownErrorWithHostAndPortOnly(t *testing.T) {
 	t.Parallel()
-	x, shim, w := newTestExec(t)
-	shim.Reply("", capturedUnreachable, 1)
+	x, shim, w := newBareExec(t, func(context.Context, string) error { return errors.New("refused") })
 
 	_, err := x.Run(context.Background(), "owner", []string{"list"})
 
 	require.ErrorIs(t, err, ErrServerDown)
-	assert.Equal(t, "the work server is not running on 127.0.0.1:34567; utena doesn't start it. run once: mkdir -p "+w.Dir+" && cd "+w.Dir+" && BEADS_DOLT_SHARED_SERVER=1 BEADS_SHARED_SERVER_DIR="+w.SharedDir+" BEADS_DOLT_SERVER_PORT=34567 DO_NOT_TRACK=1 bd init --server --prefix ut --stealth --skip-hooks --skip-agents", err.Error())
+	assert.Equal(t, "the work database server is not reachable at 127.0.0.1:34567", err.Error())
+	assert.Empty(t, shim.Calls(), "no init and no retry")
+	assert.NoDirExists(t, filepath.Join(w.Dir, ".beads"))
 }
 
 func TestRun_AnotherFailureIsStillAnExitError(t *testing.T) {
@@ -117,14 +118,176 @@ func TestRun_AnotherFailureIsStillAnExitError(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrServerDown)
 }
 
-func TestServerDownError_QuotesPathsThatNeedIt(t *testing.T) {
+func answers(context.Context, string) error { return nil }
+
+func initCalls(shim *Shim) int {
+	n := 0
+	for _, c := range shim.Calls() {
+		if len(c.Args) > 0 && c.Args[0] == "init" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestPrepare_AFreshDirectoryWithTheServerAnsweringRunsInitOnce(t *testing.T) {
 	t.Parallel()
-	w := config.Work{Dir: "/home/a b/utena/work", SharedDir: "/home/it's/work-server", Port: 31411}
-	x, err := NewExec(NewShim(t).Path(), w, nil)
+	x, shim, w := newBareExec(t, answers)
+	shim.WriteOnInit("ut")
+
+	require.NoError(t, x.Prepare(context.Background()))
+	require.NoError(t, x.Prepare(context.Background()))
+
+	assert.Equal(t, 1, initCalls(shim))
+	assert.FileExists(t, filepath.Join(w.Dir, ".beads", "metadata.json"))
+}
+
+func TestPrepare_AnInitialisedDirectoryMakesNoCalls(t *testing.T) {
+	t.Parallel()
+	x, shim, _ := newTestExec(t)
+
+	require.NoError(t, x.Prepare(context.Background()))
+
+	assert.Empty(t, shim.Calls())
+}
+
+func TestPrepare_DialsTheConfiguredHostAndPassesAnOffLoopbackHostToInit(t *testing.T) {
+	t.Parallel()
+	shim := NewShim(t)
+	w := testWork(t)
+	w.Host = "dolt.internal"
+	var dialed []string
+	x, err := NewExec(shim.Path(), w, baseEnv(), func(_ context.Context, addr string) error {
+		dialed = append(dialed, addr)
+		return nil
+	})
+	require.NoError(t, err)
+	shim.WriteOnInit("ut")
+
+	require.NoError(t, x.Prepare(context.Background()))
+
+	assert.Equal(t, []string{"dolt.internal:34567"}, dialed)
+	assert.Equal(t, append(append([]string{}, defaultInit...), "--server-host", "dolt.internal"), shim.Calls()[0].Args)
+}
+
+var defaultInit = []string{"init", "--server", "--external", "--database", "ut", "--prefix", "ut", "--stealth", "--skip-hooks", "--skip-agents"}
+
+func TestPrepare_ADialThatFailsIsServerDownWithNoSideEffects(t *testing.T) {
+	t.Parallel()
+	x, shim, w := newBareExec(t, func(context.Context, string) error { return errors.New("refused") })
+
+	err := x.Prepare(context.Background())
+
+	var down *ServerDownError
+	require.ErrorAs(t, err, &down)
+	assert.Equal(t, "127.0.0.1", down.Host)
+	assert.Empty(t, shim.Calls())
+	assert.NoDirExists(t, w.Dir+"/.beads")
+}
+
+func TestPrepare_ANilDialIsUnavailable(t *testing.T) {
+	t.Parallel()
+	x, shim, _ := newBareExec(t, nil)
+
+	var appErr *apperror.Error
+	require.ErrorAs(t, x.Prepare(context.Background()), &appErr)
+	assert.Equal(t, apperror.Unavailable, appErr.Category)
+	assert.Empty(t, shim.Calls())
+}
+
+func TestPrepare_AMissingBdIsUnavailableEvenWhileTheServerIsStillBooting(t *testing.T) {
+	t.Parallel()
+	x, err := NewExec("", testWork(t), baseEnv(), answers)
 	require.NoError(t, err)
 
-	msg := x.DownError().Error()
+	for _, call := range []func() error{
+		func() error { return x.Prepare(context.Background()) },
+		func() error { _, err := x.Run(context.Background(), "owner", []string{"list"}); return err },
+	} {
+		var appErr *apperror.Error
+		require.ErrorAs(t, call(), &appErr)
+		assert.Equal(t, apperror.Unavailable, appErr.Category)
+		assert.Contains(t, appErr.Message, "bd")
+	}
+}
 
-	assert.Contains(t, msg, "mkdir -p '/home/a b/utena/work' && cd '/home/a b/utena/work'")
-	assert.Contains(t, msg, "BEADS_SHARED_SERVER_DIR='/home/it'\\''s/work-server'")
+func TestPrepare_AFailedInitRemovesThePartialBeadsDirectoryAndTheNextCallStartsClean(t *testing.T) {
+	t.Parallel()
+	x, shim, w := newBareExec(t, answers)
+	partial := filepath.Join(w.Dir, ".beads", "dolt")
+	require.NoError(t, os.MkdirAll(partial, 0o700))
+	shim.ReplyFor("init", "", "init exploded", 1)
+
+	err := x.Prepare(context.Background())
+
+	require.Error(t, err)
+	assert.NoDirExists(t, filepath.Join(w.Dir, ".beads"))
+	assert.DirExists(t, w.Dir)
+	shim.WriteOnInit("ut")
+	shim.ReplyFor("init", "", "", 0)
+	require.NoError(t, x.Prepare(context.Background()))
+	assert.Equal(t, 2, initCalls(shim))
+	assert.FileExists(t, filepath.Join(w.Dir, ".beads", "metadata.json"))
+}
+
+func TestPrepare_ADatabaseOtherThanUtRemovesTheBeadsDirectoryToo(t *testing.T) {
+	t.Parallel()
+	x, shim, w := newBareExec(t, answers)
+	shim.WriteOnInit("other")
+
+	err := x.Prepare(context.Background())
+
+	require.Error(t, err)
+	assert.NoDirExists(t, filepath.Join(w.Dir, ".beads"))
+	assert.Equal(t, 1, initCalls(shim))
+}
+
+func TestRun_PreparesFirstSoAWorkCallAndACountBothInitialise(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"list", "--json"}, {"count", "-l", "project:a", "--by-status", "--json"}} {
+		x, shim, _ := newBareExec(t, answers)
+		shim.WriteOnInit("ut")
+		shim.ReplyFor("list", "[]", "", 0)
+		shim.ReplyFor("count", "{}", "", 0)
+
+		_, err := x.Run(context.Background(), "owner", args)
+
+		require.NoError(t, err, args)
+		calls := shim.Calls()
+		require.Len(t, calls, 2, args)
+		assert.Equal(t, "init", calls[0].Args[0])
+		assert.Equal(t, args[0], calls[1].Args[4])
+	}
+}
+
+func TestRun_ConcurrentFirstCallsRunOneInit(t *testing.T) {
+	t.Parallel()
+	x, shim, _ := newBareExec(t, answers)
+	shim.WriteOnInit("ut")
+	shim.Reply("[]", "", 0)
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := x.Run(context.Background(), "owner", []string{"list"})
+			assert.NoError(t, err)
+		}()
+	}
+	wg.Wait()
+
+	assert.Equal(t, 1, initCalls(shim))
+}
+
+func TestRun_ACancelledRequestStillLetsTheFirstInitFinish(t *testing.T) {
+	t.Parallel()
+	x, shim, w := newBareExec(t, answers)
+	shim.WriteOnInit("ut")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, _ = x.Run(ctx, "owner", []string{"list"})
+
+	assert.FileExists(t, filepath.Join(w.Dir, ".beads", "metadata.json"))
 }

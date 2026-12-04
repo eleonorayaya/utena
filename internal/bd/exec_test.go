@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/config"
 )
 
@@ -36,7 +37,18 @@ func newTestExec(t *testing.T) (*Exec, *Shim, config.Work) {
 	t.Helper()
 	shim := NewShim(t)
 	w := testWork(t)
-	x, err := NewExec(shim.Path(), w, baseEnv())
+	require.NoError(t, os.MkdirAll(filepath.Join(w.Dir, ".beads"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(w.Dir, ".beads", "metadata.json"), []byte(`{"dolt_database":"ut"}`), 0o600))
+	x, err := NewExec(shim.Path(), w, baseEnv(), nil)
+	require.NoError(t, err)
+	return x, shim, w
+}
+
+func newBareExec(t *testing.T, dial func(context.Context, string) error) (*Exec, *Shim, config.Work) {
+	t.Helper()
+	shim := NewShim(t)
+	w := testWork(t)
+	x, err := NewExec(shim.Path(), w, baseEnv(), dial)
 	require.NoError(t, err)
 	return x, shim, w
 }
@@ -100,7 +112,7 @@ func TestExec_RefusesWithoutSettings(t *testing.T) {
 		mutate func(*config.Work)
 		path   string // "" keeps the shim
 		actor  string
-		want   error
+		want   any
 	}{
 		"no directory":         {mutate: func(w *config.Work) { w.Dir = "" }, actor: "a", want: ErrNotConfigured},
 		"no shared directory":  {mutate: func(w *config.Work) { w.SharedDir = "" }, actor: "a", want: ErrNotConfigured},
@@ -109,7 +121,7 @@ func TestExec_RefusesWithoutSettings(t *testing.T) {
 		"relative shared dir":  {mutate: func(w *config.Work) { w.SharedDir = "rel" }, actor: "a", want: ErrNotConfigured},
 		"port too big":         {mutate: func(w *config.Work) { w.Port = 65536 }, actor: "a", want: ErrNotConfigured},
 		"negative port":        {mutate: func(w *config.Work) { w.Port = -1 }, actor: "a", want: ErrNotConfigured},
-		"empty path":           {path: "-", actor: "a", want: ErrBadPath},
+		"empty path":           {path: "-", actor: "a", want: apperror.Unavailable},
 		"relative path":        {path: "bd", actor: "a", want: ErrBadPath},
 		"empty actor":          {actor: "", want: ErrBadActor},
 		"actor with a space":   {actor: "a b", want: ErrBadActor},
@@ -133,22 +145,21 @@ func TestExec_RefusesWithoutSettings(t *testing.T) {
 				path = tc.path
 			}
 
-			x, err := NewExec(path, w, baseEnv())
+			x, err := NewExec(path, w, baseEnv(), nil)
 			if err == nil {
 				_, err = x.Run(context.Background(), tc.actor, []string{"list"})
 			}
 
-			require.ErrorIs(t, err, tc.want)
+			if cat, ok := tc.want.(apperror.Category); ok {
+				var appErr *apperror.Error
+				require.ErrorAs(t, err, &appErr)
+				assert.Equal(t, cat, appErr.Category)
+			} else {
+				require.ErrorIs(t, err, tc.want.(error))
+			}
 			assert.Empty(t, shim.Calls())
 		})
 	}
-
-	t.Run("a missing value names the command to run", func(t *testing.T) {
-		t.Parallel()
-		_, err := NewExec(NewShim(t).Path(), config.Work{Dir: "/d"}, nil)
-		require.ErrorIs(t, err, ErrNotConfigured)
-		assert.Contains(t, err.Error(), "utena config set work [DIR] [--shared-dir DIR] [--port PORT]")
-	})
 }
 
 func TestExec_DenyList(t *testing.T) {
