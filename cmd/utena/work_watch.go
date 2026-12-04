@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -32,12 +30,6 @@ func watchKey(it api.WorkItem) string {
 	tags := slices.Clone(it.Tags)
 	slices.Sort(tags)
 	return strings.Join([]string{it.ID, it.Status, it.Assignee, strings.Join(tags, ",")}, "\x00")
-}
-
-func writeJSONLine(w io.Writer, v any) {
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v)
 }
 
 func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.WorkItem) ([]api.WorkItem, error) {
@@ -102,7 +94,7 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 		return false, nil
 	}
 	if w.asJSON {
-		writeJSONLine(cmd.OutOrStdout(), api.WorkListResponse{Items: events})
+		printJSON(cmd.OutOrStdout(), api.WorkListResponse{Items: events})
 	} else {
 		for _, it := range events {
 			printf(cmd.OutOrStdout(), "%s\n", strings.Join(workCells(it), "\t"))
