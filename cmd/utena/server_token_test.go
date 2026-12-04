@@ -125,6 +125,7 @@ func TestServer_StartsWithOnlyTheEnvironmentTokenAndNoConfigDirectoryAndTrimsIt(
 			return v, ok
 		},
 		userConfigDir: func() (string, error) { return "", errors.New("no config directory") },
+		userHomeDir:   func() (string, error) { return t.TempDir(), nil },
 	}
 	type result struct {
 		code   int

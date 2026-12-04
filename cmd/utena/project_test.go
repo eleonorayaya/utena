@@ -3,9 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -16,7 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/rex"
-	"github.com/eleonorayaya/utena/internal/work"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -29,29 +26,27 @@ const (
 
 type projectWorld struct {
 	*utenaWorld
-	shim   *bd.Shim
-	source workSource
-	work   config.Work
+	shim *bd.Shim
+	work config.Work
 }
 
 func newProjectWorld(t *testing.T, ownHost string) *projectWorld {
 	t.Helper()
-	rw := newUtenaWorld(t, ownHost)
-	rw.utena.AddRepo(t, "api", "/r/api")
-	rw.utena.AddRepo(t, "web", "/r/web")
-	shim := bd.NewShim(t)
-	w := config.Work{Dir: t.TempDir(), SharedDir: t.TempDir(), Port: 34567, Timeout: "5s"}
-	source := func() (*work.Client, error) {
-		return buildWorkClient(shim.Path(), w, []string{"PATH=" + os.Getenv("PATH")})
-	}
-	return &projectWorld{utenaWorld: rw, shim: shim, source: source, work: w}
+	return newProjectWorldWith(t, ownHost, testsupport.WorkOptions{})
 }
 
-func (p *projectWorld) run(src workSource, args ...string) (int, string, string) {
+func newProjectWorldWith(t *testing.T, ownHost string, wo testsupport.WorkOptions) *projectWorld {
+	t.Helper()
+	rw := newUtenaWorldWork(t, ownHost, wo)
+	rw.utena.AddRepo(t, "api", "/r/api")
+	rw.utena.AddRepo(t, "web", "/r/web")
+	return &projectWorld{utenaWorld: rw, shim: rw.utena.Work.Shim, work: rw.utena.Work.Settings}
+}
+
+func (p *projectWorld) run(args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
 	runner := &rex.FakeRunner{}
 	svc := testServicesOn(runner, &workspace.FakeFiles{}, p.client)
-	svc.work = src
 	code := runWithEnvironment(context.Background(), args, &stdout, &stderr, svc, p.env)
 	assert.Empty(p.t, runner.Calls(), "a project command never calls rex")
 	return code, stdout.String(), stderr.String()
@@ -88,7 +83,7 @@ func TestProjectNew_WritesTheRowAndLinksAndCallsNoBd(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 
-	code, stdout, stderr := p.run(p.source, "project", "new", "alpha", "--repo", "web", "--repo", "api")
+	code, stdout, stderr := p.run("project", "new", "alpha", "--repo", "web", "--repo", "api")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
@@ -97,7 +92,7 @@ func TestProjectNew_WritesTheRowAndLinksAndCallsNoBd(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []api.Project{{Name: "alpha", Host: "host-a", Repos: []string{"api", "web"}}}, list)
 	assert.Empty(t, p.shim.Calls())
-	code, _, stderr = p.run(nil, "project", "new", "tools")
+	code, _, stderr = p.run("project", "new", "tools")
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, []string{"alpha", "tools"}, p.names("host-a"))
 	assert.Empty(t, p.names("host-b"))
@@ -123,7 +118,7 @@ func TestProjectNew_Refusals(t *testing.T) {
 			p := newProjectWorld(t, tc.own)
 			p.add("host-a", "taken")
 
-			code, stdout, stderr := p.run(p.source, tc.args...)
+			code, stdout, stderr := p.run(tc.args...)
 
 			assert.Equal(t, tc.code, code, stderr)
 			assert.Empty(t, stdout)
@@ -142,7 +137,7 @@ func TestProjectLs_PrintsOneLinePerProjectOfThisHost(t *testing.T) {
 	p.add("host-b", "other")
 	p.reply(countReply, itemsReply, itemsReply)
 
-	code, stdout, stderr := p.run(p.source, "project", "ls")
+	code, stdout, stderr := p.run("project", "ls")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
@@ -176,7 +171,7 @@ func TestProjectLs_CountsFromTheThreeReplies(t *testing.T) {
 			p.add("host-a", "alpha")
 			p.reply(tc.count, tc.ready, tc.blocked)
 
-			code, stdout, stderr := p.run(p.source, "project", "ls")
+			code, stdout, stderr := p.run("project", "ls")
 
 			assert.Equal(t, 0, code, stderr)
 			assert.Equal(t, tc.want, stdout)
@@ -188,7 +183,7 @@ func TestProjectLs_NoProjectsPrintsNothingAndCallsNoBd(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 
-	code, stdout, stderr := p.run(nil, "project", "ls")
+	code, stdout, stderr := p.run("project", "ls")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
@@ -196,37 +191,39 @@ func TestProjectLs_NoProjectsPrintsNothingAndCallsNoBd(t *testing.T) {
 }
 
 type unavailableCase struct {
-	name   string
-	setup  func(p *projectWorld) workSource
-	reason string
+	name    string
+	options func(t *testing.T) testsupport.WorkOptions
+	setup   func(p *projectWorld)
+	reason  string
+
+	projectOnly bool
+}
+
+func (tc unavailableCase) world(t *testing.T) *projectWorld {
+	t.Helper()
+	var wo testsupport.WorkOptions
+	if tc.options != nil {
+		wo = tc.options(t)
+	}
+	return newProjectWorldWith(t, "host-a", wo)
 }
 
 func unavailableCases() []unavailableCase {
 	return []unavailableCase{
-		{"no home directory", func(p *projectWorld) workSource {
-			path := filepath.Join(p.t.TempDir(), "config.json")
-			require.NoError(p.t, writeConfigFile(path, `{"client":{"host":"host-a"}}`))
-			env := configEnv(path)
-			env.userHomeDir = func() (string, error) { return "", errors.New("no home here") }
-			return newWorkSource(env, nil)
-		}, "find home directory: no home here; set it with utena config set work"},
-		{"bd not found", func(*projectWorld) workSource {
-			return func() (*work.Client, error) { return nil, errors.New("find bd: executable file not found in $PATH") }
-		}, "executable file not found"},
-		{"bd exits", func(p *projectWorld) workSource {
-			p.shim.ReplyFor("count", "", "the database is down", 1)
-			return p.source
-		}, "the database is down"},
-		{"unparsable output", func(p *projectWorld) workSource {
-			p.shim.ReplyFor("count", "garbage", "", 0)
-			return p.source
-		}, "not a count by status"},
-		{"bd that never ends", func(p *projectWorld) workSource {
-			p.work.Timeout = "300ms"
+		{name: "bd exits", projectOnly: true, setup: func(p *projectWorld) {
+			replyEverySubcommand(p.shim, "", "the database is down", 1)
+		}, reason: "the database is down"},
+		{name: "unparsable output", projectOnly: true, setup: func(p *projectWorld) {
+			replyEverySubcommand(p.shim, "garbage", "", 0)
+		}, reason: "not a count by status"},
+		{name: "the work database server is down", setup: func(p *projectWorld) {
+			replyEverySubcommand(p.shim, "", unreachableReply, 1)
+		}, reason: "the work database server is not reachable at 127.0.0.1:34567"},
+		{name: "bd that never ends", options: func(t *testing.T) testsupport.WorkOptions {
+			return testsupport.WorkOptions{Settings: &config.Work{Dir: t.TempDir(), SharedDir: t.TempDir(), Port: 34567, Timeout: "300ms"}}
+		}, setup: func(p *projectWorld) {
 			p.shim.BlockUntilKilled()
-			return p.source
-		}, "deadline exceeded"},
-		{"no source at all", func(*projectWorld) workSource { return nil }, "no source for the work client"},
+		}, reason: "deadline exceeded"},
 	}
 }
 
@@ -235,14 +232,14 @@ func TestProjectLs_WhenTheCountsCannotBeHadRowsPrintWithDashesAndExitIsFour(t *t
 	for _, tc := range unavailableCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := newProjectWorld(t, "host-a")
+			p := tc.world(t)
 			p.add("host-a", "alpha", "api")
 			p.add("host-a", "tools")
 			p.reply(countReply, itemsReply, itemsReply)
-			src := tc.setup(p)
+			tc.setup(p)
 
 			start := time.Now()
-			code, stdout, stderr := p.run(src, "project", "ls")
+			code, stdout, stderr := p.run("project", "ls")
 
 			assert.Equal(t, 4, code, stderr)
 			assert.Equal(t, "alpha\t-\t-\t-\tapi\ntools\t-\t-\t-\t\n", stdout)
@@ -260,7 +257,7 @@ func TestProjectLs_AUtenaServerThatFailsPrintsNothingAndExitsFour(t *testing.T) 
 	p.add("host-a", "alpha")
 	p.utena.Close()
 
-	code, stdout, stderr := p.run(p.source, "project", "ls")
+	code, stdout, stderr := p.run("project", "ls")
 
 	assert.Equal(t, 4, code, stderr)
 	assert.Empty(t, stdout)
@@ -271,7 +268,7 @@ func TestProjectLs_NoClientHostExitsTwo(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "")
 
-	code, stdout, stderr := p.run(p.source, "project", "ls")
+	code, stdout, stderr := p.run("project", "ls")
 
 	assert.Equal(t, 2, code)
 	assert.Empty(t, stdout)
@@ -285,7 +282,7 @@ func TestProjectRm_RemovesTheRowWhenOnlyClosedItemsRemain(t *testing.T) {
 	p.add("host-a", "tools")
 	p.shim.ReplyFor("count", closedOnly, "", 0)
 
-	code, stdout, stderr := p.run(p.source, "project", "rm", "alpha")
+	code, stdout, stderr := p.run("project", "rm", "alpha")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
@@ -302,7 +299,7 @@ func TestProjectRm_RefusesWhileItemsAreOpenAndLeavesTheRow(t *testing.T) {
 	p.add("host-a", "alpha")
 	p.shim.ReplyFor("count", countReply, "", 0)
 
-	code, stdout, stderr := p.run(p.source, "project", "rm", "alpha")
+	code, stdout, stderr := p.run("project", "rm", "alpha")
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Empty(t, stdout)
@@ -315,11 +312,11 @@ func TestProjectRm_FailsClosedWhenTheWorkCannotBeChecked(t *testing.T) {
 	for _, tc := range unavailableCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := newProjectWorld(t, "host-a")
+			p := tc.world(t)
 			p.add("host-a", "alpha")
-			src := tc.setup(p)
+			tc.setup(p)
 
-			code, stdout, stderr := p.run(src, "project", "rm", "alpha")
+			code, stdout, stderr := p.run("project", "rm", "alpha")
 
 			assert.Equal(t, 4, code, stderr)
 			assert.Empty(t, stdout)
@@ -336,7 +333,7 @@ func TestProjectRm_AnUnknownProjectExitsThreeWithoutCallingBd(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.add("host-b", "alpha")
 
-	code, stdout, stderr := p.run(p.source, "project", "rm", "alpha")
+	code, stdout, stderr := p.run("project", "rm", "alpha")
 
 	assert.Equal(t, 3, code, stderr)
 	assert.Empty(t, stdout)
@@ -349,7 +346,7 @@ func TestProjectRm_NoClientHostExitsTwo(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "")
 
-	code, _, stderr := p.run(p.source, "project", "rm", "alpha")
+	code, _, stderr := p.run("project", "rm", "alpha")
 
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stderr, "no host for the project")
@@ -363,7 +360,7 @@ func TestProject_EveryBdCallIsReadOnlyAsOwner(t *testing.T) {
 	p.reply(closedOnly, "[]", "[]")
 
 	for _, args := range [][]string{{"project", "ls"}, {"project", "rm", "alpha"}} {
-		code, _, stderr := p.run(p.source, args...)
+		code, _, stderr := p.run(args...)
 		require.Equal(t, 0, code, stderr)
 	}
 
@@ -392,17 +389,9 @@ func TestComplete_ProjectNewRepoAndProjectRm(t *testing.T) {
 	assert.Equal(t, "tools\n:4\n", stdout)
 }
 
-func TestBuildWorkClient_ASectionWithAMissingFieldIsStillRefusedByTheRunner(t *testing.T) {
-	t.Parallel()
-
-	_, err := buildWorkClient(bd.NewShim(t).Path(), config.Work{Dir: "/a"}, nil)
-
-	require.ErrorIs(t, err, bd.ErrNotConfigured)
-	assert.Contains(t, err.Error(), "utena config set work [DIR] [--shared-dir DIR] [--port PORT]")
-}
-
-func TestWorkSource_ANilSourceNeverFallsThroughToTheProductionLookup(t *testing.T) {
-	t.Parallel()
-	_, err := workSource(nil).client()
-	assert.ErrorIs(t, err, errNoWorkSource)
+func replyEverySubcommand(shim *bd.Shim, stdout, stderr string, status int) {
+	shim.Reply(stdout, stderr, status)
+	for _, sub := range []string{"count", "show", "children", "list", "ready", "blocked", "create", "note", "label", "close", "update", "unclaim"} {
+		shim.ReplyFor(sub, stdout, stderr, status)
+	}
 }

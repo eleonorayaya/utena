@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/assignment"
+	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/exitcode"
@@ -22,6 +23,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
 	"github.com/eleonorayaya/utena/internal/server"
+	"github.com/eleonorayaya/utena/internal/work"
 )
 
 func serverToken(env environment, path string, pathErr error) (string, error) {
@@ -85,6 +87,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			_, hasEnvToken := env.lookup(config.EnvToken)
 			var cfg config.Config
 			cfg.Server.Defaults()
+			cfg.Work.Defaults()
 			if pathErr == nil {
 				if _, err := config.Load(path, &cfg); err != nil {
 					return fail(exitcode.Failure, "%s: %v", path, err)
@@ -92,7 +95,16 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			}
 			cfg.Server.ApplyEnv(env.lookup)
 			cfg.Server.ApplyFlags(cmd.Flags())
+			cfg.Work.ApplyEnv(env.lookup)
+			cfg.Work.ApplyFlags(cmd.Flags())
 			if err := cfg.Server.Validate(); err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
+			if err := cfg.Work.Validate(); err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
+			workSettings, err := resolveWork(env, cfg.Work)
+			if err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
 			s := cfg.Server
@@ -143,14 +155,29 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			hosts := host.NewService(host.NewStore(db))
 			repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 			rosters := roster.NewService(roster.NewStore(db), hosts)
-			projects := project.NewService(project.NewStore(db), hosts, repos)
+			bdPath := ""
+			if env.lookPath != nil {
+				bdPath, _ = env.lookPath("bd")
+			}
+			var baseEnv []string
+			if env.environ != nil {
+				baseEnv = env.environ()
+			}
+			executor, err := bd.NewExec(bdPath, workSettings, baseEnv, env.dial)
+			if err != nil {
+				return fail(exitcode.Usage, "work: %v", err)
+			}
+			workClient := work.NewClient(executor, workSettings.TimeoutValue())
+			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
+			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient)
 			controllers := []server.Controller{
 				health.NewController(health.NewService(db), logger),
 				host.NewController(hosts, logger),
 				roster.NewController(rosters, logger),
 				repo.NewController(repos, logger),
 				project.NewController(projects, logger),
-				assignment.NewController(assignment.NewService(assignment.NewStore(db), hosts, rosters, projects), logger),
+				assignment.NewController(assignments, logger),
+				assignment.NewWorkController(assignments, logger),
 			}
 			var auth server.Authenticator = server.NewTokenAuth(token)
 			if oidcMode {
@@ -164,5 +191,21 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 		},
 	}
 	flagSettings.RegisterFlags(cmd.Flags())
+	var flagWork config.Work
+	flagWork.RegisterFlags(cmd.Flags())
 	return cmd
+}
+
+func resolveWork(env environment, w config.Work) (config.Work, error) {
+	if !w.NeedsHome() {
+		return w.Resolve(""), nil
+	}
+	if env.userHomeDir == nil {
+		return config.Work{}, errors.New("work: find home directory: no lookup available; set work.dir and work.shared_dir")
+	}
+	home, err := env.userHomeDir()
+	if err != nil {
+		return config.Work{}, fmt.Errorf("work: find home directory: %v; set work.dir and work.shared_dir", err)
+	}
+	return w.Resolve(home), nil
 }

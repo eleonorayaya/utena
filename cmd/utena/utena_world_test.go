@@ -32,7 +32,12 @@ type utenaWorld struct {
 
 func newUtenaWorld(t *testing.T, ownHost string, workspaces ...string) *utenaWorld {
 	t.Helper()
-	utena := testsupport.NewUtenaServer(t)
+	return newUtenaWorldWork(t, ownHost, testsupport.WorkOptions{}, workspaces...)
+}
+
+func newUtenaWorldWork(t *testing.T, ownHost string, wo testsupport.WorkOptions, workspaces ...string) *utenaWorld {
+	t.Helper()
+	utena := testsupport.NewUtenaServerOn(t, testsupport.Settings{}, testsupport.NewWorkWith(t, wo))
 	client := newTestClient(utena.URL, 10*time.Second)
 	ctx := context.Background()
 	for _, h := range seededHosts {

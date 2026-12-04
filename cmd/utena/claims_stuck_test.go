@@ -33,7 +33,6 @@ func TestAgentSendWait_AStuckTurnTagsAndNotesEachHeldTaskWithoutTouchingAClaim(t
 	for _, sub := range []string{"wait", "send"} {
 		t.Run(sub, func(t *testing.T) {
 			c := newClaimsWorld(t, "host-a", "host-a")
-			c.prepare()
 			c.agents("a1")
 			c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1"), heldItem("ut-1.2", "demo.a1", "stuck"), heldItem("ut-1.3", "demo.a1", "role:impl")), "", 0)
 			tw := newTimeoutWorld("working", appClaude, e3Screen)
@@ -59,7 +58,6 @@ func TestAgentSendWait_AStuckTurnTagsAndNotesEachHeldTaskWithoutTouchingAClaim(t
 
 func TestAgentSendWait_AStuckTurnWithNothingToTagPrintsNothingExtra(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.prepare()
 	c.agents("a1")
 	c.shim.ReplyFor("list", briefList(heldItem("ut-1.2", "demo.a1", "stuck")), "", 0)
 	tw := newTimeoutWorld("working", appClaude, e3Screen)
@@ -81,7 +79,6 @@ func TestAgentSendWait_AFailingMarkingNeverChangesTheResult(t *testing.T) {
 		},
 		"bd that never ends": func(c *claimsWorld) {
 			c.work.Timeout = "300ms"
-			c.prepare()
 			c.shim.BlockUntilKilled()
 		},
 	}
@@ -89,7 +86,6 @@ func TestAgentSendWait_AFailingMarkingNeverChangesTheResult(t *testing.T) {
 		for _, sub := range []string{"wait", "send"} {
 			t.Run(name+"/"+sub, func(t *testing.T) {
 				c := newClaimsWorld(t, "host-a", "host-a")
-				c.prepare()
 				c.agents("a1")
 				setup(c)
 				tw := newTimeoutWorld("working", appClaude, e3Screen)
@@ -127,7 +123,6 @@ func TestAgentSendWait_OnlyAStuckTurnCallsBd(t *testing.T) {
 	for name, mk := range turns {
 		t.Run(name, func(t *testing.T) {
 			c := newClaimsWorld(t, "host-a", "host-a")
-			c.prepare()
 			c.agents("a1")
 			c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1")), "", 0)
 
@@ -135,12 +130,10 @@ func TestAgentSendWait_OnlyAStuckTurnCallsBd(t *testing.T) {
 
 			assert.NotEqual(t, 9, code, stderr)
 			assert.Empty(t, c.args())
-			assert.EqualValues(t, 0, c.srcCalls.Load())
 		})
 	}
 	t.Run("timeout", func(t *testing.T) {
 		c := newClaimsWorld(t, "host-a", "host-a")
-		c.prepare()
 		c.agents("a1")
 		tw := newTimeoutWorld("working", appClaude, e2Screen)
 
@@ -151,52 +144,8 @@ func TestAgentSendWait_OnlyAStuckTurnCallsBd(t *testing.T) {
 	})
 }
 
-func TestAgentSendWait_WhereNoClaimCanBeReachedAStuckTurnCallsNothingAndSaysNothing(t *testing.T) {
-	setups := map[string]func(t *testing.T) *claimsWorld{
-		"host unset": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "", "host-a")
-			c.prepare()
-			return c
-		},
-		"not prepared": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "host-a", "host-a")
-			c.configure()
-			return c
-		},
-		"another host": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "host-a", "host-b")
-			c.prepare()
-			return c
-		},
-		"bd missing": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "host-a", "host-a")
-			c.prepare()
-			c.missingBd()
-			return c
-		},
-	}
-	for name, setup := range setups {
-		t.Run(name, func(t *testing.T) {
-			c := setup(t)
-			c.agents("a1")
-			tw := newTimeoutWorld("working", appClaude, e3Screen)
-
-			code, stdout, stderr := c.stuckRun(tw, "wait", "--stuck", "100ms")
-
-			assert.Equal(t, 9, code, stderr)
-			assert.Equal(t, stuckStdout, stdout)
-			assert.Empty(t, stderr)
-			assert.Empty(t, c.args())
-			if name != "bd missing" {
-				assert.EqualValues(t, 0, c.srcCalls.Load())
-			}
-		})
-	}
-}
-
 func TestAgentSendWait_ACancelledCommandSkipsTheMarking(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.prepare()
 	c.agents("a1")
 	c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1")), "", 0)
 	tw := newTimeoutWorld("working", appClaude, e3Screen)

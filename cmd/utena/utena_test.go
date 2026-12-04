@@ -79,6 +79,7 @@ func configEnv(path string) environment {
 			return "", false
 		},
 		userConfigDir: func() (string, error) { return "", os.ErrNotExist },
+		userHomeDir:   func() (string, error) { return os.TempDir(), nil },
 	}
 }
 
