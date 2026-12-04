@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -39,7 +38,6 @@ type watching struct {
 	stderr *lockedBuffer
 	cancel context.CancelFunc
 	done   chan struct{}
-	once   sync.Once
 	code   int
 }
 
@@ -59,7 +57,7 @@ func (p *projectWorld) watch(args ...string) *watching {
 }
 
 func (w *watching) stop() int {
-	w.once.Do(w.cancel)
+	w.cancel()
 	<-w.done
 	return w.code
 }
@@ -79,6 +77,16 @@ func (w *watching) waitOut(want string) {
 }
 
 func (w *watching) polls() int { return len(w.p.shim.Calls()) }
+
+func (p *projectWorld) count(verb string) int {
+	n := 0
+	for _, a := range p.args() {
+		if a[4] == verb {
+			n++
+		}
+	}
+	return n
+}
 
 func (w *watching) afterMorePolls() {
 	w.t.Helper()
@@ -192,14 +200,7 @@ func TestWorkWatch_ClosedReportsAVanishedItemOnlyWhenItIsClosed(t *testing.T) {
 
 			p.shim.ReplyWhen(plainList, list(task("ut-1.2", "open")), "", 0)
 
-			require.Eventually(t, func() bool {
-				for _, a := range p.args() {
-					if a[4] == "show" {
-						return true
-					}
-				}
-				return false
-			}, 10*time.Second, 5*time.Millisecond)
+			require.Eventually(t, func() bool { return p.count("show") >= 1 }, 10*time.Second, 5*time.Millisecond)
 			w.afterMorePolls()
 			w.waitOut(tc.want)
 			assert.Equal(t, 4, w.stop())
@@ -261,30 +262,6 @@ func TestWorkWatch_AnAgentWithNoPiecesIsToldOnceAndKeepsPolling(t *testing.T) {
 	w.waitOut(taskCells("ut-1.1", "open"))
 	assert.Equal(t, "utena: work watch: no pieces are given to workspace ws\n", w.stderr.String())
 	assert.Equal(t, 4, w.stop())
-}
-
-func TestWorkWatch_AFailedPollEndsTheWatch(t *testing.T) {
-	t.Parallel()
-	tests := map[string]struct {
-		stdout, stderr string
-		status, want   int
-	}{
-		"output that is not a list": {"not json", "", 0, 4},
-		"bd refuses":                {"", "refused", 1, 1},
-	}
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			p := newProjectWorld(t, "host-a")
-			p.shim.Reply(tc.stdout, tc.stderr, tc.status)
-
-			code, stdout, stderr := p.run("work", "watch")
-
-			assert.Equal(t, tc.want, code, stderr)
-			assert.Empty(t, stdout)
-			assert.Contains(t, stderr, "utena: work watch: ")
-		})
-	}
 }
 
 func TestWorkWatch_ACancelWhileARequestIsBlockedExitsFour(t *testing.T) {
@@ -356,13 +333,7 @@ func TestWorkWatch_CreatorLimitsWhichVanishedItemsAreLookedUp(t *testing.T) {
 
 	w.waitOut(taskCells("ut-1.1", "closed"))
 	w.afterMorePolls()
-	shows := 0
-	for _, a := range p.args() {
-		if a[4] == "show" {
-			shows++
-		}
-	}
-	assert.Equal(t, 1, shows)
+	assert.Equal(t, 1, p.count("show"))
 	assert.Equal(t, 4, w.stop())
 }
 
@@ -382,30 +353,41 @@ func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
 	assert.Equal(t, 4, w.stop())
 }
 
-func TestWorkWatch_AFailureAfterOutputKeepsTheOutputAndExits(t *testing.T) {
+func TestWorkWatch_AFailedPollEndsTheWatchKeepingWhatWasPrinted(t *testing.T) {
 	t.Parallel()
-	tests := map[string]struct {
+	failures := map[string]struct {
 		stdout, stderr string
 		status, want   int
 	}{
 		"output that is not a list": {"not json", "", 0, 4},
 		"bd refuses":                {"", "refused", 1, 1},
 	}
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			p := newProjectWorld(t, "host-a")
-			p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
-			w := p.watch("--ready")
-			w.waitOut(taskCells("ut-1.1", "open"))
+	starts := map[string]string{
+		"on the first poll": "",
+		"after output":      taskCells("ut-1.1", "open"),
+	}
+	for failure, tc := range failures {
+		for start, printed := range starts {
+			t.Run(failure+" "+start, func(t *testing.T) {
+				t.Parallel()
+				p := newProjectWorld(t, "host-a")
+				if printed == "" {
+					p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
+				} else {
+					p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
+				}
+				w := p.watch("--ready")
+				if printed != "" {
+					w.waitOut(printed)
+					p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
+				}
 
-			p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
-
-			require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
-			assert.Equal(t, tc.want, w.stop())
-			assert.Equal(t, taskCells("ut-1.1", "open"), w.stdout.String())
-			assert.Contains(t, w.stderr.String(), "utena: work watch: ")
-		})
+				require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+				assert.Equal(t, tc.want, w.stop())
+				assert.Equal(t, printed, w.stdout.String())
+				assert.Contains(t, w.stderr.String(), "utena: work watch: ")
+			})
+		}
 	}
 }
 

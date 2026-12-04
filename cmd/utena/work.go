@@ -193,6 +193,7 @@ type workFilter struct {
 	ready   bool
 	blocked bool
 	mine    bool
+	closed  bool
 }
 
 func (f *workFilter) addFlags(cmd *cobra.Command) {
@@ -204,17 +205,15 @@ func (f *workFilter) addFlags(cmd *cobra.Command) {
 }
 
 func (f workFilter) validate(cmd *cobra.Command, step string) error {
-	closedFlag := cmd.Flags().Lookup("closed")
-	closed := closedFlag != nil && closedFlag.Value.String() == "true"
 	kinds := 0
-	for _, b := range []bool{f.ready || f.mine, f.blocked, closed} {
+	for _, b := range []bool{f.ready || f.mine, f.blocked, f.closed} {
 		if b {
 			kinds++
 		}
 	}
 	if kinds > 1 {
 		names := "--ready, --blocked and --mine"
-		if closedFlag != nil {
+		if f.closed {
 			names = "--ready, --blocked, --closed and --mine"
 		}
 		return workUsage(cmd, step, "%s exclude each other; --mine --ready is the one pair that combines", names)

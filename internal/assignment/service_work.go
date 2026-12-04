@@ -112,7 +112,7 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 			return api.WorkListResponse{}, err
 		}
 		kind = work.ListReady
-		q.Tags = append(slices.Clone(q.Tags), c.Tags...)
+		q.Tags = slices.Concat(q.Tags, c.Tags)
 	case q.Ready:
 		kind = work.ListReady
 	case q.Blocked:

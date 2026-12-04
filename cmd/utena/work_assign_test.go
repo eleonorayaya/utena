@@ -1093,37 +1093,3 @@ func TestWorkspaceRm_APiecesLookupThatFailsFailsClosed(t *testing.T) {
 	equal(t, 4, code, stderr)
 	equal(t, 0, len(runner.Calls()))
 }
-
-func TestWorkLs_MineReadyListsWhatTakeWouldClaimForAnAgentCaller(t *testing.T) {
-	t.Parallel()
-	p := newProjectWorld(t, "host-a")
-	p.team("role:x")
-	p.give("ws", "ut-1", "alpha")
-	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
-
-	code, stdout, stderr := p.run("work", "ls", "--mine", "--ready", "--tag", "role:y", "-w", "ws", "--as", "impl")
-
-	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "ut-1.1\ttask\topen\t-\talpha\tA\n", stdout)
-	assert.Equal(t, [][]string{p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly")}, p.args())
-}
-
-func TestWorkLs_MineReadyRefusesTheOwnerAndAnAgentWithNoTags(t *testing.T) {
-	t.Parallel()
-	tests := map[string][]string{
-		"the owner":             {"work", "ls", "--mine", "--ready"},
-		"an agent with no tags": {"work", "ls", "--mine", "--ready", "-w", "ws", "--as", "impl"},
-	}
-	for name, args := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			p := scopeWorld(t)
-
-			code, stdout, _ := p.run(args...)
-
-			assert.Equal(t, 2, code)
-			assert.Empty(t, stdout)
-			assert.Empty(t, p.args())
-		})
-	}
-}

@@ -14,7 +14,6 @@ import (
 
 type watchFlags struct {
 	filter  workFilter
-	closed  bool
 	creator string
 	once    bool
 	asJSON  bool
@@ -50,7 +49,7 @@ func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.W
 	}
 	var events []api.WorkItem
 	switch {
-	case w.closed:
+	case w.filter.closed:
 		if w.started {
 			for _, id := range w.order {
 				if _, ok := current[id]; ok {
@@ -93,7 +92,7 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 	}
 	items := list.Items
 	if w.creator != "" {
-		items = slices.DeleteFunc(slices.Clone(items), func(it api.WorkItem) bool { return it.Creator != w.creator })
+		items = slices.DeleteFunc(items, func(it api.WorkItem) bool { return it.Creator != w.creator })
 	}
 	events, err := w.events(cmd, id.client, items)
 	if err != nil {
@@ -150,7 +149,7 @@ func newWorkWatch(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	fl.filter.addFlags(cmd)
-	cmd.Flags().BoolVar(&fl.closed, "closed", false, "report the items that get closed while watching")
+	cmd.Flags().BoolVar(&fl.filter.closed, "closed", false, "report the items that get closed while watching")
 	cmd.Flags().StringVar(&fl.creator, "creator", "", "only items created by this actor")
 	cmd.Flags().BoolVar(&fl.once, "once", false, "exit 0 after the first poll that has an event")
 	cmd.Flags().BoolVar(&fl.asJSON, "json", false, "print one {\"items\":[...]} line per poll that has events")
