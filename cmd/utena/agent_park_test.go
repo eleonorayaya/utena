@@ -187,7 +187,6 @@ func TestAgentPark_Refusals(t *testing.T) {
 		"a pane that is not running": {"c1", func(pw *parkWorld) { pw.w.blocks = blocksOf("o1", "block:o1") }, 3, "panes: c1 is not running"},
 		"no root record":             {"c1", func(pw *parkWorld) { pw.w.statuses["block:c1"] = statusReply(recordJSON("child", "working", "", "")) }, 4, "no root status record"},
 		"no process id":              {"c1", func(pw *parkWorld) { pw.w.statuses["block:c1"] = statusReply(recordJSON("", "working", "", "")) }, 4, "no root status record"},
-		"already parked":             {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 41} }, 1, "c1 is already parked"},
 		"not run by the wrapper":     {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 40} }, 4, "was not started by the wrapper; restart it (agent stop, agent resume)"},
 		"a failed write":             {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 42} }, 4, "was not stopped"},
 		"a failed kill":              {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 43} }, 4, "the request was removed"},
@@ -206,6 +205,21 @@ func TestAgentPark_Refusals(t *testing.T) {
 			assert.Contains(t, stderr, tc.msg)
 		})
 	}
+}
+
+func TestAgentPark_AParkedAgentHasNoRootRecordSoItIsRefusedByTheRequestFileCheckWithExitOne(t *testing.T) {
+	t.Parallel()
+	pw := newParkWorld(t)
+	pw.w.statuses["block:c1"] = statusReply()
+	pw.w.parked["c1"] = true
+
+	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", "--then", "go", "--", "--ready")
+
+	assert.Equal(t, 1, code, stderr)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, "park: c1 is already parked")
+	assert.Equal(t, []string{"sh", "ws", "c1"}, scriptRuns(runner)[0][slices.Index(scriptRuns(runner)[0], "-c")+2:])
+	assert.Len(t, scriptRuns(runner), 1, "the park script did not run")
 }
 
 func TestAgentLs_ShowsParkedOnlyForAClaudeAgentWithAPaneNoRootRecordAndARequestFile(t *testing.T) {

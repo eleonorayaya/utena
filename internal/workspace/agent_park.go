@@ -74,6 +74,15 @@ func (s *Service) ParkAgent(ctx context.Context, server, ws, name string, watch 
 		return "", classifyStep("status", err)
 	}
 	root, ok := rex.Root(statuses)
+	if !ok {
+		parked, err := s.parked(ctx, target, ws, name)
+		if err != nil {
+			return "", err
+		}
+		if parked {
+			return "", &Error{Code: ExitExists, Err: fmt.Errorf("park: %s is already parked", name)}
+		}
+	}
 	if !ok || root.PID == 0 {
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("status: %s has no root status record to take a process id from", name)}
 	}

@@ -257,3 +257,13 @@ func TestClaudeWrapper_AParkedAgentCanParkAgainAfterTheWake(t *testing.T) {
 	assert.Equal(t, 3, strings.Count(e.log(), "claude "))
 	assert.Equal(t, 2, strings.Count(e.log(), "utena "))
 }
+
+func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDThenOptions(t *testing.T) {
+	t.Parallel()
+
+	_, launch := workspace.Claude{}.Launch("demo", "impl", "start", "conv-1", workspace.LaunchOptions{Model: "m", Args: []string{"--verbose"}})
+	_, resume := workspace.Claude{}.Resume("demo", "impl", "conv-1", workspace.LaunchOptions{Model: "m", Args: []string{"--verbose"}})
+
+	assert.Equal(t, []string{"demo", "impl", "start", "conv-1", "--model", "m", "--verbose"}, launch)
+	assert.Equal(t, []string{"demo", "impl", "conv-1", "--model", "m", "--verbose"}, resume)
+}
