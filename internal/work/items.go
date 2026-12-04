@@ -524,11 +524,21 @@ func (c *Client) RemoveAfter(ctx context.Context, who, id, dep string) error {
 	return nil
 }
 
-func (c *Client) Close(ctx context.Context, who, id, reason string) error {
+func (c *Client) Close(ctx context.Context, who, id, reason string, force bool) error {
 	if err := ValidateID(id); err != nil {
 		return err
 	}
 	args := []string{"close", id}
+	if force {
+		it, err := c.Show(ctx, who, id)
+		if err != nil {
+			return err
+		}
+		if it.Type != taskType {
+			return invalid("--force is for a task, and %s is a %s: close or cancel its tasks first", id, TypeName(it))
+		}
+		args = append(args, "--force")
+	}
 	if reason != "" {
 		if err := ValidateText("REASON", reason); err != nil {
 			return err

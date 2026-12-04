@@ -42,7 +42,7 @@ func denyToken(sub, tok string, index int) string {
 			return "redirects the call"
 		}
 	}
-	if isLong(tok, "--force") {
+	if isLong(tok, "--force") && sub != "close" {
 		return "forces past a safety check"
 	}
 	if hasShort(tok, 'C') {

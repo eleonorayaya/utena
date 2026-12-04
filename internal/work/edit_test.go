@@ -39,6 +39,38 @@ func TestClient_RetitleRefusesABadIDOrTitleWithoutACall(t *testing.T) {
 	assert.Empty(t, f.args())
 }
 
+func TestClient_CloseWithForceChecksTheTypeAndPassesForce(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("show", `[{"id":"t-1.1","title":"A","status":"in_progress","issue_type":"task","assignee":"ws.impl"}]`, "", 0)
+
+	err := f.client.Close(context.Background(), "owner", "t-1.1", "cancelled", true)
+
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"show", "t-1.1", "--json", "--readonly"}, {"close", "t-1.1", "--force", "--reason=cancelled"}}, f.args())
+}
+
+func TestClient_CloseWithoutForceNeverReadsOrForces(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+
+	err := f.client.Close(context.Background(), "owner", "t-1.1", "", false)
+
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"close", "t-1.1"}}, f.args())
+}
+
+func TestClient_CloseWithForceRefusesAPiece(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("show", `[{"id":"t-1","title":"A","status":"open","issue_type":"epic"}]`, "", 0)
+
+	err := f.client.Close(context.Background(), "owner", "t-1", "", true)
+
+	assert.ErrorIs(t, err, work.ErrInvalid)
+	assert.Equal(t, [][]string{{"show", "t-1", "--json", "--readonly"}}, f.args())
+}
+
 func TestClient_AddAfterAddsOneDependencyPerIDToATask(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)

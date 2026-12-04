@@ -501,13 +501,14 @@ func newWorkEdit(e workCtx) *cobra.Command {
 func newWorkClose(e workCtx) *cobra.Command {
 	var c caller
 	var reason string
+	var force bool
 	cmd := &cobra.Command{
-		Use:   "close ID [--reason TEXT]",
-		Short: "Close an item",
+		Use:   "close ID [--reason TEXT] [--force]",
+		Short: "Close an item, or with --force cancel a held or blocked task",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return e.simple(cmd, "close", c, args[0], func(ctx context.Context, client *api.Client) error {
-				return client.CloseWork(ctx, args[0], reason)
+				return client.CloseWork(ctx, args[0], reason, force)
 			}, func() error {
 				if cmd.Flags().Changed("reason") {
 					if err := api.ValidateText("REASON", reason); err != nil {
@@ -520,6 +521,7 @@ func newWorkClose(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&reason, "reason", "", "why it is closed")
+	cmd.Flags().BoolVar(&force, "force", false, "close a held or blocked task anyway (owner only)")
 	return cmd
 }
 

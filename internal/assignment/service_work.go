@@ -207,8 +207,11 @@ func (s *Service) RemoveAfter(ctx context.Context, c Caller, id, dep string) err
 	return work.AppError(s.work.RemoveAfter(ctx, c.Actor, id, dep))
 }
 
-func (s *Service) Close(ctx context.Context, c Caller, id, reason string) error {
-	return work.AppError(s.work.Close(ctx, c.Actor, id, reason))
+func (s *Service) Close(ctx context.Context, c Caller, id, reason string, force bool) error {
+	if force && c.IsAgent() {
+		return invalid("--force is for the owner, not for an agent")
+	}
+	return work.AppError(s.work.Close(ctx, c.Actor, id, reason, force))
 }
 
 func (s *Service) Move(ctx context.Context, c Caller, id, projectName string) error {
