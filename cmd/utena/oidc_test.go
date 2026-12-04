@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -338,13 +339,7 @@ func (w *loginWorld) handler(doc api.ResourceMetadata) http.Handler {
 	logger := testsupport.Logger()
 	v, err := oidc.NewVerifier(context.Background(), oidc.Settings{Issuer: w.p.URL, Audience: w.p.Audience, Timeout: 2 * time.Second}, w.p.Client(), time.Now, logger)
 	require.NoError(w.t, err)
-	origin, err := config.Origin(w.p.Audience)
-	require.NoError(w.t, err)
-	paths := []string{api.WellKnownPath(w.p.Audience)}
-	if root := api.WellKnownPath(origin); root != paths[0] {
-		paths = append(paths, root)
-	}
-	c, err := oidc.NewController(doc, paths)
+	c, err := oidc.NewController(doc, testsupport.Logger())
 	require.NoError(w.t, err)
 	return server.NewAuthHandler(logger, v, c)
 }
@@ -506,7 +501,12 @@ func TestLogin_ADocumentTheClientCannotUseExitsFourAndNothingIsWritten(t *testin
 		want   string
 	}{
 		{"a resource on another origin", func(_ *loginWorld, d *api.ResourceMetadata) { d.Resource = "https://other.example.test/api" }, "the server names itself https://other.example.test/api, not"},
-		{"a resource that is not a URL", func(_ *loginWorld, d *api.ResourceMetadata) { d.Resource = "record" }, "the server names itself record"},
+		{"a resource that is not a URL", func(w *loginWorld, d *api.ResourceMetadata) {
+			d.Resource = "record"
+			body, err := json.Marshal(d)
+			require.NoError(w.t, err)
+			w.serve(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write(body) }))
+		}, "the server names itself record"},
 		{"two authorization servers", func(w *loginWorld, d *api.ResourceMetadata) {
 			d.AuthorizationServers = []string{w.p.URL, "https://idp2.example.test"}
 		}, "bad authorization_servers"},
@@ -522,7 +522,9 @@ func TestLogin_ADocumentTheClientCannotUseExitsFourAndNothingIsWritten(t *testin
 			w := newLoginWorld(t)
 			doc := w.doc()
 			tt.change(w, &doc)
-			w.serve(w.handler(doc))
+			if doc.Resource != "record" {
+				w.serve(w.handler(doc))
+			}
 
 			code, _, stderr := w.login()
 
@@ -567,7 +569,7 @@ func TestLogin_PastingTheAddressOnStandardInputLogsIn(t *testing.T) {
 	t.Cleanup(func() { _ = writer.Close() })
 	w.env.stdin = reader
 	noRedirect := *w.p.Client()
-	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	noRedirect.CheckRedirect = refuseRedirect
 	w.env.openURL = func(target string) error {
 		go func() {
 			resp, err := noRedirect.Get(target)

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const wellKnownResource = "/.well-known/oauth-protected-resource"
+const WellKnownResource = "/.well-known/oauth-protected-resource"
 
 type ResourceMetadata struct {
 	Resource               string   `json:"resource"`
@@ -18,9 +18,9 @@ type ResourceMetadata struct {
 func WellKnownPath(resourceURL string) string {
 	u, err := url.Parse(resourceURL)
 	if err != nil {
-		return wellKnownResource
+		return WellKnownResource
 	}
-	return wellKnownResource + strings.TrimSuffix(u.EscapedPath(), "/")
+	return WellKnownResource + strings.TrimSuffix(u.EscapedPath(), "/")
 }
 
 func (c *Client) ResourceMetadata(ctx context.Context, path string) (ResourceMetadata, error) {

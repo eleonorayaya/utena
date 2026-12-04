@@ -18,7 +18,12 @@ import (
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
-func loginHandler(t *testing.T, audience string, paths ...string) http.Handler {
+var (
+	_ server.Controller = (*oidc.Controller)(nil)
+	_ server.OpenPather = (*oidc.Controller)(nil)
+)
+
+func loginHandler(t *testing.T, audience string) http.Handler {
 	t.Helper()
 	p := oidc.NewFakeProvider(t, audience)
 	logger := testsupport.Logger()
@@ -30,7 +35,7 @@ func loginHandler(t *testing.T, audience string, paths ...string) http.Handler {
 		AuthorizationServers:   []string{p.URL},
 		BearerMethodsSupported: []string{"header"},
 		UtenaClientID:          &clientID,
-	}, paths)
+	}, logger)
 	require.NoError(t, err)
 	things := testController{routes: func(r chi.Router) {
 		r.Get("/things", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
@@ -47,12 +52,15 @@ func TestNewAuthHandler_AnOpenPathControllerServesItsDocumentWithNoCredentialAtE
 	}{
 		{"an audience with a path", "https://h.example.test/api", []string{api.WellKnownPath("https://h.example.test/api"), api.WellKnownPath("https://h.example.test")}},
 		{"an audience with no path", "https://h.example.test", []string{api.WellKnownPath("https://h.example.test")}},
+		{"an audience path with a space", "https://h.example.test/a b", []string{api.WellKnownPath("https://h.example.test/a b"), api.WellKnownPath("https://h.example.test")}},
+		{"an audience path with an escaped slash", "https://h.example.test/a%2Fb", []string{api.WellKnownPath("https://h.example.test/a%2Fb"), api.WellKnownPath("https://h.example.test")}},
+		{"an audience path with a star", "https://h.example.test/a*b", []string{api.WellKnownPath("https://h.example.test/a*b"), api.WellKnownPath("https://h.example.test")}},
 		{"an audience with a trailing slash", "https://h.example.test/api/", []string{api.WellKnownPath("https://h.example.test/api/"), api.WellKnownPath("https://h.example.test")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			handler := loginHandler(t, tt.audience, tt.paths...)
+			handler := loginHandler(t, tt.audience)
 
 			for _, path := range tt.paths {
 				rec := send(t, handler, "GET", path, "")

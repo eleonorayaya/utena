@@ -32,8 +32,6 @@ func openBrowser(target string) error {
 	return nil
 }
 
-const wellKnownSuffix = "/.well-known/oauth-protected-resource"
-
 func loginRejected(server string) string {
 	return fmt.Sprintf("the server at %s publishes no login information: it uses a shared token, is an older utena, or its server.oidc_audience is not a URL on this server", server)
 }
@@ -60,7 +58,7 @@ func discoverLogin(ctx context.Context, cfg config.Client, port int) (session.Pa
 	if prefix := strings.TrimSuffix(u.EscapedPath(), "/"); err != nil && prefix != "" {
 		var apiErr *api.Error
 		if errors.As(err, &apiErr) && (apiErr.Status == http.StatusUnauthorized || apiErr.Status == http.StatusNotFound) {
-			doc, err = client.ResourceMetadata(ctx, prefix+wellKnownSuffix)
+			doc, err = client.ResourceMetadata(ctx, prefix+api.WellKnownResource)
 		}
 	}
 	if err != nil {

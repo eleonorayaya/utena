@@ -205,22 +205,16 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 }
 
 func loginController(s config.Server, logger *slog.Logger) (*oidc.Controller, error) {
-	origin, err := config.Origin(s.OIDCAudience)
-	if err != nil {
+	if err := config.ValidateAudience(s.OIDCAudience); err != nil {
 		logger.Warn("login information is not published: server.oidc_audience is not an absolute http or https URL", "error", err)
 		return nil, nil
-	}
-	clientID := s.OIDCClientID
-	paths := []string{api.WellKnownPath(s.OIDCAudience)}
-	if root := api.WellKnownPath(origin); root != paths[0] {
-		paths = append(paths, root)
 	}
 	return oidc.NewController(api.ResourceMetadata{
 		Resource:               s.OIDCAudience,
 		AuthorizationServers:   []string{s.OIDCIssuer},
 		BearerMethodsSupported: []string{"header"},
-		UtenaClientID:          &clientID,
-	}, paths)
+		UtenaClientID:          &s.OIDCClientID,
+	}, logger)
 }
 
 func resolveWork(env environment, w config.Work) (config.Work, error) {

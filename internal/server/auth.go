@@ -68,7 +68,7 @@ func NewAuthHandler(logger *slog.Logger, auth Authenticator, controllers ...Cont
 
 func RequireAuth(logger *slog.Logger, auth Authenticator, next http.Handler, open []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && (r.URL.EscapedPath() == healthPath || slices.Contains(open, r.URL.EscapedPath())) {
+		if p := r.URL.EscapedPath(); r.Method == http.MethodGet && (p == healthPath || slices.Contains(open, p)) {
 			next.ServeHTTP(w, r)
 			return
 		}
