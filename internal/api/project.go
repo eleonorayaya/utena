@@ -9,9 +9,12 @@ import (
 )
 
 type Project struct {
-	Name  string   `json:"name"`
-	Host  string   `json:"host"`
-	Repos []string `json:"repos"`
+	Name    string   `json:"name"`
+	Host    string   `json:"host"`
+	Repos   []string `json:"repos"`
+	Open    *int     `json:"open,omitempty"`
+	Ready   *int     `json:"ready,omitempty"`
+	Blocked *int     `json:"blocked,omitempty"`
 }
 
 type CreateProjectRequest struct {
@@ -24,7 +27,8 @@ type ProjectResponse struct {
 }
 
 type ProjectListResponse struct {
-	Projects []Project `json:"projects"`
+	Projects  []Project `json:"projects"`
+	WorkError string    `json:"work_error,omitempty"`
 }
 
 var projectNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -64,6 +68,16 @@ func (c *Client) ListProjects(ctx context.Context, host string) ([]Project, erro
 		return nil, err
 	}
 	return out.Projects, nil
+}
+
+func (c *Client) ListProjectsWithCounts(ctx context.Context, host string) (ProjectListResponse, error) {
+	path, err := projectsPath(host)
+	if err != nil {
+		return ProjectListResponse{}, err
+	}
+	var out ProjectListResponse
+	err = c.do(ctx, http.MethodGet, path+"?counts=true", nil, &out)
+	return out, err
 }
 
 func (c *Client) RemoveProject(ctx context.Context, host, name string) error {

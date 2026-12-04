@@ -111,3 +111,24 @@ func TestClient_AStalledServerTimesOut(t *testing.T) {
 		t.Fatal("the call did not return within the timeout plus a margin")
 	}
 }
+
+func TestClient_AsSendsTheCallerHeaderOnEveryRequestAndTheOriginalSendsNone(t *testing.T) {
+	t.Parallel()
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.Header.Get(api.CallerHeader))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	base := api.NewClient(srv.URL, srv.Client(), time.Second)
+
+	_, err := base.As("ws", "impl").ListWork(context.Background(), api.WorkQuery{})
+	require.NoError(t, err)
+	_, err = base.As("ws", "impl").ListWork(context.Background(), api.WorkQuery{Ready: true})
+	require.NoError(t, err)
+	_, err = base.ListWork(context.Background(), api.WorkQuery{})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"GET ws.impl", "GET ws.impl", "GET "}, seen)
+}

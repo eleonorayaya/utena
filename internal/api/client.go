@@ -33,6 +33,7 @@ type Client struct {
 	timeout time.Duration
 	unset   error
 	reject  string
+	caller  string
 }
 
 func NewUnsetClient(err error) *Client { return &Client{unset: err} }
@@ -75,6 +76,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.caller != "" {
+		req.Header.Set(CallerHeader, c.caller)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
