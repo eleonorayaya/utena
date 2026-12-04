@@ -146,15 +146,11 @@ func printRestartHint(cmd *cobra.Command, hostGiven bool, ws string, entries []w
 	if len(names) == 0 {
 		return
 	}
-	host := ""
-	if hostGiven {
-		host = "HOST"
-	}
 	if len(names) == 1 {
-		printf(cmd.ErrOrStderr(), "utena: agent ls: %s reports no status; if Rex restarted, run: %s\n", names[0], workspace.RecoveryCommand(host, ws, names[0]))
+		printf(cmd.ErrOrStderr(), "utena: agent ls: %s reports no status; if Rex restarted, run: %s\n", names[0], workspace.RecoveryCommand(hostGiven, ws, names[0]))
 		return
 	}
-	printf(cmd.ErrOrStderr(), "utena: agent ls: %s report no status; if Rex restarted, run: %s\n", strings.Join(names, ", "), workspace.RecoveryLoop(host, ws, names))
+	printf(cmd.ErrOrStderr(), "utena: agent ls: %s report no status; if Rex restarted, run: %s\n", strings.Join(names, ", "), workspace.RecoveryLoop(hostGiven, ws, names))
 }
 
 func newAgentNamed(use, short string, act func(*workspace.Service, context.Context, string, string, string) (string, error), service *workspace.Service, lookup hostLookup) *cobra.Command {

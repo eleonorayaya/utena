@@ -178,8 +178,8 @@ func TestAgentPark_Refusals(t *testing.T) {
 	}{
 		"an OpenCode agent":          {"o1", func(*parkWorld) {}, 2, "OpenCode agents can't be parked yet"},
 		"a pane that is not running": {"c1", func(pw *parkWorld) { pw.w.blocks = blocksOf("o1", "block:o1") }, 3, "panes: c1 is not running"},
-		"no root record":             {"c1", func(pw *parkWorld) { pw.w.statuses["block:c1"] = statusReply(recordJSON("child", "working", "", "")) }, 4, "c1 reports no status, so it has no process id to stop; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws c1 && utena agent resume -w ws c1"},
-		"no process id":              {"c1", func(pw *parkWorld) { pw.w.statuses["block:c1"] = statusReply(recordJSON("", "working", "", "")) }, 4, "c1 reports no status, so it has no process id to stop; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws c1 && utena agent resume -w ws c1"},
+		"no root record":             {"c1", func(pw *parkWorld) { pw.w.statuses["block:c1"] = statusReply(recordJSON("child", "working", "", "")) }, 4, "c1 has no process id to stop; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws c1 && utena agent resume -w ws c1"},
+		"no process id":              {"c1", func(pw *parkWorld) { pw.w.statuses["block:c1"] = statusReply(recordJSON("", "working", "", "")) }, 4, "c1 has no process id to stop; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws c1 && utena agent resume -w ws c1"},
 		"not run by the wrapper":     {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 40} }, 4, "was not started by the wrapper; restart it (agent stop, agent resume)"},
 		"a failed write":             {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 42} }, 4, "was not stopped"},
 		"a failed kill":              {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 43} }, 4, "the request was removed"},
@@ -331,16 +331,43 @@ func TestAgentLs_NamesEachClaudeAgentWithNoStatusOnStderrWithOneRecoveryLine(t *
 	}
 }
 
-func TestAgentLs_NoRecoveryLineForAParkedAgentAnOpenCodeAgentOrAHealthyOne(t *testing.T) {
+func TestAgentLs_OneAgentWithNoStatusGetsTheSingleFormWithoutAHost(t *testing.T) {
+	t.Parallel()
+	pw := newParkWorld(t)
+	pw.w.blocks = blocksOf("c1", "block:c1")
+	pw.w.statuses["block:c1"] = statusReply()
+
+	code, _, stderr, _ := pw.run("agent", "ls", "-w", "ws")
+
+	assert.Equal(t, 0, code)
+	assert.Equal(t, "utena: agent ls: c1 reports no status; if Rex restarted, run: utena agent stop -w ws c1 && utena agent resume -w ws c1\n", stderr)
+}
+
+func TestAgentPark_NoProcessIDMessageCarriesTheHostWhenGiven(t *testing.T) {
+	t.Parallel()
+	pw := newParkWorld(t)
+	pw.w.statuses["block:c1"] = statusReply(recordJSON("", "working", "", ""))
+
+	code, _, stderr, _ := pw.run("agent", "park", "-w", "ws", "c1", "-S", "host-a", "--then", "go", "--", "--ready")
+
+	assert.Equal(t, 4, code)
+	assert.Contains(t, stderr, "c1 has no process id to stop; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws -S HOST c1 && utena agent resume -w ws -S HOST c1")
+	assert.NotContains(t, stderr, "host-a")
+}
+
+func TestAgentLs_NoRecoveryLineForAParkedAgentAnOpenCodeAgentOrAWorkingOne(t *testing.T) {
 	t.Parallel()
 	pw := newParkWorld(t)
 	pw.w.statuses["block:c1"] = statusReply()
 	pw.w.statuses["block:o1"] = statusReply()
 	pw.w.parked["c1"] = true
+	pw.w.blocks = blocksOf("c1", "block:c1", "o1", "block:o1", "impl", "block:impl")
+	pw.w.statuses["block:impl"] = statusReply(recordJSON("", "working", "", ""))
 
-	code, _, stderr, _ := pw.run("agent", "ls", "-w", "ws")
+	code, stdout, stderr, _ := pw.run("agent", "ls", "-w", "ws")
 
 	assert.Equal(t, 0, code)
+	assert.Equal(t, [][]string{{"c1", "claude", "parked", "-"}, {"impl", "claude", "working", "-"}, {"o1", "opencode", "unknown", "-"}}, rowsOf(stdout))
 	assert.Empty(t, stderr)
 }
 

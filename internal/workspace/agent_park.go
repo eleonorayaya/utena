@@ -36,20 +36,20 @@ func (s *Service) parked(ctx context.Context, target rex.Target, ws, name string
 	return false, classifyStep("parked", err)
 }
 
-func hostFlag(server string) string {
-	if server == "" {
+func hostFlag(hostGiven bool) string {
+	if !hostGiven {
 		return ""
 	}
 	return " -S HOST"
 }
 
-func RecoveryCommand(server, ws, name string) string {
-	flags := " -w " + ws + hostFlag(server)
+func RecoveryCommand(hostGiven bool, ws, name string) string {
+	flags := " -w " + ws + hostFlag(hostGiven)
 	return "utena agent stop" + flags + " " + name + " && utena agent resume" + flags + " " + name
 }
 
-func RecoveryLoop(server, ws string, names []string) string {
-	flags := " -w " + ws + hostFlag(server)
+func RecoveryLoop(hostGiven bool, ws string, names []string) string {
+	flags := " -w " + ws + hostFlag(hostGiven)
 	return "for n in " + strings.Join(names, " ") + "; do utena agent stop" + flags + " \"$n\" && utena agent resume" + flags + " \"$n\" || break; done"
 }
 
@@ -103,7 +103,7 @@ func (s *Service) ParkAgent(ctx context.Context, server, ws, name string, watch 
 		}
 	}
 	if !ok || root.PID == 0 {
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("status: %s reports no status, so it has no process id to stop; if agent ls shows it unknown after a Rex restart, run: %s", name, RecoveryCommand(server, ws, name))}
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("status: %s has no process id to stop; if agent ls shows it unknown after a Rex restart, run: %s", name, RecoveryCommand(server != "", ws, name))}
 	}
 	args := append([]string{ws, name, strconv.Itoa(root.PID), record.ID}, watch...)
 	err = s.client.RunScript(ctx, target, ParkScript, append(args, prompt))
@@ -145,16 +145,15 @@ func (s *Service) ResumeAgent(ctx context.Context, server, ws, name string) (str
 	}
 	if found {
 		if record.Kind == "claude" {
+			recovery := RecoveryCommand(server != "", ws, name)
 			parked, err := s.parked(ctx, target, ws, name)
 			if err != nil {
 				return "", err
 			}
 			if parked {
-				return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s is parked; to wake it early run: %s", name, RecoveryCommand(server, ws, name))}
+				return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s is parked; to wake it early run: %s", name, recovery)}
 			}
-		}
-		if record.Kind == "claude" {
-			return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s already has a pane; if agent ls shows it unknown after a Rex restart, run: %s", name, RecoveryCommand(server, ws, name))}
+			return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s already has a pane; if agent ls shows it unknown after a Rex restart, run: %s", name, recovery)}
 		}
 		return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s is already running", name)}
 	}

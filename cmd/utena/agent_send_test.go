@@ -254,6 +254,19 @@ func TestAgentSendWait_NoRootRecordExitsEight(t *testing.T) {
 	}
 }
 
+func TestAgentSend_NoRootRecordMessageCarriesTheHostWhenGiven(t *testing.T) {
+	t.Parallel()
+
+	w := agentWorld("idle", "", "")
+	w.status = statusReply()
+	code, _, stderr := runAgentSub(t, w.runner(), "send", "-S", "sock", "-w", "demo", "a1", "go")
+
+	equal(t, 8, code, stderr)
+	if !strings.Contains(stderr, "run: utena agent stop -w demo -S HOST a1 && utena agent resume -w demo -S HOST a1") || strings.Contains(stderr, "sock") {
+		t.Errorf("stderr %q", stderr)
+	}
+}
+
 func TestAgentWait_FollowsAWorkingTurnAndDiscardsRecordsFromBeforeTheStreamWasLive(t *testing.T) {
 	t.Parallel()
 
