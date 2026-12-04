@@ -76,7 +76,8 @@ func newRepoAdd(client *api.Client) *cobra.Command {
 }
 
 func newRepoLs(client *api.Client) *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use:   "ls",
 		Short: "List known repos",
 		Args:  cobra.NoArgs,
@@ -88,12 +89,23 @@ func newRepoLs(client *api.Client) *cobra.Command {
 			if err != nil {
 				return repoFail(cmd, "ls", err)
 			}
-			for _, r := range repos {
-				printf(cmd.OutOrStdout(), "%s\t%s\n", r.Name, r.URL)
+			if asJSON {
+				if repos == nil {
+					repos = []api.Repo{}
+				}
+				printJSON(cmd.OutOrStdout(), api.ListReposResponse{Repos: repos})
+				return nil
 			}
+			rows := make([][]string, 0, len(repos))
+			for _, r := range repos {
+				rows = append(rows, []string{r.Name, r.URL})
+			}
+			printTable(cmd.OutOrStdout(), []string{"NAME", "URL"}, rows)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
+	return cmd
 }
 
 func newRepoRm(client *api.Client) *cobra.Command {

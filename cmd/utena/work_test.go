@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
 )
 
 func pieceJSON(id string, labels ...string) string {
@@ -341,10 +344,7 @@ func TestWorkLs_ListLines(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, "ut-1\tpiece\topen\t-\talpha\tA piece\n"+
-		"ut-1.1\ttask\tin_progress\tws.impl\talpha\tA task\n"+
-		"ut-2\tbug\topen\t-\ta,b\tA bug\n"+
-		"ut-3\ttask\topen\t-\t-\tNo label\n", stdout)
+	assert.Equal(t, "ID      TYPE   STATUS       HOLDER   PROJECT  TITLE\nut-1    piece  open         -        alpha    A piece\nut-1.1  task   in_progress  ws.impl  alpha    A task\nut-2    bug    open         -        a,b      A bug\nut-3    task   open         -        -        No label\n", stdout)
 }
 
 func TestWorkLs_BlockedListsTasksOnly(t *testing.T) {
@@ -354,7 +354,7 @@ func TestWorkLs_BlockedListsTasksOnly(t *testing.T) {
 
 	_, stdout, _ := p.run("work", "ls", "--blocked")
 
-	assert.Equal(t, "a\ttask\topen\t-\tx\tT\n", stdout)
+	assert.Equal(t, "ID  TYPE  STATUS  HOLDER  PROJECT  TITLE\na   task  open    -       x        T\n", stdout)
 }
 
 func TestWorkLs_AHundredResultsPrintTheNote(t *testing.T) {
@@ -370,7 +370,7 @@ func TestWorkLs_AHundredResultsPrintTheNote(t *testing.T) {
 		code, stdout, stderr := p.run("work", "ls")
 
 		assert.Equal(t, 0, code)
-		assert.Equal(t, n, strings.Count(stdout, "\n"))
+		assert.Equal(t, n+1, strings.Count(stdout, "\n"))
 		if n == 100 {
 			assert.Equal(t, "utena: work ls: showing the first 100 items\n", stderr)
 		} else {
@@ -385,11 +385,11 @@ func TestWorkLs_AHundredResultsPrintTheNote(t *testing.T) {
 	p.shim.Reply(list(items...), "", 0)
 	code, stdout, stderr := p.run("work", "ls", "--blocked")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, 100, strings.Count(stdout, "\n"), "blocked has no bd limit, so it is cut here")
+	assert.Equal(t, 101, strings.Count(stdout, "\n"), "blocked has no bd limit, so it is cut here")
 	assert.Contains(t, stderr, "showing the first 100 items")
 }
 
-func TestWorkLs_OneItemWithItsNotesAndTasks(t *testing.T) {
+func TestWorkShow_OneItemWithItsNotesAndTasks(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	show := "[{\"id\":\"ut-1.2\",\"title\":\"The task\",\"status\":\"in_progress\",\"issue_type\":\"task\",\"assignee\":\"ws.impl\",\"labels\":[\"project:alpha\",\"role:x\",\"slow\"],\"parent\":\"ut-1\",\"notes\":\"pr=7\\nhead=abc\"," +
@@ -397,7 +397,7 @@ func TestWorkLs_OneItemWithItsNotesAndTasks(t *testing.T) {
 	p.shim.ReplyFor("show", show, "", 0)
 	p.shim.ReplyFor("children", list(item("ut-1.2.1", "Sub one", "task", "closed", "", "ut-1.2"), item("ut-1.2.2", "Sub two", "task", "open", "ws.other", "ut-1.2")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "ut-1.2")
+	code, stdout, stderr := p.run("work", "show", "ut-1.2")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-1.2\tThe task\n"+
@@ -412,20 +412,133 @@ func TestWorkLs_OneItemWithItsNotesAndTasks(t *testing.T) {
 		"  pr=7\n"+
 		"  head=abc\n"+
 		"tasks:\n"+
-		"ut-1.2.1\tclosed\t-\tSub one\n"+
-		"ut-1.2.2\topen\tws.other\tSub two\n", stdout)
+		"ID        STATUS  HOLDER    TITLE\nut-1.2.1  closed  -         Sub one\nut-1.2.2  open    ws.other  Sub two\n", stdout)
 	assert.Equal(t, [][]string{p.call("owner", "show", "ut-1.2", "--json", "--readonly"), p.call("owner", "children", "ut-1.2", "--json", "--readonly")}, p.args())
 }
 
-func TestWorkLs_APieceWithNothingElse(t *testing.T) {
+func TestWorkShow_APieceWithNothingElse(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:a", "project:b")), "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
 
-	_, stdout, _ := p.run("work", "ls", "ut-1")
+	_, stdout, _ := p.run("work", "show", "ut-1")
 
 	assert.Equal(t, "ut-1\tPiece\ntype: piece\nproject: a,b\nstatus: open\nholder: -\ntags: -\n", stdout)
+}
+
+func TestWorkShow_ACloseReasonFollowsTheStatus(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		reason string
+		want   string
+	}{
+		"one line":     {`"close_reason":"merged in 7",`, "status: closed\nclose reason: merged in 7\nholder: -\n"},
+		"several":      {`"close_reason":"merged in 7\nfollow-up: ut-9",`, "status: closed\nclose reason:\n  merged in 7\n  follow-up: ut-9\nholder: -\n"},
+		"none":         {"", "status: closed\nholder: -\n"},
+		"an empty one": {`"close_reason":"",`, "status: closed\nholder: -\n"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", "[{"+tc.reason+`"id":"ut-1.2","title":"T","status":"closed","issue_type":"task","labels":["project:alpha"]}]`, "", 0)
+			p.shim.ReplyFor("children", "[]", "", 0)
+
+			code, stdout, stderr := p.run("work", "show", "ut-1.2")
+
+			assert.Equal(t, 0, code, stderr)
+			assert.Contains(t, stdout, tc.want)
+		})
+	}
+}
+
+func TestWorkShow_JSONIsTheShowResponse(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("show", `[{"id":"ut-1.2","title":"The task","status":"closed","issue_type":"task","labels":["project:alpha"],"parent":"ut-1","notes":"n","close_reason":"merged in 7"}]`, "", 0)
+	p.shim.ReplyFor("children", "[]", "", 0)
+
+	code, stdout, stderr := p.run("work", "show", "ut-1.2", "--json")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"notes":"n","close_reason":"merged in 7"},"tasks":[]}`+"\n", stdout)
+}
+
+func TestWorkShow_UsageErrors(t *testing.T) {
+	t.Parallel()
+	tests := map[string][]string{
+		"no id":   {"work", "show"},
+		"two ids": {"work", "show", "a", "b"},
+		"bad id":  {"work", "show", "bad id"},
+		"a flag":  {"work", "show", "ut-1", "--ready"},
+	}
+	for name, args := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+
+			code, stdout, _ := p.run(args...)
+
+			assert.Equal(t, 2, code)
+			assert.Empty(t, stdout)
+			assert.Empty(t, p.args())
+		})
+	}
+}
+
+func TestWorkLs_JSONIsTheListResponse(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.Reply(list(item("ut-1", "A piece", "epic", "open", "", "", "project:alpha")), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--json")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"items":[{"id":"ut-1","title":"A piece","type":"piece","status":"open","projects":["alpha"],"tags":[],"after":[]}]}`+"\n", stdout)
+}
+
+func TestWorkLs_JSONOfNothingIsAnEmptyList(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.Reply("[]", "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--json")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"items":[]}`+"\n", stdout)
+}
+
+func TestWorkLs_JSONWithNoPiecesSaysSoOnBothStreams(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team()
+
+	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl", "--json")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"items":[],"no_pieces":true}`+"\n", stdout)
+	assert.Equal(t, "utena: work ls: no pieces are given to workspace ws\n", stderr)
+	p.noCalls()
+}
+
+func TestWorkLs_JSONOfAHundredItemsStillSaysSoOnStderr(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	var items []string
+	for i := 0; i < 100; i++ {
+		items = append(items, item(fmt.Sprintf("ut-%d", i), "T", "task", "open", "", "", "project:x"))
+	}
+	p.shim.Reply(list(items...), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--json")
+
+	assert.Equal(t, 0, code)
+	assert.Equal(t, 1, strings.Count(stdout, "\n"))
+	var got api.WorkListResponse
+	require.NoError(t, json.Unmarshal([]byte(stdout), &got))
+	assert.Len(t, got.Items, 100)
+	assert.Equal(t, "utena: work ls: showing the first 100 items\n", stderr)
 }
 
 func TestWorkLs_UsageErrors(t *testing.T) {
@@ -434,10 +547,9 @@ func TestWorkLs_UsageErrors(t *testing.T) {
 		"ready and blocked": {"work", "ls", "--ready", "--blocked"},
 		"ready and mine":    {"work", "ls", "--ready", "--mine"},
 		"blocked and mine":  {"work", "ls", "--blocked", "--mine"},
+		"an id":             {"work", "ls", "ut-1"},
 		"an id and -p":      {"work", "ls", "ut-1", "-p", "alpha"},
-		"an id and --tag":   {"work", "ls", "ut-1", "--tag", "x"},
 		"an id and --ready": {"work", "ls", "ut-1", "--ready"},
-		"a bad id":          {"work", "ls", "bad id"},
 		"a bad tag":         {"work", "ls", "--tag", "project:x"},
 		"two ids":           {"work", "ls", "a", "b"},
 	}
@@ -712,7 +824,7 @@ func TestWork_EveryCommandExitsFourWhenBdCannotBeRun(t *testing.T) {
 		"new a piece": {"work", "new", "-p", "alpha", "T"},
 		"new a task":  {"work", "new", "T", "--parent", "ut-1"},
 		"ls":          {"work", "ls"},
-		"ls one item": {"work", "ls", "ut-1"},
+		"show":        {"work", "show", "ut-1"},
 		"note":        {"work", "note", "ut-1", "x"},
 		"tag":         {"work", "tag", "ut-1", "x"},
 		"close":       {"work", "close", "ut-1"},
@@ -758,7 +870,7 @@ func TestWork_ReadsAreReadOnlyAndWritesAreNot(t *testing.T) {
 		{"work", "ls"},
 		{"work", "ls", "--ready"},
 		{"work", "ls", "--blocked"},
-		{"work", "ls", "ut-1"},
+		{"work", "show", "ut-1"},
 		{"work", "note", "ut-1", "x"},
 		{"work", "tag", "ut-1", "x"},
 		{"work", "close", "ut-1"},

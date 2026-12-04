@@ -121,7 +121,7 @@ func TestFirstUse_ProjectCountsPrepareTheDatabaseToo(t *testing.T) {
 	code, stdout, stderr := p.run("project", "ls")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "alpha\t0\t0\t0\t\n", stdout)
+	assert.Equal(t, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  0     0      0        -\n", stdout)
 	assert.Equal(t, initArgs(), p.shim.Calls()[0].Args)
 }
 

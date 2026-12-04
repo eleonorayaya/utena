@@ -67,7 +67,7 @@ func TestRepoAdd_WrongNumberOfOperandsExitsTwo(t *testing.T) {
 	t.Parallel()
 	utena, client := utenaClient(t)
 
-	for _, args := range [][]string{{"add"}, {"add", "a"}, {"add", "a", "/b", "c"}, {"ls", "x"}, {"rm"}, {"rm", "a", "b"}, {"add", "-x", "a", "/b"}, {"ls", "--json"}} {
+	for _, args := range [][]string{{"add"}, {"add", "a"}, {"add", "a", "/b", "c"}, {"ls", "x"}, {"rm"}, {"rm", "a", "b"}, {"add", "-x", "a", "/b"}} {
 		code, _, _ := runRepoOn(client, args...)
 		equal(t, 2, code, args)
 	}
@@ -88,7 +88,7 @@ func TestRepoLs_PrintsNameTabURLSortedAndNothingWhenEmpty(t *testing.T) {
 	code, stdout, stderr = runRepoOn(client, "ls")
 
 	equal(t, 0, code, stderr)
-	equal(t, "B\t/abs/B\napi\thttps://h/o/api.git\nweb\tgit@h:o/web.git\n", stdout)
+	equal(t, "NAME  URL\nB     /abs/B\napi   https://h/o/api.git\nweb   git@h:o/web.git\n", stdout)
 	equal(t, "", stderr)
 }
 

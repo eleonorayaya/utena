@@ -146,8 +146,15 @@ func newWorkspaceRm(service *workspace.Service, lookup hostLookup, claims worksp
 	return cmd
 }
 
+type workspaceRow struct {
+	Name  string `json:"name"`
+	Host  string `json:"host"`
+	State string `json:"state"`
+}
+
 func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var server string
+	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "ls [-S HOST]",
 		Short: "List the utena server's workspaces, their host and whether they are running",
@@ -162,8 +169,16 @@ func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Comman
 			if err != nil && !errors.As(err, &failed) {
 				return report(cmd, err)
 			}
+			rows := make([]workspaceRow, 0, len(entries))
+			table := make([][]string, 0, len(entries))
 			for _, e := range entries {
-				printf(cmd.OutOrStdout(), "%s\t%s\t%s\n", e.Name, e.Host, e.State)
+				rows = append(rows, workspaceRow{Name: e.Name, Host: e.Host, State: e.State})
+				table = append(table, []string{e.Name, e.Host, e.State})
+			}
+			if asJSON {
+				printJSON(cmd.OutOrStdout(), map[string]any{"workspaces": rows})
+			} else {
+				printTable(cmd.OutOrStdout(), []string{"NAME", "HOST", "STATE"}, table)
 			}
 			if failed != nil {
 				for _, f := range failed.Failures {
@@ -175,6 +190,7 @@ func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Comman
 		},
 	}
 	cmd.Flags().StringVarP(&server, "S", "S", "", "host name on the utena server")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
 

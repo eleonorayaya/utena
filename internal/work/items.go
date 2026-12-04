@@ -98,6 +98,7 @@ type Item struct {
 	Labels       []string
 	Parent       string
 	Notes        string
+	CloseReason  string
 	Dependencies []Dependency
 }
 
@@ -158,7 +159,7 @@ func TypeName(it Item) string {
 }
 
 func (i Item) API() api.WorkItem {
-	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
+	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, CloseReason: i.CloseReason, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
 	if out.Projects == nil {
 		out.Projects = []string{}
 	}
@@ -189,6 +190,7 @@ type rawItem struct {
 	Labels       []string `json:"labels"`
 	Parent       string   `json:"parent"`
 	Notes        string   `json:"notes"`
+	CloseReason  string   `json:"close_reason"`
 	Dependencies []struct {
 		ID             string `json:"id"`
 		DependsOnID    string `json:"depends_on_id"`
@@ -199,7 +201,7 @@ type rawItem struct {
 }
 
 func (r rawItem) item() Item {
-	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes}
+	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason}
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {

@@ -67,8 +67,16 @@ func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	return c
 }
 
+type agentRow struct {
+	Name  string   `json:"name"`
+	Kind  string   `json:"kind"`
+	State string   `json:"state"`
+	Tasks []string `json:"tasks"`
+}
+
 func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
 	var ws, server string
+	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "ls -w WS [-S HOST]",
 		Short: "List a workspace's agents and what each is doing",
@@ -89,15 +97,27 @@ func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.
 				}
 				held, mark, claimErr = claims.AgentClaims(cmd.Context(), ws, names)
 			}
+			rows := make([]agentRow, 0, len(entries))
+			table := make([][]string, 0, len(entries))
 			for _, e := range entries {
 				tasks := mark
+				var ids []string
+				if mark != "?" {
+					ids = append(make([]string, 0, len(held[e.Name])), held[e.Name]...)
+				}
 				if mark == "" {
 					tasks = "-"
-					if ids := held[e.Name]; len(ids) > 0 {
+					if len(ids) > 0 {
 						tasks = strings.Join(ids, ",")
 					}
 				}
-				printf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s\n", e.Name, e.Kind, e.State, tasks)
+				rows = append(rows, agentRow{Name: e.Name, Kind: e.Kind, State: e.State, Tasks: ids})
+				table = append(table, []string{e.Name, e.Kind, e.State, tasks})
+			}
+			if asJSON {
+				printJSON(cmd.OutOrStdout(), map[string]any{"agents": rows})
+			} else {
+				printTable(cmd.OutOrStdout(), []string{"NAME", "KIND", "STATE", "TASKS"}, table)
 			}
 			if claimErr != nil {
 				printf(cmd.ErrOrStderr(), "utena: agent ls: the work database was not read: %v; TASKS shows ?\n", claimErr)
@@ -107,6 +127,7 @@ func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.
 	}
 	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
 	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
 

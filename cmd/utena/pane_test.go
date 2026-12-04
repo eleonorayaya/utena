@@ -270,7 +270,7 @@ func TestPaneLs_ListsTerminalPanesWithTheirRootState(t *testing.T) {
 	runner := w.runner()
 	code, stdout, stderr := paneCLI(t, runner, "ls", "-w", "demo")
 	equal(t, 0, code, stderr)
-	equal(t, "p1\tworking\nagent1\tidle\nblock:c\t-\nquiet\t-\n", stdout)
+	equal(t, "LABEL    STATE\np1       working\nagent1   idle\nblock:c  -\nquiet    -\n", stdout)
 	equal(t, 0, len(callsOf(runner, "ls")))
 	for _, call := range callsOf(runner, "block") {
 		if slices.Contains(call, "call") && slices.Contains(call, "block:note") {
@@ -308,7 +308,7 @@ func TestPaneLs_AGoneBlockIsSkipped(t *testing.T) {
 	}
 	code, stdout, stderr := paneCLI(t, runner, "ls", "-w", "demo")
 	equal(t, 0, code, stderr)
-	equal(t, "p1\tidle\np2\tdone\n", stdout)
+	equal(t, "LABEL  STATE\np1     idle\np2     done\n", stdout)
 }
 
 func TestPaneLs_OtherStatusFailuresExitFourNamingTheBlock(t *testing.T) {

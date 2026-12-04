@@ -69,8 +69,15 @@ func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 	return cmd
 }
 
+type hostRow struct {
+	Name      string `json:"name"`
+	Endpoint  string `json:"endpoint"`
+	Reachable bool   `json:"reachable"`
+}
+
 func newHostLs(stderr io.Writer, client *rex.Client, env environment) *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use:   "ls",
 		Short: "List hosts and whether Rex answers on them",
 		Args:  cobra.NoArgs,
@@ -84,25 +91,37 @@ func newHostLs(stderr io.Writer, client *rex.Client, env environment) *cobra.Com
 			if err != nil {
 				return exitWith(stderr, exitcode.Other, "%s", hostError("host ls", err))
 			}
-			status := make([]string, len(hosts))
+			reachable := make([]bool, len(hosts))
 			var wg sync.WaitGroup
 			for i, h := range hosts {
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
-					status[i] = "not reachable"
-					if client.Probe(ctx, h.Endpoint, conn.cfg.ProbeTimeoutValue()) == nil {
-						status[i] = "reachable"
-					}
+					reachable[i] = client.Probe(ctx, h.Endpoint, conn.cfg.ProbeTimeoutValue()) == nil
 				}()
 			}
 			wg.Wait()
+			out := cmd.OutOrStdout()
+			rows := make([]hostRow, 0, len(hosts))
+			table := make([][]string, 0, len(hosts))
 			for i, h := range hosts {
-				printf(cmd.OutOrStdout(), "%s\t%s\t%s\n", h.Name, h.Endpoint, status[i])
+				rows = append(rows, hostRow{Name: h.Name, Endpoint: h.Endpoint, Reachable: reachable[i]})
+				status := "not reachable"
+				if reachable[i] {
+					status = "reachable"
+				}
+				table = append(table, []string{h.Name, h.Endpoint, status})
 			}
+			if asJSON {
+				printJSON(out, map[string]any{"hosts": rows})
+				return nil
+			}
+			printTable(out, []string{"NAME", "ENDPOINT", "STATUS"}, table)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
+	return cmd
 }
 
 func newHostRm(stderr io.Writer, env environment) *cobra.Command {

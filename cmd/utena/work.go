@@ -32,7 +32,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkNote(e), newWorkTag(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkNote(e), newWorkTag(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
 	return group
 }
 
@@ -191,17 +191,17 @@ func newWorkLs(e workCtx) *cobra.Command {
 	var c caller
 	var project string
 	var tags []string
-	var ready, blocked, mine bool
+	var ready, blocked, mine, asJSON bool
 	cmd := &cobra.Command{
-		Use:   "ls [ID] [-p PROJECT] [--tag TAG]... [--ready | --blocked | --mine]",
-		Short: "List open work, or show one item with its tasks",
+		Use:   "ls [-p PROJECT] [--tag TAG]... [--ready | --blocked | --mine]",
+		Short: "List open work",
 		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) > 1 {
-				return errors.New("at most one ID is allowed")
+			if len(args) > 0 {
+				return errors.New("ls takes no ID; use work show ID")
 			}
 			return nil
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			const step = "ls"
 			chosen := 0
 			for _, b := range []bool{ready, blocked, mine} {
@@ -212,9 +212,6 @@ func newWorkLs(e workCtx) *cobra.Command {
 			if chosen > 1 {
 				return workUsage(cmd, step, "--ready, --blocked and --mine exclude each other")
 			}
-			if len(args) == 1 && (chosen > 0 || project != "" || len(tags) > 0) {
-				return workUsage(cmd, step, "an ID takes no other flag")
-			}
 			if cmd.Flags().Changed("project") {
 				if err := validateProject(cmd, step, project); err != nil {
 					return err
@@ -223,17 +220,9 @@ func newWorkLs(e workCtx) *cobra.Command {
 			if err := validateTags(cmd, step, tags); err != nil {
 				return err
 			}
-			if len(args) == 1 {
-				if err := validateIDs(cmd, step, args[0]); err != nil {
-					return err
-				}
-			}
 			id, err := e.identify(cmd, step, c)
 			if err != nil {
 				return err
-			}
-			if len(args) == 1 {
-				return showItem(cmd, id.client, args[0])
 			}
 			list, err := id.client.ListWork(cmd.Context(), api.WorkQuery{Project: project, Tags: tags, Ready: ready, Blocked: blocked, Mine: mine})
 			if err != nil {
@@ -241,12 +230,20 @@ func newWorkLs(e workCtx) *cobra.Command {
 			}
 			if list.NoPieces {
 				printf(cmd.ErrOrStderr(), "utena: work ls: no pieces are given to workspace %s\n", id.ws)
-				return nil
 			}
-			for _, it := range list.Items {
-				printf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s\t%s\t%s\n", it.ID, it.Type, it.Status, holder(it), joinOrDash(it.Projects), it.Title)
+			if asJSON {
+				if list.Items == nil {
+					list.Items = []api.WorkItem{}
+				}
+				printJSON(cmd.OutOrStdout(), list)
+			} else if !list.NoPieces {
+				rows := make([][]string, 0, len(list.Items))
+				for _, it := range list.Items {
+					rows = append(rows, []string{it.ID, it.Type, it.Status, holder(it), joinOrDash(it.Projects), it.Title})
+				}
+				printTable(cmd.OutOrStdout(), []string{"ID", "TYPE", "STATUS", "HOLDER", "PROJECT", "TITLE"}, rows)
 			}
-			if len(list.Items) >= api.WorkListLimit {
+			if !list.NoPieces && len(list.Items) >= api.WorkListLimit {
 				printf(cmd.ErrOrStderr(), "utena: work ls: showing the first %d items\n", api.WorkListLimit)
 			}
 			return nil
@@ -258,20 +255,63 @@ func newWorkLs(e workCtx) *cobra.Command {
 	cmd.Flags().BoolVar(&ready, "ready", false, "only tasks that are ready")
 	cmd.Flags().BoolVar(&blocked, "blocked", false, "only tasks that are blocked")
 	cmd.Flags().BoolVar(&mine, "mine", false, "only items the caller holds")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
 
-func showItem(cmd *cobra.Command, client *api.Client, id string) error {
+func newWorkShow(e workCtx) *cobra.Command {
+	var c caller
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "show ID",
+		Short: "Show one item with its tasks",
+		Args:  exactlyOne("ID"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const step = "show"
+			if err := validateIDs(cmd, step, args[0]); err != nil {
+				return err
+			}
+			id, err := e.identify(cmd, step, c)
+			if err != nil {
+				return err
+			}
+			return showItem(cmd, id.client, args[0], asJSON)
+		},
+	}
+	addCaller(cmd, &c)
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of text")
+	return cmd
+}
+
+func showItem(cmd *cobra.Command, client *api.Client, id string, asJSON bool) error {
 	shown, err := client.ShowWork(cmd.Context(), id)
 	if err != nil {
-		return repoFail(cmd, "work ls", err)
+		return repoFail(cmd, "work show", err)
+	}
+	out := cmd.OutOrStdout()
+	if asJSON {
+		if shown.Tasks == nil {
+			shown.Tasks = []api.WorkItem{}
+		}
+		printJSON(out, shown)
+		return nil
 	}
 	it := shown.Item
-	out := cmd.OutOrStdout()
 	printf(out, "%s\t%s\n", it.ID, it.Title)
 	printf(out, "type: %s\n", it.Type)
 	printf(out, "project: %s\n", joinOrDash(it.Projects))
 	printf(out, "status: %s\n", it.Status)
+	if it.CloseReason != "" {
+		lines := strings.Split(it.CloseReason, "\n")
+		if len(lines) == 1 {
+			printf(out, "close reason: %s\n", it.CloseReason)
+		} else {
+			printf(out, "close reason:\n")
+			for _, line := range lines {
+				printf(out, "  %s\n", line)
+			}
+		}
+	}
 	printf(out, "holder: %s\n", holder(it))
 	printf(out, "tags: %s\n", joinOrDash(it.Tags))
 	if it.Parent != "" {
@@ -288,9 +328,11 @@ func showItem(cmd *cobra.Command, client *api.Client, id string) error {
 	}
 	if len(shown.Tasks) > 0 {
 		printf(out, "tasks:\n")
+		rows := make([][]string, 0, len(shown.Tasks))
 		for _, k := range shown.Tasks {
-			printf(out, "%s\t%s\t%s\t%s\n", k.ID, k.Status, holder(k), k.Title)
+			rows = append(rows, []string{k.ID, k.Status, holder(k), k.Title})
 		}
+		printTable(out, []string{"ID", "STATUS", "HOLDER", "TITLE"}, rows)
 	}
 	return nil
 }

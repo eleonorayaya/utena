@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -54,7 +53,8 @@ func newProjectNew(client *api.Client, lookup hostLookup) *cobra.Command {
 }
 
 func newProjectLs(client *api.Client, lookup hostLookup) *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use:   "ls",
 		Short: "List this host's projects with their open, ready and blocked tasks",
 		Args:  cobra.NoArgs,
@@ -67,12 +67,26 @@ func newProjectLs(client *api.Client, lookup hostLookup) *cobra.Command {
 			if err != nil {
 				return repoFail(cmd, "project ls", err)
 			}
-			for _, p := range list.Projects {
-				open, ready, blocked := "-", "-", "-"
-				if list.WorkError == "" && p.Open != nil && p.Ready != nil && p.Blocked != nil {
-					open, ready, blocked = fmt.Sprint(*p.Open), fmt.Sprint(*p.Ready), fmt.Sprint(*p.Blocked)
+			if asJSON {
+				if list.Projects == nil {
+					list.Projects = []api.Project{}
 				}
-				printf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s\t%s\n", p.Name, open, ready, blocked, strings.Join(p.Repos, ","))
+				if list.WorkError != "" {
+					for i := range list.Projects {
+						list.Projects[i].Open, list.Projects[i].Ready, list.Projects[i].Blocked = nil, nil, nil
+					}
+				}
+				printJSON(cmd.OutOrStdout(), list)
+			} else {
+				rows := make([][]string, 0, len(list.Projects))
+				for _, p := range list.Projects {
+					open, ready, blocked := "-", "-", "-"
+					if list.WorkError == "" && p.Open != nil && p.Ready != nil && p.Blocked != nil {
+						open, ready, blocked = fmt.Sprint(*p.Open), fmt.Sprint(*p.Ready), fmt.Sprint(*p.Blocked)
+					}
+					rows = append(rows, []string{p.Name, open, ready, blocked, joinOrDash(p.Repos)})
+				}
+				printTable(cmd.OutOrStdout(), []string{"NAME", "OPEN", "READY", "BLOCKED", "REPOS"}, rows)
 			}
 			if list.WorkError != "" {
 				printf(cmd.ErrOrStderr(), "utena: project ls: work counts unavailable: %s\n", list.WorkError)
@@ -81,6 +95,8 @@ func newProjectLs(client *api.Client, lookup hostLookup) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
+	return cmd
 }
 
 func newProjectRm(client *api.Client, lookup hostLookup) *cobra.Command {

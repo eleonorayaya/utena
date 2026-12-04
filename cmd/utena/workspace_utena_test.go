@@ -440,7 +440,7 @@ func TestWorkspaceLs_ListsTheUtenaServersWorkspacesWithHostAndStateOneSessionLis
 
 	equal(t, 0, code, stderr)
 	equal(t, "", stderr)
-	equal(t, "alpha\thost-a\tstopped\nbeta\tsock\tstopped\ngamma\thost-a\trunning\n", stdout)
+	equal(t, "NAME   HOST    STATE\nalpha  host-a  stopped\nbeta   sock    stopped\ngamma  host-a  running\n", stdout)
 	equal(t, [][]string{
 		{"--autostart=false", "-S", "hostA", "ls", "--json"},
 		{"--autostart=false", "-S", "unix:///x/r.sock", "ls", "--json"},
@@ -455,7 +455,7 @@ func TestWorkspaceLs_DashSFiltersToOneHostAndAnUnknownHostExitsTwo(t *testing.T)
 	code, stdout, stderr := lsIn(t, rw, runner, "-S", "host-a")
 
 	equal(t, 0, code, stderr)
-	equal(t, "alpha\thost-a\trunning\ngamma\thost-a\tstopped\n", stdout)
+	equal(t, "NAME   HOST    STATE\nalpha  host-a  running\ngamma  host-a  stopped\n", stdout)
 	equal(t, [][]string{{"--autostart=false", "-S", "hostA", "ls", "--json"}}, runner.Calls())
 
 	runner = lsRunner(nil)
@@ -476,7 +476,7 @@ func TestWorkspaceLs_AnUnreachableHostShowsUnknownWarnsOnceAndExitsFourAfterPrin
 	code, stdout, stderr := lsIn(t, rw, runner)
 
 	equal(t, 4, code)
-	equal(t, "alpha\thost-a\tunknown\nbeta\tsock\trunning\ngamma\thost-a\tunknown\n", stdout)
+	equal(t, "NAME   HOST    STATE\nalpha  host-a  unknown\nbeta   sock    running\ngamma  host-a  unknown\n", stdout)
 	equal(t, 1, strings.Count(stderr, "\n"))
 	if !strings.HasPrefix(stderr, "utena: host host-a: list: ") {
 		t.Errorf("stderr %q", stderr)
