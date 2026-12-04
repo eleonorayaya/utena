@@ -36,6 +36,18 @@ func (s *Service) parked(ctx context.Context, target rex.Target, ws, name string
 	return false, classifyStep("parked", err)
 }
 
+func RecoveryCommand(hostGiven bool, ws, name string) string {
+	flags := " -w " + ws
+	if hostGiven {
+		flags += " -S HOST"
+	}
+	return "utena agent stop" + flags + " " + name + " && utena agent resume" + flags + " " + name
+}
+
+func RecoveryLoop(hostGiven bool, ws string, names []string) string {
+	return "for n in " + strings.Join(names, " ") + "; do " + RecoveryCommand(hostGiven, ws, "\"$n\"") + " || break; done"
+}
+
 func alreadyParked(name string) error {
 	return &Error{Code: ExitExists, Err: fmt.Errorf("park: %s is already parked", name)}
 }
@@ -86,7 +98,7 @@ func (s *Service) ParkAgent(ctx context.Context, server, ws, name string, watch 
 		}
 	}
 	if !ok || root.PID == 0 {
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("status: %s has no root status record to take a process id from", name)}
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("status: %s has no process id to stop; if agent ls shows it unknown after a Rex restart, run: %s", name, RecoveryCommand(server != "", ws, name))}
 	}
 	args := append([]string{ws, name, strconv.Itoa(root.PID), record.ID}, watch...)
 	err = s.client.RunScript(ctx, target, ParkScript, append(args, prompt))
@@ -132,9 +144,11 @@ func (s *Service) ResumeAgent(ctx context.Context, server, ws, name string) (str
 			if err != nil {
 				return "", err
 			}
+			why := "already has a pane; if agent ls shows it unknown after a Rex restart, run:"
 			if parked {
-				return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s is parked; agent stop %s then agent resume %s wakes it early", name, name, name)}
+				why = "is parked; to wake it early run:"
 			}
+			return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s %s %s", name, why, RecoveryCommand(server != "", ws, name))}
 		}
 		return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s is already running", name)}
 	}

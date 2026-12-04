@@ -247,10 +247,23 @@ func TestAgentSendWait_NoRootRecordExitsEight(t *testing.T) {
 			w.status = status
 			code, _, stderr := runAgentSub(t, w.runner(), sub, args...)
 			equal(t, 8, code, stderr)
-			if !strings.Contains(stderr, "a1 reports no status") || len(w.sent()) != 0 {
+			if !strings.Contains(stderr, "a1 reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows a1 unknown after a Rex restart, run: utena agent stop -w demo a1 && utena agent resume -w demo a1") || len(w.sent()) != 0 {
 				t.Errorf("%s: stderr %q sent %q", sub, stderr, w.sent())
 			}
 		}
+	}
+}
+
+func TestAgentSend_NoRootRecordMessageCarriesTheHostWhenGiven(t *testing.T) {
+	t.Parallel()
+
+	w := agentWorld("idle", "", "")
+	w.status = statusReply()
+	code, _, stderr := runAgentSub(t, w.runner(), "send", "-S", "sock", "-w", "demo", "a1", "go")
+
+	equal(t, 8, code, stderr)
+	if !strings.Contains(stderr, "run: utena agent stop -w demo -S HOST a1 && utena agent resume -w demo -S HOST a1") || strings.Contains(stderr, "sock") {
+		t.Errorf("stderr %q", stderr)
 	}
 }
 

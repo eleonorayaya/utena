@@ -97,7 +97,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 	files := recordFiles(map[string]string{"k2": ocRec, "u1": claudeRec(claudeID), "c1": claudeRec(claudeID), "k1": ocRec, "c2": claudeRec(claudeID), "e1": ocRec})
 	code, stdout, stderr, runner := runLifecycle(t, w, files, "agent", "ls", "-S", "sock", "-w", "demo")
 	equal(t, 0, code, stderr)
-	equal(t, "", stderr)
+	equal(t, "utena: agent ls: u1 reports no status; if Rex restarted, run: utena agent stop -w demo -S HOST u1 && utena agent resume -w demo -S HOST u1\n", stderr, "only the Claude agent with no root record is named, not the OpenCode agent that is also unknown")
 	equal(t, "NAME  KIND      STATE    TASKS\nc1    claude    working  -\nc2    claude    stopped  -\ne1    opencode  blocked  -\nk1    opencode  idle     -\nk2    opencode  stopped  -\nu1    claude    unknown  -\n", stdout)
 	for _, call := range runner.Calls() {
 		if i := slices.Index(call, "-S"); i != 1 || call[2] != "unix:///x/r.sock" {
