@@ -33,7 +33,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkTag(e), newWorkEdit(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkTag(e), newWorkEdit(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
 	return group
 }
 
@@ -367,7 +367,7 @@ func showItem(cmd *cobra.Command, client *api.Client, id string, asJSON bool) er
 	if len(it.After) > 0 {
 		titles := make(map[string]string, len(shown.WaitingOn))
 		for _, w := range shown.WaitingOn {
-			titles[w.ID] = w.Title
+			titles[w.ID] = waitLabel(w)
 		}
 		after := make([]string, len(it.After))
 		for i, a := range it.After {
@@ -393,6 +393,48 @@ func showItem(cmd *cobra.Command, client *api.Client, id string, asJSON bool) er
 		printTable(out, []string{"ID", "STATUS", "HOLDER", "TITLE"}, rows)
 	}
 	return nil
+}
+
+func newWorkWait(e workCtx) *cobra.Command {
+	var c caller
+	var link string
+	cmd := &cobra.Command{
+		Use:   "wait ID TEXT [--link LINK]",
+		Short: "Make a task wait for something outside utena",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != 2 {
+				return errors.New("exactly two operands, ID and TEXT, are required")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const step = "wait"
+			if err := validateIDs(cmd, step, args[0]); err != nil {
+				return err
+			}
+			if err := api.ValidateText("TEXT", args[1]); err != nil {
+				return workUsage(cmd, step, "%v", err)
+			}
+			if cmd.Flags().Changed("link") {
+				if err := api.ValidateText("LINK", link); err != nil {
+					return workUsage(cmd, step, "%v", err)
+				}
+			}
+			id, err := e.identify(cmd, step, c)
+			if err != nil {
+				return err
+			}
+			gate, err := id.client.WaitWork(cmd.Context(), args[0], api.WorkWaitRequest{Text: args[1], Link: link})
+			if err != nil {
+				return repoFail(cmd, "work "+step, err)
+			}
+			printf(cmd.OutOrStdout(), "%s\n", gate)
+			return nil
+		},
+	}
+	addCaller(cmd, &c)
+	cmd.Flags().StringVar(&link, "link", "", "a link or reference for the wait, shown as given")
+	return cmd
 }
 
 func newWorkNote(e workCtx) *cobra.Command {

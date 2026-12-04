@@ -59,10 +59,17 @@ func waitsOn(it api.WorkItem, known map[string]api.WorkItem) []string {
 	var out []string
 	for _, id := range it.After {
 		if other, ok := known[id]; ok && other.Status != "closed" {
-			out = append(out, other.Title+" ("+id+")")
+			out = append(out, waitLabel(other)+" ("+id+")")
 		}
 	}
 	return out
+}
+
+func waitLabel(it api.WorkItem) string {
+	if it.AwaitID == "" {
+		return it.Title
+	}
+	return it.Title + " [" + it.AwaitID + "]"
 }
 
 func joinWaits(waits []string) string {

@@ -100,6 +100,8 @@ type Item struct {
 	Notes        string
 	CloseReason  string
 	Creator      string
+	AwaitType    string
+	AwaitID      string
 	Dependencies []Dependency
 }
 
@@ -160,7 +162,7 @@ func TypeName(it Item) string {
 }
 
 func (i Item) API() api.WorkItem {
-	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, CloseReason: i.CloseReason, Creator: i.Creator, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
+	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, CloseReason: i.CloseReason, Creator: i.Creator, AwaitType: i.AwaitType, AwaitID: i.AwaitID, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
 	if out.Projects == nil {
 		out.Projects = []string{}
 	}
@@ -193,6 +195,8 @@ type rawItem struct {
 	Notes        string   `json:"notes"`
 	CloseReason  string   `json:"close_reason"`
 	CreatedBy    string   `json:"created_by"`
+	AwaitType    string   `json:"await_type"`
+	AwaitID      string   `json:"await_id"`
 	Dependencies []struct {
 		ID             string `json:"id"`
 		DependsOnID    string `json:"depends_on_id"`
@@ -203,7 +207,7 @@ type rawItem struct {
 }
 
 func (r rawItem) item() Item {
-	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: r.CreatedBy}
+	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: r.CreatedBy, AwaitType: r.AwaitType, AwaitID: r.AwaitID}
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {
@@ -427,6 +431,42 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project string
 		return "", fmt.Errorf("create the task: %w", err)
 	}
 	return createdID(out)
+}
+
+func (c *Client) NewWait(ctx context.Context, who, id, text, link string) (string, error) {
+	if err := ValidateID(id); err != nil {
+		return "", err
+	}
+	if err := ValidateText("TEXT", text); err != nil {
+		return "", err
+	}
+	if link != "" {
+		if err := ValidateText("LINK", link); err != nil {
+			return "", err
+		}
+	}
+	it, err := c.Show(ctx, who, id)
+	if err != nil {
+		return "", err
+	}
+	if it.Type != taskType {
+		return "", invalid("a wait goes with a task, and %s is a %s", id, TypeName(it))
+	}
+	args := []string{"gate", "create", "--type", "human", "--blocks", id, "--title=" + text}
+	if link != "" {
+		args = append(args, "--await-id="+link)
+	}
+	out, err := c.write(ctx, who, append(args, "--json")...)
+	if err != nil {
+		return "", fmt.Errorf("make a wait on %s: %w", id, err)
+	}
+	var made struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(out), &made); err != nil {
+		return "", errors.New("bd printed output that is not a gate")
+	}
+	return createdID([]byte(made.ID))
 }
 
 func (c *Client) Note(ctx context.Context, who, id, text string) error {
