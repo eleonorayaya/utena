@@ -103,7 +103,10 @@ func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.
 				tasks := mark
 				var ids []string
 				if mark != "?" {
-					ids = append(make([]string, 0, len(held[e.Name])), held[e.Name]...)
+					ids = held[e.Name]
+					if ids == nil {
+						ids = []string{}
+					}
 				}
 				if mark == "" {
 					tasks = "-"
