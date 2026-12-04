@@ -226,6 +226,10 @@ func (f workFilter) validate(cmd *cobra.Command, step string) error {
 	return validateTags(cmd, step, f.tags)
 }
 
+func (f workFilter) tree() bool { return !f.ready && !f.blocked && !f.mine }
+
+func (f workFilter) scoped() bool { return !f.mine || f.ready }
+
 func (f workFilter) query() api.WorkQuery {
 	return api.WorkQuery{Project: f.project, Tags: f.tags, Ready: f.ready, Blocked: f.blocked, Mine: f.mine}
 }
@@ -262,7 +266,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
-			if id.isAgent() && (!f.mine || f.ready) {
+			if id.isAgent() && f.scoped() {
 				printf(cmd.ErrOrStderr(), "utena: work ls: showing only the pieces given to workspace %s\n", id.ws)
 			}
 			if list.NoPieces {
@@ -276,7 +280,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 					list.WaitingOn = []api.WorkItem{}
 				}
 				printJSON(cmd.OutOrStdout(), list)
-			} else if !f.ready && !f.blocked && !f.mine {
+			} else if f.tree() {
 				printWorkTree(cmd.OutOrStdout(), list)
 			} else {
 				rows := make([][]string, 0, len(list.Items))

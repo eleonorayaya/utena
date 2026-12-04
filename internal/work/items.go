@@ -264,24 +264,14 @@ func (c *Client) OpenItems(ctx context.Context, who string, ids []string) ([]Ite
 	if len(args) == 1 {
 		return nil, nil
 	}
-	out, err := c.read(ctx, who, append(args, "--json")...)
+	found, err := c.readItems(ctx, who, "show "+strings.Join(args[1:], " "), append(args, "--json"))
 	if IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("show %s: %w", strings.Join(args[1:], " "), err)
+		return nil, err
 	}
-	found, err := parseItems(out)
-	if err != nil {
-		return nil, fmt.Errorf("show %s: %w", strings.Join(args[1:], " "), err)
-	}
-	open := found[:0]
-	for _, it := range found {
-		if it.Status != "closed" {
-			open = append(open, it)
-		}
-	}
-	return open, nil
+	return slices.DeleteFunc(found, func(it Item) bool { return it.Status == statusDone }), nil
 }
 
 func (c *Client) Children(ctx context.Context, who, id string) ([]Item, error) {

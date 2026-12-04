@@ -149,7 +149,8 @@ func (s *Service) listed(ctx context.Context, c Caller, kind work.ListKind, list
 	var ids []string
 	for _, it := range list {
 		for _, id := range it.After() {
-			if !listedIDs[id] && !slices.Contains(ids, id) {
+			if !listedIDs[id] {
+				listedIDs[id] = true
 				ids = append(ids, id)
 			}
 		}
