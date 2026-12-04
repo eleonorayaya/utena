@@ -576,10 +576,10 @@ func newWorkMove(e workCtx) *cobra.Command {
 }
 
 func newWorkAssign(e workCtx) *cobra.Command {
-	var ws string
+	var ws, to string
 	cmd := &cobra.Command{
-		Use:   "assign ID -w WS [NAME]",
-		Short: "Give a piece to a workspace, or a task to one of its agents",
+		Use:   "assign ID (-w WS [NAME] | --to PERSON)",
+		Short: "Give a piece to a workspace, or a task to one of its agents or to a person",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) < 1 || len(args) > 2 {
 				return errors.New("an ID and at most one agent NAME are required")
@@ -590,6 +590,25 @@ func newWorkAssign(e workCtx) *cobra.Command {
 			const step = "assign"
 			if err := validateIDs(cmd, step, args[0]); err != nil {
 				return err
+			}
+			toPerson := cmd.Flags().Changed("to")
+			if toPerson == cmd.Flags().Changed("w") {
+				return workUsage(cmd, step, "exactly one of -w and --to is required")
+			}
+			if toPerson {
+				if len(args) == 2 {
+					return workUsage(cmd, step, "--to takes no agent NAME")
+				}
+				if to != "me" && to != "owner" && !api.PersonPattern().MatchString(to) {
+					return workUsage(cmd, step, "--to %q must be me, owner or match %s", to, api.PersonPattern())
+				}
+				if err := repoConfigured(cmd, e.client); err != nil {
+					return err
+				}
+				if err := e.client.AssignWorkToPerson(cmd.Context(), args[0], to); err != nil {
+					return repoFail(cmd, "work "+step, err)
+				}
+				return nil
 			}
 			if !api.CallerPattern().MatchString(ws) {
 				return workUsage(cmd, step, "-w %q must match %s", ws, api.CallerPattern())
@@ -610,7 +629,8 @@ func newWorkAssign(e workCtx) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&ws, "w", "w", "", "the workspace to give the work to (required)")
+	cmd.Flags().StringVarP(&ws, "w", "w", "", "the workspace to give the work to")
+	cmd.Flags().StringVar(&to, "to", "", "the person to give a ready task to: a name, me or owner")
 	return cmd
 }
 

@@ -102,8 +102,9 @@ type WorkMoveRequest struct {
 }
 
 type WorkAssignRequest struct {
-	Workspace string `json:"workspace"`
+	Workspace string `json:"workspace,omitempty"`
 	Agent     string `json:"agent,omitempty"`
+	Person    string `json:"person,omitempty"`
 }
 
 type WorkTakeResponse struct {
@@ -199,6 +200,10 @@ func (c *Client) MoveWork(ctx context.Context, id, project string) error {
 
 func (c *Client) AssignWork(ctx context.Context, id, workspace, agent string) error {
 	return c.do(ctx, http.MethodPost, workItemPath(id)+"/assign", WorkAssignRequest{Workspace: workspace, Agent: agent}, nil)
+}
+
+func (c *Client) AssignWorkToPerson(ctx context.Context, id, person string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/assign", WorkAssignRequest{Person: person}, nil)
 }
 
 func (c *Client) TakeWork(ctx context.Context, id string) (WorkItem, error) {

@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 )
 
@@ -44,7 +45,7 @@ func requestLog(logger *slog.Logger) func(http.Handler) http.Handler {
 			start := time.Now()
 			defer func() {
 				attrs := []any{"method", r.Method, "path", r.URL.Path, "status", ww.Status(), "duration", time.Since(start)}
-				if sub := Subject(r.Context()); sub != "" {
+				if sub := api.Subject(r.Context()); sub != "" {
 					attrs = append(attrs, "sub", sub)
 				}
 				logger.InfoContext(r.Context(), "request", attrs...)

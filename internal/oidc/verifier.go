@@ -60,11 +60,12 @@ type header struct {
 }
 
 type claims struct {
-	Iss string          `json:"iss"`
-	Sub string          `json:"sub"`
-	Aud json.RawMessage `json:"aud"`
-	Exp *float64        `json:"exp"`
-	Nbf *float64        `json:"nbf"`
+	Iss               string          `json:"iss"`
+	Sub               string          `json:"sub"`
+	PreferredUsername string          `json:"preferred_username"`
+	Aud               json.RawMessage `json:"aud"`
+	Exp               *float64        `json:"exp"`
+	Nbf               *float64        `json:"nbf"`
 }
 
 func bearer(h string) (string, bool) {
@@ -83,59 +84,59 @@ func decodeSegment(seg string, into any) bool {
 	return json.Unmarshal(data, into) == nil
 }
 
-func (v *Verifier) Authenticate(ctx context.Context, authorization string) (string, string) {
+func (v *Verifier) Authenticate(ctx context.Context, authorization string) (subject, username, reason string) {
 	if authorization == "" {
-		return "", ReasonMissing
+		return "", "", ReasonMissing
 	}
 	token, ok := bearer(authorization)
 	if !ok {
-		return "", ReasonMalformed
+		return "", "", ReasonMalformed
 	}
 	segments := strings.Split(token, ".")
 	if len(segments) != 3 {
-		return "", ReasonMalformed
+		return "", "", ReasonMalformed
 	}
 	var h header
 	if !decodeSegment(segments[0], &h) || h.Alg != "RS256" || h.Kid == "" {
-		return "", ReasonMalformed
+		return "", "", ReasonMalformed
 	}
 	var c claims
 	if !decodeSegment(segments[1], &c) {
-		return "", ReasonMalformed
+		return "", "", ReasonMalformed
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(segments[2])
 	if err != nil {
-		return "", ReasonMalformed
+		return "", "", ReasonMalformed
 	}
 	entry, found := v.keys.lookup(ctx, h.Kid)
 	if !found || entry.kty != keyTypeRSA || entry.rsa == nil {
-		return "", ReasonSignature
+		return "", "", ReasonSignature
 	}
 	digest := sha256.Sum256([]byte(segments[0] + "." + segments[1]))
 	if rsa.VerifyPKCS1v15(entry.rsa, crypto.SHA256, digest[:], sig) != nil {
-		return "", ReasonSignature
+		return "", "", ReasonSignature
 	}
 	return v.checkClaims(c)
 }
 
-func (v *Verifier) checkClaims(c claims) (string, string) {
+func (v *Verifier) checkClaims(c claims) (subject, username, reason string) {
 	if c.Iss != v.issuer {
-		return "", ReasonIssuer
+		return "", "", ReasonIssuer
 	}
 	if !audienceHas(c.Aud, v.audience) {
-		return "", ReasonAudience
+		return "", "", ReasonAudience
 	}
 	if c.Exp == nil || c.Sub == "" {
-		return "", ReasonMalformed
+		return "", "", ReasonMalformed
 	}
 	now := v.keys.now()
 	if !now.Before(epoch(*c.Exp).Add(leeway)) {
-		return "", ReasonExpired
+		return "", "", ReasonExpired
 	}
 	if c.Nbf != nil && epoch(*c.Nbf).Add(-leeway).After(now) {
-		return "", ReasonExpired
+		return "", "", ReasonExpired
 	}
-	return c.Sub, ""
+	return c.Sub, c.PreferredUsername, ""
 }
 
 func epoch(seconds float64) time.Time {

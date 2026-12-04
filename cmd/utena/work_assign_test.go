@@ -254,12 +254,16 @@ func TestWorkAssign_RecordRefusals(t *testing.T) {
 func TestWorkAssign_UsageErrorsMakeNoCall(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
-		"no workspace":    {"work", "assign", "ut-1"},
-		"a bad workspace": {"work", "assign", "ut-1", "-w", "W S"},
-		"a bad id":        {"work", "assign", "bad id", "-w", "ws"},
-		"a bad name":      {"work", "assign", "ut-1", "Bad", "-w", "ws"},
-		"no id":           {"work", "assign", "-w", "ws"},
-		"three operands":  {"work", "assign", "ut-1", "impl", "x", "-w", "ws"},
+		"no workspace":               {"work", "assign", "ut-1"},
+		"a bad workspace":            {"work", "assign", "ut-1", "-w", "W S"},
+		"a bad id":                   {"work", "assign", "bad id", "-w", "ws"},
+		"a bad name":                 {"work", "assign", "ut-1", "Bad", "-w", "ws"},
+		"no id":                      {"work", "assign", "-w", "ws"},
+		"three operands":             {"work", "assign", "ut-1", "impl", "x", "-w", "ws"},
+		"both":                       {"work", "assign", "ut-1.2", "--to", "bob", "-w", "ws"},
+		"a bad person":               {"work", "assign", "ut-1.2", "--to", "-bob"},
+		"an empty person":            {"work", "assign", "ut-1.2", "--to", ""},
+		"a person and an agent name": {"work", "assign", "ut-1.2", "impl", "--to", "bob"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -292,6 +296,59 @@ func TestWorkAssign_ATaskIsClaimedAsTheAgent(t *testing.T) {
 		p.call("owner", "show", "ut-1.2", "--json", "--readonly"),
 		p.call("ws.impl", "update", "ut-1.2", "--claim"),
 	}, p.args())
+}
+
+func TestWorkAssign_ATaskIsClaimedAsThePersonNamed(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		to, actor string
+	}{
+		"a name":    {"bob", "person:bob"},
+		"me":        {"me", "owner"},
+		"the owner": {"owner", "owner"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", list(taskWith("ut-1.2", "open", "", dep("ut-1", "parent-child", "open"))), "", 0)
+			p.shim.ReplyFor("update", "", "", 0)
+
+			code, stdout, stderr := p.run("work", "assign", "ut-1.2", "--to", tc.to)
+
+			assert.Equal(t, 0, code, stderr)
+			assert.Empty(t, stdout)
+			assert.Equal(t, [][]string{
+				p.call("owner", "show", "ut-1.2", "--json", "--readonly"),
+				p.call(tc.actor, "update", "ut-1.2", "--claim"),
+			}, p.args())
+		})
+	}
+}
+
+func TestWorkAssign_APieceOrABlockedTaskIsRefusedForAPersonWithNoClaim(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		show string
+		msg  string
+	}{
+		"a piece":       {list(item("ut-1", "A piece", "epic", "open", "", "", "project:alpha")), "ut-1.2 is not ready: it is a piece, not a task"},
+		"a blocked one": {list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "ut-1.2 is not ready: it waits for ut-1.1 (open)"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", tc.show, "", 0)
+
+			code, stdout, stderr := p.run("work", "assign", "ut-1.2", "--to", "bob")
+
+			assert.Equal(t, 1, code)
+			assert.Empty(t, stdout)
+			assert.Contains(t, stderr, tc.msg)
+			assert.Equal(t, [][]string{p.call("owner", "show", "ut-1.2", "--json", "--readonly")}, p.args())
+		})
+	}
 }
 
 func TestWorkAssign_ATaskIsRefusedWithNoClaim(t *testing.T) {

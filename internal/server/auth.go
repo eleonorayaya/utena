@@ -9,13 +9,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 )
 
 const healthPath = "/healthz"
 
 type Authenticator interface {
-	Authenticate(ctx context.Context, authorization string) (subject, reason string)
+	Authenticate(ctx context.Context, authorization string) (subject, username, reason string)
 }
 
 type TokenAuth struct {
@@ -28,24 +29,17 @@ func NewTokenAuth(token string) *TokenAuth {
 	return &TokenAuth{want: sha256.Sum256([]byte(token))}
 }
 
-func (a *TokenAuth) Authenticate(_ context.Context, authorization string) (string, string) {
+func (a *TokenAuth) Authenticate(_ context.Context, authorization string) (subject, username, reason string) {
 	if presented, ok := bearer(authorization); ok {
 		got := sha256.Sum256([]byte(presented))
 		if subtle.ConstantTimeCompare(got[:], a.want[:]) == 1 {
-			return "", ""
+			return "", "", ""
 		}
 	}
 	if authorization == "" {
-		return "", "missing"
+		return "", "", "missing"
 	}
-	return "", "wrong"
-}
-
-type subjectKey struct{}
-
-func Subject(ctx context.Context) string {
-	s, _ := ctx.Value(subjectKey{}).(string)
-	return s
+	return "", "", "wrong"
 }
 
 func NewHandler(logger *slog.Logger, token string, controllers ...Controller) http.Handler {
@@ -72,10 +66,13 @@ func RequireAuth(logger *slog.Logger, auth Authenticator, next http.Handler, ope
 			next.ServeHTTP(w, r)
 			return
 		}
-		subject, reason := auth.Authenticate(r.Context(), r.Header.Get("Authorization"))
+		subject, username, reason := auth.Authenticate(r.Context(), r.Header.Get("Authorization"))
 		if reason == "" {
 			if subject != "" {
-				r = r.WithContext(context.WithValue(r.Context(), subjectKey{}, subject))
+				r = r.WithContext(api.WithSubject(r.Context(), subject))
+			}
+			if username != "" {
+				r = r.WithContext(api.WithUsername(r.Context(), username))
 			}
 			next.ServeHTTP(w, r)
 			return
