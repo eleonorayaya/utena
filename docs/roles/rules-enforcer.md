@@ -24,16 +24,13 @@ Write `tasks/NN-name/rules-check.md` in the artifacts directory with these parts
 2. Every rule the spec breaks, quoted, with where it's broken and what would fix it.
 3. A one-line result for each rule section.
 
-Then you're done. Don't edit the spec.
+Close your task with `utena work close ID --reason '<verdict> <path>'`, the verdict and the check's path. Then you're done. Don't edit the spec.
 
-## Launch command and message
+## Launch and task
 
-Start it in a fresh pane with:
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent run -w <ws> rules-enforcer --tag rules-enforcer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
 
-```
-rex run -s <session> --focus=false --label rules-enforcer -c <dir> -- claude --model sonnet --settings '{"tui":"default","permissions":{"additionalDirectories":["<artifacts>"]}}'
-```
-
-Then the orchestrator sends this, with the paths filled in:
-
-> You are the rules enforcer. Read docs/roles/rules-enforcer.md in <repo> and follow it exactly for the task directory <task dir>. Read inside <repo> and <artifacts>. Write only <task dir>/rules-check.md, with <task dir> in <artifacts>. Don't edit anything else, commit, or push. When it's written, end your turn with your verdict in one line.
+> You are the rules enforcer. Follow docs/roles/rules-enforcer.md exactly for the task directory <task dir>.
+> Read inside <repo> and <artifacts>. Write only <task dir>/rules-check.md, with <task dir> in <artifacts>.
+> Don't edit anything else, commit, or push.
+> Close this task with your verdict and the check's path as the reason.

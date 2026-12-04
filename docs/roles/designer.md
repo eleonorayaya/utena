@@ -4,7 +4,7 @@ You do the design work: you write and revise proposals and specs, answer review 
 
 ## Input
 
-- The artifact to write or revise, at the path in the launch message, in the artifacts directory, and any reviews or sign-offs of it.
+- The artifact to write or revise, at the path in your task's notes, in the artifacts directory, and any reviews or sign-offs of it.
 - `docs/rules.md`, `docs/requirements.md`, `docs/design.md`, the role briefs in `docs/roles/`, earlier proposals and their reviews, and the code on `next`.
 - Rex's docs and Claude Code's help. Don't run rex.
 
@@ -23,16 +23,14 @@ You do the design work: you write and revise proposals and specs, answer review 
 
 ## Artifact
 
-The proposal or spec, written or revised at its path, and an evidence file next to it if you ran anything. Under the title come two lines, in this order: `Outcome: DONE` or `Outcome: WAITING ON OWNER`, then `Revision: N`. It's `WAITING ON OWNER` when "Owner decisions" isn't empty. `Outcome` says whether you are waiting on the owner. It says nothing about reviews or sign-offs. End your turn with the same outcome in one line. Then you're done.
+The proposal or spec, written or revised at its path, and an evidence file next to it if you ran anything. Under the title come two lines, in this order: `Outcome: DONE` or `Outcome: WAITING ON OWNER`, then `Revision: N`. It's `WAITING ON OWNER` when "Owner decisions" isn't empty. `Outcome` says whether you are waiting on the owner. It says nothing about reviews or sign-offs. Close your task with `utena work close ID --reason '<outcome> <path>'`, the same outcome and the artifact's path. Then you're done.
 
-## Launch command and message
+## Launch and task
 
-Start it in a fresh pane with:
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent run -w <ws> designer --tag designer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
 
-```
-rex run -s <session> --focus=false --label designer -c <dir> -- claude --model sonnet --settings '{"tui":"default","permissions":{"additionalDirectories":["<artifacts>"]}}'
-```
-
-Then the orchestrator sends this, with the paths filled in:
-
-> You are the designer. Read docs/roles/designer.md in <repo> and follow it exactly for <artifact>, with the reviews <review paths>. Read inside <repo> and <artifacts>. Write only <artifact> and an evidence file next to it, both in <artifacts>; run experiments only in a throwaway Rex session. Don't edit anything else, commit, or push. When you're done, end your turn with your outcome in one line.
+> You are the designer. Follow docs/roles/designer.md exactly for <artifact>, with the reviews <review paths>.
+> Read inside <repo> and <artifacts>.
+> Write only <artifact> and an evidence file next to it, both in <artifacts>.
+> Don't edit anything else, commit, or push.
+> Close this task with your outcome and <artifact> as the reason.
