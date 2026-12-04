@@ -203,7 +203,9 @@ func (f *workFilter) addFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.mine, "mine", false, "only items the caller holds (with --ready: ready tasks the caller could take)")
 }
 
-func (f workFilter) validate(cmd *cobra.Command, step string, closed bool) error {
+func (f workFilter) validate(cmd *cobra.Command, step string) error {
+	closedFlag := cmd.Flags().Lookup("closed")
+	closed := closedFlag != nil && closedFlag.Value.String() == "true"
 	kinds := 0
 	for _, b := range []bool{f.ready || f.mine, f.blocked, closed} {
 		if b {
@@ -212,7 +214,7 @@ func (f workFilter) validate(cmd *cobra.Command, step string, closed bool) error
 	}
 	if kinds > 1 {
 		names := "--ready, --blocked and --mine"
-		if cmd.Flags().Lookup("closed") != nil {
+		if closedFlag != nil {
 			names = "--ready, --blocked, --closed and --mine"
 		}
 		return workUsage(cmd, step, "%s exclude each other; --mine --ready is the one pair that combines", names)
@@ -248,7 +250,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const step = "ls"
-			if err := f.validate(cmd, step, false); err != nil {
+			if err := f.validate(cmd, step); err != nil {
 				return err
 			}
 			id, err := e.identify(cmd, step, c)

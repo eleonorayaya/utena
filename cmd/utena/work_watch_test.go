@@ -326,3 +326,117 @@ func TestWorkWatch_UsageErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkWatch_MineFirstPollOnlyRecordsABaseline(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	mine := append(append([]string{}, plainList...), "--assignee", "owner")
+	p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress")), "", 0)
+	w := p.watch("--mine")
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress"), task("ut-1.2", "in_progress")), "", 0)
+
+	w.waitOut(taskCells("ut-1.2", "in_progress"))
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_CreatorLimitsWhichVanishedItemsAreLookedUp(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("show", list(task("ut-1.1", "closed")), "", 0)
+	p.shim.ReplyFor("children", "[]", "", 0)
+	p.shim.ReplyWhen(plainList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), createdBy(task("ut-1.2", "open"), "owner")), "", 0)
+	w := p.watch("--closed", "--creator", "ws.impl")
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyWhen(plainList, "[]", "", 0)
+
+	w.waitOut(taskCells("ut-1.1", "closed"))
+	w.afterMorePolls()
+	shows := 0
+	for _, a := range p.args() {
+		if a[4] == "show" {
+			shows++
+		}
+	}
+	assert.Equal(t, 1, shows)
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	var many []string
+	for i := range 100 {
+		many = append(many, task("ut-1."+strings.Repeat("x", i%3)+string(rune('a'+i%26))+string(rune('a'+i/26)), "open"))
+	}
+	p.shim.ReplyWhen(plainList, list(many...), "", 0)
+	w := p.watch()
+	require.Eventually(t, func() bool { return w.stderr.String() != "" }, 10*time.Second, 5*time.Millisecond)
+	w.afterMorePolls()
+
+	assert.Equal(t, "utena: work watch: showing the first 100 items\n", w.stderr.String())
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_AFailureAfterOutputKeepsTheOutputAndExits(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		stdout, stderr string
+		status, want   int
+	}{
+		"output that is not a list": {"not json", "", 0, 4},
+		"bd refuses":                {"", "refused", 1, 1},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
+			w := p.watch("--ready")
+			w.waitOut(taskCells("ut-1.1", "open"))
+
+			p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
+
+			require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+			assert.Equal(t, tc.want, w.stop())
+			assert.Equal(t, taskCells("ut-1.1", "open"), w.stdout.String())
+			assert.Contains(t, w.stderr.String(), "utena: work watch: ")
+		})
+	}
+}
+
+func TestWorkWatch_AClosedLookupThatFailsEndsTheWatch(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		stderr string
+		status int
+		want   int
+	}{
+		"bd cannot find the item": {"no issue found matching ut-1.1", 1, 3},
+		"bd cannot run":           {"", 0, 4},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			out := ""
+			if tc.status == 0 {
+				out = "not json"
+			}
+			p.shim.ReplyFor("show", out, tc.stderr, tc.status)
+			p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open")), "", 0)
+			w := p.watch("--closed")
+			w.afterMorePolls()
+
+			p.shim.ReplyWhen(plainList, "[]", "", 0)
+
+			require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+			assert.Equal(t, tc.want, w.stop())
+			assert.Empty(t, w.stdout.String())
+		})
+	}
+}

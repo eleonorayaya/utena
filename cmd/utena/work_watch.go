@@ -12,19 +12,21 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 )
 
-type workWatch struct {
+type watchFlags struct {
 	filter  workFilter
 	closed  bool
 	creator string
 	once    bool
 	asJSON  bool
+}
 
-	started   bool
-	seen      map[string]string
-	order     []string
-	noPieces  bool
-	capNoted  bool
-	wakeFirst bool
+type workWatch struct {
+	watchFlags
+	started  bool
+	seen     map[string]string
+	order    []string
+	noPieces bool
+	capNoted bool
 }
 
 func watchKey(it api.WorkItem) string {
@@ -63,7 +65,7 @@ func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.W
 				}
 			}
 		}
-	case w.started || w.wakeFirst:
+	case w.started || w.filter.ready:
 		for _, it := range items {
 			if before, ok := w.seen[it.ID]; !ok || before != current[it.ID] {
 				events = append(events, it)
@@ -112,24 +114,24 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 
 func newWorkWatch(e workCtx) *cobra.Command {
 	var c caller
-	w := &workWatch{}
+	var fl watchFlags
 	cmd := &cobra.Command{
 		Use:   "watch [-p PROJECT] [--tag TAG]... [--ready | --blocked | --closed | --mine | --mine --ready] [--creator NAME] [--once] [--json]",
 		Short: "Poll the work and print the items that appear or change",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const step = "watch"
-			if err := w.filter.validate(cmd, step, w.closed); err != nil {
+			if err := fl.filter.validate(cmd, step); err != nil {
 				return err
 			}
-			if cmd.Flags().Changed("creator") && w.creator == "" {
+			if cmd.Flags().Changed("creator") && fl.creator == "" {
 				return workUsage(cmd, step, "--creator needs a NAME")
 			}
 			id, err := e.identify(cmd, step, c)
 			if err != nil {
 				return err
 			}
-			w.wakeFirst = w.filter.ready
+			w := &workWatch{watchFlags: fl}
 			interval := e.lookup.env.watchIntervalValue()
 			for {
 				done, err := w.poll(cmd, id)
@@ -147,10 +149,10 @@ func newWorkWatch(e workCtx) *cobra.Command {
 		},
 	}
 	addCaller(cmd, &c)
-	w.filter.addFlags(cmd)
-	cmd.Flags().BoolVar(&w.closed, "closed", false, "report the items that get closed while watching")
-	cmd.Flags().StringVar(&w.creator, "creator", "", "only items created by this actor")
-	cmd.Flags().BoolVar(&w.once, "once", false, "exit 0 after the first poll that has an event")
-	cmd.Flags().BoolVar(&w.asJSON, "json", false, "print one {\"items\":[...]} line per poll that has events")
+	fl.filter.addFlags(cmd)
+	cmd.Flags().BoolVar(&fl.closed, "closed", false, "report the items that get closed while watching")
+	cmd.Flags().StringVar(&fl.creator, "creator", "", "only items created by this actor")
+	cmd.Flags().BoolVar(&fl.once, "once", false, "exit 0 after the first poll that has an event")
+	cmd.Flags().BoolVar(&fl.asJSON, "json", false, "print one {\"items\":[...]} line per poll that has events")
 	return cmd
 }
