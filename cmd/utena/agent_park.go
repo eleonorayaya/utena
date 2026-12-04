@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/api"
-	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -71,8 +70,7 @@ func parseWatch(cmd *cobra.Command, args []string) (*workWatch, error) {
 	var fl watchFlags
 	fl.addFlags(probe)
 	if err := probe.ParseFlags(args); err != nil {
-		printf(cmd.ErrOrStderr(), "utena: work watch: %v\n", err)
-		return nil, &exitCodeError{code: exitcode.Usage}
+		return nil, workUsage(cmd, "watch", "%v", err)
 	}
 	if probe.Flags().NArg() > 0 {
 		return nil, workUsage(cmd, "watch", "unexpected argument %q", probe.Flags().Arg(0))

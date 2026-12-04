@@ -36,6 +36,10 @@ func (s *Service) parked(ctx context.Context, target rex.Target, ws, name string
 	return false, classifyStep("parked", err)
 }
 
+func alreadyParked(name string) error {
+	return &Error{Code: ExitExists, Err: fmt.Errorf("park: %s is already parked", name)}
+}
+
 func (s *Service) ParkAgent(ctx context.Context, server, ws, name string, watch []string, prompt string) (string, error) {
 	if err := checkNames(ws, name); err != nil {
 		return "", err
@@ -75,12 +79,10 @@ func (s *Service) ParkAgent(ctx context.Context, server, ws, name string, watch 
 	}
 	root, ok := rex.Root(statuses)
 	if !ok {
-		parked, err := s.parked(ctx, target, ws, name)
-		if err != nil {
+		if parked, err := s.parked(ctx, target, ws, name); err != nil {
 			return "", err
-		}
-		if parked {
-			return "", &Error{Code: ExitExists, Err: fmt.Errorf("park: %s is already parked", name)}
+		} else if parked {
+			return "", alreadyParked(name)
 		}
 	}
 	if !ok || root.PID == 0 {
@@ -99,7 +101,7 @@ func (s *Service) ParkAgent(ctx context.Context, server, ws, name string, watch 
 	case exitParkNotWrapped:
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("park: %s was not started by the wrapper; restart it (agent stop, agent resume)", name)}
 	case exitParkExists:
-		return "", &Error{Code: ExitExists, Err: fmt.Errorf("park: %s is already parked", name)}
+		return "", alreadyParked(name)
 	case exitParkWrite:
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("park: could not write the request on the host; %s was not stopped", name)}
 	case exitParkKill:

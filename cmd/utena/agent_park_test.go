@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -17,15 +18,7 @@ import (
 const parkPID = 4242
 
 func rootWithPID(state string, pid int) string {
-	return statusReply(`{"id":"","state":"` + state + `","app":"x","owner":{"pid":` + strings.TrimSpace(strings.Repeat(" ", 0)) + itoa(pid) + `,"name":"2.1.333"}}`)
-}
-
-func itoa(n int) string {
-	digits := ""
-	for ; n > 0; n /= 10 {
-		digits = string(rune('0'+n%10)) + digits
-	}
-	return digits
+	return statusReply(fmt.Sprintf(`{"id":"","state":%q,"app":"x","owner":{"pid":%d,"name":"2.1.333"}}`, state, pid))
 }
 
 type parkWorld struct {
