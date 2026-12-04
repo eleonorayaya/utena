@@ -24,7 +24,7 @@ func TestLaunchScripts_ExportTheWorkspaceAndTheAgentBeforeTheProgram(t *testing.
 		"claude launch": {
 			script: func() string { s, _ := workspace.Claude{}.Launch("demo", "impl", "do it", "conv", opts); return s }(),
 			args:   func() []string { _, a := workspace.Claude{}.Launch("demo", "impl", "do it", "conv", opts); return a }(),
-			want:   []string{"demo", "impl", "do it", "conv", "--model", "m", "--x"}, program: "exec claude",
+			want:   []string{"demo", "impl", "do it", "conv", "--model", "m", "--x"}, program: "claude --settings",
 		},
 		"claude resume": {
 			script: func() string { s, _ := workspace.Claude{}.Resume("demo", "impl", "conv", opts); return s }(),

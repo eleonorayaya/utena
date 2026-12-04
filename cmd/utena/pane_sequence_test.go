@@ -110,7 +110,7 @@ func (w *seqWorld) onRun(args []string) ([]byte, error) {
 		b := &seqBlock{id: fmt.Sprintf("block:%03d", len(w.blocks)), label: flag("--label"), status: `{"records":[]}`}
 		script := args[slices.Index(args, "-c")+1]
 		switch {
-		case strings.Contains(script, "exec claude"):
+		case strings.Contains(script, "claude --settings"):
 			b.screen, b.status = claudeIdle, string(rex.Fixture(w.t, "status-e2-idle"))
 		case strings.Contains(script, "exec opencode"):
 			b.screen, b.status = ocReadyScreen, string(rex.Fixture(w.t, "status-app-idle"))

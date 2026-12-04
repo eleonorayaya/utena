@@ -117,3 +117,17 @@ func TestClient_CloseBlockBuildsTheCallAndPassesErrorsThrough(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestProgramStatus_ReadsTheOwnerProcessIDOfTheRootRecord(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return rex.Fixture(t, "status-e2-idle"), nil }}
+	records, err := rex.NewClient(runner).ProgramStatus(context.Background(), rex.Target{}, "block:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, ok := rex.Root(records)
+	if !ok || root.PID != 13970 {
+		t.Fatalf("got %+v", records)
+	}
+}
