@@ -20,6 +20,30 @@ func runTail(t *testing.T, run []string) []string {
 	return run[i+2:]
 }
 
+func TestAgentRunClaude_TheMergeAndMoveProgramsAreArgumentsAndNotScriptText(t *testing.T) {
+	t.Parallel()
+
+	rw := newUtenaWorld(t, "", "demo")
+	runner := newWorld().runner()
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1", "go")
+	equal(t, 0, code, stderr)
+
+	var run []string
+	for _, call := range callsOf(runner, "run") {
+		if !slices.Contains(call, "--wait") {
+			run = call
+		}
+	}
+	require.NotNil(t, run)
+	script := run[slices.Index(run, "-c")+1]
+	tail := run[slices.Index(run, "-c")+2:]
+	equal(t, []string{"sh", "demo", "agent1", "go"}, tail[:4])
+	equal(t, []string{workspace.MergeProgram, workspace.MoveProgram}, tail[5:7])
+	if strings.Contains(script, "JSON::PP") || strings.Contains(script, "realpath") {
+		t.Errorf("a program is in the script text: %q", script)
+	}
+}
+
 func onlyLaunch(t *testing.T, rw *utenaWorld) string {
 	t.Helper()
 	agents, err := rw.client.ListAgents(context.Background(), "demo")

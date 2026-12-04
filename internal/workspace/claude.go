@@ -6,12 +6,15 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const claudeDir = `w="$HOME/utena/workspaces/$1"; r=; for d in "$w"/*/; do [ -f "${d}.git" ] && { [ -n "$r" ] && { r=; break; }; r=$d; }; done`
+// claudeDir sets $w, the workspace root. A checkout is a folder in it with a `.git` file (what
+// `workspace checkout` makes); `docs`, dot folders and a user-made clone (a `.git` folder) are not.
+const claudeDir = `w="$HOME/utena/workspaces/$1"`
+
+const claudeEachCheckout = `for _d in "$w"/*/; do [ -f "${_d}.git" ] && `
 
 // rexGuard puts a `rex` that refuses ahead of the real one on the agent's PATH and
 // hands the real one to utena as UTENA_REX. $ur is the workspace root. It runs before
@@ -21,17 +24,19 @@ const claudeDir = `w="$HOME/utena/workspaces/$1"; r=; for d in "$w"/*/; do [ -f 
 // The 97 is the norex guard's exit code (internal/norex), written here too.
 const rexGuard = `{ x=${UTENA_REX:-$(command -v rex)}; [ -n "$x" ] && grep -q utena-agent-rex-stub "$x" 2>/dev/null && x=; if [ -n "$x" ]; then { mkdir -p "$ur/.utena/bin" && t=$ur/.utena/bin/rex.$$ && printf '%s\n' '#!/bin/sh' '# utena-agent-rex-stub' "echo 'utena: this agent must not run the real rex by accident; if the brief says to, run \"\$UTENA_REX\"' >&2" 'exit 97' >"$t" && chmod 755 "$t" && mv "$t" "$ur/.utena/bin/rex" && export UTENA_REX=$x PATH="$ur/.utena/bin:$PATH"; } || echo 'utena: could not write the rex stub; this agent has no guard' >&2; else echo 'utena: rex not found; this agent has no guard' >&2; fi; true; }`
 
-const claudeAddDir = `${r:+--add-dir "$w"}`
+// cs prints the one --settings value (merge.pl over every checkout). cl runs claude with it and one
+// --add-dir per checkout. cm moves the conversation file of an agent that an earlier utena started in a
+// checkout to the root's Claude folder (move.pl). $pm and $pv are the two programs, handed to the script
+// as arguments like the trust program.
+const claudeFuncs = `cs() { set --; ` + claudeEachCheckout + `set -- "$@" "${_d%/}"; done; perl -e "$pm" "$@" || { echo "utena: the checkouts' settings are not applied (perl failed or is missing)" >&2; echo '{"tui":"default"}'; }; }; cl() { ` + claudeEachCheckout + `set -- --add-dir "${_d%/}" "$@"; done; claude --settings "$(cs)" "$@"; }; cm() { set --; ` + claudeEachCheckout + `set -- "$@" "${_d%/}"; done; perl -e "$pv" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" "$i" "$PWD" "$@" 2>/dev/null; true; }; `
 
-const claudeBin = `claude --settings '{"tui":"default"}'`
-
-const claudeParkFuncs = `rc() { q=$1; shift; ` + claudeBin + ` "$@" ` + claudeAddDir + ` --resume "$i" ${q:+-- "$q"}; c=$?; [ "$c" -eq 0 ] || [ -f "$f" ] || { ` + claudeBin + ` "$@" ` + claudeAddDir + ` --session-id "$i" ${q:+-- "$q"}; c=$?; }; }; pw() { m=$(wc -l <"$f"); m=$((m-1)); set --; k=0; { while [ "$k" -lt "$m" ]; do IFS= read -r l; set -- "$@" "$l"; k=$((k+1)); done; IFS= read -r wp; } <"$f"; printf 'parked %s: waiting for: %s\n' "$UTENA_AGENT" "$*"; while :; do utena work watch --once "$@"; s=$?; case $s in 0) break ;; 4) sleep 30 ;; *) wp="park: work watch exited $s; the condition was not met. $wp"; break ;; esac; done; rm -f "$f"; }; `
+const claudeParkFuncs = claudeFuncs + `rc() { q=$1; shift; cm; cl "$@" --resume "$i" ${q:+-- "$q"}; c=$?; [ "$c" -eq 0 ] || [ -f "$f" ] || { cl "$@" --session-id "$i" ${q:+-- "$q"}; c=$?; }; }; pw() { m=$(wc -l <"$f"); m=$((m-1)); set --; k=0; { while [ "$k" -lt "$m" ]; do IFS= read -r l; set -- "$@" "$l"; k=$((k+1)); done; IFS= read -r wp; } <"$f"; printf 'parked %s: waiting for: %s\n' "$UTENA_AGENT" "$*"; while :; do utena work watch --once "$@"; s=$?; case $s in 0) break ;; 4) sleep 30 ;; *) wp="park: work watch exited $s; the condition was not met. $wp"; break ;; esac; done; rm -f "$f"; }; `
 
 const claudeParkLoop = `while [ -f "$f" ]; do pw; rc "$wp" "$@"; done; exit "$c"`
 
-const claudeScript = claudeDir + `; cd "${r:-$w}" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && ur=$w && ` + rexGuard + ` && f=$w/.utena/park/$2 && rm -f "$f" && p=$3 && i=$4 && shift 4 && { ` + claudeParkFuncs + `` + claudeBin + ` ` + claudeAddDir + ` --session-id "$i" "$@" ${p:+-- "$p"}; c=$?; ` + claudeParkLoop + `; }`
+const claudeScript = claudeDir + `; cd "$w" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && ur=$w && ` + rexGuard + ` && f=$w/.utena/park/$2 && rm -f "$f" && p=$3 && i=$4 && pm=$5 && pv=$6 && shift 6 && { ` + claudeParkFuncs + `cl --session-id "$i" "$@" ${p:+-- "$p"}; c=$?; ` + claudeParkLoop + `; }`
 
-const claudeResumeScript = claudeDir + `; cd "${r:-$w}" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; ur=$w; ` + rexGuard + `; f=$w/.utena/park/$2; rm -f "$f"; i=$3; shift 3; ` + claudeParkFuncs + `rc "" "$@"; ` + claudeParkLoop
+const claudeResumeScript = claudeDir + `; cd "$w" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; ur=$w; ` + rexGuard + `; f=$w/.utena/park/$2; rm -f "$f"; i=$3; pm=$4; pv=$5; shift 5; ` + claudeParkFuncs + `rc "" "$@"; ` + claudeParkLoop
 
 const trustMsg = "trust this folder"
 
@@ -45,12 +50,16 @@ const (
 )
 
 //go:embed trust.sh
-var trustFile string
-
-var TrustScript = strings.Replace(trustFile, "#claudeDir", claudeDir, 1)
+var TrustScript string
 
 //go:embed trust.pl
 var TrustProgram string
+
+//go:embed merge.pl
+var MergeProgram string
+
+//go:embed move.pl
+var MoveProgram string
 
 type Claude struct{}
 
@@ -77,19 +86,19 @@ func claudeOptionArgs(opts LaunchOptions) []string {
 }
 
 func (Claude) Launch(ws, name, prompt, id string, opts LaunchOptions) (string, []string) {
-	return claudeScript, append([]string{ws, name, prompt, id}, claudeOptionArgs(opts)...)
+	return claudeScript, append([]string{ws, name, prompt, id, MergeProgram, MoveProgram}, claudeOptionArgs(opts)...)
 }
 
 func (Claude) Resume(ws, name, id string, opts LaunchOptions) (string, []string) {
-	return claudeResumeScript, append([]string{ws, name, id}, claudeOptionArgs(opts)...)
+	return claudeResumeScript, append([]string{ws, name, id, MergeProgram, MoveProgram}, claudeOptionArgs(opts)...)
 }
 
 func (Claude) CheckOptions(LaunchOptions) error {
 	return nil
 }
 
-func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error {
-	err := client.RunScript(ctx, target, TrustScript, []string{TrustProgram, ws})
+func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, _ string) error {
+	err := client.RunScript(ctx, target, TrustScript, []string{TrustProgram})
 	if err == nil {
 		return nil
 	}
