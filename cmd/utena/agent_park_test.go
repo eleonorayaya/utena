@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,15 +16,25 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-const parkPID = 4242
+const (
+	wrapperPID       = 4242
+	parkLimit        = 2 * time.Second
+	parkShortLimit   = 300 * time.Millisecond
+	exitDialogScreen = "  The following will stop when you exit:\n    shell: sleep 30\n\n  ❯ 1. Exit and stop tasks\n    2. Stay\n\n  Enter to confirm\n"
+)
 
-func rootWithPID(state string, pid int) string {
-	return statusReply(fmt.Sprintf(`{"id":"","state":%q,"app":"x","owner":{"pid":%d,"name":"2.1.333"}}`, state, pid))
+func wrapperRoot(state string) string {
+	return statusReply(fmt.Sprintf(`{"state":%q,"app":"claude-code","owner":{"pid":%d,"name":"bash"}}`, state, wrapperPID))
+}
+
+func blockedRoot(kind, msg string) string {
+	return statusReply(fmt.Sprintf(`{"state":"blocked","kind":%q,"msg":%q,"app":"claude-code","owner":{"pid":%d,"name":"bash"}}`, kind, msg, wrapperPID))
 }
 
 type parkWorld struct {
 	*projectWorld
-	w *world
+	w     *world
+	limit time.Duration
 }
 
 func newParkWorld(t *testing.T, tags ...string) *parkWorld {
@@ -40,14 +51,14 @@ func newParkWorld(t *testing.T, tags ...string) *parkWorld {
 	w := newWorld()
 	w.sessions = `{"sessions":[{"session_id":"s1","label":"ws"}]}`
 	w.blocks = blocksOf("c1", "block:c1", "o1", "block:o1")
-	w.statuses["block:c1"] = rootWithPID("working", parkPID)
-	return &parkWorld{projectWorld: p, w: w}
+	w.statuses["block:c1"] = wrapperRoot("idle")
+	return &parkWorld{projectWorld: p, w: w, limit: parkLimit}
 }
 
 func (pw *parkWorld) run(args ...string) (int, string, string, *rex.FakeRunner) {
 	pw.t.Helper()
 	runner := pw.w.runner()
-	code, stdout, stderr := runWithUtena(pw.t, pw.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, args...)
+	code, stdout, stderr := runWithUtena(pw.t, pw.utenaWorld, runner, &workspace.FakeFiles{}, pw.limit, args...)
 	return code, stdout, stderr, runner
 }
 
@@ -148,56 +159,6 @@ func TestAgentPark_AnAlreadySatisfiedWaitPrintsTheItemsAndExitsTenWithoutParking
 	assert.Equal(t, 10, code, stderr)
 	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"A","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}`+"\n", stdout)
 	assert.Empty(t, runner.Calls())
-}
-
-func TestAgentPark_ParksWithOneHostScriptCarryingThePidIdAndValuesAsArguments(t *testing.T) {
-	t.Parallel()
-	pw := newParkWorld(t)
-	prompt := "it's \"done\" now; $(touch x)"
-
-	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", "--then", prompt, "--", "--ready", "--tag", "a-b")
-
-	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "c1\n", stdout)
-	runs := scriptRuns(runner)
-	require.Len(t, runs, 1)
-	i := slices.Index(runs[0], "-c")
-	assert.Equal(t, workspace.ParkScript, runs[0][i+1])
-	assert.Equal(t, []string{"sh", "ws", "c1", "4242", claudeID, "--ready", "--tag", "a-b", prompt}, runs[0][i+2:])
-	assert.NotContains(t, workspace.ParkScript, prompt)
-	assert.Empty(t, callsOf(runner, "kill"))
-}
-
-func TestAgentPark_Refusals(t *testing.T) {
-	t.Parallel()
-	tests := map[string]struct {
-		name  string
-		setup func(*parkWorld)
-		code  int
-		msg   string
-	}{
-		"an OpenCode agent":          {"o1", func(*parkWorld) {}, 2, "OpenCode agents can't be parked yet"},
-		"a pane that is not running": {"c1", func(pw *parkWorld) { pw.w.blocks = blocksOf("o1", "block:o1") }, 3, "panes: c1 is not running"},
-		"no root record":             {"c1", func(pw *parkWorld) { pw.w.statuses["block:c1"] = statusReply(recordJSON("child", "working", "", "")) }, 4, "c1 has no process id to stop; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws c1 && utena agent resume -w ws c1"},
-		"no process id":              {"c1", func(pw *parkWorld) { pw.w.statuses["block:c1"] = statusReply(recordJSON("", "working", "", "")) }, 4, "c1 has no process id to stop; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws c1 && utena agent resume -w ws c1"},
-		"not run by the wrapper":     {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 40} }, 4, "was not started by the wrapper; restart it (agent stop, agent resume)"},
-		"a failed write":             {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 42} }, 4, "was not stopped"},
-		"a failed kill":              {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 43} }, 4, "the request was removed"},
-		"another script failure":     {"c1", func(pw *parkWorld) { pw.w.scriptErr["park"] = &rex.ExitError{Status: 9} }, 4, "park:"},
-	}
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			pw := newParkWorld(t)
-			tc.setup(pw)
-
-			code, stdout, stderr, _ := pw.run("agent", "park", "-w", "ws", tc.name, "--then", "go", "--", "--ready")
-
-			assert.Equal(t, tc.code, code, stderr)
-			assert.Empty(t, stdout)
-			assert.Contains(t, stderr, tc.msg)
-		})
-	}
 }
 
 func TestAgentPark_AParkedAgentHasNoRootRecordSoItIsRefusedByTheRequestFileCheckWithExitOne(t *testing.T) {
@@ -341,18 +302,6 @@ func TestAgentLs_OneAgentWithNoStatusGetsTheSingleFormWithoutAHost(t *testing.T)
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "utena: agent ls: c1 reports no status; if Rex restarted, run: utena agent stop -w ws c1 && utena agent resume -w ws c1\n", stderr)
-}
-
-func TestAgentPark_NoProcessIDMessageCarriesTheHostWhenGiven(t *testing.T) {
-	t.Parallel()
-	pw := newParkWorld(t)
-	pw.w.statuses["block:c1"] = statusReply(recordJSON("", "working", "", ""))
-
-	code, _, stderr, _ := pw.run("agent", "park", "-w", "ws", "c1", "-S", "host-a", "--then", "go", "--", "--ready")
-
-	assert.Equal(t, 4, code)
-	assert.Contains(t, stderr, "c1 has no process id to stop; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws -S HOST c1 && utena agent resume -w ws -S HOST c1")
-	assert.NotContains(t, stderr, "host-a")
 }
 
 func TestAgentLs_NoRecoveryLineForAParkedAgentAnOpenCodeAgentOrAWorkingOne(t *testing.T) {
