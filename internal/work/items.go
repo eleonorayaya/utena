@@ -726,15 +726,17 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		return out, nil
 	}
 	if o.Kind == ListBlocked {
-		for _, name := range names {
-			if _, err := label(name); err != nil {
+		projectLabels := make([]string, len(names))
+		for i, name := range names {
+			l, err := label(name)
+			if err != nil {
 				return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 			}
+			projectLabels[i] = l
 		}
 		results := make([][]Item, len(names))
 		err := Each(ctx, len(names), func(ctx context.Context, i int) error {
-			l, _ := label(names[i])
-			args := append(append([]string{"blocked", "-l", l}, labels...), "--json")
+			args := append(append([]string{"blocked", "-l", projectLabels[i]}, labels...), "--json")
 			items, err := c.readItems(ctx, who, "list blocked tasks of "+names[i], args)
 			results[i] = items
 			return err

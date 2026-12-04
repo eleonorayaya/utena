@@ -19,6 +19,8 @@ func TestEach_RunsEveryIndexOnceAndAtMostFourAtATime(t *testing.T) {
 	var running, most atomic.Int32
 	var mu sync.Mutex
 	seen := map[int]int{}
+	gate := make(chan struct{})
+	var open sync.Once
 
 	err := work.Each(context.Background(), 20, func(_ context.Context, i int) error {
 		now := running.Add(1)
@@ -28,7 +30,14 @@ func TestEach_RunsEveryIndexOnceAndAtMostFourAtATime(t *testing.T) {
 				break
 			}
 		}
-		time.Sleep(5 * time.Millisecond)
+		if now == 4 {
+			open.Do(func() { close(gate) })
+		}
+		select {
+		case <-gate:
+		case <-time.After(10 * time.Second):
+			return errors.New("four calls never ran at once")
+		}
 		running.Add(-1)
 		mu.Lock()
 		seen[i]++
@@ -41,8 +50,36 @@ func TestEach_RunsEveryIndexOnceAndAtMostFourAtATime(t *testing.T) {
 	for i, n := range seen {
 		assert.Equal(t, 1, n, i)
 	}
-	assert.LessOrEqual(t, most.Load(), int32(4))
-	assert.Greater(t, most.Load(), int32(1))
+	assert.Equal(t, int32(4), most.Load())
+}
+
+func TestEach_APanicInACallIsAnErrorAndCancelsTheOthers(t *testing.T) {
+	t.Parallel()
+	var started atomic.Int32
+
+	err := work.Each(context.Background(), 40, func(ctx context.Context, i int) error {
+		started.Add(1)
+		if i == 0 {
+			panic("boom")
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "panicked: boom")
+	assert.Less(t, started.Load(), int32(40))
+}
+
+func TestGuard_TurnsAPanicIntoAnErrorAndPassesAnErrorThrough(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+
+	assert.ErrorIs(t, work.Guard(func() error { return boom }), boom)
+	assert.NoError(t, work.Guard(func() error { return nil }))
+	err := work.Guard(func() error { panic("boom") })
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "panicked")
 }
 
 func TestEach_TheFirstErrorCancelsTheRestAndIsReturned(t *testing.T) {

@@ -263,7 +263,6 @@ if [ -f "$D/rendezvous" ]; then
 		[ "$waited" -le "$limit" ] || refuse 'the rendezvous timed out'
 		sleep 0.02
 	done
-	sleep 0.2
 fi
 : > "$c/args"
 if [ $# -gt 0 ]; then printf '%s\0' "$@" > "$c/args"; fi
