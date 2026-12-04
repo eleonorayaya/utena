@@ -84,6 +84,14 @@ type WorkTagsRequest struct {
 	Tags []string `json:"tags"`
 }
 
+type WorkTitleRequest struct {
+	Title string `json:"title"`
+}
+
+type WorkAfterRequest struct {
+	After []string `json:"after"`
+}
+
 type WorkCloseRequest struct {
 	Reason string `json:"reason,omitempty"`
 }
@@ -166,6 +174,18 @@ func (c *Client) AddWorkTags(ctx context.Context, id string, tags []string) erro
 
 func (c *Client) RemoveWorkTag(ctx context.Context, id, tag string) error {
 	return c.do(ctx, http.MethodDelete, workItemPath(id)+"/tags/"+url.PathEscape(tag), nil, nil)
+}
+
+func (c *Client) RetitleWork(ctx context.Context, id, title string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/title", WorkTitleRequest{Title: title}, nil)
+}
+
+func (c *Client) AddWorkAfter(ctx context.Context, id string, deps []string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/after", WorkAfterRequest{After: deps}, nil)
+}
+
+func (c *Client) RemoveWorkAfter(ctx context.Context, id, dep string) error {
+	return c.do(ctx, http.MethodDelete, workItemPath(id)+"/after/"+url.PathEscape(dep), nil, nil)
 }
 
 func (c *Client) CloseWork(ctx context.Context, id, reason string) error {

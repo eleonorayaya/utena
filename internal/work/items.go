@@ -466,6 +466,59 @@ func (c *Client) Tag(ctx context.Context, who, id string, tags []string, remove 
 	return nil
 }
 
+func (c *Client) Retitle(ctx context.Context, who, id, title string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if err := ValidateText("TITLE", title); err != nil {
+		return err
+	}
+	if _, err := c.write(ctx, who, "update", id, "--title="+title); err != nil {
+		return fmt.Errorf("retitle %s: %w", id, err)
+	}
+	return nil
+}
+
+func (c *Client) AddAfter(ctx context.Context, who, id string, deps []string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if len(deps) == 0 {
+		return invalid("at least one ID to wait for is required")
+	}
+	for _, dep := range deps {
+		if err := ValidateID(dep); err != nil {
+			return err
+		}
+	}
+	it, err := c.Show(ctx, who, id)
+	if err != nil {
+		return err
+	}
+	if it.Type != taskType {
+		return invalid("after goes with a task, and %s is a %s", id, TypeName(it))
+	}
+	for _, dep := range deps {
+		if _, err := c.write(ctx, who, "dep", "add", id, dep); err != nil {
+			return fmt.Errorf("make %s wait for %s: %w", id, dep, err)
+		}
+	}
+	return nil
+}
+
+func (c *Client) RemoveAfter(ctx context.Context, who, id, dep string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if err := ValidateID(dep); err != nil {
+		return err
+	}
+	if _, err := c.write(ctx, who, "dep", "rm", id, dep); err != nil {
+		return fmt.Errorf("stop %s waiting for %s: %w", id, dep, err)
+	}
+	return nil
+}
+
 func (c *Client) Close(ctx context.Context, who, id, reason string) error {
 	if err := ValidateID(id); err != nil {
 		return err

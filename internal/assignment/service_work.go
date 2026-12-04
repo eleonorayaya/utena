@@ -195,6 +195,18 @@ func (s *Service) Tag(ctx context.Context, c Caller, id string, tags []string, r
 	return work.AppError(s.work.Tag(ctx, c.Actor, id, tags, remove))
 }
 
+func (s *Service) Retitle(ctx context.Context, c Caller, id, title string) error {
+	return work.AppError(s.work.Retitle(ctx, c.Actor, id, title))
+}
+
+func (s *Service) AddAfter(ctx context.Context, c Caller, id string, deps []string) error {
+	return work.AppError(s.work.AddAfter(ctx, c.Actor, id, deps))
+}
+
+func (s *Service) RemoveAfter(ctx context.Context, c Caller, id, dep string) error {
+	return work.AppError(s.work.RemoveAfter(ctx, c.Actor, id, dep))
+}
+
 func (s *Service) Close(ctx context.Context, c Caller, id, reason string) error {
 	return work.AppError(s.work.Close(ctx, c.Actor, id, reason))
 }

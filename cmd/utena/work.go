@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -32,7 +33,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkTag(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkTag(e), newWorkEdit(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
 	return group
 }
 
@@ -448,6 +449,51 @@ func newWorkTag(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().BoolVar(&remove, "rm", false, "remove the tags instead of adding them")
+	return cmd
+}
+
+func newWorkEdit(e workCtx) *cobra.Command {
+	var c caller
+	var title string
+	var after, noAfter []string
+	cmd := &cobra.Command{
+		Use:   "edit ID [--title TITLE] [--after ID]... [--no-after ID]...",
+		Short: "Change the title of an item or what a task waits for",
+		Args:  exactlyOne("ID"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const step = "edit"
+			return e.simple(cmd, step, c, args[0], func(ctx context.Context, client *api.Client) error {
+				for _, dep := range noAfter {
+					if err := client.RemoveWorkAfter(ctx, args[0], dep); err != nil {
+						return err
+					}
+				}
+				if len(after) > 0 {
+					if err := client.AddWorkAfter(ctx, args[0], after); err != nil {
+						return err
+					}
+				}
+				if cmd.Flags().Changed("title") {
+					return client.RetitleWork(ctx, args[0], title)
+				}
+				return nil
+			}, func() error {
+				if !cmd.Flags().Changed("title") && len(after) == 0 && len(noAfter) == 0 {
+					return workUsage(cmd, step, "at least one of --title, --after and --no-after is required")
+				}
+				if cmd.Flags().Changed("title") {
+					if err := api.ValidateText("TITLE", title); err != nil {
+						return workUsage(cmd, step, "%v", err)
+					}
+				}
+				return validateIDs(cmd, step, slices.Concat(after, noAfter)...)
+			})
+		},
+	}
+	addCaller(cmd, &c)
+	cmd.Flags().StringVar(&title, "title", "", "the new title")
+	cmd.Flags().StringArrayVar(&after, "after", nil, "make the task wait for this item (repeatable)")
+	cmd.Flags().StringArrayVar(&noAfter, "no-after", nil, "stop the task waiting for this item (repeatable)")
 	return cmd
 }
 
