@@ -24,6 +24,12 @@ func addCaller(cmd *cobra.Command, c *caller) {
 	cmd.Flags().StringVar(&c.agent, "as", "", "name of the calling agent (with -w)")
 }
 
+func flagCaller(cmd *cobra.Command) caller {
+	ws, _ := cmd.Flags().GetString("w")
+	agent, _ := cmd.Flags().GetString("as")
+	return caller{ws: ws, agent: agent}
+}
+
 type workCtx struct {
 	client *api.Client
 	lookup hostLookup
@@ -55,35 +61,43 @@ type identity struct {
 
 func (id identity) isAgent() bool { return id.ws != "" }
 
-func (e workCtx) identify(cmd *cobra.Command, step string, c caller) (identity, error) {
+func resolveCaller(cmd *cobra.Command, env environment, c caller) (caller, error) {
 	hasW, hasAs := cmd.Flags().Changed("w"), cmd.Flags().Changed("as")
 	wName, aName := "-w", "--as"
 	if !hasW && !hasAs {
-		ws, agent := e.lookup.env.lookupValue(envWorkspace), e.lookup.env.lookupValue(envAgent)
+		ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
 		if ws == "" && agent == "" {
-			if err := repoConfigured(cmd, e.client); err != nil {
-				return identity{}, err
-			}
-			return identity{client: e.client}, nil
+			return caller{}, nil
 		}
 		if ws == "" || agent == "" {
-			return identity{}, workUsage(cmd, step, "%s and %s go together: set both or neither", envWorkspace, envAgent)
+			return caller{}, fmt.Errorf("%s and %s go together: set both or neither", envWorkspace, envAgent)
 		}
 		c = caller{ws: ws, agent: agent}
 		wName, aName = envWorkspace, envAgent
 	} else if hasW != hasAs {
-		return identity{}, workUsage(cmd, step, "-w and --as go together: give both or neither")
+		return caller{}, errors.New("-w and --as go together: give both or neither")
 	}
 	if !api.CallerPattern().MatchString(c.ws) {
-		return identity{}, workUsage(cmd, step, "%s %q must match %s", wName, c.ws, api.CallerPattern())
+		return caller{}, fmt.Errorf("%s %q must match %s", wName, c.ws, api.CallerPattern())
 	}
 	if !api.CallerPattern().MatchString(c.agent) {
-		return identity{}, workUsage(cmd, step, "%s %q must match %s", aName, c.agent, api.CallerPattern())
+		return caller{}, fmt.Errorf("%s %q must match %s", aName, c.agent, api.CallerPattern())
+	}
+	return c, nil
+}
+
+func (e workCtx) identify(cmd *cobra.Command, step string, c caller) (identity, error) {
+	who, err := resolveCaller(cmd, e.lookup.env, c)
+	if err != nil {
+		return identity{}, workUsage(cmd, step, "%v", err)
 	}
 	if err := repoConfigured(cmd, e.client); err != nil {
 		return identity{}, err
 	}
-	return identity{client: e.client.As(c.ws, c.agent), ws: c.ws, agent: c.agent}, nil
+	if who.ws == "" {
+		return identity{client: e.client}, nil
+	}
+	return identity{client: e.client.As(who.ws, who.agent), ws: who.ws, agent: who.agent}, nil
 }
 
 func (e environment) lookupValue(name string) string {
