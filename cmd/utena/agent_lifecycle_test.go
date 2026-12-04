@@ -110,7 +110,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 		}
 	}
 	equal(t, 0, len(callsOf(runner, "cp")), "the agents come from the utena server, not from host files")
-	equal(t, 0, len(callsOf(runner, "run")), "no script runs")
+	equal(t, 1, len(callsOf(runner, "run")), "only u1, a Claude agent with a pane and no root record, pays for the parked check")
 	equal(t, 0, len(files.Calls()))
 }
 
@@ -592,7 +592,7 @@ func TestAgentRun_AFailedReadyStepKeepsTheRow(t *testing.T) {
 func TestAgentRun_ClaudeScriptHasTheIDBeforeTheDoubleDash(t *testing.T) {
 	t.Parallel()
 
-	i, j := strings.Index(wantClaudeScript, `--session-id "$i"`), strings.Index(wantClaudeScript, "-- ")
+	i, j := strings.Index(wantClaudeScript, `--session-id "$i" "$@"`), strings.Index(wantClaudeScript, `-- "$p"`)
 	if i < 0 || i > j {
 		t.Fatalf("script %q", wantClaudeScript)
 	}

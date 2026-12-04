@@ -17,6 +17,24 @@ type watchFlags struct {
 	asJSON  bool
 }
 
+func (fl *watchFlags) addFlags(cmd *cobra.Command) {
+	fl.filter.addFlags(cmd)
+	cmd.Flags().BoolVar(&fl.filter.closed, "closed", false, "report the items that get closed while watching")
+	cmd.Flags().StringVar(&fl.creator, "creator", "", "only items created by this actor")
+	cmd.Flags().BoolVar(&fl.once, "once", false, "exit 0 after the first poll that has an event")
+	cmd.Flags().BoolVar(&fl.asJSON, "json", false, "print one {\"items\":[...]} line per poll that has events")
+}
+
+func (fl watchFlags) validate(cmd *cobra.Command, step string) error {
+	if err := fl.filter.validate(cmd, step); err != nil {
+		return err
+	}
+	if cmd.Flags().Changed("creator") && fl.creator == "" {
+		return workUsage(cmd, step, "--creator needs a NAME")
+	}
+	return nil
+}
+
 type workWatch struct {
 	watchFlags
 	started  bool
@@ -114,11 +132,8 @@ func newWorkWatch(e workCtx) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const step = "watch"
-			if err := fl.filter.validate(cmd, step); err != nil {
+			if err := fl.validate(cmd, step); err != nil {
 				return err
-			}
-			if cmd.Flags().Changed("creator") && fl.creator == "" {
-				return workUsage(cmd, step, "--creator needs a NAME")
 			}
 			id, err := e.identify(cmd, step, c)
 			if err != nil {
@@ -142,10 +157,6 @@ func newWorkWatch(e workCtx) *cobra.Command {
 		},
 	}
 	addCaller(cmd, &c)
-	fl.filter.addFlags(cmd)
-	cmd.Flags().BoolVar(&fl.filter.closed, "closed", false, "report the items that get closed while watching")
-	cmd.Flags().StringVar(&fl.creator, "creator", "", "only items created by this actor")
-	cmd.Flags().BoolVar(&fl.once, "once", false, "exit 0 after the first poll that has an event")
-	cmd.Flags().BoolVar(&fl.asJSON, "json", false, "print one {\"items\":[...]} line per poll that has events")
+	fl.addFlags(cmd)
 	return cmd
 }

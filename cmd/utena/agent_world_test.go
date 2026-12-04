@@ -16,16 +16,16 @@ import (
 )
 
 const (
-	paneID           = "block:pane1"
-	wantClaudeScript = `cd "$HOME/utena/workspaces/$1" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && p=$3 && i=$4 && shift 4 && exec claude --settings '{"tui":"default"}' --session-id "$i" "$@" ${p:+-- "$p"}`
-	wantClaudeResume = `cd "$HOME/utena/workspaces/$1" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; i=$3; shift 3; claude --settings '{"tui":"default"}' "$@" --resume "$i" || claude --settings '{"tui":"default"}' "$@" --session-id "$i"`
+	paneID = "block:pane1"
 
 	claudeIdle = "  Claude Code\n\n ❯ reply with just the word ok\n"
 )
 
 var (
-	agentKinds  = []string{"claude", "opencode"}
-	statusKinds = []string{"claude", "other"}
+	wantClaudeScript, _ = workspace.Claude{}.Launch("", "", "", "", workspace.LaunchOptions{})
+	wantClaudeResume, _ = workspace.Claude{}.Resume("", "", "", workspace.LaunchOptions{})
+	agentKinds          = []string{"claude", "opencode"}
+	statusKinds         = []string{"claude", "other"}
 )
 
 func recordJSON(id, state, kind, msg string) string {
@@ -62,6 +62,7 @@ type world struct {
 	trustExit int
 	statuses  map[string]string
 	scriptErr map[string]*rex.ExitError
+	parked    map[string]bool
 	ocs       []*fakeOpenCode
 	ocSetup   func(o *fakeOpenCode)
 }
@@ -85,6 +86,7 @@ func newWorld() *world {
 		failOn:    map[string]error{},
 		statuses:  map[string]string{},
 		scriptErr: map[string]*rex.ExitError{},
+		parked:    map[string]bool{},
 	}
 }
 
@@ -103,6 +105,10 @@ func scriptKind(args []string) string {
 		return "write"
 	case strings.Contains(script, "rm -rf"):
 		return "delete"
+	case script == workspace.ParkScript:
+		return "park"
+	case strings.Contains(script, ".utena/park/$2") && strings.Contains(script, "exit 20"):
+		return "parked"
 	}
 	return "other"
 }
@@ -162,6 +168,9 @@ func (w *world) onRun(args []string) ([]byte, error) {
 			kind := scriptKind(args)
 			if kind != "other" {
 				w.ops = append(w.ops, "script:"+kind)
+			}
+			if kind == "parked" && !w.parked[last] {
+				return nil, &rex.ExitError{Status: 20}
 			}
 			if kind == "trust" && w.trustExit != 0 {
 				return nil, &rex.ExitError{Status: w.trustExit, Stderr: "boom\n"}

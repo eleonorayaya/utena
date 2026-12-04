@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
@@ -17,10 +18,10 @@ func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLooku
 	return group
 }
 
-func newAgent(stderr io.Writer, service *workspace.Service, lookup hostLookup, claims *claimHook) *cobra.Command {
+func newAgent(stderr io.Writer, service *workspace.Service, client *api.Client, lookup hostLookup, claims *claimHook) *cobra.Command {
 	group := &cobra.Command{Use: "agent", Short: "Start coding agents in a workspace"}
 	groupOnly(group, stderr)
-	group.AddCommand(newAgentRun(service, lookup), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentRm(service, lookup, claims))
+	group.AddCommand(newAgentRun(service, lookup), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentRm(service, lookup, claims), newAgentPark(service, client, lookup), newAgentResume(service, lookup))
 	return group
 }
 

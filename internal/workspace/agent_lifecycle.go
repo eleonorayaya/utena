@@ -111,6 +111,14 @@ func (s *Service) ListAgents(ctx context.Context, server, ws string) ([]AgentEnt
 			}
 			if status, ok := rex.Root(statuses); ok {
 				entry.State = status.State
+			} else if record.Kind == "claude" {
+				parked, err := s.parked(ctx, target, ws, record.Name)
+				if err != nil {
+					return nil, err
+				}
+				if parked {
+					entry.State = "parked"
+				}
 			}
 			break
 		}

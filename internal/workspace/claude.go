@@ -10,9 +10,15 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const claudeScript = `cd "$HOME/utena/workspaces/$1" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && p=$3 && i=$4 && shift 4 && exec claude --settings '{"tui":"default"}' --session-id "$i" "$@" ${p:+-- "$p"}`
+const claudeBin = `claude --settings '{"tui":"default"}'`
 
-const claudeResumeScript = `cd "$HOME/utena/workspaces/$1" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; i=$3; shift 3; claude --settings '{"tui":"default"}' "$@" --resume "$i" || claude --settings '{"tui":"default"}' "$@" --session-id "$i"`
+const claudeParkFuncs = `rc() { q=$1; shift; ` + claudeBin + ` "$@" --resume "$i" ${q:+-- "$q"}; c=$?; [ "$c" -eq 0 ] || [ -f "$f" ] || { ` + claudeBin + ` "$@" --session-id "$i" ${q:+-- "$q"}; c=$?; }; }; pw() { m=$(wc -l <"$f"); m=$((m-1)); set --; k=0; { while [ "$k" -lt "$m" ]; do IFS= read -r l; set -- "$@" "$l"; k=$((k+1)); done; IFS= read -r wp; } <"$f"; printf 'parked %s: waiting for: %s\n' "$UTENA_AGENT" "$*"; while :; do utena work watch --once "$@"; s=$?; case $s in 0) break ;; 4) sleep 30 ;; *) wp="park: work watch exited $s; the condition was not met. $wp"; break ;; esac; done; rm -f "$f"; }; `
+
+const claudeParkLoop = `while [ -f "$f" ]; do pw; rc "$wp" "$@"; done; exit "$c"`
+
+const claudeScript = `cd "$HOME/utena/workspaces/$1" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && f=.utena/park/$2 && rm -f "$f" && p=$3 && i=$4 && shift 4 && { ` + claudeParkFuncs + `` + claudeBin + ` --session-id "$i" "$@" ${p:+-- "$p"}; c=$?; ` + claudeParkLoop + `; }`
+
+const claudeResumeScript = `cd "$HOME/utena/workspaces/$1" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; f=.utena/park/$2; rm -f "$f"; i=$3; shift 3; ` + claudeParkFuncs + `rc "" "$@"; ` + claudeParkLoop
 
 const trustMsg = "trust this folder"
 
