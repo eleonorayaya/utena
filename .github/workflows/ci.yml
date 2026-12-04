@@ -51,7 +51,7 @@ jobs:
       - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       # On postgres this starts the container through postgres:up
-      - run: task test:${{ matrix.database }}
+      - run: task test:${{ matrix.database }} -- -p 1 ./...
 
       - run: task build
         env:

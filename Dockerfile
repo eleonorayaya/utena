@@ -3,6 +3,7 @@
 # Stage 1: Build
 FROM docker.io/golang:1.27.4-alpine3.24 AS builder
 
+# Same pin as .github/workflows/ci.yml; change both together
 RUN go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
 WORKDIR /app
