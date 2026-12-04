@@ -126,13 +126,49 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 			return api.WorkListResponse{}, err
 		}
 		if len(pieces) == 0 {
-			return api.WorkListResponse{Items: []api.WorkItem{}, NoPieces: true}, nil
+			return api.WorkListResponse{Items: []api.WorkItem{}, NoPieces: true, WaitingOn: []api.WorkItem{}}, nil
 		}
-		list, err := s.work.ListScoped(ctx, c.Actor, work.ScopedOptions{Pieces: pieces, Project: q.Project, Tags: q.Tags, Kind: kind})
-		return api.WorkListResponse{Items: items(list)}, work.AppError(err)
+		list, err := s.work.ListScoped(ctx, c.Actor, work.ScopedOptions{Pieces: pieces, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All})
+		return s.listed(ctx, c, kind, list, err)
 	}
-	list, err := s.work.List(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags, Kind: kind})
-	return api.WorkListResponse{Items: items(list)}, work.AppError(err)
+	list, err := s.work.List(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All})
+	return s.listed(ctx, c, kind, list, err)
+}
+
+func (s *Service) listed(ctx context.Context, c Caller, kind work.ListKind, list []work.Item, err error) (api.WorkListResponse, error) {
+	if err != nil {
+		return api.WorkListResponse{}, work.AppError(err)
+	}
+	if kind == work.ListReady {
+		return api.WorkListResponse{Items: items(list), WaitingOn: []api.WorkItem{}}, nil
+	}
+	listedIDs := make(map[string]bool, len(list))
+	for _, it := range list {
+		listedIDs[it.ID] = true
+	}
+	var ids []string
+	for _, it := range list {
+		for _, id := range it.After() {
+			if !listedIDs[id] {
+				listedIDs[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	waiting, err := s.openItems(ctx, c, ids)
+	if err != nil {
+		return api.WorkListResponse{}, err
+	}
+	return api.WorkListResponse{Items: items(list), WaitingOn: waiting}, nil
+}
+
+func (s *Service) openItems(ctx context.Context, c Caller, ids []string) ([]api.WorkItem, error) {
+	slices.Sort(ids)
+	open, err := s.work.OpenItems(ctx, c.Actor, ids)
+	if err != nil {
+		return nil, work.AppError(err)
+	}
+	return items(open), nil
 }
 
 func (s *Service) Show(ctx context.Context, c Caller, id string) (api.WorkShowResponse, error) {
@@ -144,7 +180,11 @@ func (s *Service) Show(ctx context.Context, c Caller, id string) (api.WorkShowRe
 	if err != nil {
 		return api.WorkShowResponse{}, work.AppError(err)
 	}
-	return api.WorkShowResponse{Item: it.API(), Tasks: items(kids)}, nil
+	waiting, err := s.openItems(ctx, c, it.After())
+	if err != nil {
+		return api.WorkShowResponse{}, err
+	}
+	return api.WorkShowResponse{Item: it.API(), Tasks: items(kids), WaitingOn: waiting}, nil
 }
 
 func (s *Service) Note(ctx context.Context, c Caller, id, text string) error {

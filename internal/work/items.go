@@ -254,6 +254,26 @@ func (c *Client) Show(ctx context.Context, who, id string) (Item, error) {
 	return items[0], nil
 }
 
+func (c *Client) OpenItems(ctx context.Context, who string, ids []string) ([]Item, error) {
+	args := []string{"show"}
+	for _, id := range ids {
+		if ValidateID(id) == nil {
+			args = append(args, id)
+		}
+	}
+	if len(args) == 1 {
+		return nil, nil
+	}
+	found, err := c.readItems(ctx, who, "show "+strings.Join(args[1:], " "), append(args, "--json"))
+	if IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(found, func(it Item) bool { return it.Status == statusDone }), nil
+}
+
 func (c *Client) Children(ctx context.Context, who, id string) ([]Item, error) {
 	if err := ValidateID(id); err != nil {
 		return nil, err
@@ -282,6 +302,7 @@ type ListOptions struct {
 	Project string
 	Tags    []string
 	Kind    ListKind
+	All     bool
 }
 
 func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, error) {
@@ -309,6 +330,9 @@ func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, e
 		args = []string{"list", "--json", "--limit", fmt.Sprint(ListLimit), "--assignee", who}
 	default:
 		args = []string{"list", "--json", "--limit", fmt.Sprint(ListLimit)}
+		if o.All {
+			args = append(args, "--all")
+		}
 	}
 	for _, l := range labels {
 		args = append(args, "-l", l)
@@ -531,6 +555,7 @@ type ScopedOptions struct {
 	Project string
 	Tags    []string
 	Kind    ListKind
+	All     bool
 }
 
 func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
@@ -592,7 +617,11 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 			add(items, func(it Item) bool { return it.Type == taskType && inScope(it) })
 			continue
 		}
-		args := append([]string{"list", "--json", "--limit", "0", "-l", l}, labels...)
+		args := []string{"list", "--json", "--limit", "0", "-l", l}
+		if o.All {
+			args = append(args, "--all")
+		}
+		args = append(args, labels...)
 		items, err := c.readItems(ctx, who, "list work of "+name, args)
 		if err != nil {
 			return nil, err
