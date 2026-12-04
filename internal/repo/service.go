@@ -11,7 +11,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 )
 
 var (
@@ -56,7 +56,7 @@ func validWorkspace(workspace string) error {
 	return nil
 }
 
-func toAPI(r *record.Repo) api.Repo { return api.Repo{Name: r.Name, URL: r.URL} }
+func toAPI(r *model.Repo) api.Repo { return api.Repo{Name: r.Name, URL: r.URL} }
 
 func (s *Service) Add(ctx context.Context, name, url string) (api.Repo, error) {
 	if !validName(name) {
@@ -65,7 +65,7 @@ func (s *Service) Add(ctx context.Context, name, url string) (api.Repo, error) {
 	if !validURL(url) {
 		return api.Repo{}, invalid("URL %q must contain ://, or be user@host:path or an absolute path, with no leading - and no whitespace or control characters", url)
 	}
-	r := &record.Repo{Name: name, URL: url}
+	r := &model.Repo{Name: name, URL: url}
 	if err := s.repos.Create(ctx, r); err != nil {
 		if errors.Is(err, ErrExists) {
 			return api.Repo{}, apperror.New(apperror.Conflict, fmt.Sprintf("repo %s already exists", name))
@@ -124,12 +124,12 @@ func (s *Service) Remove(ctx context.Context, name string) error {
 	return apperror.New(apperror.Conflict, fmt.Sprintf("repo %s is used by workspaces: %s", name, strings.Join(names, ", ")))
 }
 
-func (s *Service) ByNames(ctx context.Context, names []string) (map[string]record.Repo, error) {
+func (s *Service) ByNames(ctx context.Context, names []string) (map[string]model.Repo, error) {
 	rows, err := s.repos.ByNames(ctx, names)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]record.Repo, len(rows))
+	out := make(map[string]model.Repo, len(rows))
 	for _, r := range rows {
 		out[r.Name] = r
 	}
@@ -141,12 +141,12 @@ func (s *Service) ByNames(ctx context.Context, names []string) (map[string]recor
 	return out, nil
 }
 
-func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]record.Repo, error) {
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]model.Repo, error) {
 	rows, err := s.repos.ByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]record.Repo, len(rows))
+	out := make(map[string]model.Repo, len(rows))
 	for _, r := range rows {
 		out[r.ID] = r
 	}

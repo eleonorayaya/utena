@@ -13,7 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/host"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 )
 
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -38,17 +38,17 @@ func checkName(what, name string) error {
 	return nil
 }
 
-func notInRecord(name string) error {
-	return apperror.New(apperror.NotFound, fmt.Sprintf("workspace %s is not in the record", name))
+func notOnServer(name string) error {
+	return apperror.New(apperror.NotFound, fmt.Sprintf("workspace %s is not on the utena server", name))
 }
 
-func (s *Service) workspace(ctx context.Context, name string) (record.Workspace, error) {
+func (s *Service) workspace(ctx context.Context, name string) (model.Workspace, error) {
 	if err := checkName("workspace", name); err != nil {
-		return record.Workspace{}, err
+		return model.Workspace{}, err
 	}
 	w, err := s.store.GetWorkspace(ctx, name)
 	if errors.Is(err, ErrWorkspaceNotFound) {
-		return record.Workspace{}, notInRecord(name)
+		return model.Workspace{}, notOnServer(name)
 	}
 	return w, err
 }
@@ -59,12 +59,12 @@ func (s *Service) CreateWorkspace(ctx context.Context, name, hostName string) (a
 	}
 	h, err := s.hosts.Lookup(ctx, hostName)
 	if errors.Is(err, host.ErrNotFound) {
-		return api.Workspace{}, invalid("host %s is not in the record", hostName)
+		return api.Workspace{}, invalid("host %s is not on the utena server", hostName)
 	}
 	if err != nil {
 		return api.Workspace{}, err
 	}
-	w := record.Workspace{Name: name, HostID: h.ID}
+	w := model.Workspace{Name: name, HostID: h.ID}
 	if err := s.store.CreateWorkspace(ctx, &w); err != nil {
 		if errors.Is(err, ErrWorkspaceExists) {
 			return api.Workspace{}, apperror.New(apperror.Conflict, fmt.Sprintf("workspace %s already exists", name))
@@ -79,7 +79,7 @@ func (s *Service) GetWorkspace(ctx context.Context, name string) (api.Workspace,
 	if err != nil {
 		return api.Workspace{}, err
 	}
-	out, err := s.withHosts(ctx, []record.Workspace{w})
+	out, err := s.withHosts(ctx, []model.Workspace{w})
 	if err != nil {
 		return api.Workspace{}, err
 	}
@@ -99,7 +99,7 @@ func (s *Service) ListWorkspaces(ctx context.Context) ([]api.Workspace, error) {
 	return out, nil
 }
 
-func (s *Service) withHosts(ctx context.Context, rows []record.Workspace) ([]api.Workspace, error) {
+func (s *Service) withHosts(ctx context.Context, rows []model.Workspace) ([]api.Workspace, error) {
 	ids := make([]string, 0, len(rows))
 	for _, w := range rows {
 		ids = append(ids, w.HostID)
@@ -119,16 +119,16 @@ func (s *Service) withHosts(ctx context.Context, rows []record.Workspace) ([]api
 	return out, nil
 }
 
-func (s *Service) Find(ctx context.Context, name string) (record.Workspace, error) {
+func (s *Service) Find(ctx context.Context, name string) (model.Workspace, error) {
 	return s.workspace(ctx, name)
 }
 
-func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]record.Workspace, error) {
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]model.Workspace, error) {
 	rows, err := s.store.WorkspacesByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]record.Workspace, len(rows))
+	out := make(map[string]model.Workspace, len(rows))
 	for _, w := range rows {
 		out[w.ID] = w
 	}
@@ -141,7 +141,7 @@ func (s *Service) DeleteWorkspace(ctx context.Context, name string) error {
 	}
 	err := s.store.DeleteWorkspace(ctx, name)
 	if errors.Is(err, ErrWorkspaceNotFound) {
-		return notInRecord(name)
+		return notOnServer(name)
 	}
 	if errors.Is(err, ErrHoldsPieces) {
 		return apperror.New(apperror.Conflict, fmt.Sprintf("workspace %s has pieces given to it; release them with work release", name))
@@ -149,19 +149,19 @@ func (s *Service) DeleteWorkspace(ctx context.Context, name string) error {
 	return err
 }
 
-func launchObject(raw json.RawMessage) (record.JSON, error) {
+func launchObject(raw json.RawMessage) (model.JSON, error) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
-		return record.JSON("{}"), nil
+		return model.JSON("{}"), nil
 	}
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
 		return nil, invalid("launch must be a JSON object")
 	}
-	return record.JSON(raw), nil
+	return model.JSON(raw), nil
 }
 
-func toAgent(a record.Agent, tags []string) api.Agent {
+func toAgent(a model.Agent, tags []string) api.Agent {
 	launch := json.RawMessage(a.Launch)
 	if len(launch) == 0 {
 		launch = json.RawMessage("{}")
@@ -195,13 +195,13 @@ func (s *Service) CreateAgent(ctx context.Context, workspace string, req api.Cre
 	if err != nil {
 		return api.Agent{}, err
 	}
-	a := record.Agent{WorkspaceID: w.ID, Name: req.Name, Kind: req.Kind, ConversationID: req.ConversationID, Launch: launch}
+	a := model.Agent{WorkspaceID: w.ID, Name: req.Name, Kind: req.Kind, ConversationID: req.ConversationID, Launch: launch}
 	if err := s.store.CreateAgent(ctx, &a, tags); err != nil {
 		switch {
 		case errors.Is(err, ErrAgentExists):
 			return api.Agent{}, apperror.New(apperror.Conflict, fmt.Sprintf("agent %s already exists", req.Name))
 		case errors.Is(err, ErrWorkspaceNotFound):
-			return api.Agent{}, notInRecord(workspace)
+			return api.Agent{}, notOnServer(workspace)
 		}
 		return api.Agent{}, err
 	}
@@ -217,7 +217,7 @@ func (s *Service) ListAgents(ctx context.Context, workspace string) ([]api.Agent
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(rows, func(a, b record.Agent) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(rows, func(a, b model.Agent) int { return strings.Compare(a.Name, b.Name) })
 	ids := make([]string, len(rows))
 	for i, a := range rows {
 		ids[i] = a.ID
@@ -249,7 +249,7 @@ func (s *Service) DeleteAgent(ctx context.Context, workspace, name string) error
 	}
 	err = s.store.DeleteAgent(ctx, w.ID, name)
 	if errors.Is(err, ErrAgentNotFound) {
-		return apperror.New(apperror.NotFound, fmt.Sprintf("agent %s is not in the record", name))
+		return apperror.New(apperror.NotFound, fmt.Sprintf("agent %s is not on the utena server", name))
 	}
 	return err
 }

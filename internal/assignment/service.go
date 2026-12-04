@@ -10,8 +10,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/project"
-	"github.com/eleonorayaya/utena/internal/record"
 	"github.com/eleonorayaya/utena/internal/roster"
 )
 
@@ -33,14 +33,14 @@ func checkPiece(id string) error {
 	return nil
 }
 
-func (s *Service) hostOf(ctx context.Context, w record.Workspace) (record.Host, error) {
+func (s *Service) hostOf(ctx context.Context, w model.Workspace) (model.Host, error) {
 	hosts, err := s.hosts.ByIDs(ctx, []string{w.HostID})
 	if err != nil {
-		return record.Host{}, err
+		return model.Host{}, err
 	}
 	h, ok := hosts[w.HostID]
 	if !ok {
-		return record.Host{}, fmt.Errorf("workspace %s has no host row", w.Name)
+		return model.Host{}, fmt.Errorf("workspace %s has no host row", w.Name)
 	}
 	return h, nil
 }
@@ -61,7 +61,7 @@ func (s *Service) Assign(ctx context.Context, workspace, piece, projectName stri
 	if err != nil {
 		return err
 	}
-	err = s.store.Assign(ctx, record.Assignment{HostID: h.ID, WorkspaceID: w.ID, ProjectID: p.ID, Piece: piece})
+	err = s.store.Assign(ctx, model.Assignment{HostID: h.ID, WorkspaceID: w.ID, ProjectID: p.ID, Piece: piece})
 	var held *HeldError
 	if errors.As(err, &held) {
 		return s.heldBy(ctx, piece, held.WorkspaceID)

@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/eleonorayaya/utena/internal/database"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
@@ -242,7 +242,7 @@ func TestDB_ARestartKeepsTheRowsAndAppliesNothing(t *testing.T) {
 	databaseURL := testsupport.NewDatabaseURL(t)
 	first := testsupport.OpenURL(t, databaseURL, testsupport.Settings{})
 	require.NoError(t, first.Migrate(context.Background(), testsupport.Logger()))
-	require.NoError(t, first.Gorm().Create(&record.Host{Name: "box", Endpoint: "unix:///box.sock"}).Error)
+	require.NoError(t, first.Gorm().Create(&model.Host{Name: "box", Endpoint: "unix:///box.sock"}).Error)
 	require.NoError(t, first.Close())
 
 	second := testsupport.OpenURL(t, databaseURL, testsupport.Settings{})
@@ -259,25 +259,25 @@ func TestDB_TimestampsAndLaunchRoundTrip(t *testing.T) {
 	g := testsupport.NewMigratedDB(t).Gorm()
 
 	before := time.Now()
-	host := &record.Host{Name: "box", Endpoint: "e"}
+	host := &model.Host{Name: "box", Endpoint: "e"}
 	require.NoError(t, g.Create(host).Error)
 	after := time.Now()
-	var got record.Host
+	var got model.Host
 	require.NoError(t, g.First(&got, "id = ?", host.ID).Error)
 
 	assert.False(t, got.CreatedAt.Before(before.Add(-time.Millisecond)), "%v before %v", got.CreatedAt, before)
 	assert.False(t, got.CreatedAt.After(after.Add(time.Millisecond)), "%v after %v", got.CreatedAt, after)
 
-	ws := &record.Workspace{Name: "w", HostID: host.ID}
+	ws := &model.Workspace{Name: "w", HostID: host.ID}
 	require.NoError(t, g.Create(ws).Error)
 	launch := `{"model":"m","args":["a","b"],"nested":{"z":1,"a":2}}`
-	agent := &record.Agent{WorkspaceID: ws.ID, Name: "a", Launch: record.JSON(launch)}
+	agent := &model.Agent{WorkspaceID: ws.ID, Name: "a", Launch: model.JSON(launch)}
 	require.NoError(t, g.Create(agent).Error)
-	var back record.Agent
+	var back model.Agent
 	require.NoError(t, g.First(&back, "id = ?", agent.ID).Error)
 	assert.JSONEq(t, launch, string(back.Launch))
 
-	assert.Error(t, g.Create(&record.Agent{WorkspaceID: ws.ID, Name: "bad", Launch: record.JSON("{not json")}).Error, "invalid JSON is refused")
+	assert.Error(t, g.Create(&model.Agent{WorkspaceID: ws.ID, Name: "bad", Launch: model.JSON("{not json")}).Error, "invalid JSON is refused")
 }
 
 func TestMigrate_AStuckDatabaseFailsWithinTheTimeout(t *testing.T) {
@@ -389,9 +389,9 @@ func TestDB_ExhaustingThePoolEndsInATimeoutNotAHang(t *testing.T) {
 	assert.Equal(t, 2, db.Stats().OpenConnections)
 }
 
-func TestRecordServer_ThirtyConcurrentCallsWithACapOfThreeAllSucceed(t *testing.T) {
+func TestUtenaServer_ThirtyConcurrentCallsWithACapOfThreeAllSucceed(t *testing.T) {
 	t.Parallel()
-	rec := testsupport.NewRecordServerWith(t, testsupport.Settings{MaxConnections: 3})
+	utena := testsupport.NewUtenaServerWith(t, testsupport.Settings{MaxConnections: 3})
 	var wg sync.WaitGroup
 	statuses := make([]int, 30)
 	for i := range statuses {
@@ -401,14 +401,14 @@ func TestRecordServer_ThirtyConcurrentCallsWithACapOfThreeAllSucceed(t *testing.
 			var req *http.Request
 			var err error
 			if i%2 == 0 {
-				req, err = http.NewRequest(http.MethodGet, rec.URL+"/hosts", nil)
+				req, err = http.NewRequest(http.MethodGet, utena.URL+"/hosts", nil)
 			} else {
-				req, err = http.NewRequest(http.MethodPost, rec.URL+"/hosts", jsonBody(fmt.Sprintf(`{"name":"box-%d","endpoint":"unix:///box-%d.sock"}`, i, i)))
+				req, err = http.NewRequest(http.MethodPost, utena.URL+"/hosts", jsonBody(fmt.Sprintf(`{"name":"box-%d","endpoint":"unix:///box-%d.sock"}`, i, i)))
 			}
 			if err != nil {
 				return
 			}
-			resp, err := rec.HTTP.Do(req)
+			resp, err := utena.HTTP.Do(req)
 			if err != nil {
 				return
 			}
@@ -425,5 +425,5 @@ func TestRecordServer_ThirtyConcurrentCallsWithACapOfThreeAllSucceed(t *testing.
 			assert.Equal(t, http.StatusCreated, status, i)
 		}
 	}
-	assert.LessOrEqual(t, rec.DB.Stats().OpenConnections, 3)
+	assert.LessOrEqual(t, utena.DB.Stats().OpenConnections, 3)
 }

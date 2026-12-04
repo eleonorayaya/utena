@@ -31,7 +31,7 @@ func newLogin(stderr io.Writer, env environment) *cobra.Command {
 	var port int
 	cmd := &cobra.Command{
 		Use:   "login [--issuer URL] [--audience URL] [--client-id ID] [--port N]",
-		Short: "Log in to a record service behind an OIDC provider",
+		Short: "Log in to a utena server behind an OIDC provider",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !cmd.Flags().Changed("issuer") {
@@ -77,7 +77,7 @@ func newLogin(stderr io.Writer, env environment) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&issuer, "issuer", "", "the OIDC issuer URL (default: UTENA_OIDC_ISSUER)")
-	cmd.Flags().StringVar(&audience, "audience", "", "the record service's audience URL (default: UTENA_OIDC_AUDIENCE)")
+	cmd.Flags().StringVar(&audience, "audience", "", "the utena server's audience URL (default: UTENA_OIDC_AUDIENCE)")
 	cmd.Flags().StringVar(&clientID, "client-id", config.LoginClientID, "the OIDC client ID")
 	cmd.Flags().IntVar(&port, "port", config.LoginPort, "the loopback port for the login redirect")
 	return cmd

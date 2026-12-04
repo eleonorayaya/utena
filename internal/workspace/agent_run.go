@@ -28,9 +28,9 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 	}
 	if _, err := s.api.GetWorkspace(ctx, ws); err != nil {
 		if notFoundErr(err) {
-			return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("record: workspace %s is not in the record", ws)}
+			return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("server: workspace %s is not on the utena server", ws)}
 		}
-		return "", recordError("record", err)
+		return "", serverError("server", err)
 	}
 
 	if err := kind.Prepare(ctx, s.client, target, ws); err != nil {
@@ -43,7 +43,7 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 		req.ConversationID = &conversation
 	}
 	if _, err := s.api.AddAgent(ctx, ws, req); err != nil {
-		return "", recordError("record", err)
+		return "", serverError("server", err)
 	}
 
 	stream, err := s.client.Subscribe(ctx, target)
@@ -74,7 +74,7 @@ func (s *Service) undoRecord(ctx context.Context, target rex.Target, ws, name st
 		if errors.As(cause, &wsErr) {
 			code = wsErr.Code
 		}
-		return &Error{Code: code, Err: fmt.Errorf("%w; the record of %s was left: %v", cause, name, err)}
+		return &Error{Code: code, Err: fmt.Errorf("%w; the utena server's row for %s was left: %v", cause, name, err)}
 	}
 	return cause
 }

@@ -379,11 +379,11 @@ func TestPane_ServerFlagIsLookedUpAndOnEveryRexCall(t *testing.T) {
 	}
 }
 
-func TestPane_WithoutServerFlagTheRecordIsNotContacted(t *testing.T) {
+func TestPane_WithoutServerFlagTheUtenaServerIsNotContacted(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int64
-	env := recordEnv(t, recordHandler(knownHosts, &hits), nil)
+	env := fakeEnv(t, fakeHandler(knownHosts, &hits), nil)
 	for _, args := range [][]string{
 		{"run", "-w", "demo", "--label", "p1"},
 		{"send", "-w", "demo", "-b", "p1", "x"},

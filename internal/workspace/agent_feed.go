@@ -30,7 +30,7 @@ func (s *Service) rowKind(ctx context.Context, ws, name string) (string, error) 
 		if notFoundErr(err) {
 			return "", nil
 		}
-		return "", recordError("record", err)
+		return "", serverError("server", err)
 	}
 	for _, agent := range agents {
 		if agent.Name == name {

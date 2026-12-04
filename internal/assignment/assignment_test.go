@@ -14,20 +14,20 @@ import (
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/assignment"
 	"github.com/eleonorayaya/utena/internal/database"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 type world struct {
-	t   *testing.T
-	rec *testsupport.RecordServer
-	c   *api.Client
+	t     *testing.T
+	utena *testsupport.UtenaServer
+	c     *api.Client
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	rec := testsupport.NewRecordServer(t)
-	w := &world{t: t, rec: rec, c: api.NewClient(rec.URL, rec.HTTP, 5*time.Second)}
+	utena := testsupport.NewUtenaServer(t)
+	w := &world{t: t, utena: utena, c: api.NewClient(utena.URL, utena.HTTP, 5*time.Second)}
 	ctx := context.Background()
 	for _, h := range [][2]string{{"box", "unix:///box"}, {"other", "unix:///other"}} {
 		_, err := w.c.AddHost(ctx, h[0], h[1])
@@ -47,7 +47,7 @@ func newWorld(t *testing.T) *world {
 func (w *world) rows() int64 {
 	w.t.Helper()
 	var n int64
-	require.NoError(w.t, w.rec.DB.Gorm().Model(&record.Assignment{}).Count(&n).Error)
+	require.NoError(w.t, w.utena.DB.Gorm().Model(&model.Assignment{}).Count(&n).Error)
 	return n
 }
 
@@ -148,24 +148,24 @@ func TestAssign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.
 func TestAssign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	store := assignment.NewStore(w.rec.DB)
-	g := w.rec.DB.Gorm()
-	var wa, wb record.Workspace
+	store := assignment.NewStore(w.utena.DB)
+	g := w.utena.DB.Gorm()
+	var wa, wb model.Workspace
 	require.NoError(t, g.Where("name = ?", "ws-a").Take(&wa).Error)
 	require.NoError(t, g.Where("name = ?", "ws-b").Take(&wb).Error)
-	var p record.Project
+	var p model.Project
 	require.NoError(t, g.Where("name = ?", "alpha").Take(&p).Error)
 	assert.True(t, database.IsDuplicate(func() error {
-		require.NoError(t, g.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error)
-		return g.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error
+		require.NoError(t, g.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error)
+		return g.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error
 	}()))
 
 	tx := g.Begin()
 	require.NoError(t, tx.Error)
-	require.NoError(t, tx.Create(&record.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-1"}).Error)
+	require.NoError(t, tx.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-1"}).Error)
 	result := make(chan error, 1)
 	go func() {
-		result <- store.Assign(context.Background(), record.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-1"})
+		result <- store.Assign(context.Background(), model.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-1"})
 	}()
 	time.Sleep(300 * time.Millisecond)
 	require.NoError(t, tx.Commit().Error)
@@ -174,7 +174,7 @@ func TestAssign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *te
 	require.ErrorAs(t, <-result, &held)
 	assert.Equal(t, wb.ID, held.WorkspaceID)
 	var n int64
-	require.NoError(t, g.Model(&record.Assignment{}).Where("piece = ?", "ut-1").Count(&n).Error)
+	require.NoError(t, g.Model(&model.Assignment{}).Where("piece = ?", "ut-1").Count(&n).Error)
 	assert.EqualValues(t, 1, n)
 }
 

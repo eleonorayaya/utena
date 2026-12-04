@@ -148,11 +148,11 @@ func (c *completer) wrap(list source) cobra.CompletionFunc {
 
 func (c *completer) Hosts() cobra.CompletionFunc {
 	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
-		rec, err := loadRecord(c.env)
+		conn, err := loadUtena(c.env)
 		if err != nil {
 			return nil, err
 		}
-		hosts, err := rec.api.ListHosts(ctx)
+		hosts, err := conn.api.ListHosts(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -166,11 +166,11 @@ func (c *completer) Hosts() cobra.CompletionFunc {
 
 func (c *completer) Repos() cobra.CompletionFunc {
 	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
-		rec, err := loadRecord(c.env)
+		conn, err := loadUtena(c.env)
 		if err != nil {
 			return nil, err
 		}
-		repos, err := rec.api.ListRepos(ctx)
+		repos, err := conn.api.ListRepos(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -184,14 +184,14 @@ func (c *completer) Repos() cobra.CompletionFunc {
 
 func (c *completer) Projects() cobra.CompletionFunc {
 	return c.wrap(func(ctx context.Context, _ *cobra.Command, _ string) ([]string, error) {
-		rec, err := loadRecord(c.env)
+		conn, err := loadUtena(c.env)
 		if err != nil {
 			return nil, err
 		}
-		if rec.cfg.Host == "" {
+		if conn.cfg.Host == "" {
 			return nil, errors.New("client.host is not set")
 		}
-		projects, err := rec.api.ListProjects(ctx, rec.cfg.Host)
+		projects, err := conn.api.ListProjects(ctx, conn.cfg.Host)
 		if err != nil {
 			return nil, err
 		}

@@ -65,7 +65,7 @@ func TestClient_ASessionForTheConfiguredServerSendsTheSessionTokenAndNeverTheSha
 	c := newOIDCCase(t, 200, map[string]string{"UTENA_TOKEN": testsupportToken})
 	c.writeSession("session-access", time.Hour, "r")
 
-	code, _, stderr := runRepoOn(newRecordClient(c.env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 	assert.Equal(t, 0, code, stderr)
 	code, _, stderr = c.run("host", "ls")
 	assert.Equal(t, 0, code, stderr)
@@ -81,7 +81,7 @@ func TestClient_ASessionForAnotherServerIsIgnoredAndTheTokenPathIsUnchanged(t *t
 	c.writeSession("session-access", time.Hour, "r")
 	require.NoError(t, writeConfigFile(filepath.Join(c.dir, "config.json"), `{"client":{"server":"`+other.URL+`"}}`))
 
-	code, _, stderr := runRepoOn(newRecordClient(c.env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, []string{"Bearer " + testsupportToken}, other.seen())
@@ -95,7 +95,7 @@ func TestClient_ASessionForAnotherServerWithNoTokenExitsTwoWithTheLoginHint(t *t
 	c.writeSession("session-access", time.Hour, "r")
 	require.NoError(t, writeConfigFile(filepath.Join(c.dir, "config.json"), `{"client":{"server":"`+other.URL+`"}}`))
 
-	code, _, stderr := runRepoOn(newRecordClient(c.env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stderr, "no token is set; set it with utena config set token or run utena login for "+other.URL)
@@ -111,7 +111,7 @@ func TestClient_APlainHTTPServerToARemoteHostIsStillRefusedWithASession(t *testi
 		AccessToken: "a", AccessExpires: time.Now().Add(time.Hour), RefreshToken: "r",
 	}))
 
-	code, _, stderr := runRepoOn(newRecordClient(env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(env), "ls")
 
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stderr, insecureMessage)
@@ -128,7 +128,7 @@ func TestClient_AMalformedSessionFileExitsFourOnEveryPathAndTheTokenIsNotUsed(t 
 			c := newOIDCCase(t, 200, map[string]string{"UTENA_TOKEN": testsupportToken})
 			require.NoError(t, os.WriteFile(c.path, []byte(content), 0o600))
 
-			code, _, stderr := runRepoOn(newRecordClient(c.env), "ls")
+			code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 			assert.Equal(t, 4, code)
 			assert.Contains(t, stderr, "session file "+c.path)
 			assert.Contains(t, stderr, "run utena login")
@@ -146,7 +146,7 @@ func TestClient_A401WithASessionExitsFourWithTheLoginHintAndCausesNoRefresh(t *t
 	c := newOIDCCase(t, 401, nil)
 	c.writeSession("session-access", time.Hour, c.p.IssueRefreshToken())
 
-	code, _, stderr := runRepoOn(newRecordClient(c.env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 	assert.Equal(t, 4, code)
 	assert.Contains(t, stderr, loginHint)
 	code, _, stderr = c.run("host", "ls")
@@ -161,7 +161,7 @@ func TestClient_InvalidGrantExitsFourWithTheLoginHint(t *testing.T) {
 	c := newOIDCCase(t, 200, nil)
 	c.writeSession("session-access", -time.Minute, "spent")
 
-	code, _, stderr := runRepoOn(newRecordClient(c.env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 
 	assert.Equal(t, 4, code)
 	assert.Contains(t, stderr, loginHint)
@@ -173,7 +173,7 @@ func TestClient_AnExpiredSessionTokenIsRefreshedOnceAndTheNewTokenIsSent(t *test
 	c := newOIDCCase(t, 200, nil)
 	c.writeSession("session-access", 10*time.Second, c.p.IssueRefreshToken())
 
-	code, _, stderr := runRepoOn(newRecordClient(c.env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 	assert.Equal(t, 0, code, stderr)
 	code, _, stderr = c.run("host", "ls")
 	assert.Equal(t, 0, code, stderr)
@@ -193,7 +193,7 @@ func TestClient_AProviderThatHangsEndsTheCallAtTheClientTimeoutWithExitFour(t *t
 	c.p.SetHang(true)
 
 	start := time.Now()
-	code, _, _ := runRepoOn(newRecordClient(c.env), "ls")
+	code, _, _ := runRepoOn(newUtenaClient(c.env), "ls")
 
 	assert.Equal(t, 4, code)
 	assert.Less(t, time.Since(start), 5*time.Second)
@@ -210,7 +210,7 @@ func TestClient_ALockHeldByAnotherProcessEndsTheCallAtTheClientTimeoutWithExitFo
 	require.NoError(t, err)
 	t.Cleanup(unlock)
 
-	code, _, stderr := runRepoOn(newRecordClient(c.env), "ls")
+	code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 
 	assert.Equal(t, 4, code)
 	assert.Contains(t, stderr, "locked by another utena process")
@@ -236,7 +236,7 @@ func TestLogout_RemovesTheSessionAndTheClientIsBackToTheToken(t *testing.T) {
 			assert.Empty(t, stdout)
 			assert.Empty(t, stderr)
 			assert.NoFileExists(t, c.path)
-			code, _, stderr = runRepoOn(newRecordClient(c.env), "ls")
+			code, _, stderr = runRepoOn(newUtenaClient(c.env), "ls")
 			assert.Equal(t, 0, code, stderr)
 			assert.Equal(t, []string{"Bearer " + testsupportToken}, c.srv.seen())
 		})
@@ -494,7 +494,7 @@ func TestClient_AMalformedSessionFileExitsFourOnTheWorkspaceCommandsToo(t *testi
 	c := newOIDCCase(t, 200, map[string]string{"UTENA_TOKEN": testsupportToken})
 	require.NoError(t, os.WriteFile(c.path, []byte("{"), 0o600))
 
-	code, _, stderr := runAppOn(context.Background(), c.env, newRecordClient(c.env), &rex.FakeRunner{}, &workspace.FakeFiles{}, "workspace", "ls")
+	code, _, stderr := runAppOn(context.Background(), c.env, newUtenaClient(c.env), &rex.FakeRunner{}, &workspace.FakeFiles{}, "workspace", "ls")
 
 	assert.Equal(t, 4, code, stderr)
 	assert.Contains(t, stderr, "run utena login")

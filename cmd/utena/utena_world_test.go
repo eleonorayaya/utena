@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
@@ -23,36 +23,36 @@ var seededHosts = [][2]string{
 	{"host-b", "hostB"},
 }
 
-type recWorld struct {
+type utenaWorld struct {
 	t      *testing.T
-	rec    *testsupport.RecordServer
+	utena  *testsupport.UtenaServer
 	client *api.Client
 	env    environment
 }
 
-func newRecWorld(t *testing.T, ownHost string, workspaces ...string) *recWorld {
+func newUtenaWorld(t *testing.T, ownHost string, workspaces ...string) *utenaWorld {
 	t.Helper()
-	rec := testsupport.NewRecordServer(t)
-	client := newTestClient(rec.URL, 10*time.Second)
+	utena := testsupport.NewUtenaServer(t)
+	client := newTestClient(utena.URL, 10*time.Second)
 	ctx := context.Background()
 	for _, h := range seededHosts {
-		require.NoError(t, rec.DB.Gorm().Create(&record.Host{Name: h[0], Endpoint: h[1]}).Error)
+		require.NoError(t, utena.DB.Gorm().Create(&model.Host{Name: h[0], Endpoint: h[1]}).Error)
 	}
 	for _, name := range workspaces {
 		_, err := client.AddWorkspace(ctx, name, "host-a")
 		require.NoError(t, err)
 	}
-	body := `{"client":{"server":"` + rec.URL + `"`
+	body := `{"client":{"server":"` + utena.URL + `"`
 	if ownHost != "" {
 		body += `,"host":"` + ownHost + `"`
 	}
 	body += "}}"
 	path := filepath.Join(t.TempDir(), "config.json")
 	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
-	return &recWorld{t: t, rec: rec, client: client, env: configEnv(path)}
+	return &utenaWorld{t: t, utena: utena, client: client, env: configEnv(path)}
 }
 
-func (r *recWorld) addAgent(ws, name, kind, id string) {
+func (r *utenaWorld) addAgent(ws, name, kind, id string) {
 	r.t.Helper()
 	req := api.CreateAgentRequest{Name: name, Kind: kind}
 	if id != "" {
@@ -62,7 +62,7 @@ func (r *recWorld) addAgent(ws, name, kind, id string) {
 	require.NoError(r.t, err)
 }
 
-func (r *recWorld) seedFrom(ws string, files *workspace.FakeFiles) {
+func (r *utenaWorld) seedFrom(ws string, files *workspace.FakeFiles) {
 	r.t.Helper()
 	for _, name := range files.Entries {
 		kind, id := "", ""
@@ -81,16 +81,16 @@ func (r *recWorld) seedFrom(ws string, files *workspace.FakeFiles) {
 	}
 }
 
-func (r *recWorld) agentRows() []string {
+func (r *utenaWorld) agentRows() []string {
 	r.t.Helper()
 	var rows []string
-	require.NoError(r.t, r.rec.DB.Gorm().Raw("SELECT w.name || '/' || a.name || ':' || a.kind || ':' || coalesce(a.conversation_id, '<null>') || ':' || CAST(a.launch AS text) FROM agents a JOIN workspaces w ON w.id = a.workspace_id ORDER BY 1").Scan(&rows).Error)
+	require.NoError(r.t, r.utena.DB.Gorm().Raw("SELECT w.name || '/' || a.name || ':' || a.kind || ':' || coalesce(a.conversation_id, '<null>') || ':' || CAST(a.launch AS text) FROM agents a JOIN workspaces w ON w.id = a.workspace_id ORDER BY 1").Scan(&rows).Error)
 	return rows
 }
 
-func (r *recWorld) workspaceRows() []string {
+func (r *utenaWorld) workspaceRows() []string {
 	r.t.Helper()
 	var rows []string
-	require.NoError(r.t, r.rec.DB.Gorm().Raw("SELECT w.name || '@' || h.name FROM workspaces w JOIN hosts h ON h.id = w.host_id ORDER BY 1").Scan(&rows).Error)
+	require.NoError(r.t, r.utena.DB.Gorm().Raw("SELECT w.name || '@' || h.name FROM workspaces w JOIN hosts h ON h.id = w.host_id ORDER BY 1").Scan(&rows).Error)
 	return rows
 }

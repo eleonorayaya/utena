@@ -25,7 +25,7 @@ import (
 const directiveLine = "Completion ended with directive: ShellCompDirectiveNoFileComp\n"
 
 func listingHandler(hits *atomic.Int64) http.Handler {
-	single := recordHandler(knownHosts, hits)
+	single := fakeHandler(knownHosts, hits)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/hosts" && r.URL.Path != "/workspaces" {
 			single.ServeHTTP(w, r)
@@ -45,7 +45,7 @@ func listingHandler(hits *atomic.Int64) http.Handler {
 	})
 }
 
-func recordEnv(t *testing.T, handler http.Handler, extra map[string]string) environment {
+func fakeEnv(t *testing.T, handler http.Handler, extra map[string]string) environment {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
@@ -67,7 +67,7 @@ func withEnv(env environment, extra map[string]string) environment {
 
 func complete(t *testing.T, env environment, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	return runAppOn(context.Background(), env, newRecordClient(env), runner, &workspace.FakeFiles{}, append([]string{"__complete"}, args...)...)
+	return runAppOn(context.Background(), env, newUtenaClient(env), runner, &workspace.FakeFiles{}, append([]string{"__complete"}, args...)...)
 }
 
 func wsRunner(labels ...string) *rex.FakeRunner {
@@ -116,7 +116,7 @@ func TestComplete_Candidates(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var hits atomic.Int64
-			env := recordEnv(t, listingHandler(&hits), nil)
+			env := fakeEnv(t, listingHandler(&hits), nil)
 			code, stdout, stderr := complete(t, env, wsRunner("alpha"), tt.args...)
 			assert.Equal(t, 0, code)
 			assert.Equal(t, tt.want, stdout)
@@ -129,11 +129,11 @@ func TestComplete_Candidates(t *testing.T) {
 	}
 }
 
-func TestComplete_HostFlagResolvesThroughTheRecord(t *testing.T) {
+func TestComplete_HostFlagResolvesThroughTheUtenaServer(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int64
-	env := recordEnv(t, listingHandler(&hits), nil)
+	env := fakeEnv(t, listingHandler(&hits), nil)
 	runner := wsRunner()
 	_, stdout, _ := complete(t, env, runner, "workspace", "start", "-S", "sock", "")
 	assert.Equal(t, "alpha\tstopped\nbeta\tstopped\ngamma\tstopped\n:4\n", stdout)
@@ -148,7 +148,7 @@ func TestComplete_AgentRunWorkspaceUsesTheHostFlag(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int64
-	env := recordEnv(t, listingHandler(&hits), nil)
+	env := fakeEnv(t, listingHandler(&hits), nil)
 	runner := wsRunner()
 	_, stdout, _ := complete(t, env, runner, "agent", "run", "-S", "sock", "-w", "")
 	assert.Equal(t, "alpha\tstopped\nbeta\tstopped\ngamma\tstopped\n:4\n", stdout)
@@ -160,7 +160,7 @@ func TestComplete_CpUsesEachSide(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int64
-	env := recordEnv(t, listingHandler(&hits), nil)
+	env := fakeEnv(t, listingHandler(&hits), nil)
 	runner := wsRunner()
 	complete(t, env, runner, "workspace", "cp", "--src-server", "sock", "")
 	require.NotEmpty(t, runner.Calls())
@@ -172,11 +172,11 @@ func TestComplete_CpUsesEachSide(t *testing.T) {
 	assert.Contains(t, runner.Calls()[0], "ls")
 }
 
-func TestComplete_WithoutHostFlagWorkspacesComeFromTheRecordAndEachHostsRex(t *testing.T) {
+func TestComplete_WithoutHostFlagWorkspacesComeFromTheUtenaServerAndEachHostsRex(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int64
-	env := recordEnv(t, listingHandler(&hits), nil)
+	env := fakeEnv(t, listingHandler(&hits), nil)
 	runner := wsRunner()
 	_, stdout, _ := complete(t, env, runner, "workspace", "start", "")
 	assert.Contains(t, stdout, "alpha\tstopped")
@@ -188,7 +188,7 @@ func TestCompleter_Sessions(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int64
-	env := recordEnv(t, listingHandler(&hits), nil)
+	env := fakeEnv(t, listingHandler(&hits), nil)
 	runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) {
 		return []byte(`{"sessions":[{"session_id":"s1","label":"one"},{"session_id":"s2"},{"session_id":"s3","label":"one"},{"session_id":"s4","label":"two"}]}`), nil
 	}}
@@ -236,15 +236,15 @@ func TestComplete_FailuresOfferNothing(t *testing.T) {
 		runner *rex.FakeRunner
 		args   []string
 	}{
-		{"record down", configEnv(downConfig), wsRunner(), []string{"host", "rm", ""}},
-		{"record down for -S", configEnv(downConfig), wsRunner(), []string{"workspace", "start", "-S", "sock", ""}},
-		{"record 500", recordEnv(t, fail500, nil), wsRunner(), []string{"host", "rm", ""}},
+		{"utena server down", configEnv(downConfig), wsRunner(), []string{"host", "rm", ""}},
+		{"utena server down for -S", configEnv(downConfig), wsRunner(), []string{"workspace", "start", "-S", "sock", ""}},
+		{"utena server 500", fakeEnv(t, fail500, nil), wsRunner(), []string{"host", "rm", ""}},
 		{"no client.server", configEnv(noServer), wsRunner(), []string{"host", "rm", ""}},
 		{"no client.server for -S", configEnv(noServer), wsRunner(), []string{"workspace", "start", "-S", "sock", ""}},
-		{"unknown host", recordEnv(t, listingHandler(&hits), nil), wsRunner(), []string{"workspace", "start", "-S", "nope", ""}},
-		{"rex erroring", recordEnv(t, listingHandler(&hits), nil), rexErr, []string{"workspace", "start", ""}},
-		{"timeout", recordEnv(t, listingHandler(&hits), map[string]string{"UTENA_PROBE_TIMEOUT": "1ms"}), blocked, []string{"workspace", "start", ""}},
-		{"unreadable rex reply", recordEnv(t, listingHandler(&hits), nil), &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return []byte("garbage"), nil }}, []string{"workspace", "start", ""}},
+		{"unknown host", fakeEnv(t, listingHandler(&hits), nil), wsRunner(), []string{"workspace", "start", "-S", "nope", ""}},
+		{"rex erroring", fakeEnv(t, listingHandler(&hits), nil), rexErr, []string{"workspace", "start", ""}},
+		{"timeout", fakeEnv(t, listingHandler(&hits), map[string]string{"UTENA_PROBE_TIMEOUT": "1ms"}), blocked, []string{"workspace", "start", ""}},
+		{"unreadable rex reply", fakeEnv(t, listingHandler(&hits), nil), &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return []byte("garbage"), nil }}, []string{"workspace", "start", ""}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

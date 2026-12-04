@@ -118,7 +118,7 @@ func TestWorkCaller_AVariableAloneNeverFallsBackToTheOwner(t *testing.T) {
 	}
 }
 
-func TestWorkCaller_AVariablePairIsPatternAndRecordChecked(t *testing.T) {
+func TestWorkCaller_AVariablePairIsPatternAndUtenaServerChecked(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
 		env  map[string]string
@@ -127,8 +127,8 @@ func TestWorkCaller_AVariablePairIsPatternAndRecordChecked(t *testing.T) {
 	}{
 		"bad workspace":      {map[string]string{"UTENA_WORKSPACE": "Bad Ws", "UTENA_AGENT": "impl"}, 2, "UTENA_WORKSPACE"},
 		"bad agent":          {map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "Impl"}, 2, "UTENA_AGENT"},
-		"agent not recorded": {map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "ghost"}, 3, "agent ghost is not in workspace ws in the record"},
-		"workspace unknown":  {map[string]string{"UTENA_WORKSPACE": "nows", "UTENA_AGENT": "impl"}, 3, "agent impl is not in workspace nows in the record"},
+		"agent not recorded": {map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "ghost"}, 3, "agent ghost is not in workspace ws on the utena server"},
+		"workspace unknown":  {map[string]string{"UTENA_WORKSPACE": "nows", "UTENA_AGENT": "impl"}, 3, "agent impl is not in workspace nows on the utena server"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -251,7 +251,7 @@ func TestWorkAssign_RecordRefusals(t *testing.T) {
 
 		assert.Equal(t, 3, code)
 	})
-	t.Run("no record service configured", func(t *testing.T) {
+	t.Run("no utena server configured", func(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 		p.client = api.NewUnsetClient(api.ErrNoServer)
@@ -322,7 +322,7 @@ func TestWorkAssign_ATaskIsRefusedWithNoClaim(t *testing.T) {
 		"blocked by a task in progress":   {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "in_progress"))), "impl", 1, "it waits for ut-1.1 (in_progress)", 1},
 		"not open":                        {"ut-1.2", list(taskWith("ut-1.2", "in_progress", "ws.other")), "impl", 1, "its status is in_progress", 1},
 		"the piece itself":                {"ut-1", list(pieceJSON("ut-1", "project:alpha")), "impl", 1, "it is a piece, not a task", 1},
-		"an agent that is not recorded":   {"ut-1.2", list(taskWith("ut-1.2", "open", "")), "ghost", 3, "agent ghost is not in workspace ws in the record", 0},
+		"an agent that is not recorded":   {"ut-1.2", list(taskWith("ut-1.2", "open", "")), "ghost", 3, "agent ghost is not in workspace ws on the utena server", 0},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -847,7 +847,7 @@ func TestWorkLs_TheOwnerStaysUnscopedEvenWhenPiecesAreGiven(t *testing.T) {
 	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "100", "--readonly")}, p.args())
 }
 
-func TestWorkLs_ARecordFailureForAnAgentCallerExitsFourWithNoBdCall(t *testing.T) {
+func TestWorkLs_AUtenaServerFailureForAnAgentCallerExitsFourWithNoBdCall(t *testing.T) {
 	t.Parallel()
 	p := scopeWorld(t)
 	p.client = newTestClient("http://127.0.0.1:1", time.Second)
@@ -961,7 +961,7 @@ func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 	}
 }
 
-func TestWork_ARecordFailureFailsClosedWithNoBdWrite(t *testing.T) {
+func TestWork_AUtenaServerFailureFailsClosedWithNoBdWrite(t *testing.T) {
 	t.Parallel()
 	commands := map[string][]string{
 		"assign a piece": {"work", "assign", "ut-1", "-w", "ws"},
@@ -1046,12 +1046,12 @@ func containsArg(args []string, want string) bool {
 	return false
 }
 
-func TestAgentRun_TagsReachTheRecordSortedAndABadTagMakesNoRexCall(t *testing.T) {
+func TestAgentRun_TagsReachTheUtenaServerSortedAndABadTagMakesNoRexCall(t *testing.T) {
 	t.Parallel()
-	rw := newRecWorld(t, "", "demo")
+	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
 
-	code, _, stderr := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", "slow", "--tag", "role:impl", "agent1")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", "slow", "--tag", "role:impl", "agent1")
 
 	equal(t, 0, code, stderr)
 	agents, err := rw.client.ListAgents(context.Background(), "demo")
@@ -1060,10 +1060,10 @@ func TestAgentRun_TagsReachTheRecordSortedAndABadTagMakesNoRexCall(t *testing.T)
 	equal(t, []string{"role:impl", "slow"}, agents[0].Tags)
 
 	for _, bad := range []string{"project:x", "has space", "", "-x"} {
-		rw := newRecWorld(t, "", "demo")
+		rw := newUtenaWorld(t, "", "demo")
 		runner := newWorld().runner()
 
-		code, stdout, _ := runWithRec(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", bad, "agent1")
+		code, stdout, _ := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", bad, "agent1")
 
 		equal(t, 2, code, bad)
 		equal(t, "", stdout)
@@ -1076,19 +1076,19 @@ func TestAgentRun_TagsReachTheRecordSortedAndABadTagMakesNoRexCall(t *testing.T)
 
 func TestWorkspaceRm_WithNoPieceBehavesAsBefore(t *testing.T) {
 	t.Parallel()
-	rec, client := recordClient(t)
+	utena, client := utenaClient(t)
 	ctx := context.Background()
 	_, err := client.AddHost(ctx, "box", "unix:///x")
 	require.NoError(t, err)
 	_, err = client.AddWorkspace(ctx, "demo", "box")
 	require.NoError(t, err)
-	usedBy(t, rec, client, "demo", "api")
+	usedBy(t, utena, client, "demo", "api")
 
 	code, stdout, stderr := rmOn(t, client, rmFake{}.runner(), "demo")
 
 	equal(t, 0, code, stderr)
 	equal(t, "demo\n", stdout)
-	equal(t, []string(nil), rec.Rows(t))
+	equal(t, []string(nil), utena.Rows(t))
 }
 
 func TestWorkspaceRm_APiecesLookupThatFailsFailsClosed(t *testing.T) {

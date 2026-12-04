@@ -10,7 +10,7 @@ import (
 var (
 	ErrNoToken        = errors.New("no token is set; set it with utena config set token")
 	ErrInsecureServer = errors.New("client.server must be https unless it is a loopback address: the token would travel in clear")
-	ErrRejected       = errors.New("record service rejected the token; set it with utena config set token")
+	ErrRejected       = errors.New("the utena server rejected the token; set it with utena config set token")
 )
 
 func IsLoopbackHost(host string) bool {

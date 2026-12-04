@@ -24,7 +24,7 @@ func newConfig(stderr io.Writer, env environment) *cobra.Command {
 func newConfigSetServer(stderr io.Writer, env environment) *cobra.Command {
 	return &cobra.Command{
 		Use:   "server URL",
-		Short: "Point this machine at the record service",
+		Short: "Point this machine at the utena server",
 		Args:  exactlyOne("URL"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			value, err := config.NormalizeServerURL(args[0])
@@ -54,7 +54,7 @@ func newConfigSetServer(stderr io.Writer, env environment) *cobra.Command {
 func newConfigSetHost(stderr io.Writer, env environment) *cobra.Command {
 	return &cobra.Command{
 		Use:   "host NAME",
-		Short: "Name this machine's own host row in the record",
+		Short: "Name this machine's own host row on the utena server",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := api.ValidateHostName(args[0]); err != nil {
@@ -159,7 +159,7 @@ func newConfigSetToken(stderr io.Writer, env environment) *cobra.Command {
 	}
 	return &cobra.Command{
 		Use:   "token",
-		Short: "Set the record service token, read from standard input",
+		Short: "Set the utena server token, read from standard input",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 {
 				return errors.New("the token is read from standard input, not given as an argument")

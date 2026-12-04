@@ -12,32 +12,32 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/project"
-	"github.com/eleonorayaya/utena/internal/record"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 type harness struct {
-	t   *testing.T
-	rec *testsupport.RecordServer
+	t     *testing.T
+	utena *testsupport.UtenaServer
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{t: t, rec: testsupport.NewRecordServer(t)}
+	h := &harness{t: t, utena: testsupport.NewUtenaServer(t)}
 	for _, name := range []string{"box", "lab"} {
-		require.NoError(t, h.rec.DB.Gorm().Create(&record.Host{Name: name, Endpoint: "unix:///" + name}).Error)
+		require.NoError(t, h.utena.DB.Gorm().Create(&model.Host{Name: name, Endpoint: "unix:///" + name}).Error)
 	}
-	h.rec.AddRepo(t, "api", "/r/api")
-	h.rec.AddRepo(t, "web", "/r/web")
+	h.utena.AddRepo(t, "api", "/r/api")
+	h.utena.AddRepo(t, "web", "/r/web")
 	return h
 }
 
 func (h *harness) do(method, path, body string) (int, string) {
 	h.t.Helper()
-	req, err := http.NewRequest(method, h.rec.URL+path, strings.NewReader(body))
+	req, err := http.NewRequest(method, h.utena.URL+path, strings.NewReader(body))
 	require.NoError(h.t, err)
-	resp, err := h.rec.HTTP.Do(req)
+	resp, err := h.utena.HTTP.Do(req)
 	require.NoError(h.t, err)
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
@@ -53,7 +53,7 @@ func (h *harness) create(host, body string) (int, string) {
 func (h *harness) count(table string) int64 {
 	h.t.Helper()
 	var n int64
-	require.NoError(h.t, h.rec.DB.Gorm().Table(table).Count(&n).Error)
+	require.NoError(h.t, h.utena.DB.Gorm().Table(table).Count(&n).Error)
 	return n
 }
 
@@ -115,7 +115,7 @@ func TestController_RefusesBadInputWithNothingWritten(t *testing.T) {
 		"comma":         {"box", `{"name":"a,b"}`, http.StatusBadRequest, "NAME"},
 		"leading dash":  {"box", `{"name":"-a"}`, http.StatusBadRequest, "NAME"},
 		"too long":      {"box", `{"name":"` + strings.Repeat("a", 64) + `"}`, http.StatusBadRequest, "NAME"},
-		"unknown host":  {"nowhere", `{"name":"alpha"}`, http.StatusBadRequest, "host nowhere is not in the record"},
+		"unknown host":  {"nowhere", `{"name":"alpha"}`, http.StatusBadRequest, "host nowhere is not on the utena server"},
 		"bad host name": {"Bad_Host", `{"name":"alpha"}`, http.StatusBadRequest, "NAME"},
 		"unknown repo":  {"box", `{"name":"alpha","repos":["api","ghost"]}`, http.StatusNotFound, "repo ghost is not known"},
 		"unknown field": {"box", `{"name":"alpha","extra":1}`, http.StatusBadRequest, "name and repos"},
@@ -147,11 +147,11 @@ func TestController_RepeatsOfARepoCountOnce(t *testing.T) {
 func TestStore_AFailureWritingTheLinksLeavesNoProjectRow(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	var box record.Host
-	require.NoError(t, h.rec.DB.Gorm().Where("name = ?", "box").Take(&box).Error)
-	store := project.NewStore(h.rec.DB)
+	var box model.Host
+	require.NoError(t, h.utena.DB.Gorm().Where("name = ?", "box").Take(&box).Error)
+	store := project.NewStore(h.utena.DB)
 
-	err := store.Create(context.Background(), &record.Project{Name: "alpha", HostID: box.ID}, []string{"no-such-repo-id"})
+	err := store.Create(context.Background(), &model.Project{Name: "alpha", HostID: box.ID}, []string{"no-such-repo-id"})
 
 	require.Error(t, err)
 	assert.Equal(t, int64(0), h.count("projects"))

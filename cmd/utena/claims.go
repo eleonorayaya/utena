@@ -21,7 +21,7 @@ import (
 type claimHook struct {
 	mu     sync.Mutex
 	noted  map[string]bool
-	record *api.Client
+	utena  *api.Client
 	source workSource
 	lookup hostLookup
 	env    environment
@@ -52,12 +52,12 @@ func (h *claimHook) scope(ctx context.Context, ws string) (claimScope, error) {
 	if err != nil {
 		return claimScope{}, err
 	}
-	if own == "" || h.record == nil {
+	if own == "" || h.utena == nil {
 		return claimScope{}, nil
 	}
-	row, err := h.record.GetWorkspace(ctx, ws)
+	row, err := h.utena.GetWorkspace(ctx, ws)
 	if err != nil {
-		return claimScope{}, fmt.Errorf("record: %w", err)
+		return claimScope{}, fmt.Errorf("server: %w", err)
 	}
 	if row.Host != own {
 		return claimScope{side: claimsOtherHost, host: row.Host}, nil
@@ -171,12 +171,12 @@ func (h *claimHook) AgentClaims(ctx context.Context, ws string, names []string) 
 }
 
 func (h *claimHook) Guard(ctx context.Context, ws string) error {
-	if h.record == nil {
+	if h.utena == nil {
 		return nil
 	}
-	pieces, err := h.record.ListPieces(ctx, ws)
+	pieces, err := h.utena.ListPieces(ctx, ws)
 	if err != nil {
-		return fmt.Errorf("record: %w", err)
+		return fmt.Errorf("server: %w", err)
 	}
 	if len(pieces) == 0 {
 		return nil
@@ -221,16 +221,16 @@ func (h *claimHook) ReleaseAgent(ctx context.Context, ws, name string) error {
 }
 
 func (h *claimHook) HandBack(ctx context.Context, ws string) error {
-	if h.record == nil {
+	if h.utena == nil {
 		return nil
 	}
-	pieces, err := h.record.ListPieces(ctx, ws)
+	pieces, err := h.utena.ListPieces(ctx, ws)
 	if err != nil {
-		return fmt.Errorf("record: %w", err)
+		return fmt.Errorf("server: %w", err)
 	}
-	agents, err := h.record.ListAgents(ctx, ws)
+	agents, err := h.utena.ListAgents(ctx, ws)
 	if err != nil {
-		return fmt.Errorf("record: %w", err)
+		return fmt.Errorf("server: %w", err)
 	}
 	if len(pieces) > 0 || len(agents) > 0 {
 		if err := h.releaseAll(ctx, ws); err != nil {
@@ -239,8 +239,8 @@ func (h *claimHook) HandBack(ctx context.Context, ws string) error {
 	}
 	sort.Slice(pieces, func(i, j int) bool { return pieces[i].ID < pieces[j].ID })
 	for _, p := range pieces {
-		if err := h.record.ReleasePiece(ctx, ws, p.ID); err != nil {
-			return fmt.Errorf("record: give back %s: %w", p.ID, err)
+		if err := h.utena.ReleasePiece(ctx, ws, p.ID); err != nil {
+			return fmt.Errorf("server: give back %s: %w", p.ID, err)
 		}
 	}
 	return nil

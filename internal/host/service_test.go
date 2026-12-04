@@ -11,7 +11,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/host"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
@@ -160,9 +160,9 @@ func TestService_RefusesToDeleteAHostWithAWorkspace(t *testing.T) {
 	ctx := context.Background()
 	_, err := h.service.Create(ctx, "lab", "unix:///a.sock")
 	require.NoError(t, err)
-	var row record.Host
+	var row model.Host
 	require.NoError(t, h.db.Gorm().Where("name = ?", "lab").Take(&row).Error)
-	require.NoError(t, h.db.Gorm().Create(&record.Workspace{Name: "w", HostID: row.ID}).Error)
+	require.NoError(t, h.db.Gorm().Create(&model.Workspace{Name: "w", HostID: row.ID}).Error)
 
 	err = h.service.Delete(ctx, "lab")
 
@@ -172,6 +172,6 @@ func TestService_RefusesToDeleteAHostWithAWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "lab", got.Name)
 	var workspaces int64
-	require.NoError(t, h.db.Gorm().Model(&record.Workspace{}).Count(&workspaces).Error)
+	require.NoError(t, h.db.Gorm().Model(&model.Workspace{}).Count(&workspaces).Error)
 	assert.EqualValues(t, 1, workspaces)
 }

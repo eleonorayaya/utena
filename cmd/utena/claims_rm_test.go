@@ -106,7 +106,7 @@ func TestWorkspaceRm_WithNoPiecesNoBdCallIsMade(t *testing.T) {
 	assert.Empty(t, c.workspaceRows())
 }
 
-func TestWorkspaceRm_TheOrderIsGuardPreflightKillClaimsPiecesRemoveScriptRecord(t *testing.T) {
+func TestWorkspaceRm_TheOrderIsGuardPreflightKillClaimsPiecesRemoveScriptUtenaServer(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
 	c.prepare()
 	c.agents("a1")

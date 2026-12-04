@@ -17,7 +17,7 @@ What utena has to do, as decided with the owner. The design and the specs follow
 - Agents are addressed by pane label. A role's label is its role name.
 - All product code reaches Rex only through `internal/rex`, which always passes `--autostart=false`.
 - Packages outside the standard library need the owner's approval. Approved so far: chi, GORM, testify, OpenTelemetry, golangci-lint, `gorm.io/driver/postgres`, `jackc/pgx`, `github.com/glebarez/sqlite` (SQLite without cgo, on a fork of `modernc.org/sqlite`; it brings `glebarez/go-sqlite`, `modernc.org/sqlite`, `libc`, `mathutil` and `memory`, `dustin/go-humanize`, `google/uuid`, `mattn/go-isatty`, `remyoudompheng/bigfft` and `golang.org/x/sys` as indirect modules) and `spf13/cobra` (with `pflag` and `mousetrap`). Most were approved for the central-server design, so check they still fit before using them.
-- The record service runs on Postgres or SQLite, chosen by its database URL (see `docs/design.md`, "Record database").
+- The utena server runs on Postgres or SQLite, chosen by its database URL (see `docs/design.md`, "Utena server database").
 - Remote hosts are part of the design from the start, reached through Rex, even before utena builds anything specific for them. utena never treats the machine it runs on specially.
 
 ## Wanted later, added only when a real need shows up
@@ -25,7 +25,7 @@ What utena has to do, as decided with the owner. The design and the specs follow
 - Sessions that utena sets up itself, with their repo checkouts and branches, and removes when they're done.
 - Stopping a session and starting it again, with its agents resumed in their conversations.
 - Notifications on your own device when an agent somewhere is blocked or finished.
-- A central record of sessions across hosts.
+- A central utena server that holds the sessions across hosts.
 - A UI, most likely Rex command-palette actions that call utena.
 - Artifacts shared with roles on other hosts: when the first role runs on another host. The artifacts directory on the orchestrator's host is the home copy, and a role on another host gets a working copy that the orchestrator sends and brings back. At first only roles that read no code run there.
 - History or backup of work in progress outside git: when work in progress is lost.

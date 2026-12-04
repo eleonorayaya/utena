@@ -15,26 +15,26 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/host"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-type testRecord struct {
+type testUtenaServer struct {
 	db  *database.DB
 	url string
 	env environment
 }
 
-func startRecord(t *testing.T, vars map[string]string) testRecord {
+func startUtenaServer(t *testing.T, vars map[string]string) testUtenaServer {
 	t.Helper()
 	db := testsupport.NewMigratedDB(t)
 	logger := testsupport.Logger()
 	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, host.NewController(host.NewService(host.NewStore(db)), logger)))
 	t.Cleanup(srv.Close)
-	return testRecord{db: db, url: srv.URL, env: envFor(t, srv.URL, vars)}
+	return testUtenaServer{db: db, url: srv.URL, env: envFor(t, srv.URL, vars)}
 }
 
 func envFor(t *testing.T, serverURL string, vars map[string]string) environment {
@@ -71,20 +71,20 @@ func runHost(t *testing.T, env environment, runner *rex.FakeRunner, stdin io.Rea
 	return result{code: code, stdout: &stdout, stderr: &stderr}
 }
 
-func (r testRecord) names(t *testing.T) []string {
+func (r testUtenaServer) names(t *testing.T) []string {
 	t.Helper()
 	var names []string
-	require.NoError(t, r.db.Gorm().Model(&record.Host{}).Order("name").Pluck("name", &names).Error)
+	require.NoError(t, r.db.Gorm().Model(&model.Host{}).Order("name").Pluck("name", &names).Error)
 	return names
 }
 
 func TestHostAdd_InstallsOverSSHWithTheTerminalThenRecords(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, nil)
+	utenaServer := startUtenaServer(t, nil)
 	runner := &rex.FakeRunner{}
 	stdin := strings.NewReader("")
 
-	res := runHost(t, rec.env, runner, stdin, "host", "add", "lab", "ssh://u@h")
+	res := runHost(t, utenaServer.env, runner, stdin, "host", "add", "lab", "ssh://u@h")
 
 	assert.Equal(t, 0, res.code, res.stderr.String())
 	assert.Empty(t, res.stdout.String())
@@ -94,15 +94,15 @@ func TestHostAdd_InstallsOverSSHWithTheTerminalThenRecords(t *testing.T) {
 	assert.Same(t, stdin, calls[0].Stdin)
 	assert.Same(t, res.stdout, calls[0].Stdout)
 	assert.Same(t, res.stderr, calls[0].Stderr)
-	assert.Equal(t, []string{"lab"}, rec.names(t))
+	assert.Equal(t, []string{"lab"}, utenaServer.names(t))
 }
 
 func TestHostAdd_ForwardsYesBeforeTheEndpoint(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, nil)
+	utenaServer := startUtenaServer(t, nil)
 	runner := &rex.FakeRunner{}
 
-	res := runHost(t, rec.env, runner, nil, "host", "add", "lab", "ssh://u@h", "--yes")
+	res := runHost(t, utenaServer.env, runner, nil, "host", "add", "lab", "ssh://u@h", "--yes")
 
 	assert.Equal(t, 0, res.code, res.stderr.String())
 	assert.Equal(t, [][]string{{"--autostart=false", "server", "install", "--label", "lab", "--yes", "ssh://u@h"}}, runner.Calls())
@@ -110,34 +110,34 @@ func TestHostAdd_ForwardsYesBeforeTheEndpoint(t *testing.T) {
 
 func TestHostAdd_RecordsNothingWhenTheInstallFails(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, nil)
+	utenaServer := startUtenaServer(t, nil)
 	runner := &rex.FakeRunner{OnInteractive: func(context.Context, []string, io.Reader, io.Writer, io.Writer) error {
 		return &rex.ExitError{Status: 1}
 	}}
 
-	res := runHost(t, rec.env, runner, nil, "host", "add", "dead", "ssh://nobody@127.0.0.1:1", "--yes")
+	res := runHost(t, utenaServer.env, runner, nil, "host", "add", "dead", "ssh://nobody@127.0.0.1:1", "--yes")
 
 	assert.Equal(t, 4, res.code)
 	assert.Contains(t, res.stderr.String(), "utena: host add: install: ")
-	assert.Empty(t, rec.names(t))
+	assert.Empty(t, utenaServer.names(t))
 }
 
 func TestHostAdd_RecordsOtherEndpointFormsWithoutCallingRex(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, nil)
+	utenaServer := startUtenaServer(t, nil)
 	runner := &rex.FakeRunner{}
 
-	res := runHost(t, rec.env, runner, nil, "host", "add", "here", "unix:///x/r.sock")
+	res := runHost(t, utenaServer.env, runner, nil, "host", "add", "here", "unix:///x/r.sock")
 
 	assert.Equal(t, 0, res.code, res.stderr.String())
 	assert.Empty(t, runner.Calls())
-	assert.Equal(t, []string{"here"}, rec.names(t))
+	assert.Equal(t, []string{"here"}, utenaServer.names(t))
 }
 
 func TestHostAdd_ARefusedNameOrEndpointNeverCallsRex(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, nil)
-	require.Zero(t, runHost(t, rec.env, &rex.FakeRunner{}, nil, "host", "add", "taken", "unix:///x/r.sock").code)
+	utenaServer := startUtenaServer(t, nil)
+	require.Zero(t, runHost(t, utenaServer.env, &rex.FakeRunner{}, nil, "host", "add", "taken", "unix:///x/r.sock").code)
 	tests := []struct {
 		name string
 		args []string
@@ -158,16 +158,16 @@ func TestHostAdd_ARefusedNameOrEndpointNeverCallsRex(t *testing.T) {
 			t.Parallel()
 			runner := &rex.FakeRunner{}
 
-			res := runHost(t, rec.env, runner, nil, append([]string{"host", "add", "--"}, tt.args...)...)
+			res := runHost(t, utenaServer.env, runner, nil, append([]string{"host", "add", "--"}, tt.args...)...)
 
 			assert.Equal(t, tt.code, res.code, res.stderr.String())
 			assert.Empty(t, runner.Calls())
 		})
 	}
-	assert.Equal(t, []string{"taken"}, rec.names(t))
+	assert.Equal(t, []string{"taken"}, utenaServer.names(t))
 }
 
-func TestHostAdd_ExitsFourWithoutAServerOrWhenTheRecordFails(t *testing.T) {
+func TestHostAdd_ExitsFourWithoutAServerOrWhenTheUtenaServerFails(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -194,9 +194,9 @@ func TestHostAdd_ExitsFourWithoutAServerOrWhenTheRecordFails(t *testing.T) {
 
 func TestHostLs_ProbesEachHostAndPrintsInNameOrder(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, nil)
+	utenaServer := startUtenaServer(t, nil)
 	for name, endpoint := range map[string]string{"b": "unix:///b.sock", "a": "ssh://u@a", "c": "unix:///c.sock"} {
-		require.Zero(t, runHost(t, rec.env, &rex.FakeRunner{}, nil, "host", "add", name, endpoint, "--yes").code)
+		require.Zero(t, runHost(t, utenaServer.env, &rex.FakeRunner{}, nil, "host", "add", name, endpoint, "--yes").code)
 	}
 	runner := &rex.FakeRunner{OnRun: func(args []string) ([]byte, error) {
 		if args[2] == "unix:///c.sock" {
@@ -205,7 +205,7 @@ func TestHostLs_ProbesEachHostAndPrintsInNameOrder(t *testing.T) {
 		return []byte("{}"), nil
 	}}
 
-	res := runHost(t, rec.env, runner, nil, "host", "ls")
+	res := runHost(t, utenaServer.env, runner, nil, "host", "ls")
 
 	assert.Equal(t, 0, res.code, res.stderr.String())
 	assert.Equal(t, "a\tssh://u@a\treachable\nb\tunix:///b.sock\treachable\nc\tunix:///c.sock\tnot reachable\n", res.stdout.String())
@@ -216,12 +216,12 @@ func TestHostLs_ProbesEachHostAndPrintsInNameOrder(t *testing.T) {
 	}, runner.Calls())
 }
 
-func TestHostLs_PrintsNothingForAnEmptyRecord(t *testing.T) {
+func TestHostLs_PrintsNothingForAnEmptyUtenaServer(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, nil)
+	utenaServer := startUtenaServer(t, nil)
 	runner := &rex.FakeRunner{}
 
-	res := runHost(t, rec.env, runner, nil, "host", "ls")
+	res := runHost(t, utenaServer.env, runner, nil, "host", "ls")
 
 	assert.Equal(t, 0, res.code)
 	assert.Empty(t, res.stdout.String())
@@ -230,15 +230,15 @@ func TestHostLs_PrintsNothingForAnEmptyRecord(t *testing.T) {
 
 func TestHostLs_CutsAProbeOffAtTheProbeTimeout(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, map[string]string{"UTENA_PROBE_TIMEOUT": "300ms"})
-	require.Zero(t, runHost(t, rec.env, &rex.FakeRunner{}, nil, "host", "add", "slow", "unix:///slow.sock").code)
+	utenaServer := startUtenaServer(t, map[string]string{"UTENA_PROBE_TIMEOUT": "300ms"})
+	require.Zero(t, runHost(t, utenaServer.env, &rex.FakeRunner{}, nil, "host", "add", "slow", "unix:///slow.sock").code)
 	runner := &rex.FakeRunner{OnRunCtx: func(ctx context.Context, _ []string) ([]byte, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}}
 	start := time.Now()
 
-	res := runHost(t, rec.env, runner, nil, "host", "ls")
+	res := runHost(t, utenaServer.env, runner, nil, "host", "ls")
 
 	assert.Equal(t, 0, res.code, res.stderr.String())
 	assert.Equal(t, "slow\tunix:///slow.sock\tnot reachable\n", res.stdout.String())
@@ -248,13 +248,13 @@ func TestHostLs_CutsAProbeOffAtTheProbeTimeout(t *testing.T) {
 
 func TestHostRm_RemovesAndRefuses(t *testing.T) {
 	t.Parallel()
-	rec := startRecord(t, nil)
+	utenaServer := startUtenaServer(t, nil)
 	for _, name := range []string{"gone", "busy"} {
-		require.Zero(t, runHost(t, rec.env, &rex.FakeRunner{}, nil, "host", "add", name, "unix:///"+name+".sock").code)
+		require.Zero(t, runHost(t, utenaServer.env, &rex.FakeRunner{}, nil, "host", "add", name, "unix:///"+name+".sock").code)
 	}
-	var busy record.Host
-	require.NoError(t, rec.db.Gorm().Where("name = ?", "busy").Take(&busy).Error)
-	require.NoError(t, rec.db.Gorm().Create(&record.Workspace{Name: "w", HostID: busy.ID}).Error)
+	var busy model.Host
+	require.NoError(t, utenaServer.db.Gorm().Where("name = ?", "busy").Take(&busy).Error)
+	require.NoError(t, utenaServer.db.Gorm().Create(&model.Workspace{Name: "w", HostID: busy.ID}).Error)
 	runner := &rex.FakeRunner{}
 
 	tests := []struct {
@@ -269,12 +269,12 @@ func TestHostRm_RemovesAndRefuses(t *testing.T) {
 		{"no name", nil, 2},
 	}
 	for _, tt := range tests {
-		res := runHost(t, rec.env, runner, nil, append([]string{"host", "rm"}, tt.args...)...)
+		res := runHost(t, utenaServer.env, runner, nil, append([]string{"host", "rm"}, tt.args...)...)
 
 		assert.Equal(t, tt.code, res.code, "%s: %s", tt.name, res.stderr.String())
 		assert.Empty(t, res.stdout.String(), tt.name)
 	}
-	assert.Equal(t, []string{"busy"}, rec.names(t))
+	assert.Equal(t, []string{"busy"}, utenaServer.names(t))
 	assert.Empty(t, runner.Calls())
 }
 
@@ -347,7 +347,7 @@ func TestServerFlag_AnUnknownNameExitsTwoWithoutCallingRex(t *testing.T) {
 func TestServerFlag_ARawValueOrAPathIsRefusedWithoutARequest(t *testing.T) {
 	t.Parallel()
 	var hits atomic.Int64
-	srv := httptest.NewServer(recordHandler(knownHosts, &hits))
+	srv := httptest.NewServer(fakeHandler(knownHosts, &hits))
 	t.Cleanup(srv.Close)
 	env := envFor(t, srv.URL, nil)
 	for _, value := range []string{"a/b", "unix:///x/r.sock", "Upper", "", "../x"} {
@@ -361,7 +361,7 @@ func TestServerFlag_ARawValueOrAPathIsRefusedWithoutARequest(t *testing.T) {
 	assert.Zero(t, hits.Load())
 }
 
-func TestServerFlag_ExitsFourWithoutAServerOrWhenTheRecordFailsAndNeverCallsRex(t *testing.T) {
+func TestServerFlag_ExitsFourWithoutAServerOrWhenTheUtenaServerFailsAndNeverCallsRex(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -399,7 +399,7 @@ func TestServerFlag_PassesTheStoredEndpointToEveryCommand(t *testing.T) {
 			if name != "new" && name != "ls" && name != "cp" {
 				seed = []string{"demo"}
 			}
-			rw := newRecWorld(t, "", seed...)
+			rw := newUtenaWorld(t, "", seed...)
 			_, err := rw.client.AddWorkspace(context.Background(), "other", "sock")
 			require.NoError(t, err)
 
@@ -414,10 +414,10 @@ func TestServerFlag_PassesTheStoredEndpointToEveryCommand(t *testing.T) {
 	}
 }
 
-func TestServerFlag_WithoutItTheRecordIsNotContactedEvenWithABrokenConfig(t *testing.T) {
+func TestServerFlag_WithoutItTheUtenaServerIsNotContactedEvenWithABrokenConfig(t *testing.T) {
 	t.Parallel()
 	var hits atomic.Int64
-	srv := httptest.NewServer(recordHandler(knownHosts, &hits))
+	srv := httptest.NewServer(fakeHandler(knownHosts, &hits))
 	t.Cleanup(srv.Close)
 	path, err := writeConfig(t.TempDir(), "{not json")
 	require.NoError(t, err)

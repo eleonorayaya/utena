@@ -15,8 +15,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/project"
-	"github.com/eleonorayaya/utena/internal/record"
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
 	"github.com/eleonorayaya/utena/internal/server"
@@ -32,7 +32,7 @@ func HTTPClient(url string) *http.Client {
 	return client
 }
 
-type RecordServer struct {
+type UtenaServer struct {
 	URL  string
 	DB   *database.DB
 	HTTP *http.Client
@@ -40,18 +40,18 @@ type RecordServer struct {
 	srv *httptest.Server
 }
 
-func NewRecordServer(t testing.TB) *RecordServer {
+func NewUtenaServer(t testing.TB) *UtenaServer {
 	t.Helper()
-	return NewRecordServerWith(t, Settings{})
+	return NewUtenaServerWith(t, Settings{})
 }
 
-func NewRecordServerWith(t testing.TB, s Settings) *RecordServer {
+func NewUtenaServerWith(t testing.TB, s Settings) *UtenaServer {
 	t.Helper()
 	db := NewMigratedDBWith(t, s)
 	logger := Logger()
 	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger)...))
 	t.Cleanup(srv.Close)
-	return &RecordServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), srv: srv}
+	return &UtenaServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), srv: srv}
 }
 
 func Controllers(db *database.DB, logger *slog.Logger) []server.Controller {
@@ -69,14 +69,14 @@ func Controllers(db *database.DB, logger *slog.Logger) []server.Controller {
 	}
 }
 
-func (r *RecordServer) Close() { r.srv.Close() }
+func (r *UtenaServer) Close() { r.srv.Close() }
 
-func (r *RecordServer) AddRepo(t testing.TB, name, url string) {
+func (r *UtenaServer) AddRepo(t testing.TB, name, url string) {
 	t.Helper()
-	require.NoError(t, r.DB.Gorm().Create(&record.Repo{Name: name, URL: url}).Error)
+	require.NoError(t, r.DB.Gorm().Create(&model.Repo{Name: name, URL: url}).Error)
 }
 
-func (r *RecordServer) Rows(t testing.TB) []string {
+func (r *UtenaServer) Rows(t testing.TB) []string {
 	t.Helper()
 	var rows []string
 	require.NoError(t, r.DB.Gorm().Raw("SELECT c.workspace || '/' || p.name FROM checkouts c JOIN repos p ON p.id = c.repo_id").Scan(&rows).Error)
@@ -84,7 +84,7 @@ func (r *RecordServer) Rows(t testing.TB) []string {
 	return rows
 }
 
-func (r *RecordServer) RepoNames(t testing.TB) []string {
+func (r *UtenaServer) RepoNames(t testing.TB) []string {
 	t.Helper()
 	var names []string
 	require.NoError(t, r.DB.Gorm().Raw("SELECT name FROM repos").Scan(&names).Error)

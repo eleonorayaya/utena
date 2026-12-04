@@ -9,13 +9,13 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/database"
-	"github.com/eleonorayaya/utena/internal/record"
+	"github.com/eleonorayaya/utena/internal/model"
 )
 
 var (
-	ErrWorkspaceNotFound = apperror.New(apperror.NotFound, "workspace is not in the record")
+	ErrWorkspaceNotFound = apperror.New(apperror.NotFound, "workspace is not on the utena server")
 	ErrWorkspaceExists   = apperror.New(apperror.Conflict, "workspace already exists")
-	ErrAgentNotFound     = apperror.New(apperror.NotFound, "agent is not in the record")
+	ErrAgentNotFound     = apperror.New(apperror.NotFound, "agent is not on the utena server")
 	ErrAgentExists       = apperror.New(apperror.Conflict, "agent already exists")
 	ErrHoldsPieces       = apperror.New(apperror.Conflict, "workspace has pieces given to it")
 )
@@ -26,7 +26,7 @@ type Store struct {
 
 func NewStore(db *database.DB) *Store { return &Store{db: db} }
 
-func (s *Store) CreateWorkspace(ctx context.Context, w *record.Workspace) error {
+func (s *Store) CreateWorkspace(ctx context.Context, w *model.Workspace) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	err := s.db.Gorm().WithContext(ctx).Create(w).Error
@@ -39,24 +39,24 @@ func (s *Store) CreateWorkspace(ctx context.Context, w *record.Workspace) error 
 	return nil
 }
 
-func (s *Store) GetWorkspace(ctx context.Context, name string) (record.Workspace, error) {
+func (s *Store) GetWorkspace(ctx context.Context, name string) (model.Workspace, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var w record.Workspace
+	var w model.Workspace
 	err := s.db.Gorm().WithContext(ctx).Where("name = ?", name).Take(&w).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return record.Workspace{}, ErrWorkspaceNotFound
+		return model.Workspace{}, ErrWorkspaceNotFound
 	}
 	if err != nil {
-		return record.Workspace{}, fmt.Errorf("get workspace: %w", err)
+		return model.Workspace{}, fmt.Errorf("get workspace: %w", err)
 	}
 	return w, nil
 }
 
-func (s *Store) ListWorkspaces(ctx context.Context) ([]record.Workspace, error) {
+func (s *Store) ListWorkspaces(ctx context.Context) ([]model.Workspace, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var out []record.Workspace
+	var out []model.Workspace
 	if err := s.db.Gorm().WithContext(ctx).Find(&out).Error; err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)
 	}
@@ -66,7 +66,7 @@ func (s *Store) ListWorkspaces(ctx context.Context) ([]record.Workspace, error) 
 func (s *Store) DeleteWorkspace(ctx context.Context, name string) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	res := s.db.Gorm().WithContext(ctx).Where("name = ?", name).Delete(&record.Workspace{})
+	res := s.db.Gorm().WithContext(ctx).Where("name = ?", name).Delete(&model.Workspace{})
 	if database.IsRestrictViolation(res.Error) {
 		return ErrHoldsPieces
 	}
@@ -79,20 +79,20 @@ func (s *Store) DeleteWorkspace(ctx context.Context, name string) error {
 	return nil
 }
 
-func (s *Store) WorkspacesByIDs(ctx context.Context, ids []string) ([]record.Workspace, error) {
+func (s *Store) WorkspacesByIDs(ctx context.Context, ids []string) ([]model.Workspace, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var out []record.Workspace
+	var out []model.Workspace
 	if err := s.db.Gorm().WithContext(ctx).Where("id IN ?", ids).Find(&out).Error; err != nil {
 		return nil, fmt.Errorf("list workspaces by id: %w", err)
 	}
 	return out, nil
 }
 
-func (s *Store) CreateAgent(ctx context.Context, a *record.Agent, tags []string) error {
+func (s *Store) CreateAgent(ctx context.Context, a *model.Agent, tags []string) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	err := s.db.Gorm().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -100,7 +100,7 @@ func (s *Store) CreateAgent(ctx context.Context, a *record.Agent, tags []string)
 			return err
 		}
 		for _, tag := range tags {
-			if err := tx.Create(&record.AgentTag{AgentID: a.ID, Tag: tag}).Error; err != nil {
+			if err := tx.Create(&model.AgentTag{AgentID: a.ID, Tag: tag}).Error; err != nil {
 				return err
 			}
 		}
@@ -118,23 +118,23 @@ func (s *Store) CreateAgent(ctx context.Context, a *record.Agent, tags []string)
 	return nil
 }
 
-func (s *Store) ListAgents(ctx context.Context, workspaceID string) ([]record.Agent, error) {
+func (s *Store) ListAgents(ctx context.Context, workspaceID string) ([]model.Agent, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var out []record.Agent
+	var out []model.Agent
 	if err := s.db.Gorm().WithContext(ctx).Where("workspace_id = ?", workspaceID).Find(&out).Error; err != nil {
 		return nil, fmt.Errorf("list agents: %w", err)
 	}
 	return out, nil
 }
 
-func (s *Store) AgentTags(ctx context.Context, agentIDs []string) ([]record.AgentTag, error) {
+func (s *Store) AgentTags(ctx context.Context, agentIDs []string) ([]model.AgentTag, error) {
 	if len(agentIDs) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	var out []record.AgentTag
+	var out []model.AgentTag
 	if err := s.db.Gorm().WithContext(ctx).Where("agent_id IN ?", agentIDs).Find(&out).Error; err != nil {
 		return nil, fmt.Errorf("list agent tags: %w", err)
 	}
@@ -144,7 +144,7 @@ func (s *Store) AgentTags(ctx context.Context, agentIDs []string) ([]record.Agen
 func (s *Store) DeleteAgent(ctx context.Context, workspaceID, name string) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	res := s.db.Gorm().WithContext(ctx).Where("workspace_id = ? AND name = ?", workspaceID, name).Delete(&record.Agent{})
+	res := s.db.Gorm().WithContext(ctx).Where("workspace_id = ? AND name = ?", workspaceID, name).Delete(&model.Agent{})
 	if res.Error != nil {
 		return fmt.Errorf("delete agent: %w", res.Error)
 	}
