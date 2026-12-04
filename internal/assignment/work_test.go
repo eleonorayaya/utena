@@ -118,6 +118,35 @@ func TestWorkCaller_RefusalsAreInvalidOrNotFoundWithNoBdCall(t *testing.T) {
 	assert.Empty(t, w.utena.Work.Shim.Calls())
 }
 
+func TestWorkEdit_RoutesMapRefusalsToTheirStatuses(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := context.Background()
+	shim := w.utena.Work.Shim
+	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
+
+	require.NoError(t, w.c.RetitleWork(ctx, "ut-1.1", "New"))
+	require.NoError(t, w.c.AddWorkAfter(ctx, "ut-1.1", []string{"ut-2"}))
+	require.NoError(t, w.c.RemoveWorkAfter(ctx, "ut-1.1", "ut-3"))
+	var calls [][]string
+	for _, c := range shim.Calls() {
+		calls = append(calls, c.Args[4:])
+	}
+	assert.Equal(t, [][]string{{"update", "ut-1.1", "--title=New"}, {"show", "ut-1.1", "--json", "--readonly"}, {"dep", "add", "ut-1.1", "ut-2"}, {"dep", "rm", "ut-1.1", "ut-3"}}, calls)
+
+	shim.ReplyFor("dep", "", "Error: adding dependency would create a cycle", 1)
+	var apiErr *api.Error
+	require.ErrorAs(t, w.c.AddWorkAfter(ctx, "ut-1.1", []string{"ut-2"}), &apiErr)
+	assert.Equal(t, http.StatusConflict, apiErr.Status)
+
+	shim.ReplyFor("show", items(workItem("ut-1", "epic", "", "project:alpha")), "", 0)
+	require.ErrorAs(t, w.c.AddWorkAfter(ctx, "ut-1", []string{"ut-2"}), &apiErr)
+	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
+
+	require.ErrorAs(t, w.c.RetitleWork(ctx, "ut-1", ""), &apiErr)
+	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
+}
+
 func TestWorkAssign_SendsNoCallerAndNeedsNoHostOfTheCaller(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

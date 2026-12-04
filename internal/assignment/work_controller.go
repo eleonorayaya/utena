@@ -31,6 +31,9 @@ func (c *WorkController) Routes() chi.Router {
 	r.Post("/work/{id}/notes", c.Note)
 	r.Post("/work/{id}/tags", c.AddTags)
 	r.Delete("/work/{id}/tags/{tag}", c.RemoveTag)
+	r.Post("/work/{id}/title", c.Retitle)
+	r.Post("/work/{id}/after", c.AddAfter)
+	r.Delete("/work/{id}/after/{dep}", c.RemoveAfter)
 	r.Post("/work/{id}/close", c.Close)
 	r.Post("/work/{id}/move", c.Move)
 	r.Post("/work/{id}/assign", c.Assign)
@@ -151,6 +154,38 @@ func (c *WorkController) RemoveTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.done(w, r, c.service.Tag(r.Context(), who, chi.URLParam(r, "id"), []string{chi.URLParam(r, "tag")}, true))
+}
+
+func (c *WorkController) Retitle(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkTitleRequest
+	if !c.decode(w, r, &req, "title") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.Retitle(r.Context(), who, chi.URLParam(r, "id"), req.Title))
+}
+
+func (c *WorkController) AddAfter(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkAfterRequest
+	if !c.decode(w, r, &req, "after") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.AddAfter(r.Context(), who, chi.URLParam(r, "id"), req.After))
+}
+
+func (c *WorkController) RemoveAfter(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.RemoveAfter(r.Context(), who, chi.URLParam(r, "id"), chi.URLParam(r, "dep")))
 }
 
 func (c *WorkController) Close(w http.ResponseWriter, r *http.Request) {
