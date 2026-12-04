@@ -36,21 +36,16 @@ func (s *Service) parked(ctx context.Context, target rex.Target, ws, name string
 	return false, classifyStep("parked", err)
 }
 
-func hostFlag(hostGiven bool) string {
-	if !hostGiven {
-		return ""
-	}
-	return " -S HOST"
-}
-
 func RecoveryCommand(hostGiven bool, ws, name string) string {
-	flags := " -w " + ws + hostFlag(hostGiven)
+	flags := " -w " + ws
+	if hostGiven {
+		flags += " -S HOST"
+	}
 	return "utena agent stop" + flags + " " + name + " && utena agent resume" + flags + " " + name
 }
 
 func RecoveryLoop(hostGiven bool, ws string, names []string) string {
-	flags := " -w " + ws + hostFlag(hostGiven)
-	return "for n in " + strings.Join(names, " ") + "; do utena agent stop" + flags + " \"$n\" && utena agent resume" + flags + " \"$n\" || break; done"
+	return "for n in " + strings.Join(names, " ") + "; do " + RecoveryCommand(hostGiven, ws, "\"$n\"") + " || break; done"
 }
 
 func alreadyParked(name string) error {
@@ -145,15 +140,15 @@ func (s *Service) ResumeAgent(ctx context.Context, server, ws, name string) (str
 	}
 	if found {
 		if record.Kind == "claude" {
-			recovery := RecoveryCommand(server != "", ws, name)
 			parked, err := s.parked(ctx, target, ws, name)
 			if err != nil {
 				return "", err
 			}
+			why := "already has a pane; if agent ls shows it unknown after a Rex restart, run:"
 			if parked {
-				return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s is parked; to wake it early run: %s", name, recovery)}
+				why = "is parked; to wake it early run:"
 			}
-			return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s already has a pane; if agent ls shows it unknown after a Rex restart, run: %s", name, recovery)}
+			return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s %s %s", name, why, RecoveryCommand(server != "", ws, name))}
 		}
 		return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s is already running", name)}
 	}
