@@ -21,7 +21,7 @@ func runRepoOn(client *api.Client, args ...string) (int, string, string) {
 func utenaClient(t *testing.T) (*testsupport.UtenaServer, *api.Client) {
 	t.Helper()
 	utena := testsupport.NewUtenaServer(t)
-	return utena, newTestClient(utena.URL, 10*time.Second)
+	return utena, newTestClient(utena.URL, testsupport.PatientTimeout)
 }
 
 func TestRepoAdd_PrintsNothingAndRecordsTheRepo(t *testing.T) {
@@ -163,7 +163,7 @@ func TestRepoCommands_AnUndecodableConfigIsExitTwoWithItsMessage(t *testing.T) {
 
 func TestRepoCommands_ServiceDownExitsFour(t *testing.T) {
 	t.Parallel()
-	client := newTestClient("http://127.0.0.1:1", 10*time.Second)
+	client := newTestClient("http://127.0.0.1:1", testsupport.PatientTimeout)
 
 	for _, args := range [][]string{{"add", "a", "/b"}, {"ls"}, {"rm", "a"}} {
 		code, stdout, stderr := runRepoOn(client, args...)
@@ -177,7 +177,7 @@ func TestRepoCommands_ServiceDownExitsFour(t *testing.T) {
 
 func TestRepoCommands_BadNameWithTheServiceDownIsExitFour(t *testing.T) {
 	t.Parallel()
-	client := newTestClient("http://127.0.0.1:1", 10*time.Second)
+	client := newTestClient("http://127.0.0.1:1", testsupport.PatientTimeout)
 
 	code, _, _ := runRepoOn(client, "add", "--", "../x", "/r")
 

@@ -97,7 +97,7 @@ func start(t *testing.T, shutdown time.Duration) *running {
 		}
 		_ = resp.Body.Close()
 		return true
-	}, 5*time.Second, 10*time.Millisecond)
+	}, testsupport.PatientTimeout, 10*time.Millisecond)
 	return r
 }
 
@@ -109,7 +109,7 @@ func TestRun_SigtermWithNothingInFlightReturnsNil(t *testing.T) {
 	select {
 	case err := <-r.result:
 		assert.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("did not stop")
 	}
 }
@@ -132,7 +132,7 @@ func TestRun_SigtermWithARequestInFlightFailsAfterTheShutdownTimeout(t *testing.
 		assert.Error(t, err)
 		assert.GreaterOrEqual(t, time.Since(begin), 300*time.Millisecond)
 		assert.Less(t, time.Since(begin), 3*time.Second)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("did not stop")
 	}
 }

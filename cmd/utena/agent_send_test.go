@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -62,7 +62,7 @@ func pushAfterStatusRead(w *world, runner *rex.FakeRunner, events ...[]byte) {
 
 func runAgentSub(t *testing.T, runner *rex.FakeRunner, sub string, args ...string) (int, string, string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -13,7 +12,7 @@ import (
 
 func rmOn(t *testing.T, client *api.Client, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 	return runWorkspaceCLIOn(ctx, client, runner, append([]string{"rm"}, args...)...)
 }

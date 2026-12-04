@@ -40,7 +40,7 @@ func (d *dialLog) seen() []string {
 func newFirstUse(t *testing.T) (*projectWorld, *dialLog) {
 	t.Helper()
 	d := &dialLog{}
-	w := &config.Work{Dir: filepath.Join(t.TempDir(), "work"), SharedDir: t.TempDir(), Port: 34567, Timeout: "5s"}
+	w := &config.Work{Dir: filepath.Join(t.TempDir(), "work"), SharedDir: t.TempDir(), Port: 34567, Timeout: testsupport.PatientTimeout.String()}
 	p := newProjectWorldWith(t, "host-a", testsupport.WorkOptions{Settings: w, Unprepared: true, Dial: d.dial})
 	return p, d
 }

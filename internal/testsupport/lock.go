@@ -20,7 +20,7 @@ func HoldWriteLock(t testing.TB, path string) (release func()) {
 	u := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{"_pragma": {"busy_timeout(5000)"}}.Encode()}
 	db, err := sql.Open("sqlite", u.String())
 	require.NoError(t, err)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), PatientTimeout)
 	defer cancel()
 	conn, err := db.Conn(ctx)
 	require.NoError(t, err)
@@ -45,7 +45,7 @@ func OnConnections(t testing.TB, db *database.DB, n int, f func(g *gorm.DB)) {
 	errs := make(chan error, n)
 	for range n {
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), PatientTimeout)
 			defer cancel()
 			errs <- db.Gorm().WithContext(ctx).Connection(func(tx *gorm.DB) error {
 				if arrived.Add(1) == int64(n) {
@@ -82,7 +82,7 @@ func HoldConnections(t testing.TB, db *database.DB, n int) (release func()) {
 			})
 		}()
 	}
-	require.Eventually(t, func() bool { return held.Load() == int64(n) }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return held.Load() == int64(n) }, PatientTimeout, time.Millisecond)
 	var once sync.Once
 	release = func() {
 		once.Do(func() {

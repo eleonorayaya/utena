@@ -9,13 +9,14 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 const noServerMessage = "utena: client.server is not set; run utena config set server URL\n"
 
 func checkoutOn(t *testing.T, client *api.Client, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 	return runWorkspaceCLIOn(ctx, client, runner, append([]string{"checkout"}, args...)...)
 }
@@ -131,8 +132,8 @@ func TestWorkspaceCheckout_AServiceFailureExitsFourWithNoRexCall(t *testing.T) {
 	t.Cleanup(broken.Close)
 
 	for name, client := range map[string]*api.Client{
-		"down":   newTestClient("http://127.0.0.1:1", 5*time.Second),
-		"broken": newTestClient(broken.URL, 5*time.Second),
+		"down":   newTestClient("http://127.0.0.1:1", testsupport.PatientTimeout),
+		"broken": newTestClient(broken.URL, testsupport.PatientTimeout),
 	} {
 		for _, repo := range []string{"api", "/abs/r"} {
 			runner := &rex.FakeRunner{}

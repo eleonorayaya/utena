@@ -32,7 +32,8 @@ const (
 const (
 	DefaultMaxConnections = 4
 	DefaultTimeout        = 5 * time.Second
-	ClientTimeout         = 30 * time.Second
+	// The limit for a wait that must succeed, long enough for a loaded machine; not a limit a test expects to reach.
+	PatientTimeout = 30 * time.Second
 )
 
 type Settings struct {

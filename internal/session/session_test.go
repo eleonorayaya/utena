@@ -20,6 +20,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/oidc"
 	"github.com/eleonorayaya/utena/internal/session"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 const audience = "https://record.example.test/api"
@@ -72,9 +73,9 @@ func newLoginWorld(t *testing.T) *loginWorld {
 func (w *loginWorld) login(console session.Console) (string, error) {
 	console.Out = w.out
 	if console.Wait == 0 {
-		console.Wait = 10 * time.Second
+		console.Wait = testsupport.PatientTimeout
 	}
-	return session.NewLogin(w.store, w.p.Client(), 5*time.Second, console).Run(context.Background(), w.params)
+	return session.NewLogin(w.store, w.p.Client(), testsupport.PatientTimeout, console).Run(context.Background(), w.params)
 }
 
 func (w *loginWorld) follow(target string) error {
@@ -271,7 +272,7 @@ type refreshWorld struct {
 func newRefreshWorld(t *testing.T, expiresIn time.Duration) *refreshWorld {
 	t.Helper()
 	p := oidc.NewFakeProvider(t, audience)
-	w := &refreshWorld{t: t, p: p, path: filepath.Join(t.TempDir(), "oidc.json"), timeout: 5 * time.Second}
+	w := &refreshWorld{t: t, p: p, path: filepath.Join(t.TempDir(), "oidc.json"), timeout: testsupport.PatientTimeout}
 	require.NoError(t, session.NewStore(w.path).Write(session.Session{
 		Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID,
 		AccessToken: "old-access", AccessExpires: time.Now().Add(expiresIn), RefreshToken: p.IssueRefreshToken(),

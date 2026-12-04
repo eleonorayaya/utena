@@ -777,7 +777,7 @@ func TestServer_OIDCModeAcceptsAProviderTokenAndRefusesTheSharedTokenAndLogsTheS
 		c, _, stderr := runWithEnv(t, env, "server")
 		done <- result{c, stderr}
 	}()
-	require.Eventually(t, func() bool { return get(t, "http://"+addr+"/healthz", "") == 200 }, 10*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return get(t, "http://"+addr+"/healthz", "") == 200 }, testsupport.PatientTimeout, 20*time.Millisecond)
 
 	assert.Equal(t, 401, get(t, "http://"+addr+"/hosts", ""))
 	assert.Equal(t, 401, get(t, "http://"+addr+"/hosts", "Bearer "+testsupport.Token))
@@ -790,7 +790,7 @@ func TestServer_OIDCModeAcceptsAProviderTokenAndRefusesTheSharedTokenAndLogsTheS
 	case r := <-done:
 		assert.Equal(t, 0, r.code, r.stderr)
 		assert.Contains(t, r.stderr, "sub=user-1")
-	case <-time.After(10 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("server did not stop")
 	}
 }

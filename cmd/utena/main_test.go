@@ -6,6 +6,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 func TestMain_ShutdownSignalsCoverInterruptTerminateAndHangup(t *testing.T) {
@@ -23,7 +25,7 @@ func TestMain_NewContextIsCancelledByAShutdownSignal(t *testing.T) {
 	}
 	select {
 	case <-ctx.Done():
-	case <-time.After(10 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("context was not cancelled by SIGHUP")
 	}
 }

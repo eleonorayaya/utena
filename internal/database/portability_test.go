@@ -354,7 +354,7 @@ func TestDB_TheCapHoldsUnderLoadWithThePeakForced(t *testing.T) {
 		peak = max(peak, s.InUse)
 		return s.InUse == capacity && s.WaitCount >= workers-capacity &&
 			(db.Dialect() != database.Postgres || inBody.Load() == capacity)
-	}, 5*time.Second, time.Millisecond)
+	}, testsupport.PatientTimeout, time.Millisecond)
 	serverSide := 0
 	testsupport.OnDialect(t, db, testsupport.Arms{
 		Postgres: func(t testing.TB) { serverSide = testsupport.PostgresConnections(t, databaseURL) },

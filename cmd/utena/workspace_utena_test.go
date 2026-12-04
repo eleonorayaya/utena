@@ -10,10 +10,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -32,7 +32,7 @@ func flakyClient(t *testing.T, rw *utenaWorld, fail func(*http.Request) bool) *a
 		proxy.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	return newTestClient(srv.URL, 5*time.Second)
+	return newTestClient(srv.URL, testsupport.PatientTimeout)
 }
 
 func newRunner(run func(script string) ([]byte, error)) *rex.FakeRunner {
