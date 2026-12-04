@@ -194,6 +194,20 @@ func TestWorkspaceRm_ARecordedAgentWithNoPieceStillHasItsClaimsReleased(t *testi
 	assert.Equal(t, [][]string{c.inProgressCall(), c.unclaim("demo.a1", "ut-1.1")}, c.args())
 }
 
+func TestWorkspaceRm_ReleasesATaskOutsideTheWorkspacesPieces(t *testing.T) {
+	c := newClaimsWorld(t, "host-a", "host-a")
+	c.agents("a1")
+	c.givePieces("ut-pj")
+	c.shim.ReplyWhen([]string{"list", "-l", "ready-to-merge"}, "[]", "", 0)
+	c.shim.ReplyWhen([]string{"list", "--status", "in_progress"}, briefList(heldItem("ut-zz.1", "demo.a1")), "", 0)
+
+	code, _, stderr := c.run(rmFake{}.runner(), "workspace", "rm", "demo")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Contains(t, c.args(), c.unclaim("demo.a1", "ut-zz.1"))
+	assert.Empty(t, c.piecesLeft())
+}
+
 var (
 	_ = context.Background
 	_ = slices.Contains[[]string]
