@@ -42,7 +42,6 @@ func (c *completer) coreRows() []completion {
 	paneFlagRows := map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}
 	openIDs := c.WorkIDs(api.WorkQuery{}, nil, false, false)
 	openOrGateIDs := c.WorkIDs(api.WorkQuery{}, nil, true, false)
-	one := func(fn cobra.CompletionFunc) []cobra.CompletionFunc { return []cobra.CompletionFunc{fn} }
 	return []completion{
 		{command: "workspace new", flags: host},
 		{command: "workspace checkout", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
@@ -60,16 +59,16 @@ func (c *completer) coreRows() []completion {
 		{command: "project rm", args: []cobra.CompletionFunc{c.Projects()}},
 		{command: "work new", flags: map[string]cobra.CompletionFunc{"project": c.Projects(), "parent": openIDs, "after": openIDs}},
 		{command: "work ls", flags: map[string]cobra.CompletionFunc{"project": c.Projects()}},
-		{command: "work show", args: one(openOrGateIDs)},
-		{command: "work note", args: one(openOrGateIDs)},
-		{command: "work wait", args: one(c.WorkIDs(api.WorkQuery{}, []string{"task"}, false, false))},
-		{command: "work tag", args: one(openIDs)},
-		{command: "work edit", args: one(openIDs), flags: map[string]cobra.CompletionFunc{"after": openIDs, "no-after": openIDs}},
-		{command: "work close", args: one(openOrGateIDs)},
-		{command: "work move", args: one(c.WorkIDs(api.WorkQuery{}, []string{"piece"}, false, false)), flags: map[string]cobra.CompletionFunc{"project": c.Projects()}},
-		{command: "work assign", args: one(openIDs)},
-		{command: "work take", args: one(c.WorkIDs(api.WorkQuery{Ready: true}, nil, false, true))},
-		{command: "work release", args: one(openIDs)},
+		{command: "work show", args: []cobra.CompletionFunc{openOrGateIDs}},
+		{command: "work note", args: []cobra.CompletionFunc{openOrGateIDs}},
+		{command: "work wait", args: []cobra.CompletionFunc{c.WorkIDs(api.WorkQuery{}, []string{"task"}, false, false)}},
+		{command: "work tag", args: []cobra.CompletionFunc{openIDs}},
+		{command: "work edit", args: []cobra.CompletionFunc{openIDs}, flags: map[string]cobra.CompletionFunc{"after": openIDs, "no-after": openIDs}},
+		{command: "work close", args: []cobra.CompletionFunc{openOrGateIDs}},
+		{command: "work move", args: []cobra.CompletionFunc{c.WorkIDs(api.WorkQuery{}, []string{"piece"}, false, false)}, flags: map[string]cobra.CompletionFunc{"project": c.Projects()}},
+		{command: "work assign", args: []cobra.CompletionFunc{openIDs}},
+		{command: "work take", args: []cobra.CompletionFunc{c.WorkIDs(api.WorkQuery{Ready: true}, nil, false, true)}},
+		{command: "work release", args: []cobra.CompletionFunc{openIDs}},
 		{command: "pane run", flags: paneFlagRows},
 		{command: "pane send", flags: paneFlagRows},
 		{command: "pane capture", flags: paneFlagRows},
@@ -219,19 +218,20 @@ func (c *completer) Projects() cobra.CompletionFunc {
 
 func (c *completer) WorkIDs(q api.WorkQuery, types []string, gates, asCaller bool) cobra.CompletionFunc {
 	return c.wrap(func(ctx context.Context, cmd *cobra.Command, _ string) ([]string, error) {
+		var who caller
+		if asCaller {
+			var err error
+			if who, err = resolveCaller(cmd, c.env, flagCaller(cmd)); err != nil {
+				return nil, err
+			}
+		}
 		conn, err := loadUtena(c.env)
 		if err != nil {
 			return nil, err
 		}
 		client := conn.api
-		if asCaller {
-			who, err := resolveCaller(cmd, c.env, flagCaller(cmd))
-			if err != nil {
-				return nil, err
-			}
-			if who.ws != "" {
-				client = client.As(who.ws, who.agent)
-			}
+		if who.ws != "" {
+			client = client.As(who.ws, who.agent)
 		}
 		list, err := client.ListWork(ctx, q)
 		if err != nil {
@@ -243,7 +243,6 @@ func (c *completer) WorkIDs(q api.WorkQuery, types []string, gates, asCaller boo
 			for _, it := range found {
 				listed[it.ID] = true
 			}
-			found = slices.Clone(found)
 			for _, it := range list.WaitingOn {
 				if !listed[it.ID] {
 					listed[it.ID] = true
@@ -260,12 +259,6 @@ func (c *completer) WorkIDs(q api.WorkQuery, types []string, gates, asCaller boo
 		}
 		return out, nil
 	})
-}
-
-func flagCaller(cmd *cobra.Command) caller {
-	ws, _ := cmd.Flags().GetString("w")
-	agent, _ := cmd.Flags().GetString("as")
-	return caller{ws: ws, agent: agent}
 }
 
 func (c *completer) target(ctx context.Context, cmd *cobra.Command, hostFlag string) (rex.Target, error) {

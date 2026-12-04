@@ -24,6 +24,12 @@ func addCaller(cmd *cobra.Command, c *caller) {
 	cmd.Flags().StringVar(&c.agent, "as", "", "name of the calling agent (with -w)")
 }
 
+func flagCaller(cmd *cobra.Command) caller {
+	ws, _ := cmd.Flags().GetString("w")
+	agent, _ := cmd.Flags().GetString("as")
+	return caller{ws: ws, agent: agent}
+}
+
 type workCtx struct {
 	client *api.Client
 	lookup hostLookup

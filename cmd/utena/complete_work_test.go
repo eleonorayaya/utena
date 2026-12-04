@@ -45,14 +45,10 @@ func workListing(rec *workRequests, list api.WorkListResponse) http.Handler {
 	})
 }
 
-func workItem(id, title, typ string) api.WorkItem {
-	return api.WorkItem{ID: id, Title: title, Type: typ, Status: "open", Projects: []string{"alpha"}, Tags: []string{}, After: []string{}}
-}
-
 func sampleWork() api.WorkListResponse {
 	return api.WorkListResponse{
-		Items:     []api.WorkItem{workItem("ut-1", "Piece one", "piece"), workItem("ut-1.1", "First task", "task"), workItem("ut-1.2", "Second task", "task")},
-		WaitingOn: []api.WorkItem{workItem("ut-g1", "Legal review", "gate"), workItem("ut-1.1", "First task", "task")},
+		Items:     []api.WorkItem{treeItem("ut-1", "Piece one", "piece", "open", "", ""), treeItem("ut-1.1", "First task", "task", "open", "", ""), treeItem("ut-1.2", "Second task", "task", "open", "", "")},
+		WaitingOn: []api.WorkItem{treeItem("ut-g1", "Legal review", "gate", "open", "", ""), treeItem("ut-1.1", "First task", "task", "open", "", "")},
 	}
 }
 
@@ -153,7 +149,7 @@ func TestComplete_WorkIDsAreAskedForOncePerTab(t *testing.T) {
 func TestComplete_AGateInBothListsIsOfferedOnce(t *testing.T) {
 	t.Parallel()
 	list := sampleWork()
-	list.Items = append(list.Items, workItem("ut-g1", "Legal review", "gate"))
+	list.Items = append(list.Items, treeItem("ut-g1", "Legal review", "gate", "open", "", ""))
 	env := fakeEnv(t, workListing(&workRequests{}, list), nil)
 
 	_, stdout, _ := complete(t, env, wsRunner(), "work", "close", "ut-g")
@@ -177,7 +173,7 @@ func TestComplete_NoGateIsOfferedWhereTheCommandRefusesIt(t *testing.T) {
 
 func TestComplete_ATabInATitleBecomesASpace(t *testing.T) {
 	t.Parallel()
-	list := api.WorkListResponse{Items: []api.WorkItem{workItem("ut-1.1", "a\tb", "task")}}
+	list := api.WorkListResponse{Items: []api.WorkItem{treeItem("ut-1.1", "a\tb", "task", "open", "", "")}}
 	env := fakeEnv(t, workListing(&workRequests{}, list), nil)
 
 	_, stdout, _ := complete(t, env, wsRunner(), "work", "show", "")
