@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 func TestWorkspaceStepCommands_RejectTheSessionFlag(t *testing.T) {
@@ -65,7 +65,7 @@ func TestWorkspaceStepCommands_AlwaysCloseTheShortLivedSession(t *testing.T) {
 			equal(t, "kill", verb(calls[len(calls)-1]), name, sc.name)
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 		runner := stepFake{run: func(string) ([]byte, error) {
 			cancel()
 			return nil, context.Canceled

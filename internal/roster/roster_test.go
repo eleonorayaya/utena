@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,7 +16,7 @@ import (
 func newClient(t *testing.T) (*testsupport.UtenaServer, *api.Client) {
 	t.Helper()
 	utena := testsupport.NewUtenaServer(t)
-	return utena, api.NewClient(utena.URL, utena.HTTP, 5*time.Second)
+	return utena, api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout)
 }
 
 func category(t *testing.T, err error) apperror.Category {

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -50,7 +49,7 @@ func newEnv(t *testing.T) *env {
 	}
 	home := t.TempDir()
 	utena := testsupport.NewUtenaServer(t)
-	_, err := api.NewClient(utena.URL, utena.HTTP, 10*time.Second).AddHost(context.Background(), "box", "unix:///box")
+	_, err := api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout).AddHost(context.Background(), "box", "unix:///box")
 	require(t, err)
 	runner := &rex.FakeRunner{}
 	runner.OnRun = func(args []string) ([]byte, error) {
@@ -75,7 +74,7 @@ func newEnv(t *testing.T) *env {
 		}
 		return out, err
 	}
-	return &env{t: t, home: home, utena: utena, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), time.Second, api.NewClient(utena.URL, utena.HTTP, 10*time.Second), workspace.Local{})}
+	return &env{t: t, home: home, utena: utena, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), testsupport.PatientTimeout, api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout), workspace.Local{})}
 }
 
 func (e *env) source(name string) string {

@@ -15,6 +15,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 )
 
+// patient copies testsupport.PatientTimeout: this is package bd and testsupport imports bd, so it can't be imported here.
+const patient = 30 * time.Second
+
 func testWork(t *testing.T) config.Work {
 	t.Helper()
 	return config.Work{Dir: t.TempDir(), SharedDir: t.TempDir(), Port: 34567}
@@ -289,7 +292,7 @@ func TestExec_CancelledWhileRunning(t *testing.T) {
 		done <- err
 	}()
 
-	require.Eventually(t, func() bool { return len(shim.Calls()) == 1 }, 10*time.Second, 10*time.Millisecond, "bd never started")
+	require.Eventually(t, func() bool { return len(shim.Calls()) == 1 }, patient, 10*time.Millisecond, "bd never started")
 	select {
 	case err := <-done:
 		t.Fatalf("Run returned before the cancel: %v", err)
@@ -300,7 +303,7 @@ func TestExec_CancelledWhileRunning(t *testing.T) {
 	select {
 	case err := <-done:
 		require.ErrorIs(t, err, context.Canceled)
-	case <-time.After(5 * time.Second):
+	case <-time.After(patient):
 		t.Fatal("Run did not return after the context was cancelled")
 	}
 }

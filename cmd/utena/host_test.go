@@ -65,7 +65,7 @@ func runHost(t *testing.T, env environment, runner *rex.FakeRunner, stdin io.Rea
 	t.Helper()
 	env.stdin = stdin
 	var stdout, stderr bytes.Buffer
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 	code := runWithEnvironment(ctx, args, &stdout, &stderr, testServices(runner, &workspace.FakeFiles{}), env)
 	return result{code: code, stdout: &stdout, stderr: &stderr}

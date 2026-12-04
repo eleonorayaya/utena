@@ -13,6 +13,7 @@ You build a signed-off spec, as one draft PR into `next`.
 - Build exactly what the spec says, nothing more.
 - Work only in your own checkout.
 - Use `task` targets.
+- Tests may run from several workspaces at once, on one shared Postgres container: never run `task postgres:down`.
 - If something unexpected comes up, stop and write it down rather than working around it.
 - On a revision round, fix every blocking finding and nothing else.
 

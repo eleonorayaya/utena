@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -88,7 +89,7 @@ func runAgentWith(ctx context.Context, runner *rex.FakeRunner, sub string, args 
 
 func (tw *timeoutWorld) run(t *testing.T, sub string, args ...string) (int, string, string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 	return runAgentWith(ctx, tw.runner, sub, args...)
 }
@@ -438,7 +439,7 @@ func TestAgentWait_ProgressIsNotStuck(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				assert.Eventually(t, func() bool { return tw.captureCount() >= 8 }, 20*time.Second, time.Millisecond)
+				assert.Eventually(t, func() bool { return tw.captureCount() >= 8 }, testsupport.PatientTimeout, time.Millisecond)
 				tw.proc.Push(statusEvent(paneID, "", "done", "", ""))
 			}()
 			code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "500ms")...)
@@ -524,7 +525,7 @@ func TestAgentSendWait_DefaultStuckIsTwelveMinutes(t *testing.T) {
 	assert.Equal(t, 12*time.Minute, workspace.DefaultStuck)
 	for _, sub := range []string{"send", "wait"} {
 		tw := newTimeoutWorld("idle", appClaude, nil)
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 		code, stdout, _ := runAgentWith(ctx, tw.runner, sub, "--help")
 		cancel()
 		assert.Equal(t, 0, code)
@@ -544,9 +545,9 @@ func TestAgentSend_StuckClockRestartsAfterTyping(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		assert.Eventually(t, func() bool { return tw.captureCount() >= 3 }, 20*time.Second, time.Millisecond)
+		assert.Eventually(t, func() bool { return tw.captureCount() >= 3 }, testsupport.PatientTimeout, time.Millisecond)
 		tw.proc.Push(statusEvent(paneID, "", "idle", "", ""))
-		assert.Eventually(t, func() bool { return tw.captureCount() >= 7 }, 20*time.Second, time.Millisecond)
+		assert.Eventually(t, func() bool { return tw.captureCount() >= 7 }, testsupport.PatientTimeout, time.Millisecond)
 		tw.proc.Push(statusEvent(paneID, "", "done", "", ""))
 	}()
 	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "1s")...)

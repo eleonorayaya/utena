@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/execfile"
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 func writeScript(t *testing.T, body string) string {
@@ -74,7 +75,7 @@ func TestExec_StartStreamsLinesAndReportsOwnPID(t *testing.T) {
 	t.Parallel()
 
 	bin := writeScript(t, `echo "$$"; echo '{"a":1}'; echo '{"b":2}'`)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 
 	process, err := rex.NewExec(bin).Start(ctx, nil)
@@ -105,7 +106,7 @@ func TestExec_StartReportsExitStatusAtEnd(t *testing.T) {
 	t.Parallel()
 
 	bin := writeScript(t, `echo line; echo 'no such session' >&2; exit 3`)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 
 	process, err := rex.NewExec(bin).Start(ctx, nil)
@@ -140,7 +141,7 @@ func TestExec_CloseStopsTheProcess(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("close did not stop the process")
 	}
 }

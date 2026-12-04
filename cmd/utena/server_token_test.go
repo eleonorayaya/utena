@@ -133,7 +133,7 @@ func TestServer_StartsWithOnlyTheEnvironmentTokenAndNoConfigDirectoryAndTrimsIt(
 		c, _, stderr := runWithEnv(t, env, "server")
 		done <- result{c, stderr}
 	}()
-	require.Eventually(t, func() bool { return get(t, "http://"+addr+"/healthz", "") == 200 }, 10*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return get(t, "http://"+addr+"/healthz", "") == 200 }, testsupport.PatientTimeout, 20*time.Millisecond)
 	assert.Equal(t, 401, get(t, "http://"+addr+"/.well-known/oauth-protected-resource", ""))
 
 	assert.Equal(t, 401, get(t, "http://"+addr+"/hosts", ""))
@@ -146,7 +146,7 @@ func TestServer_StartsWithOnlyTheEnvironmentTokenAndNoConfigDirectoryAndTrimsIt(
 		assert.NotContains(t, r.stderr, testsupport.Token)
 		assert.NotContains(t, r.stderr, strings.Repeat("x", 32))
 		assert.Contains(t, r.stderr, "request rejected")
-	case <-time.After(10 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("server did not stop")
 	}
 }
@@ -172,7 +172,7 @@ func TestServer_AFileTokenWithATrailingNewlineAuthenticatesAClientWithout(t *tes
 		c, _, stderr := runWithEnv(t, env, "server")
 		done <- result{c, stderr}
 	}()
-	require.Eventually(t, func() bool { return get(t, "http://"+addr+"/healthz", "") == 200 }, 10*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return get(t, "http://"+addr+"/healthz", "") == 200 }, testsupport.PatientTimeout, 20*time.Millisecond)
 
 	assert.Equal(t, 200, get(t, "http://"+addr+"/hosts", "Bearer "+testsupport.Token))
 	assert.Equal(t, 401, get(t, "http://"+addr+"/hosts", "Bearer "+testsupport.Token+"x"))
@@ -180,7 +180,7 @@ func TestServer_AFileTokenWithATrailingNewlineAuthenticatesAClientWithout(t *tes
 	select {
 	case r := <-done:
 		assert.Equal(t, 0, r.code, r.stderr)
-	case <-time.After(10 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("server did not stop")
 	}
 }

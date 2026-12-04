@@ -32,7 +32,8 @@ const (
 const (
 	DefaultMaxConnections = 4
 	DefaultTimeout        = 5 * time.Second
-	ClientTimeout         = 30 * time.Second
+	// The limit for a wait that must succeed, long enough for a loaded machine; not a limit a test expects to reach.
+	PatientTimeout = 30 * time.Second
 )
 
 type Settings struct {
@@ -82,14 +83,14 @@ func NewDatabaseURL(t testing.TB) string {
 	require.NoError(t, err)
 	name := "utena_test_" + hex.EncodeToString(b)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), PatientTimeout)
 	defer cancel()
 	conn, err := sql.Open("pgx", admin)
 	require.NoError(t, err)
 	_, err = conn.ExecContext(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err, "create test database")
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), PatientTimeout)
 		defer cancel()
 		_, err := conn.ExecContext(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 		_ = conn.Close()

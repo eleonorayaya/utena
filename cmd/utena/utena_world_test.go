@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -38,7 +37,7 @@ func newUtenaWorld(t *testing.T, ownHost string, workspaces ...string) *utenaWor
 func newUtenaWorldWork(t *testing.T, ownHost string, wo testsupport.WorkOptions, workspaces ...string) *utenaWorld {
 	t.Helper()
 	utena := testsupport.NewUtenaServerOn(t, testsupport.Settings{}, testsupport.NewWorkWith(t, wo))
-	client := newTestClient(utena.URL, 10*time.Second)
+	client := newTestClient(utena.URL, testsupport.PatientTimeout)
 	ctx := context.Background()
 	for _, h := range seededHosts {
 		require.NoError(t, utena.DB.Gorm().Create(&model.Host{Name: h[0], Endpoint: h[1]}).Error)

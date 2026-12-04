@@ -134,7 +134,7 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 		}
 		_ = resp.Body.Close()
 		return resp.StatusCode == 200
-	}, 10*time.Second, 20*time.Millisecond)
+	}, testsupport.PatientTimeout, 20*time.Millisecond)
 	client, err := api.NewTokenClient("http://"+addr, testsupport.Token, transport)
 	require.NoError(t, err)
 	hostResp := func(method, path, body string) (int, string) {
@@ -162,7 +162,7 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 	select {
 	case r := <-done:
 		assert.Equal(t, 0, r.code, r.stderr)
-	case <-time.After(10 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("server did not stop")
 	}
 }
@@ -220,7 +220,7 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 		}
 		_ = resp.Body.Close()
 		return resp.StatusCode == 200
-	}, 10*time.Second, 20*time.Millisecond)
+	}, testsupport.PatientTimeout, 20*time.Millisecond)
 
 	hold()
 	go func() {
@@ -233,7 +233,7 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 			_ = resp.Body.Close()
 		}
 	}()
-	require.Eventually(t, stuck, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, stuck, testsupport.PatientTimeout, 10*time.Millisecond)
 
 	begin := time.Now()
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
@@ -243,7 +243,7 @@ func TestServer_SigtermWithAStuckRequestExitsOneAfterTheShutdownTimeout(t *testi
 		assert.Contains(t, r.stderr, "shutdown")
 		assert.GreaterOrEqual(t, time.Since(begin), 300*time.Millisecond)
 		assert.Less(t, time.Since(begin), 300*time.Millisecond+3*time.Second)
-	case <-time.After(10 * time.Second):
+	case <-time.After(testsupport.PatientTimeout):
 		t.Fatal("server did not stop")
 	}
 }

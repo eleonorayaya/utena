@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -74,7 +75,7 @@ func (w *watching) exited() bool {
 
 func (w *watching) waitOut(want string) {
 	w.t.Helper()
-	require.Eventually(w.t, func() bool { return w.stdout.String() == want }, 10*time.Second, 5*time.Millisecond, "stdout: %q", w.stdout.String())
+	require.Eventually(w.t, func() bool { return w.stdout.String() == want }, testsupport.PatientTimeout, 5*time.Millisecond, "stdout: %q", w.stdout.String())
 }
 
 func (w *watching) polls() int { return len(w.p.shim.Calls()) }
@@ -92,7 +93,7 @@ func (p *projectWorld) count(verb string) int {
 func (w *watching) afterMorePolls() {
 	w.t.Helper()
 	before := w.polls()
-	require.Eventually(w.t, func() bool { return w.polls() >= before+4 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(w.t, func() bool { return w.polls() >= before+4 }, testsupport.PatientTimeout, 5*time.Millisecond)
 }
 
 func TestWorkWatch_ReadyOnceReturnsAtOnceWhenATaskIsAlreadyReady(t *testing.T) {
@@ -117,7 +118,7 @@ func TestWorkWatch_ReadyOnceWaitsUntilATaskIsReady(t *testing.T) {
 
 	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
 
-	require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
 	assert.Equal(t, 0, w.stop())
 	assert.Equal(t, taskCells("ut-1.1", "open"), w.stdout.String())
 	assert.GreaterOrEqual(t, w.polls(), 2)
@@ -140,10 +141,10 @@ func TestWorkWatch_StreamPrintsNewAndChangedItemsOnly(t *testing.T) {
 	w.waitOut(taskCells("ut-1.2", "open") + taskCells("ut-1.1", "in_progress"))
 
 	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha"), task("ut-1.2", "open")), "", 0)
-	require.Eventually(t, func() bool { return strings.Count(w.stdout.String(), "\n") == 3 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return strings.Count(w.stdout.String(), "\n") == 3 }, testsupport.PatientTimeout, 5*time.Millisecond)
 
 	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "b", "a"), task("ut-1.2", "open")), "", 0)
-	require.Eventually(t, func() bool { return strings.Count(w.stdout.String(), "\n") == 4 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return strings.Count(w.stdout.String(), "\n") == 4 }, testsupport.PatientTimeout, 5*time.Millisecond)
 	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "a", "b"), task("ut-1.2", "open")), "", 0)
 	w.afterMorePolls()
 	assert.Equal(t, 4, strings.Count(w.stdout.String(), "\n"))
@@ -201,7 +202,7 @@ func TestWorkWatch_ClosedReportsAVanishedItemOnlyWhenItIsClosed(t *testing.T) {
 
 			p.shim.ReplyWhen(plainList, list(task("ut-1.2", "open")), "", 0)
 
-			require.Eventually(t, func() bool { return p.count("show") >= 1 }, 10*time.Second, 5*time.Millisecond)
+			require.Eventually(t, func() bool { return p.count("show") >= 1 }, testsupport.PatientTimeout, 5*time.Millisecond)
 			w.afterMorePolls()
 			w.waitOut(tc.want)
 			assert.Equal(t, 4, w.stop())
@@ -254,7 +255,7 @@ func TestWorkWatch_AnAgentWithNoPiecesIsToldOnceAndKeepsPolling(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.team()
 	w := p.watch("--ready", "-w", "ws", "--as", "impl")
-	require.Eventually(t, func() bool { return w.stderr.String() != "" }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return w.stderr.String() != "" }, testsupport.PatientTimeout, 5*time.Millisecond)
 	assert.Never(t, func() bool { return strings.Count(w.stderr.String(), "\n") > 1 || w.exited() }, 100*time.Millisecond, 5*time.Millisecond)
 
 	p.give("ws", "ut-1", "alpha")
@@ -270,7 +271,7 @@ func TestWorkWatch_ACancelWhileARequestIsBlockedExitsFour(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.BlockUntilKilled()
 	w := p.watch()
-	require.Eventually(t, func() bool { return w.polls() >= 1 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return w.polls() >= 1 }, testsupport.PatientTimeout, 5*time.Millisecond)
 
 	assert.Equal(t, 4, w.stop())
 	assert.Empty(t, w.stdout.String())
@@ -347,7 +348,7 @@ func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
 	}
 	p.shim.ReplyWhen(plainList, list(many...), "", 0)
 	w := p.watch()
-	require.Eventually(t, func() bool { return w.stderr.String() != "" }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return w.stderr.String() != "" }, testsupport.PatientTimeout, 5*time.Millisecond)
 	w.afterMorePolls()
 
 	assert.Equal(t, "utena: work watch: showing the first 100 items\n", w.stderr.String())
@@ -383,7 +384,7 @@ func TestWorkWatch_AFailedPollEndsTheWatchKeepingWhatWasPrinted(t *testing.T) {
 					p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
 				}
 
-				require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+				require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
 				assert.Equal(t, tc.want, w.stop())
 				assert.Equal(t, printed, w.stdout.String())
 				assert.Contains(t, w.stderr.String(), "utena: work watch: ")
@@ -414,7 +415,7 @@ func TestWorkWatch_AClosedLookupThatFailsEndsTheWatch(t *testing.T) {
 
 			p.shim.ReplyWhen(plainList, "[]", "", 0)
 
-			require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+			require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
 			assert.Equal(t, tc.want, w.stop())
 			assert.Empty(t, w.stdout.String())
 		})

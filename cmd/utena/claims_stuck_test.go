@@ -7,11 +7,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 func (c *claimsWorld) stuckRun(tw *timeoutWorld, sub string, extra ...string) (int, string, string) {
 	c.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 	return c.runIn(ctx, tw, sub, extra...)
 }
@@ -79,6 +81,7 @@ func TestAgentSendWait_AFailingMarkingNeverChangesTheResult(t *testing.T) {
 		},
 		"bd that never ends": func(c *claimsWorld) {
 			c.work.Timeout = "300ms"
+			c.client = newTestClient(c.utena.URL, 10*time.Second)
 			c.shim.BlockUntilKilled()
 		},
 	}

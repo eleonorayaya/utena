@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -1136,7 +1137,7 @@ func TestWorkspaceRm_APiecesLookupThatFailsFailsClosed(t *testing.T) {
 	t.Cleanup(srv.Close)
 	runner := rmFake{}.runner()
 
-	code, _, stderr := rmOn(t, newTestClient(srv.URL, 5*time.Second), runner, "demo")
+	code, _, stderr := rmOn(t, newTestClient(srv.URL, testsupport.PatientTimeout), runner, "demo")
 
 	equal(t, 4, code, stderr)
 	equal(t, 0, len(runner.Calls()))
