@@ -1,0 +1,422 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/workspace"
+)
+
+var (
+	plainList   = []string{"list", "--json", "--limit", "100"}
+	readyList   = []string{"ready", "--json", "--limit", "100", "-t", "task"}
+	blockedList = []string{"blocked", "--json"}
+)
+
+func task(id, status string) string {
+	return item(id, "T"+id, "task", status, "", "ut-1", "project:alpha")
+}
+
+func taskCells(id, status string) string {
+	return id + "\ttask\t" + status + "\t-\talpha\tT" + id + "\n"
+}
+
+func createdBy(js, who string) string {
+	return strings.TrimSuffix(js, "}") + ",\"created_by\":\"" + who + "\"}"
+}
+
+type watching struct {
+	t      *testing.T
+	p      *projectWorld
+	stdout *lockedBuffer
+	stderr *lockedBuffer
+	cancel context.CancelFunc
+	done   chan struct{}
+	code   int
+}
+
+func (p *projectWorld) watch(args ...string) *watching {
+	p.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	w := &watching{t: p.t, p: p, stdout: &lockedBuffer{}, stderr: &lockedBuffer{}, cancel: cancel, done: make(chan struct{})}
+	env := p.env
+	env.watchInterval = 5 * time.Millisecond
+	svc := testServicesOn(&rex.FakeRunner{}, &workspace.FakeFiles{}, p.client)
+	go func() {
+		w.code = runWithEnvironment(ctx, append([]string{"work", "watch"}, args...), w.stdout, w.stderr, svc, env)
+		close(w.done)
+	}()
+	p.t.Cleanup(func() { w.stop() })
+	return w
+}
+
+func (w *watching) stop() int {
+	w.cancel()
+	<-w.done
+	return w.code
+}
+
+func (w *watching) exited() bool {
+	select {
+	case <-w.done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (w *watching) waitOut(want string) {
+	w.t.Helper()
+	require.Eventually(w.t, func() bool { return w.stdout.String() == want }, 10*time.Second, 5*time.Millisecond, "stdout: %q", w.stdout.String())
+}
+
+func (w *watching) polls() int { return len(w.p.shim.Calls()) }
+
+func (p *projectWorld) count(verb string) int {
+	n := 0
+	for _, a := range p.args() {
+		if a[4] == verb {
+			n++
+		}
+	}
+	return n
+}
+
+func (w *watching) afterMorePolls() {
+	w.t.Helper()
+	before := w.polls()
+	require.Eventually(w.t, func() bool { return w.polls() >= before+4 }, 10*time.Second, 5*time.Millisecond)
+}
+
+func TestWorkWatch_ReadyOnceReturnsAtOnceWhenATaskIsAlreadyReady(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
+
+	code, stdout, stderr := p.run("work", "watch", "--ready", "--once")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, taskCells("ut-1.1", "open"), stdout)
+	assert.Len(t, p.args(), 1)
+}
+
+func TestWorkWatch_ReadyOnceWaitsUntilATaskIsReady(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(readyList, "[]", "", 0)
+	w := p.watch("--ready", "--once")
+	w.afterMorePolls()
+	assert.False(t, w.exited())
+
+	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
+
+	require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+	assert.Equal(t, 0, w.stop())
+	assert.Equal(t, taskCells("ut-1.1", "open"), w.stdout.String())
+	assert.GreaterOrEqual(t, w.polls(), 2)
+}
+
+func TestWorkWatch_StreamPrintsNewAndChangedItemsOnly(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open")), "", 0)
+	w := p.watch()
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
+	w.waitOut(taskCells("ut-1.2", "open"))
+	w.afterMorePolls()
+	w.waitOut(taskCells("ut-1.2", "open"))
+
+	p.shim.ReplyWhen(plainList, list(task("ut-1.1", "in_progress"), task("ut-1.2", "open")), "", 0)
+	w.waitOut(taskCells("ut-1.2", "open") + taskCells("ut-1.1", "in_progress"))
+
+	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha"), task("ut-1.2", "open")), "", 0)
+	require.Eventually(t, func() bool { return strings.Count(w.stdout.String(), "\n") == 3 }, 10*time.Second, 5*time.Millisecond)
+
+	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "b", "a"), task("ut-1.2", "open")), "", 0)
+	require.Eventually(t, func() bool { return strings.Count(w.stdout.String(), "\n") == 4 }, 10*time.Second, 5*time.Millisecond)
+	p.shim.ReplyWhen(plainList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "a", "b"), task("ut-1.2", "open")), "", 0)
+	w.afterMorePolls()
+	assert.Equal(t, 4, strings.Count(w.stdout.String(), "\n"))
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_ReadyStreamPrintsTheFirstPollAndThenOnlyNewTasks(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
+	w := p.watch("--ready")
+	w.waitOut(taskCells("ut-1.1", "open"))
+	w.afterMorePolls()
+	w.waitOut(taskCells("ut-1.1", "open"))
+
+	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
+
+	w.waitOut(taskCells("ut-1.1", "open") + taskCells("ut-1.2", "open"))
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_BlockedFirstPollOnlyRecordsABaseline(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(blockedList, list(task("ut-1.1", "open")), "", 0)
+	w := p.watch("--blocked")
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyWhen(blockedList, list(task("ut-1.1", "open"), task("ut-1.3", "open")), "", 0)
+
+	w.waitOut(taskCells("ut-1.3", "open"))
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_ClosedReportsAVanishedItemOnlyWhenItIsClosed(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		status string
+		want   string
+	}{
+		"closed":      {"closed", taskCells("ut-1.1", "closed")},
+		"in progress": {"in_progress", ""},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", list(task("ut-1.1", tc.status)), "", 0)
+			p.shim.ReplyFor("children", "[]", "", 0)
+			p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
+			w := p.watch("--closed")
+			w.afterMorePolls()
+			w.waitOut("")
+
+			p.shim.ReplyWhen(plainList, list(task("ut-1.2", "open")), "", 0)
+
+			require.Eventually(t, func() bool { return p.count("show") >= 1 }, 10*time.Second, 5*time.Millisecond)
+			w.afterMorePolls()
+			w.waitOut(tc.want)
+			assert.Equal(t, 4, w.stop())
+		})
+	}
+}
+
+func TestWorkWatch_JSONIsOneLinePerPollWithTheChangedItemsOnly(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	first := `{"items":[{"id":"ut-1.1","title":"Tut-1.1","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}` + "\n"
+	second := `{"items":[{"id":"ut-1.2","title":"Tut-1.2","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}` + "\n"
+	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
+	w := p.watch("--ready", "--json")
+	w.waitOut(first)
+
+	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
+
+	w.waitOut(first + second)
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_CreatorKeepsTheItemsABdActorMade(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(readyList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), createdBy(task("ut-1.2", "open"), "owner"), task("ut-1.3", "open")), "", 0)
+
+	code, stdout, stderr := p.run("work", "watch", "--ready", "--once", "--creator", "ws.impl")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, taskCells("ut-1.1", "open"), stdout)
+}
+
+func TestWorkWatch_MineReadyWakesForTasksTheAgentCouldTake(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team("role:x")
+	p.give("ws", "ut-1", "alpha")
+	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(task("ut-1.1", "open")), "", 0)
+
+	code, stdout, stderr := p.run("work", "watch", "--mine", "--ready", "--once", "--tag", "role:y", "-w", "ws", "--as", "impl")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, taskCells("ut-1.1", "open"), stdout)
+	assert.Equal(t, [][]string{p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly")}, p.args())
+}
+
+func TestWorkWatch_AnAgentWithNoPiecesIsToldOnceAndKeepsPolling(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team()
+	w := p.watch("--ready", "-w", "ws", "--as", "impl")
+	require.Eventually(t, func() bool { return w.stderr.String() != "" }, 10*time.Second, 5*time.Millisecond)
+	assert.Never(t, func() bool { return strings.Count(w.stderr.String(), "\n") > 1 || w.exited() }, 100*time.Millisecond, 5*time.Millisecond)
+
+	p.give("ws", "ut-1", "alpha")
+	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(task("ut-1.1", "open")), "", 0)
+
+	w.waitOut(taskCells("ut-1.1", "open"))
+	assert.Equal(t, "utena: work watch: no pieces are given to workspace ws\n", w.stderr.String())
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_ACancelWhileARequestIsBlockedExitsFour(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.BlockUntilKilled()
+	w := p.watch()
+	require.Eventually(t, func() bool { return w.polls() >= 1 }, 10*time.Second, 5*time.Millisecond)
+
+	assert.Equal(t, 4, w.stop())
+	assert.Empty(t, w.stdout.String())
+}
+
+func TestWorkWatch_UsageErrors(t *testing.T) {
+	t.Parallel()
+	tests := map[string][]string{
+		"ready and blocked":         {"--ready", "--blocked"},
+		"blocked and mine":          {"--blocked", "--mine"},
+		"closed and ready":          {"--closed", "--ready"},
+		"closed and mine":           {"--closed", "--mine"},
+		"mine and ready and closed": {"--mine", "--ready", "--closed"},
+		"an empty creator":          {"--creator", ""},
+		"a bad tag":                 {"--tag", "project:x"},
+		"an operand":                {"ut-1"},
+		"the owner mine and ready":  {"--mine", "--ready", "--once"},
+		"no tags mine and ready":    {"--mine", "--ready", "--once", "-w", "ws", "--as", "impl"},
+	}
+	for name, args := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.team()
+			p.give("ws", "ut-1", "alpha")
+
+			code, stdout, _ := p.run(append([]string{"work", "watch"}, args...)...)
+
+			assert.Equal(t, 2, code)
+			assert.Empty(t, stdout)
+		})
+	}
+}
+
+func TestWorkWatch_MineFirstPollOnlyRecordsABaseline(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	mine := append(append([]string{}, plainList...), "--assignee", "owner")
+	p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress")), "", 0)
+	w := p.watch("--mine")
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress"), task("ut-1.2", "in_progress")), "", 0)
+
+	w.waitOut(taskCells("ut-1.2", "in_progress"))
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_CreatorLimitsWhichVanishedItemsAreLookedUp(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("show", list(task("ut-1.1", "closed")), "", 0)
+	p.shim.ReplyFor("children", "[]", "", 0)
+	p.shim.ReplyWhen(plainList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), createdBy(task("ut-1.2", "open"), "owner")), "", 0)
+	w := p.watch("--closed", "--creator", "ws.impl")
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyWhen(plainList, "[]", "", 0)
+
+	w.waitOut(taskCells("ut-1.1", "closed"))
+	w.afterMorePolls()
+	assert.Equal(t, 1, p.count("show"))
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	var many []string
+	for i := range 100 {
+		many = append(many, task(fmt.Sprintf("ut-1.%d", i), "open"))
+	}
+	p.shim.ReplyWhen(plainList, list(many...), "", 0)
+	w := p.watch()
+	require.Eventually(t, func() bool { return w.stderr.String() != "" }, 10*time.Second, 5*time.Millisecond)
+	w.afterMorePolls()
+
+	assert.Equal(t, "utena: work watch: showing the first 100 items\n", w.stderr.String())
+	assert.Equal(t, 4, w.stop())
+}
+
+func TestWorkWatch_AFailedPollEndsTheWatchKeepingWhatWasPrinted(t *testing.T) {
+	t.Parallel()
+	failures := map[string]struct {
+		stdout, stderr string
+		status, want   int
+	}{
+		"output that is not a list": {"not json", "", 0, 4},
+		"bd refuses":                {"", "refused", 1, 1},
+	}
+	starts := map[string]string{
+		"on the first poll": "",
+		"after output":      taskCells("ut-1.1", "open"),
+	}
+	for failure, tc := range failures {
+		for start, printed := range starts {
+			t.Run(failure+" "+start, func(t *testing.T) {
+				t.Parallel()
+				p := newProjectWorld(t, "host-a")
+				if printed == "" {
+					p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
+				} else {
+					p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
+				}
+				w := p.watch("--ready")
+				if printed != "" {
+					w.waitOut(printed)
+					p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
+				}
+
+				require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+				assert.Equal(t, tc.want, w.stop())
+				assert.Equal(t, printed, w.stdout.String())
+				assert.Contains(t, w.stderr.String(), "utena: work watch: ")
+			})
+		}
+	}
+}
+
+func TestWorkWatch_AClosedLookupThatFailsEndsTheWatch(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		stdout string
+		stderr string
+		status int
+		want   int
+	}{
+		"bd cannot find the item": {"", "no issue found matching ut-1.1", 1, 3},
+		"bd cannot run":           {"not json", "", 0, 4},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", tc.stdout, tc.stderr, tc.status)
+			p.shim.ReplyWhen(plainList, list(task("ut-1.1", "open")), "", 0)
+			w := p.watch("--closed")
+			w.afterMorePolls()
+
+			p.shim.ReplyWhen(plainList, "[]", "", 0)
+
+			require.Eventually(t, w.exited, 10*time.Second, 5*time.Millisecond)
+			assert.Equal(t, tc.want, w.stop())
+			assert.Empty(t, w.stdout.String())
+		})
+	}
+}

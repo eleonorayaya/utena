@@ -545,7 +545,6 @@ func TestWorkLs_UsageErrors(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
 		"ready and blocked": {"work", "ls", "--ready", "--blocked"},
-		"ready and mine":    {"work", "ls", "--ready", "--mine"},
 		"blocked and mine":  {"work", "ls", "--blocked", "--mine"},
 		"an id":             {"work", "ls", "ut-1"},
 		"an id and -p":      {"work", "ls", "ut-1", "-p", "alpha"},
@@ -915,4 +914,62 @@ func TestWorkTag_RmRemovesEachTagWithItsOwnCall(t *testing.T) {
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
 	assert.Equal(t, [][]string{p.call("owner", "label", "remove", "ut-1", "stuck"), p.call("owner", "label", "remove", "ut-1", "slow")}, p.args())
+}
+
+func TestWorkLs_MineReadyListsWhatTakeWouldClaimForAnAgentCaller(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team("role:x")
+	p.give("ws", "ut-1", "alpha")
+	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--mine", "--ready", "--tag", "role:y", "-w", "ws", "--as", "impl")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\n", stdout)
+	assert.Equal(t, [][]string{p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly")}, p.args())
+}
+
+func TestWorkLs_MineReadyRefusesTheOwnerAndAnAgentWithNoTags(t *testing.T) {
+	t.Parallel()
+	tests := map[string][]string{
+		"the owner":             {"work", "ls", "--mine", "--ready"},
+		"an agent with no tags": {"work", "ls", "--mine", "--ready", "-w", "ws", "--as", "impl"},
+	}
+	for name, args := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := scopeWorld(t)
+
+			code, stdout, _ := p.run(args...)
+
+			assert.Equal(t, 2, code)
+			assert.Empty(t, stdout)
+			assert.Empty(t, p.args())
+		})
+	}
+}
+
+func TestWorkLs_MineReadyJSONIsTheListResponse(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team("role:x")
+	p.give("ws", "ut-1", "alpha")
+	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--mine", "--ready", "--json", "-w", "ws", "--as", "impl")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"A","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}`+"\n", stdout)
+}
+
+func TestWorkLs_JSONCarriesTheCreatorWhenBdReportsOne(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(plainList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), task("ut-1.2", "open")), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--json")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"Tut-1.1","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"creator":"ws.impl"},{"id":"ut-1.2","title":"Tut-1.2","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}`+"\n", stdout)
 }
