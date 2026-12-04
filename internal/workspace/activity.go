@@ -14,9 +14,12 @@ const (
 
 var durationPattern = regexp.MustCompile(`\b\d+[hms](?: \d+[hms])*\b`)
 
+// appClaudeCode is the `app` a Claude Code pane reports in its status records.
+const appClaudeCode = "claude-code"
+
 func Activity(app, screen string) string {
 	lines := strings.Split(screen, "\n")
-	if app == "claude-code" {
+	if app == appClaudeCode {
 		if top, ok := inputBoxTop(lines); ok {
 			return claudeActivity(lines[:top])
 		}

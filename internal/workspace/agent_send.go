@@ -408,19 +408,28 @@ func (f *follower) poll(p *poller) (Turn, bool, error) {
 	if now.Sub(p.since) < f.opts.Stuck {
 		return Turn{}, false, nil
 	}
-	limit := f.opts.Stuck
-	if f.pane.root.App == "claude-code" {
-		records, err := f.svc.client.ProgramStatus(f.ctx, f.pane.target, f.pane.id)
-		if err != nil {
-			turn, err := f.fail("status", classifyStep("status", err))
-			return turn, true, err
-		}
-		limit = stuckLimit(f.opts.Stuck, rex.WorkRunning(records))
+	limit, err := f.limit()
+	if err != nil {
+		turn, err := f.fail("status", classifyStep("status", err))
+		return turn, true, err
 	}
 	if now.Sub(p.since) >= limit {
 		return Turn{State: "stuck", Msg: "no progress on the pane for " + limit.String(), Typed: f.typed}, true, nil
 	}
 	return Turn{}, false, nil
+}
+
+// limit is how long the silent pane may stay silent: --stuck, widened for a
+// claude-code pane while a record other than the root is working.
+func (f *follower) limit() (time.Duration, error) {
+	if f.pane.root.App != appClaudeCode {
+		return f.opts.Stuck, nil
+	}
+	records, err := f.svc.client.ProgramStatus(f.ctx, f.pane.target, f.pane.id)
+	if err != nil {
+		return 0, err
+	}
+	return stuckLimit(f.opts.Stuck, rex.WorkRunning(records)), nil
 }
 
 func streamError(err error) error {

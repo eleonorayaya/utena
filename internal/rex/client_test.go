@@ -222,29 +222,34 @@ func TestExitError_MapsCodes(t *testing.T) {
 func TestWorkRunning_IsTrueOnlyForANonRootRecordThatIsWorking(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"status-bg-shell-turn-ended", "status-bg-shell-and-tool", "status-bg-shell-root-done"} {
-		records, err := rex.NewClient(&rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return rex.Fixture(t, name), nil }}).ProgramStatus(context.Background(), rex.Target{}, "block:1")
+	tests := map[string]bool{
+		"status-bg-shell-turn-ended": true,
+		"status-bg-shell-and-tool":   true,
+		"status-bg-shell-root-done":  true,
+		"status-done":                false,
+		"status-e3-empty":            false,
+	}
+	for name, want := range tests {
+		runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return rex.Fixture(t, name), nil }}
+		records, err := rex.NewClient(runner).ProgramStatus(context.Background(), rex.Target{}, "block:1")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !rex.WorkRunning(records) {
-			t.Errorf("%s: want work running, got %+v", name, records)
+		if got := rex.WorkRunning(records); got != want {
+			t.Errorf("%s: got %v, want %v: %+v", name, got, want, records)
 		}
 	}
-	for _, name := range []string{"status-done", "status-e3-empty"} {
-		records, err := rex.NewClient(&rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return rex.Fixture(t, name), nil }}).ProgramStatus(context.Background(), rex.Target{}, "block:1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if rex.WorkRunning(records) {
-			t.Errorf("%s: want no work, got %+v", name, records)
-		}
+	inline := []struct {
+		name    string
+		records []rex.Record
+	}{
+		{"a working root alone", []rex.Record{{State: "working"}}},
+		// The end of a shell's record is not recorded anywhere; this invented record only pins the rule.
+		{"a non-root record that is done", []rex.Record{{State: "working"}, {ID: "bgshell01", State: "done"}}},
 	}
-	if rex.WorkRunning([]rex.Record{{State: "working"}}) {
-		t.Error("a working root is not work running")
-	}
-	// The end of a shell's record is not recorded anywhere; this invented record only pins the rule.
-	if rex.WorkRunning([]rex.Record{{State: "working"}, {ID: "bgshell01", State: "done"}}) {
-		t.Error("a non-root record that is done is not work running")
+	for _, tc := range inline {
+		if rex.WorkRunning(tc.records) {
+			t.Errorf("%s: want no work", tc.name)
+		}
 	}
 }

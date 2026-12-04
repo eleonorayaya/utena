@@ -603,10 +603,15 @@ func fixtureStatus(t *testing.T, name, app string) string {
 	return strings.ReplaceAll(string(rex.Fixture(t, name)), "claude-code", app)
 }
 
+func isStatusRead(args []string) bool {
+	c, s := commandOf(args)
+	return c == "block" && s == "call"
+}
+
 func statusReads(tw *timeoutWorld) int {
 	n := 0
 	for _, call := range tw.runner.Calls() {
-		if c, s := commandOf(call); c == "block" && s == "call" {
+		if isStatusRead(call) {
 			n++
 		}
 	}
@@ -701,7 +706,7 @@ func TestAgentWait_AFailedStatusReadAtTheDecisionIsTheStatusStepNotStuck(t *test
 	tw := newTimeoutWorld("working", appClaude, e3Screen)
 	reads := 0
 	tw.hook = func(_ context.Context, args []string) ([]byte, bool, error) {
-		if c, s := commandOf(args); c == "block" && s == "call" {
+		if isStatusRead(args) {
 			reads++
 			if reads > 1 {
 				return nil, true, errors.New("boom")
@@ -717,7 +722,7 @@ func TestAgentWait_AFailedStatusReadAtTheDecisionIsTheStatusStepNotStuck(t *test
 	tw = newTimeoutWorld("working", appClaude, e3Screen)
 	reads = 0
 	tw.hook = func(ctx context.Context, args []string) ([]byte, bool, error) {
-		if c, s := commandOf(args); c == "block" && s == "call" {
+		if isStatusRead(args) {
 			reads++
 			if reads > 1 {
 				<-ctx.Done()
@@ -740,4 +745,27 @@ func TestAgentWait_ARootThatIsDoneWithAShellRunningEndsAtOnceWithNoCapture(t *te
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "done\n", stdout)
 	assert.Equal(t, 0, tw.captureCount())
+}
+
+func TestAgentWait_TheLimitFallsBackToTheFlagWhenTheWorkRecordGoesAway(t *testing.T) {
+	t.Parallel()
+
+	tw := newTimeoutWorld("working", appClaude, e3Screen)
+	tw.status = fixtureStatus(t, "status-bg-shell-turn-ended", appClaude)
+	reads := 0
+	tw.hook = func(_ context.Context, args []string) ([]byte, bool, error) {
+		if isStatusRead(args) {
+			reads++
+			// The start-of-command read and the first poll see the shell; later reads do not.
+			if reads > 2 {
+				return []byte(statusReply(appRecord("working", appClaude))), true, nil
+			}
+		}
+		return nil, false, nil
+	}
+	start := time.Now()
+	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "300ms")...)
+	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, "stuck\nmsg: no progress on the pane for 300ms\n", stdout)
+	assert.Less(t, time.Since(start), 5*time.Second, "the limit fell back from 6s to the flag's 300ms")
 }
