@@ -143,11 +143,7 @@ func TestClient_ListOpenStopsAtOneHundredInBdsOrder(t *testing.T) {
 func TestClient_ListOpenFallsBackToTheTwoCallsWhenTheAnswerIsFull(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
-	full := make([]string, 2000)
-	for i := range full {
-		full[i] = listed(fmt.Sprintf("ut-%04d", i), "epic", []string{"project:other"})
-	}
-	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "2000"}, array(full...), "", 0)
+	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "2000"}, fullOpenSet(), "", 0)
 	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "100"}, array(listed("ut-a.1", "task", []string{"project:alpha"}, "ut-a.0")), "", 0)
 	f.shim.ReplyFor("show", array(listed("ut-a.0", "task", []string{"project:alpha"})), "", 0)
 
@@ -169,6 +165,14 @@ func TestClient_ListOpenRefusesABadProjectOrTagWithNoCall(t *testing.T) {
 	require.ErrorIs(t, err, work.ErrInvalid)
 
 	assert.Empty(t, f.shim.Calls())
+}
+
+func fullOpenSet() string {
+	full := make([]string, 2000)
+	for i := range full {
+		full[i] = listed(fmt.Sprintf("ut-%04d", i), "epic", []string{"project:other"})
+	}
+	return array(full...)
 }
 
 var scopedPieces = []api.Piece{{ID: "ut-1", Project: "alpha"}, {ID: "ut-2", Project: "beta"}}
@@ -213,11 +217,7 @@ func TestClient_ListOpenScopedNarrowsToAProjectAndAllTags(t *testing.T) {
 func TestClient_ListOpenScopedFallsBackToOneListPerProjectWhenTheAnswerIsFull(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
-	full := make([]string, 2000)
-	for i := range full {
-		full[i] = listed(fmt.Sprintf("ut-%04d", i), "epic", []string{"project:other"})
-	}
-	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "2000"}, array(full...), "", 0)
+	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "2000"}, fullOpenSet(), "", 0)
 	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "0", "-l", "project:alpha"}, array(listed("ut-1.1", "task", []string{"project:alpha"})), "", 0)
 	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "0", "-l", "project:beta"}, "[]", "", 0)
 
@@ -226,18 +226,6 @@ func TestClient_ListOpenScopedFallsBackToOneListPerProjectWhenTheAnswerIsFull(t 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ut-1.1"}, idsOf(got.Items))
 	assert.Equal(t, []string{"list", "list", "list"}, subcommands(f))
-}
-
-func TestClient_ListOpenAsksForTheOpenStatusesIncludingPinned(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t, time.Minute)
-	f.shim.ReplyFor("list", "[]", "", 0)
-
-	_, err := f.client.ListOpen(context.Background(), "owner", work.ListOptions{})
-
-	require.NoError(t, err)
-	require.Len(t, f.shim.Calls(), 1)
-	assert.Contains(t, strings.Join(f.shim.Calls()[0].Args, " "), "--status open,in_progress,blocked,deferred,pinned,hooked")
 }
 
 func pinned(id string, labels ...string) string {

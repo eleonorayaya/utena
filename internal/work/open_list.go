@@ -78,29 +78,39 @@ func (c *Client) withWaiting(ctx context.Context, who string, list []Item) (Open
 	return OpenList{Items: list, WaitingOn: waiting}, nil
 }
 
-func (c *Client) ListOpen(ctx context.Context, who string, o ListOptions) (OpenList, error) {
-	labels, err := listLabels(o)
-	if err != nil {
-		return OpenList{}, err
-	}
+func (c *Client) openList(ctx context.Context, who string, fallback func() ([]Item, error), pick func(set []Item) []Item) (OpenList, error) {
 	set, whole, err := c.openSet(ctx, who)
 	if err != nil {
 		return OpenList{}, err
 	}
 	if !whole {
-		list, err := c.List(ctx, who, o)
+		list, err := fallback()
 		if err != nil {
 			return OpenList{}, err
 		}
 		return c.withWaiting(ctx, who, list)
 	}
-	var list []Item
-	for _, it := range set {
-		if len(list) < ListLimit && listable(it) && hasLabels(it, labels) {
-			list = append(list, it)
-		}
-	}
+	list := pick(set)
 	return OpenList{Items: list, WaitingOn: waitingIn(set, list)}, nil
+}
+
+func (c *Client) ListOpen(ctx context.Context, who string, o ListOptions) (OpenList, error) {
+	labels, err := listLabels(o)
+	if err != nil {
+		return OpenList{}, err
+	}
+	return c.openList(ctx, who, func() ([]Item, error) { return c.List(ctx, who, o) }, func(set []Item) []Item {
+		var list []Item
+		for _, it := range set {
+			if len(list) >= ListLimit {
+				break
+			}
+			if listable(it) && hasLabels(it, labels) {
+				list = append(list, it)
+			}
+		}
+		return list
+	})
 }
 
 func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions) (OpenList, error) {
@@ -116,24 +126,24 @@ func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions
 		}
 		wanted = append(wanted, append([]string{l}, o.Tags...))
 	}
-	set, whole, err := c.openSet(ctx, who)
-	if err != nil {
-		return OpenList{}, err
-	}
-	if !whole {
-		list, err := c.ListScoped(ctx, who, o)
-		if err != nil {
-			return OpenList{}, err
-		}
-		return c.withWaiting(ctx, who, list)
-	}
-	var list []Item
-	for _, labels := range wanted {
+	return c.openList(ctx, who, func() ([]Item, error) { return c.ListScoped(ctx, who, o) }, func(set []Item) []Item {
+		var scoped []Item
 		for _, it := range set {
-			if len(list) < ListLimit && listable(it) && hasLabels(it, labels) && InScope(it.ID, pieces) {
-				list = append(list, it)
+			if listable(it) && InScope(it.ID, pieces) {
+				scoped = append(scoped, it)
 			}
 		}
-	}
-	return OpenList{Items: list, WaitingOn: waitingIn(set, list)}, nil
+		var list []Item
+		for _, labels := range wanted {
+			for _, it := range scoped {
+				if len(list) >= ListLimit {
+					return list
+				}
+				if hasLabels(it, labels) {
+					list = append(list, it)
+				}
+			}
+		}
+		return list
+	})
 }
