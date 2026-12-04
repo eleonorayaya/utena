@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/eleonorayaya/utena/internal/execfile"
 )
 
 type T interface {
@@ -41,7 +43,7 @@ func NewShim(t T) *Shim {
 		t.Errorf("bd shim: %v", err)
 		return s
 	}
-	if err := os.WriteFile(s.path, []byte(shimScript(s.state)), 0o700); err != nil {
+	if err := execfile.Write(s.path, []byte(shimScript(s.state))); err != nil {
 		t.Errorf("bd shim: %v", err)
 	}
 	t.Cleanup(func() {

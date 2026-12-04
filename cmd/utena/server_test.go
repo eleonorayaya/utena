@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
@@ -123,22 +124,26 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 		stderr string
 	}
 	done := make(chan result, 1)
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
 	go func() {
 		c, _, stderr := runWithEnv(t, env, "server")
 		done <- result{c, stderr}
 	}()
 	require.Eventually(t, func() bool {
-		resp, err := http.Get("http://" + addr + "/healthz")
+		resp, err := (&http.Client{Transport: transport}).Get("http://" + addr + "/healthz")
 		if err != nil {
 			return false
 		}
 		_ = resp.Body.Close()
 		return resp.StatusCode == 200
 	}, 10*time.Second, 20*time.Millisecond)
+	client, err := api.NewTokenClient("http://"+addr, testsupport.Token, transport)
+	require.NoError(t, err)
 	hostResp := func(method, path, body string) (int, string) {
 		req, err := http.NewRequest(method, "http://"+addr+path, strings.NewReader(body))
 		require.NoError(t, err)
-		resp, err := testsupport.HTTPClient("http://" + addr).Do(req)
+		resp, err := client.Do(req)
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 		data, err := io.ReadAll(resp.Body)
@@ -155,6 +160,7 @@ func TestServer_ConfigSetFileLoadsServesAndStopsOnSigterm(t *testing.T) {
 	status, body = hostResp(http.MethodGet, "/workspaces/demo/pieces", "")
 	assert.Equal(t, http.StatusOK, status, body)
 	assert.JSONEq(t, `{"pieces":[]}`, body)
+	transport.CloseIdleConnections()
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
 	select {
 	case r := <-done:

@@ -352,7 +352,8 @@ func TestDB_TheCapHoldsUnderLoadWithThePeakForced(t *testing.T) {
 	require.Eventually(t, func() bool {
 		s := db.Stats()
 		peak = max(peak, s.InUse)
-		return s.InUse == capacity && s.WaitCount >= workers-capacity
+		return s.InUse == capacity && s.WaitCount >= workers-capacity &&
+			(db.Dialect() != database.Postgres || inBody.Load() == capacity)
 	}, 5*time.Second, time.Millisecond)
 	serverSide := 0
 	testsupport.OnDialect(t, db, testsupport.Arms{

@@ -449,7 +449,7 @@ func TestAgentOpenCode_TheEventStreamEndingWithThePaneOpenExitsFour(t *testing.T
 
 	f := newOCFollow(t)
 	f.busy()
-	f.onStream(func(o *fakeOpenCode) { go o.srv.CloseClientConnections() })
+	f.onStream((*fakeOpenCode).endStreams)
 	code, stdout, stderr := f.wait()
 	equal(t, 4, code)
 	equal(t, "", stdout)

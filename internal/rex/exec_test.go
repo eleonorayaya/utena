@@ -4,20 +4,20 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eleonorayaya/utena/internal/execfile"
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
 func writeScript(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "rex")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
+	if err := execfile.Write(path, []byte("#!/bin/sh\n"+body+"\n")); err != nil {
 		t.Fatalf("write script: %v", err)
 	}
 	return path
