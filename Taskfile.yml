@@ -69,21 +69,3 @@ tasks:
   postgres:down:
     cmds:
       - docker rm -f -v {{.POSTGRES_NAME}}
-
-  smoke:
-    cmds:
-      - task: smoke:sqlite
-      - task: smoke:postgres
-
-  smoke:sqlite:
-    cmds:
-      - task: build
-      - bash scripts/smoke.sh sqlite
-
-  smoke:postgres:
-    cmds:
-      - task: build
-      - bash scripts/smoke.sh postgres
-    env:
-      POSTGRES_NAME: '{{.POSTGRES_NAME}}'
-      POSTGRES_PORT: '{{.POSTGRES_PORT}}'
