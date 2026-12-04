@@ -1,0 +1,14 @@
+{
+  "name": "utena",
+  "description": "Plugins for working with utena",
+  "owner": {
+    "name": "utena maintainers"
+  },
+  "plugins": [
+    {
+      "name": "utena",
+      "source": "./plugins/utena",
+      "description": "A skill that says when to use utena and points at the guide the installed CLI prints"
+    }
+  ]
+}
