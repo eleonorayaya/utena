@@ -51,7 +51,7 @@ jobs:
       - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       # On postgres this starts the container through postgres:up
-      - run: task test:${{ matrix.database }} -- -p 1 ./...
+      - run: task test:${{ matrix.database }}
 
       - run: task build
         env:
@@ -74,10 +74,13 @@ jobs:
               out/utena server >"$RUNNER_TEMP/server.log" 2>&1 &
           fi
           pid=$!
-          body=$(curl -fsS --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors "http://$UTENA_LISTEN/healthz")
-          test "$body" = '{"status":"ok"}'
+          body=$(curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors "http://$UTENA_LISTEN/healthz") ||
+            { echo "no healthy answer from /healthz" >&2; exit 1; }
+          test "$body" = '{"status":"ok"}' || { echo "unexpected /healthz body: $body" >&2; exit 1; }
+          echo "/healthz ok: $body"
           kill -TERM "$pid"
-          wait "$pid"
+          wait "$pid" || { echo "server exited with status $? after SIGTERM" >&2; exit 1; }
+          echo "server stopped with exit 0 on SIGTERM"
 
       - name: Server log
         if: failure() && steps.server.outcome == 'failure'
@@ -96,8 +99,10 @@ jobs:
           token=$(openssl rand -hex 32)
           docker run -d --name utena-ci -p 127.0.0.1:8484:8484 \
             -e UTENA_TOKEN="$token" -e UTENA_SQLITE=/data/record.db utena-ci
-          body=$(curl -fsS --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://127.0.0.1:8484/healthz)
-          test "$body" = '{"status":"ok"}'
+          body=$(curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://127.0.0.1:8484/healthz) ||
+            { echo "no healthy answer from /healthz" >&2; exit 1; }
+          test "$body" = '{"status":"ok"}' || { echo "unexpected /healthz body: $body" >&2; exit 1; }
+          echo "/healthz ok: $body"
 
       - name: Container log
         if: failure() && steps.image.outcome == 'failure'
