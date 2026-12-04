@@ -70,10 +70,7 @@ func TestServer_TokenAndDatabaseURLAreNotFlags(t *testing.T) {
 
 func TestServer_AThirtyTwoCharacterTokenIsAccepted(t *testing.T) {
 	t.Parallel()
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	dead := closed.Addr().String()
-	require.NoError(t, closed.Close())
+	const dead = "127.0.0.1:1"
 
 	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{
 		"UTENA_DATABASE_URL": "postgres://u:p@" + dead + "/d?sslmode=disable",

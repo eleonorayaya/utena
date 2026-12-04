@@ -215,9 +215,7 @@ func TestCompleter_Sessions(t *testing.T) {
 func TestComplete_FailuresOfferNothing(t *testing.T) {
 	t.Parallel()
 
-	down := httptest.NewServer(http.NotFoundHandler())
-	downURL := down.URL
-	down.Close()
+	downURL := "http://127.0.0.1:1"
 	fail500 := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
 	rexErr := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return nil, assert.AnError }}
 	blocked := &rex.FakeRunner{OnRunCtx: func(ctx context.Context, _ []string) ([]byte, error) {
