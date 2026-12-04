@@ -28,4 +28,5 @@ You pick the next piece, as `docs/rules.md` says: "You decide what each piece is
 
 - Create the implementer's worktree and branch off `next` before starting it. The implementer opens the draft PR.
 - Before merging, read the reviewer's verdict and check the PR is the one it reviewed.
-- Merge into `next`, then remove the task's Rex session, worktree and branch.
+- Merge into `next`, then remove the task's Rex session, worktree and branch. If your launch message names a task to close, don't merge: end as below.
+- Ending a run on a named task, which you hold: when the work is done, `utena work close <task> --reason '<end line>'`. If you're blocked, don't close it: `utena work note <task> <what>`, then `utena work tag <task> blocked`. Closing releases whatever waits on the task, so an end line that says READY TO MERGE <PR> <head> needs the head to have `origin/next` as an ancestor: fetch the PR head and `next`, run `git merge-base --is-ancestor origin/next <head>`, and run it again just before closing. If it fails, `next` moved (the merge rule in `docs/rules.md`): update the PR, re-run the review, and don't end READY. If a close is refused, say so in your pane and note it on the task if you can.

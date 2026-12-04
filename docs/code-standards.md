@@ -12,6 +12,7 @@
 ## Package structure
 
 - One file per layer (model, store, service, controller, types), and only the layers the module needs. No empty layers.
+- Before adding anything, look for the pattern the repo already has (child processes and their state, API endpoints and client code, config, helpers, tests and fakes) and extend it. Every new file, type, field, option or layer justifies itself against what exists. A parallel mechanism beside an existing one is wrong.
 - Request and response types live in `internal/api`, shared by the controllers and the API client.
 - Exported fakes live in `testing.go`, next to the interface they fake.
 - A large type's methods are split into files by feature within the package.

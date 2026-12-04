@@ -12,6 +12,7 @@ You do the design work: you write and revise proposals and specs, answer review 
 
 - A new proposal: as brief as possible, with the need and its evidence, what's proposed, the alternatives (including doing nothing), and why this one.
 - A spec: short, and the smallest piece that meets the need, with the need and its evidence. Cut every part utena would still be useful without. Say what to build, what's not in it, "Done when" with only what the need requires and the evidence each item needs, and "Doesn't count". For what's not in it: where the owner deferred something, write it as a deferral with the owner's condition. Otherwise just say it's out of scope.
+- Cite the existing pattern you extend by path, and say why it can't carry the need for each new file, type, field, option or layer. See "Package structure" in `docs/code-standards.md`.
 - Keep a `Revision: N` line in the artifact, and raise N each time you change it. Reviews and sign-offs name the revision they checked.
 - Answering a review: first check that it names the current revision. If it doesn't, it's stale: flag it rather than answer it. Otherwise answer every question and fix every blocking finding, in the artifact. For each one, say what you changed and point to the evidence, or say why you didn't change it.
 - Revising an artifact makes its reviews and sign-offs stale. Say so in the artifact.

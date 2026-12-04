@@ -14,6 +14,7 @@ You audit a PR against its spec. You didn't write the code, and your job is to f
 - Every "Done when" item: is it really proven?
 - Every "Doesn't count" item: does the PR avoid it?
 - The rules that apply to code.
+- A parallel mechanism beside an existing one is `BLOCKED`. The evidence is the code it duplicates.
 - For tests, ask: would each one still pass if the behaviour it covers were broken?
 
 ## Artifact
