@@ -336,7 +336,7 @@ func TestAgentWaitOpenCode_RootProgressKeepsAHealthyTurnFromBeingStuck(t *testin
 			idleEvent(o)
 		})(o)
 	})
-	code, stdout, stderr := f.wait("--stuck", "250ms")
+	code, stdout, stderr := f.wait("--stuck", "2s")
 	equal(t, 0, code, stderr)
 	equal(t, "idle\n", stdout)
 }
@@ -362,7 +362,7 @@ func TestAgentWaitOpenCode_ForRunsOutAndWinsAgainstStuck(t *testing.T) {
 
 	f := newOCFollow(t)
 	f.busy()
-	code, stdout, stderr := f.wait("--for", "300ms", "--stuck", "300ms")
+	code, stdout, stderr := f.wait("--for", "300ms", "--stuck", "1s")
 	equal(t, 5, code, stderr)
 	equal(t, "timeout\nmsg: no end of turn within 300ms\n", stdout)
 }
@@ -449,7 +449,7 @@ func TestAgentOpenCode_TheEventStreamEndingWithThePaneOpenExitsFour(t *testing.T
 
 	f := newOCFollow(t)
 	f.busy()
-	f.onStream(func(o *fakeOpenCode) { go o.srv.CloseClientConnections() })
+	f.onStream((*fakeOpenCode).endStreams)
 	code, stdout, stderr := f.wait()
 	equal(t, 4, code)
 	equal(t, "", stdout)

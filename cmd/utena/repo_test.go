@@ -163,8 +163,7 @@ func TestRepoCommands_AnUndecodableConfigIsExitTwoWithItsMessage(t *testing.T) {
 
 func TestRepoCommands_ServiceDownExitsFour(t *testing.T) {
 	t.Parallel()
-	utena, client := utenaClient(t)
-	utena.Close()
+	client := newTestClient("http://127.0.0.1:1", 10*time.Second)
 
 	for _, args := range [][]string{{"add", "a", "/b"}, {"ls"}, {"rm", "a"}} {
 		code, stdout, stderr := runRepoOn(client, args...)
@@ -178,8 +177,7 @@ func TestRepoCommands_ServiceDownExitsFour(t *testing.T) {
 
 func TestRepoCommands_BadNameWithTheServiceDownIsExitFour(t *testing.T) {
 	t.Parallel()
-	utena, client := utenaClient(t)
-	utena.Close()
+	client := newTestClient("http://127.0.0.1:1", 10*time.Second)
 
 	code, _, _ := runRepoOn(client, "add", "--", "../x", "/r")
 

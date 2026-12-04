@@ -64,7 +64,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 - Superseded check files stay in the artifacts directory until their piece merges, and are deleted at cleanup.
 - Before a piece is cleaned up, its follow-ups are copied into the backlog file (`backlog.md` in the artifacts directory), each citing its source. Cleanup checks that this has happened.
 - Writes to the backlog file run one at a time. Never start a role that writes the backlog while another role that writes it is running. A piece whose next role writes the backlog waits until the running one has ended, and the other pieces go on.
-- "A PR to `next` is merged once its review is PASS on the current head and `next` hasn't moved since; it doesn't wait on the owner. No direct pushes to `next`." (owner decision)
+- "A PR to `next` is merged once its review is PASS on the current head, its CI checks pass, and `next` hasn't moved since; it doesn't wait on the owner. No direct pushes to `next`." (owner decision)
 - A PR that changes `docs/requirements.md` is merged like any other PR. The owner's approval of the change is handled under "Owner decisions don't block work": it's reversible, so it's made and logged in the owner list with how to undo it.
 - A PR that only changes rules is reviewed by a rules enforcer against the sources it cites. For such a PR, `SIGNED OFF` is the PASS in the rule on merging PRs to `next`. In place of the brief's task directory and `Revision:` line, the enforcer gets the PR number and checkout and names the PR head commit, and it writes `docs/pr-NNN.rules-check.md`, untracked.
 - When a task is done, merge it into `next` and clean up after it, including its Rex session.

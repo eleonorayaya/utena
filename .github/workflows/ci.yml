@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - next
+
+# A new push to a PR cancels the run still going for the old head
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      # Same pin as the Dockerfile; change both together
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+
+      - run: task lint
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      # Same pin as the Dockerfile; change both together
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+
+      # On postgres this starts the container through postgres:up
+      - run: task test:${{ matrix.database }}
+
+      - run: task build
+        env:
+          CGO_ENABLED: "0"
+
+      # Boots the built binary, checks health, and stops it with SIGTERM
+      - name: Server check
+        id: server
+        env:
+          DATABASE: ${{ matrix.database }}
+          UTENA_LISTEN: 127.0.0.1:8484
+        run: |
+          UTENA_TOKEN=$(openssl rand -hex 32)
+          export UTENA_TOKEN
+          if [ "$DATABASE" = sqlite ]; then
+            out/utena server --sqlite "$RUNNER_TEMP/utena/record.db" >"$RUNNER_TEMP/server.log" 2>&1 &
+          else
+            # Copy of POSTGRES_ADMIN_URL in Taskfile.yml
+            UTENA_DATABASE_URL=postgres://postgres:utena@127.0.0.1:54329/postgres \
+              out/utena server >"$RUNNER_TEMP/server.log" 2>&1 &
+          fi
+          pid=$!
+          body=$(curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors "http://$UTENA_LISTEN/healthz") ||
+            { echo "no healthy answer from /healthz" >&2; exit 1; }
+          test "$body" = '{"status":"ok"}' || { echo "unexpected /healthz body: $body" >&2; exit 1; }
+          echo "/healthz ok: $body"
+          kill -TERM "$pid"
+          wait "$pid" || { echo "server exited with status $? after SIGTERM" >&2; exit 1; }
+          echo "server stopped with exit 0 on SIGTERM"
+
+      - name: Server log
+        if: failure() && steps.server.outcome == 'failure'
+        run: cat "$RUNNER_TEMP/server.log"
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - run: docker build -t utena-ci .
+
+      - name: Image check
+        id: image
+        run: |
+          token=$(openssl rand -hex 32)
+          docker run -d --name utena-ci -p 127.0.0.1:8484:8484 \
+            -e UTENA_TOKEN="$token" -e UTENA_SQLITE=/data/record.db utena-ci
+          body=$(curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://127.0.0.1:8484/healthz) ||
+            { echo "no healthy answer from /healthz" >&2; exit 1; }
+          test "$body" = '{"status":"ok"}' || { echo "unexpected /healthz body: $body" >&2; exit 1; }
+          echo "/healthz ok: $body"
+
+      - name: Container log
+        if: failure() && steps.image.outcome == 'failure'
+        run: docker logs utena-ci

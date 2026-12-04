@@ -65,10 +65,9 @@ func TestClient_RoundTripsEveryCall(t *testing.T) {
 
 func TestClient_ReportsAnUnreachableServerAsANonServiceError(t *testing.T) {
 	t.Parallel()
-	utena := testsupport.NewUtenaServer(t)
-	utena.Close()
+	const down = "http://127.0.0.1:1"
 
-	_, err := api.NewClient(utena.URL, utena.HTTP, 5*time.Second).ListRepos(context.Background())
+	_, err := api.NewClient(down, testsupport.HTTPClient(down), 5*time.Second).ListRepos(context.Background())
 
 	var apiErr *api.Error
 	assert.Error(t, err)

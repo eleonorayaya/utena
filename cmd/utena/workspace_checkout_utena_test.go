@@ -9,7 +9,6 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
-	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 const noServerMessage = "utena: client.server is not set; run utena config set server URL\n"
@@ -126,15 +125,13 @@ func TestWorkspaceCheckout_NoServerSetExitsTwoWithNoRexCall(t *testing.T) {
 
 func TestWorkspaceCheckout_AServiceFailureExitsFourWithNoRexCall(t *testing.T) {
 	t.Parallel()
-	down := testsupport.NewUtenaServer(t)
-	down.Close()
 	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
 	}))
 	t.Cleanup(broken.Close)
 
 	for name, client := range map[string]*api.Client{
-		"down":   newTestClient(down.URL, 5*time.Second),
+		"down":   newTestClient("http://127.0.0.1:1", 5*time.Second),
 		"broken": newTestClient(broken.URL, 5*time.Second),
 	} {
 		for _, repo := range []string{"api", "/abs/r"} {

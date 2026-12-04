@@ -110,13 +110,25 @@ func (o *fakeOpenCode) events(w http.ResponseWriter, r *http.Request) {
 	}
 	for {
 		select {
-		case line := <-ch:
+		case line, open := <-ch:
+			if !open {
+				return
+			}
 			_, _ = fmt.Fprint(w, line)
 			flusher.Flush()
 		case <-r.Context().Done():
 			return
 		}
 	}
+}
+
+func (o *fakeOpenCode) endStreams() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, ch := range o.conns {
+		close(ch)
+	}
+	o.conns = nil
 }
 
 func (o *fakeOpenCode) emit(eventType, properties string) {
