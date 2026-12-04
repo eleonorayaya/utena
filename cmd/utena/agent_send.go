@@ -72,7 +72,7 @@ type followFlags struct {
 
 func (f *followFlags) register(cmd *cobra.Command) {
 	cmd.Flags().DurationVar(&f.limit, "for", 0, "give up after DURATION (default: no deadline)")
-	cmd.Flags().DurationVar(&f.stuck, "stuck", workspace.DefaultStuck, "give up when the pane shows no progress for DURATION; 0 turns it off")
+	cmd.Flags().DurationVar(&f.stuck, "stuck", workspace.DefaultStuck, "give up when the pane shows no progress for DURATION (20 times that while a background process, subagent or running tool is registered); 0 turns it off")
 }
 
 func (f *followFlags) options(cmd *cobra.Command) (workspace.FollowOptions, error) {

@@ -36,6 +36,17 @@ func Root(records []Record) (Record, bool) {
 	return Record{}, false
 }
 
+// WorkRunning reports whether a record other than the root is working. It is true
+// for a shell, a dev server, a running tool and a subagent alike.
+func WorkRunning(records []Record) bool {
+	for _, record := range records {
+		if !IsRoot(record.ID) && record.State == "working" {
+			return true
+		}
+	}
+	return false
+}
+
 type blockListWire struct {
 	Blocks []struct {
 		BlockID string `json:"block_id"`
