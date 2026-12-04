@@ -72,11 +72,12 @@ func (s *syncWriter) Write(b []byte) (int, error) {
 }
 
 func (w *world) check(token string) (string, string) {
-	return w.v.Authenticate(context.Background(), "Bearer "+token)
+	sub, _, reason := w.v.Authenticate(context.Background(), "Bearer "+token)
+	return sub, reason
 }
 
 func claimsWith(w *world, change func(c map[string]any)) map[string]any {
-	c := w.p.Claims("user-1", time.Hour)
+	c := w.p.Claims("user-1", "", time.Hour)
 	change(c)
 	return c
 }
@@ -104,6 +105,23 @@ func TestVerifier_AValidTokenIsAcceptedWithItsSubject(t *testing.T) {
 	assert.Empty(t, reason)
 }
 
+func TestVerifier_APreferredUsernameIsReturnedRawAndAnAbsentOneIsEmpty(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	tests := map[string]string{"a name": "ann", "a name the server would refuse": "a b", "no claim": ""}
+	for name, username := range tests {
+		t.Run(name, func(t *testing.T) {
+			token := w.p.Sign(w.p.KeyID(), w.p.Claims("user-1", username, time.Hour))
+
+			sub, got, reason := w.v.Authenticate(context.Background(), "Bearer "+token)
+
+			assert.Equal(t, "user-1", sub)
+			assert.Equal(t, username, got)
+			assert.Empty(t, reason)
+		})
+	}
+}
+
 func TestVerifier_AnAudienceThatIsAStringIsAccepted(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -129,7 +147,7 @@ func TestVerifier_ARefusedTokenGetsItsOwnReason(t *testing.T) {
 	noneToken := segment(t, map[string]any{"alg": "none", "kid": w.p.KeyID()}) + "." + parts[1] + "."
 	w.p.AddJWK(map[string]any{"kid": "ec-key", "kty": "EC", "crv": "P-256", "x": "AA", "y": "AA"})
 	require.NoError(t, nil)
-	otherSigned := oidc.SignJWT(t, w.p.OtherKey(), map[string]any{"alg": "RS256", "kid": w.p.KeyID()}, w.p.Claims("user-1", time.Hour))
+	otherSigned := oidc.SignJWT(t, w.p.OtherKey(), map[string]any{"alg": "RS256", "kid": w.p.KeyID()}, w.p.Claims("user-1", "", time.Hour))
 	signAs := func(change func(map[string]any)) string { return w.p.Sign(w.p.KeyID(), claimsWith(w, change)) }
 	tests := []struct {
 		name   string
@@ -144,9 +162,9 @@ func TestVerifier_ARefusedTokenGetsItsOwnReason(t *testing.T) {
 		{"not base64", "", "!!.!!.!!", oidc.ReasonMalformed},
 		{"alg none", "", noneToken, oidc.ReasonMalformed},
 		{"alg HS256", "", hmacToken(), oidc.ReasonMalformed},
-		{"missing kid", "", oidc.SignJWT(t, w.p.Key(), map[string]any{"alg": "RS256"}, w.p.Claims("user-1", time.Hour)), oidc.ReasonMalformed},
-		{"unknown kid", "", w.p.Sign("nobody", w.p.Claims("user-1", time.Hour)), oidc.ReasonSignature},
-		{"key that is not RSA", "", w.p.Sign("ec-key", w.p.Claims("user-1", time.Hour)), oidc.ReasonSignature},
+		{"missing kid", "", oidc.SignJWT(t, w.p.Key(), map[string]any{"alg": "RS256"}, w.p.Claims("user-1", "", time.Hour)), oidc.ReasonMalformed},
+		{"unknown kid", "", w.p.Sign("nobody", w.p.Claims("user-1", "", time.Hour)), oidc.ReasonSignature},
+		{"key that is not RSA", "", w.p.Sign("ec-key", w.p.Claims("user-1", "", time.Hour)), oidc.ReasonSignature},
 		{"signature from another key", "", otherSigned, oidc.ReasonSignature},
 		{"wrong issuer", "", signAs(set("iss", "https://other.example.test")), oidc.ReasonIssuer},
 		{"audience missing", "", signAs(without("aud")), oidc.ReasonAudience},
@@ -164,8 +182,9 @@ func TestVerifier_ARefusedTokenGetsItsOwnReason(t *testing.T) {
 			if tt.token != "" {
 				header = "Bearer " + tt.token
 			}
-			sub, reason := w.v.Authenticate(context.Background(), header)
+			sub, username, reason := w.v.Authenticate(context.Background(), header)
 			assert.Empty(t, sub)
+			assert.Empty(t, username)
 			assert.Equal(t, tt.reason, reason)
 		})
 	}
@@ -202,19 +221,19 @@ func TestVerifier_AFloodOfUnknownKidsRefetchesAtMostOnceAMinute(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, reason := w.check(w.p.Sign("unknown-"+string(rune('a'+i%20)), w.p.Claims("user-1", time.Hour)))
+			_, reason := w.check(w.p.Sign("unknown-"+string(rune('a'+i%20)), w.p.Claims("user-1", "", time.Hour)))
 			assert.Equal(t, oidc.ReasonSignature, reason)
 		}()
 	}
 	wg.Wait()
 	assert.Equal(t, 2, w.p.JWKSFetches())
 
-	_, reason := w.check(w.p.Sign("another", w.p.Claims("user-1", time.Hour)))
+	_, reason := w.check(w.p.Sign("another", w.p.Claims("user-1", "", time.Hour)))
 	assert.Equal(t, oidc.ReasonSignature, reason)
 	assert.Equal(t, 2, w.p.JWKSFetches())
 
 	w.clock.Advance(61 * time.Second)
-	_, reason = w.check(w.p.Sign("another", w.p.Claims("user-1", time.Hour)))
+	_, reason = w.check(w.p.Sign("another", w.p.Claims("user-1", "", time.Hour)))
 	assert.Equal(t, oidc.ReasonSignature, reason)
 	assert.Equal(t, 3, w.p.JWKSFetches())
 }
@@ -224,7 +243,7 @@ func TestVerifier_AKeySetOlderThanFifteenMinutesIsRefetchedOnTheNextCheck(t *tes
 	w := newWorld(t)
 	w.clock.Advance(16 * time.Minute)
 
-	sub, reason := w.check(w.p.Sign(w.p.KeyID(), w.p.Claims("user-1", time.Hour)))
+	sub, reason := w.check(w.p.Sign(w.p.KeyID(), w.p.Claims("user-1", "", time.Hour)))
 
 	assert.Equal(t, "user-1", sub)
 	assert.Empty(t, reason)
@@ -237,7 +256,7 @@ func TestVerifier_AFailingRefetchKeepsTheOldKeysServingAndLogsAWarning(t *testin
 	w.p.SetFailJWKS(true)
 	w.clock.Advance(16 * time.Minute)
 
-	sub, reason := w.check(w.p.Sign(w.p.KeyID(), w.p.Claims("user-1", time.Hour)))
+	sub, reason := w.check(w.p.Sign(w.p.KeyID(), w.p.Claims("user-1", "", time.Hour)))
 
 	assert.Equal(t, "user-1", sub)
 	assert.Empty(t, reason)

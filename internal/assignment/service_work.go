@@ -60,9 +60,28 @@ func (s *Service) agentIn(ctx context.Context, ws, agent string) (api.Agent, err
 	return api.Agent{}, notInWorkspace(agent, ws)
 }
 
+const personPrefix = "person:"
+
+func personName(ctx context.Context) (string, error) {
+	if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
+		return name, nil
+	}
+	if name := api.Subject(ctx); api.PersonPattern().MatchString(name) {
+		return name, nil
+	}
+	return "", apperror.New(apperror.Unauthorized, "the login has no usable name")
+}
+
 func (s *Service) Caller(ctx context.Context, header string) (Caller, error) {
 	if header == "" {
-		return Owner, nil
+		if api.Subject(ctx) == "" {
+			return Owner, nil
+		}
+		name, err := personName(ctx)
+		if err != nil {
+			return Caller{}, err
+		}
+		return Caller{Actor: personPrefix + name}, nil
 	}
 	ws, agent, ok := strings.Cut(header, ".")
 	if !ok || !api.CallerPattern().MatchString(ws) || !api.CallerPattern().MatchString(agent) {
@@ -270,10 +289,26 @@ func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
 	return s.Assign(ctx, ws, id, projects[0])
 }
 
-func (s *Service) assignTask(ctx context.Context, id, ws, agent string) error {
-	if _, err := s.agentIn(ctx, ws, agent); err != nil {
-		return err
+func (s *Service) AssignPerson(ctx context.Context, who Caller, id, person string) error {
+	if err := work.ValidateID(id); err != nil {
+		return work.AppError(err)
 	}
+	var actor string
+	switch person {
+	case "me":
+		actor = who.Actor
+	case "owner":
+		actor = Owner.Actor
+	default:
+		if !api.PersonPattern().MatchString(person) {
+			return invalid("person %q must be me, owner or match %s", person, api.PersonPattern())
+		}
+		actor = personPrefix + person
+	}
+	return s.claimReady(ctx, actor, id)
+}
+
+func (s *Service) claimReady(ctx context.Context, actor, id string) error {
 	it, err := s.work.Show(ctx, Owner.Actor, id)
 	if err != nil {
 		return work.AppError(err)
@@ -281,7 +316,14 @@ func (s *Service) assignTask(ctx context.Context, id, ws, agent string) error {
 	if reason := it.NotReady(); reason != "" {
 		return rule("%s is not ready: %s", id, reason)
 	}
-	return work.AppError(s.work.Claim(ctx, ws+"."+agent, id))
+	return work.AppError(s.work.Claim(ctx, actor, id))
+}
+
+func (s *Service) assignTask(ctx context.Context, id, ws, agent string) error {
+	if _, err := s.agentIn(ctx, ws, agent); err != nil {
+		return err
+	}
+	return s.claimReady(ctx, ws+"."+agent, id)
 }
 
 func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, error) {

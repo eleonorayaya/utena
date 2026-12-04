@@ -55,7 +55,7 @@ func TestNewAuthHandler_ARefusedTokenGets401WithItsReasonLoggedAndNeverTheToken(
 	w := newOIDCWorld(t)
 	good := w.p.Token("user-1")
 	expired := w.p.Sign(w.p.KeyID(), func() map[string]any {
-		c := w.p.Claims("user-1", time.Hour)
+		c := w.p.Claims("user-1", "", time.Hour)
 		c["exp"] = time.Now().Add(-time.Hour).Unix()
 		return c
 	}())
@@ -66,7 +66,7 @@ func TestNewAuthHandler_ARefusedTokenGets401WithItsReasonLoggedAndNeverTheToken(
 	}{
 		{"no header", "", "missing"},
 		{"two segments", "Bearer " + strings.Join(strings.Split(good, ".")[:2], "."), "malformed"},
-		{"another key", "Bearer " + oidc.SignJWT(t, w.p.OtherKey(), map[string]any{"alg": "RS256", "kid": w.p.KeyID()}, w.p.Claims("user-1", time.Hour)), "signature"},
+		{"another key", "Bearer " + oidc.SignJWT(t, w.p.OtherKey(), map[string]any{"alg": "RS256", "kid": w.p.KeyID()}, w.p.Claims("user-1", "", time.Hour)), "signature"},
 		{"expired", "Bearer " + expired, "expired"},
 		{"the shared token style", "Bearer " + strings.Repeat("t", 32), "malformed"},
 	}

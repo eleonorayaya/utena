@@ -184,21 +184,25 @@ func (p *FakeProvider) BadRequests() int {
 	return p.badRequests
 }
 
-func (p *FakeProvider) Claims(sub string, lifetime time.Duration) map[string]any {
+func (p *FakeProvider) Claims(sub, username string, lifetime time.Duration) map[string]any {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.claimsLocked(sub, lifetime)
+	return p.claimsLocked(sub, username, lifetime)
 }
 
-func (p *FakeProvider) claimsLocked(sub string, lifetime time.Duration) map[string]any {
+func (p *FakeProvider) claimsLocked(sub, username string, lifetime time.Duration) map[string]any {
 	now := p.now()
-	return map[string]any{
+	claims := map[string]any{
 		"iss": p.URL,
 		"sub": sub,
 		"aud": []string{p.Audience},
 		"iat": now.Unix(),
 		"exp": now.Add(lifetime).Unix(),
 	}
+	if username != "" {
+		claims["preferred_username"] = username
+	}
+	return claims
 }
 
 func (p *FakeProvider) KeyID() string {
@@ -208,7 +212,7 @@ func (p *FakeProvider) KeyID() string {
 }
 
 func (p *FakeProvider) Token(sub string) string {
-	return p.Sign(p.KeyID(), p.Claims(sub, time.Hour))
+	return p.Sign(p.KeyID(), p.Claims(sub, "", time.Hour))
 }
 
 func (p *FakeProvider) Sign(kid string, claims map[string]any) string {
@@ -391,7 +395,7 @@ func (p *FakeProvider) issue(w http.ResponseWriter, withRefresh bool) {
 }
 
 func (p *FakeProvider) signClaims() string {
-	claims := p.claimsLocked(FakeSubject, time.Duration(p.expiresIn)*time.Second)
+	claims := p.claimsLocked(FakeSubject, "", time.Duration(p.expiresIn)*time.Second)
 	return SignJWT(p.t, p.signing, map[string]any{"alg": "RS256", "typ": "JWT", "kid": p.keyID}, claims)
 }
 

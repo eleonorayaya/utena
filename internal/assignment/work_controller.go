@@ -2,6 +2,7 @@ package assignment
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -47,6 +48,10 @@ func (c *WorkController) Routes() chi.Router {
 }
 
 func (c *WorkController) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var app *apperror.Error
+	if errors.As(err, &app) && app.Category == apperror.Unauthorized {
+		c.logger.WarnContext(r.Context(), "request rejected", "method", r.Method, "path", r.URL.Path, "reason", app.Message)
+	}
 	apperror.Render(r.Context(), c.logger, w, err)
 }
 
@@ -214,7 +219,19 @@ func (c *WorkController) Move(w http.ResponseWriter, r *http.Request) {
 
 func (c *WorkController) Assign(w http.ResponseWriter, r *http.Request) {
 	var req api.WorkAssignRequest
-	if !c.decode(w, r, &req, "workspace and optionally agent") {
+	if !c.decode(w, r, &req, "workspace and optionally agent, or person") {
+		return
+	}
+	if req.Person != "" {
+		if req.Workspace != "" || req.Agent != "" {
+			c.fail(w, r, apperror.New(apperror.Invalid, "give a person or a workspace, not both"))
+			return
+		}
+		who, ok := c.caller(w, r)
+		if !ok {
+			return
+		}
+		c.done(w, r, c.service.AssignPerson(r.Context(), who, chi.URLParam(r, "id"), req.Person))
 		return
 	}
 	c.done(w, r, c.service.AssignWork(r.Context(), chi.URLParam(r, "id"), req.Workspace, req.Agent))
