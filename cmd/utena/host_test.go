@@ -208,7 +208,7 @@ func TestHostLs_ProbesEachHostAndPrintsInNameOrder(t *testing.T) {
 	res := runHost(t, utenaServer.env, runner, nil, "host", "ls")
 
 	assert.Equal(t, 0, res.code, res.stderr.String())
-	assert.Equal(t, "a\tssh://u@a\treachable\nb\tunix:///b.sock\treachable\nc\tunix:///c.sock\tnot reachable\n", res.stdout.String())
+	assert.Equal(t, "NAME  ENDPOINT        STATUS\na     ssh://u@a       reachable\nb     unix:///b.sock  reachable\nc     unix:///c.sock  not reachable\n", res.stdout.String())
 	assert.ElementsMatch(t, [][]string{
 		{"--autostart=false", "-S", "ssh://u@a", "--timeout", "5s", "server", "status", "--json"},
 		{"--autostart=false", "-S", "unix:///b.sock", "--timeout", "5s", "server", "status", "--json"},
@@ -241,7 +241,7 @@ func TestHostLs_CutsAProbeOffAtTheProbeTimeout(t *testing.T) {
 	res := runHost(t, utenaServer.env, runner, nil, "host", "ls")
 
 	assert.Equal(t, 0, res.code, res.stderr.String())
-	assert.Equal(t, "slow\tunix:///slow.sock\tnot reachable\n", res.stdout.String())
+	assert.Equal(t, "NAME  ENDPOINT           STATUS\nslow  unix:///slow.sock  not reachable\n", res.stdout.String())
 	assert.Less(t, time.Since(start), 5*time.Second)
 	assert.Equal(t, "300ms", runner.Calls()[0][4])
 }

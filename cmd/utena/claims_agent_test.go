@@ -31,7 +31,7 @@ func TestAgentLs_ShowsTheTasksEachAgentHoldsFromOneCall(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, "a\tclaude\tstopped\tut-1.10,ut-1.2\nab\tclaude\tstopped\tut-1.3\nc\tclaude\tstopped\t-\n", stdout)
+	assert.Equal(t, "NAME  KIND    STATE    TASKS\na     claude  stopped  ut-1.10,ut-1.2\nab    claude  stopped  ut-1.3\nc     claude  stopped  -\n", stdout)
 	assert.Equal(t, [][]string{c.inProgressCall()}, c.args())
 }
 
@@ -160,7 +160,7 @@ func TestAgentLs_WhenTheWorkDatabaseCannotBeReadTasksAreQuestionMarksAndTheMessa
 	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "a1\tclaude\tstopped\t?\n", stdout)
+	assert.Equal(t, "NAME  KIND    STATE    TASKS\na1    claude  stopped  ?\n", stdout)
 	assert.Contains(t, stderr, "the work database was not read: ")
 	assert.Contains(t, stderr, "the work database server is not reachable at 127.0.0.1:34567")
 	assert.Contains(t, stderr, "TASKS shows ?")

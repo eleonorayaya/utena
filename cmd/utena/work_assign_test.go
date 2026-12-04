@@ -698,10 +698,7 @@ func TestWorkLs_AnAgentCallerListsOneCallPerProjectAndKeepsOnlyItemsInScope(t *t
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, "ut-1\tpiece\topen\t-\talpha\tPiece one\n"+
-		"ut-1.1\ttask\topen\t-\talpha\tA\n"+
-		"ut-2.4.1\ttask\topen\t-\talpha\tDeep\n"+
-		"ut-9.1\ttask\topen\t-\tbeta\tB\n", stdout)
+	assert.Equal(t, "ID        TYPE   STATUS  HOLDER  PROJECT  TITLE\nut-1      piece  open    -       alpha    Piece one\nut-1.1    task   open    -       alpha    A\nut-2.4.1  task   open    -       alpha    Deep\nut-9.1    task   open    -       beta     B\n", stdout)
 	assert.Equal(t, [][]string{
 		p.call("ws.impl", "list", "--json", "--limit", "0", "-l", "project:alpha", "--readonly"),
 		p.call("ws.impl", "list", "--json", "--limit", "0", "-l", "project:beta", "--readonly"),
@@ -729,7 +726,7 @@ func TestWorkLs_AnAgentCallersReadyIsOneCallPerPieceInIdOrder(t *testing.T) {
 	code, stdout, stderr := p.run("work", "ls", "--ready", "--tag", "role:x", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "ut-1.1\ttask\topen\t-\talpha\tA\nut-9.2\ttask\topen\t-\tbeta\tB\n", stdout)
+	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\nut-9.2  task  open    -       beta     B\n", stdout)
 	assert.Equal(t, [][]string{
 		p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
 		p.call("ws.impl", "ready", "--parent", "ut-2", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
@@ -765,7 +762,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedTasks(t *te
 	code, stdout, stderr := p.run("work", "ls", "--blocked", "--tag", "role:x", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "ut-1.3\ttask\topen\t-\talpha\tMine\n", stdout)
+	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.3  task  open    -       alpha    Mine\n", stdout)
 	assert.Equal(t, [][]string{
 		p.call("ws.impl", "blocked", "-l", "project:alpha", "-l", "role:x", "--json", "--readonly"),
 		p.call("ws.impl", "blocked", "-l", "project:beta", "-l", "role:x", "--json", "--readonly"),
@@ -785,7 +782,7 @@ func TestWorkLs_AnAgentCallerIsCappedAtAHundredAndSaysSo(t *testing.T) {
 	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code)
-	assert.Equal(t, 100, strings.Count(stdout, "\n"))
+	assert.Equal(t, 101, strings.Count(stdout, "\n"))
 	assert.Equal(t, "utena: work ls: showing the first 100 items\n", stderr)
 }
 
@@ -813,7 +810,7 @@ func TestWorkLs_MineAndAnItemAreAsBeforeForAnAgentCaller(t *testing.T) {
 
 	code, _, stderr := p.run("work", "ls", "--mine", "-w", "ws", "--as", "impl")
 	assert.Equal(t, 0, code, stderr)
-	code, _, stderr = p.run("work", "ls", "ut-3.1", "-w", "ws", "--as", "impl")
+	code, _, stderr = p.run("work", "show", "ut-3.1", "-w", "ws", "--as", "impl")
 	assert.Equal(t, 0, code, stderr)
 
 	assert.Equal(t, [][]string{

@@ -29,16 +29,17 @@ func ValidateText(what, text string) error {
 }
 
 type WorkItem struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Type     string   `json:"type"`
-	Status   string   `json:"status"`
-	Assignee string   `json:"assignee,omitempty"`
-	Projects []string `json:"projects"`
-	Tags     []string `json:"tags"`
-	Parent   string   `json:"parent,omitempty"`
-	After    []string `json:"after"`
-	Notes    string   `json:"notes,omitempty"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Type        string   `json:"type"`
+	Status      string   `json:"status"`
+	Assignee    string   `json:"assignee,omitempty"`
+	Projects    []string `json:"projects"`
+	Tags        []string `json:"tags"`
+	Parent      string   `json:"parent,omitempty"`
+	After       []string `json:"after"`
+	Notes       string   `json:"notes,omitempty"`
+	CloseReason string   `json:"close_reason,omitempty"`
 }
 
 type NewWorkRequest struct {

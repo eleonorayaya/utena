@@ -179,6 +179,8 @@
 ## CLI
 
 - The CLI mirrors Rex's: command names, arguments, flags, target rules, `--json` output and exit codes. It only differs where mirroring would cause a problem, and `api.md` says why.
+- Every noun that lists with `ls` gets `show ID` for one item, and `ls` never takes an ID (bad usage, exit 2). A noun gets `show` when it is built, not before.
+- Every `ls` prints a table with an upper-case header row and space-padded columns, and prints nothing when the list is empty. `ls` and `show` take `--json`, which prints one compact line with the list under a named key. A command that returns a result rather than a list, such as `work take`, keeps plain rows with no header.
 
 ## Logging
 

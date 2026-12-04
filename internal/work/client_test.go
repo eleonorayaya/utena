@@ -217,3 +217,15 @@ func TestClient_NoCallWrites(t *testing.T) {
 		assert.Equal(t, "owner", call.Args[1])
 	}
 }
+
+func TestClient_ShowReadsTheCloseReasonBdPrints(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("show", `[{"id":"t-7dv","title":"scratch item","status":"closed","priority":2,"issue_type":"task","created_at":"2026-12-04T09:55:52Z","closed_at":"2026-12-04T09:55:56Z","close_reason":"done: fixed it","dependency_count":0,"dependent_count":0,"comment_count":0}]`, "", 0)
+
+	item, err := f.client.Show(context.Background(), "owner", "t-7dv")
+
+	require.NoError(t, err)
+	assert.Equal(t, "done: fixed it", item.CloseReason)
+	assert.Equal(t, "done: fixed it", item.API().CloseReason)
+}

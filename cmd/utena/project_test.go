@@ -141,7 +141,7 @@ func TestProjectLs_PrintsOneLinePerProjectOfThisHost(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, "alpha\t3\t1\t1\tapi,web\nzeta\t3\t1\t1\tweb\n", stdout)
+	assert.Equal(t, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     1      1        api,web\nzeta   3     1      1        web\n", stdout)
 	calls := p.shim.Calls()
 	require.Len(t, calls, 6)
 	for i, name := range []string{"alpha", "zeta"} {
@@ -158,11 +158,11 @@ func TestProjectLs_CountsFromTheThreeReplies(t *testing.T) {
 		count, ready, blocked string
 		want                  string
 	}{
-		"a closed group is not open":     {closedOnly, "[]", "[]", "alpha\t0\t0\t0\t\n"},
-		"a blocked epic is not blocked":  {countReply, "[]", `[{"issue_type":"epic"}]`, "alpha\t3\t0\t0\t\n"},
-		"an unknown project is zero":     {noneReply, "[]", "[]", "alpha\t0\t0\t0\t\n"},
-		"a blocked task is blocked":      {countReply, "[]", `[{"issue_type":"task"},{"issue_type":"task"}]`, "alpha\t3\t0\t2\t\n"},
-		"ready counts items, not groups": {countReply, `[{"issue_type":"task"},{"issue_type":"task"}]`, "[]", "alpha\t3\t2\t0\t\n"},
+		"a closed group is not open":     {closedOnly, "[]", "[]", "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  0     0      0        -\n"},
+		"a blocked epic is not blocked":  {countReply, "[]", `[{"issue_type":"epic"}]`, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     0      0        -\n"},
+		"an unknown project is zero":     {noneReply, "[]", "[]", "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  0     0      0        -\n"},
+		"a blocked task is blocked":      {countReply, "[]", `[{"issue_type":"task"},{"issue_type":"task"}]`, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     0      2        -\n"},
+		"ready counts items, not groups": {countReply, `[{"issue_type":"task"},{"issue_type":"task"}]`, "[]", "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     2      0        -\n"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -242,7 +242,7 @@ func TestProjectLs_WhenTheCountsCannotBeHadRowsPrintWithDashesAndExitIsFour(t *t
 			code, stdout, stderr := p.run("project", "ls")
 
 			assert.Equal(t, 4, code, stderr)
-			assert.Equal(t, "alpha\t-\t-\t-\tapi\ntools\t-\t-\t-\t\n", stdout)
+			assert.Equal(t, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  -     -      -        api\ntools  -     -      -        -\n", stdout)
 			assert.Contains(t, stderr, "utena: project ls: work counts unavailable: ")
 			assert.Contains(t, stderr, tc.reason)
 			assert.Equal(t, 1, bytes.Count([]byte(stderr), []byte("\n")), stderr)

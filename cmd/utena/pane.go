@@ -92,8 +92,14 @@ func newPaneCapture(service *workspace.Service, lookup hostLookup) *cobra.Comman
 	return cmd
 }
 
+type paneRow struct {
+	Label string `json:"label"`
+	State string `json:"state"`
+}
+
 func newPaneLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var f paneFlags
+	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "ls -w WS [-S HOST]",
 		Short: "List a workspace's panes and their status",
@@ -106,13 +112,22 @@ func newPaneLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
 			if err != nil {
 				return report(cmd, err)
 			}
+			rows := make([]paneRow, 0, len(entries))
+			table := make([][]string, 0, len(entries))
 			for _, e := range entries {
-				printf(cmd.OutOrStdout(), "%s\t%s\n", e.Label, e.State)
+				rows = append(rows, paneRow{Label: e.Label, State: e.State})
+				table = append(table, []string{e.Label, e.State})
 			}
+			if asJSON {
+				printJSON(cmd.OutOrStdout(), map[string]any{"panes": rows})
+				return nil
+			}
+			printTable(cmd.OutOrStdout(), []string{"LABEL", "STATE"}, table)
 			return nil
 		},
 	}
 	f.register(cmd)
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
 

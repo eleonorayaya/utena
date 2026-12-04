@@ -11,6 +11,15 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
+func paneState(stdout, label string) string {
+	for _, line := range strings.Split(stdout, "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[0] == label {
+			return f[1]
+		}
+	}
+	return ""
+}
+
 type seqBlock struct {
 	id     string
 	label  string
@@ -167,7 +176,7 @@ func TestPane_WholeSequenceOnAFakeRex(t *testing.T) {
 	equal(t, "p1\n", stdout)
 	code, stdout, _ = pane("ls", "-w", "demo")
 	equal(t, 0, code)
-	equal(t, "shell\t-\np1\t-\n", stdout)
+	equal(t, "LABEL  STATE\nshell  -\np1     -\n", stdout)
 
 	code, _, stderr = pane("send", "-w", "demo", "-b", "p1", "hello\n")
 	equal(t, 0, code, stderr)
@@ -185,7 +194,7 @@ func TestPane_WholeSequenceOnAFakeRex(t *testing.T) {
 	equal(t, "", stdout)
 	code, stdout, _ = pane("ls", "-w", "demo")
 	equal(t, 0, code)
-	equal(t, "shell\t-\n", stdout)
+	equal(t, "LABEL  STATE\nshell  -\n", stdout)
 	code, _, _ = pane("send", "-w", "demo", "-b", "p1", "x\n")
 	equal(t, 3, code)
 
@@ -205,13 +214,13 @@ func TestPane_WholeSequenceOnAFakeRex(t *testing.T) {
 
 		code, stdout, stderr = pane("ls", "-w", "demo")
 		equal(t, 0, code, stderr)
-		if !strings.Contains(stdout, label+"\tidle\n") {
+		if paneState(stdout, label) != "idle" {
 			t.Errorf("%s: ls %q", kind.name, stdout)
 		}
 		if kind.working != "" {
 			w.setStatus(label, string(rex.Fixture(t, kind.working)))
 			_, stdout, _ = pane("ls", "-w", "demo")
-			if !strings.Contains(stdout, label+"\tworking\n") {
+			if paneState(stdout, label) != "working" {
 				t.Errorf("%s: ls %q", kind.name, stdout)
 			}
 		}
