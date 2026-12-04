@@ -130,6 +130,34 @@ func TestAgentPark_NoEnterIsSentWhenNoDialogIsShownAndTheRequestIsKept(t *testin
 	}
 }
 
+func TestAgentPark_NoEnterIsSentWhereTheDialogIsNotLive(t *testing.T) {
+	t.Parallel()
+	transcript := "  ❯ 1. Exit and stop tasks\n    2. Stay\n    Enter to confirm\n" + strings.Repeat("  output line\n", 14) + "  ❯ draft text\n"
+	tests := map[string]struct {
+		root   string
+		screen string
+	}{
+		"blocked with the dialog words on screen": {blockedRoot("permission", "approve Bash: ls"), exitDialogScreen},
+		"the words high in the transcript":        {wrapperRoot("done"), transcript},
+		"the words without a choice":              {wrapperRoot("done"), "  a diff mentions Exit and stop tasks here\n  ❯ \n"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pw := newParkWorld(t)
+			pw.limit = parkShortLimit
+			pw.w.statusSeq["block:c1"] = []statusStep{{reply: wrapperRoot("idle")}, {reply: wrapperRoot("idle")}, {reply: tc.root}}
+			pw.w.screen = tc.screen
+
+			code, _, stderr, runner := pw.park()
+
+			assert.Equal(t, 4, code)
+			assert.Contains(t, stderr, "still running after 300ms")
+			assert.Equal(t, []string{"script:park", "send:/exit", "send-key:enter"}, parkSteps(runner))
+		})
+	}
+}
+
 func TestAgentLs_AnAgentAtTheExitDialogShowsDoneNotBlocked(t *testing.T) {
 	t.Parallel()
 	pw := newParkWorld(t)

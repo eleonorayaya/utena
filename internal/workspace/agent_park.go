@@ -15,7 +15,8 @@ const (
 	exitParkWrite = 42
 	exitNotParked = 20
 
-	exitDialog = "Exit and stop tasks"
+	exitDialog      = "Exit and stop tasks"
+	exitDialogLines = 12
 )
 
 //go:embed park.sh
@@ -195,11 +196,11 @@ func (s *Service) awaitExit(ctx context.Context, target rex.Target, blockID, nam
 	defer cancel()
 	interval := pollInterval(s.limit)
 	for {
-		_, ok, err := s.rootOf(waitCtx, target, blockID)
+		root, ok, err := s.rootOf(waitCtx, target, blockID)
 		if err == nil && !ok {
 			return nil
 		}
-		if err == nil {
+		if err == nil && root.State != "blocked" {
 			err = s.confirmExit(waitCtx, target, blockID, name)
 		}
 		if err == nil {
@@ -216,13 +217,25 @@ func (s *Service) confirmExit(ctx context.Context, target rex.Target, blockID, n
 	if err != nil {
 		return classifyStep("capture", err)
 	}
-	if !strings.Contains(screen, exitDialog) {
+	if !showsExitDialog(screen) {
 		return nil
 	}
 	if err := s.client.SendKey(ctx, target, blockID, "enter"); err != nil {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("park: %s shows the exit confirmation but Enter could not be sent; the request is kept; run agent stop to cancel: %w", name, err)}
 	}
 	return nil
+}
+
+func showsExitDialog(screen string) bool {
+	var tail []string
+	for _, line := range strings.Split(screen, "\n") {
+		if strings.TrimSpace(line) != "" {
+			tail = append(tail, line)
+		}
+	}
+	tail = tail[max(0, len(tail)-exitDialogLines):]
+	text := strings.Join(tail, "\n")
+	return strings.Contains(text, exitDialog) && (strings.Contains(text, "Stay") || strings.Contains(text, "Enter to confirm"))
 }
 
 func (s *Service) waitFailed(parent, waitCtx context.Context, name string, err error) error {
