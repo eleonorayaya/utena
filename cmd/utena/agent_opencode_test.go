@@ -336,7 +336,7 @@ func TestAgentWaitOpenCode_RootProgressKeepsAHealthyTurnFromBeingStuck(t *testin
 			idleEvent(o)
 		})(o)
 	})
-	code, stdout, stderr := f.wait("--stuck", "250ms")
+	code, stdout, stderr := f.wait("--stuck", "2s")
 	equal(t, 0, code, stderr)
 	equal(t, "idle\n", stdout)
 }

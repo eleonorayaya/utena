@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,11 +23,13 @@ func TestWrite_AFileWrittenWhileOthersForkRunsWithoutTextFileBusy(t *testing.T) 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			path := filepath.Join(dir, "script"+strings.Repeat("x", i))
-			require.NoError(t, execfile.Write(path, []byte("#!/bin/sh\necho ok\n")))
-			out, err := exec.Command(path).Output()
-			require.NoError(t, err)
-			assert.Equal(t, "ok\n", string(out))
+			for j := range 8 {
+				path := filepath.Join(dir, strings.Repeat("x", i+1)+strconv.Itoa(j))
+				require.NoError(t, execfile.Write(path, []byte("#!/bin/sh\necho ok\n")))
+				out, err := exec.Command(path).Output()
+				require.NoError(t, err)
+				assert.Equal(t, "ok\n", string(out))
+			}
 		}()
 	}
 	wg.Wait()
