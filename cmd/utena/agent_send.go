@@ -92,6 +92,13 @@ func finishTurn(cmd *cobra.Command, turn workspace.Turn, err error, claims *clai
 	for _, line := range turn.Lines() {
 		printf(cmd.OutOrStdout(), "%s\n", line)
 	}
+	if turn.State == "blocked" && step == "agent send" {
+		blocked := name + " is blocked"
+		if turn.Kind != "" {
+			blocked += " (" + turn.Kind + ")"
+		}
+		printf(cmd.ErrOrStderr(), "utena: %s: %s: read its pane (utena pane capture -w %s -b %s), answer it (utena pane send), then utena agent wait -w %s %s\n", step, blocked, ws, name, ws, name)
+	}
 	if turn.State == "stuck" && cmd.Context().Err() == nil {
 		tagged, markErr := claims.MarkStuck(cmd.Context(), ws, name, turn.Msg)
 		switch {

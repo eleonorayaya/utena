@@ -163,7 +163,7 @@ func TestAgentSend_OnlyTheLiveMarkerIsReadBeforeTypingAndStaleOrForeignRecordsDo
 			{"done", "idle", statusEvent(paneID, "", "done", "", ""), 0, "done\n"},
 			{"idle", "done", statusEvent(paneID, "", "idle", "", ""), 0, "idle\n"},
 			{"error from error", "error", statusEvent(paneID, "", "error", "", rec.errorMsg), 7, "error\n" + msgLine(rec.errorMsg)},
-			{"blocked", "idle", statusEvent(paneID, "", "blocked", rec.blockedKind, rec.blockedMsg), 6, "blocked\nkind: " + rec.blockedKind + "\nmsg: " + rec.blockedMsg + "\n"},
+			{"blocked", "idle", statusEvent(paneID, "", "blocked", rec.blockedKind, rec.blockedMsg), 6, "blocked\nkind: " + rec.blockedKind + "\nmsg: " + rec.blockedMsg + "\ntyped: yes\n"},
 		}
 		for _, tc := range tests {
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {

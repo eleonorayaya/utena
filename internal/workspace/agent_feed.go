@@ -217,13 +217,8 @@ func (f *follower) followOpenCode(ws, name, prompt string, send bool) (Turn, err
 	if f.deadlineHit() {
 		return f.timeout(""), nil
 	}
-	if err := f.svc.client.Send(f.parent, f.pane.target, f.pane.id, prompt); err != nil {
-		return Turn{}, classifyStep("send", err)
-	}
-	f.typed = "yes"
-	if err := f.svc.client.SendKey(f.parent, f.pane.target, f.pane.id, "enter"); err != nil {
-		stepErr := classifyStep("send", err).(*Error)
-		return Turn{}, &Error{Code: stepErr.Code, Err: fmt.Errorf("send: the text is typed but not submitted: %w", err)}
+	if err := f.submit(prompt); err != nil {
+		return Turn{}, err
 	}
 	return f.feedFollow(fd, true)
 }
@@ -232,16 +227,35 @@ func feedTurn(u opencode.Update) Turn {
 	return Turn{State: u.State, Kind: u.Kind, Msg: u.Msg}
 }
 
+func (f *follower) ended(u opencode.Update) Turn {
+	turn := feedTurn(u)
+	turn.Typed = f.typed
+	return turn
+}
+
 func (f *follower) feedFollow(fd *feed, needWorking bool) (Turn, error) {
 	started := !needWorking
 	last := time.Now()
+	var window time.Duration
+	var confirmBy time.Time
+	if needWorking {
+		window = confirmWindow(f.opts.Stuck)
+		confirmBy = last.Add(window)
+	}
 	for {
 		if f.deadlineHit() {
 			return f.timeout(""), nil
 		}
+		if !started && !time.Now().Before(confirmBy) {
+			return Turn{}, unconfirmed(window)
+		}
 		var stuck <-chan time.Time
 		timer := (*time.Timer)(nil)
-		if f.opts.Stuck > 0 {
+		switch {
+		case !started:
+			timer = time.NewTimer(time.Until(confirmBy))
+			stuck = timer.C
+		case f.opts.Stuck > 0:
 			timer = time.NewTimer(time.Until(last.Add(f.opts.Stuck)))
 			stuck = timer.C
 		}
@@ -255,6 +269,9 @@ func (f *follower) feedFollow(fd *feed, needWorking bool) (Turn, error) {
 		case <-stuck:
 			if f.deadlineHit() {
 				return f.timeout(""), nil
+			}
+			if !started {
+				return Turn{}, unconfirmed(window)
 			}
 			return Turn{State: "stuck", Msg: "no progress on the agent for " + f.opts.Stuck.String(), Typed: f.typed}, nil
 		case item = <-fd.items:
@@ -277,12 +294,15 @@ func (f *follower) feedFollow(fd *feed, needWorking bool) (Turn, error) {
 		}
 		switch u.State {
 		case "working":
-			started = true
+			if !started {
+				started = true
+				f.typed = "yes"
+			}
 		case "error":
-			return feedTurn(u), nil
+			return f.ended(u), nil
 		case "idle", "blocked":
 			if started {
-				return feedTurn(u), nil
+				return f.ended(u), nil
 			}
 		}
 	}
