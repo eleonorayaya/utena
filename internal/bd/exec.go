@@ -3,16 +3,20 @@ package bd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/config"
 )
 
@@ -21,19 +25,16 @@ var (
 	ErrBadActor      = errors.New("the bd actor must be non-empty, with no whitespace and no leading '-'")
 	ErrNotConfigured = errors.New("the work settings are not set up")
 	ErrDenied        = errors.New("bd call refused")
-	ErrServerDown    = errors.New("the work server is not running")
+	ErrServerDown    = errors.New("the work database server is not reachable")
 )
+
+const waitDelay = 2 * time.Second
 
 const (
 	Database = "ut"
 	Prefix   = "ut"
 
 	unreachable = "Dolt server unreachable"
-)
-
-const (
-	setupHint = "override with: utena config set work [DIR] [--shared-dir DIR] [--port PORT]"
-	waitDelay = 2 * time.Second
 )
 
 type ExitError struct {
@@ -50,80 +51,131 @@ func (e *ExitError) Error() string {
 
 type Exec struct {
 	path        string
+	pathErr     error
 	dir         string
 	sharedDir   string
+	host        string
 	port        int
+	timeout     time.Duration
 	initTimeout time.Duration
 	env         []string
+	dial        func(ctx context.Context, addr string) error
+	mu          sync.Mutex
 }
 
 type ServerDownError struct {
-	Dir         string
-	SharedDir   string
-	Port        int
-	Initialised bool
+	Host string
+	Port int
 }
 
 func (e *ServerDownError) Is(target error) bool { return target == ErrServerDown }
 
-func shellSafe(r rune) bool {
-	switch {
-	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-		return true
-	}
-	return strings.ContainsRune("_@%+=:,./-", r)
-}
-
-func shellWord(s string) string {
-	safe := s != ""
-	for _, r := range s {
-		if !shellSafe(r) {
-			safe = false
-		}
-	}
-	if safe {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
-}
-
-func (e *ServerDownError) Command() string {
-	dir := shellWord(e.Dir)
-	vars := fmt.Sprintf("BEADS_DOLT_SHARED_SERVER=1 BEADS_SHARED_SERVER_DIR=%s BEADS_DOLT_SERVER_PORT=%d DO_NOT_TRACK=1", shellWord(e.SharedDir), e.Port)
-	if e.Initialised {
-		return fmt.Sprintf("cd %s && %s bd dolt start", dir, vars)
-	}
-	return fmt.Sprintf("mkdir -p %s && cd %s && %s bd init --server --prefix %s --stealth --skip-hooks --skip-agents", dir, dir, vars, Prefix)
-}
-
 func (e *ServerDownError) Error() string {
-	lead := "run"
-	if !e.Initialised {
-		lead = "run once"
-	}
-	return fmt.Sprintf("the work server is not running on 127.0.0.1:%d; utena doesn't start it. %s: %s", e.Port, lead, e.Command())
+	return fmt.Sprintf("the work database server is not reachable at %s", net.JoinHostPort(e.Host, strconv.Itoa(e.Port)))
 }
 
-func (x *Exec) StartCommand() string {
-	return x.DownError().(*ServerDownError).Command()
-}
-
-func (x *Exec) DownError() error {
-	_, err := os.Stat(filepath.Join(x.dir, ".beads", "metadata.json"))
-	return &ServerDownError{Dir: x.dir, SharedDir: x.sharedDir, Port: x.port, Initialised: err == nil}
-}
-
-func NewExec(path string, w config.Work, baseEnv []string) (*Exec, error) {
-	if path == "" || !filepath.IsAbs(path) {
-		return nil, fmt.Errorf("%w, got %q", ErrBadPath, path)
-	}
+func NewExec(path string, w config.Work, baseEnv []string, dial func(ctx context.Context, addr string) error) (*Exec, error) {
 	if err := w.Validate(); err != nil {
-		return nil, fmt.Errorf("%w: %v; %s", ErrNotConfigured, err, setupHint)
+		return nil, fmt.Errorf("%w: %v", ErrNotConfigured, err)
 	}
 	if missing := w.Missing(); len(missing) > 0 {
-		return nil, fmt.Errorf("%w: %s not set; %s", ErrNotConfigured, strings.Join(missing, ", "), setupHint)
+		return nil, fmt.Errorf("%w: %s not set", ErrNotConfigured, strings.Join(missing, ", "))
 	}
-	return &Exec{path: path, dir: w.Dir, sharedDir: w.SharedDir, port: w.Port, initTimeout: w.InitTimeoutValue(), env: buildEnv(baseEnv, w)}, nil
+	if w.Host == "" {
+		w.Host = config.DefaultWorkHost
+	}
+	x := &Exec{path: path, dir: w.Dir, sharedDir: w.SharedDir, host: w.Host, port: w.Port, timeout: w.TimeoutValue(), initTimeout: w.InitTimeoutValue(), env: buildEnv(baseEnv, w), dial: dial}
+	switch {
+	case path == "":
+		x.pathErr = apperror.New(apperror.Unavailable, "bd was not found on the server's host")
+	case !filepath.IsAbs(path):
+		x.pathErr = apperror.Wrap(apperror.Unavailable, fmt.Sprintf("bd cannot be used: got %q", path), ErrBadPath)
+	}
+	return x, nil
+}
+
+func (x *Exec) down() error { return &ServerDownError{Host: x.host, Port: x.port} }
+
+func (x *Exec) metadata() string { return filepath.Join(x.dir, ".beads", "metadata.json") }
+
+func (x *Exec) Prepare(ctx context.Context) error {
+	if x.pathErr != nil {
+		return x.pathErr
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if _, err := os.Stat(x.metadata()); err == nil {
+		return nil
+	}
+	if x.dial == nil {
+		return apperror.New(apperror.Unavailable, "no way to reach the work database server")
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, x.timeout)
+	defer cancel()
+	if err := x.dial(dialCtx, net.JoinHostPort(x.host, strconv.Itoa(x.port))); err != nil {
+		return x.down()
+	}
+	if err := os.MkdirAll(x.dir, 0o700); err != nil {
+		return apperror.Wrap(apperror.Unavailable, fmt.Sprintf("create the work directory: %v", err), err)
+	}
+	if err := x.Init(ctx); err != nil {
+		x.discard()
+		var down *ServerDownError
+		if errors.As(err, &down) {
+			return err
+		}
+		return apperror.Wrap(apperror.Unavailable, fmt.Sprintf("prepare the work database: %v", err), err)
+	}
+	data, err := os.ReadFile(x.metadata())
+	if err != nil {
+		x.discard()
+		return apperror.Wrap(apperror.Unavailable, fmt.Sprintf("read the work database settings: %v", err), err)
+	}
+	var info struct {
+		Database string `json:"dolt_database"`
+	}
+	if err := json.Unmarshal(data, &info); err != nil {
+		x.discard()
+		return apperror.Wrap(apperror.Unavailable, fmt.Sprintf("read the work database settings: %v", err), err)
+	}
+	if info.Database != Database {
+		x.discard()
+		return apperror.New(apperror.Unavailable, fmt.Sprintf("the work database is not %s", Database))
+	}
+	return nil
+}
+
+func (x *Exec) discard() { _ = os.RemoveAll(filepath.Join(x.dir, ".beads")) }
+
+func (x *Exec) Run(ctx context.Context, actor string, args []string) ([]byte, error) {
+	if actor == "" || strings.HasPrefix(actor, "-") || strings.IndexFunc(actor, unicode.IsSpace) >= 0 {
+		return nil, fmt.Errorf("%w, got %q", ErrBadActor, actor)
+	}
+	if err := deny(args); err != nil {
+		return nil, err
+	}
+	if err := x.Prepare(context.WithoutCancel(ctx)); err != nil {
+		return nil, err
+	}
+	full := append([]string{"--actor", actor, "-C", x.dir}, args...)
+	cmd := exec.CommandContext(ctx, x.path, full...)
+	return x.execute(ctx, cmd)
+}
+
+func (x *Exec) Init(ctx context.Context) error {
+	if x.pathErr != nil {
+		return x.pathErr
+	}
+	ctx, cancel := context.WithTimeout(ctx, x.initTimeout)
+	defer cancel()
+	args := []string{"init", "--server", "--external", "--database", Database, "--prefix", Prefix, "--stealth", "--skip-hooks", "--skip-agents"}
+	if x.host != config.DefaultWorkHost {
+		args = append(args, "--server-host", x.host)
+	}
+	cmd := exec.CommandContext(ctx, x.path, args...)
+	cmd.Dir = x.dir
+	_, err := x.execute(ctx, cmd)
+	return err
 }
 
 func buildEnv(base []string, w config.Work) []string {
@@ -143,27 +195,6 @@ func buildEnv(base []string, w config.Work) []string {
 	)
 }
 
-func (x *Exec) Run(ctx context.Context, actor string, args []string) ([]byte, error) {
-	if actor == "" || strings.HasPrefix(actor, "-") || strings.IndexFunc(actor, unicode.IsSpace) >= 0 {
-		return nil, fmt.Errorf("%w, got %q", ErrBadActor, actor)
-	}
-	if err := deny(args); err != nil {
-		return nil, err
-	}
-	full := append([]string{"--actor", actor, "-C", x.dir}, args...)
-	cmd := exec.CommandContext(ctx, x.path, full...)
-	return x.execute(ctx, cmd)
-}
-
-func (x *Exec) Init(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, x.initTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, x.path, "init", "--server", "--external", "--database", Database, "--prefix", Prefix, "--stealth", "--skip-hooks", "--skip-agents")
-	cmd.Dir = x.dir
-	_, err := x.execute(ctx, cmd)
-	return err
-}
-
 func (x *Exec) execute(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
 	cmd.Env = x.env
 	cmd.WaitDelay = waitDelay
@@ -178,7 +209,7 @@ func (x *Exec) execute(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
 		if errors.As(err, &exitErr) {
 			text := strings.TrimSpace(stderr.String())
 			if strings.Contains(text, unreachable) {
-				return nil, x.DownError()
+				return nil, x.down()
 			}
 			return nil, &ExitError{Status: exitErr.ExitCode(), Stderr: text}
 		}

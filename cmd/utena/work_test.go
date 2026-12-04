@@ -2,16 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/eleonorayaya/utena/internal/work"
 )
 
 func pieceJSON(id string, labels ...string) string {
@@ -78,7 +74,7 @@ func TestWorkCaller_NeitherFlagNorVariableIsOwner(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.run(p.source, "work", "ls")
+	code, _, stderr := p.run("work", "ls")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "100", "--readonly")}, p.args())
@@ -90,7 +86,7 @@ func TestWorkCaller_BothFlagsGiveWsDotName(t *testing.T) {
 	p.withAgent("ws", "impl")
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.run(p.source, "work", "ls", "--mine", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.run("work", "ls", "--mine", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "100", "--assignee", "ws.impl", "--readonly")}, p.args())
@@ -117,7 +113,7 @@ func TestWorkCaller_Refusals(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.withAgent("ws", "impl")
 
-			code, stdout, stderr := p.run(p.source, append([]string{"work", "ls"}, tc.args...)...)
+			code, stdout, stderr := p.run(append([]string{"work", "ls"}, tc.args...)...)
 
 			assert.Equal(t, tc.code, code, stderr)
 			assert.Empty(t, stdout)
@@ -133,7 +129,7 @@ func TestWorkNew_APieceIsAnEpicWithTheProjectLabel(t *testing.T) {
 	p.add("host-a", "alpha")
 	p.shim.ReplyFor("create", "ut-p1\n", "", 0)
 
-	code, stdout, stderr := p.run(p.source, "work", "new", "-p", "alpha", "A piece")
+	code, stdout, stderr := p.run("work", "new", "-p", "alpha", "A piece")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p1\n", stdout)
@@ -159,7 +155,7 @@ func TestWorkNew_ATaskTakesTheParentsProject(t *testing.T) {
 			p.shim.ReplyFor("show", list(tc.parent), "", 0)
 			p.shim.ReplyFor("create", "ut-p1.7\n", "", 0)
 
-			code, stdout, stderr := p.run(p.source, append([]string{"work", "new", "T", "--parent", "ut-p1"}, tc.flags...)...)
+			code, stdout, stderr := p.run(append([]string{"work", "new", "T", "--parent", "ut-p1"}, tc.flags...)...)
 
 			assert.Equal(t, 0, code, stderr)
 			assert.Equal(t, "ut-p1.7\n", stdout)
@@ -175,7 +171,7 @@ func TestWorkNew_ATaskAsACallerRunsAsThatActor(t *testing.T) {
 	p.shim.ReplyFor("show", list(pieceJSON("ut-p1", "project:alpha")), "", 0)
 	p.shim.ReplyFor("create", "ut-p1.1\n", "", 0)
 
-	code, _, stderr := p.run(p.source, "work", "new", "T", "--parent", "ut-p1", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.run("work", "new", "T", "--parent", "ut-p1", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
 	for _, a := range p.args() {
@@ -189,7 +185,7 @@ func TestWorkNew_ATitleThatStartsWithADashReachesBdAttached(t *testing.T) {
 	p.shim.ReplyFor("show", list(pieceJSON("ut-p1", "project:alpha")), "", 0)
 	p.shim.ReplyFor("create", "ut-p1.1\n", "", 0)
 
-	code, _, stderr := p.run(p.source, "work", "new", "--parent", "ut-p1", "--", "-dash title")
+	code, _, stderr := p.run("work", "new", "--parent", "ut-p1", "--", "-dash title")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, p.call("owner", "create", "--title=-dash title", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"), p.args()[1])
@@ -213,7 +209,7 @@ func TestWorkNew_RulesThatCreateNothing(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.shim.ReplyFor("show", tc.show, "", 0)
 
-			code, stdout, stderr := p.run(p.source, append([]string{"work", "new", "T", "--parent", "ut-p1"}, tc.flags...)...)
+			code, stdout, stderr := p.run(append([]string{"work", "new", "T", "--parent", "ut-p1"}, tc.flags...)...)
 
 			assert.Equal(t, tc.code, code, stderr)
 			assert.Empty(t, stdout)
@@ -227,7 +223,7 @@ func TestWorkNew_RulesThatCreateNothing(t *testing.T) {
 		p := newProjectWorld(t, "host-a")
 		p.shim.ReplyFor("show", "", "Issue ut-nope not found", 1)
 
-		code, _, stderr := p.run(p.source, "work", "new", "T", "--parent", "ut-nope")
+		code, _, stderr := p.run("work", "new", "T", "--parent", "ut-nope")
 
 		assert.Equal(t, 3, code, stderr)
 		assert.Contains(t, stderr, "not found")
@@ -237,12 +233,11 @@ func TestWorkNew_RulesThatCreateNothing(t *testing.T) {
 	t.Run("an unknown project for a piece", func(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
-		p.add("host-b", "alpha")
 
-		code, _, stderr := p.run(p.source, "work", "new", "-p", "alpha", "T")
+		code, _, stderr := p.run("work", "new", "-p", "alpha", "T")
 
 		assert.Equal(t, 3, code, stderr)
-		assert.Contains(t, stderr, "project alpha is not known on host host-a")
+		assert.Contains(t, stderr, "project alpha is not known")
 		assert.Empty(t, p.args())
 	})
 }
@@ -269,7 +264,7 @@ func TestWorkNew_UsageErrorsMakeNoBdCall(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.add("host-a", "alpha")
 
-			code, stdout, stderr := p.run(p.source, args...)
+			code, stdout, stderr := p.run(args...)
 
 			assert.Equal(t, 2, code, stderr)
 			assert.Empty(t, stdout)
@@ -285,7 +280,7 @@ func TestWorkNew_OutputThatIsNotAnIdExitsFour(t *testing.T) {
 		p.add("host-a", "alpha")
 		p.shim.ReplyFor("create", out, "", 0)
 
-		code, stdout, stderr := p.run(p.source, "work", "new", "-p", "alpha", "T")
+		code, stdout, stderr := p.run("work", "new", "-p", "alpha", "T")
 
 		assert.Equal(t, 4, code, "%q: %s", out, stderr)
 		assert.Empty(t, stdout)
@@ -312,7 +307,7 @@ func TestWorkLs_EachFormsExactBdArguments(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.shim.Reply(tc.reply, "", 0)
 
-			code, _, stderr := p.run(p.source, tc.args...)
+			code, _, stderr := p.run(tc.args...)
 
 			assert.Equal(t, 0, code, stderr)
 			assert.Equal(t, [][]string{p.call("owner", tc.want...)}, p.args())
@@ -325,7 +320,7 @@ func TestWorkLs_EachFormsExactBdArguments(t *testing.T) {
 		p.withAgent("ws", "impl")
 		p.shim.Reply("[]", "", 0)
 
-		code, _, stderr := p.run(p.source, "work", "ls", "--mine", "-w", "ws", "--as", "impl")
+		code, _, stderr := p.run("work", "ls", "--mine", "-w", "ws", "--as", "impl")
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "100", "--assignee", "ws.impl", "--readonly")}, p.args())
@@ -342,7 +337,7 @@ func TestWorkLs_ListLines(t *testing.T) {
 		item("ut-3", "No label", "task", "open", "", ""),
 	), "", 0)
 
-	code, stdout, stderr := p.run(p.source, "work", "ls")
+	code, stdout, stderr := p.run("work", "ls")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
@@ -357,7 +352,7 @@ func TestWorkLs_BlockedListsTasksOnly(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.Reply(list(item("a", "T", "task", "open", "", "", "project:x"), item("b", "E", "epic", "open", "", "", "project:x")), "", 0)
 
-	_, stdout, _ := p.run(p.source, "work", "ls", "--blocked")
+	_, stdout, _ := p.run("work", "ls", "--blocked")
 
 	assert.Equal(t, "a\ttask\topen\t-\tx\tT\n", stdout)
 }
@@ -372,7 +367,7 @@ func TestWorkLs_AHundredResultsPrintTheNote(t *testing.T) {
 		}
 		p.shim.Reply(list(items...), "", 0)
 
-		code, stdout, stderr := p.run(p.source, "work", "ls")
+		code, stdout, stderr := p.run("work", "ls")
 
 		assert.Equal(t, 0, code)
 		assert.Equal(t, n, strings.Count(stdout, "\n"))
@@ -388,7 +383,7 @@ func TestWorkLs_AHundredResultsPrintTheNote(t *testing.T) {
 		items = append(items, item(fmt.Sprintf("ut-%d", i), "T", "task", "open", "", "", "project:x"))
 	}
 	p.shim.Reply(list(items...), "", 0)
-	code, stdout, stderr := p.run(p.source, "work", "ls", "--blocked")
+	code, stdout, stderr := p.run("work", "ls", "--blocked")
 	assert.Equal(t, 0, code)
 	assert.Equal(t, 100, strings.Count(stdout, "\n"), "blocked has no bd limit, so it is cut here")
 	assert.Contains(t, stderr, "showing the first 100 items")
@@ -402,7 +397,7 @@ func TestWorkLs_OneItemWithItsNotesAndTasks(t *testing.T) {
 	p.shim.ReplyFor("show", show, "", 0)
 	p.shim.ReplyFor("children", list(item("ut-1.2.1", "Sub one", "task", "closed", "", "ut-1.2"), item("ut-1.2.2", "Sub two", "task", "open", "ws.other", "ut-1.2")), "", 0)
 
-	code, stdout, stderr := p.run(p.source, "work", "ls", "ut-1.2")
+	code, stdout, stderr := p.run("work", "ls", "ut-1.2")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-1.2\tThe task\n"+
@@ -428,7 +423,7 @@ func TestWorkLs_APieceWithNothingElse(t *testing.T) {
 	p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:a", "project:b")), "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
 
-	_, stdout, _ := p.run(p.source, "work", "ls", "ut-1")
+	_, stdout, _ := p.run("work", "ls", "ut-1")
 
 	assert.Equal(t, "ut-1\tPiece\ntype: piece\nproject: a,b\nstatus: open\nholder: -\ntags: -\n", stdout)
 }
@@ -451,7 +446,7 @@ func TestWorkLs_UsageErrors(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
 
-			code, stdout, _ := p.run(p.source, args...)
+			code, stdout, _ := p.run(args...)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)
@@ -470,7 +465,6 @@ func TestWorkNoteTagClose_ExactArguments(t *testing.T) {
 		"a note with a dash":   {[]string{"work", "note", "ut-1", "--", "-x leading"}, []string{"note", "ut-1", "--", "-x leading"}},
 		"tag":                  {[]string{"work", "tag", "ut-1", "stuck"}, []string{"label", "add", "ut-1", "stuck"}},
 		"several tags":         {[]string{"work", "tag", "ut-1", "stuck", "role:x", "ready-to-merge"}, []string{"label", "add", "ut-1", "stuck,role:x,ready-to-merge"}},
-		"tag --rm":             {[]string{"work", "tag", "ut-1", "stuck", "slow", "--rm"}, []string{"label", "remove", "ut-1", "stuck,slow"}},
 		"close":                {[]string{"work", "close", "ut-1"}, []string{"close", "ut-1"}},
 		"close with a reason":  {[]string{"work", "close", "ut-1", "--reason", "merged in 7"}, []string{"close", "ut-1", "--reason=merged in 7"}},
 		"a reason with a dash": {[]string{"work", "close", "ut-1", "--reason=-x done"}, []string{"close", "ut-1", "--reason=-x done"}},
@@ -480,7 +474,7 @@ func TestWorkNoteTagClose_ExactArguments(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
 
-			code, stdout, stderr := p.run(p.source, tc.args...)
+			code, stdout, stderr := p.run(tc.args...)
 
 			assert.Equal(t, 0, code, stderr)
 			assert.Empty(t, stdout)
@@ -493,7 +487,7 @@ func TestWorkNoteTagClose_ExactArguments(t *testing.T) {
 		p := newProjectWorld(t, "host-a")
 		p.withAgent("ws", "impl")
 
-		code, _, stderr := p.run(p.source, "work", "note", "ut-1", "hi", "-w", "ws", "--as", "impl")
+		code, _, stderr := p.run("work", "note", "ut-1", "hi", "-w", "ws", "--as", "impl")
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Equal(t, [][]string{p.call("ws.impl", "note", "ut-1", "--", "hi")}, p.args())
@@ -523,11 +517,11 @@ func TestWorkNoteTagClose_BdAnswers(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.shim.Reply("", tc.stderr, tc.status)
 
-			code, stdout, stderr := p.run(p.source, tc.args...)
+			code, stdout, stderr := p.run(tc.args...)
 
 			assert.Equal(t, tc.code, code, stderr)
 			assert.Empty(t, stdout)
-			assert.True(t, strings.HasPrefix(stderr, "utena: work ") || strings.HasPrefix(stderr, "utena: work: find home directory"), stderr)
+			assert.True(t, strings.HasPrefix(stderr, "utena: work "), stderr)
 			assert.Contains(t, stderr, tc.msg)
 		})
 	}
@@ -555,7 +549,7 @@ func TestWorkNoteTagClose_UsageErrorsMakeNoBdCall(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
 
-			code, stdout, _ := p.run(p.source, args...)
+			code, stdout, _ := p.run(args...)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)
@@ -584,7 +578,7 @@ func TestWorkMove_WalksTheTreeAndRelabelsRootFirst(t *testing.T) {
 	p.add("host-a", "new")
 	moveTree{p}.setup([]string{"project:old"}, []string{"project:old", "project:older"}, []string{"project:old"})
 
-	code, stdout, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "new")
+	code, stdout, stderr := p.run("work", "move", "ut-1", "-p", "new")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
@@ -614,7 +608,7 @@ func TestWorkMove_ARefusalStopsWithTheCountAndASecondRunFinishes(t *testing.T) {
 	tree.setup([]string{"project:old"}, []string{"project:old"}, []string{"project:old"})
 	p.shim.ReplyWhen([]string{"label", "add", "ut-1.1"}, "", "label refused", 1)
 
-	code, stdout, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "new")
+	code, stdout, stderr := p.run("work", "move", "ut-1", "-p", "new")
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Empty(t, stdout)
@@ -624,7 +618,7 @@ func TestWorkMove_ARefusalStopsWithTheCountAndASecondRunFinishes(t *testing.T) {
 	before := len(p.args())
 	tree.setup([]string{"project:new"}, []string{"project:old"}, []string{"project:old"})
 	p.shim.ReplyWhen([]string{"label", "add", "ut-1.1"}, "", "", 0)
-	code, _, stderr = p.run(p.source, "work", "move", "ut-1", "-p", "new")
+	code, _, stderr = p.run("work", "move", "ut-1", "-p", "new")
 
 	assert.Equal(t, 0, code, stderr)
 	var again [][]string
@@ -647,7 +641,7 @@ func TestWorkMove_ATaskWithAParentIsRefusedWithNoLabelCall(t *testing.T) {
 	p.add("host-a", "new")
 	p.shim.ReplyFor("show", list(item("ut-1.1", "T", "task", "open", "", "ut-1", "project:old")), "", 0)
 
-	code, _, stderr := p.run(p.source, "work", "move", "ut-1.1", "-p", "new")
+	code, _, stderr := p.run("work", "move", "ut-1.1", "-p", "new")
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Contains(t, stderr, "ut-1.1 is a task of ut-1; move the piece")
@@ -667,7 +661,7 @@ func TestWorkMove_MoreThanFiveHundredItemsExitOneBeforeAnyChange(t *testing.T) {
 	p.shim.ReplyWhen([]string{"children", "ut-1"}, list(kids...), "", 0)
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "new")
+	code, _, stderr := p.run("work", "move", "ut-1", "-p", "new")
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Contains(t, stderr, "more than 500 items")
@@ -680,7 +674,7 @@ func TestWorkMove_UnknownProjectUnknownItemAndUsage(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 
-		code, _, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "ghost")
+		code, _, stderr := p.run("work", "move", "ut-1", "-p", "ghost")
 
 		assert.Equal(t, 3, code, stderr)
 		assert.Contains(t, stderr, "project ghost is not known")
@@ -692,7 +686,7 @@ func TestWorkMove_UnknownProjectUnknownItemAndUsage(t *testing.T) {
 		p.add("host-a", "new")
 		p.shim.ReplyFor("show", "", "Issue ut-nope not found", 1)
 
-		code, _, stderr := p.run(p.source, "work", "move", "ut-nope", "-p", "new")
+		code, _, stderr := p.run("work", "move", "ut-nope", "-p", "new")
 
 		assert.Equal(t, 3, code, stderr)
 		assert.Empty(t, p.writes())
@@ -705,37 +699,10 @@ func TestWorkMove_UnknownProjectUnknownItemAndUsage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
-			code, _, _ := p.run(p.source, args...)
+			code, _, _ := p.run(args...)
 			assert.Equal(t, 2, code)
 			assert.Empty(t, p.args())
 		})
-	}
-}
-
-func workUnavailable() []struct {
-	name  string
-	setup func(p *projectWorld) workSource
-} {
-	return []struct {
-		name  string
-		setup func(p *projectWorld) workSource
-	}{
-		{"no home directory", func(p *projectWorld) workSource {
-			path := filepath.Join(p.t.TempDir(), "config.json")
-			require.NoError(p.t, writeConfigFile(path, `{"client":{"host":"host-a"}}`))
-			env := configEnv(path)
-			env.userHomeDir = func() (string, error) { return "", errors.New("no home here") }
-			return newWorkSource(env, nil)
-		}},
-		{"bd not found", func(*projectWorld) workSource {
-			return func() (*work.Client, error) { return nil, fmt.Errorf("find bd: executable file not found in $PATH") }
-		}},
-		{"no source at all", func(*projectWorld) workSource { return nil }},
-		{"bd that never ends", func(p *projectWorld) workSource {
-			p.work.Timeout = "300ms"
-			p.shim.BlockUntilKilled()
-			return p.source
-		}},
 	}
 }
 
@@ -751,22 +718,22 @@ func TestWork_EveryCommandExitsFourWhenBdCannotBeRun(t *testing.T) {
 		"close":       {"work", "close", "ut-1"},
 		"move":        {"work", "move", "ut-1", "-p", "alpha"},
 	}
-	for _, tc := range workUnavailable() {
+	for _, tc := range unavailableCases() {
+		if tc.projectOnly {
+			continue
+		}
 		for name, args := range commands {
 			t.Run(tc.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
-				p := newProjectWorld(t, "host-a")
+				p := tc.world(t)
 				p.add("host-a", "alpha")
-				src := tc.setup(p)
+				tc.setup(p)
 
-				code, stdout, stderr := p.run(src, args...)
+				code, stdout, stderr := p.run(args...)
 
 				assert.Equal(t, 4, code, stderr)
 				assert.Empty(t, stdout)
 				assert.True(t, strings.HasPrefix(stderr, "utena: work ") || strings.HasPrefix(stderr, "utena: work: find home directory"), stderr)
-				if tc.name != "bd that never ends" {
-					assert.Empty(t, p.writes())
-				}
 				assert.Equal(t, []string{"alpha"}, p.names("host-a"), "the utena server is untouched")
 			})
 		}
@@ -797,7 +764,7 @@ func TestWork_ReadsAreReadOnlyAndWritesAreNot(t *testing.T) {
 		{"work", "close", "ut-1"},
 		{"work", "move", "ut-1", "-p", "new"},
 	} {
-		code, _, stderr := p.run(p.source, args...)
+		code, _, stderr := p.run(args...)
 		require.Equal(t, 0, code, "%v: %s", args, stderr)
 	}
 
@@ -821,8 +788,19 @@ func TestWorkMove_AWalkThatCannotBeReadExitsFourBeforeAnyChange(t *testing.T) {
 	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(pieceJSON("ut-1", "project:old")), "", 0)
 	p.shim.ReplyWhen([]string{"children", "ut-1"}, "garbage", "", 0)
 
-	code, _, stderr := p.run(p.source, "work", "move", "ut-1", "-p", "new")
+	code, _, stderr := p.run("work", "move", "ut-1", "-p", "new")
 
 	assert.Equal(t, 4, code, stderr)
 	assert.Empty(t, p.writes())
+}
+
+func TestWorkTag_RmRemovesEachTagWithItsOwnCall(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+
+	code, stdout, stderr := p.run("work", "tag", "ut-1", "stuck", "slow", "--rm")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Empty(t, stdout)
+	assert.Equal(t, [][]string{p.call("owner", "label", "remove", "ut-1", "stuck"), p.call("owner", "label", "remove", "ut-1", "slow")}, p.args())
 }

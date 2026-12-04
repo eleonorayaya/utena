@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -31,7 +32,9 @@ func newFixture(t *testing.T, timeout time.Duration) *fixture {
 	t.Helper()
 	shim := bd.NewShim(t)
 	w := config.Work{Dir: t.TempDir(), SharedDir: t.TempDir(), Port: 34567}
-	x, err := bd.NewExec(shim.Path(), w, []string{"PATH=" + os.Getenv("PATH")})
+	require.NoError(t, os.MkdirAll(filepath.Join(w.Dir, ".beads"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(w.Dir, ".beads", "metadata.json"), []byte(`{"dolt_database":"ut"}`), 0o600))
+	x, err := bd.NewExec(shim.Path(), w, []string{"PATH=" + os.Getenv("PATH")}, nil)
 	require.NoError(t, err)
 	return &fixture{shim: shim, client: work.NewClient(x, timeout), work: w}
 }

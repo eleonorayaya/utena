@@ -15,7 +15,7 @@ import (
 
 const (
 	projectPrefix = "project:"
-	ListLimit     = 100
+	ListLimit     = api.WorkListLimit
 	MaxMoveItems  = 500
 )
 
@@ -69,11 +69,8 @@ func ValidateTag(tag string) error {
 }
 
 func ValidateText(what, text string) error {
-	if strings.TrimSpace(text) == "" {
-		return invalid("%s must not be empty", what)
-	}
-	if strings.ContainsAny(text, "\r\n") {
-		return invalid("%s must be a single line", what)
+	if err := api.ValidateText(what, text); err != nil {
+		return invalid("%v", err)
 	}
 	return nil
 }
@@ -151,6 +148,27 @@ func (i Item) NotReady() string {
 		}
 	}
 	return ""
+}
+
+func TypeName(it Item) string {
+	if it.Type == "epic" {
+		return "piece"
+	}
+	return it.Type
+}
+
+func (i Item) API() api.WorkItem {
+	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
+	if out.Projects == nil {
+		out.Projects = []string{}
+	}
+	if out.Tags == nil {
+		out.Tags = []string{}
+	}
+	if out.After == nil {
+		out.After = []string{}
+	}
+	return out
 }
 
 func InScope(id string, pieces []api.Piece) bool {

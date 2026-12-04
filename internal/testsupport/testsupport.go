@@ -32,6 +32,7 @@ const (
 const (
 	DefaultMaxConnections = 4
 	DefaultTimeout        = 5 * time.Second
+	ClientTimeout         = 30 * time.Second
 )
 
 type Settings struct {

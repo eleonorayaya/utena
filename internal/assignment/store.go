@@ -118,3 +118,27 @@ func (s *Store) SetProject(ctx context.Context, hostID, piece, projectID string)
 	}
 	return nil
 }
+
+func (s *Store) ByPiece(ctx context.Context, piece string) (model.Assignment, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var a model.Assignment
+	err := s.db.Gorm().WithContext(ctx).Where("piece = ?", piece).Order("created_at, id").Take(&a).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.Assignment{}, ErrNotFound
+	}
+	if err != nil {
+		return model.Assignment{}, fmt.Errorf("get holder: %w", err)
+	}
+	return a, nil
+}
+
+func (s *Store) SetProjectOfPiece(ctx context.Context, piece, projectID string) error {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	err := s.db.Gorm().WithContext(ctx).Model(&model.Assignment{}).Where("piece = ?", piece).Update("project_id", projectID).Error
+	if err != nil {
+		return fmt.Errorf("change piece project: %w", err)
+	}
+	return nil
+}

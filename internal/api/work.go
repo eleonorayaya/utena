@@ -1,0 +1,217 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+const (
+	CallerHeader  = "Utena-Agent"
+	WorkListLimit = 100
+)
+
+var callerPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+
+func CallerPattern() *regexp.Regexp { return callerPattern }
+
+func ValidateText(what, text string) error {
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("%s must not be empty", what)
+	}
+	if strings.ContainsAny(text, "\r\n") {
+		return fmt.Errorf("%s must be a single line", what)
+	}
+	return nil
+}
+
+type WorkItem struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Type     string   `json:"type"`
+	Status   string   `json:"status"`
+	Assignee string   `json:"assignee,omitempty"`
+	Projects []string `json:"projects"`
+	Tags     []string `json:"tags"`
+	Parent   string   `json:"parent,omitempty"`
+	After    []string `json:"after"`
+	Notes    string   `json:"notes,omitempty"`
+}
+
+type NewWorkRequest struct {
+	Title   string   `json:"title"`
+	Project string   `json:"project,omitempty"`
+	Parent  string   `json:"parent,omitempty"`
+	After   []string `json:"after,omitempty"`
+	Tags    []string `json:"tags,omitempty"`
+}
+
+type WorkIDResponse struct {
+	ID string `json:"id"`
+}
+
+type WorkQuery struct {
+	Project string
+	Tags    []string
+	Ready   bool
+	Blocked bool
+	Mine    bool
+}
+
+type WorkListResponse struct {
+	Items    []WorkItem `json:"items"`
+	NoPieces bool       `json:"no_pieces,omitempty"`
+}
+
+type WorkShowResponse struct {
+	Item  WorkItem   `json:"item"`
+	Tasks []WorkItem `json:"tasks"`
+}
+
+type WorkNoteRequest struct {
+	Text string `json:"text"`
+}
+
+type WorkTagsRequest struct {
+	Tags []string `json:"tags"`
+}
+
+type WorkCloseRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+type WorkMoveRequest struct {
+	Project string `json:"project"`
+}
+
+type WorkAssignRequest struct {
+	Workspace string `json:"workspace"`
+	Agent     string `json:"agent,omitempty"`
+}
+
+type WorkTakeResponse struct {
+	Items []WorkItem `json:"items"`
+}
+
+type ClaimsResponse struct {
+	Held         map[string][]string `json:"held"`
+	ReadyToMerge []string            `json:"ready_to_merge"`
+}
+
+type StuckRequest struct {
+	Message string `json:"message"`
+}
+
+type StuckResponse struct {
+	Tagged []string `json:"tagged"`
+}
+
+func (c *Client) As(workspace, agent string) *Client {
+	cp := *c
+	cp.caller = workspace + "." + agent
+	return &cp
+}
+
+func workItemPath(id string) string { return "/work/" + url.PathEscape(id) }
+
+func (c *Client) NewWork(ctx context.Context, req NewWorkRequest) (string, error) {
+	var out WorkIDResponse
+	err := c.do(ctx, http.MethodPost, "/work", req, &out)
+	return out.ID, err
+}
+
+func (c *Client) ListWork(ctx context.Context, q WorkQuery) (WorkListResponse, error) {
+	v := url.Values{}
+	if q.Project != "" {
+		v.Set("project", q.Project)
+	}
+	for _, t := range q.Tags {
+		v.Add("tag", t)
+	}
+	for name, on := range map[string]bool{"ready": q.Ready, "blocked": q.Blocked, "mine": q.Mine} {
+		if on {
+			v.Set(name, "true")
+		}
+	}
+	path := "/work"
+	if len(v) > 0 {
+		path += "?" + v.Encode()
+	}
+	var out WorkListResponse
+	err := c.do(ctx, http.MethodGet, path, nil, &out)
+	return out, err
+}
+
+func (c *Client) ShowWork(ctx context.Context, id string) (WorkShowResponse, error) {
+	var out WorkShowResponse
+	err := c.do(ctx, http.MethodGet, workItemPath(id), nil, &out)
+	return out, err
+}
+
+func (c *Client) AddWorkNote(ctx context.Context, id, text string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/notes", WorkNoteRequest{Text: text}, nil)
+}
+
+func (c *Client) AddWorkTags(ctx context.Context, id string, tags []string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/tags", WorkTagsRequest{Tags: tags}, nil)
+}
+
+func (c *Client) RemoveWorkTag(ctx context.Context, id, tag string) error {
+	return c.do(ctx, http.MethodDelete, workItemPath(id)+"/tags/"+url.PathEscape(tag), nil, nil)
+}
+
+func (c *Client) CloseWork(ctx context.Context, id, reason string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/close", WorkCloseRequest{Reason: reason}, nil)
+}
+
+func (c *Client) MoveWork(ctx context.Context, id, project string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/move", WorkMoveRequest{Project: project}, nil)
+}
+
+func (c *Client) AssignWork(ctx context.Context, id, workspace, agent string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/assign", WorkAssignRequest{Workspace: workspace, Agent: agent}, nil)
+}
+
+func (c *Client) TakeWork(ctx context.Context, id string) (WorkItem, error) {
+	var out WorkTakeResponse
+	if err := c.do(ctx, http.MethodPost, workItemPath(id)+"/take", nil, &out); err != nil {
+		return WorkItem{}, err
+	}
+	if len(out.Items) != 1 {
+		return WorkItem{}, fmt.Errorf("the utena server answered with %d items, not one", len(out.Items))
+	}
+	return out.Items[0], nil
+}
+
+func (c *Client) TakeNextWork(ctx context.Context) ([]WorkItem, error) {
+	var out WorkTakeResponse
+	err := c.do(ctx, http.MethodPost, "/work/take", nil, &out)
+	return out.Items, err
+}
+
+func (c *Client) ReleaseWork(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/release", nil, nil)
+}
+
+func (c *Client) WorkspaceClaims(ctx context.Context, workspace string) (ClaimsResponse, error) {
+	var out ClaimsResponse
+	err := c.do(ctx, http.MethodGet, workspacePath(workspace)+"/claims", nil, &out)
+	return out, err
+}
+
+func (c *Client) ReleaseWorkspace(ctx context.Context, workspace string) error {
+	return c.do(ctx, http.MethodPost, workspacePath(workspace)+"/release", nil, nil)
+}
+
+func (c *Client) ReleaseAgent(ctx context.Context, workspace, agent string) error {
+	return c.do(ctx, http.MethodPost, workspacePath(workspace)+"/agents/"+url.PathEscape(agent)+"/release", nil, nil)
+}
+
+func (c *Client) MarkStuck(ctx context.Context, workspace, agent, message string) ([]string, error) {
+	var out StuckResponse
+	err := c.do(ctx, http.MethodPost, workspacePath(workspace)+"/agents/"+url.PathEscape(agent)+"/stuck", StuckRequest{Message: message}, &out)
+	return out.Tagged, err
+}

@@ -1,13 +1,9 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -25,7 +21,6 @@ const serverDownText = "Error: failed to open database: Dolt server unreachable 
 
 func TestAgentLs_ShowsTheTasksEachAgentHoldsFromOneCall(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.prepare()
 	c.agents("a", "ab", "c")
 	c.shim.ReplyFor("list", briefList(
 		heldItem("ut-1.2", "demo.a"), heldItem("ut-1.10", "demo.a"), heldItem("ut-1.3", "demo.ab"),
@@ -42,101 +37,16 @@ func TestAgentLs_ShowsTheTasksEachAgentHoldsFromOneCall(t *testing.T) {
 
 func TestAgentLs_NoAgentsMakesNoBdCall(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.prepare()
 
 	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
 	assert.Empty(t, c.args())
-	assert.EqualValues(t, 0, c.srcCalls.Load())
-}
-
-func TestAgentLs_WhereNoClaimCanExistTasksAreDashesWithNoNoteAndNoSourceCall(t *testing.T) {
-	setups := map[string]func(t *testing.T) *claimsWorld{
-		"host unset": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "", "host-a")
-			c.prepare()
-			return c
-		},
-		"not prepared": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "host-a", "host-a")
-			c.configure()
-			return c
-		},
-		"no section and no home": func(t *testing.T) *claimsWorld { return newClaimsWorld(t, "host-a", "host-a") },
-		"bd missing": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "host-a", "host-a")
-			c.prepare()
-			c.missingBd()
-			return c
-		},
-	}
-	for name, setup := range setups {
-		t.Run(name, func(t *testing.T) {
-			c := setup(t)
-			c.agents("a1")
-
-			code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
-
-			assert.Equal(t, 0, code, stderr)
-			assert.Empty(t, stderr)
-			assert.Equal(t, "a1\tclaude\tstopped\t-\n", stdout)
-			assert.Empty(t, c.args())
-			if name != "bd missing" {
-				assert.EqualValues(t, 0, c.srcCalls.Load())
-			}
-			assert.NoFileExists(t, filepath.Join(c.work.Dir, ".beads", "init"))
-		})
-	}
-}
-
-func TestAgentLs_WhereClaimsMayExistButWereNotReadTasksAreQuestionMarks(t *testing.T) {
-	t.Run("another host", func(t *testing.T) {
-		c := newClaimsWorld(t, "host-a", "host-b")
-		c.prepare()
-		c.agents("a1", "a2")
-
-		code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
-
-		assert.Equal(t, 0, code, stderr)
-		assert.Equal(t, "a1\tclaude\tstopped\t?\na2\tclaude\tstopped\t?\n", stdout)
-		assert.Equal(t, "utena: agent ls: the work database was not read: demo is on host host-b; its work database is not reachable from here; TASKS shows ?\n", stderr)
-		assert.Empty(t, c.args())
-	})
-	t.Run("the work server is down", func(t *testing.T) {
-		c := newClaimsWorld(t, "host-a", "host-a")
-		c.prepare()
-		c.agents("a1")
-		c.shim.ReplyFor("list", "", serverDownText, 1)
-
-		code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
-
-		assert.Equal(t, 0, code, stderr)
-		assert.Equal(t, "a1\tclaude\tstopped\t?\n", stdout)
-		want := "utena: agent ls: the work database was not read: list the tasks in progress: the work server is not running on 127.0.0.1:34567; utena doesn't start it. run: cd " + c.work.Dir +
-			" && BEADS_DOLT_SHARED_SERVER=1 BEADS_SHARED_SERVER_DIR=" + c.work.SharedDir + " BEADS_DOLT_SERVER_PORT=34567 DO_NOT_TRACK=1 bd dolt start; TASKS shows ?\n"
-		assert.Equal(t, want, stderr)
-		assert.Len(t, c.args(), 1)
-	})
-	t.Run("another bd failure", func(t *testing.T) {
-		c := newClaimsWorld(t, "host-a", "host-a")
-		c.prepare()
-		c.agents("a1")
-		c.shim.ReplyFor("list", "garbage", "", 0)
-
-		code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
-
-		assert.Equal(t, 0, code, stderr)
-		assert.Equal(t, "a1\tclaude\tstopped\t?\n", stdout)
-		assert.Contains(t, stderr, "the work database was not read: ")
-		assert.Equal(t, 1, strings.Count(stderr, "\n"))
-	})
 }
 
 func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheRow(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.prepare()
 	c.agents("a1", "a2")
 	c.shim.ReplyFor("list", briefList(heldItem("ut-1.2", "demo.a1", "stuck"), heldItem("ut-1.1", "demo.a1", "role:impl")), "", 0)
 	w := newWorld()
@@ -172,7 +82,6 @@ func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheRow(t *testing.T
 
 func TestAgentRm_WithNothingHeldOnlyTheListIsCalled(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.prepare()
 	c.agents("a1")
 	c.shim.ReplyFor("list", "[]", "", 0)
 
@@ -185,7 +94,6 @@ func TestAgentRm_WithNothingHeldOnlyTheListIsCalled(t *testing.T) {
 
 func TestAgentRm_AnUnknownAgentExitsThreeWithNoBdCall(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.prepare()
 	c.agents("a1")
 
 	code, _, stderr := c.run(plainRunner(), "agent", "rm", "-w", "demo", "zz")
@@ -204,7 +112,6 @@ func TestAgentRm_FailsClosedAndARerunFinishes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newClaimsWorld(t, "host-a", "host-a")
-			c.prepare()
 			c.agents("a1")
 			c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1"), heldItem("ut-1.2", "demo.a1")), "", 0)
 			fail(c)
@@ -234,7 +141,6 @@ func TestAgentRm_FailsClosedAndARerunFinishes(t *testing.T) {
 
 func TestAgentRm_FailsOnTheSecondUnclaimAndNamesIt(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.prepare()
 	c.agents("a1")
 	c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1"), heldItem("ut-1.2", "demo.a1")), "", 0)
 	c.shim.ReplyWhen([]string{"unclaim", "ut-1.2"}, "", "boom", 1)
@@ -246,51 +152,17 @@ func TestAgentRm_FailsOnTheSecondUnclaimAndNamesIt(t *testing.T) {
 	assert.Len(t, c.callsOf("unclaim"), 2)
 }
 
-func TestAgentRm_WhereNoClaimCanBeReachedTheRemovalGoesOnWithNoBdCall(t *testing.T) {
-	setups := map[string]func(t *testing.T) *claimsWorld{
-		"host unset": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "", "host-a")
-			c.prepare()
-			return c
-		},
-		"not prepared": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "host-a", "host-a")
-			c.configure()
-			return c
-		},
-		"bd missing": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "host-a", "host-a")
-			c.prepare()
-			c.missingBd()
-			return c
-		},
-		"another host": func(t *testing.T) *claimsWorld {
-			c := newClaimsWorld(t, "host-a", "host-b")
-			c.prepare()
-			return c
-		},
-	}
-	for name, setup := range setups {
-		t.Run(name, func(t *testing.T) {
-			c := setup(t)
-			c.agents("a1")
+func TestAgentLs_WhenTheWorkDatabaseCannotBeReadTasksAreQuestionMarksAndTheMessageSaysWhy(t *testing.T) {
+	c := newClaimsWorld(t, "host-a", "host-a")
+	c.agents("a1")
+	c.doltDown()
 
-			code, stdout, stderr := c.run(plainRunner(), "agent", "rm", "-w", "demo", "a1")
+	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
 
-			assert.Equal(t, 0, code, stderr)
-			assert.Equal(t, "a1\n", stdout)
-			assert.Empty(t, c.args())
-			assert.Empty(t, c.agentNamesIn("demo"))
-			if name == "another host" {
-				assert.Equal(t, "utena: demo is on host host-b; its work database is not reachable from here, claims there were not touched\n", stderr)
-			} else {
-				assert.Empty(t, stderr)
-			}
-			entries, err := os.ReadDir(c.work.Dir)
-			require.NoError(t, err)
-			for _, e := range entries {
-				assert.Equal(t, ".beads", e.Name())
-			}
-		})
-	}
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "a1\tclaude\tstopped\t?\n", stdout)
+	assert.Contains(t, stderr, "the work database was not read: ")
+	assert.Contains(t, stderr, "the work database server is not reachable at 127.0.0.1:34567")
+	assert.Contains(t, stderr, "TASKS shows ?")
+	assert.NotContains(t, stderr, "bd dolt start")
 }

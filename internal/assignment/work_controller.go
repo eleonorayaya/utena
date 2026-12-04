@@ -1,0 +1,250 @@
+package assignment
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/url"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/render"
+)
+
+type WorkController struct {
+	service *Service
+	logger  *slog.Logger
+}
+
+func NewWorkController(service *Service, logger *slog.Logger) *WorkController {
+	return &WorkController{service: service, logger: logger}
+}
+
+func (c *WorkController) Routes() chi.Router {
+	r := chi.NewRouter()
+	r.Post("/work", c.Create)
+	r.Get("/work", c.List)
+	r.Post("/work/take", c.TakeNext)
+	r.Get("/work/{id}", c.Show)
+	r.Post("/work/{id}/notes", c.Note)
+	r.Post("/work/{id}/tags", c.AddTags)
+	r.Delete("/work/{id}/tags/{tag}", c.RemoveTag)
+	r.Post("/work/{id}/close", c.Close)
+	r.Post("/work/{id}/move", c.Move)
+	r.Post("/work/{id}/assign", c.Assign)
+	r.Post("/work/{id}/release", c.Release)
+	r.Post("/work/{id}/take", c.Take)
+	r.Get("/workspaces/{workspace}/claims", c.Claims)
+	r.Post("/workspaces/{workspace}/release", c.ReleaseWorkspace)
+	r.Post("/workspaces/{workspace}/agents/{agent}/release", c.ReleaseAgent)
+	r.Post("/workspaces/{workspace}/agents/{agent}/stuck", c.Stuck)
+	return r
+}
+
+func (c *WorkController) fail(w http.ResponseWriter, r *http.Request, err error) {
+	apperror.Render(r.Context(), c.logger, w, err)
+}
+
+func (c *WorkController) caller(w http.ResponseWriter, r *http.Request) (Caller, bool) {
+	who, err := c.service.Caller(r.Context(), r.Header.Get(api.CallerHeader))
+	if err != nil {
+		c.fail(w, r, err)
+		return Caller{}, false
+	}
+	return who, true
+}
+
+func (c *WorkController) decode(w http.ResponseWriter, r *http.Request, into any, shape string) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(into); err != nil {
+		c.fail(w, r, apperror.New(apperror.Invalid, "the body must be a JSON object with "+shape))
+		return false
+	}
+	return true
+}
+
+func queryFlag(q url.Values, name string) bool { return q.Get(name) == "true" }
+
+func (c *WorkController) Create(w http.ResponseWriter, r *http.Request) {
+	var req api.NewWorkRequest
+	if !c.decode(w, r, &req, "title and optionally project, parent, after and tags") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	id, err := c.service.New(r.Context(), who, req)
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusCreated, api.WorkIDResponse{ID: id})
+}
+
+func (c *WorkController) List(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	query := api.WorkQuery{Project: q.Get("project"), Tags: q["tag"], Ready: queryFlag(q, "ready"), Blocked: queryFlag(q, "blocked"), Mine: queryFlag(q, "mine")}
+	out, err := c.service.ListWork(r.Context(), who, query)
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, out)
+}
+
+func (c *WorkController) Show(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	out, err := c.service.Show(r.Context(), who, chi.URLParam(r, "id"))
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, out)
+}
+
+func (c *WorkController) done(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (c *WorkController) Note(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkNoteRequest
+	if !c.decode(w, r, &req, "text") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.Note(r.Context(), who, chi.URLParam(r, "id"), req.Text))
+}
+
+func (c *WorkController) AddTags(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkTagsRequest
+	if !c.decode(w, r, &req, "tags") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.Tag(r.Context(), who, chi.URLParam(r, "id"), req.Tags, false))
+}
+
+func (c *WorkController) RemoveTag(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.Tag(r.Context(), who, chi.URLParam(r, "id"), []string{chi.URLParam(r, "tag")}, true))
+}
+
+func (c *WorkController) Close(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkCloseRequest
+	if !c.decode(w, r, &req, "optionally reason") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.Close(r.Context(), who, chi.URLParam(r, "id"), req.Reason))
+}
+
+func (c *WorkController) Move(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkMoveRequest
+	if !c.decode(w, r, &req, "project") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.Move(r.Context(), who, chi.URLParam(r, "id"), req.Project))
+}
+
+func (c *WorkController) Assign(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkAssignRequest
+	if !c.decode(w, r, &req, "workspace and optionally agent") {
+		return
+	}
+	c.done(w, r, c.service.AssignWork(r.Context(), chi.URLParam(r, "id"), req.Workspace, req.Agent))
+}
+
+func (c *WorkController) Release(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.ReleaseWork(r.Context(), who, chi.URLParam(r, "id")))
+}
+
+func (c *WorkController) Take(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	it, err := c.service.Take(r.Context(), who, chi.URLParam(r, "id"))
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, api.WorkTakeResponse{Items: []api.WorkItem{it}})
+}
+
+func (c *WorkController) TakeNext(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	list, err := c.service.TakeNext(r.Context(), who)
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, api.WorkTakeResponse{Items: list})
+}
+
+func (c *WorkController) Claims(w http.ResponseWriter, r *http.Request) {
+	out, err := c.service.Claims(r.Context(), chi.URLParam(r, "workspace"))
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, out)
+}
+
+func (c *WorkController) ReleaseWorkspace(w http.ResponseWriter, r *http.Request) {
+	c.done(w, r, c.service.ReleaseWorkspace(r.Context(), chi.URLParam(r, "workspace")))
+}
+
+func (c *WorkController) ReleaseAgent(w http.ResponseWriter, r *http.Request) {
+	c.done(w, r, c.service.ReleaseAgent(r.Context(), chi.URLParam(r, "workspace"), chi.URLParam(r, "agent")))
+}
+
+func (c *WorkController) Stuck(w http.ResponseWriter, r *http.Request) {
+	var req api.StuckRequest
+	if !c.decode(w, r, &req, "message") {
+		return
+	}
+	tagged, err := c.service.MarkStuck(r.Context(), chi.URLParam(r, "workspace"), chi.URLParam(r, "agent"), req.Message)
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, api.StuckResponse{Tagged: tagged})
+}

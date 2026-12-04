@@ -19,6 +19,7 @@ func envWith(t *testing.T, vars map[string]string) environment {
 			return v, ok
 		},
 		userConfigDir: func() (string, error) { return dir, nil },
+		userHomeDir:   func() (string, error) { return dir, nil },
 	}
 }
 

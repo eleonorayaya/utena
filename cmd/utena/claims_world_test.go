@@ -3,28 +3,20 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/rex"
-	"github.com/eleonorayaya/utena/internal/work"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 type claimsWorld struct {
 	*projectWorld
-	wsHost   string
-	srcCalls atomic.Int32
-	src      workSource
+	wsHost string
 }
 
 func newClaimsWorld(t *testing.T, own, wsHost string) *claimsWorld {
@@ -32,55 +24,16 @@ func newClaimsWorld(t *testing.T, own, wsHost string) *claimsWorld {
 	p := newProjectWorld(t, own)
 	_, err := p.client.AddWorkspace(context.Background(), "demo", wsHost)
 	require.NoError(t, err)
-	c := &claimsWorld{projectWorld: p, wsHost: wsHost}
-	c.work.Timeout = "60s"
-	c.src = func() (*work.Client, error) {
-		c.srcCalls.Add(1)
-		return buildWorkClient(p.shim.Path(), c.work, []string{"PATH=" + os.Getenv("PATH")})
-	}
-	return c
+	return &claimsWorld{projectWorld: p, wsHost: wsHost}
 }
 
-func (c *claimsWorld) configPath() string {
-	path, ok := c.env.lookup("UTENA_CONFIG")
-	require.True(c.t, ok)
-	return path
-}
+const unreachableReply = "Error: failed to open database: Dolt server unreachable at 127.0.0.1:34567: dial tcp 127.0.0.1:34567: connect: connection refused"
 
-func (c *claimsWorld) setWork(section map[string]any) {
-	c.t.Helper()
-	data, err := os.ReadFile(c.configPath())
-	require.NoError(c.t, err)
-	var cfg map[string]any
-	require.NoError(c.t, json.Unmarshal(data, &cfg))
-	cfg["work"] = section
-	data, err = json.Marshal(cfg)
-	require.NoError(c.t, err)
-	require.NoError(c.t, os.WriteFile(c.configPath(), data, 0o600))
-}
-
-func (c *claimsWorld) configure() {
-	c.t.Helper()
-	c.setWork(map[string]any{"dir": c.work.Dir, "shared_dir": c.work.SharedDir, "port": c.work.Port, "timeout": c.work.Timeout})
-}
-
-func (c *claimsWorld) prepare() {
-	c.t.Helper()
-	c.configure()
-	require.NoError(c.t, os.MkdirAll(filepath.Join(c.work.Dir, ".beads"), 0o700))
-	require.NoError(c.t, os.WriteFile(filepath.Join(c.work.Dir, ".beads", "metadata.json"), []byte(`{"dolt_database":"ut"}`), 0o600))
-}
-
-func (c *claimsWorld) missingBd() {
-	c.src = func() (*work.Client, error) {
-		c.srcCalls.Add(1)
-		return nil, fmt.Errorf("find bd: %w", exec.ErrNotFound)
-	}
-}
+func (c *claimsWorld) doltDown() { c.shim.Reply("", unreachableReply, 1) }
 
 func (c *claimsWorld) services(runner *rex.FakeRunner, limit time.Duration) services {
 	client := rex.NewClient(runner)
-	return services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), limit, c.client, testLocal()), rex: client, utena: c.client, work: c.src}
+	return services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), limit, c.client, testLocal()), rex: client, utena: c.client}
 }
 
 func (c *claimsWorld) run(runner *rex.FakeRunner, args ...string) (int, string, string) {

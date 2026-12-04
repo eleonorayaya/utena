@@ -21,7 +21,7 @@ const unauthorizedBody = `{"error":{"category":"unauthorized","message":"missing
 
 func realControllers(t *testing.T, logger *slog.Logger) []server.Controller {
 	t.Helper()
-	return testsupport.Controllers(testsupport.NewMigratedDB(t), logger)
+	return testsupport.Controllers(testsupport.NewMigratedDB(t), logger, testsupport.NewWork(t).Client)
 }
 
 type route struct{ method, path string }
