@@ -962,3 +962,14 @@ func TestWorkLs_MineReadyJSONIsTheListResponse(t *testing.T) {
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"A","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}`+"\n", stdout)
 }
+
+func TestWorkLs_JSONCarriesTheCreatorWhenBdReportsOne(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(plainList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), task("ut-1.2", "open")), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--json")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"Tut-1.1","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"creator":"ws.impl"},{"id":"ut-1.2","title":"Tut-1.2","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}`+"\n", stdout)
+}
