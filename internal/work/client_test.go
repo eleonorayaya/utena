@@ -243,3 +243,25 @@ func TestClient_ShowReadsTheCloseReasonBdPrints(t *testing.T) {
 	assert.Equal(t, "done: fixed it", item.CloseReason)
 	assert.Equal(t, "done: fixed it", item.API().CloseReason)
 }
+
+func TestClient_ShowReadsTheTimesBdPrints(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("show", `[{"id":"t-1","title":"closed one","status":"closed","issue_type":"task","created_at":"2026-12-04T09:55:52Z","updated_at":"2026-12-04T09:55:56.060428Z","closed_at":"2026-12-04T09:55:56.060428Z"}]`, "", 0)
+	f.shim.ReplyFor("list", `[{"id":"t-2","title":"open one","status":"open","issue_type":"task","created_at":"2026-12-04T09:55:52Z","updated_at":"2026-12-04T09:56:00Z"}]`, "", 0)
+
+	closed, err := f.client.Show(context.Background(), "owner", "t-1")
+	require.NoError(t, err)
+	listed, err := f.client.List(context.Background(), "owner", work.ListOptions{})
+	require.NoError(t, err)
+
+	require.Len(t, listed, 1)
+	require.NotNil(t, closed.CreatedAt)
+	assert.Equal(t, time.Date(2026, 12, 4, 9, 55, 52, 0, time.UTC), *closed.CreatedAt)
+	assert.Equal(t, time.Date(2026, 12, 4, 9, 55, 56, 60428000, time.UTC), *closed.ClosedAt)
+	assert.Equal(t, closed.ClosedAt, closed.API().ClosedAt)
+	assert.Equal(t, closed.UpdatedAt, closed.API().UpdatedAt)
+	assert.NotNil(t, listed[0].CreatedAt)
+	assert.Nil(t, listed[0].ClosedAt)
+	assert.Nil(t, listed[0].API().ClosedAt)
+}

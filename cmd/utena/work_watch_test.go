@@ -422,3 +422,18 @@ func TestWorkWatch_AClosedLookupThatFailsEndsTheWatch(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkWatch_ANoteOnlyChangeIsNotAnEvent(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(openList, list(timed(task("ut-1.1", "open"), "2026-12-05T01:00:00Z", "2026-12-05T01:00:00Z", "")), "", 0)
+	w := p.watch()
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyWhen(openList, list(timed(task("ut-1.1", "open"), "2026-12-05T01:00:00Z", "2026-12-05T02:00:00Z", "")), "", 0)
+	w.afterMorePolls()
+
+	w.waitOut("")
+	assert.Equal(t, 4, w.stop())
+}

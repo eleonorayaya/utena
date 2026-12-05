@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,6 +31,15 @@ func item(id, title, typ, status, assignee, parent string, labels ...string) str
 		s += fmt.Sprintf(",\"parent\":%q", parent)
 	}
 	return s + "}"
+}
+
+func timed(js, created, updated, closed string) string {
+	for k, v := range map[string]string{"created_at": created, "updated_at": updated, "closed_at": closed} {
+		if v != "" {
+			js = strings.TrimSuffix(js, "}") + fmt.Sprintf(",%q:%q}", k, v)
+		}
+	}
+	return js
 }
 
 func list(items ...string) string { return "[" + strings.Join(items, ",") + "]" }
@@ -1071,4 +1081,76 @@ func TestWorkLs_JSONCarriesTheCreatorWhenBdReportsOne(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"Tut-1.1","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"creator":"ws.impl"},{"id":"ut-1.2","title":"Tut-1.2","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}],"waiting_on":[]}`+"\n", stdout)
+}
+
+func TestWorkLs_JSONCarriesTheTimesWhenBdGivesThem(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyWhen(openList, list(timed(task("ut-1.1", "open"), "2026-12-05T01:00:00Z", "2026-12-05T02:00:00.123456Z", ""), task("ut-1.2", "open")), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--json")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"Tut-1.1","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"created_at":"2026-12-05T01:00:00Z","updated_at":"2026-12-05T02:00:00.123456Z"},{"id":"ut-1.2","title":"Tut-1.2","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}],"waiting_on":[]}`+"\n", stdout)
+}
+
+func TestWorkLs_AWaitingOnGateCarriesItsCreatedAt(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("list", list(rawTask("ut-1.1", "Build", "open", "ut-1", "ut-7"), timed(item("ut-7", "Elsewhere", "gate", "open", "", "ut-6", "project:beta"), "2026-12-05T01:00:00Z", "2026-12-05T01:00:00Z", "")), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--json", "-p", "alpha")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Contains(t, stdout, `"waiting_on":[{"id":"ut-7"`)
+	assert.Contains(t, stdout, `"created_at":"2026-12-05T01:00:00Z"`)
+}
+
+func TestWorkShow_JSONCarriesTheTimesAndAClosedAtOnlyWhenClosed(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("show", "["+timed(item("ut-1.2", "The task", "task", "closed", "", "ut-1", "project:alpha"), "2026-12-04T09:00:00Z", "2026-12-04T10:00:00Z", "2026-12-04T10:00:00Z")+"]", "", 0)
+	p.shim.ReplyFor("children", "[]", "", 0)
+
+	code, stdout, stderr := p.run("work", "show", "ut-1.2", "--json")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"created_at":"2026-12-04T09:00:00Z","updated_at":"2026-12-04T10:00:00Z","closed_at":"2026-12-04T10:00:00Z"},"tasks":[],"waiting_on":[]}`+"\n", stdout)
+}
+
+func TestWorkShow_TextPrintsTheAgesAgainstTheClock(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	tests := map[string]struct {
+		created, updated, closed string
+		want                     string
+	}{
+		"just now":     {"2026-12-05T11:59:30Z", "2026-12-05T11:59:30Z", "", "status: open\ncreated: just now\nupdated: just now\nholder: -\n"},
+		"minutes":      {"2026-12-05T11:15:00Z", "2026-12-05T11:59:00Z", "", "created: 45 m ago\nupdated: 1 m ago\n"},
+		"hours":        {"2026-12-05T09:30:00Z", "2026-12-05T10:00:00Z", "", "created: 2 h ago\nupdated: 2 h ago\n"},
+		"days":         {"2026-12-02T11:00:00Z", "2026-12-04T12:00:00Z", "", "created: 3 d ago\nupdated: 1 d ago\n"},
+		"a future one": {"2026-12-05T12:30:00Z", "2026-12-05T12:30:00Z", "", "created: just now\nupdated: just now\n"},
+		"closed":       {"2026-12-02T12:00:00Z", "2026-12-05T10:00:00Z", "2026-12-05T10:00:00Z", "created: 3 d ago\nupdated: 2 h ago\nclosed: 2 h ago\n"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.env.now = func() time.Time { return now }
+			status := "open"
+			if tc.closed != "" {
+				status = "closed"
+			}
+			p.shim.ReplyFor("show", "["+timed(item("ut-1.2", "T", "task", status, "", "ut-1", "project:alpha"), tc.created, tc.updated, tc.closed)+"]", "", 0)
+			p.shim.ReplyFor("children", "[]", "", 0)
+
+			code, stdout, stderr := p.run("work", "show", "ut-1.2")
+
+			assert.Equal(t, 0, code, stderr)
+			assert.Contains(t, stdout, tc.want)
+			if tc.closed == "" {
+				assert.NotContains(t, stdout, "closed:")
+			}
+		})
+	}
 }

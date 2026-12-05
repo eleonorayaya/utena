@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -188,6 +189,24 @@ func newWorkNew(e workCtx) *cobra.Command {
 	return cmd
 }
 
+func printTime(out io.Writer, label string, at *time.Time, now time.Time) {
+	if at != nil {
+		printf(out, "%s: %s\n", label, age(now.Sub(*at)))
+	}
+}
+
+func age(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%d m ago", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%d h ago", int(d/time.Hour))
+	}
+	return fmt.Sprintf("%d d ago", int(d/(24*time.Hour)))
+}
+
 func holder(it api.WorkItem) string {
 	if it.Assignee == "" {
 		return "-"
@@ -333,7 +352,7 @@ func newWorkShow(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return showItem(cmd, id.client, args[0], asJSON)
+			return showItem(cmd, id.client, e.lookup.env.clock(), args[0], asJSON)
 		},
 	}
 	addCaller(cmd, &c)
@@ -341,7 +360,7 @@ func newWorkShow(e workCtx) *cobra.Command {
 	return cmd
 }
 
-func showItem(cmd *cobra.Command, client *api.Client, id string, asJSON bool) error {
+func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id string, asJSON bool) error {
 	shown, err := client.ShowWork(cmd.Context(), id)
 	if err != nil {
 		return repoFail(cmd, "work show", err)
@@ -373,6 +392,10 @@ func showItem(cmd *cobra.Command, client *api.Client, id string, asJSON bool) er
 			}
 		}
 	}
+	now := clock()
+	printTime(out, "created", it.CreatedAt, now)
+	printTime(out, "updated", it.UpdatedAt, now)
+	printTime(out, "closed", it.ClosedAt, now)
 	printf(out, "holder: %s\n", holder(it))
 	printf(out, "tags: %s\n", joinOrDash(it.Tags))
 	if it.Parent != "" {
