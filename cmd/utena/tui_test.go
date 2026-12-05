@@ -69,6 +69,9 @@ func tuiFixture() api.WorkListResponse {
 }
 
 type tuiFake struct {
+	docs    map[string][]byte
+	docErrs map[string]error
+	reads   []string
 	ctxs    []context.Context
 	lists   int
 	shows   []string
@@ -91,10 +94,26 @@ func (f *tuiFake) source() tuiSource {
 			}
 			return api.WorkShowResponse{Item: api.WorkItem{ID: id}}, nil
 		},
+		readDoc: func(_ context.Context, path string) ([]byte, error) {
+			f.reads = append(f.reads, path)
+			if err := f.docErrs[path]; err != nil {
+				return nil, err
+			}
+			if b, ok := f.docs[path]; ok {
+				return b, nil
+			}
+			return nil, errDocNotFound
+		},
 	}
 }
 
 func newTestModel(f *tuiFake, opts tuiOptions, w, h int) *tuiModel {
+	if opts.home == "" {
+		opts.home = "/home/user"
+	}
+	if opts.cwd == "" {
+		opts.cwd = "/work"
+	}
 	m := newTUIModel(f.source(), tuiClock, opts)
 	m.load(f.list)
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
@@ -120,6 +139,18 @@ func press(m *tuiModel, name string) tea.Cmd {
 		k = tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	case "backspace":
 		k = tea.KeyPressMsg{Code: tea.KeyBackspace}
+	case "left":
+		k = tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "right":
+		k = tea.KeyPressMsg{Code: tea.KeyRight}
+	case "home":
+		k = tea.KeyPressMsg{Code: tea.KeyHome}
+	case "end":
+		k = tea.KeyPressMsg{Code: tea.KeyEnd}
+	case "pgup":
+		k = tea.KeyPressMsg{Code: tea.KeyPgUp}
+	case "space":
+		k = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	case "ctrl+c":
 		k = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	default:

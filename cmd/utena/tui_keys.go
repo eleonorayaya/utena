@@ -3,46 +3,60 @@ package main
 import "charm.land/bubbles/v2/key"
 
 type tuiKeys struct {
-	up       key.Binding
-	down     key.Binding
-	open     key.Binding
-	back     key.Binding
-	refresh  key.Binding
-	help     key.Binding
-	quit     key.Binding
-	redraw   key.Binding
-	pageUp   key.Binding
-	pageDn   key.Binding
-	top      key.Binding
-	bottom   key.Binding
-	toNow    key.Binding
-	toGoals  key.Binding
-	tab      key.Binding
-	shiftTab key.Binding
-	filter   key.Binding
-	confirm  key.Binding
+	up        key.Binding
+	down      key.Binding
+	open      key.Binding
+	back      key.Binding
+	refresh   key.Binding
+	help      key.Binding
+	quit      key.Binding
+	redraw    key.Binding
+	pageUp    key.Binding
+	pageDn    key.Binding
+	top       key.Binding
+	bottom    key.Binding
+	toNow     key.Binding
+	toGoals   key.Binding
+	tab       key.Binding
+	shiftTab  key.Binding
+	filter    key.Binding
+	confirm   key.Binding
+	docPageUp key.Binding
+	docPageDn key.Binding
+	left      key.Binding
+	right     key.Binding
+	next      key.Binding
+	prev      key.Binding
+	read      key.Binding
 }
 
 func newTuiKeys() tuiKeys {
 	return tuiKeys{
-		up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑ k", "up")),
-		down:     key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓ j", "down")),
-		open:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎", "open")),
-		back:     key.NewBinding(key.WithKeys("esc", "backspace"), key.WithHelp("esc", "back")),
-		refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
-		help:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
-		quit:     key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
-		redraw:   key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "redraw")),
-		pageUp:   key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "scroll up")),
-		pageDn:   key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "scroll down")),
-		top:      key.NewBinding(key.WithKeys("home"), key.WithHelp("home", "top")),
-		bottom:   key.NewBinding(key.WithKeys("end"), key.WithHelp("end", "bottom")),
-		toNow:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "Now")),
-		toGoals:  key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "Goals")),
-		tab:      key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "other tab")),
-		shiftTab: key.NewBinding(key.WithKeys("shift+tab")),
-		filter:   key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
-		confirm:  key.NewBinding(key.WithKeys("enter")),
+		up:        key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑ k", "up")),
+		down:      key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓ j", "down")),
+		open:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎", "open")),
+		back:      key.NewBinding(key.WithKeys("esc", "backspace"), key.WithHelp("esc", "back")),
+		refresh:   key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
+		help:      key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
+		quit:      key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+		redraw:    key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "redraw")),
+		pageUp:    key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "scroll up")),
+		pageDn:    key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "scroll down")),
+		top:       key.NewBinding(key.WithKeys("home"), key.WithHelp("home", "top")),
+		bottom:    key.NewBinding(key.WithKeys("end"), key.WithHelp("end", "bottom")),
+		toNow:     key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "Now")),
+		toGoals:   key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "Goals")),
+		tab:       key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "other tab")),
+		shiftTab:  key.NewBinding(key.WithKeys("shift+tab")),
+		filter:    key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
+		confirm:   key.NewBinding(key.WithKeys("enter")),
+		docPageUp: key.NewBinding(key.WithKeys("pgup", "b"), key.WithHelp("b pgup", "page up")),
+		docPageDn: key.NewBinding(key.WithKeys("pgdown", "space", " "), key.WithHelp("space pgdn", "page down")),
+		left:      key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("← h", "left")),
+		right:     key.NewBinding(key.WithKeys("right", "l"), key.WithHelp("→ l", "right")),
+		next:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "next match")),
+		prev:      key.NewBinding(key.WithKeys("N"), key.WithHelp("N", "previous match")),
+		read:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎", "read")),
 	}
 }
 
@@ -55,5 +69,9 @@ func (k tuiKeys) goalHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) itemHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.read, k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+}
+
+func (k tuiKeys) docHelp() [][]key.Binding {
+	return [][]key.Binding{{k.up, k.down, k.docPageUp, k.docPageDn, k.top, k.bottom, k.left, k.right}, {k.filter, k.next, k.prev, k.back}, {k.refresh, k.redraw, k.help, k.quit}}
 }

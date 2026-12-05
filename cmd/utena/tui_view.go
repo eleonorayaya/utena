@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -31,6 +32,8 @@ func (m *tuiModel) render() string {
 	switch {
 	case m.help:
 		body = m.viewHelp(p, m.w, bh)
+	case m.screen == screenDoc:
+		body = m.viewDoc(p, m.w, bh)
 	case m.screen == screenItem:
 		body = m.viewItem(p, m.w, bh)
 	case m.screen == screenGoals:
@@ -40,7 +43,7 @@ func (m *tuiModel) render() string {
 	default:
 		body = m.viewNow(p, m.w, bh)
 	}
-	if !m.stale.IsZero() && !m.help {
+	if !m.stale.IsZero() && !m.help && m.screen != screenDoc {
 		for i, l := range body {
 			body[i] = p.fg(p.muted).Render(ansi.Strip(l))
 		}
@@ -84,6 +87,12 @@ func (m *tuiModel) statusLine(p palette) string {
 	if m.item.showErr != "" && m.screen == screenItem {
 		parts = append(parts, p.fg(p.err).Render(m.item.showErr))
 	}
+	if m.docErr != "" {
+		parts = append(parts, p.fg(p.err).Render(m.docErr))
+	}
+	if m.screen == screenDoc && m.doc.query != "" && !m.doc.typing {
+		parts = append(parts, p.fg(p.wait).Render(m.searchStatus()))
+	}
 	if m.notice != "" {
 		parts = append(parts, p.fg(p.wait).Render(m.notice))
 	}
@@ -119,6 +128,12 @@ func (m *tuiModel) header(p palette) string {
 	}
 	var tabs string
 	switch {
+	case m.screen == screenDoc && !m.help:
+		names := []string{"Now", "Item"}
+		if m.from == screenGoal {
+			names = []string{"Goals", "Goal", "Item"}
+		}
+		tabs = crumb(append(names, filepath.Base(m.doc.path))...)
 	case m.help || m.screen == screenNow:
 		tabs = tab("Now", m.screen == screenNow) + tab("Goals", false)
 		if m.help {
@@ -152,6 +167,9 @@ func (m *tuiModel) hintsLine(p palette) string {
 	if m.filtering {
 		return ansi.Truncate(" "+p.fg(p.accent).Render("/")+m.filter+p.fg(p.muted).Render("▏  ⏎ keep  esc clear"), m.w, "")
 	}
+	if m.screen == screenDoc && m.doc.typing && !m.help {
+		return ansi.Truncate(" "+p.fg(p.accent).Render("/")+m.doc.query+p.fg(p.muted).Render("▏  "+m.searchCount()+"  ⏎ keep  esc clear"), m.w, "")
+	}
 	hint := func(b key.Binding) [2]string { return [2]string{b.Help().Key, b.Help().Desc} }
 	core := func(first ...[2]string) [][2]string {
 		return append(first, hint(m.keys.refresh), hint(m.keys.help), hint(m.keys.quit))
@@ -160,8 +178,14 @@ func (m *tuiModel) hintsLine(p palette) string {
 	switch {
 	case m.help:
 		tries = [][][2]string{{hint(m.keys.back), hint(m.keys.quit)}}
+	case m.screen == screenDoc:
+		tries = m.docHints(hint)
 	case m.screen == screenItem:
-		tries = [][][2]string{core([2]string{"↑↓", "next"}, hint(m.keys.back))}
+		first := [][2]string{{"↑↓", "next"}}
+		if m.docOpenable() {
+			first = append(first, hint(m.keys.read))
+		}
+		tries = [][][2]string{core(append(first, hint(m.keys.back))...), core([2]string{"↑↓", "next"}, hint(m.keys.back))}
 	case m.screen == screenGoal:
 		tries = [][][2]string{
 			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.filter), hint(m.keys.back)),
@@ -193,6 +217,8 @@ func (m *tuiModel) viewHelp(p palette, w, bh int) []string {
 		groups = m.keys.itemHelp()
 	case screenGoal:
 		groups = m.keys.goalHelp()
+	case screenDoc:
+		groups = m.keys.docHelp()
 	}
 	var lines []string
 	for gi, group := range groups {
@@ -279,7 +305,7 @@ func (m *tuiModel) waitBlocks(p palette, w int, two bool) [][]string {
 				if meta != "" {
 					meta += " · "
 				}
-				meta += wt.link
+				meta += tuiSafeText(wt.link)
 			}
 			if meta != "" {
 				block = append(block, tuiLine(p, false, w, "", tuiSeg{"            ", nil, false}, tuiSeg{meta, p.muted, false}))
