@@ -251,8 +251,7 @@ claim "$D/calls"
 n=$k
 mkdir "$D/calls/$n"
 c="$D/calls/$n"
-ev() { claim "$D/events"; }
-ev
+claim "$D/events"
 printf '%s' "$k" > "$c/start"
 if [ -f "$D/rendezvous" ]; then
 	want=$(cat "$D/rendezvous")
@@ -296,7 +295,7 @@ if [ "$first" = init ] && [ "$s" = 0 ] && [ -f "$D/init-db" ]; then
 	mkdir -p .beads
 	printf '{"dolt_database": "%s"}\n' "$(cat "$D/init-db")" > .beads/metadata.json
 fi
-ev
+claim "$D/events"
 printf '%s' "$k" > "$c/end"
 exit "$s"
 `

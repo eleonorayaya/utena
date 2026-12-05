@@ -710,13 +710,10 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 	}
 	inScope := func(it Item) bool { return InScope(it.ID, pieces) }
 	if o.Kind == ListReady {
-		results := make([][]Item, len(pieces))
-		err := Each(ctx, len(pieces), func(ctx context.Context, i int) error {
+		results, err := c.readEach(ctx, len(pieces), func(i int) (string, []string) {
 			args := append([]string{"ready", "--parent", pieces[i].ID, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...)
-			items, err := c.readItems(ctx, who, "list ready tasks of "+pieces[i].ID, args)
-			results[i] = items
-			return err
-		})
+			return "list ready tasks of " + pieces[i].ID, args
+		}, who)
 		if err != nil {
 			return nil, err
 		}
@@ -734,13 +731,10 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 			}
 			projectLabels[i] = l
 		}
-		results := make([][]Item, len(names))
-		err := Each(ctx, len(names), func(ctx context.Context, i int) error {
+		results, err := c.readEach(ctx, len(names), func(i int) (string, []string) {
 			args := append(append([]string{"blocked", "-l", projectLabels[i]}, labels...), "--json")
-			items, err := c.readItems(ctx, who, "list blocked tasks of "+names[i], args)
-			results[i] = items
-			return err
-		})
+			return "list blocked tasks of " + names[i], args
+		}, who)
 		if err != nil {
 			return nil, err
 		}
@@ -769,6 +763,17 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		add(items, inScope)
 	}
 	return out, nil
+}
+
+func (c *Client) readEach(ctx context.Context, n int, call func(i int) (string, []string), who string) ([][]Item, error) {
+	results := make([][]Item, n)
+	err := Each(ctx, n, func(ctx context.Context, i int) error {
+		what, args := call(i)
+		items, err := c.readItems(ctx, who, what, args)
+		results[i] = items
+		return err
+	})
+	return results, err
 }
 
 func (c *Client) readItems(ctx context.Context, who, what string, args []string) ([]Item, error) {

@@ -82,8 +82,8 @@ func (s *Service) List(ctx context.Context, hostName string, counts bool) (api.P
 		out.WorkError = work.Message(err)
 		return out, nil
 	}
-	for i, t := range tallies {
-		projects[i].Open, projects[i].Ready, projects[i].Blocked = &t.Open, &t.Ready, &t.Blocked
+	for i := range tallies {
+		projects[i].Open, projects[i].Ready, projects[i].Blocked = &tallies[i].Open, &tallies[i].Ready, &tallies[i].Blocked
 	}
 	return out, nil
 }
