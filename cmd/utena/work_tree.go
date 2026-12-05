@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,7 +12,25 @@ import (
 
 const taskIndent = "  "
 
-func printWorkTree(w io.Writer, list api.WorkListResponse) {
+type treeRow struct {
+	item    api.WorkItem
+	task    bool
+	state   string
+	waits   []string
+	blocked bool
+}
+
+type treeGoal struct {
+	goal  treeRow
+	tasks []treeRow
+}
+
+type workTree struct {
+	goals    []treeGoal
+	detached []treeRow
+}
+
+func buildWorkTree(list api.WorkListResponse) workTree {
 	known := make(map[string]api.WorkItem, len(list.Items)+len(list.WaitingOn))
 	for _, it := range list.WaitingOn {
 		known[it.ID] = it
@@ -38,19 +57,41 @@ func printWorkTree(w io.Writer, list api.WorkListResponse) {
 	}
 	sortByID(roots)
 	sortByID(detached)
-	var rows [][]string
-	add := func(it api.WorkItem, indent string) {
+	row := func(it api.WorkItem, task bool) treeRow {
 		waits := waitsOn(it, known)
-		rows = append(rows, []string{treeState(it, waits), indent + it.Title, holder(it), joinWaits(waits), joinOrDash(it.Projects), it.ID})
+		return treeRow{item: it, task: task, state: treeState(it, waits), waits: waits, blocked: slices.Contains(it.Tags, "blocked")}
 	}
+	var tree workTree
 	for _, piece := range roots {
-		add(piece, "")
+		g := treeGoal{goal: row(piece, false)}
 		for _, task := range inAfterOrder(children[piece.ID]) {
-			add(task, taskIndent)
+			g.tasks = append(g.tasks, row(task, true))
 		}
+		tree.goals = append(tree.goals, g)
 	}
 	for _, task := range detached {
-		add(task, "")
+		tree.detached = append(tree.detached, row(task, false))
+	}
+	return tree
+}
+
+func (t workTree) rows() []treeRow {
+	var out []treeRow
+	for _, g := range t.goals {
+		out = append(out, g.goal)
+		out = append(out, g.tasks...)
+	}
+	return append(out, t.detached...)
+}
+
+func printWorkTree(w io.Writer, list api.WorkListResponse) {
+	var rows [][]string
+	for _, r := range buildWorkTree(list).rows() {
+		indent := ""
+		if r.task {
+			indent = taskIndent
+		}
+		rows = append(rows, []string{r.state, indent + r.item.Title, holder(r.item), joinWaits(r.waits), joinOrDash(r.item.Projects), r.item.ID})
 	}
 	printTable(w, []string{"STATE", "TITLE", "HOLDER", "WAITS ON", "PROJECT", "ID"}, rows)
 }
