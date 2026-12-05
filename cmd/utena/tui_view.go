@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -9,7 +10,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-const tuiTextWidth = 76
+const (
+	tuiTextWidth = 76
+	tuiWideWidth = 100
+)
 
 func (m *tuiModel) View() tea.View {
 	v := tea.NewView(m.render())
@@ -142,64 +146,95 @@ func splitRows(avail, a, b, minB int) (int, int) {
 	return max(ra, 0), max(rb, 0)
 }
 
-func windowed(p palette, rows []string, sel, room int) []string {
+func windowed(p palette, groups [][]string, sel, room int) []string {
 	if room < 1 {
 		return nil
 	}
-	if len(rows) <= room {
-		return rows
+	total := 0
+	for _, g := range groups {
+		total += len(g)
+	}
+	if total <= room {
+		return slices.Concat(groups...)
 	}
 	if room < 2 {
-		return rows[min(sel, len(rows)-1):][:1]
+		return groups[min(sel, len(groups)-1)][:1]
 	}
 	show := room - 1
 	start := 0
-	if sel >= show {
-		start = sel - show + 1
+	for used := 0; ; start++ {
+		used = 0
+		for _, g := range groups[start : sel+1] {
+			used += len(g)
+		}
+		if used <= show || start == sel {
+			break
+		}
 	}
-	return append(append([]string{}, rows[start:start+show]...), tuiMore(p, len(rows)-show))
+	var out []string
+	end := start
+	for end < len(groups) && len(out)+len(groups[end]) <= show {
+		out = append(out, groups[end]...)
+		end++
+	}
+	return append(out, tuiMore(p, len(groups)-(end-start)))
 }
 
-func (m *tuiModel) waitRows(p palette, w int) []string {
-	rows := make([]string, 0, len(m.data.waits))
+func (m *tuiModel) waitRows(p palette, w int) [][]string {
+	rows := make([][]string, 0, len(m.data.waits))
 	for i, wt := range m.data.waits {
 		sel := i == m.sel
 		mark := "  "
 		if sel {
 			mark = "▸ "
 		}
-		age := strings.TrimPrefix(waitSince(wt, m.loaded), "waiting ")
-		ageSeg := tuiSeg{text: age, fg: p.muted}
+		ageSeg := tuiSeg{text: strings.TrimPrefix(waitSince(wt, m.loaded), "waiting "), fg: p.muted}
+		kindSeg := tuiSeg{text: tuiFit(wt.kind, 10), fg: p.muted}
 		if wt.kind == kindBlocked {
 			ageSeg.fg = p.blocked
+			kindSeg.fg = p.blocked
 		}
-		rows = append(rows, tuiLine(p, sel, w, ageSeg, tuiSeg{text: " "}, tuiSeg{text: mark, fg: p.accent, bold: true}, tuiSeg{text: wt.title, bold: sel}))
+		row := []string{tuiLine(p, sel, w, ageSeg, tuiSeg{text: " "}, tuiSeg{text: mark, fg: p.accent, bold: true}, kindSeg, tuiSeg{text: wt.title, bold: sel})}
+		if w >= tuiWideWidth {
+			if sub := strings.Join(slices.DeleteFunc([]string{wt.goal.Title, wt.link}, func(s string) bool { return s == "" }), " · "); sub != "" {
+				row = append(row, "             "+p.dim(sub))
+			}
+		}
+		rows = append(rows, row)
 	}
 	return rows
 }
 
-func (m *tuiModel) goalRows(p palette, w int) []string {
-	rows := make([]string, 0, len(m.data.goals))
+func (m *tuiModel) goalRows(p palette, w int) [][]string {
+	rows := make([][]string, 0, len(m.data.goals))
 	for _, g := range m.data.goals {
 		state := tuiSeg{text: g.state, fg: p.muted}
 		if g.state == goalBlocked {
 			state.fg = p.blocked
 		}
-		rows = append(rows, tuiLine(p, false, w, state, tuiSeg{text: "   "}, tuiSeg{text: g.item.Title}))
+		rows = append(rows, []string{tuiLine(p, false, w, state, tuiSeg{text: "   "}, tuiSeg{text: g.item.Title})})
 	}
 	return rows
 }
 
+func lineCount(groups [][]string) int {
+	n := 0
+	for _, g := range groups {
+		n += len(g)
+	}
+	return n
+}
+
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
 	waits, goals := m.waitRows(p, w), m.goalRows(p, w)
-	waitRoom, goalRoom := splitRows(bh-5, max(len(waits), 1), max(len(goals), 1), 3)
-	out := []string{"", p.dim(" Waits on you  " + strconv.Itoa(len(waits)))}
+	waitRoom, goalRoom := splitRows(bh-5, max(lineCount(waits), 1), max(lineCount(goals), 1), 3)
+	out := []string{"", tuiRuled(p, "Waits on you  "+strconv.Itoa(len(waits)), w)}
 	if len(waits) == 0 {
 		out = append(out, p.dim("   Nothing waits on you."))
 	} else {
 		out = append(out, windowed(p, waits, m.sel, waitRoom)...)
 	}
-	out = append(out, "", p.dim(" In flight  "+strconv.Itoa(len(goals))))
+	out = append(out, "", tuiRuled(p, "In flight  "+strconv.Itoa(len(goals)), w))
 	if len(goals) == 0 {
 		return append(out, p.dim("   Nothing in flight."))
 	}

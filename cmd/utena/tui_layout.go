@@ -76,3 +76,24 @@ func tuiLine(p palette, sel bool, w int, right tuiSeg, parts ...tuiSeg) string {
 func tuiHints(p palette, w int, pairs []string) string {
 	return ansi.Truncate(" "+p.dim(strings.Join(pairs, "  ")), w, "")
 }
+
+func tuiRuled(p palette, label string, w int) string {
+	head := " " + label + " "
+	return p.dim(head + strings.Repeat("─", max(w-1-ansi.StringWidth(head), 0)))
+}
+
+func tuiLabelRow(p palette, label, value string) string {
+	return p.dim(tuiFit(label, 10)) + value
+}
+
+func tuiWhy(kind string) string {
+	switch kind {
+	case kindSignOff:
+		return "Work waits on your answer and cannot go on without it."
+	case kindWait:
+		return "Work waits on this and cannot go on until it is closed."
+	case kindBlocked:
+		return "Tagged blocked: the work stopped and asked."
+	}
+	return "Tagged as needing a person: the work asked for you."
+}

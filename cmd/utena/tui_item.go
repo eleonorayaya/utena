@@ -20,25 +20,32 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid []string) {
 	dim = append(dim, waitSince(wt, m.loaded))
 	head = append(head, " "+p.dim(strings.Join(dim, " · ")), "")
 
-	if strings.TrimSpace(m.item.notes) != "" {
-		for _, l := range tuiWrap(m.item.notes, tw) {
-			mid = append(mid, " "+l)
+	section := func(label string, lines ...string) {
+		if len(mid) > 0 {
+			mid = append(mid, "")
 		}
-		mid = append(mid, "")
+		mid = append(mid, tuiRuled(p, label, w))
+		for _, l := range lines {
+			mid = append(mid, "  "+l)
+		}
 	}
-	fact := func(label, value string) {
-		mid = append(mid, " "+p.dim(tuiFit(label, 10))+value)
+	if strings.TrimSpace(m.item.notes) != "" {
+		section("What is asked", tuiWrap(m.item.notes, tw-2)...)
 	}
+	section("Why it is here", tuiWrap(tuiWhy(wt.kind), tw-2)...)
+	artifact := p.dim("None linked.")
 	if wt.link != "" {
-		fact("Artifact", wt.link)
+		artifact = "▤ " + wt.link
 	}
+	section("Artifact", artifact)
+	var context []string
 	if wt.task.ID != "" && wt.task.ID != wt.id {
-		fact("Task", wt.task.Title)
+		context = append(context, tuiLabelRow(p, "Task", wt.task.Title))
 	}
 	if wt.project != "" {
-		fact("Project", wt.project)
+		context = append(context, tuiLabelRow(p, "Project", wt.project))
 	}
-	fact("Id", wt.id)
+	section("Context", append(context, tuiLabelRow(p, "Id", wt.id))...)
 	return head, mid
 }
 

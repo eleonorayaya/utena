@@ -440,3 +440,21 @@ func TestTUIModel_EmptySectionsSaySo(t *testing.T) {
 		}
 	}
 }
+
+func TestTUIModel_AWaitWithNoGoalAndNoLinkHasNoSecondLine(t *testing.T) {
+	t.Parallel()
+
+	list := api.WorkListResponse{WaitingOn: []api.WorkItem{
+		{ID: "ut-g0", Title: "Loose wait", Type: "gate", Status: "open", AwaitType: "human", CreatedAt: ago(time.Hour)},
+		{ID: "ut-g9", Title: "Next wait", Type: "gate", Status: "open", AwaitType: "human", CreatedAt: ago(2 * time.Hour)},
+	}}
+	lines := strings.Split(plain(newTestModel(&tuiFake{list: list}, tuiOptions{}, 120, 35)), "\n")
+	for i, l := range lines {
+		if strings.Contains(l, "Next wait") && !strings.Contains(lines[i+1], "Loose wait") {
+			t.Errorf("a second line follows %q: %q", l, lines[i+1])
+		}
+		if strings.Contains(l, "Loose wait") && strings.TrimSpace(lines[i+1]) != "" {
+			t.Errorf("a second line follows %q: %q", l, lines[i+1])
+		}
+	}
+}
