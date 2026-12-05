@@ -19,7 +19,7 @@ func (m *tuiModel) kindPill(p palette, kind string) string {
 func whyLines(w tuiWait) string {
 	switch w.kind {
 	case kindSignOff:
-		return "Work waits on your answer and cannot go on without it. Approve: the work that waits goes on. Changes: it stays blocked and your text goes to whoever picks it up. Reject: your text is recorded and the work that waits does not go on."
+		return "Work waits on your answer and cannot go on without it. Any answer closes the question and lets the work go on; utena gives the answer no other meaning. Your answer and text are recorded on the question (utena work show " + w.id + ")."
 	case kindWait:
 		return "Work waits on this and cannot go on until it is closed. Close it with: utena work close " + w.id
 	case kindBlocked:
@@ -54,14 +54,17 @@ func (m *tuiModel) artifactLines(p palette, w int) []string {
 	return lines
 }
 
-func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
+func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) {
 	wt := m.item.wait
 	wide := w >= tuiWideWidth
 	for _, l := range tuiWrap(wt.title, w-2) {
 		head = append(head, " "+p.bold().Render(l))
 	}
 	pills := " " + m.kindPill(p, wt.kind)
-	if wt.kind != kindBlocked && wt.kind != kindTask {
+	switch {
+	case wt.kind == kindSignOff && m.item.ans.mode == ansDone:
+		pills += " " + p.pill("answered", pillOK)
+	case wt.kind != kindBlocked && wt.kind != kindTask && m.item.ans.mode != ansGone:
 		pills += " " + p.pill("waiting on you", pillWait)
 	}
 	if wt.goal.Title != "" {
@@ -107,7 +110,7 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
 	}
 	context = append(context, label(sinceLabel)+since, label("Id")+wt.id)
 
-	answer = []string{tuiRuled(p, "YOUR ANSWER", w), p.fg(p.muted).Render("  Answering from here is not available yet.")}
+	answer = m.answerArea(p, w, bh-len(head))
 
 	if wide {
 		left := append(asked(lw), "")
@@ -136,14 +139,17 @@ func (m *tuiModel) itemRoom(head, answer []string, bh int) int {
 
 func (m *tuiModel) itemMaxScroll() int {
 	p := m.palette()
-	head, mid, answer := m.itemParts(p, m.w)
-	return max(len(mid)-m.itemRoom(head, answer, m.bodyHeight(p)), 0)
+	bh := m.bodyHeight(p)
+	head, mid, answer := m.itemParts(p, m.w, bh)
+	return max(len(mid)-m.itemRoom(head, answer, bh), 0)
 }
 
 func (m *tuiModel) viewItem(p palette, w, bh int) []string {
-	head, mid, answer := m.itemParts(p, w)
+	head, mid, answer := m.itemParts(p, w, bh)
 	room := m.itemRoom(head, answer, bh)
-	if len(mid) > room {
+	if room < 1 {
+		mid = nil
+	} else if len(mid) > room {
 		top := min(m.scroll, len(mid)-room)
 		end := top + room
 		if end >= len(mid) {
