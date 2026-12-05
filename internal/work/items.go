@@ -106,7 +106,12 @@ type Item struct {
 	ClosedAt     *time.Time
 	AwaitType    string
 	AwaitID      string
+	SignOff      *api.WorkAnswer
 	Dependencies []Dependency
+}
+
+func (i Item) IsSignOff() bool {
+	return i.Type == gateType && slices.Contains(i.Labels, api.SignOffTag)
 }
 
 func (i Item) Projects() []string {
@@ -167,6 +172,9 @@ func TypeName(it Item) string {
 
 func (i Item) API() api.WorkItem {
 	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, CloseReason: i.CloseReason, Creator: i.Creator, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, AwaitType: i.AwaitType, AwaitID: i.AwaitID, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
+	if i.Status == statusDone && i.IsSignOff() {
+		out.Answer = i.SignOff
+	}
 	if out.Projects == nil {
 		out.Projects = []string{}
 	}
@@ -189,21 +197,22 @@ func InScope(id string, pieces []api.Piece) bool {
 }
 
 type rawItem struct {
-	ID           string     `json:"id"`
-	Title        string     `json:"title"`
-	Type         string     `json:"issue_type"`
-	Status       string     `json:"status"`
-	Assignee     string     `json:"assignee"`
-	Labels       []string   `json:"labels"`
-	Parent       string     `json:"parent"`
-	Notes        string     `json:"notes"`
-	CloseReason  string     `json:"close_reason"`
-	CreatedBy    string     `json:"created_by"`
-	CreatedAt    *time.Time `json:"created_at"`
-	UpdatedAt    *time.Time `json:"updated_at"`
-	ClosedAt     *time.Time `json:"closed_at"`
-	AwaitType    string     `json:"await_type"`
-	AwaitID      string     `json:"await_id"`
+	ID           string          `json:"id"`
+	Title        string          `json:"title"`
+	Type         string          `json:"issue_type"`
+	Status       string          `json:"status"`
+	Assignee     string          `json:"assignee"`
+	Labels       []string        `json:"labels"`
+	Parent       string          `json:"parent"`
+	Notes        string          `json:"notes"`
+	CloseReason  string          `json:"close_reason"`
+	CreatedBy    string          `json:"created_by"`
+	CreatedAt    *time.Time      `json:"created_at"`
+	UpdatedAt    *time.Time      `json:"updated_at"`
+	ClosedAt     *time.Time      `json:"closed_at"`
+	AwaitType    string          `json:"await_type"`
+	AwaitID      string          `json:"await_id"`
+	Metadata     json.RawMessage `json:"metadata"`
 	Dependencies []struct {
 		ID             string `json:"id"`
 		DependsOnID    string `json:"depends_on_id"`
@@ -215,6 +224,7 @@ type rawItem struct {
 
 func (r rawItem) item() Item {
 	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: r.AwaitType, AwaitID: r.AwaitID}
+	it.SignOff = signOffOf(r.Metadata)
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {
@@ -226,6 +236,16 @@ func (r rawItem) item() Item {
 		it.Dependencies = append(it.Dependencies, Dependency{ID: other, Type: kind, Status: d.Status})
 	}
 	return it
+}
+
+func signOffOf(raw json.RawMessage) *api.WorkAnswer {
+	var meta struct {
+		SignOff *api.WorkAnswer `json:"signoff"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &meta) != nil || meta.SignOff == nil || meta.SignOff.Answer == "" {
+		return nil
+	}
+	return meta.SignOff
 }
 
 func parseItems(out []byte) ([]Item, error) {
@@ -448,7 +468,7 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project string
 	return createdID(out)
 }
 
-func (c *Client) NewWait(ctx context.Context, who, id, text, link string) (string, error) {
+func (c *Client) NewWait(ctx context.Context, who, id, text, link string, signOff bool) (string, error) {
 	if err := ValidateID(id); err != nil {
 		return "", err
 	}
@@ -481,7 +501,49 @@ func (c *Client) NewWait(ctx context.Context, who, id, text, link string) (strin
 	if err := json.Unmarshal(bytes.TrimSpace(out), &made); err != nil || !idPattern.MatchString(made.ID) {
 		return "", errors.New("bd printed output that is not a gate")
 	}
+	if signOff {
+		if _, err := c.write(ctx, who, "label", "add", made.ID, api.SignOffTag); err != nil {
+			return "", fmt.Errorf("wait %s was made but not marked as a sign-off (run utena work tag %s %s to finish): %w", made.ID, made.ID, api.SignOffTag, err)
+		}
+	}
 	return made.ID, nil
+}
+
+func answerLine(answer, text string) string {
+	if text == "" {
+		return answer
+	}
+	return answer + ": " + text
+}
+
+func (c *Client) Answer(ctx context.Context, who, id, answer, text string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if err := api.ValidateAnswer(answer, text); err != nil {
+		return invalid("%v", err)
+	}
+	it, err := c.Show(ctx, who, id)
+	if err != nil {
+		return err
+	}
+	if !it.IsSignOff() {
+		return &RuleError{Msg: id + " is not a sign-off"}
+	}
+	if it.Status == statusDone {
+		return &RuleError{Msg: id + " is already answered"}
+	}
+	meta, err := json.Marshal(map[string]api.WorkAnswer{"signoff": {Answer: answer, Text: text, By: who}})
+	if err != nil {
+		return err
+	}
+	if _, err := c.write(ctx, who, "update", id, "--metadata", string(meta)); err != nil {
+		return fmt.Errorf("record the answer on %s: %w", id, err)
+	}
+	if _, err := c.write(ctx, who, "close", id, "--reason="+answerLine(answer, text)); err != nil {
+		return fmt.Errorf("close %s: %w", id, err)
+	}
+	return nil
 }
 
 func (c *Client) Note(ctx context.Context, who, id, text string) error {

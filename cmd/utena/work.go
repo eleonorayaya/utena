@@ -238,6 +238,27 @@ func (f *workFilter) addFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.mine, "mine", false, "only items the caller holds (with --ready: ready tasks the caller could take)")
 }
 
+func signOffRows(list api.WorkListResponse) [][]string {
+	waits := map[string][]string{}
+	for _, it := range list.Items {
+		for _, a := range it.After {
+			waits[a] = append(waits[a], it.Title+" ("+it.ID+")")
+		}
+	}
+	var rows [][]string
+	for _, g := range list.WaitingOn {
+		if g.Type != "gate" || !slices.Contains(g.Tags, api.SignOffTag) || len(waits[g.ID]) == 0 {
+			continue
+		}
+		link := g.AwaitID
+		if link == "" {
+			link = "-"
+		}
+		rows = append(rows, []string{g.ID, g.Title, link, strings.Join(waits[g.ID], "; ")})
+	}
+	return rows
+}
+
 func (f workFilter) validate(cmd *cobra.Command, step string) error {
 	kinds := 0
 	for _, b := range []bool{f.ready || f.mine, f.blocked, f.closed} {
@@ -275,9 +296,9 @@ func workCells(it api.WorkItem) []string {
 func newWorkLs(e workCtx) *cobra.Command {
 	var c caller
 	var f workFilter
-	var all, asJSON bool
+	var all, asJSON, signOff bool
 	cmd := &cobra.Command{
-		Use:   "ls [-p PROJECT] [--tag TAG]... [--all] [--ready | --blocked | --mine | --mine --ready]",
+		Use:   "ls [-p PROJECT] [--tag TAG]... [--all] [--ready | --blocked | --mine | --mine --ready] | --sign-off [-p PROJECT]",
 		Short: "List open work as a tree, or the ready, blocked or held tasks as a table",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
@@ -289,6 +310,13 @@ func newWorkLs(e workCtx) *cobra.Command {
 			const step = "ls"
 			if err := f.validate(cmd, step); err != nil {
 				return err
+			}
+			if signOff {
+				for _, other := range []string{"tag", "all", "ready", "blocked", "mine", "json"} {
+					if cmd.Flags().Changed(other) {
+						return workUsage(cmd, step, "--sign-off does not go with --%s", other)
+					}
+				}
 			}
 			id, err := e.identify(cmd, step, c)
 			if err != nil {
@@ -306,7 +334,9 @@ func newWorkLs(e workCtx) *cobra.Command {
 			if list.NoPieces {
 				printf(cmd.ErrOrStderr(), "utena: work ls: no pieces are given to workspace %s\n", id.ws)
 			}
-			if asJSON {
+			if signOff {
+				printTable(cmd.OutOrStdout(), []string{"ID", "ASKED", "ARTIFACT", "FOR"}, signOffRows(list))
+			} else if asJSON {
 				if list.Items == nil {
 					list.Items = []api.WorkItem{}
 				}
@@ -332,6 +362,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 	addCaller(cmd, &c)
 	f.addFlags(cmd)
 	cmd.Flags().BoolVar(&all, "all", false, "include closed items")
+	cmd.Flags().BoolVar(&signOff, "sign-off", false, "list the open sign-offs: the question, the artifact and the task that waits")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
@@ -392,6 +423,12 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 			}
 		}
 	}
+	if it.Answer != nil {
+		printf(out, "answer: %s\n", it.Answer.Answer)
+		if it.Answer.Text != "" {
+			printf(out, "answer text: %s\n", it.Answer.Text)
+		}
+	}
 	now := clock()
 	printTime(out, "created", it.CreatedAt, now)
 	printTime(out, "updated", it.UpdatedAt, now)
@@ -435,9 +472,10 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 func newWorkWait(e workCtx) *cobra.Command {
 	var c caller
 	var link string
+	var signOff bool
 	cmd := &cobra.Command{
-		Use:   "wait ID TEXT [--link LINK]",
-		Short: "Make a task wait for something outside utena",
+		Use:   "wait ID TEXT [--link LINK] [--sign-off]",
+		Short: "Make a task wait for something outside utena, or for a person's answer with --sign-off",
 		Args:  exactlyTwo("ID", "TEXT"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "wait"
@@ -456,7 +494,7 @@ func newWorkWait(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			gate, err := id.client.WaitWork(cmd.Context(), args[0], api.WorkWaitRequest{Text: args[1], Link: link})
+			gate, err := id.client.WaitWork(cmd.Context(), args[0], api.WorkWaitRequest{Text: args[1], Link: link, SignOff: signOff})
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
@@ -466,6 +504,7 @@ func newWorkWait(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&link, "link", "", "a link or reference for the wait, shown as given")
+	cmd.Flags().BoolVar(&signOff, "sign-off", false, "the wait is a question a person answers with work close --answer")
 	return cmd
 }
 
@@ -569,16 +608,27 @@ func newWorkEdit(e workCtx) *cobra.Command {
 
 func newWorkClose(e workCtx) *cobra.Command {
 	var c caller
-	var reason string
+	var reason, answer string
 	var force bool
 	cmd := &cobra.Command{
-		Use:   "close ID [--reason TEXT] [--force]",
+		Use:   "close ID [--reason TEXT] [--force] [--answer approved|changes|rejected]",
 		Short: "Close an item, or with --force cancel a held or blocked task",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return e.simple(cmd, "close", c, args[0], func(ctx context.Context, client *api.Client) error {
+				if answer != "" {
+					return client.AnswerWork(ctx, args[0], answer, reason)
+				}
 				return client.CloseWork(ctx, args[0], reason, force)
 			}, func() error {
+				if cmd.Flags().Changed("answer") {
+					if force {
+						return workUsage(cmd, "close", "--answer and --force cannot go together")
+					}
+					if err := api.ValidateAnswer(answer, reason); err != nil {
+						return workUsage(cmd, "close", "%v", err)
+					}
+				}
 				if cmd.Flags().Changed("reason") {
 					if err := api.ValidateText("REASON", reason); err != nil {
 						return workUsage(cmd, "close", "%v", err)
@@ -591,6 +641,7 @@ func newWorkClose(e workCtx) *cobra.Command {
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&reason, "reason", "", "why it is closed")
 	cmd.Flags().BoolVar(&force, "force", false, "close a held or blocked task anyway (owner only)")
+	cmd.Flags().StringVar(&answer, "answer", "", "answer a sign-off: approved, changes or rejected (--reason is the text; required for changes and rejected)")
 	return cmd
 }
 
