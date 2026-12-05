@@ -1,0 +1,14 @@
+ utena  Now › Item › login-plan.md     4 wait on you  14:33 
+/work/docs/login-plan.md ──────────── lines 1-11 of 30 · 37%
+
+   Login discovery plan
+
+  The client finds the login server from the server
+  address, so a user types one value instead of two.
+
+  ## Rules
+
+  • The server address is the only required setting.
+  • A path in the address is kept; the login server is
+  looked up from its host.
+ ↑↓ scroll • / search • esc back • ? help • q quit

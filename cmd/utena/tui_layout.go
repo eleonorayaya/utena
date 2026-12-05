@@ -32,6 +32,33 @@ func tuiWrap(s string, w int) []string {
 	return out
 }
 
+func tuiWrapWords(s string, w int) []string {
+	w = max(w, 4)
+	var lines []string
+	cur := ""
+	for _, word := range strings.Fields(s) {
+		for ansi.StringWidth(word) > w {
+			if cur != "" {
+				lines, cur = append(lines, cur), ""
+			}
+			lines = append(lines, ansi.Truncate(word, w, ""))
+			word = ansi.TruncateLeft(word, w, "")
+		}
+		switch {
+		case cur == "":
+			cur = word
+		case ansi.StringWidth(cur)+1+ansi.StringWidth(word) <= w:
+			cur += " " + word
+		default:
+			lines, cur = append(lines, cur), word
+		}
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return lines
+}
+
 func tuiIndent(lines []string) []string {
 	out := make([]string, len(lines))
 	for i, l := range lines {

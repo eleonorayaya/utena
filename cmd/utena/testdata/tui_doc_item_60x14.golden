@@ -1,0 +1,150 @@
+=== a path that is its own text
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  ⏎ read it here
+
+CONTEXT ────────────────────────────────────────────────────
+  Goal    Login discovery
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+=== a relative path
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ docs/login-plan.md
+  ⏎ read /work/docs/login-plan.md
+
+CONTEXT ────────────────────────────────────────────────────
+  Goal    Login discovery
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+=== a home path
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ ~/notes/plan.md
+  ⏎ read /home/user/notes/plan.md
+
+CONTEXT ────────────────────────────────────────────────────
+  Goal    Login discovery
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+=== not a path
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ https://example.invalid/plan.md
+  Shown as given: not a local file path.
+
+CONTEXT ────────────────────────────────────────────────────
+  Goal    Login discovery
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ ↑↓ next • esc back • r refresh • ? help • q quit
+=== not a .md file
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.txt
+  Shown as given: not a .md file.
+
+CONTEXT ────────────────────────────────────────────────────
+  Goal    Login discovery
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ ↑↓ next • esc back • r refresh • ? help • q quit
+=== missing
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ docs/missing.md
+  Shown as given: file not found: /work/docs/missing.md
+
+CONTEXT ────────────────────────────────────────────────────
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ Shown as given: file not found: /work/docs/missing.md
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+=== not readable
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  Shown as given: cannot read it (permission denied).
+
+CONTEXT ────────────────────────────────────────────────────
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ Shown as given: cannot read it (permission denied).
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+=== not a regular file
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  Shown as given: not a regular file.
+
+CONTEXT ────────────────────────────────────────────────────
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ Shown as given: not a regular file.
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+=== a link to a file that is not .md
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  Shown as given: the link points to a file that is not .md.
+
+CONTEXT ────────────────────────────────────────────────────
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ Shown as given: the link points to a file that is not .md.
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+=== over the cap
+ utena  Now › Item                     4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  Shown as given: too large to open (2000000 bytes, limit 1
+  MiB).
+
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ Shown as given: too large to open (2000000 bytes, limit 1 …
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
