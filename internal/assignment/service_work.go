@@ -124,7 +124,7 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 }
 
 func (s *Service) Wait(ctx context.Context, c Caller, id string, req api.WorkWaitRequest) (string, error) {
-	gate, err := s.work.NewWait(ctx, c.Actor, id, req.Text, req.Link)
+	gate, err := s.work.NewWait(ctx, c.Actor, id, req.Text, req.Link, req.SignOff)
 	return gate, work.AppError(err)
 }
 
@@ -263,9 +263,15 @@ func (s *Service) RemoveAfter(ctx context.Context, c Caller, id, dep string) err
 	return work.AppError(s.work.RemoveAfter(ctx, c.Actor, id, dep))
 }
 
-func (s *Service) Close(ctx context.Context, c Caller, id, reason string, force bool) error {
+func (s *Service) Close(ctx context.Context, c Caller, id, reason string, force bool, answer string) error {
 	if force && c.IsAgent() {
 		return invalid("--force is for the owner, not for an agent")
+	}
+	if answer != "" {
+		if force {
+			return invalid("--answer and --force cannot go together")
+		}
+		return work.AppError(s.work.Answer(ctx, c.Actor, id, answer, reason))
 	}
 	return work.AppError(s.work.Close(ctx, c.Actor, id, reason, force))
 }

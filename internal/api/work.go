@@ -30,23 +30,55 @@ func ValidateText(what, text string) error {
 }
 
 type WorkItem struct {
-	ID          string     `json:"id"`
-	Title       string     `json:"title"`
-	Type        string     `json:"type"`
-	Status      string     `json:"status"`
-	Assignee    string     `json:"assignee,omitempty"`
-	Projects    []string   `json:"projects"`
-	Tags        []string   `json:"tags"`
-	Parent      string     `json:"parent,omitempty"`
-	After       []string   `json:"after"`
-	Notes       string     `json:"notes,omitempty"`
-	CloseReason string     `json:"close_reason,omitempty"`
-	Creator     string     `json:"creator,omitempty"`
-	CreatedAt   *time.Time `json:"created_at,omitempty"`
-	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
-	ClosedAt    *time.Time `json:"closed_at,omitempty"`
-	AwaitType   string     `json:"await_type,omitempty"`
-	AwaitID     string     `json:"await_id,omitempty"`
+	ID          string      `json:"id"`
+	Title       string      `json:"title"`
+	Type        string      `json:"type"`
+	Status      string      `json:"status"`
+	Assignee    string      `json:"assignee,omitempty"`
+	Projects    []string    `json:"projects"`
+	Tags        []string    `json:"tags"`
+	Parent      string      `json:"parent,omitempty"`
+	After       []string    `json:"after"`
+	Notes       string      `json:"notes,omitempty"`
+	CloseReason string      `json:"close_reason,omitempty"`
+	Creator     string      `json:"creator,omitempty"`
+	CreatedAt   *time.Time  `json:"created_at,omitempty"`
+	UpdatedAt   *time.Time  `json:"updated_at,omitempty"`
+	ClosedAt    *time.Time  `json:"closed_at,omitempty"`
+	AwaitType   string      `json:"await_type,omitempty"`
+	AwaitID     string      `json:"await_id,omitempty"`
+	Answer      *WorkAnswer `json:"answer,omitempty"`
+}
+
+const (
+	SignOffTag     = "sign-off"
+	AnswerApproved = "approved"
+	AnswerChanges  = "changes"
+	AnswerRejected = "rejected"
+)
+
+var Answers = []string{AnswerApproved, AnswerChanges, AnswerRejected}
+
+type WorkAnswer struct {
+	Answer string `json:"answer"`
+	Text   string `json:"text,omitempty"`
+	By     string `json:"by"`
+}
+
+func ValidateAnswer(answer, text string) error {
+	switch answer {
+	case AnswerApproved:
+	case AnswerChanges, AnswerRejected:
+		if strings.TrimSpace(text) == "" {
+			return fmt.Errorf("--answer %s needs --reason TEXT", answer)
+		}
+	default:
+		return fmt.Errorf("--answer must be one of %s", strings.Join(Answers, ", "))
+	}
+	if text != "" {
+		return ValidateText("REASON", text)
+	}
+	return nil
 }
 
 type NewWorkRequest struct {
@@ -58,8 +90,9 @@ type NewWorkRequest struct {
 }
 
 type WorkWaitRequest struct {
-	Text string `json:"text"`
-	Link string `json:"link,omitempty"`
+	Text    string `json:"text"`
+	Link    string `json:"link,omitempty"`
+	SignOff bool   `json:"sign_off,omitempty"`
 }
 
 type WorkIDResponse struct {
@@ -106,6 +139,7 @@ type WorkAfterRequest struct {
 type WorkCloseRequest struct {
 	Reason string `json:"reason,omitempty"`
 	Force  bool   `json:"force,omitempty"`
+	Answer string `json:"answer,omitempty"`
 }
 
 type WorkMoveRequest struct {
@@ -209,6 +243,10 @@ func (c *Client) RemoveWorkAfter(ctx context.Context, id, dep string) error {
 
 func (c *Client) CloseWork(ctx context.Context, id, reason string, force bool) error {
 	return c.do(ctx, http.MethodPost, workItemPath(id)+"/close", WorkCloseRequest{Reason: reason, Force: force}, nil)
+}
+
+func (c *Client) AnswerWork(ctx context.Context, id, answer, reason string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/close", WorkCloseRequest{Answer: answer, Reason: reason}, nil)
 }
 
 func (c *Client) MoveWork(ctx context.Context, id, project string) error {
