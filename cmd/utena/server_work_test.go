@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
@@ -99,6 +100,21 @@ func TestServer_HealthzStaysOkAndReportsTheSidecarInTheBodyWhileItIsNotReady(t *
 	s.stop(t)
 }
 
+func TestServer_HealthzStaysOkWithinTheBoundWhenTheSidecarNeverAnswers(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, config.EnsureWorkToken(dir))
+	s, _ := startServer(t, map[string]string{"UTENA_WORK_DIR": dir, "UTENA_WORK_SERVE_ADDR": testsupport.HangingListener(t), "UTENA_WORK_TIMEOUT": "60s"})
+	require.Eventually(t, func() bool { return get(t, "http://"+s.addr+"/hosts", "Bearer "+testsupport.Token) == 200 }, testsupport.PatientTimeout, 20*time.Millisecond)
+
+	start := time.Now()
+	status, body := s.call(t, "/healthz")
+
+	assert.Equal(t, http.StatusOK, status)
+	assert.Contains(t, body, `"work":{"status":"unavailable"`)
+	assert.Less(t, time.Since(start), 4*time.Second)
+	s.stop(t)
+}
+
 func TestServer_ASidecarThatIsGoneGivesWorkRoutes503NamingItWhileHealthzStaysOk(t *testing.T) {
 	s, side := startServer(t, nil)
 	require.Eventually(t, func() bool { return get(t, "http://"+s.addr+"/healthz", "") == 200 }, testsupport.PatientTimeout, 20*time.Millisecond)
@@ -123,6 +139,7 @@ func TestServer_AMissingTokenFileIsReportedByHealthzAndWorkStartsAgainOnceItExis
 	assert.Equal(t, http.StatusOK, status)
 	assert.Contains(t, body, `"work":{"status":"unavailable"`)
 	assert.Contains(t, body, "is not ready")
+	assert.NotContains(t, body, dir, "the unauthenticated body does not name the token file")
 
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".beads"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".beads", "serve-token"), []byte(strings.Repeat("c", 64)+"\n"), 0o600))

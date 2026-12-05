@@ -23,6 +23,7 @@ const (
 	apiRoot        = "/v0/beads"
 	apiVersion     = "v0"
 	apiSlots       = 12
+	readyTimeout   = 2 * time.Second
 	apiMaxBody     = 32 << 20
 	routeMissing   = "no such route on this server"
 	dbUnavailable  = "db_unavailable"
@@ -104,9 +105,12 @@ func (a *API) Run(ctx context.Context, actor string, args []string) ([]byte, err
 }
 
 func (a *API) Ready(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, a.timeout/2)
+	probe, cancel := context.WithTimeout(ctx, min(a.timeout/2, readyTimeout))
 	defer cancel()
-	_, err := a.request(ctx, http.MethodGet, "/ready", url.Values{"limit": {"1"}}, nil, "", false)
+	_, err := a.request(probe, http.MethodGet, "/ready", url.Values{"limit": {"1"}}, nil, "", false)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return a.unavailable("did not answer in time")
+	}
 	return err
 }
 
@@ -155,7 +159,7 @@ type problem struct {
 func (a *API) request(ctx context.Context, method, path string, query url.Values, payload any, subject string, slot bool) ([]byte, error) {
 	token, err := config.ReadWorkToken(a.dir)
 	if err != nil {
-		return nil, a.unavailable("is not ready: %v", err)
+		return nil, a.unavailable("is not ready: its token file is missing, empty or too short")
 	}
 	if slot {
 		select {

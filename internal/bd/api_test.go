@@ -18,6 +18,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 type (
@@ -275,7 +276,7 @@ func TestAPI_ASidecarThatIsDownOrATokenThatIsMissingIsUnavailableAndNamesTheSide
 
 	require.NoError(t, os.WriteFile(config.WorkTokenPath(g.Work.Dir), []byte("short\n"), 0o600))
 	_, err = g.run("owner", "show", "ut-1")
-	assertUnavailable(t, err, "shorter than")
+	assertUnavailable(t, err, "too short")
 	assert.Empty(t, g.Requests())
 }
 
@@ -508,6 +509,20 @@ func TestAPI_ReadyAnswersWhileEveryRequestSlotIsTaken(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the readiness probe waited for a slot")
 	}
+}
+
+func TestAPI_ReadyGivesUpWithinTheBoundOnASidecarThatNeverAnswers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	require.NoError(t, config.EnsureWorkToken(dir))
+	api, err := bd.NewAPI(config.Work{Dir: dir, Host: "dolt.example", Port: 3307, ServeAddr: testsupport.HangingListener(t), Timeout: "60s"}, nil)
+	require.NoError(t, err)
+
+	start := time.Now()
+	err = api.Ready(context.Background())
+
+	assertUnavailable(t, err, "did not answer in time")
+	assert.Less(t, time.Since(start), 4*time.Second)
 }
 
 func TestAPI_TheContextIsCheckedAgainAfterAWorkCallThatWasUnavailable(t *testing.T) {
