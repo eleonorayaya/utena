@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"io"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
@@ -45,7 +44,7 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	}
 	opts.noColor = env.lookupValue("NO_COLOR") != ""
 	src := tuiSource{list: client.ListWork, show: client.ShowWork}
-	model := newTUIModel(src, func() time.Time { return env.clock()() }, opts)
+	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
 	return model, nil
 }

@@ -62,23 +62,7 @@ type palette struct {
 
 func newPalette(theme config.Theme, dark, plain bool) palette {
 	pick := func(name string) color.Color {
-		c, ok := theme.Tokens[name]
-		if !ok {
-			c = config.ThemeColor{}
-		}
-		def := tuiDefaultTheme[name]
-		hex := def.Light
-		given := c.Light
-		if dark {
-			hex, given = def.Dark, c.Dark
-		}
-		if given != "" {
-			hex = given
-		}
-		if hex == "" {
-			return nil
-		}
-		return lipgloss.Color(hex)
+		return pickGiven(theme, name, dark, tuiDefault(name, dark))
 	}
 	p := palette{plain: plain, dark: dark}
 	p.accent = pick("accent")
@@ -95,10 +79,7 @@ func newPalette(theme config.Theme, dark, plain bool) palette {
 	p.ok = pick("ok")
 	p.done = pick("done")
 	p.err = pick("error")
-	p.border = p.accentAlt
-	if _, ok := theme.Tokens["border"]; ok {
-		p.border = pickGiven(theme, "border", dark, p.accentAlt)
-	}
+	p.border = pickGiven(theme, "border", dark, p.accentAlt)
 	p.pills = map[pillKind]pill{
 		pillWait:    derivePill(p.wait, pickGiven(theme, "pill_wait", dark, nil), dark),
 		pillBlocked: derivePill(p.blocked, pickGiven(theme, "pill_blocked", dark, nil), dark),
@@ -107,6 +88,18 @@ func newPalette(theme config.Theme, dark, plain bool) palette {
 		pillAccent:  derivePill(p.accent, pickGiven(theme, "pill_accent", dark, nil), dark),
 	}
 	return p
+}
+
+func tuiDefault(name string, dark bool) color.Color {
+	def := tuiDefaultTheme[name]
+	hex := def.Light
+	if dark {
+		hex = def.Dark
+	}
+	if hex == "" {
+		return nil
+	}
+	return lipgloss.Color(hex)
 }
 
 func pickGiven(theme config.Theme, name string, dark bool, fallback color.Color) color.Color {

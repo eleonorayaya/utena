@@ -23,7 +23,10 @@ func (m *tuiModel) render() string {
 	}
 	p := m.palette()
 	status := m.statusLine(p)
-	bh := m.bodyHeight(p)
+	bh := m.h - 2
+	if status != "" {
+		bh--
+	}
 	var body []string
 	switch {
 	case m.help:
