@@ -276,17 +276,23 @@ func (a *API) label(ctx context.Context, who string, c *call) ([]byte, error) {
 }
 
 func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
-	title, claim := c.str("title"), c.has("claim")
+	title, claim, metadata := c.str("title"), c.has("claim"), c.str("metadata")
 	if err := c.check(1); err != nil {
 		return nil, err
 	}
 	id := c.pos[0]
 	switch {
-	case claim && title == "":
+	case claim && title == "" && metadata == "":
 		_, err := a.send(ctx, http.MethodPost, issuePath(id)+":claim", object{"actor": who}, id)
 		return nil, err
-	case title != "" && !claim:
+	case title != "" && !claim && metadata == "":
 		return nil, a.patch(ctx, who, id, object{"title": title})
+	case metadata != "" && !claim && title == "":
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(metadata), &fields); err != nil || fields == nil {
+			return nil, c.refuse()
+		}
+		return nil, a.patch(ctx, who, id, object{"metadata": object{"merge": fields}})
 	}
 	return nil, c.refuse()
 }
