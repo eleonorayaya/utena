@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"image/color"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,9 +13,58 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-var osc8 = regexp.MustCompile("\x1b\\]8;[^\x07\x1b]*(?:\x07|\x1b\\\\)")
+func cleanRendered(s string) string {
+	var out strings.Builder
+	out.Grow(len(s))
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == 0x1b:
+			if end := sgrEnd(s[i:]); end > 0 {
+				out.WriteString(s[i : i+end])
+				i += end
+				continue
+			}
+			i += 1 + oscLen(s[i+1:])
+			continue
+		case r == '\t' || r == '\n' || !unicode.IsControl(r):
+			out.WriteString(s[i : i+n])
+		}
+		i += n
+	}
+	return out.String()
+}
 
-func stripHyperlinks(s string) string { return osc8.ReplaceAllString(s, "") }
+func sgrEnd(s string) int {
+	if len(s) < 3 || s[1] != '[' {
+		return 0
+	}
+	for j := 2; j < len(s); j++ {
+		switch c := s[j]; {
+		case c >= '0' && c <= '9' || c == ';' || c == ':':
+		case c == 'm':
+			return j + 1
+		default:
+			return 0
+		}
+	}
+	return 0
+}
+
+func oscLen(s string) int {
+	if !strings.HasPrefix(s, "]") {
+		return 0
+	}
+	for j := 1; j < len(s); j++ {
+		switch {
+		case s[j] == 0x07:
+			return j + 1
+		case s[j] == 0x1b && j+1 < len(s) && s[j+1] == '\\':
+			return j + 2
+		}
+	}
+	return len(s)
+}
 
 func cleanDoc(b []byte) string {
 	s := strings.ToValidUTF8(string(b), "\xef\xbf\xbd")
@@ -126,7 +174,7 @@ func renderDoc(md string, width int, p palette) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	lines := strings.Split(stripHyperlinks(out), "\n")
+	lines := strings.Split(cleanRendered(out), "\n")
 	for i, l := range lines {
 		lines[i] = trimTail(l)
 	}

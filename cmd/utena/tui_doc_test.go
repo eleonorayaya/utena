@@ -240,7 +240,10 @@ func TestTUIDoc_NothingFromTheFileReachesTheScreenButText(t *testing.T) {
 
 	hostile := "# Title\r\n\r\nsafe \x1b]8;;http://hidden.invalid\x1b\\link\x1b]8;;\x1b\\ text \x1b[2J done\x07 \x7f \xc2\x9b31m bidi \xe2\x80\xaeoverride\xe2\x80\xac \xe2\x80\x8e \xd8\x9c\n\n" +
 		"[a link](https://example.invalid/a)\n\n![the alt](https://example.invalid/i.png)\n\n" +
-		"| t [link](https://example.invalid/t) | b |\n|---|---|\n| 1 | 2 |\n\nbad \xff\xfe bytes\n\n\ttabbed\tcell\n"
+		"| t [link](https://example.invalid/t) | b |\n|---|---|\n| 1 | 2 |\n\nbad \xff\xfe bytes\n\n\ttabbed\tcell\n\n" +
+		"para &#27;[2J &#x1b;]0;title&#7; &#x7f; end\n\n" +
+		"| cell &#27;[2J &#x1b;]0;title&#7; &#x7f; | b |\n|---|---|\n| 1 | 2 |\n\n" +
+		"[link &#27;[2J &#x1b;]0;title&#7; &#x7f; text](https://example.invalid/n)\n"
 	m := openViewer(t, docFake(hostile), tuiOptions{}, 120, 35)
 	joined := strings.Join(m.doc.lines, "\n")
 	screen := m.View().Content
@@ -253,6 +256,15 @@ func TestTUIDoc_NothingFromTheFileReachesTheScreenButText(t *testing.T) {
 		for _, r := range []string{"\xe2\x80\xae", "\xe2\x80\xac", "\xe2\x80\x8e", "\xd8\x9c", "\xc2\x9b"} {
 			assert.NotContains(t, text, r)
 		}
+	}
+	for _, text := range []string{joined, screen} {
+		for i := 0; i < len(text); i++ {
+			c := text[i]
+			if c < 0x20 && c != '\t' && c != '\n' && c != 0x1b || c == 0x7f {
+				t.Errorf("control byte %#x on the screen or in the lines", c)
+			}
+		}
+		assert.Equal(t, text, ansi.Strip(text)[:0]+reSGR(text), "an escape sequence other than SGR")
 	}
 	stripped := ansi.Strip(joined)
 	viewHas(t, stripped, "safe link text", "done", "https://example.invalid/a", "https://example.invalid/t", "the alt", "bad ", "\xef\xbf\xbd")
@@ -606,4 +618,22 @@ func TestTUIDoc_TheItemListsTheReadKeyOnlyForAnOpenableLink(t *testing.T) {
 	m = newTestModel(f, tuiOptions{}, 120, 35)
 	settle(m, press(m, "enter"))
 	assert.NotContains(t, plain(m), "⏎ read")
+}
+
+func reSGR(s string) string {
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == 0x1b {
+			end := sgrEnd(s[i:])
+			if end == 0 {
+				out.WriteString("<BAD ESC>")
+				continue
+			}
+			out.WriteString(s[i : i+end])
+			i += end - 1
+			continue
+		}
+		out.WriteByte(s[i])
+	}
+	return out.String()
 }

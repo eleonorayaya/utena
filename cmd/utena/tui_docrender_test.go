@@ -24,12 +24,16 @@ func TestDocRender_ATabIsExpandedToFourColumnStops(t *testing.T) {
 	assert.Equal(t, "a\nb", cleanDoc([]byte("a\r\nb")))
 }
 
-func TestDocRender_TheHyperlinkStripLeavesTheText(t *testing.T) {
+func TestDocRender_CleanRenderedKeepsOnlyTextAndSGR(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "a link b", stripHyperlinks("a \x1b]8;id=1;https://x.invalid\alink\x1b]8;;\a b"))
-	assert.Equal(t, "a link b", stripHyperlinks("a \x1b]8;;https://x.invalid\x1b\\link\x1b]8;;\x1b\\ b"))
-	assert.Equal(t, "\x1b[1mbold\x1b[m", stripHyperlinks("\x1b[1mbold\x1b[m"))
+	assert.Equal(t, "a link b", cleanRendered("a \x1b]8;id=1;https://x.invalid\alink\x1b]8;;\a b"))
+	assert.Equal(t, "a link b", cleanRendered("a \x1b]8;;https://x.invalid\x1b\\link\x1b]8;;\x1b\\ b"))
+	assert.Equal(t, "\x1b[1mbold\x1b[m\x1b[38;2;1;2;3mx\x1b[m", cleanRendered("\x1b[1mbold\x1b[m\x1b[38;2;1;2;3mx\x1b[m"))
+	assert.Equal(t, "a[2J b", cleanRendered("a\x1b[2J b"))
+	assert.Equal(t, "a  c", cleanRendered("a \x1b]0;title\a c"))
+	assert.Equal(t, "ab\tc\nd", cleanRendered("a\x07b\tc\x7f\nd\xc2\x9b"))
+	assert.Equal(t, "a", cleanRendered("a\x1b]8;;unterminated"))
 }
 
 func TestDocRender_ATrimmedLineKeepsItsStyleClosed(t *testing.T) {
