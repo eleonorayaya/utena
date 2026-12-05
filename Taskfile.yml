@@ -22,6 +22,12 @@ tasks:
     env:
       UTENA_TEST_DATABASE: sqlite
 
+  test:contract:
+    cmds:
+      - go test -race -count=1 -timeout 15m ./internal/bdcontract/
+    env:
+      UTENA_CONTRACT: '1'
+
   test:postgres:
     cmds:
       - task: postgres:up

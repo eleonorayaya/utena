@@ -58,19 +58,30 @@ func Save(path string, c Config) error {
 }
 
 func writeFile(path string, data []byte, pattern string) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, pattern)
+	name, err := writeTemp(filepath.Dir(path), data, pattern)
 	if err != nil {
 		return err
 	}
-	name := tmp.Name()
-	cleanup := func(err error) error {
-		_ = tmp.Close()
+	if err := os.Rename(name, path); err != nil {
 		_ = os.Remove(name)
 		return err
+	}
+	return nil
+}
+
+func writeTemp(dir string, data []byte, pattern string) (string, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return "", err
+	}
+	name := tmp.Name()
+	cleanup := func(err error) (string, error) {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+		return "", err
 	}
 	if err := tmp.Chmod(0o600); err != nil {
 		return cleanup(err)
@@ -84,8 +95,5 @@ func writeFile(path string, data []byte, pattern string) error {
 	if err := tmp.Close(); err != nil {
 		return cleanup(err)
 	}
-	if err := os.Rename(name, path); err != nil {
-		return cleanup(err)
-	}
-	return nil
+	return name, nil
 }

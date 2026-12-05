@@ -108,9 +108,12 @@ func get(t *testing.T, url, authorization string) int {
 func TestServer_StartsWithOnlyTheEnvironmentTokenAndNoConfigDirectoryAndTrimsIt(t *testing.T) {
 	addr := freeAddr(t)
 	db := testsupport.SettingFor(t, testsupport.NewDatabaseURL(t))
+	side := newSidecar(t).vars()
 	env := environment{
 		lookup: func(name string) (string, bool) {
 			vars := map[string]string{
+				"UTENA_WORK_DIR":           side["UTENA_WORK_DIR"],
+				"UTENA_WORK_SERVE_ADDR":    side["UTENA_WORK_SERVE_ADDR"],
 				db.Env:                     db.Value,
 				"UTENA_LISTEN":             addr,
 				"UTENA_TOKEN":              testsupport.Token + "\r\n",

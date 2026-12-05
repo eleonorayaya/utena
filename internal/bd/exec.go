@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +41,7 @@ const (
 type ExitError struct {
 	Status int
 	Stderr string
+	Code   string
 }
 
 func (e *ExitError) Error() string {
@@ -94,6 +96,8 @@ func NewExec(path string, w config.Work, baseEnv []string, dial func(ctx context
 	return x, nil
 }
 
+func (x *Exec) Env() []string { return slices.Clone(x.env) }
+
 func (x *Exec) down() error { return &ServerDownError{Host: x.host, Port: x.port} }
 
 func (x *Exec) metadata() string { return filepath.Join(x.dir, ".beads", "metadata.json") }
@@ -145,11 +149,18 @@ func (x *Exec) Prepare(ctx context.Context) error {
 	return nil
 }
 
+func checkActor(actor string) error {
+	if actor == "" || strings.HasPrefix(actor, "-") || strings.IndexFunc(actor, unicode.IsSpace) >= 0 {
+		return fmt.Errorf("%w, got %q", ErrBadActor, actor)
+	}
+	return nil
+}
+
 func (x *Exec) discard() { _ = os.RemoveAll(filepath.Join(x.dir, ".beads")) }
 
 func (x *Exec) Run(ctx context.Context, actor string, args []string) ([]byte, error) {
-	if actor == "" || strings.HasPrefix(actor, "-") || strings.IndexFunc(actor, unicode.IsSpace) >= 0 {
-		return nil, fmt.Errorf("%w, got %q", ErrBadActor, actor)
+	if err := checkActor(actor); err != nil {
+		return nil, err
 	}
 	if err := deny(args); err != nil {
 		return nil, err

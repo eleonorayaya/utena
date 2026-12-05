@@ -1,6 +1,11 @@
 package bd
 
 import (
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -9,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/execfile"
 )
 
@@ -299,4 +305,93 @@ claim "$D/events"
 printf '%s' "$k" > "$c/end"
 exit "$s"
 `
+}
+
+const FakeServeContext = `{"api_version":"v0","database":"ut","capabilities":["issues.get","issues.list","issues.create","issues.update","issues.claim","issues.release","issues.close","ready.list","issues.count","dependencies.add","dependencies.remove","dependencies.blocking","issues.batchApply","extra.thing"]}`
+
+type Seen struct {
+	Method string
+	Path   string
+	Query  url.Values
+	Body   string
+	Auth   string
+}
+
+type Reply struct {
+	Status int
+	Body   string
+}
+
+type FakeServe struct {
+	Work config.Work
+
+	srv     *http.Server
+	route   func(Seen) Reply
+	mu      sync.Mutex
+	reqs    []Seen
+	context string
+	probes  int
+}
+
+func NewFakeServe(t T, route func(Seen) Reply) *FakeServe {
+	t.Helper()
+	f := &FakeServe{route: route, context: FakeServeContext}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Errorf("fake bd serve: %v", err)
+		return f
+	}
+	f.srv = &http.Server{Handler: http.HandlerFunc(f.handle), ReadHeaderTimeout: time.Minute}
+	go func() { _ = f.srv.Serve(ln) }()
+	t.Cleanup(f.Close)
+	dir := t.TempDir()
+	if err := config.EnsureWorkToken(dir); err != nil {
+		t.Errorf("fake bd serve: %v", err)
+	}
+	f.Work = config.Work{Dir: dir, Host: "dolt.example", Port: 3307, ServeAddr: ln.Addr().String(), Timeout: "5s"}
+	return f
+}
+
+func (f *FakeServe) handle(w http.ResponseWriter, r *http.Request) {
+	data, _ := io.ReadAll(r.Body)
+	s := Seen{Method: r.Method, Path: strings.TrimPrefix(r.URL.Path, apiRoot), Query: r.URL.Query(), Body: string(data), Auth: r.Header.Get("Authorization")}
+	var rep Reply
+	if s.Path == "/context" {
+		f.mu.Lock()
+		f.probes++
+		rep = Reply{Status: http.StatusOK, Body: f.context}
+		f.mu.Unlock()
+	} else {
+		f.mu.Lock()
+		f.reqs = append(f.reqs, s)
+		f.mu.Unlock()
+		rep = f.route(s)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(rep.Status)
+	_, _ = w.Write([]byte(rep.Body))
+}
+
+func (f *FakeServe) Close() {
+	if f.srv != nil {
+		_ = f.srv.Shutdown(context.Background())
+	}
+}
+
+func (f *FakeServe) Requests() []Seen {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Seen(nil), f.reqs...)
+}
+
+func (f *FakeServe) Probes() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.probes
+}
+
+func (f *FakeServe) SetContext(body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.context = body
 }

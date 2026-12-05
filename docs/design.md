@@ -17,7 +17,7 @@ The utena server keeps its state in one database, Postgres or SQLite, chosen by 
 
 ## Work database
 
-Work items live in bd, in a Dolt database named `ut`, separate from the utena server database above (the record database). Only the utena server runs bd: it holds the `work` settings, creates the bd project directory on first use, and runs every command, acting as `owner` or as the agent named by the `Utena-Agent` header. The CLI sends HTTP requests only, so a client machine needs neither bd nor Dolt.
+Work items live in bd, in a Dolt database named `ut`, separate from the utena server database above (the record database). Only the utena server talks to bd, and only over bd's HTTP API (`bd serve`), which a sidecar, `utena server bd`, runs in front of Dolt from the same `work` settings; the sidecar creates the bd project directory on first use. The server sends every command as `owner` or as the agent named by the `Utena-Agent` header. The CLI sends HTTP requests only, so a client machine needs neither bd nor Dolt.
 
 - Dolt is a separate process (a sidecar next to the server, or a service on the machine). The utena server dials it, never starts, stops or supervises it, and reports `unavailable` while it is down.
 - One server per Dolt. Project names are unique across hosts (a service check), because bd labels carry only the name.

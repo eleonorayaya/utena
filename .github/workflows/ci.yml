@@ -66,6 +66,17 @@ jobs:
         run: |
           UTENA_TOKEN=$(openssl rand -hex 32)
           export UTENA_TOKEN
+          # /healthz reports the work service (a down sidecar adds a "work" entry to the body, so the exact body below
+          # proves the probe was answered). CI has no Dolt, so a static server stands in for bd serve:
+          # it answers the readiness probe with a file and ignores the token, so this proves the probe
+          # reaches the port, not that the token is sent (the Go tests and the contract test cover that)
+          export UTENA_WORK_DIR="$RUNNER_TEMP/work" UTENA_WORK_SERVE_ADDR=127.0.0.1:31412
+          mkdir -p "$UTENA_WORK_DIR/.beads"
+          openssl rand -hex 32 >"$UTENA_WORK_DIR/.beads/serve-token"
+          python3 -m http.server 31412 --bind 127.0.0.1 --directory .github/ci/bd-serve-stub >/dev/null 2>&1 &
+          sidecar=$!
+          curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors "http://$UTENA_WORK_SERVE_ADDR/v0/beads/ready" >/dev/null ||
+            { echo "the stand-in sidecar did not start" >&2; exit 1; }
           if [ "$DATABASE" = sqlite ]; then
             out/utena server --sqlite "$RUNNER_TEMP/utena/record.db" >"$RUNNER_TEMP/server.log" 2>&1 &
           else
@@ -81,6 +92,7 @@ jobs:
           kill -TERM "$pid"
           wait "$pid" || { echo "server exited with status $? after SIGTERM" >&2; exit 1; }
           echo "server stopped with exit 0 on SIGTERM"
+          kill "$sidecar"
 
       - name: Server log
         if: failure() && steps.server.outcome == 'failure'
@@ -98,11 +110,30 @@ jobs:
         run: |
           token=$(openssl rand -hex 32)
           docker run -d --name utena-ci -p 127.0.0.1:8484:8484 \
-            -e UTENA_TOKEN="$token" -e UTENA_SQLITE=/data/record.db utena-ci
+            -e UTENA_TOKEN="$token" -e UTENA_SQLITE=/data/record.db -e UTENA_WORK_SERVE_ADDR=127.0.0.1:31412 utena-ci
+          # /healthz reports the work service: a token file and the same static stand-in for bd serve as the
+          # server check, served by a pinned busybox container in the server's network; it ignores the token
+          docker exec utena-ci sh -c 'mkdir -p /var/lib/utena/work/.beads && head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n" >/var/lib/utena/work/.beads/serve-token'
+          docker run -d --name utena-ci-sidecar --network container:utena-ci -v "$PWD/.github/ci/bd-serve-stub:/stub:ro" \
+            docker.io/busybox:1.37.0 httpd -f -p 127.0.0.1:31412 -h /stub
+          for _ in $(seq 30); do
+            docker exec utena-ci wget -qO- http://127.0.0.1:31412/v0/beads/ready >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec utena-ci wget -qO- http://127.0.0.1:31412/v0/beads/ready >/dev/null ||
+            { echo "the stand-in sidecar did not start" >&2; exit 1; }
           body=$(curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://127.0.0.1:8484/healthz) ||
             { echo "no healthy answer from /healthz" >&2; exit 1; }
           test "$body" = '{"status":"ok"}' || { echo "unexpected /healthz body: $body" >&2; exit 1; }
           echo "/healthz ok: $body"
+
+      - name: Sidecar entrypoint check
+        run: |
+          docker run --rm --entrypoint bd utena-ci version
+          code=0
+          err=$(docker run --rm -e UTENA_WORK_SERVE_ADDR=0.0.0.0:1 utena-ci bd 2>&1) || code=$?
+          test "$code" = 2 || { echo "server bd exited $code, not 2: $err" >&2; exit 1; }
+          case "$err" in *work.serve_addr*) ;; *) echo "no work.serve_addr in: $err" >&2; exit 1 ;; esac
 
       - name: Container log
         if: failure() && steps.image.outcome == 'failure'

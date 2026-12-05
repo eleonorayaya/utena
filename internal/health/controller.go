@@ -1,8 +1,10 @@
 package health
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
 
@@ -12,10 +14,13 @@ import (
 type Controller struct {
 	service *Service
 	logger  *slog.Logger
+	workOK  atomic.Bool
 }
 
 func NewController(service *Service, logger *slog.Logger) *Controller {
-	return &Controller{service: service, logger: logger}
+	c := &Controller{service: service, logger: logger}
+	c.workOK.Store(true)
+	return c
 }
 
 func (c *Controller) Routes() chi.Router {
@@ -25,10 +30,18 @@ func (c *Controller) Routes() chi.Router {
 }
 
 func (c *Controller) Get(w http.ResponseWriter, r *http.Request) {
-	if err := c.service.Check(r.Context()); err != nil {
+	report, err := c.service.Check(r.Context())
+	if err != nil {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return
 	}
+	if ok := report.Work == nil; c.workOK.Swap(ok) != ok {
+		if ok {
+			c.logger.InfoContext(r.Context(), "work service ready again")
+		} else {
+			c.logger.WarnContext(r.Context(), "work service not ready", "detail", report.Work.Detail, "cause", report.Work.Cause)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write([]byte(`{"status":"ok"}` + "\n"))
+	_ = json.NewEncoder(w).Encode(report)
 }
