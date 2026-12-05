@@ -1,7 +1,10 @@
 package health_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/server"
@@ -20,7 +24,7 @@ import (
 func get(t *testing.T, db *database.DB) (*http.Response, string, time.Duration) {
 	t.Helper()
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db), logger)))
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db, nil), logger)))
 	t.Cleanup(srv.Close)
 	start := time.Now()
 	resp, err := http.Get(srv.URL + "/healthz")
@@ -38,6 +42,73 @@ func TestController_HealthzIsOkWithTheDatabaseUp(t *testing.T) {
 
 	assert.Equal(t, 200, resp.StatusCode)
 	assert.JSONEq(t, `{"status":"ok"}`, body)
+}
+
+type probe func(ctx context.Context) error
+
+func (p probe) Ready(ctx context.Context) error { return p(ctx) }
+
+func getWithWork(t *testing.T, p health.Probe) (*http.Response, string) {
+	t.Helper()
+	logger := testsupport.Logger()
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(testsupport.NewDB(t), p), logger)))
+	t.Cleanup(srv.Close)
+	resp, err := http.Get(srv.URL + "/healthz")
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp, string(body)
+}
+
+func TestController_HealthzIsOkWhenTheWorkServiceIsReady(t *testing.T) {
+	t.Parallel()
+
+	resp, body := getWithWork(t, probe(func(context.Context) error { return nil }))
+
+	assert.Equal(t, 200, resp.StatusCode)
+	assert.JSONEq(t, `{"status":"ok"}`, body)
+}
+
+func TestController_HealthzIs503NamingTheWorkServiceWhenItIsNotReady(t *testing.T) {
+	t.Parallel()
+	named := apperror.New(apperror.Unavailable, "the work service (bd serve at 127.0.0.1:31412) is not reachable: is the sidecar running?")
+	tests := map[string]struct {
+		err  error
+		want string
+	}{
+		"the sidecar":   {named, "bd serve at 127.0.0.1:31412"},
+		"dolt":          {errors.New("the work database server is not reachable at dolt.example:3307"), "not reachable at dolt.example:3307"},
+		"anything else": {errors.New("boom"), "boom"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			resp, body := getWithWork(t, probe(func(context.Context) error { return tc.err }))
+
+			assert.Equal(t, 503, resp.StatusCode)
+			assert.Contains(t, body, `"category":"unavailable"`)
+			assert.Contains(t, body, tc.want)
+		})
+	}
+}
+
+func TestController_HealthzChecksTheDatabaseBeforeTheWorkService(t *testing.T) {
+	t.Parallel()
+	called := false
+	db := testsupport.NewDB(t)
+	require.NoError(t, db.Close())
+	logger := testsupport.Logger()
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db, probe(func(context.Context) error { called = true; return nil })), logger)))
+	t.Cleanup(srv.Close)
+
+	resp, err := http.Get(srv.URL + "/healthz")
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+
+	assert.Equal(t, 503, resp.StatusCode)
+	assert.False(t, called)
 }
 
 func TestController_HealthzIs503WithTheConnectionClosed(t *testing.T) {

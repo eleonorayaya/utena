@@ -100,6 +100,13 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			if err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
+			if err := workSettings.MissingServe(); err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
+			workAPI, err := bd.NewAPI(workSettings, nil)
+			if err != nil {
+				return fail(exitcode.Usage, "work: %v", err)
+			}
 			s := cfg.Server
 			oidcMode := s.Auth == config.AuthOIDC
 			var token string
@@ -148,23 +155,11 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			hosts := host.NewService(host.NewStore(db))
 			repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 			rosters := roster.NewService(roster.NewStore(db), hosts)
-			bdPath := ""
-			if env.lookPath != nil {
-				bdPath, _ = env.lookPath("bd")
-			}
-			var baseEnv []string
-			if env.environ != nil {
-				baseEnv = env.environ()
-			}
-			executor, err := bd.NewExec(bdPath, workSettings, baseEnv, env.dial)
-			if err != nil {
-				return fail(exitcode.Usage, "work: %v", err)
-			}
-			workClient := work.NewClient(executor, workSettings.TimeoutValue())
+			workClient := work.NewClient(workAPI, workSettings.TimeoutValue())
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient)
 			controllers := []server.Controller{
-				health.NewController(health.NewService(db), logger),
+				health.NewController(health.NewService(db, workAPI), logger),
 				host.NewController(hosts, logger),
 				roster.NewController(rosters, logger),
 				repo.NewController(repos, logger),
