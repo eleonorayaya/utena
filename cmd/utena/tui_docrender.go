@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image/color"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"charm.land/glamour/v2"
@@ -27,7 +26,7 @@ func cleanRendered(s string) string {
 			}
 			i += 1 + oscLen(s[i+1:])
 			continue
-		case r == '\t' || r == '\n' || !unicode.IsControl(r):
+		case r == '\t' || r == '\n' || !tuiUnsafeRune(r):
 			out.WriteString(s[i : i+n])
 		}
 		i += n
@@ -57,6 +56,8 @@ func oscLen(s string) int {
 	}
 	for j := 1; j < len(s); j++ {
 		switch {
+		case s[j] == '\n':
+			return j
 		case s[j] == 0x07:
 			return j + 1
 		case s[j] == 0x1b && j+1 < len(s) && s[j+1] == '\\':

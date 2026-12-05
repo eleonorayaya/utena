@@ -117,6 +117,9 @@ func (m *tuiModel) docHeight() int {
 }
 
 func (m *tuiModel) openDoc() tea.Cmd {
+	if m.item.wait.link == "" {
+		return nil
+	}
 	path, reason := m.docTarget()
 	if reason != "" {
 		m.docErr = reason

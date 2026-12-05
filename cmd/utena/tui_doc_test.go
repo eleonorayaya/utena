@@ -147,6 +147,19 @@ func TestTUIDoc_ALinkThatIsNotAReadableMarkdownPathNeverCallsReadDoc(t *testing.
 	}
 }
 
+func TestTUIDoc_EnterOnAnItemWithNoLinkSaysNothingAndReadsNothing(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	f.list.WaitingOn[2].AwaitID = ""
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	settle(m, press(m, "enter"))
+	settle(m, press(m, "enter"))
+	assert.Empty(t, f.reads)
+	assert.Empty(t, m.docErr)
+	assert.Equal(t, screenItem, m.screen)
+}
+
 func TestTUIDoc_RenderingNeverReadsAndOneEnterReadsOnce(t *testing.T) {
 	t.Parallel()
 
@@ -241,7 +254,8 @@ func TestTUIDoc_NothingFromTheFileReachesTheScreenButText(t *testing.T) {
 	hostile := "# Title\r\n\r\nsafe \x1b]8;;http://hidden.invalid\x1b\\link\x1b]8;;\x1b\\ text \x1b[2J done\x07 \x7f \xc2\x9b31m bidi \xe2\x80\xaeoverride\xe2\x80\xac \xe2\x80\x8e \xd8\x9c\n\n" +
 		"[a link](https://example.invalid/a)\n\n![the alt](https://example.invalid/i.png)\n\n" +
 		"| t [link](https://example.invalid/t) | b |\n|---|---|\n| 1 | 2 |\n\nbad \xff\xfe bytes\n\n\ttabbed\tcell\n\n" +
-		"para &#27;[2J &#x1b;]0;title&#7; &#x7f; end\n\n" +
+		"para &#27;[2J &#x1b;]0;title&#7; &#x7f; &#x202e; &#x2066; &#x200e; &#x61c; end\n\n" +
+		"z &#27;]0;unterminated\n\nafter-marker\n\n" +
 		"| cell &#27;[2J &#x1b;]0;title&#7; &#x7f; | b |\n|---|---|\n| 1 | 2 |\n\n" +
 		"[link &#27;[2J &#x1b;]0;title&#7; &#x7f; text](https://example.invalid/n)\n"
 	m := openViewer(t, docFake(hostile), tuiOptions{}, 120, 35)
@@ -253,10 +267,11 @@ func TestTUIDoc_NothingFromTheFileReachesTheScreenButText(t *testing.T) {
 		assert.NotContains(t, text, "\x07")
 		assert.NotContains(t, text, "\x7f")
 		assert.NotContains(t, text, "\r")
-		for _, r := range []string{"\xe2\x80\xae", "\xe2\x80\xac", "\xe2\x80\x8e", "\xd8\x9c", "\xc2\x9b"} {
+		for _, r := range []string{"\xe2\x80\xae", "\xe2\x80\xac", "\xe2\x80\x8e", "\xd8\x9c", "\xc2\x9b", "\xe2\x81\xa6"} {
 			assert.NotContains(t, text, r)
 		}
 	}
+	assert.Contains(t, joined, "after-marker")
 	for _, text := range []string{joined, screen} {
 		for i := 0; i < len(text); i++ {
 			c := text[i]

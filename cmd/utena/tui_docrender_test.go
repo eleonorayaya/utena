@@ -34,6 +34,8 @@ func TestDocRender_CleanRenderedKeepsOnlyTextAndSGR(t *testing.T) {
 	assert.Equal(t, "a  c", cleanRendered("a \x1b]0;title\a c"))
 	assert.Equal(t, "ab\tc\nd", cleanRendered("a\x07b\tc\x7f\nd\xc2\x9b"))
 	assert.Equal(t, "a", cleanRendered("a\x1b]8;;unterminated"))
+	assert.Equal(t, "a\nafter", cleanRendered("a\x1b]0;unterminated\nafter"))
+	assert.Equal(t, "abcde", cleanRendered("a\xe2\x80\xaeb\xe2\x81\xa6c\xe2\x80\x8ed\xd8\x9ce"))
 }
 
 func TestDocRender_ATrimmedLineKeepsItsStyleClosed(t *testing.T) {
