@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/assignment"
@@ -84,27 +85,18 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				return &exitCodeError{code: code}
 			}
 
-			path, pathErr := config.Path(env.lookup, env.userConfigDir)
-			_, hasEnvToken := env.lookup(config.EnvToken)
-			var cfg config.Config
-			cfg.Server.Defaults()
-			cfg.Work.Defaults()
-			if pathErr == nil {
-				if _, err := config.Load(path, &cfg); err != nil {
-					return fail(exitcode.Failure, "%s: %v", path, err)
-				}
+			loaded, err := readConfig(env)
+			if err != nil {
+				return fail(exitcode.Failure, "%v", err)
 			}
+			cfg, path, pathErr := loaded.cfg, loaded.path, loaded.pathErr
+			_, hasEnvToken := env.lookup(config.EnvToken)
 			cfg.Server.ApplyEnv(env.lookup)
 			cfg.Server.ApplyFlags(cmd.Flags())
-			cfg.Work.ApplyEnv(env.lookup)
-			cfg.Work.ApplyFlags(cmd.Flags())
 			if err := cfg.Server.Validate(); err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
-			if err := cfg.Work.Validate(); err != nil {
-				return fail(exitcode.Usage, "%v", err)
-			}
-			workSettings, err := resolveWork(env, cfg.Work)
+			workSettings, err := workFrom(env, cmd.Flags(), cfg.Work)
 			if err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
@@ -197,6 +189,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	flagSettings.RegisterFlags(cmd.Flags())
 	var flagWork config.Work
 	flagWork.RegisterFlags(cmd.Flags())
+	cmd.AddCommand(newServerBD(stderr, env))
 	return cmd
 }
 
@@ -212,6 +205,34 @@ func loginController(s config.Server, logger *slog.Logger) *oidc.Controller {
 		return nil
 	}
 	return c
+}
+
+type loadedConfig struct {
+	cfg     config.Config
+	path    string
+	pathErr error
+}
+
+func readConfig(env environment) (loadedConfig, error) {
+	l := loadedConfig{}
+	l.path, l.pathErr = config.Path(env.lookup, env.userConfigDir)
+	l.cfg.Server.Defaults()
+	l.cfg.Work.Defaults()
+	if l.pathErr == nil {
+		if _, err := config.Load(l.path, &l.cfg); err != nil {
+			return l, fmt.Errorf("%s: %v", l.path, err)
+		}
+	}
+	return l, nil
+}
+
+func workFrom(env environment, flags *pflag.FlagSet, w config.Work) (config.Work, error) {
+	w.ApplyEnv(env.lookup)
+	w.ApplyFlags(flags)
+	if err := w.Validate(); err != nil {
+		return config.Work{}, err
+	}
+	return resolveWork(env, w)
 }
 
 func resolveWork(env environment, w config.Work) (config.Work, error) {

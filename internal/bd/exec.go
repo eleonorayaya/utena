@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -93,6 +94,8 @@ func NewExec(path string, w config.Work, baseEnv []string, dial func(ctx context
 	}
 	return x, nil
 }
+
+func (x *Exec) Env() []string { return slices.Clone(x.env) }
 
 func (x *Exec) down() error { return &ServerDownError{Host: x.host, Port: x.port} }
 

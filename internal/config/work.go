@@ -3,6 +3,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,6 +20,7 @@ type Work struct {
 	Port        int    `json:"port,omitempty"`
 	Timeout     string `json:"timeout,omitempty"`
 	InitTimeout string `json:"init_timeout,omitempty"`
+	ServeAddr   string `json:"serve_addr,omitempty"`
 
 	badPort string
 }
@@ -45,6 +48,7 @@ func workSettings() []workSetting {
 		{"work.host", "UTENA_WORK_HOST", "work-host", "host where the separately run Dolt server listens"},
 		{"work.port", "UTENA_WORK_PORT", "work-port", "port of the separately run Dolt server, 1 to 65535"},
 		{"work.timeout", "UTENA_WORK_TIMEOUT", "work-timeout", "timeout of each bd call, a positive Go duration"},
+		{"work.serve_addr", "UTENA_WORK_SERVE_ADDR", "work-serve-addr", "loopback host:port where bd serve listens, a numeric IP such as 127.0.0.1:31412"},
 		{"work.init_timeout", "UTENA_WORK_INIT_TIMEOUT", "work-init-timeout", "timeout of the first-use database creation, a positive Go duration"},
 	}
 }
@@ -61,6 +65,8 @@ func (w *Work) field(key string) *string {
 		return &w.Timeout
 	case "work.init_timeout":
 		return &w.InitTimeout
+	case "work.serve_addr":
+		return &w.ServeAddr
 	}
 	return nil
 }
@@ -163,10 +169,41 @@ func (w Work) Validate() error {
 			return fmt.Errorf("work.timeout must be a positive duration such as 30s, got %q", w.Timeout)
 		}
 	}
+	if w.ServeAddr != "" {
+		if err := validServeAddr(w.ServeAddr); err != nil {
+			return err
+		}
+	}
 	if w.InitTimeout != "" {
 		if d, err := time.ParseDuration(w.InitTimeout); err != nil || d <= 0 {
 			return fmt.Errorf("work.init_timeout must be a positive duration such as 2m, got %q", w.InitTimeout)
 		}
+	}
+	return nil
+}
+
+func validServeAddr(addr string) error {
+	bad := func() error {
+		return fmt.Errorf("work.serve_addr must be a loopback host:port with a numeric IP in 127.0.0.0/8 or ::1 and a port from 1 to 65535, got %q", addr)
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return bad()
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || ip.Zone() != "" || ip.Is4In6() || !ip.IsLoopback() {
+		return bad()
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
+		return bad()
+	}
+	return nil
+}
+
+func (w Work) MissingServe() error {
+	if w.ServeAddr == "" {
+		return errors.New("work.serve_addr is not set: set it (UTENA_WORK_SERVE_ADDR or --work-serve-addr) to the loopback host:port where bd serve listens")
 	}
 	return nil
 }
