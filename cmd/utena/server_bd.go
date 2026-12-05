@@ -32,6 +32,9 @@ func newServerBD(stderr io.Writer, env environment) *cobra.Command {
 			if err := settings.MissingServe(); err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
+			if err := settings.BDDirRefused(); err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
 			bdPath := ""
 			if env.lookPath != nil {
 				bdPath, _ = env.lookPath("bd")

@@ -26,7 +26,7 @@ RUN apk add --no-cache build-base git icu-dev \
 FROM docker.io/alpine:3.24
 
 ENV UTENA_LISTEN=0.0.0.0:8484
-ENV UTENA_WORK_DIR=/var/lib/utena/work
+ENV UTENA_WORK_DIR=/srv/utena/work
 
 RUN apk add --no-cache ca-certificates git icu-libs
 

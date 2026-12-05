@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -177,6 +178,39 @@ func (w Work) Validate() error {
 	if w.InitTimeout != "" {
 		if d, err := time.ParseDuration(w.InitTimeout); err != nil || d <= 0 {
 			return fmt.Errorf("work.init_timeout must be a positive duration such as 2m, got %q", w.InitTimeout)
+		}
+	}
+	return nil
+}
+
+// bdDeniedPrefixes mirrors bd's SEC-003 rule (isPathInSafeBoundary in internal/beads/context.go) at BD_VERSION 1.3.4:
+// bd refuses a .beads under these. Re-check it whenever BD_VERSION changes. It is a fail-fast, not the authority, so it
+// leaves out the home-directory rule and under-refuses where bd would accept.
+var bdDeniedPrefixes = []string{"/etc", "/usr", "/var", "/root", "/System", "/Library", "/bin", "/sbin", "/opt", "/private"}
+
+// bdAllowedPrefixes are the carve-outs bd makes inside the denied prefixes (os.TempDir() is the third, see BDDirRefused).
+var bdAllowedPrefixes = []string{"/var/tmp", "/var/home"}
+
+func underPath(path, prefix string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+
+// BDDirRefused reports whether bd 1.3.4 would refuse work.dir as unsafe, so that `utena server bd` can stop before it
+// runs bd. Local and contract rigs run under $TMPDIR, which bd accepts, so that is exempt here too.
+func (w Work) BDDirRefused() error {
+	dir := filepath.Clean(w.Dir)
+	if w.Dir == "" || !filepath.IsAbs(dir) {
+		return nil
+	}
+	for _, allowed := range append([]string{os.TempDir()}, bdAllowedPrefixes...) {
+		if underPath(dir, filepath.Clean(allowed)) {
+			return nil
+		}
+	}
+	for _, denied := range bdDeniedPrefixes {
+		if underPath(dir, denied) {
+			return fmt.Errorf("work.dir %q is not usable: bd refuses a work directory under system directories (%s); set work.dir (UTENA_WORK_DIR) elsewhere, such as /srv/utena/work",
+				w.Dir, strings.Join(bdDeniedPrefixes, ", "))
 		}
 	}
 	return nil
