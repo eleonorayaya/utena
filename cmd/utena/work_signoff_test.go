@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -117,6 +118,25 @@ func TestWorkLs_SignOffListsTheOpenQuestions(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID     ASKED     ARTIFACT      FOR\nut-g1  Ship it?  docs/plan.md  Build (ut-1.1)\n", stdout)
+}
+
+func TestWorkLs_SignOffAsAnAgentWithGoalsListsOnlyTheSignOffsUnderThem(t *testing.T) {
+	t.Parallel()
+	p := scopeWorld(t)
+	other := strings.NewReplacer("ut-g1", "ut-g3", "Ship it?", "Elsewhere?").Replace(aSignOff)
+	p.shim.ReplyFor("list", list(
+		item("ut-1", "Piece one", "epic", "open", "", "", "project:alpha"),
+		rawTask("ut-1.1", "Build", "open", "ut-1", "ut-g1"),
+		rawTask("ut-3.1", "Other work", "open", "ut-3", "ut-g3"),
+		aSignOff,
+		other,
+	), "", 0)
+
+	code, stdout, stderr := p.run("work", "ls", "--sign-off", "-w", "ws", "--as", "impl")
+
+	assert.Equal(t, 0, code)
+	assert.Equal(t, "ID     ASKED     ARTIFACT      FOR\nut-g1  Ship it?  docs/plan.md  Build (ut-1.1)\n", stdout)
+	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\n", stderr)
 }
 
 func TestWorkLs_SignOffWithNothingOpenPrintsNothing(t *testing.T) {
