@@ -28,12 +28,7 @@ func TestAgentRunClaude_TheMergeAndMoveProgramsAreArgumentsAndNotScriptText(t *t
 	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1", "go")
 	equal(t, 0, code, stderr)
 
-	var run []string
-	for _, call := range callsOf(runner, "run") {
-		if !slices.Contains(call, "--wait") {
-			run = call
-		}
-	}
+	run := rawPaneRun(runner)
 	require.NotNil(t, run)
 	script := run[slices.Index(run, "-c")+1]
 	tail := run[slices.Index(run, "-c")+2:]

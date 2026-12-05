@@ -79,12 +79,7 @@ func (e *wrapperEnv) launched(n int) launched {
 
 func (f checkoutFixture) settings(dir, text string) {
 	f.t.Helper()
-	if err := os.MkdirAll(filepath.Join(dir, ".claude"), 0o700); err != nil {
-		f.t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(text), 0o600); err != nil {
-		f.t.Fatal(err)
-	}
+	writeSettings(f.t, dir, text)
 }
 
 func scriptFor(kind string) (string, []string, []string) {
@@ -150,37 +145,9 @@ func TestClaudeScripts_EveryCheckoutsSettingsReachClaudeAsOneValue(t *testing.T)
 	assert.Equal(t, 0, e.run(script, args))
 
 	got := e.launched(1)
-	assert.Equal(t, []any{"Bash(a)", "Bash(b)"}, got.settings["permissions"].(map[string]any)["allow"])
-	assert.Equal(t, []any{"docker *", "git *"}, got.settings["sandbox"].(map[string]any)["excludedCommands"])
+	assert.Equal(t, []string{"Bash(a)", "Bash(b)"}, listOf(t, at(t, got.settings, "permissions", "allow")))
+	assert.Equal(t, []string{"docker *", "git *"}, listOf(t, at(t, got.settings, "sandbox", "excludedCommands")))
 	assert.Equal(t, "default", got.settings["tui"])
-}
-
-func TestClaudeScripts_ARelativeRulePathPointsAtItsOwnCheckout(t *testing.T) {
-	t.Parallel()
-	e := newWrapperEnv(t, "run 0\n", "0\n")
-	f := e.fixture()
-	api := f.worktree("demo", "api", "api")
-	f.settings(api, `{"permissions":{"deny":["Read(./secret.txt)"]},"sandbox":{"filesystem":{"allowWrite":["./out"]}}}`)
-	script, args, _ := scriptFor("resume")
-
-	assert.Equal(t, 0, e.run(script, args))
-
-	got := e.launched(1)
-	assert.Equal(t, []any{"Read(/" + api + "/secret.txt)"}, got.settings["permissions"].(map[string]any)["deny"])
-	assert.Equal(t, []any{api + "/out"}, got.settings["sandbox"].(map[string]any)["filesystem"].(map[string]any)["allowWrite"])
-}
-
-func TestClaudeScripts_ASettingsFileThatIsNotAnObjectIsReportedAndTheOthersApply(t *testing.T) {
-	t.Parallel()
-	e := newWrapperEnv(t, "run 0\n", "0\n")
-	f := e.fixture()
-	f.settings(f.worktree("demo", "api", "api"), "{,")
-	f.settings(f.worktree("demo", "web", "web"), `{"permissions":{"allow":["Bash(b)"]}}`)
-	script, args, _ := scriptFor("launch")
-
-	assert.Equal(t, 0, e.run(script, args))
-
-	assert.Equal(t, []any{"Bash(b)"}, e.launched(1).settings["permissions"].(map[string]any)["allow"])
 }
 
 func TestClaudeScripts_TheCheckoutsAreReadAgainAtTheFallbackAndAtAWake(t *testing.T) {

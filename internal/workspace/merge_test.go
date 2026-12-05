@@ -27,14 +27,20 @@ func newMergeEnv(t *testing.T) *mergeEnv {
 	return &mergeEnv{t: t, root: root}
 }
 
-// checkout writes settings as the checkout's .claude/settings.json (none when it is empty) and returns its path.
+// writeSettings writes text as dir's .claude/settings.json (none when it is empty).
+func writeSettings(t *testing.T, dir, text string) {
+	t.Helper()
+	require(t, os.MkdirAll(filepath.Join(dir, ".claude"), 0o700))
+	if text != "" {
+		require(t, os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(text), 0o600))
+	}
+}
+
+// checkout makes the checkout name under the root with those settings and returns its path.
 func (e *mergeEnv) checkout(name, settings string) string {
 	e.t.Helper()
 	dir := filepath.Join(e.root, name)
-	require(e.t, os.MkdirAll(filepath.Join(dir, ".claude"), 0o700))
-	if settings != "" {
-		require(e.t, os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(settings), 0o600))
-	}
+	writeSettings(e.t, dir, settings)
 	return dir
 }
 

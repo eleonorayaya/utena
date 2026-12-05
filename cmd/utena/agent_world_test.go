@@ -288,11 +288,19 @@ func withoutPrograms(call []string) []string {
 	})
 }
 
-func paneRun(runner *rex.FakeRunner) []string {
+// rawPaneRun is the call that starts the agent's pane (the first `run` without `--wait`), as made.
+func rawPaneRun(runner *rex.FakeRunner) []string {
 	for _, call := range callsOf(runner, "run") {
 		if !slices.Contains(call, "--wait") {
-			return withoutPrograms(call)
+			return call
 		}
+	}
+	return nil
+}
+
+func paneRun(runner *rex.FakeRunner) []string {
+	if call := rawPaneRun(runner); call != nil {
+		return withoutPrograms(call)
 	}
 	return nil
 }
