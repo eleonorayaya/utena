@@ -1,0 +1,112 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"github.com/eleonorayaya/utena/internal/api"
+)
+
+func TestDeriveTuiData_WaitsAreOrderedAndPairedWithTheirGoal(t *testing.T) {
+	t.Parallel()
+
+	data := deriveTuiData(tuiFixture())
+	var ids, kinds []string
+	for _, w := range data.waits {
+		ids = append(ids, w.id)
+		kinds = append(kinds, w.kind)
+	}
+	equal(t, []string{"ut-g3", "ut-g2", "ut-g1", "ut-p4.1"}, ids)
+	equal(t, []string{"sign-off", "sign-off", "sign-off", "blocked"}, kinds)
+	first := data.waits[0]
+	equal(t, "ut-p3.1", first.task.ID)
+	equal(t, "Login discovery", first.goal.Title)
+	equal(t, "demo", first.project)
+	equal(t, "docs/login-plan.md", first.link)
+	last := data.waits[3]
+	equal(t, "Retry queue for outbound mail", last.goal.Title)
+	equal(t, "ut-p4.1", last.task.ID)
+}
+
+func TestDeriveTuiData_GoalStatesFollowTheirTasks(t *testing.T) {
+	t.Parallel()
+
+	data := deriveTuiData(tuiFixture())
+	var got []string
+	for _, g := range data.goals {
+		got = append(got, g.item.Title+": "+g.state)
+	}
+	equal(t, []string{
+		"Shared server storage: waiting on you",
+		"Sign-off flow: waiting on you",
+		"Login discovery: waiting on you",
+		"Retry queue for outbound mail: blocked",
+		"Dashboard: working",
+		"Nightly export job: working",
+		"Settings page redesign: working",
+		"Mobile client: ready",
+	}, got)
+}
+
+func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		list api.WorkListResponse
+		want []string
+	}{
+		{"a plain wait is a wait", api.WorkListResponse{
+			Items:     []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Parent: "ut-a", After: []string{"ut-g"}}, {ID: "ut-a", Title: "G", Type: "piece", Status: "open"}},
+			WaitingOn: []api.WorkItem{{ID: "ut-g", Title: "Keep the limit?", Type: "gate", AwaitType: "human"}},
+		}, []string{"wait:ut-g"}},
+		{"a task tagged owner needs you", api.WorkListResponse{
+			Items: []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Tags: []string{"owner"}}},
+		}, []string{"needs you:ut-a.1"}},
+		{"blocked wins over owner and a closed task is left out", api.WorkListResponse{
+			Items: []api.WorkItem{
+				{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Tags: []string{"owner", "blocked"}},
+				{ID: "ut-a.2", Title: "U", Type: "task", Status: "closed", Tags: []string{"blocked"}},
+			},
+		}, []string{"blocked:ut-a.1"}},
+		{"an open task that is waited on is not a wait", api.WorkListResponse{
+			Items:     []api.WorkItem{{ID: "ut-a.2", Title: "U", Type: "task", Status: "open", After: []string{"ut-a.1"}}},
+			WaitingOn: []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open"}},
+		}, nil},
+		{"a gate nothing listed waits on still shows", api.WorkListResponse{
+			WaitingOn: []api.WorkItem{{ID: "ut-g", Title: "Keep it?", Type: "gate", AwaitType: "human", Tags: []string{"sign-off"}}},
+		}, []string{"sign-off:ut-g"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got []string
+			for _, w := range deriveTuiData(tt.list).waits {
+				got = append(got, w.kind+":"+w.id)
+			}
+			equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestWaitSince_LabelsByKindAndFallsBackToSeen(t *testing.T) {
+	t.Parallel()
+
+	at := func(d time.Duration) *time.Time { return ago(d) }
+	tests := []struct {
+		name string
+		w    tuiWait
+		want string
+	}{
+		{"a sign-off is waiting", tuiWait{kind: kindSignOff, created: at(2 * time.Hour)}, "waiting 2 h"},
+		{"a wait in minutes", tuiWait{kind: kindWait, created: at(12 * time.Minute)}, "waiting 12 m"},
+		{"a blocked task is only open", tuiWait{kind: kindBlocked, created: at(12 * time.Minute)}, "open 12 m"},
+		{"a task that asks is open", tuiWait{kind: kindAsk, created: at(72 * time.Hour)}, "open 3 d"},
+		{"a time ahead of the clock is just now", tuiWait{kind: kindWait, created: at(-time.Hour)}, "waiting just now"},
+		{"no time is seen at the load", tuiWait{kind: kindSignOff}, "seen 14:33"},
+	}
+	for _, tt := range tests {
+		equal(t, tt.want, waitSince(tt.w, tuiClockAt), tt.name)
+	}
+}

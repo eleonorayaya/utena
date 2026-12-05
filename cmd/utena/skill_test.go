@@ -25,7 +25,7 @@ const (
 
 // skillLeftOut are the top-level commands that are not agent groups. A new top-level command fails
 // TestSkillGuide_EveryTopLevelCommandIsClassified until it is in skillGroups or here.
-var skillLeftOut = []string{"completion", "config", "help", "host", "login", "logout", "repo", "server", "skill"}
+var skillLeftOut = []string{"completion", "config", "help", "host", "login", "logout", "repo", "server", "skill", "tui"}
 
 func skillRoot() *cobra.Command {
 	return newRoot(io.Discard, io.Discard, testServices(&rex.FakeRunner{}, &workspace.FakeFiles{}), testEnv())

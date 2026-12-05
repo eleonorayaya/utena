@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/api"
@@ -38,6 +39,7 @@ type environment struct {
 	openURL       func(string) error
 	loginWait     time.Duration
 	watchInterval time.Duration
+	isTerminal    func() bool
 }
 
 const (
@@ -74,7 +76,11 @@ func (e environment) watchIntervalValue() time.Duration {
 }
 
 func osEnvironment(stdin io.Reader) environment {
-	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, environ: os.Environ, stdin: stdin, openURL: openBrowser}
+	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, environ: os.Environ, stdin: stdin, openURL: openBrowser, isTerminal: stdioIsTerminal}
+}
+
+func stdioIsTerminal() bool {
+	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
 }
 
 func dialTCP(ctx context.Context, addr string) error {
@@ -190,7 +196,7 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	root.SetErr(stderr)
 	lookup := hostLookup{stderr: stderr, env: env}
 	claims := &claimHook{utena: svc.utena}
-	root.AddCommand(newWorkspace(stderr, svc.workspace, lookup, claims), newHost(stderr, svc.rex, env), newRepo(stderr, svc.utena), newProject(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newWork(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, svc.utena, lookup, claims), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr), newSkill(stderr, env))
+	root.AddCommand(newWorkspace(stderr, svc.workspace, lookup, claims), newHost(stderr, svc.rex, env), newRepo(stderr, svc.utena), newProject(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newWork(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, svc.utena, lookup, claims), newPane(svc.workspace, hostLookup{stderr: stderr, env: env}, stderr), newSkill(stderr, env), newTUI(stderr, svc.utena, env))
 	groupOnly(root, stderr)
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()

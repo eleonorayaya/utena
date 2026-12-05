@@ -1,0 +1,430 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/config"
+)
+
+var tuiClockAt = time.Date(2026, 1, 2, 14, 33, 0, 0, time.UTC)
+
+func tuiClock() time.Time { return tuiClockAt }
+
+func ago(d time.Duration) *time.Time {
+	t := tuiClockAt.Add(-d)
+	return &t
+}
+
+func tuiFixture() api.WorkListResponse {
+	piece := func(id, title string) api.WorkItem {
+		return api.WorkItem{ID: id, Title: title, Type: "piece", Status: "open", Projects: []string{"demo"}, CreatedAt: ago(48 * time.Hour)}
+	}
+	task := func(id, title, parent string, mods ...func(*api.WorkItem)) api.WorkItem {
+		it := api.WorkItem{ID: id, Title: title, Type: "task", Status: "open", Parent: parent, Projects: []string{"demo"}, CreatedAt: ago(24 * time.Hour)}
+		for _, mod := range mods {
+			mod(&it)
+		}
+		return it
+	}
+	after := func(ids ...string) func(*api.WorkItem) { return func(it *api.WorkItem) { it.After = ids } }
+	active := func(it *api.WorkItem) { it.Status, it.Assignee = "in_progress", "ws.agent" }
+	blocked := func(it *api.WorkItem) {
+		it.Tags = []string{"blocked"}
+		it.CreatedAt = ago(12 * time.Minute)
+		it.Notes = "Blocked on a decision: keep the 30 s limit or raise it?"
+	}
+	gate := func(id, title, link string, age time.Duration) api.WorkItem {
+		return api.WorkItem{ID: id, Title: title, Type: "gate", Status: "open", AwaitType: "human", AwaitID: link, Tags: []string{"sign-off"}, CreatedAt: ago(age)}
+	}
+	return api.WorkListResponse{
+		Items: []api.WorkItem{
+			piece("ut-p1", "Shared server storage"), piece("ut-p2", "Sign-off flow"), piece("ut-p3", "Login discovery"), piece("ut-p4", "Retry queue for outbound mail"),
+			piece("ut-p5", "Dashboard"), piece("ut-p6", "Nightly export job"), piece("ut-p7", "Settings page redesign"), piece("ut-p8", "Mobile client"),
+			task("ut-p1.1", "Build the storage layer", "ut-p1", after("ut-g1")),
+			task("ut-p2.1", "Build the sign-off flow", "ut-p2", after("ut-g2")),
+			task("ut-p3.1", "Build the discovery step", "ut-p3", after("ut-g3")),
+			task("ut-p4.1", "Dead-letter report", "ut-p4", blocked),
+			task("ut-p5.1", "Chart the totals", "ut-p5", active),
+			task("ut-p6.1", "Write the export", "ut-p6", active),
+			task("ut-p7.1", "Move the settings", "ut-p7", active),
+			task("ut-p8.1", "Set up the project", "ut-p8"),
+		},
+		WaitingOn: []api.WorkItem{
+			gate("ut-g1", "Move work storage to one shared server?", "docs/storage-design.md", 2*time.Hour),
+			gate("ut-g2", "Make approvals a first-class answer?", "docs/sign-off-plan.md", 3*time.Hour),
+			gate("ut-g3", "Find the login server from the server address?", "docs/login-plan.md", 5*time.Hour),
+		},
+	}
+}
+
+type tuiFake struct {
+	lists   int
+	shows   []string
+	list    api.WorkListResponse
+	listErr error
+	showFn  func(id string) (api.WorkShowResponse, error)
+}
+
+func (f *tuiFake) source() tuiSource {
+	return tuiSource{
+		list: func(context.Context, api.WorkQuery) (api.WorkListResponse, error) {
+			f.lists++
+			return f.list, f.listErr
+		},
+		show: func(_ context.Context, id string) (api.WorkShowResponse, error) {
+			f.shows = append(f.shows, id)
+			if f.showFn != nil {
+				return f.showFn(id)
+			}
+			return api.WorkShowResponse{Item: api.WorkItem{ID: id}}, nil
+		},
+	}
+}
+
+func newTestModel(f *tuiFake, opts tuiOptions, w, h int) *tuiModel {
+	m := newTUIModel(f.source(), tuiClock, opts)
+	m.load(f.list)
+	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	return m
+}
+
+func press(m *tuiModel, name string) tea.Cmd {
+	var k tea.KeyPressMsg
+	switch name {
+	case "up":
+		k = tea.KeyPressMsg{Code: tea.KeyUp}
+	case "down":
+		k = tea.KeyPressMsg{Code: tea.KeyDown}
+	case "enter":
+		k = tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "esc":
+		k = tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "pgdown":
+		k = tea.KeyPressMsg{Code: tea.KeyPgDown}
+	case "ctrl+c":
+		k = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	default:
+		k = tea.KeyPressMsg{Code: []rune(name)[0], Text: name}
+	}
+	_, cmd := m.Update(k)
+	return cmd
+}
+
+func settle(m *tuiModel, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, c := range batch {
+			settle(m, c)
+		}
+		return
+	}
+	m.Update(msg)
+}
+
+func plain(m *tuiModel) string { return ansi.Strip(m.View().Content) }
+
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", name+".golden")
+	if os.Getenv("UTENA_UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(want) != got {
+		t.Errorf("%s differs from its golden\n--- want\n%s\n--- got\n%s", name, want, got)
+	}
+}
+
+func checkShape(t *testing.T, view string, w, h int) {
+	t.Helper()
+	lines := strings.Split(view, "\n")
+	if len(lines) > h {
+		t.Errorf("%d lines at height %d", len(lines), h)
+	}
+	for _, l := range lines {
+		if ansi.StringWidth(l) > w {
+			t.Errorf("a line is %d wide at width %d: %q", ansi.StringWidth(l), w, l)
+		}
+	}
+}
+
+func TestTUIModel_NowAndItemMatchTheGoldens(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range [][2]int{{120, 35}, {80, 24}, {60, 14}} {
+		w, h := size[0], size[1]
+		f := &tuiFake{list: tuiFixture(), showFn: func(id string) (api.WorkShowResponse, error) {
+			return api.WorkShowResponse{Item: api.WorkItem{ID: id, Notes: "The client would find the login server from the server address.\nThe stricter of the two bypass lists would win."}}, nil
+		}}
+		m := newTestModel(f, tuiOptions{}, w, h)
+		now := plain(m)
+		checkShape(t, now, w, h)
+		golden(t, fmt.Sprintf("tui_now_%dx%d", w, h), now)
+
+		settle(m, press(m, "enter"))
+		item := plain(m)
+		checkShape(t, item, w, h)
+		golden(t, fmt.Sprintf("tui_item_%dx%d", w, h), item)
+	}
+}
+
+func TestTUIModel_TooSmallSaysSo(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range [][2]int{{59, 24}, {120, 13}, {40, 10}} {
+		m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, size[0], size[1])
+		view := plain(m)
+		if !strings.Contains(view, "utena tui needs at least 60×14") {
+			t.Errorf("%v: %q", size, view)
+		}
+		checkShape(t, view, size[0], size[1])
+	}
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 60, 14)
+	if strings.Contains(plain(m), "needs at least") {
+		t.Error("60x14 is big enough")
+	}
+	golden(t, "tui_toosmall_40x10", plain(newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 40, 10)))
+}
+
+func TestTUIModel_RefreshCallsTheSourceOnceAndKeepsTheCursorByID(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	press(m, "down")
+	equal(t, "ut-g2", m.cursor)
+
+	older := tuiFixture()
+	older.WaitingOn = append(older.WaitingOn, api.WorkItem{ID: "ut-g0", Title: "An older wait", Type: "gate", Status: "open", AwaitType: "human", CreatedAt: ago(30 * time.Hour)})
+	f.list = older
+	settle(m, press(m, "r"))
+	equal(t, 1, f.lists)
+	equal(t, "ut-g2", m.cursor)
+	equal(t, m.data.waits[m.sel].id, "ut-g2")
+	equal(t, 5, len(m.data.waits))
+	equal(t, 0, len(f.shows))
+}
+
+func TestTUIModel_RefreshOnAnItemReadsTheItemToo(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	settle(m, press(m, "enter"))
+	equal(t, []string{"ut-g3"}, f.shows)
+	settle(m, press(m, "r"))
+	equal(t, 1, f.lists)
+	equal(t, []string{"ut-g3", "ut-g3"}, f.shows)
+}
+
+func TestTUIModel_AWaitThatVanishesSendsTheItemBackToNow(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	settle(m, press(m, "enter"))
+	equal(t, screenItem, m.screen)
+	gone := tuiFixture()
+	gone.WaitingOn = gone.WaitingOn[:2]
+	f.list = gone
+	settle(m, press(m, "r"))
+	equal(t, screenNow, m.screen)
+	if !strings.Contains(plain(m), "that item no longer waits on you") {
+		t.Error(plain(m))
+	}
+}
+
+func TestTUIModel_AFailedRefreshKeepsTheDataAndSaysWhy(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	f.listErr = errors.New("the server said no")
+	settle(m, press(m, "r"))
+	view := plain(m)
+	if !strings.Contains(view, "could not refresh the work: the server said no") || !strings.Contains(view, "Make approvals a first-class answer?") {
+		t.Error(view)
+	}
+	f.listErr = nil
+	settle(m, press(m, "r"))
+	if strings.Contains(plain(m), "could not refresh") {
+		t.Error("the error stays after a good refresh")
+	}
+}
+
+func TestTUIModel_TheItemFallsBackToTheListWhenShowFails(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture(), showFn: func(string) (api.WorkShowResponse, error) { return api.WorkShowResponse{}, errors.New("no such gate") }}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	settle(m, press(m, "enter"))
+	view := plain(m)
+	for _, want := range []string{"could not read the item: no such gate", "Find the login server from the server address?", "docs/login-plan.md", "Build the discovery step"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view lacks %q\n%s", want, view)
+		}
+	}
+}
+
+func TestTUIModel_AStaleShowReplyIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
+	press(m, "enter")
+	m.Update(tuiShowMsg{id: "ut-g1", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "from another item"}}})
+	equal(t, "", m.item.notes)
+	m.Update(tuiShowMsg{id: "ut-g3", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "mine"}}})
+	equal(t, "mine", m.item.notes)
+}
+
+func TestTUIModel_UpAndDownMoveBetweenWaitsOnTheItem(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	settle(m, press(m, "enter"))
+	settle(m, press(m, "down"))
+	equal(t, "ut-g2", m.item.wait.id)
+	settle(m, press(m, "up"))
+	settle(m, press(m, "up"))
+	equal(t, "ut-g3", m.item.wait.id)
+	equal(t, []string{"ut-g3", "ut-g2", "ut-g3"}, f.shows)
+	press(m, "esc")
+	equal(t, screenNow, m.screen)
+	equal(t, "ut-g3", m.cursor)
+}
+
+func TestTUIModel_TheHundredItemLimitIsSaid(t *testing.T) {
+	t.Parallel()
+
+	list := tuiFixture()
+	for i := len(list.Items); i < api.WorkListLimit; i++ {
+		list.Items = append(list.Items, api.WorkItem{ID: fmt.Sprintf("ut-x%d", i), Title: "Filler", Type: "task", Status: "open"})
+	}
+	m := newTestModel(&tuiFake{list: list}, tuiOptions{}, 120, 35)
+	if !strings.Contains(plain(m), "100 items (the server's limit: more may exist)") {
+		t.Error(plain(m))
+	}
+	small := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
+	if strings.Contains(plain(small), "100 items") {
+		t.Error("the message shows with fewer items")
+	}
+}
+
+func TestTUIModel_HelpListsTheKeysAndTheThemeWarning(t *testing.T) {
+	t.Parallel()
+
+	warning := "theme.json: not valid theme JSON (x); using the default theme"
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{warning: warning}, 120, 35)
+	if !strings.Contains(plain(m), warning) {
+		t.Error("the warning is not on the first screen")
+	}
+	press(m, "?")
+	help := plain(m)
+	checkShape(t, help, 120, 35)
+	for _, want := range []string{"Keys", "open", "refresh", "quit", "theme.json: not valid theme JSON (x); using the default", "theme"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("help lacks %q\n%s", want, help)
+		}
+	}
+	press(m, "esc")
+	view := plain(m)
+	if strings.Contains(view, "Keys") || strings.Contains(view, warning) {
+		t.Errorf("the warning or the help stays after the first key\n%s", view)
+	}
+	press(m, "?")
+	if !strings.Contains(plain(m), "theme.json: not valid theme JSON (x); using the default") {
+		t.Error("help does not repeat the warning")
+	}
+}
+
+func TestTUIModel_QuitKeysQuit(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"q", "ctrl+c"} {
+		m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 80, 24)
+		cmd := press(m, name)
+		if cmd == nil {
+			t.Fatalf("%s gave no command", name)
+		}
+		if _, ok := cmd().(tea.QuitMsg); !ok {
+			t.Errorf("%s did not quit", name)
+		}
+	}
+}
+
+func TestTUIModel_NoColorHasNoColourCodesAndColourHasSome(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range [][2]int{{120, 35}, {80, 24}} {
+		f := &tuiFake{list: tuiFixture()}
+		plainModel := newTestModel(f, tuiOptions{noColor: true}, size[0], size[1])
+		settle(plainModel, press(plainModel, "enter"))
+		for _, view := range []string{plainModel.View().Content} {
+			if strings.Contains(view, "\x1b[") {
+				t.Errorf("NO_COLOR view has escape codes at %v", size)
+			}
+		}
+		press(plainModel, "esc")
+		if strings.Contains(plainModel.View().Content, "\x1b[") {
+			t.Errorf("NO_COLOR Now view has escape codes at %v", size)
+		}
+		colour := newTestModel(f, tuiOptions{}, size[0], size[1])
+		if !strings.Contains(colour.View().Content, "\x1b[") {
+			t.Error("the coloured view has no escape codes")
+		}
+		equal(t, plain(colour), plain(plainModel))
+	}
+}
+
+func TestTUIModel_TheThemeChangesTheColoursButNotTheWords(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	theme := config.Theme{Base: "light", Tokens: map[string]config.ThemeColor{"wait": {Light: "#123456", Dark: "#654321"}}}
+	themed := newTestModel(f, tuiOptions{theme: theme}, 120, 35)
+	def := newTestModel(f, tuiOptions{}, 120, 35)
+	if themed.View().Content == def.View().Content {
+		t.Error("the theme changed nothing")
+	}
+	if !strings.Contains(themed.View().Content, "18;52;86") {
+		t.Error("the light half of wait is not in the view")
+	}
+	equal(t, plain(def), plain(themed))
+}
+
+func TestTUIModel_TheBackgroundAnswerPicksLightOrDark(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	equal(t, true, m.isDark())
+	m.Update(tea.BackgroundColorMsg{Color: lightColor{}})
+	equal(t, false, m.isDark())
+	forced := newTestModel(f, tuiOptions{theme: config.Theme{Base: "dark"}}, 120, 35)
+	forced.Update(tea.BackgroundColorMsg{Color: lightColor{}})
+	equal(t, true, forced.isDark())
+}
+
+type lightColor struct{}
+
+func (lightColor) RGBA() (r, g, b, a uint32) { return 0xffff, 0xffff, 0xffff, 0xffff }
