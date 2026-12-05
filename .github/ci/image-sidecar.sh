@@ -1,7 +1,9 @@
 #!/bin/sh
 # Runs the built image's real sidecar (utena server bd, real bd) at the image's default UTENA_WORK_DIR next to a
 # real Dolt, and checks that bd serve answers an authenticated GET /v0/beads/context with 200.
-# Usage: image-sidecar.sh IMAGE   (SIDECAR_WORK_DIR=/path overrides UTENA_WORK_DIR, to reproduce a bad work dir)
+# Usage: image-sidecar.sh IMAGE   (SIDECAR_WORK_DIR=/path overrides UTENA_WORK_DIR)
+# Note: on a fixed image, a SIDECAR_WORK_DIR under /var etc. stops at utena's BDDirRefused guard (exit 2, work.dir
+# message) before bd runs. bd's own "unsafe location" refusal only shows on an image built before the guard.
 set -u
 image=${1:?usage: image-sidecar.sh IMAGE}
 # Pinned by digest; change it deliberately
