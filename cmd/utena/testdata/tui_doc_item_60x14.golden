@@ -8,11 +8,11 @@ ARTIFACTS ───────────────────────�
   ⏎ read it here
 
 CONTEXT ────────────────────────────────────────────────────
-  Goal    Login discovery
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+  a approve   o with a note
+  c request changes   x reject
+ a approve • o with a note • c changes • x reject • esc back
 === a relative path
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -23,11 +23,11 @@ ARTIFACTS ───────────────────────�
   ⏎ read /work/docs/login-plan.md
 
 CONTEXT ────────────────────────────────────────────────────
-  Goal    Login discovery
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+  a approve   o with a note
+  c request changes   x reject
+ a approve • o with a note • c changes • x reject • esc back
 === a home path
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -38,11 +38,11 @@ ARTIFACTS ───────────────────────�
   ⏎ read /home/user/notes/plan.md
 
 CONTEXT ────────────────────────────────────────────────────
-  Goal    Login discovery
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+  a approve   o with a note
+  c request changes   x reject
+ a approve • o with a note • c changes • x reject • esc back
 === not a path
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -53,11 +53,11 @@ ARTIFACTS ───────────────────────�
   Shown as given: not a local file path.
 
 CONTEXT ────────────────────────────────────────────────────
-  Goal    Login discovery
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • esc back • r refresh • ? help • q quit
+  a approve   o with a note
+  c request changes   x reject
+ a approve • o with a note • c changes • x reject • esc back
 === not a .md file
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -68,11 +68,11 @@ ARTIFACTS ───────────────────────�
   Shown as given: not a .md file.
 
 CONTEXT ────────────────────────────────────────────────────
-  Goal    Login discovery
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • esc back • r refresh • ? help • q quit
+  a approve   o with a note
+  c request changes   x reject
+ a approve • o with a note • c changes • x reject • esc back
 === missing
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -82,12 +82,12 @@ ARTIFACTS ───────────────────────�
   ▤ docs/missing.md
   Shown as given: file not found: /work/docs/missing.md
 
-CONTEXT ────────────────────────────────────────────────────
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve   o with a note
+  c request changes   x reject
  Shown as given: file not found: /work/docs/missing.md
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • esc back
 === not readable
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -97,12 +97,12 @@ ARTIFACTS ───────────────────────�
   ▤ /work/docs/login-plan.md
   Shown as given: cannot read it (permission denied).
 
-CONTEXT ────────────────────────────────────────────────────
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve   o with a note
+  c request changes   x reject
  Shown as given: cannot read it (permission denied).
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • esc back
 === not a regular file
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -112,12 +112,12 @@ ARTIFACTS ───────────────────────�
   ▤ /work/docs/login-plan.md
   Shown as given: not a regular file.
 
-CONTEXT ────────────────────────────────────────────────────
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve   o with a note
+  c request changes   x reject
  Shown as given: not a regular file.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • esc back
 === a link to a file that is not .md
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -127,12 +127,12 @@ ARTIFACTS ───────────────────────�
   ▤ /work/docs/login-plan.md
   Shown as given: the link points to a file that is not .md.
 
-CONTEXT ────────────────────────────────────────────────────
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve   o with a note
+  c request changes   x reject
  Shown as given: the link points to a file that is not .md.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • esc back
 === over the cap
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
@@ -142,9 +142,9 @@ ARTIFACTS ───────────────────────�
   ▤ /work/docs/login-plan.md
   Shown as given: too large to open (2000000 bytes, limit 1
   MiB).
-
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve   o with a note
+  c request changes   x reject
  Shown as given: too large to open (2000000 bytes, limit 1 …
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • esc back

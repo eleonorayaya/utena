@@ -90,6 +90,9 @@ func (m *tuiModel) statusLine(p palette) string {
 	if m.docErr != "" {
 		parts = append(parts, p.fg(p.err).Render(m.docErr))
 	}
+	if m.screen == screenItem && m.item.ans.err != "" {
+		parts = append(parts, p.fg(p.err).Render(tuiSafeText(m.item.ans.err)))
+	}
 	if m.screen == screenDoc && m.doc.query != "" && !m.doc.typing {
 		parts = append(parts, p.fg(p.wait).Render(m.searchStatus()))
 	}
@@ -180,6 +183,8 @@ func (m *tuiModel) hintsLine(p palette) string {
 		tries = [][][2]string{{hint(m.keys.back), hint(m.keys.quit)}}
 	case m.screen == screenDoc:
 		tries = m.docHints(hint)
+	case m.screen == screenItem && m.answerKeysOn() && m.item.ans.mode != ansNoAction:
+		tries = m.answerHints(hint)
 	case m.screen == screenItem:
 		first := [][2]string{{"↑↓", "next"}}
 		if m.docOpenable() {
@@ -215,6 +220,9 @@ func (m *tuiModel) viewHelp(p palette, w, bh int) []string {
 	switch m.screen {
 	case screenItem:
 		groups = m.keys.itemHelp()
+		if m.answerKeysOn() {
+			groups = append(groups, m.keys.answerHelp())
+		}
 	case screenGoal:
 		groups = m.keys.goalHelp()
 	case screenDoc:

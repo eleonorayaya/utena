@@ -5,10 +5,10 @@
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it.            │ ⏎ read it here                                   │
-  Approve: the work that waits goes on. Changes: it stays           ╰──────────────────────────────────────────────────╯
-  blocked and your text goes to whoever picks it up. Reject:        ╭─ Context ────────────────────────────────────────╮
-  your text is recorded and the work that waits does not go on.     │ Goal    Login discovery                          │
+  Work waits on your answer and cannot go on without it. Any        │ ⏎ read it here                                   │
+  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
+  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
+  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
                                                                     │ Waiting 5 h                                      │
@@ -32,8 +32,8 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+  a approve    o approve with a note    c request changes    x reject
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
 === a relative path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -41,10 +41,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ docs/login-plan.md                             │
-  Work waits on your answer and cannot go on without it.            │ ⏎ read /work/docs/login-plan.md                  │
-  Approve: the work that waits goes on. Changes: it stays           ╰──────────────────────────────────────────────────╯
-  blocked and your text goes to whoever picks it up. Reject:        ╭─ Context ────────────────────────────────────────╮
-  your text is recorded and the work that waits does not go on.     │ Goal    Login discovery                          │
+  Work waits on your answer and cannot go on without it. Any        │ ⏎ read /work/docs/login-plan.md                  │
+  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
+  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
+  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
                                                                     │ Waiting 5 h                                      │
@@ -68,8 +68,8 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+  a approve    o approve with a note    c request changes    x reject
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
 === a home path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -77,10 +77,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ ~/notes/plan.md                                │
-  Work waits on your answer and cannot go on without it.            │ ⏎ read /home/user/notes/plan.md                  │
-  Approve: the work that waits goes on. Changes: it stays           ╰──────────────────────────────────────────────────╯
-  blocked and your text goes to whoever picks it up. Reject:        ╭─ Context ────────────────────────────────────────╮
-  your text is recorded and the work that waits does not go on.     │ Goal    Login discovery                          │
+  Work waits on your answer and cannot go on without it. Any        │ ⏎ read /home/user/notes/plan.md                  │
+  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
+  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
+  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
                                                                     │ Waiting 5 h                                      │
@@ -104,8 +104,8 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+  a approve    o approve with a note    c request changes    x reject
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
 === not a path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -113,10 +113,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ https://example.invalid/plan.md                │
-  Work waits on your answer and cannot go on without it.            │ Shown as given: not a local file path.           │
-  Approve: the work that waits goes on. Changes: it stays           ╰──────────────────────────────────────────────────╯
-  blocked and your text goes to whoever picks it up. Reject:        ╭─ Context ────────────────────────────────────────╮
-  your text is recorded and the work that waits does not go on.     │ Goal    Login discovery                          │
+  Work waits on your answer and cannot go on without it. Any        │ Shown as given: not a local file path.           │
+  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
+  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
+  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
                                                                     │ Waiting 5 h                                      │
@@ -140,8 +140,8 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • esc back • r refresh • ? help • q quit
+  a approve    o approve with a note    c request changes    x reject
+ a approve • o with a note • c changes • x reject • ↑↓ next • esc back
 === not a .md file
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -149,10 +149,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.txt                      │
-  Work waits on your answer and cannot go on without it.            │ Shown as given: not a .md file.                  │
-  Approve: the work that waits goes on. Changes: it stays           ╰──────────────────────────────────────────────────╯
-  blocked and your text goes to whoever picks it up. Reject:        ╭─ Context ────────────────────────────────────────╮
-  your text is recorded and the work that waits does not go on.     │ Goal    Login discovery                          │
+  Work waits on your answer and cannot go on without it. Any        │ Shown as given: not a .md file.                  │
+  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
+  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
+  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
                                                                     │ Waiting 5 h                                      │
@@ -176,8 +176,8 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • esc back • r refresh • ? help • q quit
+  a approve    o approve with a note    c request changes    x reject
+ a approve • o with a note • c changes • x reject • ↑↓ next • esc back
 === missing
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -185,10 +185,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ docs/missing.md                                │
-  Work waits on your answer and cannot go on without it.            │ Shown as given: file not found:                  │
-  Approve: the work that waits goes on. Changes: it stays           │ /work/docs/missing.md                            │
-  blocked and your text goes to whoever picks it up. Reject:        ╰──────────────────────────────────────────────────╯
-  your text is recorded and the work that waits does not go on.     ╭─ Context ────────────────────────────────────────╮
+  Work waits on your answer and cannot go on without it. Any        │ Shown as given: file not found:                  │
+  answer closes the question and lets the work go on; utena         │ /work/docs/missing.md                            │
+  gives the answer no other meaning. Your answer and text are       ╰──────────────────────────────────────────────────╯
+  recorded on the question (utena work show ut-g3).                 ╭─ Context ────────────────────────────────────────╮
                                                                     │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
@@ -211,9 +211,9 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve    o approve with a note    c request changes    x reject
  Shown as given: file not found: /work/docs/missing.md
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
 === not readable
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -221,10 +221,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it.            │ Shown as given: cannot read it (permission       │
-  Approve: the work that waits goes on. Changes: it stays           │ denied).                                         │
-  blocked and your text goes to whoever picks it up. Reject:        ╰──────────────────────────────────────────────────╯
-  your text is recorded and the work that waits does not go on.     ╭─ Context ────────────────────────────────────────╮
+  Work waits on your answer and cannot go on without it. Any        │ Shown as given: cannot read it (permission       │
+  answer closes the question and lets the work go on; utena         │ denied).                                         │
+  gives the answer no other meaning. Your answer and text are       ╰──────────────────────────────────────────────────╯
+  recorded on the question (utena work show ut-g3).                 ╭─ Context ────────────────────────────────────────╮
                                                                     │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
@@ -247,9 +247,9 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve    o approve with a note    c request changes    x reject
  Shown as given: cannot read it (permission denied).
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
 === not a regular file
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -257,10 +257,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it.            │ Shown as given: not a regular file.              │
-  Approve: the work that waits goes on. Changes: it stays           ╰──────────────────────────────────────────────────╯
-  blocked and your text goes to whoever picks it up. Reject:        ╭─ Context ────────────────────────────────────────╮
-  your text is recorded and the work that waits does not go on.     │ Goal    Login discovery                          │
+  Work waits on your answer and cannot go on without it. Any        │ Shown as given: not a regular file.              │
+  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
+  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
+  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
                                                                     │ Waiting 5 h                                      │
@@ -283,9 +283,9 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve    o approve with a note    c request changes    x reject
  Shown as given: not a regular file.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
 === a link to a file that is not .md
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -293,10 +293,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it.            │ Shown as given: the link points to a file that   │
-  Approve: the work that waits goes on. Changes: it stays           │ is not .md.                                      │
-  blocked and your text goes to whoever picks it up. Reject:        ╰──────────────────────────────────────────────────╯
-  your text is recorded and the work that waits does not go on.     ╭─ Context ────────────────────────────────────────╮
+  Work waits on your answer and cannot go on without it. Any        │ Shown as given: the link points to a file that   │
+  answer closes the question and lets the work go on; utena         │ is not .md.                                      │
+  gives the answer no other meaning. Your answer and text are       ╰──────────────────────────────────────────────────╯
+  recorded on the question (utena work show ut-g3).                 ╭─ Context ────────────────────────────────────────╮
                                                                     │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
@@ -319,9 +319,9 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve    o approve with a note    c request changes    x reject
  Shown as given: the link points to a file that is not .md.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
 === over the cap
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
@@ -329,10 +329,10 @@ YOUR ANSWER ──────────────────────�
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it.            │ Shown as given: too large to open (2000000       │
-  Approve: the work that waits goes on. Changes: it stays           │ bytes, limit 1 MiB).                             │
-  blocked and your text goes to whoever picks it up. Reject:        ╰──────────────────────────────────────────────────╯
-  your text is recorded and the work that waits does not go on.     ╭─ Context ────────────────────────────────────────╮
+  Work waits on your answer and cannot go on without it. Any        │ Shown as given: too large to open (2000000       │
+  answer closes the question and lets the work go on; utena         │ bytes, limit 1 MiB).                             │
+  gives the answer no other meaning. Your answer and text are       ╰──────────────────────────────────────────────────╯
+  recorded on the question (utena work show ut-g3).                 ╭─ Context ────────────────────────────────────────╮
                                                                     │ Goal    Login discovery                          │
                                                                     │ Task    Build the discovery step                 │
                                                                     │ Project demo                                     │
@@ -355,6 +355,6 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
+  a approve    o approve with a note    c request changes    x reject
  Shown as given: too large to open (2000000 bytes, limit 1 MiB).
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back

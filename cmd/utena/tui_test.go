@@ -69,15 +69,17 @@ func tuiFixture() api.WorkListResponse {
 }
 
 type tuiFake struct {
-	docs    map[string][]byte
-	docErrs map[string]error
-	reads   []string
-	ctxs    []context.Context
-	lists   int
-	shows   []string
-	list    api.WorkListResponse
-	listErr error
-	showFn  func(id string) (api.WorkShowResponse, error)
+	docs     map[string][]byte
+	docErrs  map[string]error
+	reads    []string
+	ctxs     []context.Context
+	lists    int
+	shows    []string
+	list     api.WorkListResponse
+	listErr  error
+	showFn   func(id string) (api.WorkShowResponse, error)
+	answers  [][3]string
+	answerFn func(id, answer, text string) error
 }
 
 func (f *tuiFake) source() tuiSource {
@@ -93,6 +95,13 @@ func (f *tuiFake) source() tuiSource {
 				return f.showFn(id)
 			}
 			return api.WorkShowResponse{Item: api.WorkItem{ID: id}}, nil
+		},
+		answer: func(_ context.Context, id, answer, text string) error {
+			f.answers = append(f.answers, [3]string{id, answer, text})
+			if f.answerFn != nil {
+				return f.answerFn(id, answer, text)
+			}
+			return nil
 		},
 		readDoc: func(_ context.Context, path string) ([]byte, error) {
 			f.reads = append(f.reads, path)
@@ -115,6 +124,7 @@ func newTestModel(f *tuiFake, opts tuiOptions, w, h int) *tuiModel {
 		opts.cwd = "/work"
 	}
 	m := newTUIModel(f.source(), tuiClock, opts)
+	m.after = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return func() tea.Msg { return nil } }
 	m.load(f.list)
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return m

@@ -24,6 +24,7 @@ type tuiSource struct {
 	list    func(ctx context.Context, q api.WorkQuery) (api.WorkListResponse, error)
 	show    func(ctx context.Context, id string) (api.WorkShowResponse, error)
 	readDoc func(ctx context.Context, path string) ([]byte, error)
+	answer  func(ctx context.Context, id, answer, text string) error
 }
 
 type tuiOptions struct {
@@ -63,6 +64,7 @@ type tuiItem struct {
 	notes   string
 	showErr string
 	docFail string
+	ans     tuiAnswer
 }
 
 type tuiCursor struct {
@@ -126,6 +128,7 @@ type tuiModel struct {
 	docGen    int
 	renders   int
 	docErr    string
+	after     func(time.Duration, func(time.Time) tea.Msg) tea.Cmd
 }
 
 func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiModel {
@@ -135,7 +138,7 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 	return &tuiModel{
 		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
-		rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{},
+		rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
 	}
 }
 
@@ -272,7 +275,7 @@ func (m *tuiModel) touch() {
 	}
 }
 
-func (m *tuiModel) load(list api.WorkListResponse) {
+func (m *tuiModel) load(list api.WorkListResponse) tea.Cmd {
 	m.list = list
 	m.data = deriveTuiData(list)
 	now := m.clock()
@@ -301,9 +304,10 @@ func (m *tuiModel) load(list api.WorkListResponse) {
 	m.rowKeys, m.started = keys, true
 	m.loadErr = ""
 	m.syncCursors()
+	var check tea.Cmd
 	switch m.screen {
 	case screenItem:
-		m.reconcileItem()
+		check = m.reconcileItem(false)
 	case screenDoc:
 		if w, ok := m.findWait(); ok {
 			m.setWait(w)
@@ -314,6 +318,7 @@ func (m *tuiModel) load(list api.WorkListResponse) {
 			m.notice = "that Goal is no longer listed"
 		}
 	}
+	return check
 }
 
 func rowKeys(d tuiData) map[string]string {
@@ -354,16 +359,25 @@ func (m *tuiModel) setWait(w tuiWait) {
 	m.item.wait = w
 }
 
-func (m *tuiModel) reconcileItem() {
+func (m *tuiModel) reconcileItem(fromDoc bool) tea.Cmd {
 	if w, ok := m.findWait(); ok {
 		m.setWait(w)
-		return
+		return nil
 	}
-	m.screen = m.from
-	m.notice = "that item is no longer listed"
-	if m.from == screenNow {
-		m.notice = "that item no longer waits on you"
+	if m.item.wait.kind == kindSignOff {
+		switch m.item.ans.mode {
+		case ansText, ansConfirm:
+			return m.checkVanished(false)
+		case ansKeys:
+			if fromDoc {
+				return m.checkVanished(true)
+			}
+		case ansSending, ansChecking, ansDone, ansGone, ansNoAction:
+			return nil
+		}
 	}
+	m.leaveToList()
+	return nil
 }
 
 func (m *tuiModel) isDark() bool {
@@ -394,7 +408,16 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.tick(msg)
 	case tuiListMsg:
 		return m, m.listReply(msg)
+	case tuiAnswerMsg:
+		return m, m.answerReply(msg)
+	case tea.PasteMsg:
+		if m.answerTyping() {
+			m.item.ans.add(msg.Content)
+		}
 	case tuiShowMsg:
+		if ok, cmd := m.answerChecked(msg); ok {
+			return m, cmd
+		}
 		if msg.gen != m.showGen || m.screen != screenItem || msg.id != m.item.wait.id {
 			return m, nil
 		}
@@ -411,12 +434,15 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	m.warning, m.notice, m.docErr = "", "", ""
+	m.warning, m.notice, m.docErr, m.item.ans.err = "", "", "", ""
 	if m.filtering {
 		return m.filterKey(k)
 	}
 	if m.screen == screenDoc && m.doc.typing {
 		return m.docTypeKey(k)
+	}
+	if m.answerTyping() {
+		return m.answerTextKey(k)
 	}
 	switch {
 	case key.Matches(k, m.keys.quit):
@@ -436,6 +462,8 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, m.keys.refresh):
 		m.item.docFail = ""
 		return m, m.fetch()
+	case m.answerLocked():
+		return m.answerLockedKey(k)
 	case key.Matches(k, m.keys.toNow):
 		m.goTo(screenNow)
 		return m, nil
@@ -547,11 +575,12 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, m.keys.back):
 		m.screen = m.from
 		m.syncCursors()
+	case m.answerStart(k):
 	case key.Matches(k, m.keys.read):
 		return m, m.openDoc()
-	case key.Matches(k, m.keys.up):
+	case key.Matches(k, m.keys.up) && m.itemWalks():
 		return m, m.openItem(m.itemCursor().idx-1, m.from)
-	case key.Matches(k, m.keys.down):
+	case key.Matches(k, m.keys.down) && m.itemWalks():
 		return m, m.openItem(m.itemCursor().idx+1, m.from)
 	case key.Matches(k, m.keys.pageUp):
 		m.scroll = max(m.scroll-page, 0)
@@ -563,6 +592,10 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.scroll = m.itemMaxScroll()
 	}
 	return m, nil
+}
+
+func (m *tuiModel) itemWalks() bool {
+	return m.item.ans.mode == ansKeys || m.item.ans.mode == ansNoAction
 }
 
 func (m *tuiModel) openItem(i int, from tuiScreen) tea.Cmd {

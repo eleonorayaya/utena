@@ -8,10 +8,10 @@ WHAT IS ASKED ──────────────────────
   The stricter of the two bypass lists would win.                   ╰──────────────────────────────────────────────────╯
                                                                     ╭─ Context ────────────────────────────────────────╮
 WHY IT IS HERE ───────────────────────────────────────────────────  │ Goal    Login discovery                          │
-  Work waits on your answer and cannot go on without it.            │ Task    Build the discovery step                 │
-  Approve: the work that waits goes on. Changes: it stays           │ Project demo                                     │
-  blocked and your text goes to whoever picks it up. Reject:        │ Waiting 5 h                                      │
-  your text is recorded and the work that waits does not go on.     │ Id      ut-g3                                    │
+  Work waits on your answer and cannot go on without it. Any        │ Task    Build the discovery step                 │
+  answer closes the question and lets the work go on; utena         │ Project demo                                     │
+  gives the answer no other meaning. Your answer and text are       │ Waiting 5 h                                      │
+  recorded on the question (utena work show ut-g3).                 │ Id      ut-g3                                    │
                                                                     ╰──────────────────────────────────────────────────╯
 
 
@@ -31,5 +31,5 @@ WHY IT IS HERE ─────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
+  a approve    o approve with a note    c request changes    x reject
+ a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
