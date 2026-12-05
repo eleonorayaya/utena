@@ -27,6 +27,7 @@ type Report struct {
 type WorkReport struct {
 	Status string `json:"status"`
 	Detail string `json:"detail"`
+	Cause  error  `json:"-"`
 }
 
 func (s *Service) Check(ctx context.Context) (Report, error) {
@@ -43,7 +44,7 @@ func (s *Service) Check(ctx context.Context) (Report, error) {
 		if errors.As(err, &app) {
 			detail = app.Message
 		}
-		report.Work = &WorkReport{Status: "unavailable", Detail: detail}
+		report.Work = &WorkReport{Status: "unavailable", Detail: detail, Cause: err}
 	}
 	return report, nil
 }

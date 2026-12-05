@@ -277,6 +277,7 @@ func TestAPI_ASidecarThatIsDownOrATokenThatIsMissingIsUnavailableAndNamesTheSide
 	require.NoError(t, os.WriteFile(config.WorkTokenPath(g.Work.Dir), []byte("short\n"), 0o600))
 	_, err = g.run("owner", "show", "ut-1")
 	assertUnavailable(t, err, "too short")
+	assert.ErrorContains(t, err, config.WorkTokenPath(g.Work.Dir), "the cause keeps the path for the log")
 	assert.Empty(t, g.Requests())
 }
 

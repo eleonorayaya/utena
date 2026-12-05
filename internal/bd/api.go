@@ -77,7 +77,15 @@ func NewAPI(w config.Work, client *http.Client) (*API, error) {
 func (a *API) Addr() string { return a.addr }
 
 func (a *API) unavailable(format string, args ...any) error {
-	return apperror.New(apperror.Unavailable, fmt.Sprintf("the work service (bd serve at %s) %s", a.addr, fmt.Sprintf(format, args...)))
+	return a.unavailableBecause(nil, format, args...)
+}
+
+func (a *API) unavailableBecause(cause error, format string, args ...any) error {
+	message := fmt.Sprintf("the work service (bd serve at %s) %s", a.addr, fmt.Sprintf(format, args...))
+	if cause == nil {
+		return apperror.New(apperror.Unavailable, message)
+	}
+	return apperror.Wrap(apperror.Unavailable, message, cause)
 }
 
 func (a *API) Run(ctx context.Context, actor string, args []string) ([]byte, error) {
@@ -159,7 +167,7 @@ type problem struct {
 func (a *API) request(ctx context.Context, method, path string, query url.Values, payload any, subject string, slot bool) ([]byte, error) {
 	token, err := config.ReadWorkToken(a.dir)
 	if err != nil {
-		return nil, a.unavailable("is not ready: its token file is missing, empty or too short")
+		return nil, a.unavailableBecause(err, "is not ready: its token file is missing, empty or too short")
 	}
 	if slot {
 		select {

@@ -39,7 +39,7 @@ func (c *Controller) Get(w http.ResponseWriter, r *http.Request) {
 		if ok {
 			c.logger.InfoContext(r.Context(), "work service ready again")
 		} else {
-			c.logger.WarnContext(r.Context(), "work service not ready", "detail", report.Work.Detail)
+			c.logger.WarnContext(r.Context(), "work service not ready", "detail", report.Work.Detail, "cause", report.Work.Cause)
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

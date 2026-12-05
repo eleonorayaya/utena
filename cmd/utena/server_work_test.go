@@ -140,6 +140,9 @@ func TestServer_AMissingTokenFileIsReportedByHealthzAndWorkStartsAgainOnceItExis
 	assert.Contains(t, body, `"work":{"status":"unavailable"`)
 	assert.Contains(t, body, "is not ready")
 	assert.NotContains(t, body, dir, "the unauthenticated body does not name the token file")
+	status, body = s.call(t, "/work")
+	assert.Equal(t, http.StatusServiceUnavailable, status, body)
+	assert.NotContains(t, body, dir)
 
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".beads"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".beads", "serve-token"), []byte(strings.Repeat("c", 64)+"\n"), 0o600))
