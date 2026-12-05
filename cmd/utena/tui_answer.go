@@ -74,25 +74,20 @@ func (a *tuiAnswer) add(s string) {
 	if room <= 0 {
 		return
 	}
-	if r := []rune(s); len(r) > room {
-		s = string(r[:room])
+	if utf8.RuneCountInString(s) > room {
+		s = string([]rune(s)[:room])
 	}
 	a.text += s
 }
 
+var tuiLineBreaks = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+
 func tuiCleanLine(s string) string {
-	var b strings.Builder
-	for _, r := range strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(strings.ToValidUTF8(s, "")) {
-		if !tuiUnsafeRune(r) {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
+	return tuiSafeText(tuiLineBreaks.Replace(strings.ToValidUTF8(s, "")))
 }
 
 func tuiAnswerWords(answer string) string {
-	switch answer {
-	case api.AnswerChanges:
+	if answer == api.AnswerChanges {
 		return "changes requested"
 	}
 	return answer
@@ -111,7 +106,7 @@ func tuiAnswerCommand(id, answer, text string) string {
 }
 
 func (m *tuiModel) canAnswer() bool {
-	return m.screen == screenItem && m.item.wait.kind == kindSignOff && m.item.ans.mode == ansKeys
+	return m.answerKeysOn() && m.item.ans.mode == ansKeys
 }
 
 func (m *tuiModel) answerKeysOn() bool {
@@ -123,14 +118,7 @@ func (m *tuiModel) answerTyping() bool {
 }
 
 func (m *tuiModel) answerLocked() bool {
-	if m.screen != screenItem {
-		return false
-	}
-	switch m.item.ans.mode {
-	case ansConfirm, ansSending, ansChecking:
-		return true
-	}
-	return false
+	return m.screen == screenItem && slices.Contains([]ansMode{ansConfirm, ansSending, ansChecking}, m.item.ans.mode)
 }
 
 func (m *tuiModel) answerStart(k tea.KeyPressMsg) bool {
@@ -226,6 +214,11 @@ func (m *tuiModel) answerReply(msg tuiAnswerMsg) tea.Cmd {
 		}
 	}
 	return m.startCheck(false)
+}
+
+func (m *tuiModel) checkVanished(fromDoc bool) tea.Cmd {
+	m.item.ans.after = afterVanished
+	return m.startCheck(fromDoc)
 }
 
 func (m *tuiModel) startCheck(fromDoc bool) tea.Cmd {
@@ -352,9 +345,12 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 
 func (m *tuiModel) answerPrompt(p palette, w int) []string {
 	a := m.item.ans
-	title := map[string]string{api.AnswerChanges: "Request changes", api.AnswerRejected: "Reject"}[a.choice]
-	if title == "" {
-		title = "Approve with a note"
+	title := "Approve with a note"
+	switch a.choice {
+	case api.AnswerChanges:
+		title = "Request changes"
+	case api.AnswerRejected:
+		title = "Reject"
 	}
 	var out []string
 	for _, l := range tuiWrap(title+": write one line (up to 500 characters), then ⏎", w-4) {
@@ -368,19 +364,22 @@ func (m *tuiModel) answerPrompt(p palette, w int) []string {
 	return append(out, "  "+p.fg(p.accent).Render(">")+" "+text+p.fg(p.muted).Render("▏"))
 }
 
+func tuiField(p palette, name, value string, labelW, wrapW int) []string {
+	var out []string
+	for i, l := range tuiWrap(value, wrapW) {
+		prefix := strings.Repeat(" ", labelW)
+		if i == 0 {
+			prefix = p.fg(p.muted).Render(tuiFit(name, labelW))
+		}
+		out = append(out, prefix+l)
+	}
+	return out
+}
+
 func (m *tuiModel) answeredLines(p palette, w int) []string {
 	it := m.item.ans.closed
-	label := func(s string) string { return p.fg(p.muted).Render(tuiFit(s, 11)) }
 	field := func(name, value string) []string {
-		var out []string
-		for i, l := range tuiWrap(value, w-2-11) {
-			prefix := strings.Repeat(" ", 11)
-			if i == 0 {
-				prefix = label(name)
-			}
-			out = append(out, "  "+prefix+l)
-		}
-		return out
+		return tuiIndent(tuiField(p, name, value, 11, w-2-11))
 	}
 	var out []string
 	if it.Answer != nil {
@@ -407,18 +406,7 @@ func (m *tuiModel) answeredLines(p palette, w int) []string {
 func (m *tuiModel) confirmBox(p palette, w, budget int) []string {
 	a := m.item.ans
 	inner := max(w-4, 8)
-	label := func(s string) string { return p.fg(p.muted).Render(tuiFit(s, 7)) }
-	field := func(name, value string) []string {
-		var out []string
-		for i, l := range tuiWrap(value, inner-7) {
-			prefix := strings.Repeat(" ", 7)
-			if i == 0 {
-				prefix = label(name)
-			}
-			out = append(out, prefix+l)
-		}
-		return out
-	}
+	field := func(name, value string) []string { return tuiField(p, name, value, 7, inner-7) }
 	cut := func(lines []string) []string {
 		if len(lines) <= 1 {
 			return lines

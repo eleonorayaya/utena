@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,13 +72,7 @@ func openGate(id string) api.WorkShowResponse {
 
 func withoutGate(f *tuiFake, id string) {
 	list := tuiFixture()
-	var kept []api.WorkItem
-	for _, g := range list.WaitingOn {
-		if g.ID != id {
-			kept = append(kept, g)
-		}
-	}
-	list.WaitingOn = kept
+	list.WaitingOn = slices.DeleteFunc(list.WaitingOn, func(g api.WorkItem) bool { return g.ID == id })
 	f.list = list
 }
 
