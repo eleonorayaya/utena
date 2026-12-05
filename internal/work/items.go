@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/bd"
@@ -100,6 +101,9 @@ type Item struct {
 	Notes        string
 	CloseReason  string
 	Creator      string
+	CreatedAt    *time.Time
+	UpdatedAt    *time.Time
+	ClosedAt     *time.Time
 	AwaitType    string
 	AwaitID      string
 	Dependencies []Dependency
@@ -162,7 +166,7 @@ func TypeName(it Item) string {
 }
 
 func (i Item) API() api.WorkItem {
-	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, CloseReason: i.CloseReason, Creator: i.Creator, AwaitType: i.AwaitType, AwaitID: i.AwaitID, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
+	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, CloseReason: i.CloseReason, Creator: i.Creator, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, AwaitType: i.AwaitType, AwaitID: i.AwaitID, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
 	if out.Projects == nil {
 		out.Projects = []string{}
 	}
@@ -185,18 +189,21 @@ func InScope(id string, pieces []api.Piece) bool {
 }
 
 type rawItem struct {
-	ID           string   `json:"id"`
-	Title        string   `json:"title"`
-	Type         string   `json:"issue_type"`
-	Status       string   `json:"status"`
-	Assignee     string   `json:"assignee"`
-	Labels       []string `json:"labels"`
-	Parent       string   `json:"parent"`
-	Notes        string   `json:"notes"`
-	CloseReason  string   `json:"close_reason"`
-	CreatedBy    string   `json:"created_by"`
-	AwaitType    string   `json:"await_type"`
-	AwaitID      string   `json:"await_id"`
+	ID           string     `json:"id"`
+	Title        string     `json:"title"`
+	Type         string     `json:"issue_type"`
+	Status       string     `json:"status"`
+	Assignee     string     `json:"assignee"`
+	Labels       []string   `json:"labels"`
+	Parent       string     `json:"parent"`
+	Notes        string     `json:"notes"`
+	CloseReason  string     `json:"close_reason"`
+	CreatedBy    string     `json:"created_by"`
+	CreatedAt    *time.Time `json:"created_at"`
+	UpdatedAt    *time.Time `json:"updated_at"`
+	ClosedAt     *time.Time `json:"closed_at"`
+	AwaitType    string     `json:"await_type"`
+	AwaitID      string     `json:"await_id"`
 	Dependencies []struct {
 		ID             string `json:"id"`
 		DependsOnID    string `json:"depends_on_id"`
@@ -207,7 +214,7 @@ type rawItem struct {
 }
 
 func (r rawItem) item() Item {
-	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: r.CreatedBy, AwaitType: r.AwaitType, AwaitID: r.AwaitID}
+	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: r.AwaitType, AwaitID: r.AwaitID}
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {

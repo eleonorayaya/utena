@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 const (
@@ -29,20 +30,23 @@ func ValidateText(what, text string) error {
 }
 
 type WorkItem struct {
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	Type        string   `json:"type"`
-	Status      string   `json:"status"`
-	Assignee    string   `json:"assignee,omitempty"`
-	Projects    []string `json:"projects"`
-	Tags        []string `json:"tags"`
-	Parent      string   `json:"parent,omitempty"`
-	After       []string `json:"after"`
-	Notes       string   `json:"notes,omitempty"`
-	CloseReason string   `json:"close_reason,omitempty"`
-	Creator     string   `json:"creator,omitempty"`
-	AwaitType   string   `json:"await_type,omitempty"`
-	AwaitID     string   `json:"await_id,omitempty"`
+	ID          string     `json:"id"`
+	Title       string     `json:"title"`
+	Type        string     `json:"type"`
+	Status      string     `json:"status"`
+	Assignee    string     `json:"assignee,omitempty"`
+	Projects    []string   `json:"projects"`
+	Tags        []string   `json:"tags"`
+	Parent      string     `json:"parent,omitempty"`
+	After       []string   `json:"after"`
+	Notes       string     `json:"notes,omitempty"`
+	CloseReason string     `json:"close_reason,omitempty"`
+	Creator     string     `json:"creator,omitempty"`
+	CreatedAt   *time.Time `json:"created_at,omitempty"`
+	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
+	ClosedAt    *time.Time `json:"closed_at,omitempty"`
+	AwaitType   string     `json:"await_type,omitempty"`
+	AwaitID     string     `json:"await_id,omitempty"`
 }
 
 type NewWorkRequest struct {
