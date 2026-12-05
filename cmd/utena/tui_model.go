@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -228,20 +229,26 @@ func waitIDs(ws []tuiWait) []string {
 	return ids
 }
 
-func (m *tuiModel) syncCursors() {
-	m.now.sync(waitIDs(m.visWaits()))
-	gs := m.visGoals()
+func goalIDs(gs []tuiGoal) []string {
 	ids := make([]string, len(gs))
 	for i, g := range gs {
 		ids[i] = g.item.ID
 	}
-	m.goals.sync(ids)
-	ts := m.visTasks()
-	ids = make([]string, len(ts))
+	return ids
+}
+
+func taskIDs(ts []tuiTask) []string {
+	ids := make([]string, len(ts))
 	for i, t := range ts {
 		ids[i] = t.item.ID
 	}
-	m.tasks.sync(ids)
+	return ids
+}
+
+func (m *tuiModel) syncCursors() {
+	m.now.sync(waitIDs(m.visWaits()))
+	m.goals.sync(goalIDs(m.visGoals()))
+	m.tasks.sync(taskIDs(m.visTasks()))
 	m.touch()
 }
 
@@ -427,7 +434,7 @@ func (m *tuiModel) filterKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.filter == "" {
 			m.filtering = false
 		} else {
-			_, n := lastRune(m.filter)
+			_, n := utf8.DecodeLastRuneInString(m.filter)
 			m.filter = m.filter[:len(m.filter)-n]
 		}
 	case k.Text != "":
@@ -437,19 +444,10 @@ func (m *tuiModel) filterKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func lastRune(s string) (rune, int) {
-	r := []rune(s)
-	last := r[len(r)-1]
-	return last, len(string(last))
-}
-
 func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	cur, ids := &m.now, waitIDs(m.visWaits())
 	if m.screen == screenGoals {
-		cur, ids = &m.goals, nil
-		for _, g := range m.visGoals() {
-			ids = append(ids, g.item.ID)
-		}
+		cur, ids = &m.goals, goalIDs(m.visGoals())
 	}
 	switch {
 	case key.Matches(k, m.keys.up):
@@ -483,10 +481,7 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	ids := make([]string, 0)
-	for _, t := range m.visTasks() {
-		ids = append(ids, t.item.ID)
-	}
+	ids := taskIDs(m.visTasks())
 	switch {
 	case key.Matches(k, m.keys.up):
 		m.tasks.moveTo(m.tasks.idx-1, ids)
