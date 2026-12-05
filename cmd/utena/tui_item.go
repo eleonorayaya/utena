@@ -30,6 +30,30 @@ func whyLines(w tuiWait) string {
 	return "Tagged as needing a person: the work asked for you."
 }
 
+func (m *tuiModel) artifactLines(p palette, w int) []string {
+	link := tuiSafeText(m.item.wait.link)
+	if link == "" {
+		return []string{p.fg(p.muted).Render("None linked.")}
+	}
+	lines := []string{"▤ " + p.bold().Render(link)}
+	note := m.item.docFail
+	if note == "" {
+		path, reason := tuiDocPath(m.item.wait.link, m.opts.home, m.opts.cwd)
+		switch {
+		case reason != "":
+			note = reason
+		case path == m.item.wait.link:
+			note = "⏎ read it here"
+		default:
+			note = "⏎ read " + tuiMiddleCut(path, w-len("⏎ read "))
+		}
+	}
+	for _, l := range tuiWrapWords(note, w) {
+		lines = append(lines, p.fg(p.muted).Render(l))
+	}
+	return lines
+}
+
 func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
 	wt := m.item.wait
 	wide := w >= tuiWideWidth
@@ -54,10 +78,6 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
 	why := func(cw int) []string {
 		return append([]string{tuiRuled(p, "WHY IT IS HERE", cw)}, tuiIndent(tuiWrap(whyLines(wt), cw-4))...)
 	}
-	artifact := []string{p.fg(p.muted).Render("None linked.")}
-	if wt.link != "" {
-		artifact = []string{"▤ " + p.bold().Render(wt.link), p.fg(p.muted).Render("Shown as it was given."), p.fg(p.muted).Render("Reading it here is not built yet.")}
-	}
 	label := func(s string) string { return p.fg(p.muted).Render(tuiFit(s, 8)) }
 	since := strings.TrimPrefix(strings.TrimPrefix(waitSince(wt, m.clock()), "waiting "), "open ")
 	sinceLabel := "Waiting"
@@ -68,6 +88,13 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
 		since = strings.TrimPrefix(waitSince(wt, m.clock()), "seen ")
 		sinceLabel = "Seen"
 	}
+	lw := w * 55 / 100
+	rw := w - lw - 2
+	aw := w - 2
+	if wide {
+		aw = rw - 4
+	}
+	artifact := m.artifactLines(p, aw)
 	var context []string
 	if wt.goal.Title != "" {
 		context = append(context, label("Goal")+wt.goal.Title)
@@ -83,8 +110,6 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
 	answer = []string{tuiRuled(p, "YOUR ANSWER", w), p.fg(p.muted).Render("  Answering from here is not available yet.")}
 
 	if wide {
-		lw := w * 55 / 100
-		rw := w - lw - 2
 		left := append(asked(lw), "")
 		left = append(left, why(lw)...)
 		right := tuiBox(p, "Artifacts", "", artifact, rw, len(artifact)+2, p.accent)

@@ -4,16 +4,16 @@
 
 WHAT IS ASKED ────────────────────────────────────────────────────  ╭─ Artifacts ──────────────────────────────────────╮
   The client would find the login server from the server            │ ▤ docs/login-plan.md                             │
-  address.                                                          │ Shown as it was given.                           │
-  The stricter of the two bypass lists would win.                   │ Reading it here is not built yet.                │
+  address.                                                          │ ⏎ read /work/docs/login-plan.md                  │
+  The stricter of the two bypass lists would win.                   ╰──────────────────────────────────────────────────╯
+                                                                    ╭─ Context ────────────────────────────────────────╮
+WHY IT IS HERE ───────────────────────────────────────────────────  │ Goal    Login discovery                          │
+  Work waits on your answer and cannot go on without it.            │ Task    Build the discovery step                 │
+  Approve: the work that waits goes on. Changes: it stays           │ Project demo                                     │
+  blocked and your text goes to whoever picks it up. Reject:        │ Waiting 5 h                                      │
+  your text is recorded and the work that waits does not go on.     │ Id      ut-g3                                    │
                                                                     ╰──────────────────────────────────────────────────╯
-WHY IT IS HERE ───────────────────────────────────────────────────  ╭─ Context ────────────────────────────────────────╮
-  Work waits on your answer and cannot go on without it.            │ Goal    Login discovery                          │
-  Approve: the work that waits goes on. Changes: it stays           │ Task    Build the discovery step                 │
-  blocked and your text goes to whoever picks it up. Reject:        │ Project demo                                     │
-  your text is recorded and the work that waits does not go on.     │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
-                                                                    ╰──────────────────────────────────────────────────╯
+
 
 
 
@@ -32,4 +32,4 @@ WHY IT IS HERE ─────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Answering from here is not available yet.
- ↑↓ next • esc back • r refresh • ? help • q quit
+ ↑↓ next • ⏎ read • esc back • r refresh • ? help • q quit
