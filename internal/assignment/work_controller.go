@@ -213,14 +213,14 @@ func (c *WorkController) RemoveAfter(w http.ResponseWriter, r *http.Request) {
 
 func (c *WorkController) Close(w http.ResponseWriter, r *http.Request) {
 	var req api.WorkCloseRequest
-	if !c.decode(w, r, &req, "optionally reason and force") {
+	if !c.decode(w, r, &req, "optionally reason, force and answer") {
 		return
 	}
 	who, ok := c.caller(w, r)
 	if !ok {
 		return
 	}
-	c.done(w, r, c.service.Close(r.Context(), who, chi.URLParam(r, "id"), req.Reason, req.Force))
+	c.done(w, r, c.service.Close(r.Context(), who, chi.URLParam(r, "id"), req.Reason, req.Force, req.Answer))
 }
 
 func (c *WorkController) Move(w http.ResponseWriter, r *http.Request) {
