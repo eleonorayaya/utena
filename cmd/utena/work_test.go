@@ -33,7 +33,6 @@ func item(id, title, typ, status, assignee, parent string, labels ...string) str
 	return s + "}"
 }
 
-// timed adds bd's time keys to an item's JSON; an empty time is left out.
 func timed(js, created, updated, closed string) string {
 	for k, v := range map[string]string{"created_at": created, "updated_at": updated, "closed_at": closed} {
 		if v != "" {

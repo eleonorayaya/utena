@@ -189,15 +189,12 @@ func newWorkNew(e workCtx) *cobra.Command {
 	return cmd
 }
 
-// printTime prints one "label: AGE" line when bd gave the time.
 func printTime(out io.Writer, label string, at *time.Time, now time.Time) {
 	if at != nil {
 		printf(out, "%s: %s\n", label, age(now.Sub(*at)))
 	}
 }
 
-// age is a duration for people: whole units, rounded down; a time ahead of
-// the clock reads "just now".
 func age(d time.Duration) string {
 	switch {
 	case d < time.Minute:
@@ -384,10 +381,6 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 	printf(out, "type: %s\n", it.Type)
 	printf(out, "project: %s\n", joinOrDash(it.Projects))
 	printf(out, "status: %s\n", it.Status)
-	now := clock()
-	printTime(out, "created", it.CreatedAt, now)
-	printTime(out, "updated", it.UpdatedAt, now)
-	printTime(out, "closed", it.ClosedAt, now)
 	if it.CloseReason != "" {
 		lines := strings.Split(it.CloseReason, "\n")
 		if len(lines) == 1 {
@@ -399,6 +392,10 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 			}
 		}
 	}
+	now := clock()
+	printTime(out, "created", it.CreatedAt, now)
+	printTime(out, "updated", it.UpdatedAt, now)
+	printTime(out, "closed", it.ClosedAt, now)
 	printf(out, "holder: %s\n", holder(it))
 	printf(out, "tags: %s\n", joinOrDash(it.Tags))
 	if it.Parent != "" {
