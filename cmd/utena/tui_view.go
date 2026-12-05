@@ -305,7 +305,7 @@ func (m *tuiModel) waitBlocks(p palette, w int, two bool) [][]string {
 				if meta != "" {
 					meta += " · "
 				}
-				meta += wt.link
+				meta += tuiSafeText(wt.link)
 			}
 			if meta != "" {
 				block = append(block, tuiLine(p, false, w, "", tuiSeg{"            ", nil, false}, tuiSeg{meta, p.muted, false}))

@@ -56,6 +56,15 @@ func TestDocRender_UsesThePaletteColoursAndNoBackground(t *testing.T) {
 	}
 }
 
+func TestDocRender_TableCellsAreNotDrawnInTheFaintColour(t *testing.T) {
+	t.Parallel()
+
+	theme := config.Theme{Tokens: map[string]config.ThemeColor{"faint": {Dark: "#010203", Light: "#010203"}}}
+	lines, err := renderDoc(tuiDocSample, 100, newPalette(theme, true, false))
+	require.NoError(t, err)
+	assert.NotContains(t, strings.Join(lines, "\n"), "38;2;1;2;3")
+}
+
 func TestDocRender_NoColorUsesTheNoTTYStyleWithNoEscapeCodes(t *testing.T) {
 	t.Parallel()
 

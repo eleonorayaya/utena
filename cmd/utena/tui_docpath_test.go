@@ -49,6 +49,7 @@ func TestTUIDocPath_AppliesTheLinkTable(t *testing.T) {
 		{"newline", "docs/a\nb.md", "", tuiDocNotPath},
 		{"escape", "docs/a\x1bb.md", "", tuiDocNotPath},
 		{"delete", "docs/a\x7fb.md", "", tuiDocNotPath},
+		{"bidirectional override", "docs/a\xe2\x80\xaeb.md", "", tuiDocNotPath},
 		{"c1 control", "docs/a\xc2\x85b.md", "", tuiDocNotPath},
 	}
 	for _, tt := range tests {

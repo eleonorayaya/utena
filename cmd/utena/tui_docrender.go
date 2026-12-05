@@ -107,7 +107,7 @@ func tuiGlamourStyle(p palette) gansi.StyleConfig {
 		ImageText:      gansi.StylePrimitive{Color: muted, Format: "Image: {{.text}} →"},
 		Code:           gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Prefix: "\xc2\xa0", Suffix: "\xc2\xa0", Color: muted}},
 		CodeBlock:      gansi.StyleCodeBlock{StyleBlock: gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Color: muted}, Margin: tuiPtr(uint(2))}},
-		Table:          gansi.StyleTable{StyleBlock: gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Color: faint}}, CenterSeparator: tuiPtr("┼"), ColumnSeparator: tuiPtr("│"), RowSeparator: tuiPtr("─")},
+		Table:          gansi.StyleTable{CenterSeparator: tuiPtr("┼"), ColumnSeparator: tuiPtr("│"), RowSeparator: tuiPtr("─")},
 	}
 }
 

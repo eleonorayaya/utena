@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -65,7 +64,7 @@ func tuiSafeText(s string) string {
 }
 
 func tuiDocPath(link, home, cwd string) (path, reason string) {
-	if link == "" || strings.IndexFunc(link, unicode.IsControl) >= 0 {
+	if link == "" || strings.IndexFunc(link, tuiUnsafeRune) >= 0 {
 		return "", tuiDocNotPath
 	}
 	p := link
