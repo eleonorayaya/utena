@@ -69,6 +69,7 @@ func tuiFixture() api.WorkListResponse {
 }
 
 type tuiFake struct {
+	ctxs    []context.Context
 	lists   int
 	shows   []string
 	list    api.WorkListResponse
@@ -78,7 +79,8 @@ type tuiFake struct {
 
 func (f *tuiFake) source() tuiSource {
 	return tuiSource{
-		list: func(context.Context, api.WorkQuery) (api.WorkListResponse, error) {
+		list: func(ctx context.Context, _ api.WorkQuery) (api.WorkListResponse, error) {
+			f.ctxs = append(f.ctxs, ctx)
 			f.lists++
 			return f.list, f.listErr
 		},
@@ -112,6 +114,12 @@ func press(m *tuiModel, name string) tea.Cmd {
 		k = tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "pgdown":
 		k = tea.KeyPressMsg{Code: tea.KeyPgDown}
+	case "tab":
+		k = tea.KeyPressMsg{Code: tea.KeyTab}
+	case "shift+tab":
+		k = tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	case "backspace":
+		k = tea.KeyPressMsg{Code: tea.KeyBackspace}
 	case "ctrl+c":
 		k = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	default:
@@ -211,15 +219,15 @@ func TestTUIModel_RefreshCallsTheSourceOnceAndKeepsTheCursorByID(t *testing.T) {
 	f := &tuiFake{list: tuiFixture()}
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	press(m, "down")
-	equal(t, "ut-g2", m.cursor)
+	equal(t, "ut-g2", m.now.id)
 
 	older := tuiFixture()
 	older.WaitingOn = append(older.WaitingOn, api.WorkItem{ID: "ut-g0", Title: "An older wait", Type: "gate", Status: "open", AwaitType: "human", CreatedAt: ago(30 * time.Hour)})
 	f.list = older
 	settle(m, press(m, "r"))
 	equal(t, 1, f.lists)
-	equal(t, "ut-g2", m.cursor)
-	equal(t, m.data.waits[m.sel].id, "ut-g2")
+	equal(t, "ut-g2", m.now.id)
+	equal(t, m.data.waits[m.now.idx].id, "ut-g2")
 	equal(t, 5, len(m.data.waits))
 	equal(t, 0, len(f.shows))
 }
@@ -290,9 +298,11 @@ func TestTUIModel_AStaleShowReplyIsIgnored(t *testing.T) {
 
 	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
 	press(m, "enter")
-	m.Update(tuiShowMsg{id: "ut-g1", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "from another item"}}})
+	m.Update(tuiShowMsg{gen: m.showGen, id: "ut-g1", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "from another item"}}})
 	equal(t, "", m.item.notes)
-	m.Update(tuiShowMsg{id: "ut-g3", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "mine"}}})
+	m.Update(tuiShowMsg{gen: m.showGen - 1, id: "ut-g3", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "an older read"}}})
+	equal(t, "", m.item.notes)
+	m.Update(tuiShowMsg{gen: m.showGen, id: "ut-g3", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "mine"}}})
 	equal(t, "mine", m.item.notes)
 }
 
@@ -310,7 +320,7 @@ func TestTUIModel_UpAndDownMoveBetweenWaitsOnTheItem(t *testing.T) {
 	equal(t, []string{"ut-g3", "ut-g2", "ut-g3"}, f.shows)
 	press(m, "esc")
 	equal(t, screenNow, m.screen)
-	equal(t, "ut-g3", m.cursor)
+	equal(t, "ut-g3", m.now.id)
 }
 
 func TestTUIModel_TheHundredItemLimitIsSaid(t *testing.T) {

@@ -155,3 +155,14 @@ func tuiHints(p palette, w int, pairs [][2]string) string {
 	}
 	return ansi.Truncate(" "+strings.Join(hs, p.fg(p.faint).Render(" • ")), w, "")
 }
+
+func tuiHintsWidth(pairs [][2]string) int {
+	n := 1
+	for i, kv := range pairs {
+		n += ansi.StringWidth(kv[0]) + 1 + ansi.StringWidth(kv[1])
+		if i > 0 {
+			n += 3
+		}
+	}
+	return n
+}

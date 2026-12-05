@@ -1,4 +1,4 @@
- utena  Now                                                                                        4 wait on you  14:33 
+ utena  Now  Goals                                                                                 4 wait on you  14:33 
 WAITS ON YOU  4 ────────────────────────────────────────────────────────────────────────────────────────────────────────
 ▸ sign-off  Find the login server from the server address?                                                  waiting 5 h 
             Goal: Login discovery · docs/login-plan.md                                                                  
@@ -10,15 +10,11 @@ WAITS ON YOU  4 ─────────────────────�
             Goal: Retry queue for outbound mail                                                                         
 
 ╭─ Goals in flight ────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ● waiting on you Shared server storage                                                                   1 Task open │
-│ ● waiting on you Sign-off flow                                                                           1 Task open │
-│ ● waiting on you Login discovery                                                                         1 Task open │
-│ ● blocked        Retry queue for outbound mail                                                           1 Task open │
 │ ● working        Dashboard                                                                               1 Task open │
 │ ● working        Nightly export job                                                                      1 Task open │
 │ ● working        Settings page redesign                                                                  1 Task open │
 │ ● ready          Mobile client                                                                           1 Task open │
-╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 8 ─╯
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 4 ─╯
 
 
 
@@ -32,4 +28,8 @@ WAITS ON YOU  4 ─────────────────────�
 
 
 
- ↑↓ move • ⏎ open • r refresh • ? help • q quit
+
+
+
+
+ ↑↓ move • ⏎ open • g Goals • / filter • r refresh • ? help • q quit

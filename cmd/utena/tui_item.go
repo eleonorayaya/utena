@@ -24,6 +24,8 @@ func whyLines(w tuiWait) string {
 		return "Work waits on this and cannot go on until it is closed. Close it with: utena work close " + w.id
 	case kindBlocked:
 		return "Tagged blocked: the work stopped and asked."
+	case kindTask:
+		return "A Task of this Goal: shown to read, not waiting on you."
 	}
 	return "Tagged as needing a person: the work asked for you."
 }
@@ -35,7 +37,7 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
 		head = append(head, " "+p.bold().Render(l))
 	}
 	pills := " " + m.kindPill(p, wt.kind)
-	if wt.kind != kindBlocked {
+	if wt.kind != kindBlocked && wt.kind != kindTask {
 		pills += " " + p.pill("waiting on you", pillWait)
 	}
 	if wt.goal.Title != "" {
@@ -57,13 +59,13 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
 		artifact = []string{"▤ " + p.bold().Render(wt.link), p.fg(p.muted).Render("Shown as it was given."), p.fg(p.muted).Render("Reading it here is not built yet.")}
 	}
 	label := func(s string) string { return p.fg(p.muted).Render(tuiFit(s, 8)) }
-	since := strings.TrimPrefix(strings.TrimPrefix(waitSince(wt, m.loaded), "waiting "), "open ")
+	since := strings.TrimPrefix(strings.TrimPrefix(waitSince(wt, m.clock()), "waiting "), "open ")
 	sinceLabel := "Waiting"
-	if wt.kind == kindBlocked || wt.kind == kindAsk {
+	if wt.kind != kindSignOff && wt.kind != kindWait {
 		sinceLabel = "Open for"
 	}
 	if wt.created == nil {
-		since = strings.TrimPrefix(waitSince(wt, m.loaded), "seen ")
+		since = strings.TrimPrefix(waitSince(wt, m.clock()), "seen ")
 		sinceLabel = "Seen"
 	}
 	var context []string
