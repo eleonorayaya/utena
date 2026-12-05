@@ -1,0 +1,24 @@
+ utena  Now › Item                                         4 wait on you  14:33 
+ Find the login server from the server address?
+  sign-off   waiting on you   Goal: Login discovery 
+
+ARTIFACTS ──────────────────────────────────────────────────────────────────────
+  ▤ docs/login-plan.md
+  ⏎ read /work/docs/login-plan.md
+
+CONTEXT ────────────────────────────────────────────────────────────────────────
+  Goal    Login discovery
+  Task    Build the discovery step
+  Project demo
+  Waiting 5 h
+  Id      ut-g3
+
+WHY IT IS HERE ─────────────────────────────────────────────────────────────────
+  Work waits on your answer and cannot go on without it. Any answer closes the
+  question and lets the work go on; utena gives the answer no other meaning.
+  Your answer and text are recorded on the question (utena work show ut-g3).
+
+YOUR ANSWER ────────────────────────────────────────────────────────────────────
+  Request changes: write one line (up to 500 characters), then ⏎
+  > merge the bypass lists▏
+ ⏎ review the answer • esc back

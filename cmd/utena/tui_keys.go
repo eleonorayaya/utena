@@ -28,6 +28,11 @@ type tuiKeys struct {
 	next      key.Binding
 	prev      key.Binding
 	read      key.Binding
+	approve   key.Binding
+	note      key.Binding
+	changes   key.Binding
+	reject    key.Binding
+	yes       key.Binding
 }
 
 func newTuiKeys() tuiKeys {
@@ -57,6 +62,11 @@ func newTuiKeys() tuiKeys {
 		next:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "next match")),
 		prev:      key.NewBinding(key.WithKeys("N"), key.WithHelp("N", "previous match")),
 		read:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎", "read")),
+		approve:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
+		note:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "approve with a note")),
+		changes:   key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "request changes")),
+		reject:    key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "reject")),
+		yes:       key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "send, at the confirm")),
 	}
 }
 
@@ -70,6 +80,10 @@ func (k tuiKeys) goalHelp() [][]key.Binding {
 
 func (k tuiKeys) itemHelp() [][]key.Binding {
 	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.read, k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+}
+
+func (k tuiKeys) answerHelp() []key.Binding {
+	return []key.Binding{k.approve, k.note, k.changes, k.reject, k.yes}
 }
 
 func (k tuiKeys) docHelp() [][]key.Binding {

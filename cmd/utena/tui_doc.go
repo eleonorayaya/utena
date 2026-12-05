@@ -117,7 +117,7 @@ func (m *tuiModel) docHeight() int {
 }
 
 func (m *tuiModel) openDoc() tea.Cmd {
-	if m.item.wait.link == "" {
+	if m.item.wait.link == "" || m.item.ans.mode == ansGone {
 		return nil
 	}
 	path, reason := m.docTarget()
@@ -196,7 +196,9 @@ func (m *tuiModel) leaveDoc() tea.Cmd {
 	m.doc = tuiDoc{}
 	m.docGen++
 	m.screen = screenItem
-	m.reconcileItem()
+	if check := m.reconcileItem(true); check != nil {
+		return tea.Batch(check, m.fetchList())
+	}
 	if m.screen != screenItem {
 		return nil
 	}
@@ -332,6 +334,9 @@ func (m *tuiModel) docTarget() (path, reason string) {
 }
 
 func (m *tuiModel) docOpenable() bool {
+	if m.item.ans.mode == ansGone {
+		return false
+	}
 	_, reason := m.docTarget()
 	return reason == ""
 }

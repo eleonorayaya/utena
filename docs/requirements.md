@@ -6,6 +6,7 @@ What utena has to do, as decided with the owner. The design and the specs follow
 
 - Drive coding agents that run in Rex panes: give an agent work, and know when it has finished, is blocked or has failed.
 - See the activity of every agent in a Rex session at once.
+- Answer a sign-off from `utena tui` as the owner: approve, request changes or reject, with one line of text where one is needed, after a confirm that shows the equivalent command. Any answer closes the question and lets the work that waits go on; utena gives the answer no other meaning, and records the answer, the text and who sent it on the question (`docs/api.md` T16).
 - Work for agents on any host Rex can reach, through Rex's own `-S` and `REX_SERVER`.
 - Support the task process in `docs/rules.md`: each task's roles live in one Rex session, as panes labelled by role. The orchestrator drives them through utena.
 - Give task roles one shared place for work in progress, outside version control: the artifacts directory (`artifacts/` next to the repo checkout), which each role is started with access to. Settled documents are copied into the repo deliberately.

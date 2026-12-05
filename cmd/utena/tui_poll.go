@@ -28,11 +28,15 @@ func (m *tuiModel) tickCmd() tea.Cmd {
 	return tea.Tick(tuiRetryAfter(m.failures), func(time.Time) tea.Msg { return tuiTickMsg{gen: gen} })
 }
 
-func (m *tuiModel) fetch() tea.Cmd {
+func (m *tuiModel) fetchList() tea.Cmd {
 	m.gen++
 	m.tickGen++
-	cmds := []tea.Cmd{m.listCmd(m.gen)}
-	if m.screen == screenItem {
+	return m.listCmd(m.gen)
+}
+
+func (m *tuiModel) fetch() tea.Cmd {
+	cmds := []tea.Cmd{m.fetchList()}
+	if m.screen == screenItem && m.item.ans.mode != ansDone {
 		cmds = append(cmds, m.showCmd(m.item.wait.id))
 	}
 	return tea.Batch(cmds...)
@@ -62,8 +66,8 @@ func (m *tuiModel) listReply(msg tuiListMsg) tea.Cmd {
 	if msg.err == nil {
 		m.failures = 0
 		m.stale = time.Time{}
-		m.load(msg.list)
-		return m.tickCmd()
+		check := m.load(msg.list)
+		return tea.Batch(m.tickCmd(), check)
 	}
 	m.failures++
 	if m.stale.IsZero() {
