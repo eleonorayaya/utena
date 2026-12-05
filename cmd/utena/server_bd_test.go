@@ -119,6 +119,24 @@ func TestServerBD_ABadOrMissingServeAddressExitsTwoNamingTheKeyAndRunsNothing(t 
 	}
 }
 
+func TestServerBD_AWorkDirectoryBdRefusesExitsTwoNamingTheKeyAndRunsNothing(t *testing.T) {
+	t.Parallel()
+	for _, dir := range []string{"/var/lib/utena/work", "/opt/work"} {
+		t.Run(dir, func(t *testing.T) {
+			t.Parallel()
+			s := newBDSidecar(t, map[string]string{"UTENA_WORK_DIR": dir})
+			code, _, stderr := runWithEnv(t, s.env, "server", "bd")
+
+			assert.Equal(t, 2, code, stderr)
+			assert.Contains(t, stderr, "work.dir")
+			assert.Contains(t, stderr, dir)
+			assert.Contains(t, stderr, "system directories")
+			assert.Empty(t, s.calls)
+			assert.NoDirExists(t, dir)
+		})
+	}
+}
+
 func TestServerBD_DoltDownExitsFourBeforeAnythingIsMade(t *testing.T) {
 	t.Parallel()
 	s := newBDSidecar(t, nil)

@@ -113,7 +113,7 @@ jobs:
             -e UTENA_TOKEN="$token" -e UTENA_SQLITE=/data/record.db -e UTENA_WORK_SERVE_ADDR=127.0.0.1:31412 utena-ci
           # /healthz reports the work service: a token file and the same static stand-in for bd serve as the
           # server check, served by a pinned busybox container in the server's network; it ignores the token
-          docker exec utena-ci sh -c 'mkdir -p /var/lib/utena/work/.beads && head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n" >/var/lib/utena/work/.beads/serve-token'
+          docker exec utena-ci sh -c 'mkdir -p /srv/utena/work/.beads && head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n" >/srv/utena/work/.beads/serve-token'
           docker run -d --name utena-ci-sidecar --network container:utena-ci -v "$PWD/.github/ci/bd-serve-stub:/stub:ro" \
             docker.io/busybox:1.37.0 httpd -f -p 127.0.0.1:31412 -h /stub
           for _ in $(seq 30); do
@@ -126,6 +126,10 @@ jobs:
             { echo "no healthy answer from /healthz" >&2; exit 1; }
           test "$body" = '{"status":"ok"}' || { echo "unexpected /healthz body: $body" >&2; exit 1; }
           echo "/healthz ok: $body"
+
+      # The image's real sidecar and bd, at the default work dir, with a real Dolt: bd serve must answer
+      - name: Sidecar check
+        run: sh .github/ci/image-sidecar.sh utena-ci
 
       - name: Sidecar entrypoint check
         run: |
