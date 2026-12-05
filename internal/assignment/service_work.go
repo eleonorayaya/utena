@@ -198,19 +198,49 @@ func (s *Service) openItems(ctx context.Context, c Caller, ids []string) ([]api.
 }
 
 func (s *Service) Show(ctx context.Context, c Caller, id string) (api.WorkShowResponse, error) {
+	kidsCtx, cancelKids := context.WithCancel(ctx)
+	defer cancelKids()
+	type children struct {
+		items []work.Item
+		err   error
+	}
+	type waits struct {
+		items []api.WorkItem
+		err   error
+	}
+	kidsDone := make(chan children, 1)
+	go func() {
+		var r children
+		r.err = work.Guard(func() (err error) {
+			r.items, err = s.work.Children(kidsCtx, c.Actor, id)
+			return err
+		})
+		kidsDone <- r
+	}()
 	it, err := s.work.Show(ctx, c.Actor, id)
 	if err != nil {
+		cancelKids()
+		<-kidsDone
 		return api.WorkShowResponse{}, work.AppError(err)
 	}
-	kids, err := s.work.Children(ctx, c.Actor, id)
-	if err != nil {
-		return api.WorkShowResponse{}, work.AppError(err)
+	waitsDone := make(chan waits, 1)
+	go func() {
+		var r waits
+		r.err = work.Guard(func() (err error) {
+			r.items, err = s.openItems(kidsCtx, c, it.After())
+			return err
+		})
+		waitsDone <- r
+	}()
+	kidsResult := <-kidsDone
+	if kidsResult.err != nil {
+		return api.WorkShowResponse{}, work.AppError(kidsResult.err)
 	}
-	waiting, err := s.openItems(ctx, c, it.After())
-	if err != nil {
-		return api.WorkShowResponse{}, err
+	waiting := <-waitsDone
+	if waiting.err != nil {
+		return api.WorkShowResponse{}, waiting.err
 	}
-	return api.WorkShowResponse{Item: it.API(), Tasks: items(kids), WaitingOn: waiting}, nil
+	return api.WorkShowResponse{Item: it.API(), Tasks: items(kidsResult.items), WaitingOn: waiting.items}, nil
 }
 
 func (s *Service) Note(ctx context.Context, c Caller, id, text string) error {

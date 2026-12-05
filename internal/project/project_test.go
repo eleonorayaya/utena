@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -273,6 +274,35 @@ func TestController_ListCountsAreOptInAndComeFromBd(t *testing.T) {
 	assert.Equal(t, 1, *got.Projects[0].Ready)
 	assert.Equal(t, 0, *got.Projects[0].Blocked)
 	assert.Empty(t, got.WorkError)
+}
+
+func TestController_ListCountsOfThreeProjectsRunSideBySideInProjectOrder(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	for _, name := range []string{"alpha", "beta", "gamma"} {
+		status, body := h.create("box", `{"name":"`+name+`"}`)
+		require.Equal(t, http.StatusCreated, status, body)
+	}
+	shim := h.utena.Work.Shim
+	shim.Rendezvous(4, 10*time.Second)
+	shim.ReplyWhen([]string{"count", "-l", "project:alpha"}, `{"groups":[{"count":1,"group":"open"}],"total":1}`, "", 0)
+	shim.ReplyWhen([]string{"count", "-l", "project:beta"}, `{"groups":[{"count":2,"group":"open"}],"total":2}`, "", 0)
+	shim.ReplyWhen([]string{"count", "-l", "project:gamma"}, `{"groups":[{"count":3,"group":"open"}],"total":3}`, "", 0)
+	shim.ReplyFor("ready", readyReply, "", 0)
+	shim.ReplyFor("blocked", "[]", "", 0)
+
+	status, body := h.do(http.MethodGet, "/hosts/box/projects?counts=true", "")
+
+	assert.Equal(t, http.StatusOK, status, body)
+	var got api.ProjectListResponse
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	require.Len(t, got.Projects, 3)
+	for i, p := range got.Projects {
+		assert.Equal(t, i+1, *p.Open, p.Name)
+		assert.Equal(t, 1, *p.Ready, p.Name)
+	}
+	assert.Len(t, shim.Calls(), 9)
+	assert.Equal(t, 4, shim.MaxOverlap())
 }
 
 func TestController_ListCountsThatBdCannotAnswerAreAWorkErrorWithNoCounts(t *testing.T) {

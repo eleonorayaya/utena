@@ -495,7 +495,10 @@ func TestWorkShow_OneItemWithItsNotesAndTasks(t *testing.T) {
 		"  head=abc\n"+
 		"tasks:\n"+
 		"ID        STATUS  HOLDER    TITLE\nut-1.2.1  closed  -         Sub one\nut-1.2.2  open    ws.other  Sub two\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "show", "ut-1.2", "--json", "--readonly"), p.call("owner", "children", "ut-1.2", "--json", "--readonly"), p.call("owner", "show", "ut-1.1", "ut-9", "--json", "--readonly")}, p.args())
+	calls := p.args()
+	require.Len(t, calls, 3)
+	assert.ElementsMatch(t, [][]string{p.call("owner", "show", "ut-1.2", "--json", "--readonly"), p.call("owner", "children", "ut-1.2", "--json", "--readonly")}, calls[:2])
+	assert.Equal(t, p.call("owner", "show", "ut-1.1", "ut-9", "--json", "--readonly"), calls[2])
 }
 
 func TestWorkShow_APieceWithNothingElse(t *testing.T) {

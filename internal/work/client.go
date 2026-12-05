@@ -51,41 +51,81 @@ func label(project string) (string, error) {
 	return "project:" + project, nil
 }
 
-func (c *Client) Counts(ctx context.Context, project string) (open, ready, blocked int, err error) {
-	l, err := label(project)
-	if err != nil {
-		return 0, 0, 0, err
+type Tally struct {
+	Open    int
+	Ready   int
+	Blocked int
+}
+
+func (c *Client) Tally(ctx context.Context, projects []string) ([]Tally, error) {
+	labels := make([]string, len(projects))
+	for i, p := range projects {
+		l, err := label(p)
+		if err != nil {
+			return nil, err
+		}
+		labels[i] = l
 	}
+	out := make([]Tally, len(projects))
+	err := Each(ctx, 3*len(projects), func(ctx context.Context, i int) error {
+		p := i / 3
+		var err error
+		switch i % 3 {
+		case 0:
+			out[p].Open, err = c.countOpen(ctx, projects[p], labels[p])
+		case 1:
+			out[p].Ready, err = c.countReady(ctx, projects[p], labels[p])
+		default:
+			out[p].Blocked, err = c.countBlocked(ctx, projects[p], labels[p])
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) countOpen(ctx context.Context, project, l string) (int, error) {
 	out, err := c.run(ctx, "count", "-l", l, "-t", taskType, "--by-status", "--json")
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("count open tasks of %s: %w", project, err)
+		return 0, fmt.Errorf("count open tasks of %s: %w", project, err)
 	}
-	if open, err = openFrom(out); err != nil {
-		return 0, 0, 0, fmt.Errorf("count open tasks of %s: %w", project, err)
-	}
-	out, err = c.run(ctx, "ready", "-l", l, "-t", taskType, "--json", "--limit", "0", "--brief")
+	open, err := openFrom(out)
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("list ready tasks of %s: %w", project, err)
+		return 0, fmt.Errorf("count open tasks of %s: %w", project, err)
+	}
+	return open, nil
+}
+
+func (c *Client) countReady(ctx context.Context, project, l string) (int, error) {
+	out, err := c.run(ctx, "ready", "-l", l, "-t", taskType, "--json", "--limit", "0", "--brief")
+	if err != nil {
+		return 0, fmt.Errorf("list ready tasks of %s: %w", project, err)
 	}
 	items, err := itemsOf(out)
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("list ready tasks of %s: %w", project, err)
+		return 0, fmt.Errorf("list ready tasks of %s: %w", project, err)
 	}
-	ready = len(items)
-	out, err = c.run(ctx, "blocked", "-l", l, "--json")
+	return len(items), nil
+}
+
+func (c *Client) countBlocked(ctx context.Context, project, l string) (int, error) {
+	out, err := c.run(ctx, "blocked", "-l", l, "--json")
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("list blocked tasks of %s: %w", project, err)
+		return 0, fmt.Errorf("list blocked tasks of %s: %w", project, err)
 	}
-	items, err = itemsOf(out)
+	items, err := itemsOf(out)
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("list blocked tasks of %s: %w", project, err)
+		return 0, fmt.Errorf("list blocked tasks of %s: %w", project, err)
 	}
+	blocked := 0
 	for _, it := range items {
 		if it.IssueType == taskType {
 			blocked++
 		}
 	}
-	return open, ready, blocked, nil
+	return blocked, nil
 }
 
 func (c *Client) LiveItems(ctx context.Context, project string) (int, error) {

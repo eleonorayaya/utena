@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/execfile"
 )
@@ -40,6 +41,10 @@ func NewShim(t T) *Shim {
 	dir := t.TempDir()
 	s := &Shim{t: t, path: filepath.Join(dir, "bd"), state: filepath.Join(dir, "state")}
 	if err := os.MkdirAll(filepath.Join(s.state, "calls"), 0o700); err != nil {
+		t.Errorf("bd shim: %v", err)
+		return s
+	}
+	if err := os.MkdirAll(filepath.Join(s.state, "events"), 0o700); err != nil {
 		t.Errorf("bd shim: %v", err)
 		return s
 	}
@@ -84,6 +89,60 @@ func (s *Shim) ReplyWhen(args []string, stdout, stderr string, status int) {
 	s.writeState(prefix+"stderr", stderr)
 	s.writeState(prefix+"status", strconv.Itoa(status))
 	s.writeState(prefix+"key", joinKey(args))
+}
+
+func (s *Shim) Rendezvous(n int, timeout time.Duration) {
+	s.t.Helper()
+	s.ExpectRefusals()
+	s.writeState("rendezvous", strconv.Itoa(n))
+	s.writeState("rendezvous-wait", strconv.Itoa(int(timeout/(20*time.Millisecond))))
+}
+
+type Span struct {
+	Args  []string
+	Start int
+	End   int
+}
+
+func (s *Shim) Spans() []Span {
+	entries, err := os.ReadDir(filepath.Join(s.state, "calls"))
+	if err != nil {
+		return nil
+	}
+	var spans []Span
+	for _, e := range entries {
+		dir := filepath.Join(s.state, "calls", e.Name())
+		start, err1 := os.ReadFile(filepath.Join(dir, "start"))
+		end, err2 := os.ReadFile(filepath.Join(dir, "end"))
+		args, _ := os.ReadFile(filepath.Join(dir, "args"))
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		span := Span{}
+		span.Start, _ = strconv.Atoi(string(start))
+		span.End, _ = strconv.Atoi(string(end))
+		if len(args) > 0 {
+			span.Args = strings.Split(strings.TrimSuffix(string(args), "\x00"), "\x00")
+		}
+		spans = append(spans, span)
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
+	return spans
+}
+
+func (s *Shim) MaxOverlap() int {
+	spans := s.Spans()
+	most := 0
+	for _, a := range spans {
+		running := 0
+		for _, b := range spans {
+			if b.Start <= a.Start && b.End > a.Start {
+				running++
+			}
+		}
+		most = max(most, running)
+	}
+	return most
 }
 
 func joinKey(args []string) string {
@@ -187,9 +246,23 @@ for a in "$@"; do
 	if printf '%s\n' "$a" | grep -Eq "$RE"; then refuse "an argument reaches port 3308: $a"; fi
 done
 if env | grep -Eq "$RE"; then refuse 'an environment value reaches port 3308'; fi
-n=1
-while ! mkdir "$D/calls/$n" 2>/dev/null; do n=$((n+1)); done
+claim() { k=1; while ! ( set -C; : > "$1/$k.lock" ) 2>/dev/null; do k=$((k+1)); done; }
+claim "$D/calls"
+n=$k
+mkdir "$D/calls/$n"
 c="$D/calls/$n"
+claim "$D/events"
+printf '%s' "$k" > "$c/start"
+if [ -f "$D/rendezvous" ]; then
+	want=$(cat "$D/rendezvous")
+	limit=$(cat "$D/rendezvous-wait")
+	waited=0
+	while [ "$(ls "$D"/calls/*/start 2>/dev/null | wc -l | tr -d ' ')" -lt "$want" ]; do
+		waited=$((waited+1))
+		[ "$waited" -le "$limit" ] || refuse 'the rendezvous timed out'
+		sleep 0.02
+	done
+fi
 : > "$c/args"
 if [ $# -gt 0 ]; then printf '%s\0' "$@" > "$c/args"; fi
 pwd > "$c/dir"
@@ -222,6 +295,8 @@ if [ "$first" = init ] && [ "$s" = 0 ] && [ -f "$D/init-db" ]; then
 	mkdir -p .beads
 	printf '{"dolt_database": "%s"}\n' "$(cat "$D/init-db")" > .beads/metadata.json
 fi
+claim "$D/events"
+printf '%s' "$k" > "$c/end"
 exit "$s"
 `
 }

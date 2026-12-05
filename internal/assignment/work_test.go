@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -402,4 +403,82 @@ func TestWorkList_AnAgentsDefaultListIsOneBdCallForAllItsProjects(t *testing.T) 
 	require.Len(t, list.Items, 2)
 	assert.Equal(t, []string{"ut-1.1", "ut-2.1"}, []string{list.Items[0].ID, list.Items[1].ID})
 	assert.Equal(t, []string{"list"}, w.subcommands())
+}
+
+func TestWorkShow_ShowAndChildrenRunSideBySide(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	shim := w.utena.Work.Shim
+	shim.Rendezvous(2, 10*time.Second)
+	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
+	shim.ReplyFor("children", items(workItem("ut-1.1.1", "task", "", "project:alpha")), "", 0)
+
+	got, err := w.c.ShowWork(context.Background(), "ut-1.1")
+
+	require.NoError(t, err)
+	assert.Equal(t, "ut-1.1", got.Item.ID)
+	require.Len(t, got.Tasks, 1)
+	assert.Equal(t, 2, shim.MaxOverlap())
+}
+
+func TestWorkShow_TheShowErrorWinsOverTheChildrenError(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	shim := w.utena.Work.Shim
+	shim.ReplyFor("show", "", "Issue ut-9 not found", 1)
+	shim.ReplyFor("children", "", "database is down", 1)
+
+	_, err := w.c.ShowWork(context.Background(), "ut-9")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not found")
+	assert.NotContains(t, err.Error(), "database is down")
+}
+
+func TestWorkShow_AChildrenErrorIsReturnedWhenShowWorks(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	shim := w.utena.Work.Shim
+	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
+	shim.ReplyFor("children", "", "database is down", 1)
+
+	_, err := w.c.ShowWork(context.Background(), "ut-1.1")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "database is down")
+}
+
+func taskAfter(id, dep string) string {
+	return strings.Replace(workItem(id, "task", "", "project:alpha"), `"labels"`, `"dependencies":[{"depends_on_id":"`+dep+`","type":"blocks","status":"open"}],"labels"`, 1)
+}
+
+func TestWorkShow_ATaskWithADependencyReturnsItWaitingOnWithThreeCalls(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	shim := w.utena.Work.Shim
+	shim.ReplyWhen([]string{"show", "ut-1.1"}, items(taskAfter("ut-1.1", "ut-9")), "", 0)
+	shim.ReplyWhen([]string{"show", "ut-9"}, items(workItem("ut-9", "task", "", "project:beta")), "", 0)
+	shim.ReplyFor("children", "[]", "", 0)
+
+	got, err := w.c.ShowWork(context.Background(), "ut-1.1")
+
+	require.NoError(t, err)
+	require.Len(t, got.WaitingOn, 1)
+	assert.Equal(t, "ut-9", got.WaitingOn[0].ID)
+	assert.Len(t, shim.Calls(), 3)
+}
+
+func TestWorkShow_AChildrenErrorWinsOverTheDependencyReadError(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	shim := w.utena.Work.Shim
+	shim.ReplyWhen([]string{"show", "ut-1.1"}, items(taskAfter("ut-1.1", "ut-9")), "", 0)
+	shim.ReplyWhen([]string{"show", "ut-9"}, "", "dependency read broke", 1)
+	shim.ReplyFor("children", "", "children broke", 1)
+
+	_, err := w.c.ShowWork(context.Background(), "ut-1.1")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "children broke")
+	assert.NotContains(t, err.Error(), "dependency read broke")
 }
