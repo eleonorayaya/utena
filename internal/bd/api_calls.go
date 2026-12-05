@@ -281,20 +281,27 @@ func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
 		return nil, err
 	}
 	id := c.pos[0]
+	chosen := 0
+	for _, set := range []bool{claim, title != "", metadata != ""} {
+		if set {
+			chosen++
+		}
+	}
+	if chosen != 1 {
+		return nil, c.refuse()
+	}
 	switch {
-	case claim && title == "" && metadata == "":
+	case claim:
 		_, err := a.send(ctx, http.MethodPost, issuePath(id)+":claim", object{"actor": who}, id)
 		return nil, err
-	case title != "" && !claim && metadata == "":
+	case title != "":
 		return nil, a.patch(ctx, who, id, object{"title": title})
-	case metadata != "" && !claim && title == "":
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(metadata), &fields); err != nil || fields == nil {
-			return nil, c.refuse()
-		}
-		return nil, a.patch(ctx, who, id, object{"metadata": object{"merge": fields}})
 	}
-	return nil, c.refuse()
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(metadata), &fields); err != nil || fields == nil {
+		return nil, c.refuse()
+	}
+	return nil, a.patch(ctx, who, id, object{"metadata": object{"merge": fields}})
 }
 
 func (a *API) unclaim(ctx context.Context, who string, c *call) ([]byte, error) {
