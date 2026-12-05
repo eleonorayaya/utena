@@ -128,6 +128,7 @@ type tuiModel struct {
 	docGen    int
 	renders   int
 	docErr    string
+	after     func(time.Duration, func(time.Time) tea.Msg) tea.Cmd
 }
 
 func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiModel {
@@ -137,7 +138,7 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 	return &tuiModel{
 		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
-		rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{},
+		rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
 	}
 }
 

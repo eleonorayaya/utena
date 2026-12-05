@@ -19,20 +19,15 @@ func drive(m *tuiModel, cmd tea.Cmd) {
 	if cmd == nil {
 		return
 	}
-	done := make(chan tea.Msg, 1)
-	go func() { done <- cmd() }()
-	select {
-	case msg := <-done:
-		if batch, ok := msg.(tea.BatchMsg); ok {
-			for _, c := range batch {
-				drive(m, c)
-			}
-			return
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, c := range batch {
+			drive(m, c)
 		}
-		_, next := m.Update(msg)
-		drive(m, next)
-	case <-time.After(100 * time.Millisecond):
+		return
 	}
+	_, next := m.Update(msg)
+	drive(m, next)
 }
 
 func openSignOff(t *testing.T, f *tuiFake, w, h int) *tuiModel {
@@ -523,7 +518,7 @@ func TestTUIAnswer_ASignOffClosedWithoutAnAnswerSaysSo(t *testing.T) {
 	withoutGate(f, "ut-g3")
 	drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
 	view := plain(m)
-	viewHas(t, view, "Closed     without an answer", "Reason     done elsewhere", "sign-off   answered")
+	viewHas(t, view, "Closed without an answer", "Reason     done elsewhere", "sign-off   answered")
 	assert.NotContains(t, view, "a approve")
 	assert.Equal(t, ansDone, m.item.ans.mode)
 }

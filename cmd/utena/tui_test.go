@@ -124,6 +124,7 @@ func newTestModel(f *tuiFake, opts tuiOptions, w, h int) *tuiModel {
 		opts.cwd = "/work"
 	}
 	m := newTUIModel(f.source(), tuiClock, opts)
+	m.after = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return func() tea.Msg { return nil } }
 	m.load(f.list)
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return m

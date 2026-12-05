@@ -25,7 +25,7 @@ func tuiRetryAfter(failures int) time.Duration {
 func (m *tuiModel) tickCmd() tea.Cmd {
 	m.tickGen++
 	gen := m.tickGen
-	return tea.Tick(tuiRetryAfter(m.failures), func(time.Time) tea.Msg { return tuiTickMsg{gen: gen} })
+	return m.after(tuiRetryAfter(m.failures), func(time.Time) tea.Msg { return tuiTickMsg{gen: gen} })
 }
 
 func (m *tuiModel) fetchList() tea.Cmd {

@@ -393,7 +393,7 @@ func (m *tuiModel) answeredLines(p palette, w int) []string {
 			out = append(out, field("Text", tuiSafeText(it.Answer.Text))...)
 		}
 	} else {
-		out = append(out, field("Closed", "without an answer")...)
+		out = append(out, "  "+p.fg(p.muted).Render("Closed without an answer"))
 		if it.CloseReason != "" {
 			out = append(out, field("Reason", tuiSafeText(it.CloseReason))...)
 		}
