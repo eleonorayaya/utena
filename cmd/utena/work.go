@@ -616,7 +616,7 @@ func newWorkClose(e workCtx) *cobra.Command {
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return e.simple(cmd, "close", c, args[0], func(ctx context.Context, client *api.Client) error {
-				if answer != "" {
+				if cmd.Flags().Changed("answer") {
 					return client.AnswerWork(ctx, args[0], answer, reason)
 				}
 				return client.CloseWork(ctx, args[0], reason, force)

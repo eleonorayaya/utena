@@ -111,7 +111,7 @@ type Item struct {
 }
 
 func (i Item) IsSignOff() bool {
-	return i.Type == gateType && slices.Contains(i.Labels, api.SignOffTag)
+	return i.Type == gateType && i.HasTag(api.SignOffTag)
 }
 
 func (i Item) Projects() []string {
@@ -509,13 +509,6 @@ func (c *Client) NewWait(ctx context.Context, who, id, text, link string, signOf
 	return made.ID, nil
 }
 
-func answerLine(answer, text string) string {
-	if text == "" {
-		return answer
-	}
-	return answer + ": " + text
-}
-
 func (c *Client) Answer(ctx context.Context, who, id, answer, text string) error {
 	if err := ValidateID(id); err != nil {
 		return err
@@ -540,7 +533,11 @@ func (c *Client) Answer(ctx context.Context, who, id, answer, text string) error
 	if _, err := c.write(ctx, who, "update", id, "--metadata", string(meta)); err != nil {
 		return fmt.Errorf("record the answer on %s: %w", id, err)
 	}
-	if _, err := c.write(ctx, who, "close", id, "--reason="+answerLine(answer, text)); err != nil {
+	reason := answer
+	if text != "" {
+		reason += ": " + text
+	}
+	if _, err := c.write(ctx, who, "close", id, "--reason="+reason); err != nil {
 		return fmt.Errorf("close %s: %w", id, err)
 	}
 	return nil
