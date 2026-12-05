@@ -1,0 +1,415 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/eleonorayaya/utena/internal/api"
+)
+
+type tuiCtxKey struct{}
+
+func typeText(m *tuiModel, text string) {
+	for _, r := range text {
+		press(m, string(r))
+	}
+}
+
+func viewHas(t *testing.T, view string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(view, want) {
+			t.Errorf("view lacks %q\n%s", want, view)
+		}
+	}
+}
+
+func TestTUIRetryAfter_BacksOffFiveTenTwentyFortySixty(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		failures int
+		want     time.Duration
+	}{
+		{0, 5 * time.Second},
+		{1, 5 * time.Second},
+		{2, 10 * time.Second},
+		{3, 20 * time.Second},
+		{4, 40 * time.Second},
+		{5, 60 * time.Second},
+		{6, 60 * time.Second},
+		{40, 60 * time.Second},
+	}
+	for _, tt := range tests {
+		equal(t, tt.want, tuiRetryAfter(tt.failures))
+	}
+}
+
+func TestTUIModel_ATickPollsOnceAndAStaleTickIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	m.Init()
+	live := m.tickGen
+
+	_, cmd := m.Update(tuiTickMsg{gen: live - 1})
+	if cmd != nil {
+		t.Error("an old tick started a fetch")
+	}
+	_, cmd = m.Update(tuiTickMsg{gen: live})
+	settle(m, cmd)
+	equal(t, 1, f.lists)
+	equal(t, 0, len(f.shows))
+	if m.tickGen == live {
+		t.Error("the next tick was not scheduled after the reply")
+	}
+	_, cmd = m.Update(tuiTickMsg{gen: live})
+	if cmd != nil {
+		t.Error("the spent tick started another fetch")
+	}
+}
+
+func TestTUIModel_ATickOnAnItemReadsTheItemToo(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	settle(m, press(m, "enter"))
+	m.Init()
+	_, cmd := m.Update(tuiTickMsg{gen: m.tickGen})
+	settle(m, cmd)
+	equal(t, 1, f.lists)
+	equal(t, []string{"ut-g3", "ut-g3"}, f.shows)
+}
+
+func TestTUIModel_AReplyOfAnOlderGenerationIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	press(m, "r")
+	press(m, "r")
+	equal(t, 2, m.gen)
+	other := api.WorkListResponse{}
+	m.Update(tuiListMsg{gen: 1, list: other})
+	equal(t, 4, len(m.data.waits))
+	m.Update(tuiListMsg{gen: 2, list: other})
+	equal(t, 0, len(m.data.waits))
+}
+
+func TestTUIModel_AFailedPollKeepsTheListMarksItStaleAndRecovers(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture(), listErr: errors.New("connection refused")}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	settle(m, press(m, "r"))
+	equal(t, 1, m.failures)
+	view := plain(m)
+	viewHas(t, view, "STALE since 14:33:00", "could not refresh the work: connection refused", "Find the login server from the server address?")
+
+	settle(m, press(m, "r"))
+	equal(t, 2, m.failures)
+	equal(t, 10*time.Second, tuiRetryAfter(m.failures))
+	viewHas(t, plain(m), "STALE since 14:33:00")
+
+	f.listErr = nil
+	settle(m, press(m, "r"))
+	equal(t, 0, m.failures)
+	view = plain(m)
+	if strings.Contains(view, "STALE") || strings.Contains(view, "could not refresh") {
+		t.Errorf("the stale state stays after a good poll\n%s", view)
+	}
+}
+
+func TestTUIModel_AStaleScreenIsDimWithColour(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture(), listErr: errors.New("down")}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	live := strings.Count(m.View().Content, "\x1b[")
+	settle(m, press(m, "r"))
+	stale := strings.Count(m.View().Content, "\x1b[")
+	if stale >= live {
+		t.Errorf("the stale body keeps its colours (%d escapes, %d before)", stale, live)
+	}
+}
+
+func TestTUIModel_A401ShowsTheClientsMessageAndRetriesAsAnyFailure(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture(), listErr: &api.Error{Status: 401, Message: "the server refused the token: set it with utena config set token"}}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	settle(m, press(m, "r"))
+	view := plain(m)
+	viewHas(t, view, "the server refused the token: set it with utena config set token", "STALE since")
+	if strings.Contains(view, "could not refresh the work: the server refused") {
+		t.Errorf("the 401 text is wrapped in the generic prefix\n%s", view)
+	}
+	equal(t, 1, m.failures)
+}
+
+func TestTUIModel_TheFetchesCarryTheCommandContext(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.WithValue(context.Background(), tuiCtxKey{}, "command")
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{ctx: ctx}, 120, 35)
+	settle(m, press(m, "enter"))
+	settle(m, press(m, "r"))
+	if len(f.ctxs) == 0 || f.ctxs[0].Value(tuiCtxKey{}) != "command" {
+		t.Errorf("the list fetch did not get the command context: %v", f.ctxs)
+	}
+}
+
+func TestTUIModel_TheHeaderClockFollowsTheClockAndAgesFollowIt(t *testing.T) {
+	t.Parallel()
+
+	now := tuiClockAt
+	f := &tuiFake{list: tuiFixture()}
+	m := newTUIModel(f.source(), func() time.Time { return now }, tuiOptions{})
+	m.load(f.list)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 35})
+	viewHas(t, plain(m), "14:33", "waiting 5 h")
+	now = now.Add(2 * time.Hour)
+	viewHas(t, plain(m), "16:33", "waiting 7 h")
+}
+
+func TestTUIModel_SeenIsKeptFromTheFirstLoadWhenTheServerSendsNoTime(t *testing.T) {
+	t.Parallel()
+
+	now := tuiClockAt
+	list := api.WorkListResponse{WaitingOn: []api.WorkItem{{ID: "ut-g1", Title: "Keep the limit?", Type: "gate", Status: "open", AwaitType: "human"}}}
+	f := &tuiFake{list: list}
+	m := newTUIModel(f.source(), func() time.Time { return now }, tuiOptions{})
+	m.load(list)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 35})
+	viewHas(t, plain(m), "seen 14:33")
+	now = now.Add(time.Hour)
+	m.load(list)
+	viewHas(t, plain(m), "seen 14:33")
+}
+
+func TestTUIModel_NowListsOnlyTheWorkingAndReadyGoalsAndGoalsListsAll(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 80, 24)
+	now := plain(m)
+	viewHas(t, now, "Dashboard", "Nightly export job", "Settings page redesign", "Mobile client", "GOALS IN FLIGHT  4")
+	for _, gone := range []string{"Shared server storage", "Sign-off flow", "Login discovery", "Retry queue for outbound mail"} {
+		if strings.Contains(now, gone) {
+			t.Errorf("Now lists %q, a Goal that waits or is blocked\n%s", gone, now)
+		}
+	}
+	press(m, "g")
+	viewHas(t, plain(m), "GOALS  8", "Shared server storage", "Retry queue for outbound mail", "Mobile client")
+}
+
+func TestTUIModel_GoalsAndGoalPageMatchTheGoldens(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range [][2]int{{120, 35}, {80, 24}, {60, 14}} {
+		w, h := size[0], size[1]
+		m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, w, h)
+		press(m, "g")
+		goals := plain(m)
+		checkShape(t, goals, w, h)
+		golden(t, fmt.Sprintf("tui_goals_%dx%d", w, h), goals)
+
+		press(m, "enter")
+		goal := plain(m)
+		checkShape(t, goal, w, h)
+		golden(t, fmt.Sprintf("tui_goal_%dx%d", w, h), goal)
+	}
+}
+
+func TestTUIModel_TheGoalPageListsTasksInAfterOrderAndOpensAnItem(t *testing.T) {
+	t.Parallel()
+
+	task := func(id, title string, after ...string) api.WorkItem {
+		return api.WorkItem{ID: id, Title: title, Type: "task", Status: "open", Parent: "ut-o", After: after, Assignee: "someone", CreatedAt: ago(time.Hour)}
+	}
+	list := api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "ut-o", Title: "A Goal", Type: "piece", Status: "open"},
+		task("ut-o.1", "Third", "ut-o.2"), task("ut-o.2", "Second", "ut-o.3"), task("ut-o.3", "First"),
+	}}
+	f := &tuiFake{list: list}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	press(m, "g")
+	press(m, "enter")
+	var titles []string
+	for _, tk := range m.visTasks() {
+		titles = append(titles, tk.item.Title)
+	}
+	equal(t, []string{"First", "Second", "Third"}, titles)
+	viewHas(t, plain(m), "A Goal", "someone")
+
+	press(m, "down")
+	settle(m, press(m, "enter"))
+	equal(t, screenItem, m.screen)
+	equal(t, []string{"ut-o.2"}, f.shows)
+	viewHas(t, plain(m), "Second", "task")
+
+	settle(m, press(m, "down"))
+	equal(t, []string{"ut-o.2", "ut-o.1"}, f.shows)
+	viewHas(t, plain(m), "Third")
+
+	press(m, "esc")
+	equal(t, screenGoal, m.screen)
+	equal(t, "ut-o.1", m.tasks.id)
+	press(m, "esc")
+	equal(t, screenGoals, m.screen)
+}
+
+func TestTUIModel_NowGoalsAndTabsMoveBetweenTheScreens(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
+	press(m, "g")
+	equal(t, screenGoals, m.screen)
+	press(m, "n")
+	equal(t, screenNow, m.screen)
+	press(m, "tab")
+	equal(t, screenGoals, m.screen)
+	press(m, "shift+tab")
+	equal(t, screenNow, m.screen)
+	press(m, "g")
+	press(m, "enter")
+	press(m, "n")
+	equal(t, screenNow, m.screen)
+}
+
+func TestTUIModel_FilterIsCaseInsensitiveOverTheLoadedTitlesAndEscClearsIt(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
+	press(m, "/")
+	typeText(m, "LOGIN")
+	view := plain(m)
+	viewHas(t, view, "WAITS ON YOU  1", "Find the login server from the server address?", "/LOGIN")
+	if strings.Contains(view, "Make approvals") {
+		t.Errorf("the filter keeps a title that does not match\n%s", view)
+	}
+	press(m, "enter")
+	viewHas(t, plain(m), "filter: LOGIN (esc clears)")
+	equal(t, "ut-g3", m.now.id)
+	press(m, "esc")
+	equal(t, "", m.filter)
+	viewHas(t, plain(m), "WAITS ON YOU  4")
+}
+
+func TestTUIModel_WhileFilteringQAndQuestionMarkAreText(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
+	press(m, "/")
+	if cmd := press(m, "q"); cmd != nil {
+		t.Error("q quit while a filter was being typed")
+	}
+	press(m, "?")
+	equal(t, "q?", m.filter)
+	equal(t, false, m.help)
+	press(m, "backspace")
+	equal(t, "q", m.filter)
+	press(m, "backspace")
+	press(m, "backspace")
+	equal(t, false, m.filtering)
+	if cmd := press(m, "ctrl+c"); cmd == nil {
+		t.Error("ctrl+c did not quit")
+	}
+}
+
+func TestTUIModel_FilterAppliesToGoalsAndMatchesTaskNotes(t *testing.T) {
+	t.Parallel()
+
+	list := tuiFixture()
+	for i := range list.Items {
+		if list.Items[i].ID == "ut-p7.1" {
+			list.Items[i].Notes = "Needs the widget migration"
+		}
+	}
+	m := newTestModel(&tuiFake{list: list}, tuiOptions{}, 120, 35)
+	press(m, "g")
+	press(m, "/")
+	typeText(m, "dash")
+	viewHas(t, plain(m), "GOALS  1", "Dashboard")
+	press(m, "esc")
+	press(m, "/")
+	typeText(m, "zzz")
+	viewHas(t, plain(m), "GOALS  0", "No match.")
+	press(m, "esc")
+	press(m, "esc")
+	press(m, "g")
+	press(m, "enter")
+	press(m, "/")
+	typeText(m, "no such task")
+	viewHas(t, plain(m), "TASKS  0", "No match.")
+	press(m, "esc")
+	viewHas(t, plain(m), "TASKS  1")
+}
+
+func TestTUIModel_ChangedRowsGetAStarUntilTheCursorReachesThem(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	press(m, "g")
+	if strings.Contains(plain(m), "* ●") {
+		t.Fatal("a row is marked before anything changed")
+	}
+	changed := tuiFixture()
+	for i := range changed.Items {
+		if changed.Items[i].ID == "ut-p5.1" {
+			changed.Items[i].Tags = []string{"blocked"}
+		}
+	}
+	f.list = changed
+	settle(m, press(m, "r"))
+	viewHas(t, plain(m), "* ● blocked")
+	for range 4 {
+		press(m, "down")
+	}
+	equal(t, "ut-p5", m.goals.id)
+	view := plain(m)
+	if strings.Contains(view, "* ●") {
+		t.Errorf("the star stays after the cursor reached the row\n%s", view)
+	}
+	viewHas(t, view, "▸ ● blocked        Dashboard")
+}
+
+func TestTUIModel_TheGoalPageGoesBackToGoalsWhenTheGoalVanishes(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	press(m, "g")
+	press(m, "enter")
+	equal(t, screenGoal, m.screen)
+	f.list = api.WorkListResponse{}
+	settle(m, press(m, "r"))
+	equal(t, screenGoals, m.screen)
+	viewHas(t, plain(m), "that Goal is no longer listed")
+}
+
+func TestTUIModel_ATaskItemFromAGoalThatLeavesTheListGoesBackWithANotice(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	press(m, "g")
+	press(m, "enter")
+	settle(m, press(m, "enter"))
+	equal(t, screenItem, m.screen)
+	next := tuiFixture()
+	next.Items = next.Items[:8]
+	f.list = next
+	settle(m, press(m, "r"))
+	equal(t, screenGoal, m.screen)
+	viewHas(t, plain(m), "that item is no longer listed")
+}

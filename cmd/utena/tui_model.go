@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
@@ -23,17 +25,20 @@ type tuiSource struct {
 }
 
 type tuiOptions struct {
+	ctx     context.Context
 	theme   config.Theme
 	warning string
 	noColor bool
 }
 
 type tuiListMsg struct {
+	gen  int
 	list api.WorkListResponse
 	err  error
 }
 
 type tuiShowMsg struct {
+	gen  int
 	id   string
 	resp api.WorkShowResponse
 	err  error
@@ -43,6 +48,8 @@ type tuiScreen int
 
 const (
 	screenNow tuiScreen = iota
+	screenGoals
+	screenGoal
 	screenItem
 )
 
@@ -52,64 +59,276 @@ type tuiItem struct {
 	showErr string
 }
 
+type tuiCursor struct {
+	id  string
+	idx int
+}
+
+func (c *tuiCursor) sync(ids []string) {
+	if i := slices.Index(ids, c.id); c.id != "" && i >= 0 {
+		c.idx = i
+		return
+	}
+	c.idx = max(0, min(c.idx, len(ids)-1))
+	c.id = ""
+	if len(ids) > 0 {
+		c.id = ids[c.idx]
+	}
+}
+
+func (c *tuiCursor) moveTo(i int, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	c.idx = max(0, min(i, len(ids)-1))
+	c.id = ids[c.idx]
+}
+
 type tuiModel struct {
-	src      tuiSource
-	clock    func() time.Time
-	opts     tuiOptions
-	keys     tuiKeys
-	w, h     int
-	termDark bool
-	loaded   time.Time
-	list     api.WorkListResponse
-	data     tuiData
-	sel      int
-	cursor   string
-	screen   tuiScreen
-	item     tuiItem
-	scroll   int
-	help     bool
-	warning  string
-	loadErr  string
-	notice   string
+	src       tuiSource
+	ctx       context.Context
+	clock     func() time.Time
+	opts      tuiOptions
+	keys      tuiKeys
+	w, h      int
+	termDark  bool
+	list      api.WorkListResponse
+	data      tuiData
+	started   bool
+	rowKeys   map[string]string
+	changed   map[string]bool
+	firstSeen map[string]time.Time
+	now       tuiCursor
+	goals     tuiCursor
+	tasks     tuiCursor
+	screen    tuiScreen
+	from      tuiScreen
+	item      tuiItem
+	scroll    int
+	help      bool
+	filter    string
+	filtering bool
+	warning   string
+	loadErr   string
+	notice    string
+	gen       int
+	tickGen   int
+	showGen   int
+	failures  int
+	stale     time.Time
 }
 
 func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiModel {
-	return &tuiModel{src: src, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning}
+	ctx := opts.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return &tuiModel{
+		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
+		rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{},
+	}
 }
 
-func (m *tuiModel) Init() tea.Cmd { return tea.RequestBackgroundColor }
+func (m *tuiModel) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.tickCmd()) }
+
+func (m *tuiModel) filtersArea(area tuiScreen) bool {
+	switch area {
+	case screenNow:
+		return m.screen == screenNow || m.screen == screenItem && m.from == screenNow
+	case screenGoals:
+		return m.screen == screenNow || m.screen == screenGoals
+	}
+	return m.screen == screenGoal || m.screen == screenItem && m.from == screenGoal
+}
+
+func (m *tuiModel) matches(area tuiScreen, title, notes string) bool {
+	if m.filter == "" || !m.filtersArea(area) {
+		return true
+	}
+	f := strings.ToLower(m.filter)
+	return strings.Contains(strings.ToLower(title), f) || strings.Contains(strings.ToLower(notes), f)
+}
+
+func (m *tuiModel) visWaits() []tuiWait {
+	var out []tuiWait
+	for _, w := range m.data.waits {
+		if m.matches(screenNow, w.title, "") {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func (m *tuiModel) visGoals() []tuiGoal {
+	var out []tuiGoal
+	for _, g := range m.data.goals {
+		if m.matches(screenGoals, g.item.Title, g.item.Notes) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func (m *tuiModel) visFlight() []tuiGoal {
+	var out []tuiGoal
+	for _, g := range m.visGoals() {
+		if g.state == goalWorking || g.state == goalReady {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func (m *tuiModel) goalByID(id string) (tuiGoal, bool) {
+	for _, g := range m.data.goals {
+		if g.item.ID == id {
+			return g, true
+		}
+	}
+	return tuiGoal{}, false
+}
+
+func (m *tuiModel) visTasks() []tuiTask {
+	g, ok := m.goalByID(m.goals.id)
+	if !ok {
+		return nil
+	}
+	var out []tuiTask
+	for _, t := range g.tasks {
+		if m.matches(screenGoal, t.item.Title, t.item.Notes) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (m *tuiModel) itemList() []tuiWait {
+	if m.from == screenGoal {
+		var out []tuiWait
+		for _, t := range m.visTasks() {
+			out = append(out, t.wait)
+		}
+		return out
+	}
+	return m.visWaits()
+}
+
+func (m *tuiModel) itemCursor() *tuiCursor {
+	if m.from == screenGoal {
+		return &m.tasks
+	}
+	return &m.now
+}
+
+func waitIDs(ws []tuiWait) []string {
+	ids := make([]string, len(ws))
+	for i, w := range ws {
+		ids[i] = w.id
+	}
+	return ids
+}
+
+func (m *tuiModel) syncCursors() {
+	m.now.sync(waitIDs(m.visWaits()))
+	gs := m.visGoals()
+	ids := make([]string, len(gs))
+	for i, g := range gs {
+		ids[i] = g.item.ID
+	}
+	m.goals.sync(ids)
+	ts := m.visTasks()
+	ids = make([]string, len(ts))
+	for i, t := range ts {
+		ids[i] = t.item.ID
+	}
+	m.tasks.sync(ids)
+	m.touch()
+}
+
+func (m *tuiModel) touch() {
+	switch m.screen {
+	case screenNow:
+		delete(m.changed, "w:"+m.now.id)
+	case screenGoals:
+		delete(m.changed, "g:"+m.goals.id)
+	case screenGoal:
+		delete(m.changed, "t:"+m.tasks.id)
+	}
+}
 
 func (m *tuiModel) load(list api.WorkListResponse) {
 	m.list = list
-	m.loaded = m.clock()
 	m.data = deriveTuiData(list)
-	m.loadErr = ""
-	if i := m.indexOf(m.cursor); i >= 0 {
-		m.sel = i
-	} else {
-		m.sel = max(0, min(m.sel, len(m.data.waits)-1))
-		m.cursor = ""
-		if len(m.data.waits) > 0 {
-			m.cursor = m.data.waits[m.sel].id
+	now := m.clock()
+	for i, w := range m.data.waits {
+		if w.created != nil {
+			continue
+		}
+		if _, ok := m.firstSeen[w.id]; !ok {
+			m.firstSeen[w.id] = now
+		}
+		m.data.waits[i].seen = m.firstSeen[w.id]
+	}
+	keys := rowKeys(m.data)
+	if m.started {
+		for k, v := range keys {
+			if m.rowKeys[k] != v {
+				m.changed[k] = true
+			}
 		}
 	}
-	if m.screen == screenItem {
-		if i := m.indexOf(m.item.wait.id); i >= 0 {
-			m.item.wait = m.data.waits[i]
-		} else {
-			m.screen = screenNow
-			m.notice = "that item no longer waits on you"
+	for k := range m.changed {
+		if _, ok := keys[k]; !ok {
+			delete(m.changed, k)
+		}
+	}
+	m.rowKeys, m.started = keys, true
+	m.loadErr = ""
+	m.syncCursors()
+	switch m.screen {
+	case screenItem:
+		m.reconcileItem()
+	case screenGoal:
+		if _, ok := m.goalByID(m.goals.id); !ok {
+			m.screen = screenGoals
+			m.notice = "that Goal is no longer listed"
 		}
 	}
 }
 
-func (m *tuiModel) indexOf(id string) int {
-	for i, w := range m.data.waits {
-		if w.id == id && id != "" {
-			return i
+func rowKeys(d tuiData) map[string]string {
+	keys := map[string]string{}
+	for _, w := range d.waits {
+		keys["w:"+w.id] = fmt.Sprint(w.id, w.kind, w.title, w.link, w.created, w.task.ID, w.goal.Title)
+	}
+	for _, g := range d.goals {
+		keys["g:"+g.item.ID] = fmt.Sprint(g.item.ID, g.item.Title, g.state, g.open)
+		for _, t := range g.tasks {
+			it := t.item
+			keys["t:"+it.ID] = fmt.Sprint(it.ID, it.Title, it.Status, it.Assignee, it.Tags, it.After, it.UpdatedAt, t.state)
 		}
 	}
-	return -1
+	return keys
+}
+
+func (m *tuiModel) reconcileItem() {
+	for _, w := range m.itemList() {
+		if w.id == m.item.wait.id {
+			m.item.wait = w
+			return
+		}
+	}
+	for _, w := range m.data.waits {
+		if w.id == m.item.wait.id && m.from == screenNow {
+			m.item.wait = w
+			return
+		}
+	}
+	m.screen = m.from
+	m.notice = "that item is no longer listed"
+	if m.from == screenNow {
+		m.notice = "that item no longer waits on you"
+	}
 }
 
 func (m *tuiModel) isDark() bool {
@@ -126,36 +345,18 @@ func (m *tuiModel) palette() palette {
 	return newPalette(m.opts.theme, m.isDark(), m.opts.noColor)
 }
 
-func (m *tuiModel) listCmd() tea.Cmd {
-	src := m.src
-	return func() tea.Msg {
-		list, err := src.list(context.Background(), api.WorkQuery{})
-		return tuiListMsg{list: list, err: err}
-	}
-}
-
-func (m *tuiModel) showCmd(id string) tea.Cmd {
-	src := m.src
-	return func() tea.Msg {
-		resp, err := src.show(context.Background(), id)
-		return tuiShowMsg{id: id, resp: resp, err: err}
-	}
-}
-
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.BackgroundColorMsg:
 		m.termDark = msg.IsDark()
+	case tuiTickMsg:
+		return m, m.tick(msg)
 	case tuiListMsg:
-		if msg.err != nil {
-			m.loadErr = fmt.Sprintf("could not refresh the work: %v", msg.err)
-			return m, nil
-		}
-		m.load(msg.list)
+		return m, m.listReply(msg)
 	case tuiShowMsg:
-		if m.screen != screenItem || msg.id != m.item.wait.id {
+		if msg.gen != m.showGen || m.screen != screenItem || msg.id != m.item.wait.id {
 			return m, nil
 		}
 		if msg.err != nil {
@@ -173,6 +374,9 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.warning = ""
 	m.notice = ""
+	if m.filtering {
+		return m.filterKey(k)
+	}
 	switch {
 	case key.Matches(k, m.keys.quit):
 		return m, tea.Quit
@@ -187,25 +391,120 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case key.Matches(k, m.keys.refresh):
-		if m.screen == screenItem {
-			return m, tea.Batch(m.listCmd(), m.showCmd(m.item.wait.id))
-		}
-		return m, m.listCmd()
+		return m, m.fetch()
+	case key.Matches(k, m.keys.toNow):
+		m.goTo(screenNow)
+		return m, nil
+	case key.Matches(k, m.keys.toGoals):
+		m.goTo(screenGoals)
+		return m, nil
 	}
-	if m.screen == screenItem {
+	switch m.screen {
+	case screenItem:
 		return m.itemKey(k)
+	case screenGoal:
+		return m.goalKey(k)
 	}
-	return m.nowKey(k)
+	return m.listKey(k)
 }
 
-func (m *tuiModel) nowKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m *tuiModel) goTo(s tuiScreen) {
+	m.screen = s
+	m.filter = ""
+	m.scroll = 0
+	m.syncCursors()
+}
+
+func (m *tuiModel) filterKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case k.String() == "ctrl+c":
+		return m, tea.Quit
+	case key.Matches(k, m.keys.confirm):
+		m.filtering = false
+	case k.String() == "esc":
+		m.filter, m.filtering = "", false
+	case k.String() == "backspace":
+		if m.filter == "" {
+			m.filtering = false
+		} else {
+			_, n := lastRune(m.filter)
+			m.filter = m.filter[:len(m.filter)-n]
+		}
+	case k.Text != "":
+		m.filter += k.Text
+	}
+	m.syncCursors()
+	return m, nil
+}
+
+func lastRune(s string) (rune, int) {
+	r := []rune(s)
+	last := r[len(r)-1]
+	return last, len(string(last))
+}
+
+func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	cur, ids := &m.now, waitIDs(m.visWaits())
+	if m.screen == screenGoals {
+		cur, ids = &m.goals, nil
+		for _, g := range m.visGoals() {
+			ids = append(ids, g.item.ID)
+		}
+	}
 	switch {
 	case key.Matches(k, m.keys.up):
-		m.moveTo(m.sel - 1)
+		cur.moveTo(cur.idx-1, ids)
+		m.touch()
 	case key.Matches(k, m.keys.down):
-		m.moveTo(m.sel + 1)
+		cur.moveTo(cur.idx+1, ids)
+		m.touch()
+	case key.Matches(k, m.keys.filter):
+		m.filtering = true
+	case key.Matches(k, m.keys.back):
+		m.filter = ""
+		m.syncCursors()
+	case key.Matches(k, m.keys.tab), key.Matches(k, m.keys.shiftTab):
+		if m.screen == screenNow {
+			m.goTo(screenGoals)
+		} else {
+			m.goTo(screenNow)
+		}
 	case key.Matches(k, m.keys.open):
-		return m, m.openItem(m.sel)
+		if m.screen == screenGoals {
+			if m.goals.id != "" {
+				m.screen, m.filter, m.tasks = screenGoal, "", tuiCursor{}
+				m.syncCursors()
+			}
+			return m, nil
+		}
+		return m, m.openItem(m.now.idx, screenNow)
+	}
+	return m, nil
+}
+
+func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	ids := make([]string, 0)
+	for _, t := range m.visTasks() {
+		ids = append(ids, t.item.ID)
+	}
+	switch {
+	case key.Matches(k, m.keys.up):
+		m.tasks.moveTo(m.tasks.idx-1, ids)
+		m.touch()
+	case key.Matches(k, m.keys.down):
+		m.tasks.moveTo(m.tasks.idx+1, ids)
+		m.touch()
+	case key.Matches(k, m.keys.filter):
+		m.filtering = true
+	case key.Matches(k, m.keys.back):
+		if m.filter != "" {
+			m.filter = ""
+			m.syncCursors()
+		} else {
+			m.goTo(screenGoals)
+		}
+	case key.Matches(k, m.keys.open):
+		return m, m.openItem(m.tasks.idx, screenGoal)
 	}
 	return m, nil
 }
@@ -214,11 +513,12 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	page := max(m.h/2, 1)
 	switch {
 	case key.Matches(k, m.keys.back):
-		m.screen = screenNow
+		m.screen = m.from
+		m.syncCursors()
 	case key.Matches(k, m.keys.up):
-		return m, m.openItem(m.sel - 1)
+		return m, m.openItem(m.itemCursor().idx-1, m.from)
 	case key.Matches(k, m.keys.down):
-		return m, m.openItem(m.sel + 1)
+		return m, m.openItem(m.itemCursor().idx+1, m.from)
 	case key.Matches(k, m.keys.pageUp):
 		m.scroll = max(m.scroll-page, 0)
 	case key.Matches(k, m.keys.pageDn):
@@ -231,21 +531,16 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *tuiModel) moveTo(i int) {
-	if len(m.data.waits) == 0 {
-		return
-	}
-	m.sel = max(0, min(i, len(m.data.waits)-1))
-	m.cursor = m.data.waits[m.sel].id
-}
-
-func (m *tuiModel) openItem(i int) tea.Cmd {
-	if i < 0 || i >= len(m.data.waits) {
+func (m *tuiModel) openItem(i int, from tuiScreen) tea.Cmd {
+	m.from = from
+	list := m.itemList()
+	if i < 0 || i >= len(list) {
 		return nil
 	}
-	m.moveTo(i)
+	m.itemCursor().moveTo(i, waitIDs(list))
+	m.touch()
 	m.screen = screenItem
 	m.scroll = 0
-	m.item = tuiItem{wait: m.data.waits[m.sel]}
-	return m.showCmd(m.item.wait.id)
+	m.item = tuiItem{wait: list[i]}
+	return m.showCmd(list[i].id)
 }

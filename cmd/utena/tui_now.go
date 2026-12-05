@@ -15,6 +15,7 @@ const (
 	kindWait    = "wait"
 	kindAsk     = "needs you"
 	kindBlocked = "blocked"
+	kindTask    = "task"
 )
 
 const (
@@ -31,15 +32,24 @@ type tuiWait struct {
 	title   string
 	link    string
 	created *time.Time
+	seen    time.Time
 	task    api.WorkItem
 	goal    api.WorkItem
 	project string
+}
+
+type tuiTask struct {
+	item   api.WorkItem
+	state  string
+	holder string
+	wait   tuiWait
 }
 
 type tuiGoal struct {
 	item  api.WorkItem
 	state string
 	open  int
+	tasks []tuiTask
 }
 
 type tuiData struct {
@@ -137,9 +147,19 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 			waitingGoals[w.goal.ID] = true
 		}
 	}
+	gateWaits := map[string]bool{}
+	for _, w := range waits {
+		if w.kind == kindSignOff || w.kind == kindWait {
+			gateWaits[w.id] = true
+		}
+	}
 	var goalRows []tuiGoal
 	for _, g := range tree.goals {
-		goalRows = append(goalRows, tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID]), open: len(g.tasks)})
+		row := tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID]), open: len(g.tasks)}
+		for _, r := range g.tasks {
+			row.tasks = append(row.tasks, taskRow(r, gateWaits, waitFor))
+		}
+		goalRows = append(goalRows, row)
 	}
 	sort.SliceStable(goalRows, func(i, j int) bool {
 		if ri, rj := goalRank(goalRows[i].state), goalRank(goalRows[j].state); ri != rj {
@@ -148,6 +168,34 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		return idLess(goalRows[i].item.ID, goalRows[j].item.ID)
 	})
 	return tuiData{waits: waits, goals: goalRows}
+}
+
+func taskRow(r treeRow, gateWaits map[string]bool, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
+	it := r.item
+	kind := kindTask
+	switch {
+	case slices.Contains(it.Tags, "blocked"):
+		kind = kindBlocked
+	case slices.Contains(it.Tags, "owner"):
+		kind = kindAsk
+	}
+	state := "ready"
+	switch {
+	case kind == kindBlocked:
+		state = goalBlocked
+	case r.state == "done":
+		state = "done"
+	case r.state == "active":
+		state = goalWorking
+	case r.state == "waiting":
+		state = "waiting"
+		for _, id := range it.After {
+			if gateWaits[id] {
+				state = goalWaiting
+			}
+		}
+	}
+	return tuiTask{item: it, state: state, holder: it.Assignee, wait: waitFor(it, tuiWait{id: it.ID, kind: kind, title: it.Title, created: it.CreatedAt})}
 }
 
 func firstOf(list []string) string {
@@ -213,17 +261,19 @@ func (p palette) goalColor(state string) color.Color {
 		return p.working
 	case goalReady:
 		return p.ok
+	case "waiting":
+		return p.wait
 	}
 	return p.done
 }
 
-func waitSince(w tuiWait, loaded time.Time) string {
+func waitSince(w tuiWait, now time.Time) string {
 	if w.created == nil {
-		return "seen " + loaded.Format("15:04")
+		return "seen " + w.seen.Format("15:04")
 	}
-	d := age(loaded.Sub(*w.created))
+	d := age(now.Sub(*w.created))
 	d = strings.TrimSuffix(d, " ago")
-	if w.kind == kindBlocked || w.kind == kindAsk {
+	if w.kind != kindSignOff && w.kind != kindWait {
 		return "open " + d
 	}
 	return "waiting " + d

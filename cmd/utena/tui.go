@@ -43,6 +43,7 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 		opts.theme, opts.warning = config.LoadTheme(path)
 	}
 	opts.noColor = env.lookupValue("NO_COLOR") != ""
+	opts.ctx = cmd.Context()
 	src := tuiSource{list: client.ListWork, show: client.ShowWork}
 	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
