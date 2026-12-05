@@ -173,7 +173,7 @@ func (m *tuiModel) waitRows(p palette, w int) []string {
 		if wt.kind == kindBlocked {
 			ageSeg.fg = p.blocked
 		}
-		rows = append(rows, tuiLine(p, sel, w, ageSeg, tuiSeg{text: " ", fg: nil}, tuiSeg{text: mark, fg: p.accent, bold: true}, tuiSeg{text: wt.title, bold: sel}))
+		rows = append(rows, tuiLine(p, sel, w, ageSeg, tuiSeg{text: " "}, tuiSeg{text: mark, fg: p.accent, bold: true}, tuiSeg{text: wt.title, bold: sel}))
 	}
 	return rows
 }
