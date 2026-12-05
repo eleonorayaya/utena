@@ -12,15 +12,26 @@ import (
 
 func envWith(t *testing.T, vars map[string]string) environment {
 	t.Helper()
+	env, _ := envWithSidecar(t, vars)
+	return env
+}
+
+func envWithSidecar(t *testing.T, vars map[string]string) (environment, *sidecar) {
+	t.Helper()
+	side := newSidecar(t)
+	all := side.vars()
+	for k, v := range vars {
+		all[k] = v
+	}
 	dir := t.TempDir()
 	return environment{
 		lookup: func(name string) (string, bool) {
-			v, ok := vars[name]
+			v, ok := all[name]
 			return v, ok
 		},
 		userConfigDir: func() (string, error) { return dir, nil },
 		userHomeDir:   func() (string, error) { return dir, nil },
-	}
+	}, side
 }
 
 func runWithEnv(t *testing.T, env environment, args ...string) (int, string, string) {

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/assignment"
@@ -84,29 +85,27 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				return &exitCodeError{code: code}
 			}
 
-			path, pathErr := config.Path(env.lookup, env.userConfigDir)
-			_, hasEnvToken := env.lookup(config.EnvToken)
-			var cfg config.Config
-			cfg.Server.Defaults()
-			cfg.Work.Defaults()
-			if pathErr == nil {
-				if _, err := config.Load(path, &cfg); err != nil {
-					return fail(exitcode.Failure, "%s: %v", path, err)
-				}
+			loaded, err := readConfig(env)
+			if err != nil {
+				return fail(exitcode.Failure, "%v", err)
 			}
+			cfg, path, pathErr := loaded.cfg, loaded.path, loaded.pathErr
+			_, hasEnvToken := env.lookup(config.EnvToken)
 			cfg.Server.ApplyEnv(env.lookup)
 			cfg.Server.ApplyFlags(cmd.Flags())
-			cfg.Work.ApplyEnv(env.lookup)
-			cfg.Work.ApplyFlags(cmd.Flags())
 			if err := cfg.Server.Validate(); err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
-			if err := cfg.Work.Validate(); err != nil {
-				return fail(exitcode.Usage, "%v", err)
-			}
-			workSettings, err := resolveWork(env, cfg.Work)
+			workSettings, err := workFrom(env, cmd.Flags(), cfg.Work)
 			if err != nil {
 				return fail(exitcode.Usage, "%v", err)
+			}
+			if err := workSettings.MissingServe(); err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
+			workAPI, err := bd.NewAPI(workSettings, nil)
+			if err != nil {
+				return fail(exitcode.Usage, "work: %v", err)
 			}
 			s := cfg.Server
 			oidcMode := s.Auth == config.AuthOIDC
@@ -156,23 +155,11 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			hosts := host.NewService(host.NewStore(db))
 			repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 			rosters := roster.NewService(roster.NewStore(db), hosts)
-			bdPath := ""
-			if env.lookPath != nil {
-				bdPath, _ = env.lookPath("bd")
-			}
-			var baseEnv []string
-			if env.environ != nil {
-				baseEnv = env.environ()
-			}
-			executor, err := bd.NewExec(bdPath, workSettings, baseEnv, env.dial)
-			if err != nil {
-				return fail(exitcode.Usage, "work: %v", err)
-			}
-			workClient := work.NewClient(executor, workSettings.TimeoutValue())
+			workClient := work.NewClient(workAPI, workSettings.TimeoutValue())
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient)
 			controllers := []server.Controller{
-				health.NewController(health.NewService(db), logger),
+				health.NewController(health.NewService(db, workAPI), logger),
 				host.NewController(hosts, logger),
 				roster.NewController(rosters, logger),
 				repo.NewController(repos, logger),
@@ -197,6 +184,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	flagSettings.RegisterFlags(cmd.Flags())
 	var flagWork config.Work
 	flagWork.RegisterFlags(cmd.Flags())
+	cmd.AddCommand(newServerBD(stderr, env))
 	return cmd
 }
 
@@ -212,6 +200,34 @@ func loginController(s config.Server, logger *slog.Logger) *oidc.Controller {
 		return nil
 	}
 	return c
+}
+
+type loadedConfig struct {
+	cfg     config.Config
+	path    string
+	pathErr error
+}
+
+func readConfig(env environment) (loadedConfig, error) {
+	l := loadedConfig{}
+	l.path, l.pathErr = config.Path(env.lookup, env.userConfigDir)
+	l.cfg.Server.Defaults()
+	l.cfg.Work.Defaults()
+	if l.pathErr == nil {
+		if _, err := config.Load(l.path, &l.cfg); err != nil {
+			return l, fmt.Errorf("%s: %v", l.path, err)
+		}
+	}
+	return l, nil
+}
+
+func workFrom(env environment, flags *pflag.FlagSet, w config.Work) (config.Work, error) {
+	w.ApplyEnv(env.lookup)
+	w.ApplyFlags(flags)
+	if err := w.Validate(); err != nil {
+		return config.Work{}, err
+	}
+	return resolveWork(env, w)
 }
 
 func resolveWork(env environment, w config.Work) (config.Work, error) {

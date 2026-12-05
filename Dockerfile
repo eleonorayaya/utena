@@ -12,7 +12,7 @@ COPY . .
 
 RUN task build
 
-# Stage 2: bd, the work tracker the utena server runs. The upstream release
+# Stage 2: bd, the work tracker the sidecar (utena server bd) runs. The upstream release
 # binaries link glibc and do not run on Alpine, so build the pinned version
 # here; `go install` checks the module against the Go checksum database.
 FROM docker.io/golang:1.27.4-alpine3.24 AS bd

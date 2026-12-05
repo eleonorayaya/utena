@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
-	"github.com/eleonorayaya/utena/internal/bd"
 )
 
 const (
@@ -19,13 +18,17 @@ const (
 	statusOpen = "open"
 )
 
+type Runner interface {
+	Run(ctx context.Context, actor string, args []string) ([]byte, error)
+}
+
 type Client struct {
-	bd      *bd.Exec
+	bd      Runner
 	timeout time.Duration
 }
 
-func NewClient(x *bd.Exec, timeout time.Duration) *Client {
-	return &Client{bd: x, timeout: timeout}
+func NewClient(r Runner, timeout time.Duration) *Client {
+	return &Client{bd: r, timeout: timeout}
 }
 
 func (c *Client) run(ctx context.Context, args ...string) ([]byte, error) {

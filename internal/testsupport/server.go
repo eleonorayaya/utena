@@ -109,7 +109,7 @@ func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client) []server
 	projects := project.NewService(project.NewStore(db), hosts, repos, wc)
 	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc)
 	return []server.Controller{
-		health.NewController(health.NewService(db), logger),
+		health.NewController(health.NewService(db, nil), logger),
 		host.NewController(hosts, logger),
 		roster.NewController(rosters, logger),
 		repo.NewController(repos, logger),

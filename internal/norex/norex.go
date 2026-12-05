@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,7 +20,15 @@ const (
 // Run puts a stub `rex` first on PATH, points HOME and REX_SERVER away from
 // anything real, runs the tests, and fails the run if the stub was called. It
 // returns the exit code and never calls os.Exit, so a caller can clean up.
-func Run(m *testing.M) int {
+func Run(m *testing.M) int { return RunAllowing(m) }
+
+func RunAllowing(m *testing.M, allowed ...string) int {
+	names := []string{}
+	for _, name := range []string{"rex", "bd"} {
+		if !slices.Contains(allowed, name) {
+			names = append(names, name)
+		}
+	}
 	dir, err := os.MkdirTemp("", "utena-norex-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "norex: temp dir:", err)
@@ -29,7 +38,7 @@ func Run(m *testing.M) int {
 
 	stubs := map[string]string{}
 	logs := map[string]string{}
-	for _, name := range []string{"rex", "bd"} {
+	for _, name := range names {
 		logs[name] = filepath.Join(dir, name+"-calls.log")
 		stubs[name] = filepath.Join(dir, name)
 		if err := os.WriteFile(stubs[name], []byte(stubScript(name, logs[name])), 0o700); err != nil {
@@ -53,7 +62,7 @@ func Run(m *testing.M) int {
 	_ = os.Setenv("REX_SERVER", "unix:///nonexistent/utena-test-no-rex.sock")
 	_ = os.Setenv("DO_NOT_TRACK", "1")
 
-	for _, name := range []string{"rex", "bd"} {
+	for _, name := range names {
 		if err := verify(name, stubs[name]); err != nil {
 			fmt.Fprintln(os.Stderr, "norex:", err)
 			return 1
@@ -62,7 +71,7 @@ func Run(m *testing.M) int {
 
 	code := m.Run()
 
-	for _, name := range []string{"rex", "bd"} {
+	for _, name := range names {
 		if calls, err := os.ReadFile(logs[name]); err == nil && len(calls) > 0 {
 			fmt.Fprintf(os.Stderr, "norex: tests must not run %s, but these calls reached the stub:\n%s", name, calls)
 			code = 1
