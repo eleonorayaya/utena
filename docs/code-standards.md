@@ -215,7 +215,8 @@
 - Every interface has a hand-written fake that can inject errors and record calls.
 - Async work is awaited with `Eventually`, or driven directly through the fake clock and worker system. Never bare sleeps.
 - Shared test helpers live in one test-support package, not copied between packages.
-- HTTP tests use `httptest` against the module's routes.
+- HTTP tests use `httptest` against the module's routes. A fake of another process's HTTP API (bd serve) is one exported fake in `testing.go` (`bd.FakeServe`), used by every package that needs it.
+- `norex` stubs rex and bd in every test package. A package that must run the real bd, in a rig of its own (`internal/bdcontract`), calls `norex.RunAllowing(m, "bd")` and skips unless `task test:contract` set `UTENA_CONTRACT`. Run that task whenever the pinned bd changes, with `TMPDIR` under `/tmp` (bd refuses a project under macOS's `/var/folders` as unsafe).
 
 ## Code style
 

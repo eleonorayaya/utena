@@ -56,6 +56,16 @@ func TestScan_AcceptsAGuardedPackage(t *testing.T) {
 	assert.Empty(t, problems)
 }
 
+func TestScan_AcceptsAPackageGuardedByRunAllowing(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"a/a_test.go":    "package a_test\n\nimport _ \"" + bdImport + "\"\n",
+		"a/main_test.go": "package a_test\n\nfunc TestMain(m *testing.M) { os.Exit(norex.RunAllowing(m, \"bd\")) }\n",
+	})
+	problems, err := scan(root)
+	require.NoError(t, err)
+	assert.Empty(t, problems)
+}
+
 func TestScan_BdNewExecLiterals(t *testing.T) {
 	guard := "package a_test\n\nfunc TestMain(m *testing.M) { os.Exit(norex.Run(m)) }\n"
 	tests := map[string]struct {
@@ -214,7 +224,7 @@ func callsNorexRun(body *ast.BlockStmt) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if c, ok := n.(*ast.CallExpr); ok {
-			if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Run" {
+			if sel, ok := c.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Run" || sel.Sel.Name == "RunAllowing") {
 				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "norex" {
 					found = true
 				}

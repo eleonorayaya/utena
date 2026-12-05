@@ -41,6 +41,7 @@ const (
 type ExitError struct {
 	Status int
 	Stderr string
+	Code   string
 }
 
 func (e *ExitError) Error() string {

@@ -189,21 +189,22 @@ func InScope(id string, pieces []api.Piece) bool {
 }
 
 type rawItem struct {
-	ID           string     `json:"id"`
-	Title        string     `json:"title"`
-	Type         string     `json:"issue_type"`
-	Status       string     `json:"status"`
-	Assignee     string     `json:"assignee"`
-	Labels       []string   `json:"labels"`
-	Parent       string     `json:"parent"`
-	Notes        string     `json:"notes"`
-	CloseReason  string     `json:"close_reason"`
-	CreatedBy    string     `json:"created_by"`
-	CreatedAt    *time.Time `json:"created_at"`
-	UpdatedAt    *time.Time `json:"updated_at"`
-	ClosedAt     *time.Time `json:"closed_at"`
-	AwaitType    string     `json:"await_type"`
-	AwaitID      string     `json:"await_id"`
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Type         string       `json:"issue_type"`
+	Status       string       `json:"status"`
+	Assignee     string       `json:"assignee"`
+	Labels       []string     `json:"labels"`
+	Parent       string       `json:"parent"`
+	Notes        string       `json:"notes"`
+	CloseReason  string       `json:"close_reason"`
+	CreatedBy    string       `json:"created_by"`
+	CreatedAt    *time.Time   `json:"created_at"`
+	UpdatedAt    *time.Time   `json:"updated_at"`
+	ClosedAt     *time.Time   `json:"closed_at"`
+	AwaitType    string       `json:"await_type"`
+	AwaitID      string       `json:"await_id"`
+	Metadata     itemMetadata `json:"metadata"`
 	Dependencies []struct {
 		ID             string `json:"id"`
 		DependsOnID    string `json:"depends_on_id"`
@@ -213,8 +214,34 @@ type rawItem struct {
 	} `json:"dependencies"`
 }
 
+type itemMetadata struct {
+	Creator   string
+	AwaitType string
+	AwaitID   string
+}
+
+func (m *itemMetadata) UnmarshalJSON(data []byte) error {
+	var fields map[string]any
+	if json.Unmarshal(data, &fields) != nil {
+		return nil
+	}
+	m.Creator, _ = fields["creator"].(string)
+	m.AwaitType, _ = fields["await_type"].(string)
+	m.AwaitID, _ = fields["await_id"].(string)
+	return nil
+}
+
+func firstOf(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func (r rawItem) item() Item {
-	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: r.AwaitType, AwaitID: r.AwaitID}
+	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: firstOf(r.CreatedBy, r.Metadata.Creator), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: firstOf(r.AwaitType, r.Metadata.AwaitType), AwaitID: firstOf(r.AwaitID, r.Metadata.AwaitID)}
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {
