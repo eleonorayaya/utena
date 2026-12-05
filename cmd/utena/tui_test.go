@@ -193,13 +193,13 @@ func TestTUIModel_TooSmallSaysSo(t *testing.T) {
 	for _, size := range [][2]int{{59, 24}, {120, 13}, {40, 10}} {
 		m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, size[0], size[1])
 		view := plain(m)
-		if !strings.Contains(view, "utena tui needs at least 60×14") {
+		if !strings.Contains(view, "Needs at least 60×14") {
 			t.Errorf("%v: %q", size, view)
 		}
 		checkShape(t, view, size[0], size[1])
 	}
 	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 60, 14)
-	if strings.Contains(plain(m), "needs at least") {
+	if strings.Contains(plain(m), "Needs at least") {
 		t.Error("60x14 is big enough")
 	}
 	golden(t, "tui_toosmall_40x10", plain(newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 40, 10)))
@@ -400,14 +400,14 @@ func TestTUIModel_TheThemeChangesTheColoursButNotTheWords(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture()}
-	theme := config.Theme{Base: "light", Tokens: map[string]config.ThemeColor{"wait": {Light: "#123456", Dark: "#654321"}}}
+	theme := config.Theme{Base: "light", Tokens: map[string]config.ThemeColor{"accent": {Light: "#123456", Dark: "#654321"}}}
 	themed := newTestModel(f, tuiOptions{theme: theme}, 120, 35)
 	def := newTestModel(f, tuiOptions{}, 120, 35)
 	if themed.View().Content == def.View().Content {
 		t.Error("the theme changed nothing")
 	}
 	if !strings.Contains(themed.View().Content, "18;52;86") {
-		t.Error("the light half of wait is not in the view")
+		t.Error("the light half of accent is not in the view")
 	}
 	equal(t, plain(def), plain(themed))
 }
@@ -428,3 +428,15 @@ func TestTUIModel_TheBackgroundAnswerPicksLightOrDark(t *testing.T) {
 type lightColor struct{}
 
 func (lightColor) RGBA() (r, g, b, a uint32) { return 0xffff, 0xffff, 0xffff, 0xffff }
+
+func TestTUIModel_EmptySectionsSaySo(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{}, tuiOptions{}, 80, 24)
+	view := plain(m)
+	for _, want := range []string{"Waits on you  0", "Nothing waits on you.", "In flight  0", "Nothing in flight."} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view lacks %q\n%s", want, view)
+		}
+	}
+}

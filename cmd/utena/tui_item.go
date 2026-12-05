@@ -6,130 +6,61 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func (m *tuiModel) kindPill(p palette, kind string) string {
-	switch kind {
-	case kindBlocked:
-		return p.pill(kind, pillBlocked)
-	case kindAsk:
-		return p.pill(kind, pillAccent)
-	}
-	return p.pill(kind, pillWait)
-}
-
-func whyLines(w tuiWait) string {
-	switch w.kind {
-	case kindSignOff:
-		return "Work waits on your answer and cannot go on without it. Approve: the work that waits goes on. Changes: it stays blocked and your text goes to whoever picks it up. Reject: your text is recorded and the work that waits does not go on."
-	case kindWait:
-		return "Work waits on this and cannot go on until it is closed. Close it with: utena work close " + w.id
-	case kindBlocked:
-		return "Tagged blocked: the work stopped and asked."
-	}
-	return "Tagged as needing a person: the work asked for you."
-}
-
-func (m *tuiModel) itemParts(p palette, w int) (head, mid, answer []string) {
+func (m *tuiModel) itemParts(p palette, w int) (head, mid []string) {
 	wt := m.item.wait
-	wide := w >= tuiWideWidth
-	for _, l := range tuiWrap(wt.title, w-2) {
+	tw := min(w-2, tuiTextWidth)
+	head = []string{""}
+	for _, l := range tuiWrap(wt.title, tw) {
 		head = append(head, " "+p.bold().Render(l))
 	}
-	pills := " " + m.kindPill(p, wt.kind)
-	if wt.kind != kindBlocked {
-		pills += " " + p.pill("waiting on you", pillWait)
-	}
+	dim := []string{wt.kind}
 	if wt.goal.Title != "" {
-		pills += " " + p.pill("Goal: "+wt.goal.Title, pillAccent)
+		dim = append(dim, wt.goal.Title)
 	}
-	head = append(head, pills, "")
+	dim = append(dim, waitSince(wt, m.loaded))
+	head = append(head, " "+p.dim(strings.Join(dim, " · ")), "")
 
-	asked := func(cw int) []string {
-		if strings.TrimSpace(m.item.notes) == "" {
-			return nil
+	if strings.TrimSpace(m.item.notes) != "" {
+		for _, l := range tuiWrap(m.item.notes, tw) {
+			mid = append(mid, " "+l)
 		}
-		return append([]string{tuiRuled(p, "WHAT IS ASKED", cw)}, tuiIndent(tuiWrap(m.item.notes, cw-4))...)
+		mid = append(mid, "")
 	}
-	why := func(cw int) []string {
-		return append([]string{tuiRuled(p, "WHY IT IS HERE", cw)}, tuiIndent(tuiWrap(whyLines(wt), cw-4))...)
+	fact := func(label, value string) {
+		mid = append(mid, " "+p.dim(tuiFit(label, 10))+value)
 	}
-	artifact := []string{p.fg(p.muted).Render("None linked.")}
 	if wt.link != "" {
-		artifact = []string{"▤ " + p.bold().Render(wt.link), p.fg(p.muted).Render("Shown as it was given."), p.fg(p.muted).Render("Reading it here is not built yet.")}
-	}
-	label := func(s string) string { return p.fg(p.muted).Render(tuiFit(s, 8)) }
-	since := strings.TrimPrefix(strings.TrimPrefix(waitSince(wt, m.loaded), "waiting "), "open ")
-	sinceLabel := "Waiting"
-	if wt.kind == kindBlocked || wt.kind == kindAsk {
-		sinceLabel = "Open for"
-	}
-	if wt.created == nil {
-		since = strings.TrimPrefix(waitSince(wt, m.loaded), "seen ")
-		sinceLabel = "Seen"
-	}
-	var context []string
-	if wt.goal.Title != "" {
-		context = append(context, label("Goal")+wt.goal.Title)
+		fact("Artifact", wt.link)
 	}
 	if wt.task.ID != "" && wt.task.ID != wt.id {
-		context = append(context, label("Task")+wt.task.Title)
+		fact("Task", wt.task.Title)
 	}
 	if wt.project != "" {
-		context = append(context, label("Project")+wt.project)
+		fact("Project", wt.project)
 	}
-	context = append(context, label(sinceLabel)+since, label("Id")+wt.id)
-
-	answer = []string{tuiRuled(p, "YOUR ANSWER", w), p.fg(p.muted).Render("  Answering from here is not available yet.")}
-
-	if wide {
-		lw := w * 55 / 100
-		rw := w - lw - 2
-		left := append(asked(lw), "")
-		left = append(left, why(lw)...)
-		right := tuiBox(p, "Artifacts", "", artifact, rw, len(artifact)+2, p.accent)
-		right = append(right, tuiBox(p, "Context", "", context, rw, len(context)+2, p.accent)...)
-		mid = tuiJoin([][]string{left, right}, []int{lw, rw}, "  ", max(len(left), len(right)))
-	} else {
-		if a := asked(w); a != nil {
-			mid = append(mid, a...)
-			mid = append(mid, "")
-		}
-		mid = append(mid, tuiRuled(p, "ARTIFACTS", w))
-		mid = append(mid, tuiIndent(artifact)...)
-		mid = append(mid, "", tuiRuled(p, "CONTEXT", w))
-		mid = append(mid, tuiIndent(context)...)
-		mid = append(mid, "")
-		mid = append(mid, why(w)...)
-	}
-	return head, mid, answer
-}
-
-func (m *tuiModel) itemRoom(head, answer []string, bh int) int {
-	return max(bh-len(head)-len(answer), 0)
+	fact("Id", wt.id)
+	return head, mid
 }
 
 func (m *tuiModel) itemMaxScroll() int {
 	p := m.palette()
-	head, mid, answer := m.itemParts(p, m.w)
-	return max(len(mid)-m.itemRoom(head, answer, m.bodyHeight(p)), 0)
+	head, mid := m.itemParts(p, m.w)
+	return max(len(mid)-max(m.bodyHeight(m.statusLine(p))-len(head), 0), 0)
 }
 
 func (m *tuiModel) viewItem(p palette, w, bh int) []string {
-	head, mid, answer := m.itemParts(p, w)
-	room := m.itemRoom(head, answer, bh)
+	head, mid := m.itemParts(p, w)
+	room := max(bh-len(head), 0)
 	if len(mid) > room {
 		top := min(m.scroll, len(mid)-room)
 		end := top + room
 		if end >= len(mid) {
 			mid = mid[top:]
 		} else {
-			mid = append(append([]string{}, mid[top:end-1]...), p.fg(p.muted).Render("  …"))
+			mid = append(append([]string{}, mid[top:end-1]...), p.dim("  …"))
 		}
 	}
-	lines := append(head, mid...)
-	for len(lines) < bh-len(answer) {
-		lines = append(lines, "")
-	}
-	out := append(lines, answer...)
+	out := append(head, mid...)
 	for i, l := range out {
 		out[i] = ansi.Truncate(l, w, "")
 	}

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -17,9 +18,10 @@ const (
 	themeMaxBytes = 64 << 10
 )
 
-var ThemeTokens = []string{
-	"accent", "accent_alt", "text", "muted", "faint", "border", "selection", "bar", "on_accent",
-	"wait", "blocked", "working", "ok", "done", "error",
+var ThemeTokens = []string{"accent", "text", "muted", "selection", "wait", "blocked", "error"}
+
+var removedThemeTokens = []string{
+	"accent_alt", "faint", "border", "bar", "on_accent", "working", "ok", "done",
 	"pill_wait", "pill_blocked", "pill_working", "pill_ok", "pill_accent",
 }
 
@@ -72,7 +74,10 @@ func LoadTheme(path string) (Theme, string) {
 	theme := Theme{Name: file.Name, Base: file.Base, Tokens: map[string]ThemeColor{}}
 	ignored := 0
 	for token, raw := range file.Tokens {
-		if !knownThemeToken(token) {
+		if slices.Contains(removedThemeTokens, token) {
+			continue
+		}
+		if !slices.Contains(ThemeTokens, token) {
 			ignored++
 			continue
 		}
@@ -109,15 +114,6 @@ func readThemeFile(path string) ([]byte, error) {
 		return nil, fmt.Errorf("larger than %d KiB", themeMaxBytes>>10)
 	}
 	return data, nil
-}
-
-func knownThemeToken(name string) bool {
-	for _, t := range ThemeTokens {
-		if t == name {
-			return true
-		}
-	}
-	return false
 }
 
 func parseThemeColor(raw json.RawMessage) (ThemeColor, int) {

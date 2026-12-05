@@ -9,7 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-const tuiWideWidth = 100
+const tuiTextWidth = 76
 
 func (m *tuiModel) View() tea.View {
 	v := tea.NewView(m.render())
@@ -23,10 +23,7 @@ func (m *tuiModel) render() string {
 	}
 	p := m.palette()
 	status := m.statusLine(p)
-	bh := m.h - 2
-	if status != "" {
-		bh--
-	}
+	bh := m.bodyHeight(status)
 	var body []string
 	switch {
 	case m.help:
@@ -51,17 +48,16 @@ func (m *tuiModel) render() string {
 	return strings.Join(lines, "\n")
 }
 
-func (m *tuiModel) bodyHeight(p palette) int {
-	if m.statusLine(p) != "" {
+func (m *tuiModel) bodyHeight(status string) int {
+	if status != "" {
 		return m.h - 3
 	}
 	return m.h - 2
 }
 
 func (m *tuiModel) tooSmall() string {
-	return "utena tui needs at least " + strconv.Itoa(tuiMinWidth) + "×" + strconv.Itoa(tuiMinHeight) + "\n" +
-		"this terminal is " + strconv.Itoa(m.w) + "×" + strconv.Itoa(m.h) + "\n" +
-		"q quits"
+	return "Needs at least " + strconv.Itoa(tuiMinWidth) + "×" + strconv.Itoa(tuiMinHeight) +
+		" (this is " + strconv.Itoa(m.w) + "×" + strconv.Itoa(m.h) + ").\nq quits"
 }
 
 func (m *tuiModel) statusLine(p palette) string {
@@ -88,42 +84,23 @@ func (m *tuiModel) statusLine(p palette) string {
 }
 
 func (m *tuiModel) header(p palette) string {
-	left := p.appPill("utena")
-	tab := func(name string, on bool) string {
-		if on {
-			return p.onBar(p.accent, true).Render(" " + name + " ")
-		}
-		return p.onBar(p.muted, false).Render(" " + name + " ")
-	}
-	tabs := tab("Now", m.screen == screenNow && !m.help)
+	name := "Now"
 	if m.screen == screenItem {
-		tabs = tab("Now", false) + p.onBar(p.muted, false).Render("›") + tab("Item", true)
+		name = "Item"
 	}
-	n := len(m.data.waits)
-	count := strconv.Itoa(n) + " wait on you"
-	if n == 1 {
-		count = "1 waits on you"
-	}
-	clock := p.onBar(p.muted, false).Render(" " + m.loaded.Format("15:04") + " ")
-	right := p.pill(count, pillWait) + clock
-	gap := m.w - ansi.StringWidth(left) - ansi.StringWidth(tabs) - ansi.StringWidth(right)
-	if gap < 1 {
-		right = p.pill(count, pillWait)
-		gap = m.w - ansi.StringWidth(left) - ansi.StringWidth(tabs) - ansi.StringWidth(right)
-	}
-	return ansi.Truncate(left+tabs+p.onBar(p.muted, false).Render(strings.Repeat(" ", max(gap, 0)))+right, m.w, "")
+	return " " + p.fg(p.accent).Render("utena") + "  " + p.dim(name)
 }
 
 func (m *tuiModel) hintsLine(p palette) string {
-	hint := func(b key.Binding) [2]string { return [2]string{b.Help().Key, b.Help().Desc} }
-	var pairs [][2]string
+	hint := func(b key.Binding) string { return b.Help().Key + " " + b.Help().Desc }
+	var pairs []string
 	switch {
 	case m.help:
-		pairs = [][2]string{hint(m.keys.back), hint(m.keys.quit)}
+		pairs = []string{hint(m.keys.back), hint(m.keys.quit)}
 	case m.screen == screenItem:
-		pairs = [][2]string{{"↑↓", "next"}, hint(m.keys.back), hint(m.keys.refresh), hint(m.keys.help), hint(m.keys.quit)}
+		pairs = []string{hint(m.keys.back), hint(m.keys.refresh), hint(m.keys.help), hint(m.keys.quit)}
 	default:
-		pairs = [][2]string{{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.refresh), hint(m.keys.help), hint(m.keys.quit)}
+		pairs = []string{hint(m.keys.open), hint(m.keys.refresh), hint(m.keys.help), hint(m.keys.quit)}
 	}
 	return tuiHints(p, m.w, pairs)
 }
@@ -133,29 +110,21 @@ func (m *tuiModel) viewHelp(p palette, w, bh int) []string {
 	if m.screen == screenItem {
 		groups = m.keys.itemHelp()
 	}
-	var lines []string
+	out := []string{"", " Keys"}
 	for gi, group := range groups {
 		if gi > 0 {
-			lines = append(lines, "")
+			out = append(out, "")
 		}
 		for _, b := range group {
-			lines = append(lines, p.fg(p.accent).Render(tuiFit(b.Help().Key, 8))+" "+b.Help().Desc)
+			out = append(out, "   "+tuiFit(b.Help().Key, 8)+" "+p.dim(b.Help().Desc))
 		}
 	}
-	bw := min(w-4, 64)
+	out = append(out, "", p.dim("   A linked file is shown as text; reading it here is not built yet."))
 	if m.opts.warning != "" {
-		lines = append(lines, "")
-		for _, l := range tuiWrap(m.opts.warning, bw-4) {
-			lines = append(lines, p.fg(p.wait).Render(l))
-		}
-	}
-	box := tuiBox(p, "Keys", "", lines, bw, len(lines)+2, p.accent)
-	out := make([]string, 0, bh)
-	for range max((bh-len(box))/2, 0) {
 		out = append(out, "")
-	}
-	for _, l := range box {
-		out = append(out, strings.Repeat(" ", max((w-bw)/2, 0))+l)
+		for _, l := range tuiWrap(m.opts.warning, w-4) {
+			out = append(out, "   "+p.fg(p.wait).Render(l))
+		}
 	}
 	return out
 }
@@ -173,126 +142,66 @@ func splitRows(avail, a, b, minB int) (int, int) {
 	return max(ra, 0), max(rb, 0)
 }
 
-func windowed(p palette, blocks [][]string, sel, per, room int) []string {
-	if per < 1 || room < 1 {
+func windowed(p palette, rows []string, sel, room int) []string {
+	if room < 1 {
 		return nil
 	}
-	n := room / per
-	if len(blocks) <= n {
-		return flatten(blocks)
+	if len(rows) <= room {
+		return rows
 	}
-	if n < 2 {
-		return flatten(blocks[min(sel, len(blocks)-1):][:1])
+	if room < 2 {
+		return rows[min(sel, len(rows)-1):][:1]
 	}
-	show := n - 1
+	show := room - 1
 	start := 0
 	if sel >= show {
 		start = sel - show + 1
 	}
-	out := flatten(blocks[start : start+show])
-	return append(out, tuiMore(p, len(blocks)-show))
+	return append(append([]string{}, rows[start:start+show]...), tuiMore(p, len(rows)-show))
 }
 
-func flatten(blocks [][]string) []string {
-	var out []string
-	for _, b := range blocks {
-		out = append(out, b...)
-	}
-	return out
-}
-
-func (m *tuiModel) waitBlocks(p palette, w int, two bool) [][]string {
-	blocks := make([][]string, 0, len(m.data.waits))
+func (m *tuiModel) waitRows(p palette, w int) []string {
+	rows := make([]string, 0, len(m.data.waits))
 	for i, wt := range m.data.waits {
 		sel := i == m.sel
 		mark := "  "
 		if sel {
 			mark = "▸ "
 		}
-		right := p.fg(p.muted).Render(waitSince(wt, m.loaded) + " ")
-		block := []string{tuiLine(p, sel, w, right, tuiSeg{mark, p.accent, true}, tuiSeg{tuiFit(wt.kind, 9) + " ", p.kindColor(wt.kind), false}, tuiSeg{wt.title, nil, true})}
-		if two {
-			meta := ""
-			if wt.goal.Title != "" {
-				meta = "Goal: " + wt.goal.Title
-			}
-			if wt.link != "" {
-				if meta != "" {
-					meta += " · "
-				}
-				meta += wt.link
-			}
-			if meta != "" {
-				block = append(block, tuiLine(p, false, w, "", tuiSeg{"            ", nil, false}, tuiSeg{meta, p.muted, false}))
-			}
+		age := strings.TrimPrefix(waitSince(wt, m.loaded), "waiting ")
+		ageSeg := tuiSeg{text: age, fg: p.muted}
+		if wt.kind == kindBlocked {
+			ageSeg.fg = p.blocked
 		}
-		blocks = append(blocks, block)
+		rows = append(rows, tuiLine(p, sel, w, ageSeg, tuiSeg{text: " ", fg: nil}, tuiSeg{text: mark, fg: p.accent, bold: true}, tuiSeg{text: wt.title, bold: sel}))
 	}
-	return blocks
+	return rows
 }
 
-func (m *tuiModel) goalLines(p palette, w int, long bool) []string {
-	lines := make([]string, 0, len(m.data.goals))
+func (m *tuiModel) goalRows(p palette, w int) []string {
+	rows := make([]string, 0, len(m.data.goals))
 	for _, g := range m.data.goals {
-		count := strconv.Itoa(g.open) + " open"
-		if long {
-			count = strconv.Itoa(g.open) + " Tasks open"
-			if g.open == 1 {
-				count = "1 Task open"
-			}
+		state := tuiSeg{text: g.state, fg: p.muted}
+		if g.state == goalBlocked {
+			state.fg = p.blocked
 		}
-		lines = append(lines, tuiLine(p, false, w, p.fg(p.muted).Render(count), tuiSeg{"● " + tuiFit(g.state, 14) + " ", p.goalColor(g.state), false}, tuiSeg{g.item.Title, nil, true}))
+		rows = append(rows, tuiLine(p, false, w, state, tuiSeg{text: "   "}, tuiSeg{text: g.item.Title}))
 	}
-	return lines
+	return rows
 }
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
-	wide := w >= tuiWideWidth
-	waits := m.data.waits
-	out := []string{tuiRuled(p, "WAITS ON YOU  "+strconv.Itoa(len(waits)), w)}
-	per := 1
-	if wide {
-		per = 2
-	}
-	if wide {
-		goalsH := 3
-		if len(m.data.goals) > 0 {
-			goalsH = min(len(m.data.goals)+2, max(4, bh/3))
-		}
-		room := bh - 1 - 1 - goalsH
-		if len(waits) == 0 {
-			out = append(out, p.fg(p.muted).Render("  Nothing waits on you."))
-		} else {
-			out = append(out, windowed(p, m.waitBlocks(p, w, true), m.sel, per, room)...)
-		}
-		out = append(out, "")
-		goals := m.goalLines(p, w-4, true)
-		if len(goals) == 0 {
-			goals = []string{p.fg(p.muted).Render("No Goals in flight.")}
-		}
-		if len(goals) > goalsH-2 {
-			goals = append(goals[:max(goalsH-3, 0)], tuiMore(p, len(goals)-max(goalsH-3, 0)))
-		}
-		return append(out, tuiBox(p, "Goals in flight", strconv.Itoa(len(m.data.goals)), goals, w, goalsH, p.accentAlt)...)
-	}
-	avail := bh - 3
-	waitRows, goalRows := splitRows(avail, max(len(waits), 1), max(len(m.data.goals), 1), 3)
+	waits, goals := m.waitRows(p, w), m.goalRows(p, w)
+	waitRoom, goalRoom := splitRows(bh-5, max(len(waits), 1), max(len(goals), 1), 3)
+	out := []string{"", p.dim(" Waits on you  " + strconv.Itoa(len(waits)))}
 	if len(waits) == 0 {
-		out = append(out, p.fg(p.muted).Render("  Nothing waits on you."))
+		out = append(out, p.dim("   Nothing waits on you."))
 	} else {
-		out = append(out, windowed(p, m.waitBlocks(p, w, false), m.sel, 1, waitRows)...)
+		out = append(out, windowed(p, waits, m.sel, waitRoom)...)
 	}
-	out = append(out, "", tuiRuled(p, "GOALS IN FLIGHT", w))
-	goals := m.goalLines(p, w, false)
-	switch {
-	case len(goals) == 0:
-		out = append(out, p.fg(p.muted).Render("  No Goals in flight."))
-	case len(goals) > goalRows:
-		keep := max(goalRows-1, 0)
-		out = append(out, goals[:keep]...)
-		out = append(out, tuiMore(p, len(goals)-keep))
-	default:
-		out = append(out, goals...)
+	out = append(out, "", p.dim(" In flight  "+strconv.Itoa(len(goals))))
+	if len(goals) == 0 {
+		return append(out, p.dim("   Nothing in flight."))
 	}
-	return out
+	return append(out, windowed(p, goals, 0, goalRoom)...)
 }

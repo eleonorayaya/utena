@@ -21,6 +21,8 @@ func TestNewPalette_PicksTheHalfForTheBackground(t *testing.T) {
 	equal(t, [3]uint32{0x3d, 0x59, 0xa1}, rgb(light.accent))
 	equal(t, [3]uint32{0xe0, 0xaf, 0x68}, rgb(dark.wait))
 	equal(t, [3]uint32{0x8f, 0x5e, 0x15}, rgb(light.wait))
+	equal(t, [3]uint32{0xf7, 0x76, 0x8e}, rgb(dark.blocked))
+	equal(t, [3]uint32{0xf7, 0x76, 0x8e}, rgb(dark.err))
 }
 
 func TestNewPalette_AGivenTokenReplacesTheDefaultAndAMissingHalfKeepsIt(t *testing.T) {
@@ -36,7 +38,6 @@ func TestNewPalette_AGivenTokenReplacesTheDefaultAndAMissingHalfKeepsIt(t *testi
 	equal(t, [3]uint32{1, 2, 3}, rgb(light.accent))
 	equal(t, [3]uint32{0xff, 0xc8, 0x57}, rgb(dark.wait))
 	equal(t, [3]uint32{0x8f, 0x5e, 0x15}, rgb(light.wait))
-	equal(t, [3]uint32{0xf7, 0x76, 0x8e}, rgb(dark.blocked))
 }
 
 func TestNewPalette_TextIsTheTerminalsOwnUnlessGiven(t *testing.T) {
@@ -49,49 +50,11 @@ func TestNewPalette_TextIsTheTerminalsOwnUnlessGiven(t *testing.T) {
 	equal(t, [3]uint32{0xee, 0xee, 0xee}, rgb(given.text))
 }
 
-func TestNewPalette_BorderDefaultsToTheAltAccent(t *testing.T) {
-	t.Parallel()
-
-	def := newPalette(config.Theme{}, true, false)
-	equal(t, rgb(def.accentAlt), rgb(def.border))
-	set := newPalette(config.Theme{Tokens: map[string]config.ThemeColor{"border": {Dark: "#abcdef"}}}, true, false)
-	equal(t, [3]uint32{0xab, 0xcd, 0xef}, rgb(set.border))
-	missingHalf := newPalette(config.Theme{Tokens: map[string]config.ThemeColor{"border": {Dark: "#abcdef"}}}, false, false)
-	equal(t, rgb(missingHalf.accentAlt), rgb(missingHalf.border))
-}
-
-func TestNewPalette_PillBackgroundsAreDerivedUnlessGiven(t *testing.T) {
-	t.Parallel()
-
-	derived := newPalette(config.Theme{}, true, false)
-	given := newPalette(config.Theme{Tokens: map[string]config.ThemeColor{"pill_wait": {Dark: "#3a2f12"}}}, true, false)
-	equal(t, [3]uint32{0x3a, 0x2f, 0x12}, rgb(given.pills[pillWait].bg))
-	if rgb(derived.pills[pillWait].bg) == rgb(given.pills[pillWait].bg) {
-		t.Error("the derived background equals the given one")
-	}
-	equal(t, rgb(derived.wait), rgb(derived.pills[pillWait].fg))
-	if rgb(derived.pills[pillWait].bg) == rgb(derived.wait) {
-		t.Error("the dark pill background must be a darkened wait colour")
-	}
-
-	light := newPalette(config.Theme{}, false, false)
-	if rgb(light.pills[pillWait].bg) == rgb(light.wait) || rgb(light.pills[pillWait].fg) == rgb(light.wait) {
-		t.Error("the light pill must lighten the background and darken the text")
-	}
-}
-
 func TestPalette_PlainStylesAddNothing(t *testing.T) {
 	t.Parallel()
 
 	p := newPalette(config.Theme{}, true, true)
-	for name, got := range map[string]string{
-		"fg":   p.fg(p.accent).Render("x"),
-		"bold": p.bold().Render("x"),
-		"bfg":  p.boldFg(p.accent).Render("x"),
-		"onb":  p.onBar(p.accent, true).Render("x"),
-	} {
-		equal(t, "x", got, name)
-	}
-	equal(t, " word ", p.pill("word", pillWait))
-	equal(t, " utena ", p.appPill("utena"))
+	equal(t, "x", p.fg(p.accent).Render("x"))
+	equal(t, "x", p.bold().Render("x"))
+	equal(t, "x", p.dim("x"))
 }

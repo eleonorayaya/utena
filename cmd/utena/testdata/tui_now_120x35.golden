@@ -1,24 +1,20 @@
- utena  Now                                                                                        4 wait on you  14:33 
-WAITS ON YOU  4 ────────────────────────────────────────────────────────────────────────────────────────────────────────
-▸ sign-off  Find the login server from the server address?                                                  waiting 5 h 
-            Goal: Login discovery · docs/login-plan.md                                                                  
-  sign-off  Make approvals a first-class answer?                                                            waiting 3 h 
-            Goal: Sign-off flow · docs/sign-off-plan.md                                                                 
-  sign-off  Move work storage to one shared server?                                                         waiting 2 h 
-            Goal: Shared server storage · docs/storage-design.md                                                        
-  blocked   Dead-letter report                                                                                open 12 m 
-            Goal: Retry queue for outbound mail                                                                         
+ utena  Now
 
-╭─ Goals in flight ────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ● waiting on you Shared server storage                                                                   1 Task open │
-│ ● waiting on you Sign-off flow                                                                           1 Task open │
-│ ● waiting on you Login discovery                                                                         1 Task open │
-│ ● blocked        Retry queue for outbound mail                                                           1 Task open │
-│ ● working        Dashboard                                                                               1 Task open │
-│ ● working        Nightly export job                                                                      1 Task open │
-│ ● working        Settings page redesign                                                                  1 Task open │
-│ ● ready          Mobile client                                                                           1 Task open │
-╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 8 ─╯
+ Waits on you  4
+ ▸ Find the login server from the server address?                                                                   5 h 
+   Make approvals a first-class answer?                                                                             3 h 
+   Move work storage to one shared server?                                                                          2 h 
+   Dead-letter report                                                                                         open 12 m 
+
+ In flight  8
+   Shared server storage                                                                                 waiting on you 
+   Sign-off flow                                                                                         waiting on you 
+   Login discovery                                                                                       waiting on you 
+   Retry queue for outbound mail                                                                                blocked 
+   Dashboard                                                                                                    working 
+   Nightly export job                                                                                           working 
+   Settings page redesign                                                                                       working 
+   Mobile client                                                                                                  ready 
 
 
 
@@ -32,4 +28,8 @@ WAITS ON YOU  4 ─────────────────────�
 
 
 
- ↑↓ move • ⏎ open • r refresh • ? help • q quit
+
+
+
+
+ ⏎ open  r refresh  ? help  q quit

@@ -1,19 +1,15 @@
- utena  Now › Item                                                                                 4 wait on you  14:33 
+ utena  Item
+
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+ sign-off · Login discovery · waiting 5 h
 
-WHAT IS ASKED ────────────────────────────────────────────────────  ╭─ Artifacts ──────────────────────────────────────╮
-  The client would find the login server from the server            │ ▤ docs/login-plan.md                             │
-  address.                                                          │ Shown as it was given.                           │
-  The stricter of the two bypass lists would win.                   │ Reading it here is not built yet.                │
-                                                                    ╰──────────────────────────────────────────────────╯
-WHY IT IS HERE ───────────────────────────────────────────────────  ╭─ Context ────────────────────────────────────────╮
-  Work waits on your answer and cannot go on without it.            │ Goal    Login discovery                          │
-  Approve: the work that waits goes on. Changes: it stays           │ Task    Build the discovery step                 │
-  blocked and your text goes to whoever picks it up. Reject:        │ Project demo                                     │
-  your text is recorded and the work that waits does not go on.     │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
-                                                                    ╰──────────────────────────────────────────────────╯
+ The client would find the login server from the server address.
+ The stricter of the two bypass lists would win.
+
+ Artifact  docs/login-plan.md
+ Task      Build the discovery step
+ Project   demo
+ Id        ut-g3
 
 
 
@@ -30,6 +26,10 @@ WHY IT IS HERE ─────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Answering from here is not available yet.
- ↑↓ next • esc back • r refresh • ? help • q quit
+
+
+
+
+
+
+ esc back  r refresh  ? help  q quit
