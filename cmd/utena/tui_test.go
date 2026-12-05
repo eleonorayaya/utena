@@ -440,3 +440,29 @@ func TestTUIModel_EmptySectionsSaySo(t *testing.T) {
 		}
 	}
 }
+
+func TestTUIBox_ACutTitleKeepsTheWidth(t *testing.T) {
+	t.Parallel()
+
+	p := newPalette(config.Theme{}, true, true)
+	for _, l := range tuiBox(p, strings.Repeat("long title ", 12), []string{" a row"}, 40) {
+		equal(t, 40, ansi.StringWidth(l))
+	}
+	top := tuiBox(p, strings.Repeat("long title ", 12), nil, 40)[0]
+	if !strings.Contains(top, "…") {
+		t.Errorf("the cut title has no ellipsis: %q", top)
+	}
+}
+
+func TestTUIModel_TheCursorRowKeepsItsPillWord(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
+	view := plain(m)
+	if !strings.Contains(view, "▸  sign-off  ") {
+		t.Errorf("the cursor row lost its kind word\n%s", view)
+	}
+	if strings.Contains(m.View().Content, "\x1b[48;") == false {
+		t.Error("the coloured view has no background at all")
+	}
+}

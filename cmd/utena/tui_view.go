@@ -9,7 +9,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-const tuiTextWidth = 76
+const (
+	tuiTextWidth = 76
+	tuiPillWidth = 11
+)
 
 func (m *tuiModel) View() tea.View {
 	v := tea.NewView(m.render())
@@ -168,12 +171,13 @@ func (m *tuiModel) waitRows(p palette, w int) []string {
 		if sel {
 			mark = "▸ "
 		}
-		age := strings.TrimPrefix(waitSince(wt, m.loaded), "waiting ")
-		ageSeg := tuiSeg{text: age, fg: p.muted}
+		ageSeg := tuiSeg{text: strings.TrimPrefix(waitSince(wt, m.loaded), "waiting "), fg: p.muted}
 		if wt.kind == kindBlocked {
 			ageSeg.fg = p.blocked
 		}
-		rows = append(rows, tuiLine(p, sel, w, ageSeg, tuiSeg{text: " "}, tuiSeg{text: mark, fg: p.accent, bold: true}, tuiSeg{text: wt.title, bold: sel}))
+		pill := tuiPill(p, wt.kind)
+		pad := tuiSeg{text: strings.Repeat(" ", max(tuiPillWidth-ansi.StringWidth(pill.text), 0)+1)}
+		rows = append(rows, tuiLine(p, sel, w, ageSeg, tuiSeg{text: " "}, tuiSeg{text: mark, fg: p.accent, bold: true}, pill, pad, tuiSeg{text: wt.title, bold: sel}))
 	}
 	return rows
 }
@@ -191,17 +195,24 @@ func (m *tuiModel) goalRows(p palette, w int) []string {
 }
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
-	waits, goals := m.waitRows(p, w), m.goalRows(p, w)
-	waitRoom, goalRoom := splitRows(bh-5, max(len(waits), 1), max(len(goals), 1), 3)
-	out := []string{"", p.dim(" Waits on you  " + strconv.Itoa(len(waits)))}
-	if len(waits) == 0 {
-		out = append(out, p.dim("   Nothing waits on you."))
-	} else {
-		out = append(out, windowed(p, waits, m.sel, waitRoom)...)
+	inner := w - 4
+	waits, goals := m.waitRows(p, inner), m.goalRows(p, inner)
+	waitRoom, goalRoom := splitRows(bh-6, max(len(waits), 1), max(len(goals), 1), 3)
+	waitBody := []string{p.dim("   Nothing waits on you.")}
+	if len(waits) > 0 {
+		waitBody = windowed(p, waits, m.sel, waitRoom)
 	}
-	out = append(out, "", p.dim(" In flight  "+strconv.Itoa(len(goals))))
-	if len(goals) == 0 {
-		return append(out, p.dim("   Nothing in flight."))
+	goalBody := []string{p.dim("   Nothing in flight.")}
+	if len(goals) > 0 {
+		goalBody = windowed(p, goals, 0, goalRoom)
 	}
-	return append(out, windowed(p, goals, 0, goalRoom)...)
+	out := []string{""}
+	for _, l := range tuiBox(p, "Waits on you  "+strconv.Itoa(len(waits)), waitBody, w-2) {
+		out = append(out, " "+l)
+	}
+	out = append(out, "")
+	for _, l := range tuiBox(p, "In flight  "+strconv.Itoa(len(goals)), goalBody, w-2) {
+		out = append(out, " "+l)
+	}
+	return out
 }

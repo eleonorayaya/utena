@@ -13,32 +13,43 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid []string) {
 	for _, l := range tuiWrap(wt.title, tw) {
 		head = append(head, " "+p.bold().Render(l))
 	}
-	dim := []string{wt.kind}
+	pill := tuiPill(p, wt.kind)
+	rest := waitSince(wt, m.loaded)
 	if wt.goal.Title != "" {
-		dim = append(dim, wt.goal.Title)
+		rest = wt.goal.Title + " · " + rest
 	}
-	dim = append(dim, waitSince(wt, m.loaded))
-	head = append(head, " "+p.dim(strings.Join(dim, " · ")), "")
+	head = append(head, " "+pill.style(p, false).Render(pill.text)+" "+p.dim(rest), "")
 
+	bw := min(w-2, 80)
+	var asked []string
 	if strings.TrimSpace(m.item.notes) != "" {
-		for _, l := range tuiWrap(m.item.notes, tw) {
-			mid = append(mid, " "+l)
+		for _, l := range tuiWrap(m.item.notes, bw-4) {
+			asked = append(asked, " "+l)
 		}
-		mid = append(mid, "")
+		asked = append(asked, "")
 	}
-	fact := func(label, value string) {
-		mid = append(mid, " "+p.dim(tuiFit(label, 10))+value)
+	for _, l := range tuiWrap(tuiWhy(wt.kind), bw-4) {
+		asked = append(asked, " "+p.dim(l))
 	}
+	var details []string
+	add := func(label, value string) { details = append(details, " "+tuiLabelRow(p, label, value)) }
 	if wt.link != "" {
-		fact("Artifact", wt.link)
+		add("Artifact", "▤ "+wt.link)
 	}
 	if wt.task.ID != "" && wt.task.ID != wt.id {
-		fact("Task", wt.task.Title)
+		add("Task", wt.task.Title)
 	}
 	if wt.project != "" {
-		fact("Project", wt.project)
+		add("Project", wt.project)
 	}
-	fact("Id", wt.id)
+	add("Id", wt.id)
+	for _, l := range tuiBox(p, "What is asked", asked, bw) {
+		mid = append(mid, " "+l)
+	}
+	mid = append(mid, "")
+	for _, l := range tuiBox(p, "Details", details, bw) {
+		mid = append(mid, " "+l)
+	}
 	return head, mid
 }
 

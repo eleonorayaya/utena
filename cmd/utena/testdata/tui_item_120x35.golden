@@ -1,21 +1,21 @@
  utena  Item
 
  Find the login server from the server address?
- sign-off · Login discovery · waiting 5 h
+  sign-off  Login discovery · waiting 5 h
 
- The client would find the login server from the server address.
- The stricter of the two bypass lists would win.
+ ╭─ What is asked ──────────────────────────────────────────────────────────────╮
+ │ The client would find the login server from the server address.              │
+ │ The stricter of the two bypass lists would win.                              │
+ │                                                                              │
+ │ Work waits on your answer and cannot go on without it.                       │
+ ╰──────────────────────────────────────────────────────────────────────────────╯
 
- Artifact  docs/login-plan.md
- Task      Build the discovery step
- Project   demo
- Id        ut-g3
-
-
-
-
-
-
+ ╭─ Details ────────────────────────────────────────────────────────────────────╮
+ │ Artifact  ▤ docs/login-plan.md                                               │
+ │ Task      Build the discovery step                                           │
+ │ Project   demo                                                               │
+ │ Id        ut-g3                                                              │
+ ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
 

@@ -36,24 +36,28 @@ func tuiMore(p palette, n int) string {
 type tuiSeg struct {
 	text string
 	fg   color.Color
+	bg   color.Color
 	bold bool
 }
 
-func tuiLine(p palette, sel bool, w int, right tuiSeg, parts ...tuiSeg) string {
-	style := func(s tuiSeg) lipgloss.Style {
-		st := lipgloss.NewStyle()
-		if p.plain {
-			return st
-		}
-		st = st.Bold(s.bold)
-		if s.fg != nil {
-			st = st.Foreground(s.fg)
-		}
-		if sel {
-			st = st.Background(p.selection)
-		}
+func (s tuiSeg) style(p palette, sel bool) lipgloss.Style {
+	st := lipgloss.NewStyle()
+	if p.plain {
 		return st
 	}
+	st = st.Bold(s.bold)
+	if s.fg != nil {
+		st = st.Foreground(s.fg)
+	}
+	if sel {
+		st = st.Background(p.selection)
+	} else if s.bg != nil {
+		st = st.Background(s.bg)
+	}
+	return st
+}
+
+func tuiLine(p palette, sel bool, w int, right tuiSeg, parts ...tuiSeg) string {
 	right.text += " "
 	var b strings.Builder
 	avail := w - ansi.StringWidth(right.text) - 1
@@ -63,14 +67,47 @@ func tuiLine(p palette, sel bool, w int, right tuiSeg, parts ...tuiSeg) string {
 			break
 		}
 		t := ansi.Truncate(part.text, avail-used, "…")
-		b.WriteString(style(part).Render(t))
+		b.WriteString(part.style(p, sel).Render(t))
 		used += ansi.StringWidth(t)
 	}
 	if gap := w - used - ansi.StringWidth(right.text); gap > 0 {
-		b.WriteString(style(tuiSeg{}).Render(strings.Repeat(" ", gap)))
+		b.WriteString(tuiSeg{}.style(p, sel).Render(strings.Repeat(" ", gap)))
 	}
-	b.WriteString(style(right).Render(right.text))
+	b.WriteString(right.style(p, sel).Render(right.text))
 	return b.String()
+}
+
+func tuiPill(p palette, kind string) tuiSeg {
+	if kind == kindBlocked {
+		return tuiSeg{text: " " + kind + " ", fg: p.blocked}
+	}
+	return tuiSeg{text: " " + kind + " ", fg: p.muted, bg: p.selection}
+}
+
+func tuiBox(p palette, title string, rows []string, w int) []string {
+	title = ansi.Truncate(title, max(w-6, 1), "…")
+	border := p.fg(p.muted)
+	out := []string{border.Render("╭─ ") + p.bold().Render(title) + border.Render(" "+strings.Repeat("─", max(w-5-ansi.StringWidth(title), 0))+"╮")}
+	for _, r := range rows {
+		out = append(out, border.Render("│")+tuiFit(r, w-2)+border.Render("│"))
+	}
+	return append(out, border.Render("╰"+strings.Repeat("─", w-2)+"╯"))
+}
+
+func tuiLabelRow(p palette, label, value string) string {
+	return p.dim(tuiFit(label, 10)) + value
+}
+
+func tuiWhy(kind string) string {
+	switch kind {
+	case kindSignOff:
+		return "Work waits on your answer and cannot go on without it."
+	case kindWait:
+		return "Work waits on this and cannot go on until it is closed."
+	case kindBlocked:
+		return "Tagged blocked: the work stopped and asked."
+	}
+	return "Tagged as needing a person: the work asked for you."
 }
 
 func tuiHints(p palette, w int, pairs []string) string {
