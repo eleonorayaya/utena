@@ -50,6 +50,9 @@ type wrapperEnv struct {
 	dir  string
 	home string
 	ws   string
+	// noPerl puts a perl that always fails first on the script's PATH; output is what the last run printed.
+	noPerl bool
+	output string
 }
 
 func newWrapperEnv(t *testing.T, claudePlan, utenaPlan string) *wrapperEnv {
@@ -86,8 +89,14 @@ func (e *wrapperEnv) request() string { return filepath.Join(e.ws, ".utena", "pa
 func (e *wrapperEnv) run(script string, args []string) int {
 	e.t.Helper()
 	cmd := exec.Command("sh", append([]string{"-c", script, "sh"}, args...)...)
+	if e.noPerl {
+		if err := os.WriteFile(filepath.Join(e.dir, "bin", "perl"), []byte("#!/bin/sh\nexit 127\n"), 0o700); err != nil {
+			e.t.Fatal(err)
+		}
+	}
 	cmd.Env = []string{"HOME=" + e.home, "T=" + e.dir, "PATH=" + filepath.Join(e.dir, "bin") + ":/usr/bin:/bin"}
 	out, err := cmd.CombinedOutput()
+	e.output = string(out)
 	var exitErr *exec.ExitError
 	switch {
 	case err == nil:
@@ -259,12 +268,12 @@ func TestClaudeWrapper_AParkedAgentCanParkAgainAfterTheWake(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(e.log(), "utena "))
 }
 
-func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDThenOptions(t *testing.T) {
+func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDTheProgramsThenOptions(t *testing.T) {
 	t.Parallel()
 
 	_, launch := workspace.Claude{}.Launch("demo", "impl", "start", "conv-1", workspace.LaunchOptions{Model: "m", Args: []string{"--verbose"}})
 	_, resume := workspace.Claude{}.Resume("demo", "impl", "conv-1", workspace.LaunchOptions{Model: "m", Args: []string{"--verbose"}})
 
-	assert.Equal(t, []string{"demo", "impl", "start", "conv-1", "--model", "m", "--verbose"}, launch)
-	assert.Equal(t, []string{"demo", "impl", "conv-1", "--model", "m", "--verbose"}, resume)
+	assert.Equal(t, []string{"demo", "impl", "start", "conv-1", workspace.MergeProgram, workspace.MoveProgram, "--model", "m", "--verbose"}, launch)
+	assert.Equal(t, []string{"demo", "impl", "conv-1", workspace.MergeProgram, workspace.MoveProgram, "--model", "m", "--verbose"}, resume)
 }

@@ -280,11 +280,27 @@ func runWithUtena(t *testing.T, rw *utenaWorld, runner *rex.FakeRunner, files *w
 	return code, stdout.String(), stderr.String()
 }
 
-func paneRun(runner *rex.FakeRunner) []string {
+// withoutPrograms drops the two embedded Claude programs (merge.pl and move.pl) from a run call, so
+// tests that count arguments see the workspace, the name, the prompt and the ID as before.
+func withoutPrograms(call []string) []string {
+	return slices.DeleteFunc(slices.Clone(call), func(arg string) bool {
+		return arg == workspace.MergeProgram || arg == workspace.MoveProgram
+	})
+}
+
+// rawPaneRun is the call that starts the agent's pane (the first `run` without `--wait`), as made.
+func rawPaneRun(runner *rex.FakeRunner) []string {
 	for _, call := range callsOf(runner, "run") {
 		if !slices.Contains(call, "--wait") {
 			return call
 		}
+	}
+	return nil
+}
+
+func paneRun(runner *rex.FakeRunner) []string {
+	if call := rawPaneRun(runner); call != nil {
+		return withoutPrograms(call)
 	}
 	return nil
 }
