@@ -309,7 +309,7 @@ type ListOptions struct {
 	All     bool
 }
 
-func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, error) {
+func listLabels(o ListOptions) ([]string, error) {
 	var labels []string
 	if o.Project != "" {
 		l, err := label(o.Project)
@@ -323,6 +323,14 @@ func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, e
 			return nil, err
 		}
 		labels = append(labels, t)
+	}
+	return labels, nil
+}
+
+func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, error) {
+	labels, err := listLabels(o)
+	if err != nil {
+		return nil, err
 	}
 	var args []string
 	switch o.Kind {
@@ -668,11 +676,7 @@ type ScopedOptions struct {
 	All     bool
 }
 
-func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
-	labels, err := tagLabels(o.Tags)
-	if err != nil {
-		return nil, err
-	}
+func scopedPieces(o ScopedOptions) ([]api.Piece, []string) {
 	var pieces []api.Piece
 	projects := map[string]bool{}
 	for _, p := range o.Pieces {
@@ -687,6 +691,15 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		names = append(names, p)
 	}
 	slices.Sort(names)
+	return pieces, names
+}
+
+func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
+	labels, err := tagLabels(o.Tags)
+	if err != nil {
+		return nil, err
+	}
+	pieces, names := scopedPieces(o)
 	var out []Item
 	add := func(items []Item, keep func(Item) bool) {
 		for _, it := range items {

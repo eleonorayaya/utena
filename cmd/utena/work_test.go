@@ -80,7 +80,7 @@ func TestWorkCaller_NeitherFlagNorVariableIsOwner(t *testing.T) {
 	code, _, stderr := p.run("work", "ls")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "100", "--readonly")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
 func TestWorkCaller_BothFlagsGiveWsDotName(t *testing.T) {
@@ -298,8 +298,8 @@ func TestWorkLs_EachFormsExactBdArguments(t *testing.T) {
 		reply string
 		want  []string
 	}{
-		"default":          {[]string{"work", "ls"}, "[]", []string{"list", "--json", "--limit", "100", "--readonly"}},
-		"project and tags": {[]string{"work", "ls", "-p", "alpha", "--tag", "role:x", "--tag", "slow"}, "[]", []string{"list", "--json", "--limit", "100", "-l", "project:alpha", "-l", "role:x", "-l", "slow", "--readonly"}},
+		"default":          {[]string{"work", "ls"}, "[]", []string{"list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"}},
+		"project and tags": {[]string{"work", "ls", "-p", "alpha", "--tag", "role:x", "--tag", "slow"}, "[]", []string{"list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"}},
 		"ready":            {[]string{"work", "ls", "--ready", "-p", "alpha"}, "[]", []string{"ready", "--json", "--limit", "100", "-t", "task", "-l", "project:alpha", "--readonly"}},
 		"blocked":          {[]string{"work", "ls", "--blocked", "--tag", "x"}, blockedReply, []string{"blocked", "--json", "-l", "x", "--readonly"}},
 		"mine":             {[]string{"work", "ls", "--mine"}, "[]", []string{"list", "--json", "--limit", "100", "--assignee", "owner", "--readonly"}},
@@ -355,32 +355,28 @@ func rawTask(id, title, status, parent string, after ...string) string {
 	return fmt.Sprintf("{\"id\":%q,\"title\":%q,\"status\":%q,\"issue_type\":\"task\",\"parent\":%q,\"labels\":[\"project:alpha\"],\"dependencies\":[%s]}", id, title, status, parent, deps)
 }
 
-func TestWorkLs_TheTreeNamesWhatATaskWaitsOnWithOneShowCall(t *testing.T) {
+func TestWorkLs_TheTreeNamesWhatATaskWaitsOnWithNoShowCall(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("list", list(
 		item("ut-1", "Piece", "epic", "open", "", "", "project:alpha"),
 		rawTask("ut-1.1", "Build", "open", "ut-1", "ut-7", "ut-8"),
+		item("ut-7", "Elsewhere", "task", "open", "", "ut-6", "project:beta"),
 	), "", 0)
-	p.shim.ReplyWhen([]string{"show", "ut-7", "ut-8"}, list(item("ut-7", "Elsewhere", "task", "open", "", "ut-6", "project:beta"), item("ut-8", "Finished", "task", "closed", "", "ut-6", "project:beta")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls")
+	code, stdout, stderr := p.run("work", "ls", "-p", "alpha")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "STATE    TITLE    HOLDER  WAITS ON          PROJECT  ID\npiece    Piece    -       -                 alpha    ut-1\nwaiting    Build  -       Elsewhere (ut-7)  alpha    ut-1.1\n", stdout)
-	assert.Equal(t, [][]string{
-		p.call("owner", "list", "--json", "--limit", "100", "--readonly"),
-		p.call("owner", "show", "ut-7", "ut-8", "--json", "--readonly"),
-	}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
 func TestWorkLs_JSONCarriesTheOpenItemsTheListedOnesWaitOn(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("list", list(rawTask("ut-1.1", "Build", "open", "ut-1", "ut-7")), "", 0)
-	p.shim.ReplyWhen([]string{"show", "ut-7"}, list(item("ut-7", "Elsewhere", "task", "open", "", "ut-6", "project:beta")), "", 0)
+	p.shim.ReplyFor("list", list(rawTask("ut-1.1", "Build", "open", "ut-1", "ut-7"), item("ut-7", "Elsewhere", "task", "open", "", "ut-6", "project:beta")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--json")
+	code, stdout, stderr := p.run("work", "ls", "--json", "-p", "alpha")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"Build","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":["ut-7"]}],"waiting_on":[{"id":"ut-7","title":"Elsewhere","type":"task","status":"open","projects":["beta"],"tags":[],"parent":"ut-6","after":[]}]}`+"\n", stdout)
@@ -1066,7 +1062,7 @@ func TestWorkLs_MineReadyIsTheFlatTableAndStatesTheScope(t *testing.T) {
 func TestWorkLs_JSONCarriesTheCreatorWhenBdReportsOne(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyWhen(plainList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), task("ut-1.2", "open")), "", 0)
+	p.shim.ReplyWhen(openList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), task("ut-1.2", "open")), "", 0)
 
 	code, stdout, stderr := p.run("work", "ls", "--json")
 

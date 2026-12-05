@@ -348,3 +348,58 @@ func TestWorkList_ItemsCarryTheCreatorBdReports(t *testing.T) {
 	assert.Equal(t, "ws-a.impl", list.Items[0].Creator)
 	assert.Empty(t, list.Items[1].Creator)
 }
+
+func (w *world) subcommands() []string {
+	var out []string
+	for _, c := range w.utena.Work.Shim.Calls() {
+		out = append(out, c.Args[4])
+	}
+	return out
+}
+
+func TestWorkList_TheDefaultListIsOneBdCallAndWaitingOnComesFromIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	dep := `{"depends_on_id":"ut-9.1","type":"blocks","status":"open"}`
+	gate := `{"depends_on_id":"ut-g1","type":"blocks","status":"open"}`
+	listedTask := strings.Replace(workItem("ut-1.1", "task", "", "project:alpha"), `"labels"`, `"dependencies":[`+dep+`,`+gate+`],"labels"`, 1)
+	w.utena.Work.Shim.ReplyFor("list", items(listedTask, workItem("ut-9.1", "task", "", "project:beta"), `{"id":"ut-g1","title":"Legal","status":"open","issue_type":"gate"}`), "", 0)
+
+	list, err := w.c.ListWork(context.Background(), api.WorkQuery{Project: "alpha"})
+
+	require.NoError(t, err)
+	require.Len(t, list.Items, 1)
+	require.Len(t, list.WaitingOn, 2)
+	assert.Equal(t, []string{"ut-9.1", "ut-g1"}, []string{list.WaitingOn[0].ID, list.WaitingOn[1].ID})
+	assert.Equal(t, []string{"list"}, w.subcommands())
+}
+
+func TestWorkList_AllKeepsTheCappedListWithoutGates(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.utena.Work.Shim.ReplyFor("list", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
+
+	_, err := w.c.ListWork(context.Background(), api.WorkQuery{All: true})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"list"}, w.subcommands())
+	assert.Contains(t, w.utena.Work.Shim.Calls()[0].Args, "--all")
+	assert.NotContains(t, w.utena.Work.Shim.Calls()[0].Args, "--include-gates")
+}
+
+func TestWorkList_AnAgentsDefaultListIsOneBdCallForAllItsProjects(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "impl")
+	ctx := context.Background()
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-2", "beta"))
+	w.utena.Work.Shim.ReplyFor("list", items(workItem("ut-2.1", "task", "", "project:beta"), workItem("ut-1.1", "task", "", "project:alpha"), workItem("ut-3.1", "task", "", "project:alpha")), "", 0)
+
+	list, err := w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})
+
+	require.NoError(t, err)
+	require.Len(t, list.Items, 2)
+	assert.Equal(t, []string{"ut-1.1", "ut-2.1"}, []string{list.Items[0].ID, list.Items[1].ID})
+	assert.Equal(t, []string{"list"}, w.subcommands())
+}
