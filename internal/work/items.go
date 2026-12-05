@@ -2,6 +2,7 @@ package work
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -231,17 +232,8 @@ func (m *itemMetadata) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func firstOf(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
 func (r rawItem) item() Item {
-	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: firstOf(r.CreatedBy, r.Metadata.Creator), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: firstOf(r.AwaitType, r.Metadata.AwaitType), AwaitID: firstOf(r.AwaitID, r.Metadata.AwaitID)}
+	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: cmp.Or(r.CreatedBy, r.Metadata.Creator), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: cmp.Or(r.AwaitType, r.Metadata.AwaitType), AwaitID: cmp.Or(r.AwaitID, r.Metadata.AwaitID)}
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {

@@ -17,13 +17,13 @@ func WorkTokenPath(workDir string) string {
 }
 
 func EnsureWorkToken(workDir string) error {
-	raw := make([]byte, workTokenBytes)
-	if _, err := rand.Read(raw); err != nil {
-		return fmt.Errorf("make the work token: %w", err)
-	}
 	path := WorkTokenPath(workDir)
 	if _, err := os.Stat(path); err == nil {
 		return nil
+	}
+	raw := make([]byte, workTokenBytes)
+	if _, err := rand.Read(raw); err != nil {
+		return fmt.Errorf("make the work token: %w", err)
 	}
 	return createFile(path, []byte(hex.EncodeToString(raw)+"\n"), ".serve-token-*.tmp")
 }

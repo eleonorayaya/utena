@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -56,7 +55,7 @@ func newServerBD(stderr io.Writer, env environment) *cobra.Command {
 				return fail(exitcode.Failure, "this build cannot start bd")
 			}
 			if err := env.exec(settings.Dir, bdPath, argv, executor.Env()); err != nil {
-				return fail(exitcode.Other, "%s", fmt.Sprintf("start bd serve: %v", err))
+				return fail(exitcode.Other, "start bd serve: %v", err)
 			}
 			return nil
 		},

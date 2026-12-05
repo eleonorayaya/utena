@@ -11,11 +11,9 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/config"
@@ -82,8 +80,8 @@ func (a *API) unavailable(format string, args ...any) error {
 }
 
 func (a *API) Run(ctx context.Context, actor string, args []string) ([]byte, error) {
-	if actor == "" || strings.HasPrefix(actor, "-") || strings.IndexFunc(actor, unicode.IsSpace) >= 0 {
-		return nil, fmt.Errorf("%w, got %q", ErrBadActor, actor)
+	if err := checkActor(actor); err != nil {
+		return nil, err
 	}
 	if err := deny(args); err != nil {
 		return nil, err
@@ -190,23 +188,24 @@ func (a *API) request(ctx context.Context, method, path string, query url.Values
 	}
 	resp, err := a.client.Do(req)
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, fmt.Errorf("call bd serve: %w", ctxErr)
-		}
-		return nil, a.unreachable(err)
+		return nil, a.transport(ctx, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, apiMaxBody))
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, fmt.Errorf("call bd serve: %w", ctxErr)
-		}
-		return nil, a.unreachable(err)
+		return nil, a.transport(ctx, err)
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return data, nil
 	}
 	return nil, a.failure(resp.StatusCode, data, subject)
+}
+
+func (a *API) transport(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("call bd serve: %w", ctxErr)
+	}
+	return a.unreachable(err)
 }
 
 func (a *API) unreachable(err error) error {
@@ -255,5 +254,3 @@ func (a *API) send(ctx context.Context, method, path string, payload any, subjec
 }
 
 func issuePath(id string) string { return "/issues/" + url.PathEscape(id) }
-
-func intString(n int) string { return strconv.Itoa(n) }

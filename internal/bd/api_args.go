@@ -79,11 +79,11 @@ func (c *call) has(key string) bool { return len(c.values(key)) > 0 }
 
 func (c *call) check(positional int) error {
 	if len(c.pos) != positional {
-		return refused(strings.Fields(c.text))
+		return c.refuse()
 	}
 	for key := range c.opts {
 		if !c.used[key] {
-			return refused(strings.Fields(c.text))
+			return c.refuse()
 		}
 	}
 	return nil
@@ -97,4 +97,12 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+func (c *call) refuse() error { return refused(strings.Fields(c.text)) }
+
+func (c *call) accept(keys ...string) {
+	for _, k := range keys {
+		c.has(k)
+	}
 }

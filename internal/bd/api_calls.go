@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -51,7 +51,7 @@ func (a *API) dispatch(ctx context.Context, who string, c *call) ([]byte, error)
 	case "close":
 		return a.closeIssue(ctx, who, c)
 	}
-	return nil, refused(strings.Fields(c.text))
+	return nil, c.refuse()
 }
 
 func labelValues(c *call) []string {
@@ -83,8 +83,7 @@ func (a *API) list(ctx context.Context, c *call) ([]byte, error) {
 		q.Set("include_gates", "true")
 	}
 	brief := c.has("brief")
-	c.has("json")
-	c.has("readonly")
+	c.accept("json", "readonly")
 	if err := c.check(0); err != nil {
 		return nil, err
 	}
@@ -110,8 +109,7 @@ func (a *API) ready(ctx context.Context, c *call) ([]byte, error) {
 		q.Add("label", l)
 	}
 	brief := c.has("brief")
-	c.has("json")
-	c.has("readonly")
+	c.accept("json", "readonly")
 	if err := c.check(0); err != nil {
 		return nil, err
 	}
@@ -123,8 +121,7 @@ func (a *API) ready(ctx context.Context, c *call) ([]byte, error) {
 }
 
 func (a *API) children(ctx context.Context, c *call) ([]byte, error) {
-	c.has("json")
-	c.has("readonly")
+	c.accept("json", "readonly")
 	if err := c.check(1); err != nil {
 		return nil, err
 	}
@@ -136,10 +133,9 @@ func (a *API) children(ctx context.Context, c *call) ([]byte, error) {
 }
 
 func (a *API) show(ctx context.Context, c *call) ([]byte, error) {
-	c.has("json")
-	c.has("readonly")
+	c.accept("json", "readonly")
 	if len(c.pos) == 0 {
-		return nil, refused(strings.Fields(c.text))
+		return nil, c.refuse()
 	}
 	if err := c.check(len(c.pos)); err != nil {
 		return nil, err
@@ -149,7 +145,7 @@ func (a *API) show(ctx context.Context, c *call) ([]byte, error) {
 		body, err := a.get(ctx, issuePath(id), nil, id)
 		if err != nil {
 			var exitErr *ExitError
-			if errors.As(err, &exitErr) && len(c.pos) > 1 && strings.HasSuffix(exitErr.Stderr, " not found") {
+			if errors.As(err, &exitErr) && len(c.pos) > 1 && exitErr.Code == notFound {
 				continue
 			}
 			return nil, err
@@ -171,10 +167,9 @@ func (a *API) count(ctx context.Context, c *call) ([]byte, error) {
 		q.Set("type", v)
 	}
 	if !c.has("by-status") {
-		return nil, refused(strings.Fields(c.text))
+		return nil, c.refuse()
 	}
-	c.has("json")
-	c.has("readonly")
+	c.accept("json", "readonly")
 	if err := c.check(0); err != nil {
 		return nil, err
 	}
@@ -197,7 +192,7 @@ func (a *API) count(ctx context.Context, c *call) ([]byte, error) {
 	for name, n := range reply.Groups {
 		groups = append(groups, group{Count: n, Group: name})
 	}
-	sort.Slice(groups, func(i, j int) bool { return groups[i].Group < groups[j].Group })
+	slices.SortFunc(groups, func(a, b group) int { return strings.Compare(a.Group, b.Group) })
 	return json.Marshal(struct {
 		Groups        []group `json:"groups"`
 		SchemaVersion int     `json:"schema_version"`
@@ -207,10 +202,7 @@ func (a *API) count(ctx context.Context, c *call) ([]byte, error) {
 
 func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 	title, kind, parent := c.str("title"), c.str("type"), c.str("parent")
-	var labels []string
-	for _, v := range c.values("label") {
-		labels = append(labels, splitList(v)...)
-	}
+	labels := labelValues(c)
 	var deps []object
 	for _, v := range c.values("deps") {
 		for _, id := range splitList(v) {
@@ -219,7 +211,7 @@ func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 	}
 	c.has("silent")
 	if title == "" || kind == "" {
-		return nil, refused(strings.Fields(c.text))
+		return nil, c.refuse()
 	}
 	if err := c.check(0); err != nil {
 		return nil, err
@@ -278,7 +270,7 @@ func (a *API) label(ctx context.Context, who string, c *call) ([]byte, error) {
 	case "remove":
 		key = "remove_labels"
 	default:
-		return nil, refused(strings.Fields(c.text))
+		return nil, c.refuse()
 	}
 	return nil, a.patch(ctx, who, c.pos[1], object{key: splitList(c.pos[2])})
 }
@@ -296,7 +288,7 @@ func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
 	case title != "" && !claim:
 		return nil, a.patch(ctx, who, id, object{"title": title})
 	}
-	return nil, refused(strings.Fields(c.text))
+	return nil, c.refuse()
 }
 
 func (a *API) unclaim(ctx context.Context, who string, c *call) ([]byte, error) {
@@ -320,7 +312,7 @@ func (a *API) dep(ctx context.Context, who string, c *call) ([]byte, error) {
 		_, err := a.send(ctx, http.MethodPost, "/dependencies:remove", object{"actor": who, "issue_id": id, "depends_on_id": other}, "")
 		return nil, err
 	}
-	return nil, refused(strings.Fields(c.text))
+	return nil, c.refuse()
 }
 
 func (a *API) closeIssue(ctx context.Context, who string, c *call) ([]byte, error) {

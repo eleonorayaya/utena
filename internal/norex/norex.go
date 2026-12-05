@@ -22,8 +22,6 @@ const (
 // returns the exit code and never calls os.Exit, so a caller can clean up.
 func Run(m *testing.M) int { return RunAllowing(m) }
 
-// RunAllowing is Run for a package whose tests need one of the stubbed programs for real, in a rig of
-// their own: the program is left alone, and the environment is still cleaned and HOME still isolated.
 func RunAllowing(m *testing.M, allowed ...string) int {
 	names := []string{}
 	for _, name := range []string{"rex", "bd"} {

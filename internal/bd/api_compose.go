@@ -6,7 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strings"
+	"slices"
+	"strconv"
 )
 
 const (
@@ -18,7 +19,7 @@ const (
 )
 
 func (a *API) claimReady(ctx context.Context, who string, c *call) ([]byte, error) {
-	q := url.Values{"limit": {intString(claimCandidates)}}
+	q := url.Values{"limit": {strconv.Itoa(claimCandidates)}}
 	if v := c.str("type"); v != "" {
 		q.Set("type", v)
 	}
@@ -108,8 +109,7 @@ func (a *API) blocked(ctx context.Context, c *call) ([]byte, error) {
 	for _, l := range labelValues(c) {
 		q.Add("label", l)
 	}
-	c.has("json")
-	c.has("readonly")
+	c.accept("json", "readonly")
 	if err := c.check(0); err != nil {
 		return nil, err
 	}
@@ -145,7 +145,7 @@ func (a *API) blocked(ctx context.Context, c *call) ([]byte, error) {
 		var next []string
 		for _, id := range want {
 			if parent := known[id].Parent; parent != "" {
-				if _, seen := known[parent]; !seen && !containsID(next, parent) {
+				if _, seen := known[parent]; !seen && !slices.Contains(next, parent) {
 					next = append(next, parent)
 				}
 			}
@@ -177,20 +177,11 @@ func (a *API) blocked(ctx context.Context, c *call) ([]byte, error) {
 	return json.Marshal(out)
 }
 
-func containsID(ids []string, id string) bool {
-	for _, have := range ids {
-		if have == id {
-			return true
-		}
-	}
-	return false
-}
-
 func (a *API) gateCreate(ctx context.Context, who string, c *call) ([]byte, error) {
 	kind, blocks, title, link := c.str("type"), c.str("blocks"), c.str("title"), c.str("await-id")
 	c.has("json")
 	if err := c.check(1); err != nil || c.pos[0] != "create" || kind == "" || blocks == "" || title == "" {
-		return nil, refused(strings.Fields(c.text))
+		return nil, c.refuse()
 	}
 	meta := object{"await_type": kind, "creator": who}
 	if link != "" {

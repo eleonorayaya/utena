@@ -149,11 +149,18 @@ func (x *Exec) Prepare(ctx context.Context) error {
 	return nil
 }
 
+func checkActor(actor string) error {
+	if actor == "" || strings.HasPrefix(actor, "-") || strings.IndexFunc(actor, unicode.IsSpace) >= 0 {
+		return fmt.Errorf("%w, got %q", ErrBadActor, actor)
+	}
+	return nil
+}
+
 func (x *Exec) discard() { _ = os.RemoveAll(filepath.Join(x.dir, ".beads")) }
 
 func (x *Exec) Run(ctx context.Context, actor string, args []string) ([]byte, error) {
-	if actor == "" || strings.HasPrefix(actor, "-") || strings.IndexFunc(actor, unicode.IsSpace) >= 0 {
-		return nil, fmt.Errorf("%w, got %q", ErrBadActor, actor)
+	if err := checkActor(actor); err != nil {
+		return nil, err
 	}
 	if err := deny(args); err != nil {
 		return nil, err
