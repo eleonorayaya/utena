@@ -19,19 +19,31 @@ type Service struct {
 
 func NewService(db *database.DB, work Probe) *Service { return &Service{db: db, work: work} }
 
-func (s *Service) Check(ctx context.Context) error {
+type Report struct {
+	Status string      `json:"status"`
+	Work   *WorkReport `json:"work,omitempty"`
+}
+
+type WorkReport struct {
+	Status string `json:"status"`
+	Detail string `json:"detail"`
+}
+
+func (s *Service) Check(ctx context.Context) (Report, error) {
 	if err := s.db.Ping(ctx); err != nil {
-		return apperror.Wrap(apperror.Unavailable, "database unavailable", err)
+		return Report{}, apperror.Wrap(apperror.Unavailable, "database unavailable", err)
 	}
+	report := Report{Status: "ok"}
 	if s.work == nil {
-		return nil
+		return report, nil
 	}
 	if err := s.work.Ready(ctx); err != nil {
+		detail := err.Error()
 		var app *apperror.Error
 		if errors.As(err, &app) {
-			return err
+			detail = app.Message
 		}
-		return apperror.Wrap(apperror.Unavailable, err.Error(), err)
+		report.Work = &WorkReport{Status: "unavailable", Detail: detail}
 	}
-	return nil
+	return report, nil
 }

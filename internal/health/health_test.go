@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -70,15 +71,14 @@ func TestController_HealthzIsOkWhenTheWorkServiceIsReady(t *testing.T) {
 	assert.JSONEq(t, `{"status":"ok"}`, body)
 }
 
-func TestController_HealthzIs503NamingTheWorkServiceWhenItIsNotReady(t *testing.T) {
+func TestController_HealthzStaysOkAndReportsTheWorkServiceInTheBodyWhenItIsNotReady(t *testing.T) {
 	t.Parallel()
 	named := apperror.New(apperror.Unavailable, "the work service (bd serve at 127.0.0.1:31412) is not reachable: is the sidecar running?")
 	tests := map[string]struct {
-		err  error
-		want string
+		err    error
+		detail string
 	}{
-		"the sidecar":   {named, "bd serve at 127.0.0.1:31412"},
-		"dolt":          {errors.New("the work database server is not reachable at dolt.example:3307"), "not reachable at dolt.example:3307"},
+		"the sidecar":   {named, "the work service (bd serve at 127.0.0.1:31412) is not reachable: is the sidecar running?"},
 		"anything else": {errors.New("boom"), "boom"},
 	}
 	for name, tc := range tests {
@@ -87,9 +87,8 @@ func TestController_HealthzIs503NamingTheWorkServiceWhenItIsNotReady(t *testing.
 
 			resp, body := getWithWork(t, probe(func(context.Context) error { return tc.err }))
 
-			assert.Equal(t, 503, resp.StatusCode)
-			assert.Contains(t, body, `"category":"unavailable"`)
-			assert.Contains(t, body, tc.want)
+			assert.Equal(t, 200, resp.StatusCode)
+			assert.JSONEq(t, `{"status":"ok","work":{"status":"unavailable","detail":`+strconv.Quote(tc.detail)+`}}`, body)
 		})
 	}
 }

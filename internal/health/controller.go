@@ -1,6 +1,7 @@
 package health
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 
@@ -25,10 +26,14 @@ func (c *Controller) Routes() chi.Router {
 }
 
 func (c *Controller) Get(w http.ResponseWriter, r *http.Request) {
-	if err := c.service.Check(r.Context()); err != nil {
+	report, err := c.service.Check(r.Context())
+	if err != nil {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return
 	}
+	if report.Work != nil {
+		c.logger.WarnContext(r.Context(), "work service not ready", "detail", report.Work.Detail)
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write([]byte(`{"status":"ok"}` + "\n"))
+	_ = json.NewEncoder(w).Encode(report)
 }

@@ -79,15 +79,15 @@ func TestServer_WorkRoutesGoToBdServeAndNeverForkBd(t *testing.T) {
 	s.stop(t)
 }
 
-func TestServer_HealthzIs503NamingTheSidecarWhileItIsNotReadyAndOkWhenItIs(t *testing.T) {
+func TestServer_HealthzStaysOkAndReportsTheSidecarInTheBodyWhileItIsNotReady(t *testing.T) {
 	s, side := startServer(t, nil)
 	require.Eventually(t, func() bool { return get(t, "http://"+s.addr+"/healthz", "") == 200 }, testsupport.PatientTimeout, 20*time.Millisecond)
 
 	side.ready.Store(http.StatusServiceUnavailable)
 	status, body := s.call(t, "/healthz")
-	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.Equal(t, http.StatusOK, status)
+	assert.Contains(t, body, `"work":{"status":"unavailable"`)
 	assert.Contains(t, body, "bd serve at "+side.addr())
-	assert.Contains(t, body, `"category":"unavailable"`)
 
 	status, body = s.call(t, "/work")
 	assert.Equal(t, http.StatusOK, status, body)
@@ -99,7 +99,7 @@ func TestServer_HealthzIs503NamingTheSidecarWhileItIsNotReadyAndOkWhenItIs(t *te
 	s.stop(t)
 }
 
-func TestServer_ASidecarThatIsGoneGivesWorkRoutes503NamingItAndHealthz503(t *testing.T) {
+func TestServer_ASidecarThatIsGoneGivesWorkRoutes503NamingItWhileHealthzStaysOk(t *testing.T) {
 	s, side := startServer(t, nil)
 	require.Eventually(t, func() bool { return get(t, "http://"+s.addr+"/healthz", "") == 200 }, testsupport.PatientTimeout, 20*time.Millisecond)
 	side.fake.Close()
@@ -109,24 +109,26 @@ func TestServer_ASidecarThatIsGoneGivesWorkRoutes503NamingItAndHealthz503(t *tes
 	assert.Contains(t, body, "bd serve at "+side.addr())
 	assert.Contains(t, body, "is the sidecar running?")
 	status, body = s.call(t, "/healthz")
-	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.Equal(t, http.StatusOK, status)
 	assert.Contains(t, body, "bd serve at "+side.addr())
 	s.stop(t)
 }
 
-func TestServer_AMissingTokenFileMakesTheServerNotReadyAndStartsWorkAgainOnceItExists(t *testing.T) {
+func TestServer_AMissingTokenFileIsReportedByHealthzAndWorkStartsAgainOnceItExists(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := startServer(t, map[string]string{"UTENA_WORK_DIR": dir})
 	require.Eventually(t, func() bool { return get(t, "http://"+s.addr+"/hosts", "Bearer "+testsupport.Token) == 200 }, testsupport.PatientTimeout, 20*time.Millisecond)
 
 	status, body := s.call(t, "/healthz")
-	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.Equal(t, http.StatusOK, status)
+	assert.Contains(t, body, `"work":{"status":"unavailable"`)
 	assert.Contains(t, body, "is not ready")
 
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".beads"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".beads", "serve-token"), []byte(strings.Repeat("c", 64)+"\n"), 0o600))
 	status, body = s.call(t, "/healthz")
 	assert.Equal(t, http.StatusOK, status, body)
+	assert.JSONEq(t, `{"status":"ok"}`, body)
 	s.stop(t)
 }
 
