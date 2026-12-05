@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"slices"
 	"sort"
 	"strings"
@@ -190,6 +191,30 @@ func goalRank(state string) int {
 		return 3
 	}
 	return 4
+}
+
+func (p palette) kindColor(kind string) color.Color {
+	switch kind {
+	case kindBlocked:
+		return p.blocked
+	case kindAsk:
+		return p.accent
+	}
+	return p.wait
+}
+
+func (p palette) goalColor(state string) color.Color {
+	switch state {
+	case goalWaiting:
+		return p.wait
+	case goalBlocked:
+		return p.blocked
+	case goalWorking:
+		return p.working
+	case goalReady:
+		return p.ok
+	}
+	return p.done
 }
 
 func waitSince(w tuiWait, loaded time.Time) string {

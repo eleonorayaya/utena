@@ -1,14 +1,14 @@
- utena  Item
-
+ utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
- sign-off · Login discovery · waiting 5 h
+  sign-off   waiting on you   Goal: Login discovery 
 
- The client would find the login server from the server
- address.
- The stricter of the two bypass lists would win.
+WHAT IS ASKED ──────────────────────────────────────────────
+  The client would find the login server from the server
+  address.
+  The stricter of the two bypass lists would win.
 
- Artifact  docs/login-plan.md
- Task      Build the discovery step
- Project   demo
- Id        ut-g3
- esc back  r refresh  ? help  q quit
+ARTIFACTS ──────────────────────────────────────────────────
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  Answering from here is not available yet.
+ ↑↓ next • esc back • r refresh • ? help • q quit

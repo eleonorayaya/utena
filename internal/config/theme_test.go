@@ -35,7 +35,7 @@ func TestLoadTheme_ReadsTokensAndBase(t *testing.T) {
   "base": "dark",
   "tokens": {
     "accent": { "light": "#5A3FD8", "dark": "#B49BFF" },
-    "muted": "#C77DFF",
+    "accent_alt": "#C77DFF",
     "wait": { "dark": "#FFC857" },
     "error": "#f00"
   }
@@ -44,7 +44,7 @@ func TestLoadTheme_ReadsTokensAndBase(t *testing.T) {
 	assert.Equal(t, "Example dusk", theme.Name)
 	assert.Equal(t, "dark", theme.Base)
 	assert.Equal(t, config.ThemeColor{Light: "#5a3fd8", Dark: "#b49bff"}, theme.Tokens["accent"])
-	assert.Equal(t, config.ThemeColor{Light: "#c77dff", Dark: "#c77dff"}, theme.Tokens["muted"])
+	assert.Equal(t, config.ThemeColor{Light: "#c77dff", Dark: "#c77dff"}, theme.Tokens["accent_alt"])
 	assert.Equal(t, config.ThemeColor{Dark: "#ffc857"}, theme.Tokens["wait"])
 	assert.Equal(t, config.ThemeColor{Light: "#ff0000", Dark: "#ff0000"}, theme.Tokens["error"])
 }
@@ -75,19 +75,6 @@ func TestLoadTheme_IgnoredValuesKeepTheRest(t *testing.T) {
 			assert.Contains(t, theme.Tokens, tt.kept)
 		})
 	}
-}
-
-func TestLoadTheme_RemovedTokensAreAcceptedSilently(t *testing.T) {
-	t.Parallel()
-
-	content := `{"tokens":{"accent_alt":"#111111","faint":"zzz","border":5,"bar":"#222222","on_accent":"#333333","working":"#444444","ok":"#555555","done":"#666666",
-"pill_wait":"#777777","pill_blocked":"#888888","pill_working":"#999999","pill_ok":"#aaaaaa","pill_accent":"#bbbbbb"}}`
-	theme, warning := config.LoadTheme(writeTheme(t, content))
-	assert.Empty(t, warning)
-	assert.Empty(t, theme.Tokens)
-
-	_, warning = config.LoadTheme(writeTheme(t, `{"tokens":{"accent_alt":"#111111","pill_x":"#222222"}}`))
-	assert.Equal(t, "theme.json: 1 values ignored", warning)
 }
 
 func TestLoadTheme_ABadFileIsTheWholeDefaultAndOneWarning(t *testing.T) {
