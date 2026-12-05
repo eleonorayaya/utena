@@ -8,9 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -129,7 +129,7 @@ func tuiDocFailure(err error, path string) string {
 	case errors.Is(err, errDocNotMD):
 		return lead + "the link points to a file that is not .md."
 	case errors.As(err, &big):
-		return fmt.Sprintf("%stoo large to open (%s bytes, limit 1 MiB).", lead, strconv.FormatInt(big.size, 10))
+		return fmt.Sprintf("%stoo large to open (%d bytes, limit 1 MiB).", lead, big.size)
 	}
 	return lead + "cannot read it (" + tuiSafeText(err.Error()) + ")."
 }
@@ -185,4 +185,16 @@ func docOpenError(err error) error {
 		return errDocDenied
 	}
 	return err
+}
+
+func tuiUnsafeRune(r rune) bool {
+	switch {
+	case unicode.IsControl(r):
+		return true
+	case r == 0x061C || r == 0x200E || r == 0x200F:
+		return true
+	case r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069:
+		return true
+	}
+	return false
 }

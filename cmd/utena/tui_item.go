@@ -38,7 +38,7 @@ func (m *tuiModel) artifactLines(p palette, w int) []string {
 	lines := []string{"▤ " + p.bold().Render(link)}
 	note := m.item.docFail
 	if note == "" {
-		path, reason := tuiDocPath(m.item.wait.link, m.opts.home, m.opts.cwd)
+		path, reason := m.docTarget()
 		switch {
 		case reason != "":
 			note = reason

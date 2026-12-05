@@ -117,11 +117,7 @@ func (m *tuiModel) docHeight() int {
 }
 
 func (m *tuiModel) openDoc() tea.Cmd {
-	link := m.item.wait.link
-	if link == "" {
-		return nil
-	}
-	path, reason := tuiDocPath(link, m.opts.home, m.opts.cwd)
+	path, reason := m.docTarget()
 	if reason != "" {
 		m.docErr = reason
 		return nil
@@ -271,10 +267,10 @@ func (m *tuiModel) docTypeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m *tuiModel) docLines(p palette, w, h int) []string {
 	d := &m.doc
 	out := make([]string, 0, h)
-	hl := lipgloss.NewStyle().Underline(true).Foreground(p.wait)
-	cur := lipgloss.NewStyle().Bold(true).Background(p.wait).Foreground(p.onAccent)
 	byLine := map[int][]lipgloss.Range{}
-	if !p.plain {
+	if !p.plain && len(d.matches) > 0 {
+		hl := lipgloss.NewStyle().Underline(true).Foreground(p.wait)
+		cur := lipgloss.NewStyle().Bold(true).Background(p.wait).Foreground(p.onAccent)
 		for i, mt := range d.matches {
 			if mt.line < d.y || mt.line >= d.y+h {
 				continue
@@ -328,11 +324,12 @@ func (m *tuiModel) viewDoc(p palette, w, bh int) []string {
 	return append([]string{m.docRule(p, w, h)}, m.docLines(p, w, h)...)
 }
 
+func (m *tuiModel) docTarget() (path, reason string) {
+	return tuiDocPath(m.item.wait.link, m.opts.home, m.opts.cwd)
+}
+
 func (m *tuiModel) docOpenable() bool {
-	if m.item.wait.link == "" {
-		return false
-	}
-	_, reason := tuiDocPath(m.item.wait.link, m.opts.home, m.opts.cwd)
+	_, reason := m.docTarget()
 	return reason == ""
 }
 
