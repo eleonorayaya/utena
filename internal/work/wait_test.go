@@ -67,7 +67,7 @@ func TestClient_NewWaitRefusesBadInputWithoutACall(t *testing.T) {
 	}
 }
 
-func TestClient_NewWaitRefusesAPieceBeforeMakingAGate(t *testing.T) {
+func TestClient_NewWaitRefusesAGoalBeforeMakingAGate(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("show", `[{"id":"t-1","title":"P","status":"open","issue_type":"epic"}]`, "", 0)

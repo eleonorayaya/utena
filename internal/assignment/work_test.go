@@ -64,7 +64,7 @@ func TestWorkCaller_NoHeaderIsTheOwnerAndAHeaderNamesTheRosterAgent(t *testing.T
 	assert.Equal(t, []string{"owner", "ws-a.impl"}, w.actors())
 }
 
-func TestWorkCaller_AnAgentSeesOnlyItsWorkspacesPieces(t *testing.T) {
+func TestWorkCaller_AnAgentSeesOnlyItsWorkspacesGoals(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.agent("ws-a", "impl")
@@ -72,17 +72,17 @@ func TestWorkCaller_AnAgentSeesOnlyItsWorkspacesPieces(t *testing.T) {
 
 	list, err := w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})
 	require.NoError(t, err)
-	assert.True(t, list.NoPieces)
+	assert.True(t, list.NoGoals)
 	assert.Empty(t, w.utena.Work.Shim.Calls())
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 	w.utena.Work.Shim.ReplyFor("list", items(workItem("ut-1", "epic", "", "project:alpha"), workItem("ut-2", "epic", "", "project:alpha")), "", 0)
 	list, err = w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})
 	require.NoError(t, err)
-	assert.False(t, list.NoPieces)
+	assert.False(t, list.NoGoals)
 	require.Len(t, list.Items, 1)
 	assert.Equal(t, "ut-1", list.Items[0].ID)
-	assert.Equal(t, "piece", list.Items[0].Type)
+	assert.Equal(t, "goal", list.Items[0].Type)
 }
 
 func TestWorkCaller_RefusalsAreInvalidOrNotFoundWithNoBdCall(t *testing.T) {
@@ -181,9 +181,9 @@ func TestWorkAssign_SendsNoCallerAndNeedsNoHostOfTheCaller(t *testing.T) {
 
 	require.NoError(t, w.c.AssignWork(ctx, "ut-7", "ws-far", ""))
 
-	pieces, err := w.c.ListPieces(ctx, "ws-far")
+	goals, err := w.c.ListGoals(ctx, "ws-far")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Piece{{ID: "ut-7", Project: "alpha"}}, pieces)
+	assert.Equal(t, []api.Goal{{ID: "ut-7", Project: "alpha"}}, goals)
 	assert.Equal(t, []string{"owner"}, w.actors())
 }
 
@@ -200,7 +200,7 @@ func TestWorkMove_ARequestThatIsCancelledStillFinishesTheWholeMove(t *testing.T)
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 	shim := w.utena.Work.Shim
 	shim.ReplyWhen([]string{"show", "ut-1"}, items(workItem("ut-1", "epic", "", "project:alpha")), "", 0)
 	shim.ReplyWhen([]string{"children", "ut-1"}, items(workItem("ut-1.1", "task", "", "project:alpha"), workItem("ut-1.2", "task", "", "project:alpha")), "", 0)
@@ -223,16 +223,16 @@ func TestWorkMove_ARequestThatIsCancelledStillFinishesTheWholeMove(t *testing.T)
 	}
 	assert.Equal(t, []string{"ut-1", "ut-1.1", "ut-1.2"}, adds)
 	assert.Equal(t, []string{"ut-1", "ut-1.1", "ut-1.2"}, removes)
-	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	goals, err := w.c.ListGoals(ctx, "ws-a")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "beta"}}, pieces)
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "beta"}}, goals)
 }
 
-func TestWorkClaims_HeldPerAgentAndReadyToMergeScopedToThePieces(t *testing.T) {
+func TestWorkClaims_HeldPerAgentAndReadyToMergeScopedToTheGoals(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-pj", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-pj", "alpha"))
 	shim := w.utena.Work.Shim
 	shim.ReplyWhen([]string{"list", "--status", "in_progress"}, items(
 		workItem("ut-pj.2", "task", "ws-a.b"), workItem("ut-pj.10", "task", "ws-a.a"), workItem("ut-pj.3", "task", "ws-a.a"), workItem("ut-9.1", "task", "ws-b.a"), workItem("ut-9.2", "task", "owner"),
@@ -248,7 +248,7 @@ func TestWorkClaims_HeldPerAgentAndReadyToMergeScopedToThePieces(t *testing.T) {
 	got, err = w.c.WorkspaceClaims(ctx, "ws-b")
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]string{"a": {"ut-9.1"}}, got.Held)
-	assert.Empty(t, got.ReadyToMerge, "no pieces, no ready-to-merge read")
+	assert.Empty(t, got.ReadyToMerge, "no goals, no ready-to-merge read")
 }
 
 func TestWorkRelease_AgentAndWorkspaceHandBackAndStuckMarking(t *testing.T) {
@@ -256,7 +256,7 @@ func TestWorkRelease_AgentAndWorkspaceHandBackAndStuckMarking(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	w.agent("ws-a", "a1")
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-pj", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-pj", "alpha"))
 	shim := w.utena.Work.Shim
 	shim.ReplyWhen([]string{"list", "--status", "in_progress", "--assignee", "ws-a.a1"}, items(workItem("ut-pj.1", "task", "ws-a.a1", "stuck"), workItem("ut-pj.2", "task", "ws-a.a1")), "", 0)
 	shim.ReplyWhen([]string{"list", "--status", "in_progress"}, items(workItem("ut-pj.1", "task", "ws-a.a1"), workItem("ut-9.1", "task", "ws-b.a1")), "", 0)
@@ -275,19 +275,19 @@ func TestWorkRelease_AgentAndWorkspaceHandBackAndStuckMarking(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{"ws-a.a1:ut-pj.1", "ws-a.a1:ut-pj.2", "ws-a.a1:ut-pj.1"}, unclaims)
-	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	goals, err := w.c.ListGoals(ctx, "ws-a")
 	require.NoError(t, err)
-	assert.Empty(t, pieces)
+	assert.Empty(t, goals)
 }
 
 func jsonDecode(resp *http.Response, into any) error { return json.NewDecoder(resp.Body).Decode(into) }
 
-func TestWorkListReadyMine_AnAgentAsksItsPiecesWithItsTagsAndTheQueryTags(t *testing.T) {
+func TestWorkListReadyMine_AnAgentAsksItsGoalsWithItsTagsAndTheQueryTags(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.agent("ws-a", "impl", "role:impl", "area:x")
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 	w.utena.Work.Shim.Reply(items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 	query := []string{"extra"}
 
@@ -301,7 +301,7 @@ func TestWorkListReadyMine_AnAgentAsksItsPiecesWithItsTagsAndTheQueryTags(t *tes
 	assert.Equal(t, []string{"extra"}, query)
 }
 
-func TestWorkListReadyMine_AnAgentWithNoPiecesGetsNoPieces(t *testing.T) {
+func TestWorkListReadyMine_AnAgentWithNoGoalsGetsNoGoals(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.agent("ws-a", "impl", "role:impl")
@@ -309,7 +309,7 @@ func TestWorkListReadyMine_AnAgentWithNoPiecesGetsNoPieces(t *testing.T) {
 	list, err := w.c.As("ws-a", "impl").ListWork(context.Background(), api.WorkQuery{Ready: true, Mine: true})
 
 	require.NoError(t, err)
-	assert.True(t, list.NoPieces)
+	assert.True(t, list.NoGoals)
 	assert.Empty(t, w.utena.Work.Shim.Calls())
 }
 
@@ -393,8 +393,8 @@ func TestWorkList_AnAgentsDefaultListIsOneBdCallForAllItsProjects(t *testing.T) 
 	w := newWorld(t)
 	w.agent("ws-a", "impl")
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-2", "beta"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-2", "beta"))
 	w.utena.Work.Shim.ReplyFor("list", items(workItem("ut-2.1", "task", "", "project:beta"), workItem("ut-1.1", "task", "", "project:alpha"), workItem("ut-3.1", "task", "", "project:alpha")), "", 0)
 
 	list, err := w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})

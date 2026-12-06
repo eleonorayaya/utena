@@ -163,8 +163,8 @@ func (s *Service) Remove(ctx context.Context, hostName, name string) error {
 	if errors.Is(err, ErrNotFound) {
 		return apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, hostName))
 	}
-	if errors.Is(err, ErrHasPieces) {
-		return apperror.New(apperror.Conflict, fmt.Sprintf("project %s has pieces given to workspaces; release them with work release", name))
+	if errors.Is(err, ErrHasGoals) {
+		return apperror.New(apperror.Conflict, fmt.Sprintf("project %s has goals given to workspaces; release them with work release", name))
 	}
 	return err
 }

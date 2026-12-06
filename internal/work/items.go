@@ -149,7 +149,7 @@ func (i Item) NotReady() string {
 	if i.Type != taskType {
 		kind := i.Type
 		if kind == "epic" {
-			kind = "piece"
+			kind = "goal"
 		}
 		return fmt.Sprintf("it is a %s, not a task", kind)
 	}
@@ -166,7 +166,7 @@ func (i Item) NotReady() string {
 
 func TypeName(it Item) string {
 	if it.Type == "epic" {
-		return "piece"
+		return "goal"
 	}
 	return it.Type
 }
@@ -188,8 +188,8 @@ func (i Item) API() api.WorkItem {
 	return out
 }
 
-func InScope(id string, pieces []api.Piece) bool {
-	for _, p := range pieces {
+func InScope(id string, goals []api.Goal) bool {
+	for _, p := range goals {
 		if id == p.ID || strings.HasPrefix(id, p.ID+".") {
 			return true
 		}
@@ -422,7 +422,7 @@ func createdID(out []byte) (string, error) {
 	return id, nil
 }
 
-func (c *Client) NewPiece(ctx context.Context, who, title, project string) (string, error) {
+func (c *Client) NewGoal(ctx context.Context, who, title, project string) (string, error) {
 	if err := ValidateText("TITLE", title); err != nil {
 		return "", err
 	}
@@ -432,7 +432,7 @@ func (c *Client) NewPiece(ctx context.Context, who, title, project string) (stri
 	}
 	out, err := c.write(ctx, who, "create", "--title="+title, "-t", "epic", "-l", l, "--silent")
 	if err != nil {
-		return "", fmt.Errorf("create the piece: %w", err)
+		return "", fmt.Errorf("create the goal: %w", err)
 	}
 	return createdID(out)
 }
@@ -713,22 +713,22 @@ func tagLabels(tags []string) ([]string, error) {
 	return args, nil
 }
 
-func (c *Client) ClaimReady(ctx context.Context, who, piece string, tags []string) ([]Item, error) {
-	if err := ValidateID(piece); err != nil {
+func (c *Client) ClaimReady(ctx context.Context, who, goal string, tags []string) ([]Item, error) {
+	if err := ValidateID(goal); err != nil {
 		return nil, err
 	}
 	labels, err := tagLabels(tags)
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"ready", "--parent", piece, "-t", taskType}, labels...)
+	args := append([]string{"ready", "--parent", goal, "-t", taskType}, labels...)
 	out, err := c.write(ctx, who, append(args, "--claim", "--json", "--limit", "1")...)
 	if err != nil {
-		return nil, fmt.Errorf("claim a ready task of %s: %w", piece, err)
+		return nil, fmt.Errorf("claim a ready task of %s: %w", goal, err)
 	}
 	items, err := parseItems(out)
 	if err != nil {
-		return nil, fmt.Errorf("claim a ready task of %s: %w", piece, err)
+		return nil, fmt.Errorf("claim a ready task of %s: %w", goal, err)
 	}
 	return items, nil
 }
@@ -750,21 +750,21 @@ func (c *Client) InProgress(ctx context.Context, who, project string) ([]Item, e
 }
 
 type ScopedOptions struct {
-	Pieces  []api.Piece
+	Goals   []api.Goal
 	Project string
 	Tags    []string
 	Kind    ListKind
 	All     bool
 }
 
-func scopedPieces(o ScopedOptions) ([]api.Piece, []string) {
-	var pieces []api.Piece
+func scopedGoals(o ScopedOptions) ([]api.Goal, []string) {
+	var goals []api.Goal
 	projects := map[string]bool{}
-	for _, p := range o.Pieces {
+	for _, p := range o.Goals {
 		if o.Project != "" && p.Project != o.Project {
 			continue
 		}
-		pieces = append(pieces, p)
+		goals = append(goals, p)
 		projects[p.Project] = true
 	}
 	var names []string
@@ -772,7 +772,7 @@ func scopedPieces(o ScopedOptions) ([]api.Piece, []string) {
 		names = append(names, p)
 	}
 	slices.Sort(names)
-	return pieces, names
+	return goals, names
 }
 
 func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
@@ -780,7 +780,7 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 	if err != nil {
 		return nil, err
 	}
-	pieces, names := scopedPieces(o)
+	goals, names := scopedGoals(o)
 	var out []Item
 	add := func(items []Item, keep func(Item) bool) {
 		for _, it := range items {
@@ -789,11 +789,11 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 			}
 		}
 	}
-	inScope := func(it Item) bool { return InScope(it.ID, pieces) }
+	inScope := func(it Item) bool { return InScope(it.ID, goals) }
 	if o.Kind == ListReady {
-		results, err := c.readEach(ctx, len(pieces), func(i int) (string, []string) {
-			args := append([]string{"ready", "--parent", pieces[i].ID, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...)
-			return "list ready tasks of " + pieces[i].ID, args
+		results, err := c.readEach(ctx, len(goals), func(i int) (string, []string) {
+			args := append([]string{"ready", "--parent", goals[i].ID, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...)
+			return "list ready tasks of " + goals[i].ID, args
 		}, who)
 		if err != nil {
 			return nil, err
@@ -882,7 +882,7 @@ func (c *Client) Move(ctx context.Context, who, id, project string, before func(
 		return err
 	}
 	if root.Parent != "" {
-		return &RuleError{Msg: fmt.Sprintf("%s is a task of %s; move the piece", id, root.Parent)}
+		return &RuleError{Msg: fmt.Sprintf("%s is a task of %s; move the goal", id, root.Parent)}
 	}
 	tree, err := c.walk(ctx, who, root)
 	if err != nil {

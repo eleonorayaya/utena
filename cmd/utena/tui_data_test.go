@@ -57,7 +57,7 @@ func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
 		want []string
 	}{
 		{"a plain wait is a wait", api.WorkListResponse{
-			Items:     []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Parent: "ut-a", After: []string{"ut-g"}}, {ID: "ut-a", Title: "G", Type: "piece", Status: "open"}},
+			Items:     []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Parent: "ut-a", After: []string{"ut-g"}}, {ID: "ut-a", Title: "G", Type: "goal", Status: "open"}},
 			WaitingOn: []api.WorkItem{{ID: "ut-g", Title: "Keep the limit?", Type: "gate", AwaitType: "human"}},
 		}, []string{"wait:ut-g"}},
 		{"a task tagged owner needs you", api.WorkListResponse{

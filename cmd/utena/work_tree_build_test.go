@@ -11,14 +11,14 @@ func TestBuildWorkTree_GroupsTasksUnderTheirGoalInAfterOrder(t *testing.T) {
 
 	list := api.WorkListResponse{Items: []api.WorkItem{
 		{ID: "ut-a.2", Title: "Second", Type: "task", Status: "open", Parent: "ut-a", After: []string{"ut-a.1"}},
-		{ID: "ut-a", Title: "Goal A", Type: "piece", Status: "open"},
+		{ID: "ut-a", Title: "Goal A", Type: "goal", Status: "open"},
 		{ID: "ut-a.1", Title: "First", Type: "task", Status: "in_progress", Parent: "ut-a", Tags: []string{"blocked"}},
 		{ID: "ut-z.1", Title: "Loose", Type: "task", Status: "open", Parent: "ut-z"},
 	}}
 	tree := buildWorkTree(list)
 	equal(t, 1, len(tree.goals))
 	equal(t, "ut-a", tree.goals[0].goal.item.ID)
-	equal(t, "piece", tree.goals[0].goal.state)
+	equal(t, "goal", tree.goals[0].goal.state)
 	equal(t, false, tree.goals[0].goal.task)
 	equal(t, 2, len(tree.goals[0].tasks))
 	first, second := tree.goals[0].tasks[0], tree.goals[0].tasks[1]

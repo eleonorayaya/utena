@@ -64,12 +64,12 @@ func TestAssign_IsIdempotentForTheSameWorkspace(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 
-	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	goals, err := w.c.ListGoals(ctx, "ws-a")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "alpha"}}, pieces)
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "alpha"}}, goals)
 	assert.EqualValues(t, 1, w.rows())
 }
 
@@ -77,13 +77,13 @@ func TestAssign_TheSameWorkspaceWithAnotherProjectUpdatesTheRow(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "beta"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "beta"))
 
-	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	goals, err := w.c.ListGoals(ctx, "ws-a")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "beta"}}, pieces)
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "beta"}}, goals)
 	assert.EqualValues(t, 1, w.rows())
 }
 
@@ -91,14 +91,14 @@ func TestAssign_ASecondWorkspaceGetsAConflictWhateverProjectItNames(t *testing.T
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 
 	for _, project := range []string{"alpha", "beta"} {
-		err := w.c.AssignPiece(ctx, "ws-b", "ut-1", project)
+		err := w.c.AssignGoal(ctx, "ws-b", "ut-1", project)
 
 		require.Error(t, err, project)
 		assert.Equal(t, apperror.Conflict, category(t, err))
-		assert.Equal(t, "piece ut-1 is held by workspace ws-a", err.Error())
+		assert.Equal(t, "goal ut-1 is held by workspace ws-a", err.Error())
 	}
 	assert.EqualValues(t, 1, w.rows())
 }
@@ -107,17 +107,17 @@ func TestAssign_AfterAProjectChangeAnInterruptedMoveLeavesAnotherWorkspaceStillR
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
-	require.NoError(t, w.c.SetPieceProject(ctx, "box", "ut-1", "beta"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.SetGoalProject(ctx, "box", "ut-1", "beta"))
 
-	err := w.c.AssignPiece(ctx, "ws-b", "ut-1", "alpha")
+	err := w.c.AssignGoal(ctx, "ws-b", "ut-1", "alpha")
 
 	require.Error(t, err)
 	assert.Equal(t, apperror.Conflict, category(t, err))
 	assert.EqualValues(t, 1, w.rows())
-	holder, err := w.c.PieceHolder(ctx, "box", "ut-1")
+	holder, err := w.c.GoalHolder(ctx, "box", "ut-1")
 	require.NoError(t, err)
-	assert.Equal(t, api.PieceHolder{ID: "ut-1", Project: "beta", Workspace: "ws-a"}, holder)
+	assert.Equal(t, api.GoalHolder{ID: "ut-1", Project: "beta", Workspace: "ws-a"}, holder)
 }
 
 func TestAssign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.T) {
@@ -133,7 +133,7 @@ func TestAssign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.
 			if i%2 == 1 {
 				ws = "ws-b"
 			}
-			results[i] = w.c.AssignPiece(context.Background(), ws, "ut-race", "alpha")
+			results[i] = w.c.AssignGoal(context.Background(), ws, "ut-race", "alpha")
 		}()
 	}
 	wg.Wait()
@@ -157,16 +157,16 @@ func TestAssign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *te
 	var p model.Project
 	require.NoError(t, g.Where("name = ?", "alpha").Take(&p).Error)
 	assert.True(t, database.IsDuplicate(func() error {
-		require.NoError(t, g.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error)
-		return g.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-dup"}).Error
+		require.NoError(t, g.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Goal: "ut-dup"}).Error)
+		return g.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Goal: "ut-dup"}).Error
 	}()))
 
 	tx := g.Begin()
 	require.NoError(t, tx.Error)
-	require.NoError(t, tx.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Piece: "ut-1"}).Error)
+	require.NoError(t, tx.Create(&model.Assignment{HostID: wa.HostID, WorkspaceID: wb.ID, ProjectID: p.ID, Goal: "ut-1"}).Error)
 	result := make(chan error, 1)
 	go func() {
-		result <- store.Assign(context.Background(), model.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Piece: "ut-1"})
+		result <- store.Assign(context.Background(), model.Assignment{HostID: wa.HostID, WorkspaceID: wa.ID, ProjectID: p.ID, Goal: "ut-1"})
 	}()
 	time.Sleep(300 * time.Millisecond)
 	require.NoError(t, tx.Commit().Error)
@@ -175,7 +175,7 @@ func TestAssign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *te
 	require.ErrorAs(t, <-result, &held)
 	assert.Equal(t, wb.ID, held.WorkspaceID)
 	var n int64
-	require.NoError(t, g.Model(&model.Assignment{}).Where("piece = ?", "ut-1").Count(&n).Error)
+	require.NoError(t, g.Model(&model.Assignment{}).Where("goal = ?", "ut-1").Count(&n).Error)
 	assert.EqualValues(t, 1, n)
 }
 
@@ -184,8 +184,8 @@ func TestAssign_UnknownWorkspaceAndUnknownProjectAre404(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	assert.Equal(t, apperror.NotFound, category(t, w.c.AssignPiece(ctx, "nows", "ut-1", "alpha")))
-	assert.Equal(t, apperror.NotFound, category(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "nope")))
+	assert.Equal(t, apperror.NotFound, category(t, w.c.AssignGoal(ctx, "nows", "ut-1", "alpha")))
+	assert.Equal(t, apperror.NotFound, category(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "nope")))
 	assert.EqualValues(t, 0, w.rows())
 }
 
@@ -194,24 +194,24 @@ func TestAssign_TheProjectIsLookedUpByNameOnAnyHost(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "solo"))
-	err := w.c.AssignPiece(ctx, "ws-a", "ut-2", "nope")
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "solo"))
+	err := w.c.AssignGoal(ctx, "ws-a", "ut-2", "nope")
 	require.Error(t, err)
 	assert.Equal(t, apperror.NotFound, category(t, err))
 	assert.Equal(t, "project nope is not known", err.Error())
 
-	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	goals, err := w.c.ListGoals(ctx, "ws-a")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "solo"}}, pieces)
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "solo"}}, goals)
 }
 
-func TestAssign_ThePieceIsUniquePerHostNotAcrossHosts(t *testing.T) {
+func TestAssign_TheGoalIsUniquePerHostNotAcrossHosts(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-far", "ut-1", "gamma"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-far", "ut-1", "gamma"))
 
 	assert.EqualValues(t, 2, w.rows())
 }
@@ -221,8 +221,8 @@ func TestAssign_BadInputIsInvalid(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	assert.Equal(t, apperror.Invalid, category(t, w.c.AssignPiece(ctx, "ws-a", "bad id", "alpha")))
-	assert.Equal(t, apperror.Invalid, category(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "Bad Name")))
+	assert.Equal(t, apperror.Invalid, category(t, w.c.AssignGoal(ctx, "ws-a", "bad id", "alpha")))
+	assert.Equal(t, apperror.Invalid, category(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "Bad Name")))
 	assert.EqualValues(t, 0, w.rows())
 }
 
@@ -230,10 +230,10 @@ func TestRelease_Is204ThenNotFound(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 
-	require.NoError(t, w.c.ReleasePiece(ctx, "ws-a", "ut-1"))
-	err := w.c.ReleasePiece(ctx, "ws-a", "ut-1")
+	require.NoError(t, w.c.ReleaseGoal(ctx, "ws-a", "ut-1"))
+	err := w.c.ReleaseGoal(ctx, "ws-a", "ut-1")
 
 	require.Error(t, err)
 	assert.Equal(t, apperror.NotFound, category(t, err))
@@ -244,14 +244,14 @@ func TestRelease_ByAnotherWorkspaceIsNotFoundAndKeepsTheRow(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 
-	err := w.c.ReleasePiece(ctx, "ws-b", "ut-1")
+	err := w.c.ReleaseGoal(ctx, "ws-b", "ut-1")
 
 	require.Error(t, err)
 	assert.Equal(t, apperror.NotFound, category(t, err))
 	assert.EqualValues(t, 1, w.rows())
-	assert.Equal(t, apperror.NotFound, category(t, w.c.ReleasePiece(ctx, "nows", "ut-1")))
+	assert.Equal(t, apperror.NotFound, category(t, w.c.ReleaseGoal(ctx, "nows", "ut-1")))
 }
 
 func TestList_IsSortedByIdAndScopedToTheWorkspace(t *testing.T) {
@@ -259,18 +259,18 @@ func TestList_IsSortedByIdAndScopedToTheWorkspace(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	for _, id := range []string{"ut-9", "ut-10", "ut-2"} {
-		require.NoError(t, w.c.AssignPiece(ctx, "ws-a", id, "alpha"))
+		require.NoError(t, w.c.AssignGoal(ctx, "ws-a", id, "alpha"))
 	}
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-b", "ut-5", "beta"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-b", "ut-5", "beta"))
 
-	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	goals, err := w.c.ListGoals(ctx, "ws-a")
 	require.NoError(t, err)
-	none, err := w.c.ListPieces(ctx, "ws-far")
+	none, err := w.c.ListGoals(ctx, "ws-far")
 	require.NoError(t, err)
 
-	assert.Equal(t, []api.Piece{{ID: "ut-10", Project: "alpha"}, {ID: "ut-2", Project: "alpha"}, {ID: "ut-9", Project: "alpha"}}, pieces)
+	assert.Equal(t, []api.Goal{{ID: "ut-10", Project: "alpha"}, {ID: "ut-2", Project: "alpha"}, {ID: "ut-9", Project: "alpha"}}, goals)
 	assert.Empty(t, none)
-	_, err = w.c.ListPieces(ctx, "nows")
+	_, err = w.c.ListGoals(ctx, "nows")
 	assert.Equal(t, apperror.NotFound, category(t, err))
 }
 
@@ -278,14 +278,14 @@ func TestHolder_NamesTheWorkspaceAndProjectOrIsNotFound(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 
-	holder, err := w.c.PieceHolder(ctx, "box", "ut-1")
+	holder, err := w.c.GoalHolder(ctx, "box", "ut-1")
 	require.NoError(t, err)
-	_, none := w.c.PieceHolder(ctx, "box", "ut-2")
-	_, elsewhere := w.c.PieceHolder(ctx, "other", "ut-1")
+	_, none := w.c.GoalHolder(ctx, "box", "ut-2")
+	_, elsewhere := w.c.GoalHolder(ctx, "other", "ut-1")
 
-	assert.Equal(t, api.PieceHolder{ID: "ut-1", Project: "alpha", Workspace: "ws-a"}, holder)
+	assert.Equal(t, api.GoalHolder{ID: "ut-1", Project: "alpha", Workspace: "ws-a"}, holder)
 	require.Error(t, none)
 	assert.Equal(t, apperror.NotFound, category(t, none))
 	assert.Equal(t, apperror.NotFound, category(t, elsewhere))
@@ -296,14 +296,14 @@ func TestSetProject_Is204WithAndWithoutARow(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	require.NoError(t, w.c.SetPieceProject(ctx, "box", "ut-1", "beta"))
+	require.NoError(t, w.c.SetGoalProject(ctx, "box", "ut-1", "beta"))
 	assert.EqualValues(t, 0, w.rows())
 
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
-	require.NoError(t, w.c.SetPieceProject(ctx, "box", "ut-1", "beta"))
-	pieces, err := w.c.ListPieces(ctx, "ws-a")
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.SetGoalProject(ctx, "box", "ut-1", "beta"))
+	goals, err := w.c.ListGoals(ctx, "ws-a")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "beta"}}, pieces)
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "beta"}}, goals)
 }
 
 func TestSetProject_UnknownHostOrProjectIsNotFound(t *testing.T) {
@@ -311,32 +311,32 @@ func TestSetProject_UnknownHostOrProjectIsNotFound(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 
-	assert.Equal(t, apperror.NotFound, category(t, w.c.SetPieceProject(ctx, "nohost", "ut-1", "alpha")))
-	assert.Equal(t, apperror.NotFound, category(t, w.c.SetPieceProject(ctx, "box", "ut-1", "nope")))
+	assert.Equal(t, apperror.NotFound, category(t, w.c.SetGoalProject(ctx, "nohost", "ut-1", "alpha")))
+	assert.Equal(t, apperror.NotFound, category(t, w.c.SetGoalProject(ctx, "box", "ut-1", "nope")))
 }
 
-func TestRemove_AProjectOrAWorkspaceWithAPieceIsRefused(t *testing.T) {
+func TestRemove_AProjectOrAWorkspaceWithAGoalIsRefused(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
-	require.NoError(t, w.c.AssignPiece(ctx, "ws-a", "ut-1", "alpha"))
+	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 
 	projectErr := w.c.RemoveProject(ctx, "box", "alpha")
 	workspaceErr := w.c.RemoveWorkspace(ctx, "ws-a")
 
 	require.Error(t, projectErr)
 	assert.Equal(t, apperror.Conflict, category(t, projectErr))
-	assert.Equal(t, "project alpha has pieces given to workspaces; release them with work release", projectErr.Error())
+	assert.Equal(t, "project alpha has goals given to workspaces; release them with work release", projectErr.Error())
 	require.Error(t, workspaceErr)
 	assert.Equal(t, apperror.Conflict, category(t, workspaceErr))
-	assert.Equal(t, "workspace ws-a has pieces given to it; release them with work release", workspaceErr.Error())
+	assert.Equal(t, "workspace ws-a has goals given to it; release them with work release", workspaceErr.Error())
 
-	require.NoError(t, w.c.ReleasePiece(ctx, "ws-a", "ut-1"))
+	require.NoError(t, w.c.ReleaseGoal(ctx, "ws-a", "ut-1"))
 	assert.NoError(t, w.c.RemoveProject(ctx, "box", "alpha"))
 	assert.NoError(t, w.c.RemoveWorkspace(ctx, "ws-a"))
 }
 
-func TestAssign_EightWorkspacesRacingForOnePieceEndWithOneHolderAndSevenHeldErrors(t *testing.T) {
+func TestAssign_EightWorkspacesRacingForOneGoalEndWithOneHolderAndSevenHeldErrors(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
@@ -352,7 +352,7 @@ func TestAssign_EightWorkspacesRacingForOnePieceEndWithOneHolderAndSevenHeldErro
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = w.c.AssignPiece(ctx, fmt.Sprintf("racer-%d", i), "ut-one", "alpha")
+			results[i] = w.c.AssignGoal(ctx, fmt.Sprintf("racer-%d", i), "ut-one", "alpha")
 		}()
 	}
 	wg.Wait()
@@ -372,18 +372,18 @@ func TestAssign_EightWorkspacesRacingForOnePieceEndWithOneHolderAndSevenHeldErro
 	assert.Less(t, time.Since(start), 5*time.Second, "inside the database timeout")
 }
 
-func TestAssign_TwentyDifferentPiecesAtOnceAllSucceed(t *testing.T) {
+func TestAssign_TwentyDifferentGoalsAtOnceAllSucceed(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	const pieces = 20
-	results := make([]error, pieces)
+	const goals = 20
+	results := make([]error, goals)
 	var wg sync.WaitGroup
 	start := time.Now()
-	for i := range pieces {
+	for i := range goals {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i] = w.c.AssignPiece(context.Background(), "ws-a", fmt.Sprintf("ut-%d", i), "alpha")
+			results[i] = w.c.AssignGoal(context.Background(), "ws-a", fmt.Sprintf("ut-%d", i), "alpha")
 		}()
 	}
 	wg.Wait()
@@ -391,6 +391,6 @@ func TestAssign_TwentyDifferentPiecesAtOnceAllSucceed(t *testing.T) {
 	for i, err := range results {
 		assert.NoError(t, err, i)
 	}
-	assert.EqualValues(t, pieces, w.rows())
+	assert.EqualValues(t, goals, w.rows())
 	assert.Less(t, time.Since(start), 5*time.Second, "inside the database timeout")
 }

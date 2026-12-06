@@ -111,12 +111,12 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 			return "", invalid("after and tags go with a parent")
 		}
 		if req.Project == "" {
-			return "", invalid("a piece needs a project")
+			return "", invalid("a goal needs a project")
 		}
 		if _, err := s.projects.Named(ctx, req.Project); err != nil {
 			return "", err
 		}
-		id, err := s.work.NewPiece(ctx, c.Actor, req.Title, req.Project)
+		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project)
 		return id, work.AppError(err)
 	}
 	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, req.After, req.Tags)
@@ -146,14 +146,14 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 	}
 	oneProcess := kind == work.ListOpen && !q.All
 	if c.IsAgent() && kind != work.ListMine {
-		pieces, err := s.List(ctx, c.Workspace)
+		goals, err := s.List(ctx, c.Workspace)
 		if err != nil {
 			return api.WorkListResponse{}, err
 		}
-		if len(pieces) == 0 {
-			return api.WorkListResponse{Items: []api.WorkItem{}, NoPieces: true, WaitingOn: []api.WorkItem{}}, nil
+		if len(goals) == 0 {
+			return api.WorkListResponse{Items: []api.WorkItem{}, NoGoals: true, WaitingOn: []api.WorkItem{}}, nil
 		}
-		scoped := work.ScopedOptions{Pieces: pieces, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All}
+		scoped := work.ScopedOptions{Goals: goals, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All}
 		if oneProcess {
 			return listedOpen(s.work.ListOpenScoped(ctx, c.Actor, scoped))
 		}
@@ -287,7 +287,7 @@ func (s *Service) Move(ctx context.Context, c Caller, id, projectName string) er
 	}
 	var recordErr error
 	err = s.work.Move(ctx, c.Actor, id, projectName, func(ctx context.Context) error {
-		recordErr = s.store.SetProjectOfPiece(ctx, id, p.ID)
+		recordErr = s.store.SetProjectOfGoal(ctx, id, p.ID)
 		return recordErr
 	})
 	if recordErr != nil {
@@ -319,9 +319,9 @@ func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
 	projects := it.Projects()
 	switch {
 	case it.Type != "epic":
-		return rule("%s is a %s, not a piece; give NAME to give a task to an agent", id, it.Type)
+		return rule("%s is a %s, not a goal; give NAME to give a task to an agent", id, it.Type)
 	case it.Parent != "":
-		return rule("%s is inside %s; give the piece", id, it.Parent)
+		return rule("%s is inside %s; give the goal", id, it.Parent)
 	case it.Status == "closed":
 		return rule("%s is closed", id)
 	case len(projects) == 0:
@@ -374,12 +374,12 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 		return api.WorkItem{}, work.AppError(err)
 	}
 	if c.IsAgent() {
-		pieces, err := s.List(ctx, c.Workspace)
+		goals, err := s.List(ctx, c.Workspace)
 		if err != nil {
 			return api.WorkItem{}, err
 		}
-		if !work.InScope(id, pieces) {
-			return api.WorkItem{}, rule("%s is not in a piece given to workspace %s", id, c.Workspace)
+		if !work.InScope(id, goals) {
+			return api.WorkItem{}, rule("%s is not in a goal given to workspace %s", id, c.Workspace)
 		}
 	}
 	it, err := s.work.Show(ctx, c.Actor, id)
@@ -410,11 +410,11 @@ func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error
 	if err := requireTaker(c); err != nil {
 		return nil, err
 	}
-	pieces, err := s.List(ctx, c.Workspace)
+	goals, err := s.List(ctx, c.Workspace)
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range pieces {
+	for _, p := range goals {
 		claimed, err := s.work.ClaimReady(ctx, c.Actor, p.ID, c.Tags)
 		if err != nil {
 			return nil, work.AppError(err)
@@ -438,15 +438,15 @@ func (s *Service) ReleaseWork(ctx context.Context, c Caller, id string) error {
 	case "task":
 		return work.AppError(s.work.Unclaim(ctx, c.Actor, id))
 	case "epic":
-		return s.releasePiece(ctx, c.Actor, id)
+		return s.releaseGoal(ctx, c.Actor, id)
 	}
-	return rule("%s is a %s; only tasks and pieces can be released", id, it.Type)
+	return rule("%s is a %s; only tasks and goals can be released", id, it.Type)
 }
 
-func (s *Service) releasePiece(ctx context.Context, who, piece string) error {
-	a, err := s.store.ByPiece(ctx, piece)
+func (s *Service) releaseGoal(ctx context.Context, who, goal string) error {
+	a, err := s.store.ByGoal(ctx, goal)
 	if errors.Is(err, ErrNotFound) {
-		return rule("%s is not given to a workspace", piece)
+		return rule("%s is not given to a workspace", goal)
 	}
 	if err != nil {
 		return err
@@ -462,14 +462,14 @@ func (s *Service) releasePiece(ctx context.Context, who, piece string) error {
 	p, pok := projects[a.ProjectID]
 	w, wok := workspaces[a.WorkspaceID]
 	if !pok || !wok {
-		return fmt.Errorf("piece %s has no project or workspace row", piece)
+		return fmt.Errorf("goal %s has no project or workspace row", goal)
 	}
 	held, err := s.work.InProgress(ctx, who, p.Name)
 	if err != nil {
 		return work.AppError(err)
 	}
 	for _, it := range held {
-		if strings.HasPrefix(it.ID, piece+".") {
+		if strings.HasPrefix(it.ID, goal+".") {
 			holder := it.Assignee
 			if holder == "" {
 				holder = "-"
@@ -477,7 +477,7 @@ func (s *Service) releasePiece(ctx context.Context, who, piece string) error {
 			return rule("task %s is held by %s; release it first", it.ID, holder)
 		}
 	}
-	return s.Release(ctx, w.Name, piece)
+	return s.Release(ctx, w.Name, goal)
 }
 
 func byID(list []work.Item) {
@@ -488,7 +488,7 @@ func (s *Service) Claims(ctx context.Context, ws string) (api.ClaimsResponse, er
 	if err := checkName("workspace", ws); err != nil {
 		return api.ClaimsResponse{}, err
 	}
-	pieces, err := s.List(ctx, ws)
+	goals, err := s.List(ctx, ws)
 	if err != nil {
 		return api.ClaimsResponse{}, err
 	}
@@ -505,7 +505,7 @@ func (s *Service) Claims(ctx context.Context, ws string) (api.ClaimsResponse, er
 	for _, ids := range out.Held {
 		slices.Sort(ids)
 	}
-	if len(pieces) == 0 {
+	if len(goals) == 0 {
 		return out, nil
 	}
 	ready, err := s.work.ReadyToMerge(ctx)
@@ -514,7 +514,7 @@ func (s *Service) Claims(ctx context.Context, ws string) (api.ClaimsResponse, er
 	}
 	byID(ready)
 	for _, it := range ready {
-		if work.InScope(it.ID, pieces) {
+		if work.InScope(it.ID, goals) {
 			out.ReadyToMerge = append(out.ReadyToMerge, it.ID)
 		}
 	}
@@ -547,7 +547,7 @@ func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
 		return err
 	}
 	ctx = context.WithoutCancel(ctx)
-	pieces, err := s.List(ctx, ws)
+	goals, err := s.List(ctx, ws)
 	if err != nil {
 		return err
 	}
@@ -555,7 +555,7 @@ func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
 	if err != nil {
 		return err
 	}
-	if len(pieces) > 0 || len(agents) > 0 {
+	if len(goals) > 0 || len(agents) > 0 {
 		all, err := s.work.InProgressAll(ctx)
 		if err != nil {
 			return work.AppErrorFull(err)
@@ -569,8 +569,8 @@ func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
 			}
 		}
 	}
-	slices.SortFunc(pieces, func(a, b api.Piece) int { return strings.Compare(a.ID, b.ID) })
-	for _, p := range pieces {
+	slices.SortFunc(goals, func(a, b api.Goal) int { return strings.Compare(a.ID, b.ID) })
+	for _, p := range goals {
 		if err := s.Release(ctx, ws, p.ID); err != nil {
 			return fmt.Errorf("give back %s: %w", p.ID, err)
 		}

@@ -50,7 +50,7 @@ func TestWorkWait_AnAgentCallerActsAsItself(t *testing.T) {
 	assert.Equal(t, "ws.impl", p.shim.Calls()[1].Args[1])
 }
 
-func TestWorkWait_APieceIsRefusedWithNoGate(t *testing.T) {
+func TestWorkWait_AGoalIsRefusedWithNoGate(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	showTask(p, "epic")
@@ -59,7 +59,7 @@ func TestWorkWait_APieceIsRefusedWithNoGate(t *testing.T) {
 
 	assert.Equal(t, 2, code)
 	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "a wait goes with a task, and ut-1.1 is a piece")
+	assert.Contains(t, stderr, "a wait goes with a task, and ut-1.1 is a goal")
 	assert.Equal(t, [][]string{p.call("owner", "show", "ut-1.1", "--json", "--readonly")}, p.args())
 }
 
@@ -94,7 +94,7 @@ func TestWorkLs_ATaskWaitingOnAGateShowsItsTextAndLink(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("list", list(
-		item("ut-1", "Piece", "epic", "open", "", "", "project:alpha"),
+		item("ut-1", "Goal", "epic", "open", "", "", "project:alpha"),
 		rawTask("ut-1.1", "Build", "open", "ut-1", "ut-g1"),
 		rawTask("ut-1.2", "Ship", "open", "ut-1", "ut-g2"),
 		aGate,

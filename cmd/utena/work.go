@@ -140,7 +140,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 	var after, tags []string
 	cmd := &cobra.Command{
 		Use:   "new TITLE (-p PROJECT | --parent ID [--after ID]... [--tag TAG]...)",
-		Short: "Make a piece in a project, or a task under a piece",
+		Short: "Make a goal in a project, or a task under a goal (a subtask under a task)",
 		Args:  exactlyOne("TITLE"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "new"
@@ -164,7 +164,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 					return workUsage(cmd, step, "--after and --tag go with --parent")
 				}
 				if project == "" {
-					return workUsage(cmd, step, "a piece needs -p PROJECT")
+					return workUsage(cmd, step, "a goal needs -p PROJECT")
 				}
 			} else if err := validateIDs(cmd, step, parent); err != nil {
 				return err
@@ -182,8 +182,8 @@ func newWorkNew(e workCtx) *cobra.Command {
 		},
 	}
 	addCaller(cmd, &c)
-	cmd.Flags().StringVarP(&project, "project", "p", "", "project of a new piece (or the parent's, as a check)")
-	cmd.Flags().StringVar(&parent, "parent", "", "make a task under this piece or task")
+	cmd.Flags().StringVarP(&project, "project", "p", "", "project of a new goal (or the parent's, as a check)")
+	cmd.Flags().StringVar(&parent, "parent", "", "make a task under this goal, or a subtask under this task")
 	cmd.Flags().StringArrayVar(&after, "after", nil, "the task waits for this item (repeatable)")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "a tag for the task (repeatable)")
 	return cmd
@@ -329,10 +329,10 @@ func newWorkLs(e workCtx) *cobra.Command {
 				return repoFail(cmd, "work "+step, err)
 			}
 			if id.isAgent() && f.scoped() {
-				printf(cmd.ErrOrStderr(), "utena: work ls: showing only the pieces given to workspace %s\n", id.ws)
+				printf(cmd.ErrOrStderr(), "utena: work ls: showing only the goals given to workspace %s\n", id.ws)
 			}
-			if list.NoPieces {
-				printf(cmd.ErrOrStderr(), "utena: work ls: no pieces are given to workspace %s\n", id.ws)
+			if list.NoGoals {
+				printf(cmd.ErrOrStderr(), "utena: work ls: no goals are given to workspace %s\n", id.ws)
 			}
 			if signOff {
 				printTable(cmd.OutOrStdout(), []string{"ID", "ASKED", "ARTIFACT", "FOR"}, signOffRows(list))
@@ -667,7 +667,7 @@ func newWorkMove(e workCtx) *cobra.Command {
 	var project string
 	cmd := &cobra.Command{
 		Use:   "move ID -p PROJECT",
-		Short: "Move a piece and all its tasks to another project",
+		Short: "Move a goal and all its tasks to another project",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "move"
@@ -691,7 +691,7 @@ func newWorkMove(e workCtx) *cobra.Command {
 		},
 	}
 	addCaller(cmd, &c)
-	cmd.Flags().StringVarP(&project, "project", "p", "", "the project to move the piece to")
+	cmd.Flags().StringVarP(&project, "project", "p", "", "the project to move the goal to")
 	return cmd
 }
 
@@ -699,7 +699,7 @@ func newWorkAssign(e workCtx) *cobra.Command {
 	var ws, to string
 	cmd := &cobra.Command{
 		Use:   "assign ID (-w WS [NAME] | --to PERSON)",
-		Short: "Give a piece to a workspace, or a task to one of its agents or to a person",
+		Short: "Give a goal to a workspace, or a task to one of its agents or to a person",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) < 1 || len(args) > 2 {
 				return errors.New("an ID and at most one agent NAME are required")
@@ -809,7 +809,7 @@ func newWorkRelease(e workCtx) *cobra.Command {
 	var c caller
 	cmd := &cobra.Command{
 		Use:   "release ID",
-		Short: "Give a task back, or take a piece back from its workspace",
+		Short: "Give a task back, or take a goal back from its workspace",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return e.simple(cmd, "release", c, args[0], func(ctx context.Context, client *api.Client) error {

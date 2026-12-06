@@ -15,7 +15,7 @@ func treeItem(id, title, typ, status, assignee, parent string, after ...string) 
 	return api.WorkItem{ID: id, Title: title, Type: typ, Status: status, Assignee: assignee, Parent: parent, Projects: []string{"utena"}, Tags: []string{}, After: after}
 }
 
-func TestPrintWorkTree_NestsTasksUnderPiecesInAfterOrderWithAStateEach(t *testing.T) {
+func TestPrintWorkTree_NestsTasksUnderGoalsInAfterOrderWithAStateEach(t *testing.T) {
 	t.Parallel()
 	list := api.WorkListResponse{
 		Items: []api.WorkItem{
@@ -24,8 +24,8 @@ func TestPrintWorkTree_NestsTasksUnderPiecesInAfterOrderWithAStateEach(t *testin
 			treeItem("ut-efl.3", "Merge", "task", "open", "", "ut-efl", "ut-efl.2", "ut-w"),
 			treeItem("ut-efl.2", "Build", "task", "in_progress", "ws.impl", "ut-efl", "ut-efl.1"),
 			treeItem("ut-efl.1", "Plan", "task", "closed", "ws.design", "ut-efl"),
-			treeItem("ut-efl", "Readable work ls", "piece", "open", "", ""),
-			treeItem("ut-empty", "Nothing yet", "piece", "open", "", ""),
+			treeItem("ut-efl", "Readable work ls", "goal", "open", "", ""),
+			treeItem("ut-empty", "Nothing yet", "goal", "open", "", ""),
 		},
 		WaitingOn: []api.WorkItem{treeItem("ut-x.1", "Plan elsewhere", "task", "open", "", "ut-x"), treeItem("ut-w", "Review", "task", "open", "", "ut-w0")},
 	}
@@ -33,13 +33,13 @@ func TestPrintWorkTree_NestsTasksUnderPiecesInAfterOrderWithAStateEach(t *testin
 
 	printWorkTree(&out, list)
 
-	assert.Equal(t, "STATE    TITLE             HOLDER     WAITS ON                         PROJECT  ID\npiece    Readable work ls  -          -                                utena    ut-efl\ndone       Plan            ws.design  -                                utena    ut-efl.1\nactive     Build           ws.impl    -                                utena    ut-efl.2\nwaiting    Merge           -          Build (ut-efl.2); Review (ut-w)  utena    ut-efl.3\nready      Docs            -          -                                utena    ut-efl.4\npiece    Nothing yet       -          -                                utena    ut-empty\nwaiting  Stray task        -          Plan elsewhere (ut-x.1)          utena    ut-x.2\n", out.String())
+	assert.Equal(t, "STATE    TITLE             HOLDER     WAITS ON                         PROJECT  ID\ngoal     Readable work ls  -          -                                utena    ut-efl\ndone       Plan            ws.design  -                                utena    ut-efl.1\nactive     Build           ws.impl    -                                utena    ut-efl.2\nwaiting    Merge           -          Build (ut-efl.2); Review (ut-w)  utena    ut-efl.3\nready      Docs            -          -                                utena    ut-efl.4\ngoal     Nothing yet       -          -                                utena    ut-empty\nwaiting  Stray task        -          Plan elsewhere (ut-x.1)          utena    ut-x.2\n", out.String())
 }
 
 func TestPrintWorkTree_ATaskWaitsOnlyOnWhatIsNotClosed(t *testing.T) {
 	t.Parallel()
 	list := api.WorkListResponse{Items: []api.WorkItem{
-		treeItem("ut-1", "Piece", "piece", "open", "", ""),
+		treeItem("ut-1", "Goal", "goal", "open", "", ""),
 		treeItem("ut-1.1", "Done one", "task", "closed", "", "ut-1"),
 		treeItem("ut-1.2", "Next", "task", "open", "", "ut-1", "ut-1.1", "ut-gone"),
 	}, WaitingOn: []api.WorkItem{}}

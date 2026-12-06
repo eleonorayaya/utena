@@ -28,7 +28,7 @@ func NewService(store *Store, hosts *host.Service, rosters *roster.Service, proj
 	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work}
 }
 
-func checkPiece(id string) error {
+func checkGoal(id string) error {
 	if err := api.ValidateItemID(id); err != nil {
 		return apperror.Wrap(apperror.Invalid, err.Error(), err)
 	}
@@ -47,8 +47,8 @@ func (s *Service) hostOf(ctx context.Context, w model.Workspace) (model.Host, er
 	return h, nil
 }
 
-func (s *Service) Assign(ctx context.Context, workspace, piece, projectName string) error {
-	if err := checkPiece(piece); err != nil {
+func (s *Service) Assign(ctx context.Context, workspace, goal, projectName string) error {
+	if err := checkGoal(goal); err != nil {
 		return err
 	}
 	w, err := s.roster.Find(ctx, workspace)
@@ -63,15 +63,15 @@ func (s *Service) Assign(ctx context.Context, workspace, piece, projectName stri
 	if err != nil {
 		return err
 	}
-	err = s.store.Assign(ctx, model.Assignment{HostID: h.ID, WorkspaceID: w.ID, ProjectID: p.ID, Piece: piece})
+	err = s.store.Assign(ctx, model.Assignment{HostID: h.ID, WorkspaceID: w.ID, ProjectID: p.ID, Goal: goal})
 	var held *HeldError
 	if errors.As(err, &held) {
-		return s.heldBy(ctx, piece, held.WorkspaceID)
+		return s.heldBy(ctx, goal, held.WorkspaceID)
 	}
 	return err
 }
 
-func (s *Service) heldBy(ctx context.Context, piece, workspaceID string) error {
+func (s *Service) heldBy(ctx context.Context, goal, workspaceID string) error {
 	names, err := s.roster.ByIDs(ctx, []string{workspaceID})
 	if err != nil {
 		return err
@@ -80,25 +80,25 @@ func (s *Service) heldBy(ctx context.Context, piece, workspaceID string) error {
 	if w, ok := names[workspaceID]; ok {
 		name = w.Name
 	}
-	return apperror.New(apperror.Conflict, fmt.Sprintf("piece %s is held by workspace %s", piece, name))
+	return apperror.New(apperror.Conflict, fmt.Sprintf("goal %s is held by workspace %s", goal, name))
 }
 
-func (s *Service) Release(ctx context.Context, workspace, piece string) error {
-	if err := checkPiece(piece); err != nil {
+func (s *Service) Release(ctx context.Context, workspace, goal string) error {
+	if err := checkGoal(goal); err != nil {
 		return err
 	}
 	w, err := s.roster.Find(ctx, workspace)
 	if err != nil {
 		return err
 	}
-	err = s.store.Delete(ctx, w.ID, w.HostID, piece)
+	err = s.store.Delete(ctx, w.ID, w.HostID, goal)
 	if errors.Is(err, ErrNotFound) {
-		return apperror.New(apperror.NotFound, fmt.Sprintf("piece %s is not given to workspace %s", piece, workspace))
+		return apperror.New(apperror.NotFound, fmt.Sprintf("goal %s is not given to workspace %s", goal, workspace))
 	}
 	return err
 }
 
-func (s *Service) List(ctx context.Context, workspace string) ([]api.Piece, error) {
+func (s *Service) List(ctx context.Context, workspace string) ([]api.Goal, error) {
 	w, err := s.roster.Find(ctx, workspace)
 	if err != nil {
 		return nil, err
@@ -115,51 +115,51 @@ func (s *Service) List(ctx context.Context, workspace string) ([]api.Piece, erro
 	if err != nil {
 		return nil, err
 	}
-	out := make([]api.Piece, 0, len(rows))
+	out := make([]api.Goal, 0, len(rows))
 	for _, a := range rows {
 		p, ok := projects[a.ProjectID]
 		if !ok {
-			return nil, fmt.Errorf("piece %s has no project row", a.Piece)
+			return nil, fmt.Errorf("goal %s has no project row", a.Goal)
 		}
-		out = append(out, api.Piece{ID: a.Piece, Project: p.Name})
+		out = append(out, api.Goal{ID: a.Goal, Project: p.Name})
 	}
-	slices.SortFunc(out, func(a, b api.Piece) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(out, func(a, b api.Goal) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
 }
 
-func (s *Service) Holder(ctx context.Context, hostName, piece string) (api.PieceHolder, error) {
-	if err := checkPiece(piece); err != nil {
-		return api.PieceHolder{}, err
+func (s *Service) Holder(ctx context.Context, hostName, goal string) (api.GoalHolder, error) {
+	if err := checkGoal(goal); err != nil {
+		return api.GoalHolder{}, err
 	}
 	h, err := s.hosts.Lookup(ctx, hostName)
 	if err != nil {
-		return api.PieceHolder{}, err
+		return api.GoalHolder{}, err
 	}
-	a, err := s.store.Holder(ctx, h.ID, piece)
+	a, err := s.store.Holder(ctx, h.ID, goal)
 	if errors.Is(err, ErrNotFound) {
-		return api.PieceHolder{}, apperror.New(apperror.NotFound, fmt.Sprintf("piece %s is not given to a workspace", piece))
+		return api.GoalHolder{}, apperror.New(apperror.NotFound, fmt.Sprintf("goal %s is not given to a workspace", goal))
 	}
 	if err != nil {
-		return api.PieceHolder{}, err
+		return api.GoalHolder{}, err
 	}
 	projects, err := s.projects.ByIDs(ctx, []string{a.ProjectID})
 	if err != nil {
-		return api.PieceHolder{}, err
+		return api.GoalHolder{}, err
 	}
 	workspaces, err := s.roster.ByIDs(ctx, []string{a.WorkspaceID})
 	if err != nil {
-		return api.PieceHolder{}, err
+		return api.GoalHolder{}, err
 	}
 	p, pok := projects[a.ProjectID]
 	w, wok := workspaces[a.WorkspaceID]
 	if !pok || !wok {
-		return api.PieceHolder{}, fmt.Errorf("piece %s has no project or workspace row", piece)
+		return api.GoalHolder{}, fmt.Errorf("goal %s has no project or workspace row", goal)
 	}
-	return api.PieceHolder{ID: piece, Project: p.Name, Workspace: w.Name}, nil
+	return api.GoalHolder{ID: goal, Project: p.Name, Workspace: w.Name}, nil
 }
 
-func (s *Service) SetProject(ctx context.Context, hostName, piece, projectName string) error {
-	if err := checkPiece(piece); err != nil {
+func (s *Service) SetProject(ctx context.Context, hostName, goal, projectName string) error {
+	if err := checkGoal(goal); err != nil {
 		return err
 	}
 	h, err := s.hosts.Lookup(ctx, hostName)
@@ -170,5 +170,5 @@ func (s *Service) SetProject(ctx context.Context, hostName, piece, projectName s
 	if err != nil {
 		return err
 	}
-	return s.store.SetProject(ctx, h.ID, piece, p.ID)
+	return s.store.SetProject(ctx, h.ID, goal, p.ID)
 }

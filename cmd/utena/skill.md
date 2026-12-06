@@ -1,6 +1,6 @@
 # utena: what it is for and when to use it
 
-utena runs coding agents in Rex panes and keeps their work as items on a utena server: a piece (a goal) holds tasks. Use it to take and finish tasks, split work for other agents, watch them, and wait for a person. `utena COMMAND --help` has the exact flags; this says what to reach for.
+utena runs coding agents in Rex panes and keeps their work as items on a utena server: a goal holds tasks, and a task can hold subtasks. Use it to take and finish tasks, split work for other agents, watch them, and wait for a person. `utena COMMAND --help` has the exact flags; this says what to reach for.
 
 ## First: who you are
 - Neither UTENA_WORKSPACE nor UTENA_AGENT is set (utena did not start you): `work` commands act as the owner, a person, and `--as NAME` works only for an agent the utena server knows. Read-only commands (`work ls`, `work show`, `agent ls`, `pane capture`) are fine when they help what the user asked. Anything that changes something (`work take`, `close`, `note`, `tag`, `new`, `edit`, `assign`, `release`, `wait`, `agent run`, `agent send`, `pane send`) only when the user explicitly asks, and say out loud that you are acting as the owner. The rest of this guide is for agents utena started; it applies to you only on that ask.
@@ -22,7 +22,7 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 6. Waiting for a person or something outside utena: `utena work wait ID 'WHAT' --link URL` prints the id of a wait; the task stays blocked until that id is closed. Add `--sign-off` for a question a person answers with `utena work close ID --answer approved|changes|rejected`.
 
 ## See the work
-- `utena work ls` is a tree of open pieces and tasks. Narrow it with `--ready`, `--blocked`, `--mine`, `--tag T`, `-p PROJECT` or `--all`. An agent sees only the pieces given to its workspace.
+- `utena work ls` is a tree of open goals and tasks. Narrow it with `--ready`, `--blocked`, `--mine`, `--tag T`, `-p PROJECT` or `--all`. An agent sees only the goals given to its workspace.
 - `utena work ls --mine --ready` shows what you can take now. `utena work watch` waits for a change but blocks and has no deadline flag: run it in the background with a time limit. `--json` is for scripts.
 - Exit codes: 1 refused (the message says why), 2 bad command line, 3 not found, 4 the utena server or its work database can't be reached (say so; don't loop), except `work watch`, where 4 means nothing matched or it was cancelled.
 

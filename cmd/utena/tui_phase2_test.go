@@ -236,7 +236,7 @@ func TestTUIModel_TheGoalPageListsTasksInAfterOrderAndOpensAnItem(t *testing.T) 
 		return api.WorkItem{ID: id, Title: title, Type: "task", Status: "open", Parent: "ut-o", After: after, Assignee: "someone", CreatedAt: ago(time.Hour)}
 	}
 	list := api.WorkListResponse{Items: []api.WorkItem{
-		{ID: "ut-o", Title: "A Goal", Type: "piece", Status: "open"},
+		{ID: "ut-o", Title: "A Goal", Type: "goal", Status: "open"},
 		task("ut-o.1", "Third", "ut-o.2"), task("ut-o.2", "Second", "ut-o.3"), task("ut-o.3", "First"),
 	}}
 	f := &tuiFake{list: list}

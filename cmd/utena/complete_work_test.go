@@ -47,13 +47,13 @@ func workListing(rec *workRequests, list api.WorkListResponse) http.Handler {
 
 func sampleWork() api.WorkListResponse {
 	return api.WorkListResponse{
-		Items:     []api.WorkItem{treeItem("ut-1", "Piece one", "piece", "open", "", ""), treeItem("ut-1.1", "First task", "task", "open", "", ""), treeItem("ut-1.2", "Second task", "task", "open", "", "")},
+		Items:     []api.WorkItem{treeItem("ut-1", "Goal one", "goal", "open", "", ""), treeItem("ut-1.1", "First task", "task", "open", "", ""), treeItem("ut-1.2", "Second task", "task", "open", "", "")},
 		WaitingOn: []api.WorkItem{treeItem("ut-g1", "Legal review", "gate", "open", "", ""), treeItem("ut-1.1", "First task", "task", "open", "", "")},
 	}
 }
 
 const (
-	pieceLine = "ut-1\tPiece one\n"
+	goalLine  = "ut-1\tGoal one\n"
 	task1Line = "ut-1.1\tFirst task\n"
 	task2Line = "ut-1.2\tSecond task\n"
 	gateLine  = "ut-g1\tLegal review\n"
@@ -61,7 +61,7 @@ const (
 
 func TestComplete_WorkIDs(t *testing.T) {
 	t.Parallel()
-	open := pieceLine + task1Line + task2Line
+	open := goalLine + task1Line + task2Line
 	tests := []struct {
 		name string
 		args []string
@@ -77,7 +77,7 @@ func TestComplete_WorkIDs(t *testing.T) {
 		{"note text", []string{"work", "note", "ut-1.1", ""}, ":4\n"},
 		{"wait offers tasks only", []string{"work", "wait", ""}, task1Line + task2Line + ":4\n"},
 		{"wait text", []string{"work", "wait", "ut-1.1", ""}, ":4\n"},
-		{"move offers pieces only", []string{"work", "move", ""}, pieceLine + ":4\n"},
+		{"move offers goals only", []string{"work", "move", ""}, goalLine + ":4\n"},
 		{"move second arg", []string{"work", "move", "ut-1", ""}, ":4\n"},
 		{"tag", []string{"work", "tag", ""}, open + ":4\n"},
 		{"tag tags", []string{"work", "tag", "ut-1.1", ""}, ":4\n"},
@@ -202,7 +202,7 @@ func TestComplete_TakeAsksAsTheCallingAgent(t *testing.T) {
 			_, stdout, _ := complete(t, env, wsRunner(), tt.args...)
 
 			assert.Equal(t, []string{tt.caller}, rec.callers)
-			assert.Equal(t, pieceLine+task1Line+task2Line+":4\n", stdout)
+			assert.Equal(t, goalLine+task1Line+task2Line+":4\n", stdout)
 		})
 	}
 }

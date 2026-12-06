@@ -187,6 +187,14 @@ var migrations = []migration{
 			`CREATE UNIQUE INDEX assignments_host_id_piece_idx ON assignments (host_id, piece)`,
 		},
 	},
+	{
+		version: "0007_assignments_goal",
+		portable: []string{
+			`ALTER TABLE assignments RENAME COLUMN piece TO goal`,
+			`DROP INDEX assignments_host_id_piece_idx`,
+			`CREATE UNIQUE INDEX assignments_host_id_goal_idx ON assignments (host_id, goal)`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

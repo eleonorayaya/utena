@@ -99,7 +99,7 @@ func TestWorkEdit_UsageErrorsMakeNoBdCall(t *testing.T) {
 	}
 }
 
-func TestWorkEdit_AfterOnAPieceIsRefusedBeforeAnyChange(t *testing.T) {
+func TestWorkEdit_AfterOnAGoalIsRefusedBeforeAnyChange(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	showTask(p, "epic")

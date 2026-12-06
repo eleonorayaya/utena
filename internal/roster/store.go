@@ -17,7 +17,7 @@ var (
 	ErrWorkspaceExists   = apperror.New(apperror.Conflict, "workspace already exists")
 	ErrAgentNotFound     = apperror.New(apperror.NotFound, "agent is not on the utena server")
 	ErrAgentExists       = apperror.New(apperror.Conflict, "agent already exists")
-	ErrHoldsPieces       = apperror.New(apperror.Conflict, "workspace has pieces given to it")
+	ErrHoldsGoals        = apperror.New(apperror.Conflict, "workspace has goals given to it")
 )
 
 type Store struct {
@@ -68,7 +68,7 @@ func (s *Store) DeleteWorkspace(ctx context.Context, name string) error {
 	defer cancel()
 	res := s.db.Gorm().WithContext(ctx).Where("name = ?", name).Delete(&model.Workspace{})
 	if database.IsRestrictViolation(res.Error) {
-		return ErrHoldsPieces
+		return ErrHoldsGoals
 	}
 	if res.Error != nil {
 		return fmt.Errorf("delete workspace: %w", res.Error)
