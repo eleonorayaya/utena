@@ -37,9 +37,9 @@ func TestAgentLs_ShowsTheTasksEachAgentHoldsFromOneCall(t *testing.T) {
 	assert.Equal(t, [][]string{c.inProgressCall()}, c.args())
 }
 
-func TestAgentLs_ShowsATaskOutsideTheWorkspacesPieces(t *testing.T) {
+func TestAgentLs_ShowsATaskOutsideTheWorkspacesGoals(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.givePieces("ut-pj")
+	c.giveGoals("ut-pj")
 	c.agents("a1")
 	c.shim.ReplyFor("list", briefList(heldItem("ut-zz.1", "demo.a1"), heldItem("ut-pj.1", "demo.a1")), "", 0)
 
@@ -52,9 +52,9 @@ func TestAgentLs_ShowsATaskOutsideTheWorkspacesPieces(t *testing.T) {
 	assert.Equal(t, []string{"a1", "claude", "stopped", "ut-pj.1,ut-zz.1"}, strings.Fields(lines[1]))
 }
 
-func TestAgentRm_ReleasesATaskOutsideTheWorkspacesPieces(t *testing.T) {
+func TestAgentRm_ReleasesATaskOutsideTheWorkspacesGoals(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
-	c.givePieces("ut-pj")
+	c.giveGoals("ut-pj")
 	c.agents("a1")
 	c.shim.ReplyFor("list", briefList(heldItem("ut-zz.1", "demo.a1")), "", 0)
 

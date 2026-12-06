@@ -27,8 +27,8 @@ func ago(d time.Duration) *time.Time {
 }
 
 func tuiFixture() api.WorkListResponse {
-	piece := func(id, title string) api.WorkItem {
-		return api.WorkItem{ID: id, Title: title, Type: "piece", Status: "open", Projects: []string{"demo"}, CreatedAt: ago(48 * time.Hour)}
+	goal := func(id, title string) api.WorkItem {
+		return api.WorkItem{ID: id, Title: title, Type: "goal", Status: "open", Projects: []string{"demo"}, CreatedAt: ago(48 * time.Hour)}
 	}
 	task := func(id, title, parent string, mods ...func(*api.WorkItem)) api.WorkItem {
 		it := api.WorkItem{ID: id, Title: title, Type: "task", Status: "open", Parent: parent, Projects: []string{"demo"}, CreatedAt: ago(24 * time.Hour)}
@@ -49,8 +49,8 @@ func tuiFixture() api.WorkListResponse {
 	}
 	return api.WorkListResponse{
 		Items: []api.WorkItem{
-			piece("ut-p1", "Shared server storage"), piece("ut-p2", "Sign-off flow"), piece("ut-p3", "Login discovery"), piece("ut-p4", "Retry queue for outbound mail"),
-			piece("ut-p5", "Dashboard"), piece("ut-p6", "Nightly export job"), piece("ut-p7", "Settings page redesign"), piece("ut-p8", "Mobile client"),
+			goal("ut-p1", "Shared server storage"), goal("ut-p2", "Sign-off flow"), goal("ut-p3", "Login discovery"), goal("ut-p4", "Retry queue for outbound mail"),
+			goal("ut-p5", "Dashboard"), goal("ut-p6", "Nightly export job"), goal("ut-p7", "Settings page redesign"), goal("ut-p8", "Mobile client"),
 			task("ut-p1.1", "Build the storage layer", "ut-p1", after("ut-g1")),
 			task("ut-p2.1", "Build the sign-off flow", "ut-p2", after("ut-g2")),
 			task("ut-p3.1", "Build the discovery step", "ut-p3", after("ut-g3")),

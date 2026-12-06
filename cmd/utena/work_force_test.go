@@ -46,10 +46,10 @@ func TestWorkClose_ForceIsRefusedForAnAgentCallerWithNoBdCall(t *testing.T) {
 	assert.Empty(t, p.args())
 }
 
-func TestWorkClose_ForceOnAPieceIsRefusedBeforeAnyChange(t *testing.T) {
+func TestWorkClose_ForceOnAGoalIsRefusedBeforeAnyChange(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("show", list(item("ut-1", "A piece", "epic", "open", "", "", "project:alpha")), "", 0)
+	p.shim.ReplyFor("show", list(item("ut-1", "A goal", "epic", "open", "", "", "project:alpha")), "", 0)
 
 	code, stdout, stderr := p.run("work", "close", "ut-1", "--force")
 

@@ -108,7 +108,7 @@ func TestWorkLs_SignOffListsTheOpenQuestions(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("list", list(
-		item("ut-1", "Piece", "epic", "open", "", "", "project:alpha"),
+		item("ut-1", "Goal", "epic", "open", "", "", "project:alpha"),
 		rawTask("ut-1.1", "Build", "open", "ut-1", "ut-g1", "ut-g2"),
 		aSignOff,
 		aBareGate,
@@ -125,7 +125,7 @@ func TestWorkLs_SignOffAsAnAgentWithGoalsListsOnlyTheSignOffsUnderThem(t *testin
 	p := scopeWorld(t)
 	other := strings.NewReplacer("ut-g1", "ut-g3", "Ship it?", "Elsewhere?").Replace(aSignOff)
 	p.shim.ReplyFor("list", list(
-		item("ut-1", "Piece one", "epic", "open", "", "", "project:alpha"),
+		item("ut-1", "Goal one", "epic", "open", "", "", "project:alpha"),
 		rawTask("ut-1.1", "Build", "open", "ut-1", "ut-g1"),
 		rawTask("ut-3.1", "Other work", "open", "ut-3", "ut-g3"),
 		aSignOff,
@@ -136,7 +136,7 @@ func TestWorkLs_SignOffAsAnAgentWithGoalsListsOnlyTheSignOffsUnderThem(t *testin
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "ID     ASKED     ARTIFACT      FOR\nut-g1  Ship it?  docs/plan.md  Build (ut-1.1)\n", stdout)
-	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\n", stderr)
+	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
 }
 
 func TestWorkLs_SignOffWithNothingOpenPrintsNothing(t *testing.T) {

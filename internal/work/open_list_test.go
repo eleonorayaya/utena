@@ -175,7 +175,7 @@ func fullOpenSet() string {
 	return array(full...)
 }
 
-var scopedPieces = []api.Piece{{ID: "ut-1", Project: "alpha"}, {ID: "ut-2", Project: "beta"}}
+var scopedGoals = []api.Goal{{ID: "ut-1", Project: "alpha"}, {ID: "ut-2", Project: "beta"}}
 
 func TestClient_ListOpenScopedReadsTheOneOpenSetAndFiltersByProjectAndScope(t *testing.T) {
 	t.Parallel()
@@ -190,7 +190,7 @@ func TestClient_ListOpenScopedReadsTheOneOpenSetAndFiltersByProjectAndScope(t *t
 		listed("ut-g1", "gate", nil),
 	), "", 0)
 
-	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: scopedPieces})
+	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Goals: scopedGoals})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ut-1", "ut-1.1", "ut-1.2", "ut-2"}, idsOf(got.Items))
@@ -208,7 +208,7 @@ func TestClient_ListOpenScopedNarrowsToAProjectAndAllTags(t *testing.T) {
 		listed("ut-2.1", "task", []string{"project:beta", "area:x"}),
 	), "", 0)
 
-	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: scopedPieces, Project: "alpha", Tags: []string{"area:x"}})
+	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Goals: scopedGoals, Project: "alpha", Tags: []string{"area:x"}})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ut-1.1"}, idsOf(got.Items))
@@ -221,7 +221,7 @@ func TestClient_ListOpenScopedFallsBackToOneListPerProjectWhenTheAnswerIsFull(t 
 	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "0", "-l", "project:alpha"}, array(listed("ut-1.1", "task", []string{"project:alpha"})), "", 0)
 	f.shim.ReplyWhen([]string{"list", "--json", "--limit", "0", "-l", "project:beta"}, "[]", "", 0)
 
-	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: scopedPieces})
+	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Goals: scopedGoals})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ut-1.1"}, idsOf(got.Items))
@@ -272,7 +272,7 @@ func TestClient_ListOpenScopedCountsAPinnedDependencyAsWaitingOnButDoesNotListIt
 		pinned("ut-1.2", "project:alpha"),
 	), "", 0)
 
-	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: scopedPieces})
+	got, err := f.client.ListOpenScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Goals: scopedGoals})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ut-1.1"}, idsOf(got.Items))

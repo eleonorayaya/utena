@@ -6,63 +6,63 @@ import (
 	"net/url"
 )
 
-type Piece struct {
+type Goal struct {
 	ID      string `json:"id"`
 	Project string `json:"project"`
 }
 
-type PieceHolder struct {
+type GoalHolder struct {
 	ID        string `json:"id"`
 	Project   string `json:"project"`
 	Workspace string `json:"workspace"`
 }
 
-type PieceProjectRequest struct {
+type GoalProjectRequest struct {
 	Project string `json:"project"`
 }
 
-type PieceListResponse struct {
-	Pieces []Piece `json:"pieces"`
+type GoalListResponse struct {
+	Goals []Goal `json:"goals"`
 }
 
-type PieceHolderResponse struct {
-	Piece PieceHolder `json:"piece"`
+type GoalHolderResponse struct {
+	Goal GoalHolder `json:"goal"`
 }
 
-func workspacePiecePath(workspace, id string) string {
-	return workspacePath(workspace) + "/pieces/" + url.PathEscape(id)
+func workspaceGoalPath(workspace, id string) string {
+	return workspacePath(workspace) + "/goals/" + url.PathEscape(id)
 }
 
-func (c *Client) AssignPiece(ctx context.Context, workspace, id, project string) error {
-	return c.do(ctx, http.MethodPut, workspacePiecePath(workspace, id), PieceProjectRequest{Project: project}, nil)
+func (c *Client) AssignGoal(ctx context.Context, workspace, id, project string) error {
+	return c.do(ctx, http.MethodPut, workspaceGoalPath(workspace, id), GoalProjectRequest{Project: project}, nil)
 }
 
-func (c *Client) ReleasePiece(ctx context.Context, workspace, id string) error {
-	return c.do(ctx, http.MethodDelete, workspacePiecePath(workspace, id), nil, nil)
+func (c *Client) ReleaseGoal(ctx context.Context, workspace, id string) error {
+	return c.do(ctx, http.MethodDelete, workspaceGoalPath(workspace, id), nil, nil)
 }
 
-func (c *Client) ListPieces(ctx context.Context, workspace string) ([]Piece, error) {
-	var out PieceListResponse
-	if err := c.do(ctx, http.MethodGet, workspacePath(workspace)+"/pieces", nil, &out); err != nil {
+func (c *Client) ListGoals(ctx context.Context, workspace string) ([]Goal, error) {
+	var out GoalListResponse
+	if err := c.do(ctx, http.MethodGet, workspacePath(workspace)+"/goals", nil, &out); err != nil {
 		return nil, err
 	}
-	return out.Pieces, nil
+	return out.Goals, nil
 }
 
-func (c *Client) PieceHolder(ctx context.Context, host, id string) (PieceHolder, error) {
+func (c *Client) GoalHolder(ctx context.Context, host, id string) (GoalHolder, error) {
 	path, err := hostPath(host)
 	if err != nil {
-		return PieceHolder{}, err
+		return GoalHolder{}, err
 	}
-	var out PieceHolderResponse
-	err = c.do(ctx, http.MethodGet, path+"/pieces/"+url.PathEscape(id), nil, &out)
-	return out.Piece, err
+	var out GoalHolderResponse
+	err = c.do(ctx, http.MethodGet, path+"/goals/"+url.PathEscape(id), nil, &out)
+	return out.Goal, err
 }
 
-func (c *Client) SetPieceProject(ctx context.Context, host, id, project string) error {
+func (c *Client) SetGoalProject(ctx context.Context, host, id, project string) error {
 	path, err := hostPath(host)
 	if err != nil {
 		return err
 	}
-	return c.do(ctx, http.MethodPut, path+"/pieces/"+url.PathEscape(id)+"/project", PieceProjectRequest{Project: project}, nil)
+	return c.do(ctx, http.MethodPut, path+"/goals/"+url.PathEscape(id)+"/project", GoalProjectRequest{Project: project}, nil)
 }

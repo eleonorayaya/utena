@@ -143,8 +143,8 @@ func (s *Service) DeleteWorkspace(ctx context.Context, name string) error {
 	if errors.Is(err, ErrWorkspaceNotFound) {
 		return notOnServer(name)
 	}
-	if errors.Is(err, ErrHoldsPieces) {
-		return apperror.New(apperror.Conflict, fmt.Sprintf("workspace %s has pieces given to it; release them with work release", name))
+	if errors.Is(err, ErrHoldsGoals) {
+		return apperror.New(apperror.Conflict, fmt.Sprintf("workspace %s has goals given to it; release them with work release", name))
 	}
 	return err
 }

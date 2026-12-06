@@ -52,7 +52,7 @@ func columnNames(t *testing.T, db *database.DB, table string, among ...string) [
 	return out
 }
 
-var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments"}
+var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal"}
 
 func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 	t.Parallel()
@@ -358,7 +358,7 @@ func TestMigrate_0006AppliesOnADatabaseStoppedAt0005AndKeepsItsRows(t *testing.T
 
 	assert.Equal(t, []string{"agent_tags", "assignments"}, tablesAmong(t, db, "agent_tags", "assignments"))
 	assert.Equal(t, []string{"impl:c1"}, strs(t, g, "SELECT name || ':' || conversation_id FROM agents"))
-	assert.Equal(t, versions, strs(t, g, "SELECT version FROM schema_migrations"))
+	assert.Equal(t, versions[:6], strs(t, g, "SELECT version FROM schema_migrations"))
 }
 
 func TestMigrate_0006HasTheTwoNamedUniqueIndexes(t *testing.T) {
@@ -366,7 +366,28 @@ func TestMigrate_0006HasTheTwoNamedUniqueIndexes(t *testing.T) {
 	schema := testsupport.Schema(t, testsupport.NewMigratedDB(t))
 
 	assert.Contains(t, schema["agent_tags"].Indexes, testsupport.Index{Name: "agent_tags_agent_id_tag_idx", Unique: true, Columns: []string{"agent_id", "tag"}})
-	assert.Contains(t, schema["assignments"].Indexes, testsupport.Index{Name: "assignments_host_id_piece_idx", Unique: true, Columns: []string{"host_id", "piece"}})
+	assert.Contains(t, schema["assignments"].Indexes, testsupport.Index{Name: "assignments_host_id_goal_idx", Unique: true, Columns: []string{"host_id", "goal"}})
+}
+
+func TestMigrate_0007RenamesTheAssignmentColumnAndKeepsItsRows(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewDB(t)
+	g := db.Gorm()
+	ctx := context.Background()
+	require.NoError(t, db.MigrateFirst(ctx, testsupport.Logger(), 6))
+	for _, stmt := range []string{
+		"INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'box', 'e', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+		"INSERT INTO workspaces (id, name, host_id, created_at, updated_at) VALUES ('w1', 'demo', 'h1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+		"INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p1', 'alpha', 'h1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+		"INSERT INTO assignments (id, host_id, workspace_id, project_id, piece, created_at, updated_at) VALUES ('s1', 'h1', 'w1', 'p1', 'ut-1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+	} {
+		require.NoError(t, g.Exec(stmt).Error, stmt)
+	}
+
+	require.NoError(t, db.MigrateFirst(ctx, testsupport.Logger(), 7))
+
+	assert.Equal(t, []string{"ut-1"}, strs(t, g, "SELECT goal FROM assignments"))
+	assert.Error(t, g.Exec("INSERT INTO assignments (id, host_id, workspace_id, project_id, goal, created_at, updated_at) VALUES ('s2', 'h1', 'w1', 'p1', 'ut-1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
 }
 
 func TestMigrate_0006References(t *testing.T) {
@@ -390,13 +411,13 @@ func TestMigrate_0006DeletingAnAgentRemovesItsTagsAndAnAssignmentBlocksItsWorksp
 		"INSERT INTO projects (id, name, host_id, created_at, updated_at) VALUES ('p1', 'alpha', 'h1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
 		"INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a1', 'w1', 'impl', 'claude', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
 		"INSERT INTO agent_tags (id, agent_id, tag, created_at, updated_at) VALUES ('t1', 'a1', 'role:impl', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-		"INSERT INTO assignments (id, host_id, workspace_id, project_id, piece, created_at, updated_at) VALUES ('s1', 'h1', 'w1', 'p1', 'ut-1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+		"INSERT INTO assignments (id, host_id, workspace_id, project_id, goal, created_at, updated_at) VALUES ('s1', 'h1', 'w1', 'p1', 'ut-1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
 	} {
 		require.NoError(t, g.Exec(stmt).Error, stmt)
 	}
 
 	assert.Error(t, g.Exec("INSERT INTO agent_tags (id, agent_id, tag, created_at, updated_at) VALUES ('t2', 'a1', 'role:impl', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
-	assert.Error(t, g.Exec("INSERT INTO assignments (id, host_id, workspace_id, project_id, piece, created_at, updated_at) VALUES ('s2', 'h1', 'w1', 'p1', 'ut-1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
+	assert.Error(t, g.Exec("INSERT INTO assignments (id, host_id, workspace_id, project_id, goal, created_at, updated_at) VALUES ('s2', 'h1', 'w1', 'p1', 'ut-1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
 	assert.Error(t, g.Exec("DELETE FROM workspaces WHERE id = 'w1'").Error)
 	assert.Error(t, g.Exec("DELETE FROM projects WHERE id = 'p1'").Error)
 	require.NoError(t, g.Exec("DELETE FROM agents WHERE id = 'a1'").Error)

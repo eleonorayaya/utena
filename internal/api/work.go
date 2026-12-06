@@ -110,7 +110,7 @@ type WorkQuery struct {
 
 type WorkListResponse struct {
 	Items     []WorkItem `json:"items"`
-	NoPieces  bool       `json:"no_pieces,omitempty"`
+	NoGoals   bool       `json:"no_goals,omitempty"`
 	WaitingOn []WorkItem `json:"waiting_on"`
 }
 

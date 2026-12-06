@@ -251,7 +251,7 @@ func TestWorkWatch_MineReadyWakesForTasksTheAgentCouldTake(t *testing.T) {
 	assert.Equal(t, [][]string{p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly")}, p.args())
 }
 
-func TestWorkWatch_AnAgentWithNoPiecesIsToldOnceAndKeepsPolling(t *testing.T) {
+func TestWorkWatch_AnAgentWithNoGoalsIsToldOnceAndKeepsPolling(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
@@ -263,7 +263,7 @@ func TestWorkWatch_AnAgentWithNoPiecesIsToldOnceAndKeepsPolling(t *testing.T) {
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(task("ut-1.1", "open")), "", 0)
 
 	w.waitOut(taskCells("ut-1.1", "open"))
-	assert.Equal(t, "utena: work watch: no pieces are given to workspace ws\n", w.stderr.String())
+	assert.Equal(t, "utena: work watch: no goals are given to workspace ws\n", w.stderr.String())
 	assert.Equal(t, 4, w.stop())
 }
 

@@ -34,11 +34,11 @@ func (h *claimHook) Guard(ctx context.Context, ws string) error {
 	if h.utena == nil {
 		return nil
 	}
-	pieces, err := h.utena.ListPieces(ctx, ws)
+	goals, err := h.utena.ListGoals(ctx, ws)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
-	if len(pieces) == 0 {
+	if len(goals) == 0 {
 		return nil
 	}
 	claims, err := h.utena.WorkspaceClaims(ctx, ws)

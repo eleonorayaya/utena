@@ -14,8 +14,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 )
 
-func pieceJSON(id string, labels ...string) string {
-	return item(id, "Piece", "epic", "open", "", "", labels...)
+func goalJSON(id string, labels ...string) string {
+	return item(id, "Goal", "epic", "open", "", "", labels...)
 }
 
 func item(id, title, typ, status, assignee, parent string, labels ...string) string {
@@ -136,17 +136,17 @@ func TestWorkCaller_Refusals(t *testing.T) {
 	}
 }
 
-func TestWorkNew_APieceIsAnEpicWithTheProjectLabel(t *testing.T) {
+func TestWorkNew_AGoalIsAnEpicWithTheProjectLabel(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.add("host-a", "alpha")
 	p.shim.ReplyFor("create", "ut-p1\n", "", 0)
 
-	code, stdout, stderr := p.run("work", "new", "-p", "alpha", "A piece")
+	code, stdout, stderr := p.run("work", "new", "-p", "alpha", "A goal")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p1\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A piece", "-t", "epic", "-l", "project:alpha", "--silent")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha", "--silent")}, p.args())
 }
 
 func TestWorkNew_ATaskTakesTheParentsProject(t *testing.T) {
@@ -156,9 +156,9 @@ func TestWorkNew_ATaskTakesTheParentsProject(t *testing.T) {
 		parent string
 		want   []string
 	}{
-		"plain":             {nil, pieceJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"}},
-		"-p equal":          {[]string{"-p", "alpha"}, pieceJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"}},
-		"after and tags":    {[]string{"--after", "ut-p1.1", "--after", "ut-other.2", "--tag", "role:x", "--tag", "slow"}, pieceJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "--deps", "ut-p1.1,ut-other.2", "-l", "project:alpha,role:x,slow", "--silent"}},
+		"plain":             {nil, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"}},
+		"-p equal":          {[]string{"-p", "alpha"}, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"}},
+		"after and tags":    {[]string{"--after", "ut-p1.1", "--after", "ut-other.2", "--tag", "role:x", "--tag", "slow"}, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "--deps", "ut-p1.1,ut-other.2", "-l", "project:alpha,role:x,slow", "--silent"}},
 		"a split of a task": {nil, item("ut-p1", "Task", "task", "open", "", "ut-p0", "project:alpha", "role:y"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"}},
 	}
 	for name, tc := range tests {
@@ -181,7 +181,7 @@ func TestWorkNew_ATaskAsACallerRunsAsThatActor(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.withAgent("ws", "impl")
-	p.shim.ReplyFor("show", list(pieceJSON("ut-p1", "project:alpha")), "", 0)
+	p.shim.ReplyFor("show", list(goalJSON("ut-p1", "project:alpha")), "", 0)
 	p.shim.ReplyFor("create", "ut-p1.1\n", "", 0)
 
 	code, _, stderr := p.run("work", "new", "T", "--parent", "ut-p1", "-w", "ws", "--as", "impl")
@@ -195,7 +195,7 @@ func TestWorkNew_ATaskAsACallerRunsAsThatActor(t *testing.T) {
 func TestWorkNew_ATitleThatStartsWithADashReachesBdAttached(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("show", list(pieceJSON("ut-p1", "project:alpha")), "", 0)
+	p.shim.ReplyFor("show", list(goalJSON("ut-p1", "project:alpha")), "", 0)
 	p.shim.ReplyFor("create", "ut-p1.1\n", "", 0)
 
 	code, _, stderr := p.run("work", "new", "--parent", "ut-p1", "--", "-dash title")
@@ -212,9 +212,9 @@ func TestWorkNew_RulesThatCreateNothing(t *testing.T) {
 		code  int
 		msg   string
 	}{
-		"another project than the parent's": {list(pieceJSON("ut-p1", "project:alpha")), []string{"-p", "other"}, 1, "belongs to project alpha, not other"},
-		"a parent with no label":            {list(pieceJSON("ut-p1")), nil, 1, "ut-p1 has no project label"},
-		"a parent with two labels":          {list(pieceJSON("ut-p1", "project:a", "project:b")), nil, 1, "ut-p1 has more than one project label"},
+		"another project than the parent's": {list(goalJSON("ut-p1", "project:alpha")), []string{"-p", "other"}, 1, "belongs to project alpha, not other"},
+		"a parent with no label":            {list(goalJSON("ut-p1")), nil, 1, "ut-p1 has no project label"},
+		"a parent with two labels":          {list(goalJSON("ut-p1", "project:a", "project:b")), nil, 1, "ut-p1 has more than one project label"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -243,7 +243,7 @@ func TestWorkNew_RulesThatCreateNothing(t *testing.T) {
 		assert.Empty(t, p.writes())
 	})
 
-	t.Run("an unknown project for a piece", func(t *testing.T) {
+	t.Run("an unknown project for a goal", func(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 
@@ -258,18 +258,18 @@ func TestWorkNew_RulesThatCreateNothing(t *testing.T) {
 func TestWorkNew_UsageErrorsMakeNoBdCall(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
-		"a project tag":             {"work", "new", "T", "--parent", "ut-1", "--tag", "project:x"},
-		"a bad tag":                 {"work", "new", "T", "--parent", "ut-1", "--tag", "-x"},
-		"a bad id":                  {"work", "new", "T", "--parent", "bad id"},
-		"a bad after id":            {"work", "new", "T", "--parent", "ut-1", "--after", "a b"},
-		"no title":                  {"work", "new", "--parent", "ut-1"},
-		"an empty title":            {"work", "new", "", "--parent", "ut-1"},
-		"a title with a newline":    {"work", "new", "a\nb", "-p", "alpha"},
-		"after without a parent":    {"work", "new", "T", "-p", "alpha", "--after", "ut-1"},
-		"tag without a parent":      {"work", "new", "T", "-p", "alpha", "--tag", "x"},
-		"a piece without a project": {"work", "new", "T"},
-		"a bad project name":        {"work", "new", "T", "-p", "Bad Name"},
-		"two titles":                {"work", "new", "A", "B", "-p", "alpha"},
+		"a project tag":            {"work", "new", "T", "--parent", "ut-1", "--tag", "project:x"},
+		"a bad tag":                {"work", "new", "T", "--parent", "ut-1", "--tag", "-x"},
+		"a bad id":                 {"work", "new", "T", "--parent", "bad id"},
+		"a bad after id":           {"work", "new", "T", "--parent", "ut-1", "--after", "a b"},
+		"no title":                 {"work", "new", "--parent", "ut-1"},
+		"an empty title":           {"work", "new", "", "--parent", "ut-1"},
+		"a title with a newline":   {"work", "new", "a\nb", "-p", "alpha"},
+		"after without a parent":   {"work", "new", "T", "-p", "alpha", "--after", "ut-1"},
+		"tag without a parent":     {"work", "new", "T", "-p", "alpha", "--tag", "x"},
+		"a goal without a project": {"work", "new", "T"},
+		"a bad project name":       {"work", "new", "T", "-p", "Bad Name"},
+		"two titles":               {"work", "new", "A", "B", "-p", "alpha"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -344,7 +344,7 @@ func TestWorkLs_ListLines(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.Reply(list(
-		item("ut-1", "A piece", "epic", "open", "", "", "project:alpha"),
+		item("ut-1", "A goal", "epic", "open", "", "", "project:alpha"),
 		item("ut-1.1", "A task", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "role:x"),
 		item("ut-2", "A bug", "bug", "open", "", "", "project:a", "project:b"),
 		item("ut-3", "No label", "task", "open", "", ""),
@@ -354,7 +354,7 @@ func TestWorkLs_ListLines(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, "STATE   TITLE     HOLDER   WAITS ON  PROJECT  ID\npiece   A piece   -        -         alpha    ut-1\nactive    A task  ws.impl  -         alpha    ut-1.1\nready   A bug     -        -         a,b      ut-2\nready   No label  -        -         -        ut-3\n", stdout)
+	assert.Equal(t, "STATE   TITLE     HOLDER   WAITS ON  PROJECT  ID\ngoal    A goal    -        -         alpha    ut-1\nactive    A task  ws.impl  -         alpha    ut-1.1\nready   A bug     -        -         a,b      ut-2\nready   No label  -        -         -        ut-3\n", stdout)
 }
 
 func rawTask(id, title, status, parent string, after ...string) string {
@@ -369,7 +369,7 @@ func TestWorkLs_TheTreeNamesWhatATaskWaitsOnWithNoShowCall(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("list", list(
-		item("ut-1", "Piece", "epic", "open", "", "", "project:alpha"),
+		item("ut-1", "Goal", "epic", "open", "", "", "project:alpha"),
 		rawTask("ut-1.1", "Build", "open", "ut-1", "ut-7", "ut-8"),
 		item("ut-7", "Elsewhere", "task", "open", "", "ut-6", "project:beta"),
 	), "", 0)
@@ -377,7 +377,7 @@ func TestWorkLs_TheTreeNamesWhatATaskWaitsOnWithNoShowCall(t *testing.T) {
 	code, stdout, stderr := p.run("work", "ls", "-p", "alpha")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "STATE    TITLE    HOLDER  WAITS ON          PROJECT  ID\npiece    Piece    -       -                 alpha    ut-1\nwaiting    Build  -       Elsewhere (ut-7)  alpha    ut-1.1\n", stdout)
+	assert.Equal(t, "STATE    TITLE    HOLDER  WAITS ON          PROJECT  ID\ngoal     Goal     -       -                 alpha    ut-1\nwaiting    Build  -       Elsewhere (ut-7)  alpha    ut-1.1\n", stdout)
 	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
@@ -395,12 +395,12 @@ func TestWorkLs_JSONCarriesTheOpenItemsTheListedOnesWaitOn(t *testing.T) {
 func TestWorkLs_AllAsksBdForClosedItemsToo(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("list", list(item("ut-1", "Piece", "epic", "open", "", "", "project:alpha"), item("ut-1.1", "Plan", "task", "closed", "", "ut-1", "project:alpha")), "", 0)
+	p.shim.ReplyFor("list", list(item("ut-1", "Goal", "epic", "open", "", "", "project:alpha"), item("ut-1.1", "Plan", "task", "closed", "", "ut-1", "project:alpha")), "", 0)
 
 	code, stdout, stderr := p.run("work", "ls", "--all")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "STATE  TITLE   HOLDER  WAITS ON  PROJECT  ID\npiece  Piece   -       -         alpha    ut-1\ndone     Plan  -       -         alpha    ut-1.1\n", stdout)
+	assert.Equal(t, "STATE  TITLE   HOLDER  WAITS ON  PROJECT  ID\ngoal   Goal    -       -         alpha    ut-1\ndone     Plan  -       -         alpha    ut-1.1\n", stdout)
 	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "100", "--all", "--readonly")}, p.args())
 }
 
@@ -511,15 +511,15 @@ func TestWorkShow_OneItemWithItsNotesAndTasks(t *testing.T) {
 	assert.Equal(t, p.call("owner", "show", "ut-1.1", "ut-9", "--json", "--readonly"), calls[2])
 }
 
-func TestWorkShow_APieceWithNothingElse(t *testing.T) {
+func TestWorkShow_AGoalWithNothingElse(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:a", "project:b")), "", 0)
+	p.shim.ReplyFor("show", list(goalJSON("ut-1", "project:a", "project:b")), "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
 
 	_, stdout, _ := p.run("work", "show", "ut-1")
 
-	assert.Equal(t, "ut-1\tPiece\ntype: piece\nproject: a,b\nstatus: open\nholder: -\ntags: -\n", stdout)
+	assert.Equal(t, "ut-1\tGoal\ntype: goal\nproject: a,b\nstatus: open\nholder: -\ntags: -\n", stdout)
 }
 
 func TestWorkShow_ACloseReasonFollowsTheStatus(t *testing.T) {
@@ -585,12 +585,12 @@ func TestWorkShow_UsageErrors(t *testing.T) {
 func TestWorkLs_JSONIsTheListResponse(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.Reply(list(item("ut-1", "A piece", "epic", "open", "", "", "project:alpha")), "", 0)
+	p.shim.Reply(list(item("ut-1", "A goal", "epic", "open", "", "", "project:alpha")), "", 0)
 
 	code, stdout, stderr := p.run("work", "ls", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"items":[{"id":"ut-1","title":"A piece","type":"piece","status":"open","projects":["alpha"],"tags":[],"after":[]}],"waiting_on":[]}`+"\n", stdout)
+	assert.Equal(t, `{"items":[{"id":"ut-1","title":"A goal","type":"goal","status":"open","projects":["alpha"],"tags":[],"after":[]}],"waiting_on":[]}`+"\n", stdout)
 }
 
 func TestWorkLs_JSONOfNothingIsAnEmptyList(t *testing.T) {
@@ -604,7 +604,7 @@ func TestWorkLs_JSONOfNothingIsAnEmptyList(t *testing.T) {
 	assert.Equal(t, `{"items":[],"waiting_on":[]}`+"\n", stdout)
 }
 
-func TestWorkLs_JSONWithNoPiecesSaysSoOnBothStreams(t *testing.T) {
+func TestWorkLs_JSONWithNoGoalsSaysSoOnBothStreams(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
@@ -612,8 +612,8 @@ func TestWorkLs_JSONWithNoPiecesSaysSoOnBothStreams(t *testing.T) {
 	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"items":[],"no_pieces":true,"waiting_on":[]}`+"\n", stdout)
-	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\nutena: work ls: no pieces are given to workspace ws\n", stderr)
+	assert.Equal(t, `{"items":[],"no_goals":true,"waiting_on":[]}`+"\n", stdout)
+	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\nutena: work ls: no goals are given to workspace ws\n", stderr)
 	p.noCalls()
 }
 
@@ -770,7 +770,7 @@ type moveTree struct {
 
 func (m moveTree) setup(rootLabels, c1Labels, g1Labels []string) {
 	p := m.p
-	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(item("ut-1", "Piece", "epic", "open", "", "", rootLabels...)), "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(item("ut-1", "Goal", "epic", "open", "", "", rootLabels...)), "", 0)
 	p.shim.ReplyWhen([]string{"children", "ut-1"}, list(
 		item("ut-1.1", "One", "task", "open", "", "ut-1", c1Labels...),
 		item("ut-1.2", "Two", "task", "open", "", "ut-1", "project:new")), "", 0)
@@ -850,7 +850,7 @@ func TestWorkMove_ATaskWithAParentIsRefusedWithNoLabelCall(t *testing.T) {
 	code, _, stderr := p.run("work", "move", "ut-1.1", "-p", "new")
 
 	assert.Equal(t, 1, code, stderr)
-	assert.Contains(t, stderr, "ut-1.1 is a task of ut-1; move the piece")
+	assert.Contains(t, stderr, "ut-1.1 is a task of ut-1; move the goal")
 	assert.Empty(t, p.writes())
 	assert.Len(t, p.args(), 1)
 }
@@ -859,7 +859,7 @@ func TestWorkMove_MoreThanFiveHundredItemsExitOneBeforeAnyChange(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.add("host-a", "new")
-	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(pieceJSON("ut-1", "project:old")), "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(goalJSON("ut-1", "project:old")), "", 0)
 	var kids []string
 	for i := 0; i < 500; i++ {
 		kids = append(kids, item(fmt.Sprintf("ut-1.%d", i), "T", "task", "open", "", "ut-1", "project:old"))
@@ -915,14 +915,14 @@ func TestWorkMove_UnknownProjectUnknownItemAndUsage(t *testing.T) {
 func TestWork_EveryCommandExitsFourWhenBdCannotBeRun(t *testing.T) {
 	t.Parallel()
 	commands := map[string][]string{
-		"new a piece": {"work", "new", "-p", "alpha", "T"},
-		"new a task":  {"work", "new", "T", "--parent", "ut-1"},
-		"ls":          {"work", "ls"},
-		"show":        {"work", "show", "ut-1"},
-		"note":        {"work", "note", "ut-1", "x"},
-		"tag":         {"work", "tag", "ut-1", "x"},
-		"close":       {"work", "close", "ut-1"},
-		"move":        {"work", "move", "ut-1", "-p", "alpha"},
+		"new a goal": {"work", "new", "-p", "alpha", "T"},
+		"new a task": {"work", "new", "T", "--parent", "ut-1"},
+		"ls":         {"work", "ls"},
+		"show":       {"work", "show", "ut-1"},
+		"note":       {"work", "note", "ut-1", "x"},
+		"tag":        {"work", "tag", "ut-1", "x"},
+		"close":      {"work", "close", "ut-1"},
+		"move":       {"work", "move", "ut-1", "-p", "alpha"},
 	}
 	for _, tc := range unavailableCases() {
 		if tc.projectOnly {
@@ -951,7 +951,7 @@ func TestWork_ReadsAreReadOnlyAndWritesAreNot(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.add("host-a", "alpha")
 	p.add("host-a", "new")
-	p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:alpha")), "", 0)
+	p.shim.ReplyFor("show", list(goalJSON("ut-1", "project:alpha")), "", 0)
 	p.shim.ReplyFor("create", "ut-1.1\n", "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
 	p.shim.ReplyFor("list", "[]", "", 0)
@@ -991,7 +991,7 @@ func TestWorkMove_AWalkThatCannotBeReadExitsFourBeforeAnyChange(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.add("host-a", "new")
-	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(pieceJSON("ut-1", "project:old")), "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-1"}, list(goalJSON("ut-1", "project:old")), "", 0)
 	p.shim.ReplyWhen([]string{"children", "ut-1"}, "garbage", "", 0)
 
 	code, _, stderr := p.run("work", "move", "ut-1", "-p", "new")
@@ -1068,7 +1068,7 @@ func TestWorkLs_MineReadyIsTheFlatTableAndStatesTheScope(t *testing.T) {
 	code, stdout, stderr := p.run("work", "ls", "--mine", "--ready", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\n", stderr)
+	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\n", stdout)
 }
 

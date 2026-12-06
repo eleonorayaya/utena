@@ -100,7 +100,7 @@ type Assignment struct {
 	HostID      string
 	WorkspaceID string
 	ProjectID   string
-	Piece       string
+	Goal        string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }

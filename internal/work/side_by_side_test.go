@@ -64,9 +64,9 @@ func TestClient_TallyRefusesABadProjectWithNoCall(t *testing.T) {
 	assert.Empty(t, f.shim.Calls())
 }
 
-var readyPieces = []api.Piece{{ID: "ut-1", Project: "alpha"}, {ID: "ut-2", Project: "alpha"}, {ID: "ut-3", Project: "beta"}}
+var readyGoals = []api.Goal{{ID: "ut-1", Project: "alpha"}, {ID: "ut-2", Project: "alpha"}, {ID: "ut-3", Project: "beta"}}
 
-func TestClient_ListScopedReadyAsksEveryPieceAtOnceAndKeepsTheIdOrder(t *testing.T) {
+func TestClient_ListScopedReadyAsksEveryGoalAtOnceAndKeepsTheIdOrder(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
 	f.shim.Rendezvous(3, 10*time.Second)
@@ -74,7 +74,7 @@ func TestClient_ListScopedReadyAsksEveryPieceAtOnceAndKeepsTheIdOrder(t *testing
 		f.shim.ReplyWhen([]string{"ready", "--parent", id}, array(listed(id+".1", "task", []string{"project:x"})), "", 0)
 	}
 
-	got, err := f.client.ListScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: readyPieces, Kind: work.ListReady})
+	got, err := f.client.ListScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Goals: readyGoals, Kind: work.ListReady})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ut-1.1", "ut-2.1", "ut-3.1"}, idsOf(got))
@@ -93,7 +93,7 @@ func TestClient_ListScopedReadyCapsAtAHundredWhenAssembling(t *testing.T) {
 		f.shim.ReplyWhen([]string{"ready", "--parent", id}, array(items...), "", 0)
 	}
 
-	got, err := f.client.ListScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: readyPieces, Kind: work.ListReady})
+	got, err := f.client.ListScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Goals: readyGoals, Kind: work.ListReady})
 
 	require.NoError(t, err)
 	require.Len(t, got, 100)
@@ -108,7 +108,7 @@ func TestClient_ListScopedBlockedAsksEveryProjectAtOnceInNameOrder(t *testing.T)
 	f.shim.ReplyWhen([]string{"blocked", "-l", "project:alpha"}, array(listed("ut-1.1", "task", []string{"project:alpha"})), "", 0)
 	f.shim.ReplyWhen([]string{"blocked", "-l", "project:beta"}, array(listed("ut-3.1", "task", []string{"project:beta"}), listed("ut-9.1", "task", []string{"project:beta"})), "", 0)
 
-	got, err := f.client.ListScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: readyPieces, Kind: work.ListBlocked})
+	got, err := f.client.ListScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Goals: readyGoals, Kind: work.ListBlocked})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ut-1.1", "ut-3.1"}, idsOf(got))
@@ -121,7 +121,7 @@ func TestClient_ListScopedBlockedReturnsTheErrorOfAFailingProject(t *testing.T) 
 	f.shim.ReplyWhen([]string{"blocked", "-l", "project:beta"}, "", "database is down", 1)
 	f.shim.ReplyWhen([]string{"blocked", "-l", "project:alpha"}, "[]", "", 0)
 
-	_, err := f.client.ListScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Pieces: readyPieces, Kind: work.ListBlocked})
+	_, err := f.client.ListScoped(context.Background(), "ws-a.impl", work.ScopedOptions{Goals: readyGoals, Kind: work.ListBlocked})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "database is down")

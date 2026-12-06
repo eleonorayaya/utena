@@ -173,7 +173,7 @@ func TestWorkAssign_APersonIsRefusedBeforeAnyClaim(t *testing.T) {
 		show   string
 		status int
 	}{
-		"a piece":                  {`{"person":"bob"}`, `[{"id":"ut-1","title":"T","status":"open","issue_type":"epic"}]`, http.StatusConflict},
+		"a goal":                   {`{"person":"bob"}`, `[{"id":"ut-1","title":"T","status":"open","issue_type":"epic"}]`, http.StatusConflict},
 		"a task that is not ready": {`{"person":"bob"}`, `[{"id":"ut-1.1","title":"T","status":"in_progress","issue_type":"task"}]`, http.StatusConflict},
 		"a person and a workspace": {`{"person":"bob","workspace":"ws-a"}`, readyTask, http.StatusBadRequest},
 		"a bad name":               {`{"person":"-bob"}`, readyTask, http.StatusBadRequest},

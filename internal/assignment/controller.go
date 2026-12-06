@@ -25,11 +25,11 @@ func NewController(service *Service, logger *slog.Logger) *Controller {
 
 func (c *Controller) Routes() chi.Router {
 	r := chi.NewRouter()
-	r.Put("/workspaces/{workspace}/pieces/{id}", c.Assign)
-	r.Delete("/workspaces/{workspace}/pieces/{id}", c.Release)
-	r.Get("/workspaces/{workspace}/pieces", c.List)
-	r.Get("/hosts/{host}/pieces/{id}", c.Holder)
-	r.Put("/hosts/{host}/pieces/{id}/project", c.SetProject)
+	r.Put("/workspaces/{workspace}/goals/{id}", c.Assign)
+	r.Delete("/workspaces/{workspace}/goals/{id}", c.Release)
+	r.Get("/workspaces/{workspace}/goals", c.List)
+	r.Get("/hosts/{host}/goals/{id}", c.Holder)
+	r.Put("/hosts/{host}/goals/{id}/project", c.SetProject)
 	return r
 }
 
@@ -38,7 +38,7 @@ func (c *Controller) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (c *Controller) project(w http.ResponseWriter, r *http.Request) (string, bool) {
-	var req api.PieceProjectRequest
+	var req api.GoalProjectRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
@@ -69,12 +69,12 @@ func (c *Controller) Release(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Controller) List(w http.ResponseWriter, r *http.Request) {
-	pieces, err := c.service.List(r.Context(), chi.URLParam(r, "workspace"))
+	goals, err := c.service.List(r.Context(), chi.URLParam(r, "workspace"))
 	if err != nil {
 		c.fail(w, r, err)
 		return
 	}
-	render.JSON(w, http.StatusOK, api.PieceListResponse{Pieces: pieces})
+	render.JSON(w, http.StatusOK, api.GoalListResponse{Goals: goals})
 }
 
 func (c *Controller) Holder(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +83,7 @@ func (c *Controller) Holder(w http.ResponseWriter, r *http.Request) {
 		c.fail(w, r, err)
 		return
 	}
-	render.JSON(w, http.StatusOK, api.PieceHolderResponse{Piece: holder})
+	render.JSON(w, http.StatusOK, api.GoalHolderResponse{Goal: holder})
 }
 
 func (c *Controller) SetProject(w http.ResponseWriter, r *http.Request) {

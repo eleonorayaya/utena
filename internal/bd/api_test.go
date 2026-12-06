@@ -136,7 +136,7 @@ func TestAPI_EachWriteSendsTheActorAndTheRightBody(t *testing.T) {
 		answer string
 		out    string
 	}{
-		{"create an epic", []string{"create", "--title=Piece", "-t", "epic", "-l", "project:demo", "--silent"}, "POST", "/issues", `{"title":"Piece","issue_type":"epic","priority":2,"actor":"w.a","labels":["project:demo"],"metadata":{"creator":"w.a"}}`, `{"id":"ut-7"}`, "ut-7\n"},
+		{"create an epic", []string{"create", "--title=Goal", "-t", "epic", "-l", "project:demo", "--silent"}, "POST", "/issues", `{"title":"Goal","issue_type":"epic","priority":2,"actor":"w.a","labels":["project:demo"],"metadata":{"creator":"w.a"}}`, `{"id":"ut-7"}`, "ut-7\n"},
 		{"create a task", []string{"create", "--title=Task", "-t", "task", "--parent", "ut-7", "--deps", "ut-3,ut-4", "-l", "project:demo,x", "--silent"}, "POST", "/issues", `{"title":"Task","issue_type":"task","priority":2,"actor":"w.a","parent_id":"ut-7","labels":["project:demo","x"],"dependencies":[{"target_id":"ut-3","type":"blocks"},{"target_id":"ut-4","type":"blocks"}],"metadata":{"creator":"w.a"}}`, `{"id":"ut-7.1"}`, "ut-7.1\n"},
 		{"note", []string{"note", "ut-1", "--", "-hello there"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"append_notes":"-hello there"}}`, `{}`, ""},
 		{"label add", []string{"label", "add", "ut-1", "a,b"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"add_labels":["a","b"]}}`, `{}`, ""},

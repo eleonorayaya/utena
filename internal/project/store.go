@@ -13,9 +13,9 @@ import (
 )
 
 var (
-	ErrNotFound  = apperror.New(apperror.NotFound, "project not found")
-	ErrExists    = apperror.New(apperror.Conflict, "project exists")
-	ErrHasPieces = apperror.New(apperror.Conflict, "project has pieces given to workspaces")
+	ErrNotFound = apperror.New(apperror.NotFound, "project not found")
+	ErrExists   = apperror.New(apperror.Conflict, "project exists")
+	ErrHasGoals = apperror.New(apperror.Conflict, "project has goals given to workspaces")
 )
 
 type Store struct {
@@ -116,7 +116,7 @@ func (s *Store) Delete(ctx context.Context, hostID, name string) error {
 	defer cancel()
 	res := s.db.Gorm().WithContext(ctx).Where("host_id = ? AND name = ?", hostID, name).Delete(&model.Project{})
 	if database.IsRestrictViolation(res.Error) {
-		return ErrHasPieces
+		return ErrHasGoals
 	}
 	if res.Error != nil {
 		return fmt.Errorf("delete project: %w", res.Error)

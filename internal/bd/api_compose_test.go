@@ -33,7 +33,7 @@ func claimsOf(f *fake) []string {
 	return ids
 }
 
-func TestAPI_TheScopedClaimListsReadyTasksOfThePieceAndClaimsTheFirstOne(t *testing.T) {
+func TestAPI_TheScopedClaimListsReadyTasksOfTheGoalAndClaimsTheFirstOne(t *testing.T) {
 	t.Parallel()
 	f := newFake(t, func(s seen) reply {
 		switch {

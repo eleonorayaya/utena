@@ -60,7 +60,7 @@ func TestClient_CloseWithoutForceNeverReadsOrForces(t *testing.T) {
 	assert.Equal(t, [][]string{{"close", "t-1.1"}}, f.args())
 }
 
-func TestClient_CloseWithForceRefusesAPiece(t *testing.T) {
+func TestClient_CloseWithForceRefusesAGoal(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("show", `[{"id":"t-1","title":"A","status":"open","issue_type":"epic"}]`, "", 0)
@@ -82,7 +82,7 @@ func TestClient_AddAfterAddsOneDependencyPerIDToATask(t *testing.T) {
 	assert.Equal(t, [][]string{{"show", "t-1.1", "--json", "--readonly"}, {"dep", "add", "t-1.1", "t-2"}, {"dep", "add", "t-1.1", "t-3"}}, f.args())
 }
 
-func TestClient_AddAfterRefusesAPieceAndBadIDsWithoutAChange(t *testing.T) {
+func TestClient_AddAfterRefusesAGoalAndBadIDsWithoutAChange(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("show", `[{"id":"t-1","title":"A","status":"open","issue_type":"epic"}]`, "", 0)

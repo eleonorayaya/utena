@@ -44,16 +44,16 @@ func (p *projectWorld) team(tags ...string) {
 	require.NoError(p.t, err)
 }
 
-func (p *projectWorld) give(ws, piece, project string) {
+func (p *projectWorld) give(ws, goal, project string) {
 	p.t.Helper()
-	require.NoError(p.t, p.client.AssignPiece(context.Background(), ws, piece, project))
+	require.NoError(p.t, p.client.AssignGoal(context.Background(), ws, goal, project))
 }
 
-func (p *projectWorld) held(ws string) []api.Piece {
+func (p *projectWorld) held(ws string) []api.Goal {
 	p.t.Helper()
-	pieces, err := p.client.ListPieces(context.Background(), ws)
+	goals, err := p.client.ListGoals(context.Background(), ws)
 	require.NoError(p.t, err)
-	return pieces
+	return goals
 }
 
 func (p *projectWorld) noCalls() {
@@ -148,32 +148,32 @@ func TestWorkCaller_AVariablePairIsPatternAndUtenaServerChecked(t *testing.T) {
 	}
 }
 
-func TestWorkAssign_APieceRecordsItForTheWorkspace(t *testing.T) {
+func TestWorkAssign_AGoalRecordsItForTheWorkspace(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
-	p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:alpha")), "", 0)
+	p.shim.ReplyFor("show", list(goalJSON("ut-1", "project:alpha")), "", 0)
 
 	code, stdout, stderr := p.run("work", "assign", "ut-1", "-w", "ws")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
 	assert.Equal(t, [][]string{p.call("owner", "show", "ut-1", "--json", "--readonly")}, p.args())
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "alpha"}}, p.held("ws"))
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "alpha"}}, p.held("ws"))
 }
 
-func TestWorkAssign_APieceIsRefusedWithNothingRecorded(t *testing.T) {
+func TestWorkAssign_AGoalIsRefusedWithNothingRecorded(t *testing.T) {
 	t.Parallel()
-	closedPiece := "{\"id\":\"ut-1\",\"title\":\"P\",\"status\":\"closed\",\"issue_type\":\"epic\",\"labels\":[\"project:alpha\"]}"
+	closedGoal := "{\"id\":\"ut-1\",\"title\":\"P\",\"status\":\"closed\",\"issue_type\":\"epic\",\"labels\":[\"project:alpha\"]}"
 	tests := map[string]struct {
 		show string
 		msg  string
 	}{
-		"a task and no agent name": {list(taskWith("ut-1", "open", "")), "is a task, not a piece"},
-		"a piece with a parent":    {list(item("ut-1", "P", "epic", "open", "", "ut-0", "project:alpha")), "is inside ut-0"},
-		"a closed piece":           {list(closedPiece), "is closed"},
-		"no project label":         {list(pieceJSON("ut-1")), "has no project label"},
-		"two project labels":       {list(pieceJSON("ut-1", "project:alpha", "project:beta")), "has more than one project label"},
+		"a task and no agent name": {list(taskWith("ut-1", "open", "")), "is a task, not a goal"},
+		"a goal with a parent":     {list(item("ut-1", "P", "epic", "open", "", "ut-0", "project:alpha")), "is inside ut-0"},
+		"a closed goal":            {list(closedGoal), "is closed"},
+		"no project label":         {list(goalJSON("ut-1")), "has no project label"},
+		"two project labels":       {list(goalJSON("ut-1", "project:alpha", "project:beta")), "has more than one project label"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -200,12 +200,12 @@ func TestWorkAssign_RecordRefusals(t *testing.T) {
 		p := newProjectWorld(t, "host-a")
 		p.team()
 		p.give("other", "ut-1", "alpha")
-		p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:alpha")), "", 0)
+		p.shim.ReplyFor("show", list(goalJSON("ut-1", "project:alpha")), "", 0)
 
 		code, _, stderr := p.run("work", "assign", "ut-1", "-w", "ws")
 
 		assert.Equal(t, 1, code, stderr)
-		assert.Contains(t, stderr, "piece ut-1 is held by workspace other")
+		assert.Contains(t, stderr, "goal ut-1 is held by workspace other")
 		assert.Empty(t, p.held("ws"))
 	})
 	t.Run("an unknown workspace", func(t *testing.T) {
@@ -222,14 +222,14 @@ func TestWorkAssign_RecordRefusals(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 		p.team()
-		p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:ghost")), "", 0)
+		p.shim.ReplyFor("show", list(goalJSON("ut-1", "project:ghost")), "", 0)
 
 		code, _, stderr := p.run("work", "assign", "ut-1", "-w", "ws")
 
 		assert.Equal(t, 3, code, stderr)
 		assert.Empty(t, p.held("ws"))
 	})
-	t.Run("an unknown piece", func(t *testing.T) {
+	t.Run("an unknown goal", func(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 		p.team()
@@ -326,13 +326,13 @@ func TestWorkAssign_ATaskIsClaimedAsThePersonNamed(t *testing.T) {
 	}
 }
 
-func TestWorkAssign_APieceOrABlockedTaskIsRefusedForAPersonWithNoClaim(t *testing.T) {
+func TestWorkAssign_AGoalOrABlockedTaskIsRefusedForAPersonWithNoClaim(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
 		show string
 		msg  string
 	}{
-		"a piece":       {list(item("ut-1", "A piece", "epic", "open", "", "", "project:alpha")), "ut-1.2 is not ready: it is a piece, not a task"},
+		"a goal":        {list(item("ut-1", "A goal", "epic", "open", "", "", "project:alpha")), "ut-1.2 is not ready: it is a goal, not a task"},
 		"a blocked one": {list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "ut-1.2 is not ready: it waits for ut-1.1 (open)"},
 	}
 	for name, tc := range tests {
@@ -364,7 +364,7 @@ func TestWorkAssign_ATaskIsRefusedWithNoClaim(t *testing.T) {
 		"blocked by an open task":       {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "impl", 1, "ut-1.2 is not ready: it waits for ut-1.1 (open)", 1},
 		"blocked by a task in progress": {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "in_progress"))), "impl", 1, "it waits for ut-1.1 (in_progress)", 1},
 		"not open":                      {"ut-1.2", list(taskWith("ut-1.2", "in_progress", "ws.other")), "impl", 1, "its status is in_progress", 1},
-		"the piece itself":              {"ut-1", list(pieceJSON("ut-1", "project:alpha")), "impl", 1, "it is a piece, not a task", 1},
+		"the goal itself":               {"ut-1", list(goalJSON("ut-1", "project:alpha")), "impl", 1, "it is a goal, not a task", 1},
 		"an agent that is not recorded": {"ut-1.2", list(taskWith("ut-1.2", "open", "")), "ghost", 3, "agent ghost is not in workspace ws on the utena server", 0},
 	}
 	for name, tc := range tests {
@@ -386,15 +386,15 @@ func TestWorkAssign_ATaskIsRefusedWithNoClaim(t *testing.T) {
 	}
 }
 
-func TestWorkAssign_ATaskOutsideTheWorkspacesPiecesIsClaimedAsThatAgent(t *testing.T) {
+func TestWorkAssign_ATaskOutsideTheWorkspacesGoalsIsClaimedAsThatAgent(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
 		id   string
 		give bool
 	}{
-		"a piece of another workspace": {"ut-2.1", true},
-		"a similar looking prefix":     {"ut-10.1", true},
-		"a workspace with no pieces":   {"ut-3.1", false},
+		"a goal of another workspace": {"ut-2.1", true},
+		"a similar looking prefix":    {"ut-10.1", true},
+		"a workspace with no goals":   {"ut-3.1", false},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -419,7 +419,7 @@ func TestWorkAssign_ATaskOutsideTheWorkspacesPiecesIsClaimedAsThatAgent(t *testi
 	}
 }
 
-func TestWorkAssign_ATaskOutsideTheWorkspacesPiecesStillNeedsAnExistingAgentAndToBeReady(t *testing.T) {
+func TestWorkAssign_ATaskOutsideTheWorkspacesGoalsStillNeedsAnExistingAgentAndToBeReady(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
@@ -491,13 +491,13 @@ func TestWorkTake_WithAnIdRefusals(t *testing.T) {
 		msg  string
 		bd   int
 	}{
-		"out of scope":               {"ut-2.1", list(taskWith("ut-2.1", "open", "")), "ut-2.1 is not in a piece given to workspace ws", 0},
-		"a similar looking prefix":   {"ut-10.1", list(taskWith("ut-10.1", "open", "")), "is not in a piece given to workspace ws", 0},
+		"out of scope":               {"ut-2.1", list(taskWith("ut-2.1", "open", "")), "ut-2.1 is not in a goal given to workspace ws", 0},
+		"a similar looking prefix":   {"ut-10.1", list(taskWith("ut-10.1", "open", "")), "is not in a goal given to workspace ws", 0},
 		"blocked by an open task":    {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "ut-1.2 is not ready: it waits for ut-1.1 (open)", 1},
 		"blocked by one in progress": {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "in_progress"))), "it waits for ut-1.1 (in_progress)", 1},
 		"not open":                   {"ut-1.2", list(taskWith("ut-1.2", "closed", "")), "its status is closed", 1},
 		"held by another":            {"ut-1.2", list(taskWith("ut-1.2", "in_progress", "other.x")), "its status is in_progress", 1},
-		"a piece id":                 {"ut-1", list(pieceJSON("ut-1", "project:alpha")), "ut-1 is not ready: it is a piece, not a task", 1},
+		"a goal id":                  {"ut-1", list(goalJSON("ut-1", "project:alpha")), "ut-1 is not ready: it is a goal, not a task", 1},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -563,7 +563,7 @@ func TestWorkTake_ATaglessAgentCanStillTakeAnId(t *testing.T) {
 	assert.Equal(t, p.call("ws.impl", "update", "ut-1.2", "--claim"), p.args()[1])
 }
 
-func TestWorkTake_WithoutAnIdClaimsPerPieceInOrderWithTheAgentsTags(t *testing.T) {
+func TestWorkTake_WithoutAnIdClaimsPerGoalInOrderWithTheAgentsTags(t *testing.T) {
 	t.Parallel()
 	claimed := list(taskWith("ut-2.1", "in_progress", "ws.impl"))
 	tests := map[string]struct {
@@ -573,7 +573,7 @@ func TestWorkTake_WithoutAnIdClaimsPerPieceInOrderWithTheAgentsTags(t *testing.T
 		wantOut string
 		stderr  string
 	}{
-		"the first piece has one": {claimed, "[]", []string{"ut-1"}, "ut-2.1\tT\n", ""},
+		"the first goal has one":  {claimed, "[]", []string{"ut-1"}, "ut-2.1\tT\n", ""},
 		"only the second has one": {"[]", claimed, []string{"ut-1", "ut-2"}, "ut-2.1\tT\n", ""},
 		"neither has one":         {"[]", "[]", []string{"ut-1", "ut-2"}, "", "utena: work take: nothing ready\n"},
 	}
@@ -593,8 +593,8 @@ func TestWorkTake_WithoutAnIdClaimsPerPieceInOrderWithTheAgentsTags(t *testing.T
 			assert.Equal(t, tc.wantOut, stdout)
 			assert.Equal(t, tc.stderr, stderr)
 			var want [][]string
-			for _, piece := range tc.calls {
-				want = append(want, p.call("ws.impl", "ready", "--parent", piece, "-t", "task", "-l", "role:impl", "-l", "slow", "--claim", "--json", "--limit", "1"))
+			for _, goal := range tc.calls {
+				want = append(want, p.call("ws.impl", "ready", "--parent", goal, "-t", "task", "-l", "role:impl", "-l", "slow", "--claim", "--json", "--limit", "1"))
 			}
 			assert.Equal(t, want, p.args())
 		})
@@ -603,7 +603,7 @@ func TestWorkTake_WithoutAnIdClaimsPerPieceInOrderWithTheAgentsTags(t *testing.T
 
 func TestWorkTake_WithoutAnIdRefusals(t *testing.T) {
 	t.Parallel()
-	t.Run("no pieces", func(t *testing.T) {
+	t.Run("no goals", func(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 		p.team("role:impl")
@@ -691,12 +691,12 @@ func TestWorkRelease_BdRefusalsOfATaskPassThrough(t *testing.T) {
 	}
 }
 
-func TestWorkRelease_APieceWithNoTaskInProgressIsGivenBack(t *testing.T) {
+func TestWorkRelease_AGoalWithNoTaskInProgressIsGivenBack(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
 	p.give("ws", "ut-pj", "alpha")
-	p.shim.ReplyFor("show", list(pieceJSON("ut-pj", "project:alpha")), "", 0)
+	p.shim.ReplyFor("show", list(goalJSON("ut-pj", "project:alpha")), "", 0)
 	p.shim.ReplyFor("list", list(taskWith("ut-pjx.1", "in_progress", "other.x"), taskWith("ut-2.1", "in_progress", "other.x")), "", 0)
 
 	code, stdout, stderr := p.run("work", "release", "ut-pj")
@@ -710,12 +710,12 @@ func TestWorkRelease_APieceWithNoTaskInProgressIsGivenBack(t *testing.T) {
 	assert.Empty(t, p.held("ws"))
 }
 
-func TestWorkRelease_ATaskInProgressUnderThePieceRefusesAndKeepsTheRow(t *testing.T) {
+func TestWorkRelease_ATaskInProgressUnderTheGoalRefusesAndKeepsTheRow(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
 	p.give("ws", "ut-pj", "alpha")
-	p.shim.ReplyFor("show", list(pieceJSON("ut-pj", "project:alpha")), "", 0)
+	p.shim.ReplyFor("show", list(goalJSON("ut-pj", "project:alpha")), "", 0)
 	p.shim.ReplyFor("list", list(taskWith("ut-pj.2.1", "in_progress", "ws.impl")), "", 0)
 
 	code, stdout, stderr := p.run("work", "release", "ut-pj")
@@ -723,18 +723,18 @@ func TestWorkRelease_ATaskInProgressUnderThePieceRefusesAndKeepsTheRow(t *testin
 	assert.Equal(t, 1, code, stderr)
 	assert.Empty(t, stdout)
 	assert.Equal(t, "utena: work release: task ut-pj.2.1 is held by ws.impl; release it first\n", stderr)
-	assert.Equal(t, []api.Piece{{ID: "ut-pj", Project: "alpha"}}, p.held("ws"))
+	assert.Equal(t, []api.Goal{{ID: "ut-pj", Project: "alpha"}}, p.held("ws"))
 }
 
-func TestWorkRelease_AClosedPieceCanBeReleasedAndAPieceNobodyHoldsIsRefused(t *testing.T) {
+func TestWorkRelease_AClosedGoalCanBeReleasedAndAGoalNobodyHoldsIsRefused(t *testing.T) {
 	t.Parallel()
-	closedPiece := "{\"id\":\"ut-1\",\"title\":\"P\",\"status\":\"closed\",\"issue_type\":\"epic\",\"labels\":[\"project:alpha\"]}"
+	closedGoal := "{\"id\":\"ut-1\",\"title\":\"P\",\"status\":\"closed\",\"issue_type\":\"epic\",\"labels\":[\"project:alpha\"]}"
 	t.Run("closed", func(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 		p.team()
 		p.give("ws", "ut-1", "alpha")
-		p.shim.ReplyFor("show", list(closedPiece), "", 0)
+		p.shim.ReplyFor("show", list(closedGoal), "", 0)
 		p.shim.ReplyFor("list", "[]", "", 0)
 
 		code, _, stderr := p.run("work", "release", "ut-1")
@@ -746,7 +746,7 @@ func TestWorkRelease_AClosedPieceCanBeReleasedAndAPieceNobodyHoldsIsRefused(t *t
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 		p.team()
-		p.shim.ReplyFor("show", list(closedPiece), "", 0)
+		p.shim.ReplyFor("show", list(closedGoal), "", 0)
 
 		code, stdout, stderr := p.run("work", "release", "ut-1")
 
@@ -763,7 +763,7 @@ func TestWorkRelease_AClosedPieceCanBeReleasedAndAPieceNobodyHoldsIsRefused(t *t
 		code, _, stderr := p.run("work", "release", "ut-5")
 
 		assert.Equal(t, 1, code, stderr)
-		assert.Contains(t, stderr, "only tasks and pieces can be released")
+		assert.Contains(t, stderr, "only tasks and goals can be released")
 		assert.Empty(t, p.writes())
 	})
 	t.Run("a bad id", func(t *testing.T) {
@@ -792,7 +792,7 @@ func TestWorkLs_AnAgentCallerReadsTheOpenSetOnceAndKeepsOnlyItemsInScope(t *test
 	t.Parallel()
 	p := scopeWorld(t)
 	p.shim.ReplyFor("list", list(item("ut-9.1", "B", "task", "open", "", "ut-9", "project:beta"),
-		item("ut-1", "Piece one", "epic", "open", "", "", "project:alpha"),
+		item("ut-1", "Goal one", "epic", "open", "", "", "project:alpha"),
 		item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha"),
 		item("ut-3.1", "Another workspace", "task", "open", "", "ut-3", "project:alpha"),
 		item("ut-10.1", "Similar", "task", "open", "", "ut-10", "project:alpha"),
@@ -802,8 +802,8 @@ func TestWorkLs_AnAgentCallerReadsTheOpenSetOnceAndKeepsOnlyItemsInScope(t *test
 	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\n", stderr)
-	assert.Equal(t, "STATE  TITLE      HOLDER  WAITS ON  PROJECT  ID\npiece  Piece one  -       -         alpha    ut-1\nready    A        -       -         alpha    ut-1.1\nready  Deep       -       -         alpha    ut-2.4.1\nready  B          -       -         beta     ut-9.1\n", stdout)
+	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
+	assert.Equal(t, "STATE  TITLE     HOLDER  WAITS ON  PROJECT  ID\ngoal   Goal one  -       -         alpha    ut-1\nready    A       -       -         alpha    ut-1.1\nready  Deep      -       -         alpha    ut-2.4.1\nready  B         -       -         beta     ut-9.1\n", stdout)
 	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
@@ -818,7 +818,7 @@ func TestWorkLs_AnAgentCallerHonoursTheProjectAndTagFlags(t *testing.T) {
 	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
-func TestWorkLs_AnAgentCallersReadyIsOneCallPerPieceInIdOrder(t *testing.T) {
+func TestWorkLs_AnAgentCallersReadyIsOneCallPerGoalInIdOrder(t *testing.T) {
 	t.Parallel()
 	p := scopeWorld(t)
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
@@ -836,7 +836,7 @@ func TestWorkLs_AnAgentCallersReadyIsOneCallPerPieceInIdOrder(t *testing.T) {
 	}, p.args())
 }
 
-func TestWorkLs_AnAgentCallersReadyWithAProjectOnlyAsksItsPieces(t *testing.T) {
+func TestWorkLs_AnAgentCallersReadyWithAProjectOnlyAsksItsGoals(t *testing.T) {
 	t.Parallel()
 	p := scopeWorld(t)
 	p.shim.Reply("[]", "", 0)
@@ -856,7 +856,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedTasks(t *te
 	p.shim.ReplyWhen([]string{"blocked", "-l", "project:alpha"}, list(
 		item("ut-1.3", "Mine", "task", "open", "", "ut-1", "project:alpha"),
 		item("ut-3.1", "Theirs", "task", "open", "", "ut-3", "project:alpha"),
-		item("ut-2", "A piece", "epic", "open", "", "", "project:alpha"),
+		item("ut-2", "A goal", "epic", "open", "", "", "project:alpha"),
 		item("ut-10.1", "Similar", "task", "open", "", "ut-10", "project:alpha"),
 	), "", 0)
 	p.shim.ReplyWhen([]string{"blocked", "-l", "project:beta"}, "[]", "", 0)
@@ -884,10 +884,10 @@ func TestWorkLs_AnAgentCallerIsCappedAtAHundredAndSaysSo(t *testing.T) {
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, 101, strings.Count(stdout, "\n"))
-	assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\nutena: work ls: showing the first 100 items\n", stderr)
+	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\nutena: work ls: showing the first 100 items\n", stderr)
 }
 
-func TestWorkLs_AnAgentCallerWithNoPiecesCallsBdZeroTimes(t *testing.T) {
+func TestWorkLs_AnAgentCallerWithNoGoalsCallsBdZeroTimes(t *testing.T) {
 	t.Parallel()
 	for _, flags := range [][]string{nil, {"--ready"}, {"--blocked"}, {"-p", "alpha"}} {
 		p := newProjectWorld(t, "host-a")
@@ -897,7 +897,7 @@ func TestWorkLs_AnAgentCallerWithNoPiecesCallsBdZeroTimes(t *testing.T) {
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Empty(t, stdout)
-		assert.Equal(t, "utena: work ls: showing only the pieces given to workspace ws\nutena: work ls: no pieces are given to workspace ws\n", stderr)
+		assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\nutena: work ls: no goals are given to workspace ws\n", stderr)
 		p.noCalls()
 	}
 }
@@ -921,7 +921,7 @@ func TestWorkLs_MineAndAnItemAreAsBeforeForAnAgentCaller(t *testing.T) {
 	}, p.args())
 }
 
-func TestWorkLs_TheOwnerStaysUnscopedEvenWhenPiecesAreGiven(t *testing.T) {
+func TestWorkLs_TheOwnerStaysUnscopedEvenWhenGoalsAreGiven(t *testing.T) {
 	t.Parallel()
 	p := scopeWorld(t)
 	p.shim.Reply("[]", "", 0)
@@ -944,7 +944,7 @@ func TestWorkLs_AUtenaServerFailureForAnAgentCallerExitsFourWithNoBdCall(t *test
 	p.noCalls()
 }
 
-func TestWorkMove_OfAnAssignedPieceChangesTheAssignmentBeforeTheFirstLabelCall(t *testing.T) {
+func TestWorkMove_OfAnAssignedGoalChangesTheAssignmentBeforeTheFirstLabelCall(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
@@ -957,11 +957,11 @@ func TestWorkMove_OfAnAssignedPieceChangesTheAssignmentBeforeTheFirstLabelCall(t
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Contains(t, stderr, "stopped at ut-1: label refused; 0 of 4 items moved")
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "new"}}, p.held("ws"), "the change came before the first label call")
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "new"}}, p.held("ws"), "the change came before the first label call")
 	assert.Len(t, p.writes(), 1)
 }
 
-func TestWorkMove_AnAssignedPieceKeepsTheNewProjectWhenALaterLabelCallFails(t *testing.T) {
+func TestWorkMove_AnAssignedGoalKeepsTheNewProjectWhenALaterLabelCallFails(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
@@ -974,10 +974,10 @@ func TestWorkMove_AnAssignedPieceKeepsTheNewProjectWhenALaterLabelCallFails(t *t
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Contains(t, stderr, "stopped at ut-1.1")
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "new"}}, p.held("ws"))
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "new"}}, p.held("ws"))
 }
 
-func TestWorkMove_ASuccessfulMoveOfAnAssignedPieceLeavesItPointingAtTheNewProject(t *testing.T) {
+func TestWorkMove_ASuccessfulMoveOfAnAssignedGoalLeavesItPointingAtTheNewProject(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
@@ -988,7 +988,7 @@ func TestWorkMove_ASuccessfulMoveOfAnAssignedPieceLeavesItPointingAtTheNewProjec
 	code, _, stderr := p.run("work", "move", "ut-1", "-p", "new")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "new"}}, p.held("ws"))
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "new"}}, p.held("ws"))
 }
 
 func TestWorkMove_ATaskIsRefusedBeforeTheAssignmentChanges(t *testing.T) {
@@ -1002,7 +1002,7 @@ func TestWorkMove_ATaskIsRefusedBeforeTheAssignmentChanges(t *testing.T) {
 	code, _, stderr := p.run("work", "move", "ut-1.1", "-p", "new")
 
 	assert.Equal(t, 1, code, stderr)
-	assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "alpha"}}, p.held("ws"))
+	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "alpha"}}, p.held("ws"))
 }
 
 func assignedTree(p *projectWorld) {
@@ -1017,7 +1017,7 @@ func assignedTree(p *projectWorld) {
 func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 	t.Parallel()
 	commands := map[string][]string{
-		"assign a piece": {"work", "assign", "ut-1", "-w", "ws"},
+		"assign a goal":  {"work", "assign", "ut-1", "-w", "ws"},
 		"assign a task":  {"work", "assign", "ut-1.2", "impl", "-w", "ws"},
 		"take an id":     {"work", "take", "ut-1.2", "-w", "ws", "--as", "impl"},
 		"take":           {"work", "take", "-w", "ws", "--as", "impl"},
@@ -1040,7 +1040,7 @@ func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 				assert.Equal(t, 4, code, stderr)
 				assert.Empty(t, stdout)
 				assert.True(t, strings.HasPrefix(stderr, "utena: work "), stderr)
-				assert.Equal(t, []api.Piece{{ID: "ut-1", Project: "alpha"}}, p.held("ws"))
+				assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "alpha"}}, p.held("ws"))
 			})
 		}
 	}
@@ -1049,7 +1049,7 @@ func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 func TestWork_AUtenaServerFailureFailsClosedWithNoBdWrite(t *testing.T) {
 	t.Parallel()
 	commands := map[string][]string{
-		"assign a piece": {"work", "assign", "ut-1", "-w", "ws"},
+		"assign a goal":  {"work", "assign", "ut-1", "-w", "ws"},
 		"assign a task":  {"work", "assign", "ut-1.2", "impl", "-w", "ws"},
 		"take an id":     {"work", "take", "ut-1.2", "-w", "ws", "--as", "impl"},
 		"take":           {"work", "take", "-w", "ws", "--as", "impl"},
@@ -1072,11 +1072,11 @@ func TestWork_AUtenaServerFailureFailsClosedWithNoBdWrite(t *testing.T) {
 		})
 	}
 
-	t.Run("release a piece", func(t *testing.T) {
+	t.Run("release a goal", func(t *testing.T) {
 		t.Parallel()
 		p := newProjectWorld(t, "host-a")
 		assignedTree(p)
-		p.shim.ReplyFor("show", list(pieceJSON("ut-1", "project:alpha")), "", 0)
+		p.shim.ReplyFor("show", list(goalJSON("ut-1", "project:alpha")), "", 0)
 		p.client = newTestClient("http://127.0.0.1:1", time.Second)
 
 		code, _, stderr := p.run("work", "release", "ut-1")
@@ -1093,7 +1093,7 @@ func TestWork_NewReadCallsAreReadOnlyAndClaimsAreNot(t *testing.T) {
 	p.give("ws", "ut-pj", "alpha")
 	p.shim.ReplyFor("show", list(taskWith("ut-1.2", "open", "")), "", 0)
 	p.shim.ReplyFor("list", "[]", "", 0)
-	p.shim.ReplyWhen([]string{"show", "ut-pj"}, list(pieceJSON("ut-pj", "project:alpha")), "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-pj"}, list(goalJSON("ut-pj", "project:alpha")), "", 0)
 
 	for _, args := range [][]string{
 		{"work", "assign", "ut-1.2", "impl", "-w", "ws"},
@@ -1159,7 +1159,7 @@ func TestAgentRun_TagsReachTheUtenaServerSortedAndABadTagMakesNoRexCall(t *testi
 	}
 }
 
-func TestWorkspaceRm_WithNoPieceBehavesAsBefore(t *testing.T) {
+func TestWorkspaceRm_WithNoGoalBehavesAsBefore(t *testing.T) {
 	t.Parallel()
 	utena, client := utenaClient(t)
 	ctx := context.Background()
@@ -1176,13 +1176,13 @@ func TestWorkspaceRm_WithNoPieceBehavesAsBefore(t *testing.T) {
 	equal(t, []string(nil), utena.Rows(t))
 }
 
-func TestWorkspaceRm_APiecesLookupThatFailsFailsClosed(t *testing.T) {
+func TestWorkspaceRm_AGoalsLookupThatFailsFailsClosed(t *testing.T) {
 	t.Parallel()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/workspaces/demo", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("{\"workspace\":{\"name\":\"demo\",\"host\":\"box\",\"endpoint\":\"unix:///x\"}}"))
 	})
-	mux.HandleFunc("/workspaces/demo/pieces", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/workspaces/demo/goals", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
 	srv := httptest.NewServer(mux)

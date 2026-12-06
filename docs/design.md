@@ -1,6 +1,6 @@
 # utena: design
 
-utena drives coding agents on top of Rex. Every piece starts as a proposal (in the artifacts directory while in progress, in `docs/proposals/` once settled), and only what's accepted there is built.
+utena drives coding agents on top of Rex. Every goal starts as a proposal (in the artifacts directory while in progress, in `docs/proposals/` once settled), and only what's accepted there is built.
 
 Rules are in `docs/rules.md`, and product requirements are in `docs/requirements.md`.
 
@@ -21,5 +21,5 @@ Work items live in bd, in a Dolt database named `ut`, separate from the utena se
 
 - Dolt is a separate process (a sidecar next to the server, or a service on the machine). The utena server dials it, never starts, stops or supervises it, and reports `unavailable` while it is down.
 - One server per Dolt. Project names are unique across hosts (a service check), because bd labels carry only the name.
-- Pieces given to workspaces stay in the record database; claims, tags and notes stay in bd. A `move` relabels items in bd and the piece's project in the record database, and runs to the end if the client disconnects.
+- Goals given to workspaces stay in the record database; claims, tags and notes stay in bd. A `move` relabels items in bd and the goal's project in the record database, and runs to the end if the client disconnects.
 - Settings and the exact behaviour: `docs/api.md`, "The work database".

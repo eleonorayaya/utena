@@ -35,11 +35,11 @@ func buildWorkTree(list api.WorkListResponse) workTree {
 	for _, it := range list.WaitingOn {
 		known[it.ID] = it
 	}
-	pieces := map[string]bool{}
+	goals := map[string]bool{}
 	for _, it := range list.Items {
 		known[it.ID] = it
-		if it.Type == "piece" {
-			pieces[it.ID] = true
+		if it.Type == "goal" {
+			goals[it.ID] = true
 		}
 	}
 	var roots []api.WorkItem
@@ -47,9 +47,9 @@ func buildWorkTree(list api.WorkListResponse) workTree {
 	var detached []api.WorkItem
 	for _, it := range list.Items {
 		switch {
-		case it.Type == "piece":
+		case it.Type == "goal":
 			roots = append(roots, it)
-		case pieces[it.Parent]:
+		case goals[it.Parent]:
 			children[it.Parent] = append(children[it.Parent], it)
 		default:
 			detached = append(detached, it)
@@ -62,9 +62,9 @@ func buildWorkTree(list api.WorkListResponse) workTree {
 		return treeRow{item: it, task: task, state: treeState(it, waits), waits: waits, blocked: slices.Contains(it.Tags, "blocked")}
 	}
 	var tree workTree
-	for _, piece := range roots {
-		g := treeGoal{goal: row(piece, false)}
-		for _, task := range inAfterOrder(children[piece.ID]) {
+	for _, goal := range roots {
+		g := treeGoal{goal: row(goal, false)}
+		for _, task := range inAfterOrder(children[goal.ID]) {
 			g.tasks = append(g.tasks, row(task, true))
 		}
 		tree.goals = append(tree.goals, g)
@@ -122,8 +122,8 @@ func joinWaits(waits []string) string {
 
 func treeState(it api.WorkItem, waits []string) string {
 	switch {
-	case it.Type == "piece":
-		return "piece"
+	case it.Type == "goal":
+		return "goal"
 	case it.Status == "closed":
 		return "done"
 	case it.Status == "in_progress" || it.Assignee != "":

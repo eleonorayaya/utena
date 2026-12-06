@@ -79,7 +79,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 	}
 	var tasks []treeRow
 	for _, r := range tree.rows() {
-		if r.item.Type != "piece" {
+		if r.item.Type != "goal" {
 			tasks = append(tasks, r)
 		}
 	}

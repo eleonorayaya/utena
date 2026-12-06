@@ -177,7 +177,7 @@ func TestClient_ACallThatNeverEndsStopsAtTheTimeout(t *testing.T) {
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
-func TestClient_LiveItemsCountsEveryItemButClosedPiecesIncluded(t *testing.T) {
+func TestClient_LiveItemsCountsEveryItemButClosedGoalsIncluded(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("count", byStatus, "", 0)

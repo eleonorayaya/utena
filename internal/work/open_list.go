@@ -117,7 +117,7 @@ func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions
 	if _, err := tagLabels(o.Tags); err != nil {
 		return OpenList{}, err
 	}
-	pieces, names := scopedPieces(o)
+	goals, names := scopedGoals(o)
 	var wanted [][]string
 	for _, name := range names {
 		l, err := label(name)
@@ -129,7 +129,7 @@ func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions
 	return c.openList(ctx, who, func() ([]Item, error) { return c.ListScoped(ctx, who, o) }, func(set []Item) []Item {
 		var scoped []Item
 		for _, it := range set {
-			if listable(it) && InScope(it.ID, pieces) {
+			if listable(it) && InScope(it.ID, goals) {
 				scoped = append(scoped, it)
 			}
 		}

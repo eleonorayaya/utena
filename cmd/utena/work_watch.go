@@ -44,7 +44,7 @@ type workWatch struct {
 	started  bool
 	seen     map[string]string
 	order    []string
-	noPieces bool
+	noGoals  bool
 	capNoted bool
 }
 
@@ -98,9 +98,9 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 	if err != nil {
 		return false, repoFail(cmd, "work watch", err)
 	}
-	if list.NoPieces && !w.noPieces {
-		w.noPieces = true
-		printf(cmd.ErrOrStderr(), "utena: work watch: no pieces are given to workspace %s\n", id.ws)
+	if list.NoGoals && !w.noGoals {
+		w.noGoals = true
+		printf(cmd.ErrOrStderr(), "utena: work watch: no goals are given to workspace %s\n", id.ws)
 	}
 	if len(list.Items) >= api.WorkListLimit && !w.capNoted {
 		w.capNoted = true

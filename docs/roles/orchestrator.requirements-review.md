@@ -4,9 +4,9 @@
 
 **ACCEPT SIMPLIFIED.** The role should exist, because the requirements name it ("The orchestrator drives them through utena"). The current text restates `docs/rules.md`, it depends on a command task 001 doesn't build, and it leaves out the steps that are hardest to carry out. The simplified version is at the end.
 
-## Does it serve a goal?
+## Does it serve a requirement?
 
-| Part | Goal / need | Judgement |
+| Part | Requirement / need | Judgement |
 | --- | --- | --- |
 | The loop (steps 1 to 7) | "Support the task process in `docs/rules.md`" | **Mostly a copy of rules.md** ("Growing utena", "Tasks and agents"). The file says it only explains how to carry it out, but 1, 2, 3, 6 and 7 add nothing beyond what rules.md says. Two copies will drift. Keep only what rules.md doesn't say: the commands, and what to read from each role. |
 | Starting a role (`rex run`) | Panes labelled by role, in one session per task | Real need, but unchecked (see assumptions). |

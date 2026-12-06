@@ -233,7 +233,7 @@ func (r *rig) shapeOf(id string) shape {
 
 func TestContract_EveryReadReturnsWhatTheCLIPrintsOnTheSameData(t *testing.T) {
 	r := newRig(t)
-	epic := r.newID(r.cliRun, "owner", "create", "--title=Piece", "-t", "epic", "-l", "project:demo")
+	epic := r.newID(r.cliRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:demo")
 	t1 := r.newID(r.cliRun, "owner", "create", "--title=First", "-t", "task", "--parent", epic, "-l", "project:demo,alpha")
 	t2 := r.newID(r.cliRun, "owner", "create", "--title=Second", "-t", "task", "--parent", epic, "--deps", t1, "-l", "project:demo")
 	t3 := r.newID(r.cliRun, "owner", "create", "--title=Third", "-t", "task", "--parent", epic, "-l", "project:demo,alpha,beta", "--description=desc", "--design=des", "--acceptance=acc")
@@ -296,10 +296,10 @@ func TestContract_EveryReadReturnsWhatTheCLIPrintsOnTheSameData(t *testing.T) {
 
 func TestContract_BlockedMatchesTheCLIInEveryState(t *testing.T) {
 	r := newRig(t)
-	piece := r.newID(r.cliRun, "owner", "create", "--title=Piece", "-t", "epic", "-l", "project:blk")
-	b1 := r.newID(r.cliRun, "owner", "create", "--title=One", "-t", "task", "--parent", piece, "-l", "project:blk")
-	b2 := r.newID(r.cliRun, "owner", "create", "--title=Two", "-t", "task", "--parent", piece, "--deps", b1, "-l", "project:blk")
-	b3 := r.newID(r.cliRun, "owner", "create", "--title=Three", "-t", "task", "--parent", piece, "-l", "project:blk")
+	goal := r.newID(r.cliRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:blk")
+	b1 := r.newID(r.cliRun, "owner", "create", "--title=One", "-t", "task", "--parent", goal, "-l", "project:blk")
+	b2 := r.newID(r.cliRun, "owner", "create", "--title=Two", "-t", "task", "--parent", goal, "--deps", b1, "-l", "project:blk")
+	b3 := r.newID(r.cliRun, "owner", "create", "--title=Three", "-t", "task", "--parent", goal, "-l", "project:blk")
 	g := func(blocks string) string {
 		out := r.must(r.cliRun, "owner", "gate", "create", "--type", "human", "--blocks", blocks, "--title=wait", "--json")
 		var made struct {
@@ -322,10 +322,10 @@ func TestContract_BlockedMatchesTheCLIInEveryState(t *testing.T) {
 	assert.Equal(t, []string{b3}, blocked(), "the blocker is closed")
 	r.must(r.cliRun, "owner", "close", gate3)
 	assert.Empty(t, blocked(), "the gate is closed")
-	pieceGate := g(piece)
-	assert.NotEmpty(t, blocked(), "a gate on the piece blocks its open tasks")
-	r.must(r.cliRun, "owner", "close", pieceGate)
-	assert.Empty(t, blocked(), "the piece's gate is closed")
+	goalGate := g(goal)
+	assert.NotEmpty(t, blocked(), "a gate on the goal blocks its open tasks")
+	r.must(r.cliRun, "owner", "close", goalGate)
+	assert.Empty(t, blocked(), "the goal's gate is closed")
 	r.must(r.cliRun, "owner", "dep", "add", b3, b2)
 	assert.Equal(t, []string{b3}, blocked())
 	blocked()
@@ -340,8 +340,8 @@ func sortedCopy(in []string) []string {
 
 func TestContract_EveryWriteLeavesWhatTheCLIWouldHaveLeft(t *testing.T) {
 	r := newRig(t)
-	cliEpic := r.newID(r.cliRun, "owner", "create", "--title=Piece", "-t", "epic", "-l", "project:demo")
-	apiEpic := r.newID(r.apiRun, "owner", "create", "--title=Piece", "-t", "epic", "-l", "project:demo")
+	cliEpic := r.newID(r.cliRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:demo")
+	apiEpic := r.newID(r.apiRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:demo")
 	assert.Equal(t, r.shapeOf(cliEpic).withoutCreator(), r.shapeOf(apiEpic).withoutCreator())
 	assert.Equal(t, "owner", r.shapeOf(apiEpic).Metadata["creator"])
 
@@ -411,7 +411,7 @@ func TestContract_EveryWriteLeavesWhatTheCLIWouldHaveLeft(t *testing.T) {
 
 	open := r.newID(r.cliRun, "owner", "create", "--title=Child", "-t", "task", "--parent", cliEpic, "-l", "project:demo")
 	_, err = r.apiRun("owner", "close", cliEpic)
-	require.ErrorAs(t, err, &exitErr, "a piece with open tasks")
+	require.ErrorAs(t, err, &exitErr, "a goal with open tasks")
 	_, err = r.cliRun("owner", "close", cliEpic)
 	require.ErrorAs(t, err, &exitErr)
 	_ = open
@@ -419,7 +419,7 @@ func TestContract_EveryWriteLeavesWhatTheCLIWouldHaveLeft(t *testing.T) {
 
 func TestContract_ASignOffIsAnsweredTheSameWayThroughTheAPIAndTheCLI(t *testing.T) {
 	r := newRig(t)
-	epic := r.newID(r.cliRun, "owner", "create", "--title=Piece", "-t", "epic", "-l", "project:demo")
+	epic := r.newID(r.cliRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:demo")
 	answer := `{"signoff":{"answer":"approve","text":"looks right","by":"owner"}}`
 	var ids []string
 	for _, run := range []func(string, ...string) (string, error){r.cliRun, r.apiRun} {
@@ -473,13 +473,13 @@ func (s shape) withoutCreator() shape {
 
 func TestContract_TheScopedClaimTakesTheNextReadyTaskAndNothingWhenNoneIsLeft(t *testing.T) {
 	r := newRig(t)
-	piece := r.newID(r.cliRun, "owner", "create", "--title=Piece", "-t", "epic", "-l", "project:demo")
+	goal := r.newID(r.cliRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:demo")
 	elsewhere := r.newID(r.cliRun, "owner", "create", "--title=Elsewhere", "-t", "epic", "-l", "project:other")
-	a := r.newID(r.cliRun, "owner", "create", "--title=A", "-t", "task", "--parent", piece, "-l", "project:demo,x")
-	b := r.newID(r.cliRun, "owner", "create", "--title=B", "-t", "task", "--parent", piece, "-l", "project:demo,x")
-	r.newID(r.cliRun, "owner", "create", "--title=Unlabelled", "-t", "task", "--parent", piece, "-l", "project:demo")
+	a := r.newID(r.cliRun, "owner", "create", "--title=A", "-t", "task", "--parent", goal, "-l", "project:demo,x")
+	b := r.newID(r.cliRun, "owner", "create", "--title=B", "-t", "task", "--parent", goal, "-l", "project:demo,x")
+	r.newID(r.cliRun, "owner", "create", "--title=Unlabelled", "-t", "task", "--parent", goal, "-l", "project:demo")
 	r.newID(r.cliRun, "owner", "create", "--title=Foreign", "-t", "task", "--parent", elsewhere, "-l", "project:other,x")
-	take := []string{"ready", "--parent", piece, "-t", "task", "-l", "x", "--claim", "--json", "--limit", "1"}
+	take := []string{"ready", "--parent", goal, "-t", "task", "-l", "x", "--claim", "--json", "--limit", "1"}
 
 	claimed := map[string]bool{}
 	for _, who := range []string{"w.a", "w.b"} {
@@ -497,7 +497,7 @@ func TestContract_TheScopedClaimTakesTheNextReadyTaskAndNothingWhenNoneIsLeft(t 
 	require.NoError(t, json.Unmarshal([]byte(r.must(r.apiRun, "w.c", take...)), &full))
 	require.Len(t, full, 1)
 	assert.NotEmpty(t, full[0]["labels"], "the answer is the whole item, not the claim's short one")
-	assert.Equal(t, piece, full[0]["parent"])
+	assert.Equal(t, goal, full[0]["parent"])
 }
 
 func TestContract_TheContextAndTheReadinessProbeAnswerAndAWrongTokenIsRefused(t *testing.T) {
