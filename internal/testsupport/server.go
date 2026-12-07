@@ -113,7 +113,7 @@ func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects 
 	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc)
 	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize)
 	return []server.Controller{
-		health.NewController(health.NewService(db, nil, nil), logger),
+		health.NewController(health.NewService(health.Database(db)), logger),
 		host.NewController(hosts, logger),
 		roster.NewController(rosters, logger),
 		repo.NewController(repos, logger),

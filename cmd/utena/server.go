@@ -173,7 +173,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient)
 			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue())
 			controllers := []server.Controller{
-				health.NewController(health.NewService(db, workAPI, artifacts), logger),
+				health.NewController(health.NewService(health.Database(db), health.Check{Name: "work", Probe: workAPI}, health.Check{Name: "artifacts", Probe: artifacts}), logger),
 				host.NewController(hosts, logger),
 				roster.NewController(rosters, logger),
 				repo.NewController(repos, logger),

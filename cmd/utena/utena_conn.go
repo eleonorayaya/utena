@@ -45,7 +45,7 @@ func printCoded(w io.Writer, prefix string, err error) error {
 
 func buildUtenaClient(env environment, path string, cfg config.Client) (*api.Client, error) {
 	if cfg.Server == "" {
-		return api.NewClient("", http.DefaultClient, cfg.TimeoutValue()).WithTransferTimeout(cfg.TransferTimeoutValue()), nil
+		return api.NewClient("", http.DefaultClient, cfg.TimeoutValue(), cfg.TransferTimeoutValue()), nil
 	}
 	if err := api.CheckServerURL(cfg.Server); err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func buildUtenaClient(env environment, path string, cfg config.Client) (*api.Cli
 		if serverOrigin == audienceOrigin {
 			refresher := session.NewRefresher(store, env.providerClient(), env.clock(), cfg.TimeoutValue())
 			httpClient := &http.Client{Transport: session.NewTransport(refresher, serverOrigin, http.DefaultTransport)}
-			return api.NewClientRejecting(cfg.Server, httpClient, cfg.TimeoutValue(), session.ErrExpired.Error()).WithTransferTimeout(cfg.TransferTimeoutValue()), nil
+			return api.NewClientRejecting(cfg.Server, httpClient, cfg.TimeoutValue(), cfg.TransferTimeoutValue(), session.ErrExpired.Error()), nil
 		}
 	}
 	token, err := config.LoadToken(env.lookup, path)
@@ -84,7 +84,7 @@ func buildUtenaClient(env environment, path string, cfg config.Client) (*api.Cli
 	if err != nil {
 		return nil, err
 	}
-	return api.NewClient(cfg.Server, httpClient, cfg.TimeoutValue()).WithTransferTimeout(cfg.TransferTimeoutValue()), nil
+	return api.NewClient(cfg.Server, httpClient, cfg.TimeoutValue(), cfg.TransferTimeoutValue()), nil
 }
 
 func loadClientConfig(env environment) (config.Client, string, error) {

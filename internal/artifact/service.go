@@ -104,18 +104,13 @@ func (s *Service) List(ctx context.Context, item string) ([]api.Artifact, error)
 	if err := api.ValidateItemID(item); err != nil {
 		return nil, invalid("%v", err)
 	}
-	rows, err := s.store.ForItem(ctx, item)
+	latest, err := s.store.Latest(ctx, item)
 	if err != nil {
 		return nil, err
 	}
-	out := []api.Artifact{}
-	for i := 0; i < len(rows); {
-		j := i
-		for j < len(rows) && rows[j].Name == rows[i].Name {
-			j++
-		}
-		out = append(out, latestOf(rows[i:j]))
-		i = j
+	out := make([]api.Artifact, len(latest))
+	for i, l := range latest {
+		out[i] = withVersions(l.Row, l.Versions)
 	}
 	return out, nil
 }
@@ -132,14 +127,13 @@ func (s *Service) Versions(ctx context.Context, item, name string) (api.Artifact
 	for i, r := range rows {
 		versions[i] = toAPI(r)
 	}
-	return api.ArtifactResponse{Artifact: latestOf(rows), Versions: versions}, nil
+	return api.ArtifactResponse{Artifact: withVersions(rows[len(rows)-1], len(rows)), Versions: versions}, nil
 }
 
-func latestOf(rows []Row) api.Artifact {
-	latest := toAPI(rows[len(rows)-1])
-	n := len(rows)
-	latest.Versions = &n
-	return latest
+func withVersions(r Row, n int) api.Artifact {
+	a := toAPI(r)
+	a.Versions = &n
+	return a
 }
 
 func notFound(err error, item, ref string) error {

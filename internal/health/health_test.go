@@ -25,7 +25,7 @@ import (
 func get(t *testing.T, db *database.DB) (*http.Response, string, time.Duration) {
 	t.Helper()
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db, nil, nil), logger)))
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(health.Database(db)), logger)))
 	t.Cleanup(srv.Close)
 	start := time.Now()
 	resp, err := http.Get(srv.URL + "/healthz")
@@ -45,14 +45,10 @@ func TestController_HealthzIsOkWithTheDatabaseUp(t *testing.T) {
 	assert.JSONEq(t, `{"status":"ok"}`, body)
 }
 
-type probe func(ctx context.Context) error
-
-func (p probe) Ready(ctx context.Context) error { return p(ctx) }
-
 func getWithWork(t *testing.T, p health.Probe) (*http.Response, string) {
 	t.Helper()
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(testsupport.NewDB(t), p, nil), logger)))
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(health.Database(testsupport.NewDB(t)), health.Check{Name: "work", Probe: p}), logger)))
 	t.Cleanup(srv.Close)
 	resp, err := http.Get(srv.URL + "/healthz")
 	require.NoError(t, err)
@@ -65,7 +61,7 @@ func getWithWork(t *testing.T, p health.Probe) (*http.Response, string) {
 func TestController_HealthzIsOkWhenTheWorkServiceIsReady(t *testing.T) {
 	t.Parallel()
 
-	resp, body := getWithWork(t, probe(func(context.Context) error { return nil }))
+	resp, body := getWithWork(t, health.ProbeFunc(func(context.Context) error { return nil }))
 
 	assert.Equal(t, 200, resp.StatusCode)
 	assert.JSONEq(t, `{"status":"ok"}`, body)
@@ -85,7 +81,7 @@ func TestController_HealthzStaysOkAndReportsTheWorkServiceInTheBodyWhenItIsNotRe
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			resp, body := getWithWork(t, probe(func(context.Context) error { return tc.err }))
+			resp, body := getWithWork(t, health.ProbeFunc(func(context.Context) error { return tc.err }))
 
 			assert.Equal(t, 200, resp.StatusCode)
 			assert.JSONEq(t, `{"status":"ok","work":{"status":"unavailable","detail":`+strconv.Quote(tc.detail)+`}}`, body)
@@ -99,7 +95,7 @@ func TestController_HealthzChecksTheDatabaseBeforeTheWorkService(t *testing.T) {
 	db := testsupport.NewDB(t)
 	require.NoError(t, db.Close())
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db, probe(func(context.Context) error { called = true; return nil }), nil), logger)))
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(health.Database(db), health.Check{Name: "work", Probe: health.ProbeFunc(func(context.Context) error { called = true; return nil })}), logger)))
 	t.Cleanup(srv.Close)
 
 	resp, err := http.Get(srv.URL + "/healthz")
@@ -144,4 +140,26 @@ func TestController_HealthzIs503WithinTheTimeoutWhenTheDatabaseNeverAnswers(t *t
 	assert.Equal(t, 503, resp.StatusCode)
 	assert.Contains(t, body, `"category":"unavailable"`)
 	assert.Less(t, took, 3*time.Second)
+}
+
+func TestController_HealthzReportsEveryProbeThatIsDownUnderItsName(t *testing.T) {
+	t.Parallel()
+	logger := testsupport.Logger()
+	down := health.ProbeFunc(func(context.Context) error { return errors.New("boom") })
+	up := health.ProbeFunc(func(context.Context) error { return nil })
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(
+		health.Database(testsupport.NewDB(t)),
+		health.Check{Name: "work", Probe: up},
+		health.Check{Name: "artifacts", Probe: down},
+	), logger)))
+	t.Cleanup(srv.Close)
+
+	resp, err := http.Get(srv.URL + "/healthz")
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	assert.Equal(t, 200, resp.StatusCode)
+	assert.JSONEq(t, `{"status":"ok","artifacts":{"status":"unavailable","detail":"boom"}}`, string(body))
 }

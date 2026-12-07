@@ -34,7 +34,7 @@ func TestNewRouter_PanicIsA500InternalBodyAndTheServerKeepsAnswering(t *testing.
 	boom := testController{routes: func(r chi.Router) {
 		r.Get("/boom", func(http.ResponseWriter, *http.Request) { panic("secret detail") })
 	}}
-	handler := server.NewRouter(logger, boom, health.NewController(health.NewService(testsupport.NewDB(t), nil, nil), logger))
+	handler := server.NewRouter(logger, boom, health.NewController(health.NewService(health.Database(testsupport.NewDB(t))), logger))
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 

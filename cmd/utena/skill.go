@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eleonorayaya/utena/internal/atomicfile"
 	"github.com/spf13/cobra"
 )
 
@@ -152,38 +154,11 @@ func stubVersion(text string) (int, bool) {
 	return n, err == nil
 }
 
-// writeSkillFile writes data to path through a temporary file in the same directory, synced before the rename.
 func writeSkillFile(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".skill-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	cleanup := func(err error) error {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
-	}
-	if err := tmp.Chmod(0o644); err != nil {
-		return cleanup(err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return cleanup(err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return cleanup(err)
-	}
-	if err := tmp.Close(); err != nil {
-		return cleanup(err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return cleanup(err)
-	}
-	return nil
+	return atomicfile.Write(path, bytes.NewReader(data), 0o644, nil)
 }
 
 // guideRef is a `utena ...` code span of the guide: the command it names, and the tokens after it.

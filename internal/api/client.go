@@ -49,12 +49,13 @@ func (c *Client) Configured() error {
 	return nil
 }
 
-func NewClient(base string, httpClient *http.Client, timeout time.Duration) *Client {
-	return NewClientRejecting(base, httpClient, timeout, ErrRejected.Error())
+// NewClient bounds each JSON call by timeout and each artifact upload or download by transfer.
+func NewClient(base string, httpClient *http.Client, timeout, transfer time.Duration) *Client {
+	return NewClientRejecting(base, httpClient, timeout, transfer, ErrRejected.Error())
 }
 
-func NewClientRejecting(base string, httpClient *http.Client, timeout time.Duration, rejected string) *Client {
-	return &Client{base: strings.TrimSuffix(base, "/"), http: httpClient, timeout: timeout, reject: rejected}
+func NewClientRejecting(base string, httpClient *http.Client, timeout, transfer time.Duration, rejected string) *Client {
+	return &Client{base: strings.TrimSuffix(base, "/"), http: httpClient, timeout: timeout, transfer: transfer, reject: rejected}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {

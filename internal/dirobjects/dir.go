@@ -11,6 +11,7 @@ import (
 	"regexp"
 
 	"github.com/eleonorayaya/utena/internal/artifact"
+	"github.com/eleonorayaya/utena/internal/atomicfile"
 )
 
 var _ artifact.Objects = (*Dir)(nil)
@@ -40,30 +41,7 @@ func (d *Dir) Put(ctx context.Context, key string, r io.Reader, _ int64, _ strin
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(d.root, ".put-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	fail := func(err error) error {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
-	}
-	if _, err := io.Copy(tmp, readerWithContext{ctx: ctx, r: r}); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fail(err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	return nil
+	return atomicfile.Write(path, readerWithContext{ctx: ctx, r: r}, 0o600, nil)
 }
 
 func (d *Dir) Get(_ context.Context, key string) (io.ReadCloser, error) {

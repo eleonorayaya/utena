@@ -14,14 +14,22 @@ import (
 type Controller struct {
 	service *Service
 	logger  *slog.Logger
-	workOK  atomic.Bool
-	storeOK atomic.Bool
+	ready   []lastState
+}
+
+// lastState is whether a probe was ready on the last check, so only a change is logged.
+type lastState struct {
+	name string
+	ok   *atomic.Bool
 }
 
 func NewController(service *Service, logger *slog.Logger) *Controller {
 	c := &Controller{service: service, logger: logger}
-	c.workOK.Store(true)
-	c.storeOK.Store(true)
+	for _, name := range service.Names() {
+		ok := &atomic.Bool{}
+		ok.Store(true)
+		c.ready = append(c.ready, lastState{name: name, ok: ok})
+	}
 	return c
 }
 
@@ -37,20 +45,21 @@ func (c *Controller) Get(w http.ResponseWriter, r *http.Request) {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return
 	}
-	c.track(r, &c.workOK, "work service", report.Work)
-	c.track(r, &c.storeOK, "artifact store", report.Artifacts)
+	down := map[string]ProbeReport{}
+	for _, d := range report.Down {
+		down[d.Name] = d
+	}
+	for _, last := range c.ready {
+		d, isDown := down[last.name]
+		if last.ok.Swap(!isDown) != isDown {
+			continue
+		}
+		if isDown {
+			c.logger.WarnContext(r.Context(), last.name+" not ready", "detail", d.Detail, "cause", d.Cause)
+		} else {
+			c.logger.InfoContext(r.Context(), last.name+" ready again")
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(report)
-}
-
-func (c *Controller) track(r *http.Request, last *atomic.Bool, what string, report *WorkReport) {
-	ok := report == nil
-	if last.Swap(ok) == ok {
-		return
-	}
-	if ok {
-		c.logger.InfoContext(r.Context(), what+" ready again")
-		return
-	}
-	c.logger.WarnContext(r.Context(), what+" not ready", "detail", report.Detail, "cause", report.Cause)
 }

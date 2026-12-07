@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/atomicfile"
 	"github.com/eleonorayaya/utena/internal/exitcode"
 )
 
@@ -274,34 +275,13 @@ func newArtifactGet(e workCtx) *cobra.Command {
 }
 
 func saveArtifact(path string, got api.ArtifactContent) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".utena-get-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	fail := func(err error) error {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
-	}
 	sum := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(tmp, sum), got.Body); err != nil {
-		return fail(err)
-	}
-	if got.SHA256 != "" && hex.EncodeToString(sum.Sum(nil)) != got.SHA256 {
-		return fail(errors.New("the bytes received do not match the artifact's sha256"))
-	}
-	if err := tmp.Sync(); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fail(err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	return nil
+	return atomicfile.Write(path, io.TeeReader(got.Body, sum), 0o600, func() error {
+		if got.SHA256 != "" && hex.EncodeToString(sum.Sum(nil)) != got.SHA256 {
+			return errors.New("the bytes received do not match the artifact's sha256")
+		}
+		return nil
+	})
 }
 
 func newArtifactRm(e workCtx) *cobra.Command {

@@ -40,7 +40,7 @@ func newRig(t *testing.T) *rig {
 	logger := testsupport.Logger()
 	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, testsupport.Controllers(db, logger, w.Client, objects)...))
 	t.Cleanup(srv.Close)
-	c := api.NewClient(srv.URL, testsupport.HTTPClient(srv.URL), testsupport.PatientTimeout)
+	c := api.NewClient(srv.URL, testsupport.HTTPClient(srv.URL), testsupport.PatientTimeout, testsupport.PatientTimeout)
 	ctx := context.Background()
 	_, err := c.AddHost(ctx, "box", "unix:///box")
 	require.NoError(t, err)

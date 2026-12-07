@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-const DefaultTransferTimeout = 10 * time.Minute
-
 var ArtifactNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 func ValidateArtifactName(name string) error {
@@ -68,12 +66,6 @@ type ArtifactResponse struct {
 	Versions []Artifact `json:"versions,omitempty"`
 }
 
-func (c *Client) WithTransferTimeout(d time.Duration) *Client {
-	cp := *c
-	cp.transfer = d
-	return &cp
-}
-
 func artifactPath(id, name string) string {
 	return workItemPath(id) + "/artifacts/" + url.PathEscape(name)
 }
@@ -102,7 +94,7 @@ func (c *Client) RemoveArtifact(ctx context.Context, id, name string, version in
 }
 
 func (c *Client) AddArtifact(ctx context.Context, id, name, contentType string, size int64, body io.Reader) (Artifact, error) {
-	resp, done, err := c.send(ctx, c.transferTimeout(), http.MethodPost, artifactPath(id, name), body, size, contentType)
+	resp, done, err := c.send(ctx, c.transfer, http.MethodPost, artifactPath(id, name), body, size, contentType)
 	if err != nil {
 		return Artifact{}, err
 	}
@@ -122,7 +114,7 @@ type ArtifactContent struct {
 }
 
 func (c *Client) ReadArtifact(ctx context.Context, id, name string, version int) (ArtifactContent, error) {
-	resp, done, err := c.send(ctx, c.transferTimeout(), http.MethodGet, artifactPath(id, name)+"/content"+versionQuery(version), nil, 0, "")
+	resp, done, err := c.send(ctx, c.transfer, http.MethodGet, artifactPath(id, name)+"/content"+versionQuery(version), nil, 0, "")
 	if err != nil {
 		return ArtifactContent{}, err
 	}
@@ -143,11 +135,4 @@ func (c *cancelOnClose) Close() error {
 	err := c.ReadCloser.Close()
 	c.done()
 	return err
-}
-
-func (c *Client) transferTimeout() time.Duration {
-	if c.transfer == 0 {
-		return DefaultTransferTimeout
-	}
-	return c.transfer
 }

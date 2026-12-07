@@ -63,8 +63,26 @@ func (s *Store) rows(ctx context.Context, where string, args ...any) ([]Row, err
 	return rows, err
 }
 
-func (s *Store) ForItem(ctx context.Context, item string) ([]Row, error) {
-	return s.rows(ctx, "artifacts.item = ?", item)
+// Latest is the newest version of one name, with how many versions the name has.
+type Latest struct {
+	Row
+	Versions int
+}
+
+// Latest returns the newest version of each name of item, by name.
+func (s *Store) Latest(ctx context.Context, item string) ([]Latest, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var out []Latest
+	err := s.db.Gorm().WithContext(ctx).Table("artifact_versions").
+		Select(`artifacts.item, artifacts.name, artifact_versions.*,
+			(SELECT COUNT(*) FROM artifact_versions AS c WHERE c.artifact_id = artifacts.id) AS versions`).
+		Joins("JOIN artifacts ON artifacts.id = artifact_versions.artifact_id").
+		Where(`artifacts.item = ? AND artifact_versions.version =
+			(SELECT MAX(m.version) FROM artifact_versions AS m WHERE m.artifact_id = artifacts.id)`, item).
+		Order("artifacts.name").
+		Scan(&out).Error
+	return out, err
 }
 
 func (s *Store) Versions(ctx context.Context, item, name string) ([]Row, error) {
