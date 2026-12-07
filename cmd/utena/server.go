@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -13,10 +14,12 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/artifact"
 	"github.com/eleonorayaya/utena/internal/assignment"
 	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/database"
+	"github.com/eleonorayaya/utena/internal/dirobjects"
 	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
@@ -24,6 +27,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/project"
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
+	"github.com/eleonorayaya/utena/internal/s3objects"
 	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/work"
 )
@@ -103,6 +107,10 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			if err := workSettings.MissingServe(); err != nil {
 				return fail(exitcode.Usage, "%v", err)
 			}
+			artifactSettings, err := artifactsFrom(env, cmd.Flags(), cfg.Artifacts)
+			if err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
 			workAPI, err := bd.NewAPI(workSettings, nil)
 			if err != nil {
 				return fail(exitcode.Usage, "work: %v", err)
@@ -148,6 +156,11 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				return fail(exitcode.Failure, "%v", err)
 			}
 
+			objects, err := openArtifacts(artifactSettings)
+			if err != nil {
+				return fail(exitcode.Failure, "%v", err)
+			}
+
 			ln, err := net.Listen("tcp", s.Listen)
 			if err != nil {
 				return fail(exitcode.Failure, "listen: %v", err)
@@ -158,14 +171,16 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			workClient := work.NewClient(workAPI, workSettings.TimeoutValue())
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient)
+			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue())
 			controllers := []server.Controller{
-				health.NewController(health.NewService(db, workAPI), logger),
+				health.NewController(health.NewService(db, workAPI, artifacts), logger),
 				host.NewController(hosts, logger),
 				roster.NewController(rosters, logger),
 				repo.NewController(repos, logger),
 				project.NewController(projects, logger),
 				assignment.NewController(assignments, logger),
 				assignment.NewWorkController(assignments, logger),
+				artifact.NewController(artifacts, logger),
 			}
 			var auth server.Authenticator = server.NewTokenAuth(token)
 			if oidcMode {
@@ -184,6 +199,8 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	flagSettings.RegisterFlags(cmd.Flags())
 	var flagWork config.Work
 	flagWork.RegisterFlags(cmd.Flags())
+	var flagArtifacts config.Artifacts
+	flagArtifacts.RegisterFlags(cmd.Flags())
 	cmd.AddCommand(newServerBD(stderr, env))
 	return cmd
 }
@@ -213,6 +230,7 @@ func readConfig(env environment) (loadedConfig, error) {
 	l.path, l.pathErr = config.Path(env.lookup, env.userConfigDir)
 	l.cfg.Server.Defaults()
 	l.cfg.Work.Defaults()
+	l.cfg.Artifacts.Defaults()
 	if l.pathErr == nil {
 		if _, err := config.Load(l.path, &l.cfg); err != nil {
 			return l, fmt.Errorf("%s: %v", l.path, err)
@@ -242,4 +260,30 @@ func resolveWork(env environment, w config.Work) (config.Work, error) {
 		return config.Work{}, fmt.Errorf("work: find home directory: %v; set work.dir and work.shared_dir", err)
 	}
 	return w.Resolve(home), nil
+}
+
+func artifactsFrom(env environment, flags *pflag.FlagSet, a config.Artifacts) (config.Artifacts, error) {
+	a.ApplyEnv(env.lookup)
+	a.ApplyFlags(flags)
+	if err := a.Validate(); err != nil {
+		return config.Artifacts{}, err
+	}
+	if !a.NeedsHome() {
+		return a, nil
+	}
+	if env.userHomeDir == nil {
+		return config.Artifacts{}, errors.New("artifacts: find home directory: no lookup available; set artifacts.dir")
+	}
+	home, err := env.userHomeDir()
+	if err != nil {
+		return config.Artifacts{}, fmt.Errorf("artifacts: find home directory: %v; set artifacts.dir", err)
+	}
+	return a.Resolve(home), nil
+}
+
+func openArtifacts(a config.Artifacts) (artifact.Objects, error) {
+	if a.Store == config.ArtifactsS3 {
+		return s3objects.New(a, http.DefaultTransport)
+	}
+	return dirobjects.New(a.Dir)
 }

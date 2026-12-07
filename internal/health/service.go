@@ -13,15 +13,19 @@ type Probe interface {
 }
 
 type Service struct {
-	db   *database.DB
-	work Probe
+	db        *database.DB
+	work      Probe
+	artifacts Probe
 }
 
-func NewService(db *database.DB, work Probe) *Service { return &Service{db: db, work: work} }
+func NewService(db *database.DB, work, artifacts Probe) *Service {
+	return &Service{db: db, work: work, artifacts: artifacts}
+}
 
 type Report struct {
-	Status string      `json:"status"`
-	Work   *WorkReport `json:"work,omitempty"`
+	Status    string      `json:"status"`
+	Work      *WorkReport `json:"work,omitempty"`
+	Artifacts *WorkReport `json:"artifacts,omitempty"`
 }
 
 type WorkReport struct {
@@ -35,16 +39,23 @@ func (s *Service) Check(ctx context.Context) (Report, error) {
 		return Report{}, apperror.Wrap(apperror.Unavailable, "database unavailable", err)
 	}
 	report := Report{Status: "ok"}
-	if s.work == nil {
-		return report, nil
-	}
-	if err := s.work.Ready(ctx); err != nil {
-		detail := err.Error()
-		var app *apperror.Error
-		if errors.As(err, &app) {
-			detail = app.Message
-		}
-		report.Work = &WorkReport{Status: "unavailable", Detail: detail, Cause: err}
-	}
+	report.Work = probe(ctx, s.work)
+	report.Artifacts = probe(ctx, s.artifacts)
 	return report, nil
+}
+
+func probe(ctx context.Context, p Probe) *WorkReport {
+	if p == nil {
+		return nil
+	}
+	err := p.Ready(ctx)
+	if err == nil {
+		return nil
+	}
+	detail := err.Error()
+	var app *apperror.Error
+	if errors.As(err, &app) {
+		detail = app.Message
+	}
+	return &WorkReport{Status: "unavailable", Detail: detail, Cause: err}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/artifact"
 	"github.com/eleonorayaya/utena/internal/assignment"
 	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
@@ -29,6 +30,8 @@ import (
 )
 
 var Token = strings.Repeat("t", 32)
+
+const ArtifactMaxSize = 1 << 20
 
 func HTTPClient(url string) *http.Client {
 	client, err := api.NewTokenClient(url, Token, nil)
@@ -103,19 +106,25 @@ func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
 }
 
 func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client) []server.Controller {
+	return ControllersWith(db, logger, wc, artifact.NewFakeObjects())
+}
+
+func ControllersWith(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects) []server.Controller {
 	hosts := host.NewService(host.NewStore(db))
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	rosters := roster.NewService(roster.NewStore(db), hosts)
 	projects := project.NewService(project.NewStore(db), hosts, repos, wc)
 	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc)
+	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize)
 	return []server.Controller{
-		health.NewController(health.NewService(db, nil), logger),
+		health.NewController(health.NewService(db, nil, nil), logger),
 		host.NewController(hosts, logger),
 		roster.NewController(rosters, logger),
 		repo.NewController(repos, logger),
 		project.NewController(projects, logger),
 		assignment.NewController(assignments, logger),
 		assignment.NewWorkController(assignments, logger),
+		artifact.NewController(artifacts, logger),
 	}
 }
 

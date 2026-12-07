@@ -25,7 +25,7 @@ import (
 func get(t *testing.T, db *database.DB) (*http.Response, string, time.Duration) {
 	t.Helper()
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db, nil), logger)))
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db, nil, nil), logger)))
 	t.Cleanup(srv.Close)
 	start := time.Now()
 	resp, err := http.Get(srv.URL + "/healthz")
@@ -52,7 +52,7 @@ func (p probe) Ready(ctx context.Context) error { return p(ctx) }
 func getWithWork(t *testing.T, p health.Probe) (*http.Response, string) {
 	t.Helper()
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(testsupport.NewDB(t), p), logger)))
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(testsupport.NewDB(t), p, nil), logger)))
 	t.Cleanup(srv.Close)
 	resp, err := http.Get(srv.URL + "/healthz")
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestController_HealthzChecksTheDatabaseBeforeTheWorkService(t *testing.T) {
 	db := testsupport.NewDB(t)
 	require.NoError(t, db.Close())
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db, probe(func(context.Context) error { called = true; return nil })), logger)))
+	srv := httptest.NewServer(server.NewRouter(logger, health.NewController(health.NewService(db, probe(func(context.Context) error { called = true; return nil }), nil), logger)))
 	t.Cleanup(srv.Close)
 
 	resp, err := http.Get(srv.URL + "/healthz")

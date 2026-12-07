@@ -52,7 +52,7 @@ func columnNames(t *testing.T, db *database.DB, table string, among ...string) [
 	return out
 }
 
-var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal"}
+var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal", "0008_artifacts"}
 
 func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 	t.Parallel()

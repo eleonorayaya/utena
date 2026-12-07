@@ -28,12 +28,13 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 type Client struct {
-	base    string
-	http    *http.Client
-	timeout time.Duration
-	unset   error
-	reject  string
-	caller  string
+	base     string
+	http     *http.Client
+	timeout  time.Duration
+	transfer time.Duration
+	unset    error
+	reject   string
+	caller   string
 }
 
 func NewUnsetClient(err error) *Client { return &Client{unset: err} }

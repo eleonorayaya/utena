@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -53,10 +54,33 @@ func (m *tuiModel) listCmd(gen int) tea.Cmd {
 func (m *tuiModel) showCmd(id string) tea.Cmd {
 	m.showGen++
 	src, ctx, gen := m.src, m.ctx, m.showGen
+	ids := m.artifactIDs(id)
 	return func() tea.Msg {
 		resp, err := src.show(ctx, id)
-		return tuiShowMsg{gen: gen, id: id, resp: resp, err: err}
+		msg := tuiShowMsg{gen: gen, id: id, resp: resp, err: err}
+		if err != nil || src.artifacts == nil {
+			return msg
+		}
+		for _, aid := range ids {
+			list, err := src.artifacts(ctx, aid)
+			if err != nil {
+				msg.artErr = err
+				break
+			}
+			msg.artifacts = append(msg.artifacts, list...)
+		}
+		return msg
 	}
+}
+
+func (m *tuiModel) artifactIDs(id string) []string {
+	ids := []string{id}
+	for _, other := range []string{m.item.wait.task.ID, m.item.wait.goal.ID} {
+		if other != "" && !slices.Contains(ids, other) {
+			ids = append(ids, other)
+		}
+	}
+	return ids
 }
 
 func (m *tuiModel) listReply(msg tuiListMsg) tea.Cmd {

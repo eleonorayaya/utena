@@ -396,6 +396,10 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 	if err != nil {
 		return repoFail(cmd, "work show", err)
 	}
+	artifacts, err := client.ListArtifacts(cmd.Context(), id)
+	if err != nil {
+		return repoFail(cmd, "work show", err)
+	}
 	out := cmd.OutOrStdout()
 	if asJSON {
 		if shown.Tasks == nil {
@@ -404,7 +408,13 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		if shown.WaitingOn == nil {
 			shown.WaitingOn = []api.WorkItem{}
 		}
-		printJSON(out, shown)
+		if artifacts == nil {
+			artifacts = []api.Artifact{}
+		}
+		printJSON(out, struct {
+			api.WorkShowResponse
+			Artifacts []api.Artifact `json:"artifacts"`
+		}{shown, artifacts})
 		return nil
 	}
 	it := shown.Item
@@ -458,6 +468,7 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 			printf(out, "  %s\n", line)
 		}
 	}
+	printArtifacts(out, artifacts, now)
 	if len(shown.Tasks) > 0 {
 		printf(out, "tasks:\n")
 		rows := make([][]string, 0, len(shown.Tasks))

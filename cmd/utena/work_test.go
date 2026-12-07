@@ -557,7 +557,7 @@ func TestWorkShow_JSONIsTheShowResponse(t *testing.T) {
 	code, stdout, stderr := p.run("work", "show", "ut-1.2", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"notes":"n","close_reason":"merged in 7"},"tasks":[],"waiting_on":[]}`+"\n", stdout)
+	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"notes":"n","close_reason":"merged in 7"},"tasks":[],"waiting_on":[],"artifacts":[]}`+"\n", stdout)
 }
 
 func TestWorkShow_UsageErrors(t *testing.T) {
@@ -1115,7 +1115,7 @@ func TestWorkShow_JSONCarriesTheTimesAndAClosedAtOnlyWhenClosed(t *testing.T) {
 	code, stdout, stderr := p.run("work", "show", "ut-1.2", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"created_at":"2026-12-04T09:00:00Z","updated_at":"2026-12-04T10:00:00Z","closed_at":"2026-12-04T10:00:00Z"},"tasks":[],"waiting_on":[]}`+"\n", stdout)
+	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"created_at":"2026-12-04T09:00:00Z","updated_at":"2026-12-04T10:00:00Z","closed_at":"2026-12-04T10:00:00Z"},"tasks":[],"waiting_on":[],"artifacts":[]}`+"\n", stdout)
 }
 
 func TestWorkShow_TextPrintsTheAgesAgainstTheClock(t *testing.T) {
