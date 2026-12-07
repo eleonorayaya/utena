@@ -165,8 +165,6 @@ func TestPrepare_AnInitialisedDirectoryThatIsAlreadyAGitRepositoryIsLeftAlone(t 
 	t.Parallel()
 	x, _, w := newTestExec(t)
 	require.NoError(t, x.Prepare(context.Background()))
-	head, err := os.ReadFile(filepath.Join(w.Dir, ".git", "HEAD"))
-	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(w.Dir, ".git", "HEAD"), []byte("ref: refs/heads/kept\n"), 0o600))
 
 	require.NoError(t, x.Prepare(context.Background()))
@@ -174,7 +172,6 @@ func TestPrepare_AnInitialisedDirectoryThatIsAlreadyAGitRepositoryIsLeftAlone(t 
 	got, err := os.ReadFile(filepath.Join(w.Dir, ".git", "HEAD"))
 	require.NoError(t, err)
 	assert.Equal(t, "ref: refs/heads/kept\n", string(got))
-	assert.NotEqual(t, head, got)
 }
 
 func TestPrepare_AnInitialisedDirectoryInsideAnotherRepositoryGetsNoRepositoryOfItsOwn(t *testing.T) {
