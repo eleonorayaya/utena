@@ -109,7 +109,7 @@ func (x *Exec) Prepare(ctx context.Context) error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if _, err := os.Stat(x.metadata()); err == nil {
-		return nil
+		return x.ensureRepo(ctx)
 	}
 	if x.dial == nil {
 		return apperror.New(apperror.Unavailable, "no way to reach the work database server")
@@ -145,6 +145,31 @@ func (x *Exec) Prepare(ctx context.Context) error {
 	if info.Database != Database {
 		x.discard()
 		return apperror.New(apperror.Unavailable, fmt.Sprintf("the work database is not %s", Database))
+	}
+	return nil
+}
+
+func (x *Exec) ensureRepo(ctx context.Context) error {
+	if err := x.git(ctx, "rev-parse", "--git-dir"); err == nil {
+		return nil
+	}
+	for _, args := range [][]string{{"init", "--quiet"}, {"config", "beads.role", "maintainer"}} {
+		if err := x.git(ctx, args...); err != nil {
+			return apperror.Wrap(apperror.Unavailable, fmt.Sprintf("make the work directory a git repository: %v", err), err)
+		}
+	}
+	return nil
+}
+
+func (x *Exec) git(ctx context.Context, args ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, x.timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = x.dir
+	cmd.Env = x.env
+	cmd.WaitDelay = waitDelay
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
