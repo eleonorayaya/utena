@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -61,13 +62,16 @@ func (m *tuiModel) showCmd(id string) tea.Cmd {
 		if err != nil || src.artifacts == nil {
 			return msg
 		}
-		for _, aid := range ids {
-			list, err := src.artifacts(ctx, aid)
-			if err != nil {
-				msg.artErr = err
-				break
-			}
-			msg.artifacts = append(msg.artifacts, list...)
+		lists := make([][]api.Artifact, len(ids))
+		errs := make([]error, len(ids))
+		var wg sync.WaitGroup
+		for i, aid := range ids {
+			wg.Go(func() { lists[i], errs[i] = src.artifacts(ctx, aid) })
+		}
+		wg.Wait()
+		msg.artErr = errors.Join(errs...)
+		if msg.artErr == nil {
+			msg.artifacts = slices.Concat(lists...)
 		}
 		return msg
 	}

@@ -100,16 +100,12 @@ func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
 	t.Helper()
 	db := NewMigratedDBWith(t, s)
 	logger := Logger()
-	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger, w.Client)...))
+	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger, w.Client, artifact.NewFakeObjects())...))
 	t.Cleanup(srv.Close)
 	return &UtenaServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), Work: w, srv: srv}
 }
 
-func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client) []server.Controller {
-	return ControllersWith(db, logger, wc, artifact.NewFakeObjects())
-}
-
-func ControllersWith(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects) []server.Controller {
+func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects) []server.Controller {
 	hosts := host.NewService(host.NewStore(db))
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	rosters := roster.NewService(roster.NewStore(db), hosts)

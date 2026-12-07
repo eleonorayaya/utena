@@ -12,8 +12,7 @@ import (
 )
 
 func markdownArtifact(a api.Artifact) bool {
-	base, _, _ := strings.Cut(a.ContentType, ";")
-	return strings.EqualFold(strings.TrimSpace(base), "text/markdown") || tuiIsMD(a.Name)
+	return mediaBase(a.ContentType) == "text/markdown" || tuiIsMD(a.Name)
 }
 
 func renderFor(md string, width int, p palette, art *api.Artifact) ([]string, error) {

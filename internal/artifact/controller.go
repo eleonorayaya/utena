@@ -51,9 +51,9 @@ func (c *Controller) version(w http.ResponseWriter, r *http.Request) (int, bool)
 	if v == "" {
 		return 0, true
 	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 1 || strconv.Itoa(n) != v {
-		c.fail(w, r, apperror.New(apperror.Invalid, "version must be a positive integer"))
+	n, err := api.ParseVersion(v)
+	if err != nil {
+		c.fail(w, r, apperror.New(apperror.Invalid, err.Error()))
 		return 0, false
 	}
 	return n, true

@@ -94,8 +94,10 @@ func (b *Bucket) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
+const readyTimeout = 5 * time.Second
+
 func (b *Bucket) Ready(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	ctx, cancel := context.WithTimeout(ctx, min(b.timeout, readyTimeout))
 	defer cancel()
 	ok, err := b.client.BucketExists(ctx, b.bucket)
 	if err != nil {

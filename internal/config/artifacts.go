@@ -63,28 +63,12 @@ func (a *Artifacts) Defaults() {
 	a.Timeout = DefaultArtifactsTimeout
 }
 
-func (a *Artifacts) RegisterFlags(fs *pflag.FlagSet) {
-	for _, st := range a.settings() {
-		if st.flag != "" {
-			fs.String(st.flag, "", st.usage)
-		}
-	}
-}
+func (a *Artifacts) RegisterFlags(fs *pflag.FlagSet) { registerFlags(fs, a.settings()) }
 
-func (a *Artifacts) ApplyFlags(fs *pflag.FlagSet) {
-	for _, st := range a.settings() {
-		if st.flag != "" && fs.Changed(st.flag) {
-			*st.value, _ = fs.GetString(st.flag)
-		}
-	}
-}
+func (a *Artifacts) ApplyFlags(fs *pflag.FlagSet) { applyFlags(fs, a.settings()) }
 
 func (a *Artifacts) ApplyEnv(lookup func(string) (string, bool)) {
-	for _, st := range a.settings() {
-		if v, ok := lookup(st.env); ok {
-			*st.value = v
-		}
-	}
+	applyEnv(lookup, a.settings())
 	a.AccessKeyID, _ = lookup(EnvArtifactsAccessKeyID)
 	a.SecretAccessKey, _ = lookup(EnvArtifactsSecretAccessKey)
 }

@@ -392,11 +392,18 @@ func newWorkShow(e workCtx) *cobra.Command {
 }
 
 func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id string, asJSON bool) error {
+	var artifacts []api.Artifact
+	var listErr error
+	listed := make(chan struct{})
+	go func() {
+		defer close(listed)
+		artifacts, listErr = client.ListArtifacts(cmd.Context(), id)
+	}()
 	shown, err := client.ShowWork(cmd.Context(), id)
-	if err != nil {
-		return repoFail(cmd, "work show", err)
+	<-listed
+	if err == nil {
+		err = listErr
 	}
-	artifacts, err := client.ListArtifacts(cmd.Context(), id)
 	if err != nil {
 		return repoFail(cmd, "work show", err)
 	}

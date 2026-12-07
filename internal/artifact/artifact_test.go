@@ -38,7 +38,7 @@ func newRig(t *testing.T) *rig {
 	w := testsupport.NewWork(t)
 	objects := artifact.NewFakeObjects()
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, testsupport.ControllersWith(db, logger, w.Client, objects)...))
+	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, testsupport.Controllers(db, logger, w.Client, objects)...))
 	t.Cleanup(srv.Close)
 	c := api.NewClient(srv.URL, testsupport.HTTPClient(srv.URL), testsupport.PatientTimeout)
 	ctx := context.Background()

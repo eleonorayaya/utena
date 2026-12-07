@@ -35,9 +35,13 @@ func artifactType(name string, head []byte) string {
 	return http.DetectContentType(head)
 }
 
-func textType(t string) bool {
+func mediaBase(t string) string {
 	base, _, _ := strings.Cut(t, ";")
-	base = strings.TrimSpace(strings.ToLower(base))
+	return strings.TrimSpace(strings.ToLower(base))
+}
+
+func textType(t string) bool {
+	base := mediaBase(t)
 	switch {
 	case strings.HasPrefix(base, "text/"):
 		return true
@@ -91,13 +95,6 @@ func openUpload(path string, stdin io.Reader) (*upload, error) {
 			return nil, err
 		}
 	} else {
-		info, err := os.Stat(path)
-		if err != nil {
-			return nil, err
-		}
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("%s is not a regular file", path)
-		}
 		f, err := os.Open(path)
 		if err != nil {
 			return nil, err
@@ -108,6 +105,10 @@ func openUpload(path string, stdin io.Reader) (*upload, error) {
 	if err != nil {
 		u.close()
 		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		u.close()
+		return nil, fmt.Errorf("%s is not a regular file", path)
 	}
 	u.size = info.Size()
 	head := make([]byte, 512)
@@ -154,7 +155,7 @@ func newArtifactAdd(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			a, err := who.client.AddArtifact(cmd.Context(), id, name, ctype, u.size, struct{ io.Reader }{u.file})
+			a, err := who.client.AddArtifact(cmd.Context(), id, name, ctype, u.size, u.file)
 			if err != nil {
 				return repoFail(cmd, "artifact "+step, err)
 			}

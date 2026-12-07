@@ -12,7 +12,6 @@ var _ Objects = (*FakeObjects)(nil)
 type FakeObjects struct {
 	mu       sync.Mutex
 	objects  map[string][]byte
-	types    map[string]string
 	calls    []string
 	failPut  error
 	failGet  error
@@ -21,7 +20,7 @@ type FakeObjects struct {
 }
 
 func NewFakeObjects() *FakeObjects {
-	return &FakeObjects{objects: map[string][]byte{}, types: map[string]string{}}
+	return &FakeObjects{objects: map[string][]byte{}}
 }
 
 func (f *FakeObjects) record(call string) {
@@ -49,14 +48,7 @@ func (f *FakeObjects) Keys() []string {
 	return keys
 }
 
-func (f *FakeObjects) Object(key string) ([]byte, string, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	b, ok := f.objects[key]
-	return b, f.types[key], ok
-}
-
-func (f *FakeObjects) Put(_ context.Context, key string, r io.Reader, _ int64, contentType string) error {
+func (f *FakeObjects) Put(_ context.Context, key string, r io.Reader, _ int64, _ string) error {
 	data, err := io.ReadAll(r)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -68,7 +60,6 @@ func (f *FakeObjects) Put(_ context.Context, key string, r io.Reader, _ int64, c
 		return f.failPut
 	}
 	f.objects[key] = data
-	f.types[key] = contentType
 	return nil
 }
 
@@ -94,7 +85,6 @@ func (f *FakeObjects) Delete(_ context.Context, key string) error {
 		return f.failDel
 	}
 	delete(f.objects, key)
-	delete(f.types, key)
 	return nil
 }
 

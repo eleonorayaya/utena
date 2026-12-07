@@ -114,10 +114,7 @@ func (s *Service) List(ctx context.Context, item string) ([]api.Artifact, error)
 		for j < len(rows) && rows[j].Name == rows[i].Name {
 			j++
 		}
-		latest := toAPI(rows[j-1])
-		n := j - i
-		latest.Versions = &n
-		out = append(out, latest)
+		out = append(out, latestOf(rows[i:j]))
 		i = j
 	}
 	return out, nil
@@ -129,26 +126,27 @@ func (s *Service) Versions(ctx context.Context, item, name string) (api.Artifact
 	}
 	rows, err := s.store.Versions(ctx, item, name)
 	if err != nil {
-		return api.ArtifactResponse{}, s.notFound(err, item, name, 0)
+		return api.ArtifactResponse{}, notFound(err, item, name)
 	}
 	versions := make([]api.Artifact, len(rows))
 	for i, r := range rows {
 		versions[i] = toAPI(r)
 	}
-	latest := versions[len(versions)-1]
-	n := len(versions)
-	latest.Versions = &n
-	return api.ArtifactResponse{Artifact: latest, Versions: versions}, nil
+	return api.ArtifactResponse{Artifact: latestOf(rows), Versions: versions}, nil
 }
 
-func (s *Service) notFound(err error, item, name string, version int) error {
+func latestOf(rows []Row) api.Artifact {
+	latest := toAPI(rows[len(rows)-1])
+	n := len(rows)
+	latest.Versions = &n
+	return latest
+}
+
+func notFound(err error, item, ref string) error {
 	if !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	if version == 0 {
-		return apperror.New(apperror.NotFound, fmt.Sprintf("%s has no artifact %s", item, name))
-	}
-	return apperror.New(apperror.NotFound, fmt.Sprintf("%s has no artifact %s@%d", item, name, version))
+	return apperror.New(apperror.NotFound, fmt.Sprintf("%s has no artifact %s", item, ref))
 }
 
 func (s *Service) pick(ctx context.Context, item, name string, version int) ([]Row, error) {
@@ -160,7 +158,7 @@ func (s *Service) pick(ctx context.Context, item, name string, version int) ([]R
 	}
 	rows, err := s.store.Versions(ctx, item, name)
 	if err != nil {
-		return nil, s.notFound(err, item, name, 0)
+		return nil, notFound(err, item, name)
 	}
 	if version == 0 {
 		return rows, nil
@@ -170,7 +168,7 @@ func (s *Service) pick(ctx context.Context, item, name string, version int) ([]R
 			return []Row{r}, nil
 		}
 	}
-	return nil, s.notFound(ErrNotFound, item, name, version)
+	return nil, notFound(ErrNotFound, item, fmt.Sprintf("%s@%d", name, version))
 }
 
 func (s *Service) Open(ctx context.Context, item, name string, version int) (api.Artifact, io.ReadCloser, error) {
