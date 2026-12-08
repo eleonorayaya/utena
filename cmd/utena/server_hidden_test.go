@@ -19,6 +19,14 @@ func TestServerHelp_HidesBDAndTheSixDoltFlagsButKeepsWorkDir(t *testing.T) {
 	assert.NotContains(t, stdout, "  bd ")
 }
 
+func TestServer_AHiddenWorkFlagIsStillParsedAndChecked(t *testing.T) {
+	t.Parallel()
+	code, _, stderr := runWithEnv(t, envWith(t, map[string]string{"UTENA_DATABASE_URL": "postgres://x"}), "server", "--work-timeout", "soon")
+
+	assert.Equal(t, 2, code, stderr)
+	assert.Contains(t, stderr, "work.timeout")
+}
+
 func TestServerBD_StillRunsWhenNamedAlthoughHidden(t *testing.T) {
 	t.Parallel()
 	s := newBDSidecar(t, nil)
