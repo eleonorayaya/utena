@@ -26,6 +26,8 @@ const (
 	ansDone
 	ansGone
 	ansNoAction
+	// ansNote is the one-line prompt of a margin note in the viewer; it types into the answer text.
+	ansNote
 )
 
 type ansAfter int
@@ -128,8 +130,10 @@ func (m *tuiModel) answerStart(k tea.KeyPressMsg) bool {
 	switch {
 	case key.Matches(k, m.keys.approve):
 		a.start(api.AnswerApproved, true)
+		a.text = m.notesText(m.item.wait.id)
 	case key.Matches(k, m.keys.changes):
 		a.start(api.AnswerChanges, true)
+		a.text = m.notesText(m.item.wait.id)
 	case key.Matches(k, m.keys.reject):
 		a.start(api.AnswerRejected, true)
 	default:
@@ -145,6 +149,14 @@ func (m *tuiModel) answerTextKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case key.Matches(k, m.keys.confirm):
 		a.text = strings.TrimSpace(a.text)
+		if a.mode == ansNote {
+			if a.text == "" {
+				m.docErr = "Write a line first"
+			} else {
+				m.addNote()
+			}
+			return m, nil
+		}
 		if a.text == "" && !a.noteOptional {
 			a.err = "Write a line first"
 			return m, nil
@@ -174,7 +186,7 @@ func (m *tuiModel) editAnswer() tea.Cmd {
 
 func (m *tuiModel) editReply(msg tuiEditMsg) {
 	a := &m.item.ans
-	if m.screen != screenItem || a.mode != ansText {
+	if (m.screen != screenItem || a.mode != ansText) && !m.noteTyping() {
 		return
 	}
 	text := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(strings.ToValidUTF8(msg.text, ""), "\r\n", "\n"), "\r", "\n"))
@@ -216,6 +228,9 @@ func (m *tuiModel) sendAnswer() tea.Cmd {
 
 func (m *tuiModel) answerReply(msg tuiAnswerMsg) tea.Cmd {
 	a := &m.item.ans
+	if msg.err == nil {
+		delete(m.notes, msg.id)
+	}
 	if m.screen != screenItem || msg.id != m.item.wait.id || a.mode != ansSending {
 		return nil
 	}

@@ -126,6 +126,8 @@ type tuiModel struct {
 	item      tuiItem
 	goalItem  tuiItem
 	docFrom   tuiScreen
+	// notes are the margin notes by item id, kept until the answer is sent or the TUI exits.
+	notes map[string][]tuiNote
 	// goalViaItem is set when the Goal page was opened by o from an Item: esc goes back to that Item.
 	goalViaItem bool
 	scroll      int
@@ -154,7 +156,7 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 	return &tuiModel{
 		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
-		expanded: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
+		expanded: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, notes: map[string][]tuiNote{}, after: tea.Tick,
 	}
 }
 
@@ -494,7 +496,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tuiAnswerMsg:
 		return m, m.answerReply(msg)
 	case tea.PasteMsg:
-		if m.answerTyping() {
+		if m.answerTyping() || m.noteTyping() {
 			m.item.ans.add(msg.Content)
 		}
 	case tuiShowMsg:
@@ -535,7 +537,7 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.screen == screenDoc && m.doc.typing {
 		return m.docTypeKey(k)
 	}
-	if m.answerTyping() {
+	if m.answerTyping() || m.noteTyping() {
 		return m.answerTextKey(k)
 	}
 	switch {

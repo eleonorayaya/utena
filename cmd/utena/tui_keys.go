@@ -38,6 +38,7 @@ type tuiKeys struct {
 	docs      key.Binding
 	copy      key.Binding
 	editor    key.Binding
+	note      key.Binding
 	approve   key.Binding
 	goal      key.Binding
 	changes   key.Binding
@@ -82,6 +83,7 @@ func newTuiKeys() tuiKeys {
 		docs:      key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"), key.WithHelp("1-9", "read")),
 		copy:      key.NewBinding(key.WithKeys("Y"), key.WithHelp("Y", "copy")),
 		editor:    key.NewBinding(key.WithKeys("ctrl+e"), key.WithHelp("ctrl+e", "editor")),
+		note:      key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "note")),
 		approve:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
 		goal:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open the goal")),
 		changes:   key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "request changes")),
