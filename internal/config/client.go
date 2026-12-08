@@ -9,22 +9,25 @@ import (
 )
 
 type Client struct {
-	Server       string `json:"server,omitempty"`
-	Host         string `json:"host,omitempty"`
-	Timeout      string `json:"timeout,omitempty"`
-	ProbeTimeout string `json:"probe_timeout,omitempty"`
+	Server          string `json:"server,omitempty"`
+	Host            string `json:"host,omitempty"`
+	Timeout         string `json:"timeout,omitempty"`
+	ProbeTimeout    string `json:"probe_timeout,omitempty"`
+	TransferTimeout string `json:"transfer_timeout,omitempty"`
 }
 
 func (c *Client) durations() []setting {
 	return []setting{
 		{key: "client.timeout", env: "UTENA_TIMEOUT", value: &c.Timeout},
 		{key: "client.probe_timeout", env: "UTENA_PROBE_TIMEOUT", value: &c.ProbeTimeout},
+		{key: "client.transfer_timeout", env: "UTENA_TRANSFER_TIMEOUT", value: &c.TransferTimeout},
 	}
 }
 
 func (c *Client) Defaults() {
 	c.Timeout = "10s"
 	c.ProbeTimeout = "5s"
+	c.TransferTimeout = "10m"
 }
 
 func (c *Client) ApplyEnv(lookup func(string) (string, bool)) {
@@ -46,6 +49,11 @@ func (c *Client) Validate() error {
 
 func (c *Client) TimeoutValue() time.Duration {
 	d, _ := time.ParseDuration(c.Timeout)
+	return d
+}
+
+func (c *Client) TransferTimeoutValue() time.Duration {
+	d, _ := time.ParseDuration(c.TransferTimeout)
 	return d
 }
 

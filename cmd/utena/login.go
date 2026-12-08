@@ -60,7 +60,7 @@ func discoverLogin(ctx context.Context, cfg config.Client, port int) (session.Pa
 	if prefix := strings.TrimSuffix(u.EscapedPath(), "/"); prefix != "" {
 		paths = append(paths, prefix+api.WellKnownResource)
 	}
-	client := api.NewClientRejecting(u.Scheme+"://"+u.Host, &http.Client{CheckRedirect: refuseRedirect}, cfg.TimeoutValue(), loginRejected(cfg.Server))
+	client := api.NewClientRejecting(u.Scheme+"://"+u.Host, &http.Client{CheckRedirect: refuseRedirect}, cfg.TimeoutValue(), cfg.TransferTimeoutValue(), loginRejected(cfg.Server))
 	var doc api.ResourceMetadata
 	for _, path := range paths {
 		doc, err = client.ResourceMetadata(ctx, path)

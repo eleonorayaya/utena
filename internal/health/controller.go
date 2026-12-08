@@ -14,12 +14,22 @@ import (
 type Controller struct {
 	service *Service
 	logger  *slog.Logger
-	workOK  atomic.Bool
+	ready   []lastState
+}
+
+// lastState is whether a probe was ready on the last check, so only a change is logged.
+type lastState struct {
+	name string
+	ok   *atomic.Bool
 }
 
 func NewController(service *Service, logger *slog.Logger) *Controller {
 	c := &Controller{service: service, logger: logger}
-	c.workOK.Store(true)
+	for _, name := range service.Names() {
+		ok := &atomic.Bool{}
+		ok.Store(true)
+		c.ready = append(c.ready, lastState{name: name, ok: ok})
+	}
 	return c
 }
 
@@ -35,11 +45,19 @@ func (c *Controller) Get(w http.ResponseWriter, r *http.Request) {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return
 	}
-	if ok := report.Work == nil; c.workOK.Swap(ok) != ok {
-		if ok {
-			c.logger.InfoContext(r.Context(), "work service ready again")
+	down := map[string]ProbeReport{}
+	for _, d := range report.Down {
+		down[d.Name] = d
+	}
+	for _, last := range c.ready {
+		d, isDown := down[last.name]
+		if last.ok.Swap(!isDown) != isDown {
+			continue
+		}
+		if isDown {
+			c.logger.WarnContext(r.Context(), last.name+" not ready", "detail", d.Detail, "cause", d.Cause)
 		} else {
-			c.logger.WarnContext(r.Context(), "work service not ready", "detail", report.Work.Detail, "cause", report.Work.Cause)
+			c.logger.InfoContext(r.Context(), last.name+" ready again")
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

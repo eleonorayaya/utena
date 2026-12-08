@@ -9,14 +9,17 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/eleonorayaya/utena/internal/atomicfile"
 )
 
 const EnvConfig = "UTENA_CONFIG"
 
 type Config struct {
-	Client Client `json:"client,omitzero"`
-	Server Server `json:"server,omitzero"`
-	Work   Work   `json:"work,omitzero"`
+	Client    Client    `json:"client,omitzero"`
+	Server    Server    `json:"server,omitzero"`
+	Work      Work      `json:"work,omitzero"`
+	Artifacts Artifacts `json:"artifacts,omitzero"`
 }
 
 func Path(lookup func(string) (string, bool), userConfigDir func() (string, error)) (string, error) {
@@ -54,46 +57,12 @@ func Save(path string, c Config) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(path, append(data, '\n'), ".config-*.tmp")
+	return writeFile(path, append(data, '\n'))
 }
 
-func writeFile(path string, data []byte, pattern string) error {
-	name, err := writeTemp(filepath.Dir(path), data, pattern)
-	if err != nil {
+func writeFile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	return nil
-}
-
-func writeTemp(dir string, data []byte, pattern string) (string, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	tmp, err := os.CreateTemp(dir, pattern)
-	if err != nil {
-		return "", err
-	}
-	name := tmp.Name()
-	cleanup := func(err error) (string, error) {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return "", err
-	}
-	if err := tmp.Chmod(0o600); err != nil {
-		return cleanup(err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return cleanup(err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return cleanup(err)
-	}
-	if err := tmp.Close(); err != nil {
-		return cleanup(err)
-	}
-	return name, nil
+	return atomicfile.Write(path, bytes.NewReader(data), 0o600, nil)
 }

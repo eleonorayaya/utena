@@ -15,7 +15,7 @@ import (
 func unset() *api.Client { return api.NewUnsetClient(api.ErrNoServer) }
 
 func newTestClient(url string, timeout time.Duration) *api.Client {
-	return api.NewClient(url, testsupport.HTTPClient(url), timeout)
+	return api.NewClient(url, testsupport.HTTPClient(url), timeout, timeout)
 }
 
 func writeConfigFile(path, content string) error { return os.WriteFile(path, []byte(content), 0o600) }

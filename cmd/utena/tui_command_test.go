@@ -53,7 +53,7 @@ func workServer(t *testing.T, status int, hits *atomic.Int64, headers *[]http.He
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return api.NewClient(srv.URL, srv.Client(), 5*time.Second)
+	return api.NewClient(srv.URL, srv.Client(), 5*time.Second, 5*time.Second)
 }
 
 func runTUICommand(env environment, client *api.Client, args ...string) (int, string, string) {
