@@ -1,19 +1,18 @@
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ docs/login-plan.md                             │
-                                                                    │ ⏎ read /work/docs/login-plan.md                  │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ docs/login-plan.md
+  ⏎ read /work/docs/login-plan.md
+
+
+
+
+
+
+
+
+
 
 ╭─ Send this answer? ──────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Task   Find the login server from the server address?                                                                │
@@ -32,4 +31,5 @@
 │ This cannot be undone: any answer lets the work that waits go on, and utena cannot reopen a closed sign-off.         │
 │ y send   esc back                                                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ You approve this · Login discovery · waiting 5 h · ut-g3
  y send the answer • esc back

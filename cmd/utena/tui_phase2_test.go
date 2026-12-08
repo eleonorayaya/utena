@@ -245,7 +245,7 @@ func TestTUIModel_TheGoalPageListsTasksInAfterOrderAndOpensAnItem(t *testing.T) 
 	settle(m, press(m, "enter"))
 	equal(t, screenItem, m.screen)
 	equal(t, []string{"ut-o.2"}, f.shows)
-	viewHas(t, plain(m), "Second", "task")
+	viewHas(t, plain(m), "Second", "ut-o.2")
 
 	settle(m, press(m, "down"))
 	equal(t, []string{"ut-o.2", "ut-o.1"}, f.shows)

@@ -10,6 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
 )
 
 const tuiDocLink = "/work/docs/login-plan.md"
@@ -463,7 +465,11 @@ func TestTUIDoc_EscAndBackspaceGoBackToTheItemWithItsScroll(t *testing.T) {
 	t.Parallel()
 
 	for _, back := range []string{"esc", "backspace"} {
-		m := newTestModel(docFake(tuiDocSample), tuiOptions{}, 60, 14)
+		f := docFake(tuiDocSample)
+		f.showFn = func(id string) (api.WorkShowResponse, error) {
+			return api.WorkShowResponse{Item: api.WorkItem{ID: id, Notes: strings.Repeat("a long line of notes\n", 30)}}, nil
+		}
+		m := newTestModel(f, tuiOptions{}, 60, 14)
 		settle(m, press(m, "enter"))
 		press(m, "pgdown")
 		scroll := m.scroll

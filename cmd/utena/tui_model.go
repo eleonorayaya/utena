@@ -126,23 +126,25 @@ type tuiModel struct {
 	item      tuiItem
 	goalItem  tuiItem
 	docFrom   tuiScreen
-	scroll    int
-	help      bool
-	filter    string
-	filtering bool
-	warning   string
-	loadErr   string
-	notice    string
-	gen       int
-	tickGen   int
-	showGen   int
-	failures  int
-	stale     time.Time
-	doc       tuiDoc
-	docGen    int
-	renders   int
-	docErr    string
-	after     func(time.Duration, func(time.Time) tea.Msg) tea.Cmd
+	// goalViaItem is set when the Goal page was opened by o from an Item: esc goes back to that Item.
+	goalViaItem bool
+	scroll      int
+	help        bool
+	filter      string
+	filtering   bool
+	warning     string
+	loadErr     string
+	notice      string
+	gen         int
+	tickGen     int
+	showGen     int
+	failures    int
+	stale       time.Time
+	doc         tuiDoc
+	docGen      int
+	renders     int
+	docErr      string
+	after       func(time.Duration, func(time.Time) tea.Msg) tea.Cmd
 }
 
 func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiModel {
@@ -573,6 +575,7 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *tuiModel) goTo(s tuiScreen) {
+	m.goalViaItem = false
 	m.screen = s
 	m.filter = ""
 	m.scroll = 0
@@ -632,10 +635,7 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, m.keys.open):
 		if m.screen == screenGoals {
 			if g, ok := m.goalByID(m.goals.id); ok {
-				m.screen, m.filter, m.tasks = screenGoal, "", tuiCursor{}
-				m.goalItem = tuiItem{wait: tuiWait{id: g.item.ID, title: g.item.Title, kind: kindTask}, notes: g.item.Notes}
-				m.syncCursors()
-				return m, m.showCmd(m.goalItem.wait)
+				return m, m.enterGoal(g, false)
 			} else if i := slices.Index(waitIDs(m.goalTaskWaits()), m.goals.id); i >= 0 {
 				return m, m.openItem(i, screenGoals)
 			}
@@ -661,6 +661,10 @@ func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.filter != "" {
 			m.filter = ""
 			m.syncCursors()
+		} else if m.goalViaItem {
+			m.goalViaItem, m.screen = false, screenItem
+			m.syncCursors()
+			return m, tea.Batch(m.showCmd(m.item.wait), m.reconcileItem(false))
 		} else {
 			m.goTo(screenGoals)
 		}
@@ -677,6 +681,7 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(k, m.keys.back):
 		m.screen = m.from
+		m.goalViaItem = false
 		m.syncCursors()
 		if m.screen == screenGoal {
 			return m, m.showCmd(m.goalItem.wait)
@@ -684,6 +689,11 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
 		return m, m.openArtifact(&m.item, int(k.Text[0]-'1'))
 	case m.answerStart(k):
+	case key.Matches(k, m.keys.goal):
+		if g, ok := m.goalByID(m.item.wait.goal.ID); ok {
+			return m, m.enterGoal(g, true)
+		}
+		m.notice = "that Goal is not listed"
 	case key.Matches(k, m.keys.read):
 		return m, m.openSelected()
 	case key.Matches(k, m.keys.linkNext):
@@ -708,6 +718,16 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// enterGoal opens the Goal page for g; viaItem makes esc return to the open Item.
+func (m *tuiModel) enterGoal(g tuiGoal, viaItem bool) tea.Cmd {
+	m.screen, m.filter, m.scroll, m.tasks = screenGoal, "", 0, tuiCursor{}
+	m.goals = tuiCursor{id: g.item.ID}
+	m.goalViaItem = viaItem
+	m.goalItem = tuiItem{wait: tuiWait{id: g.item.ID, title: g.item.Title, kind: kindTask}, notes: g.item.Notes}
+	m.syncCursors()
+	return m.showCmd(m.goalItem.wait)
+}
+
 func (m *tuiModel) itemWalks() bool {
 	return m.item.ans.mode == ansKeys || m.item.ans.mode == ansNoAction
 }
@@ -719,6 +739,7 @@ func (m *tuiModel) openItem(i int, from tuiScreen) tea.Cmd {
 		return nil
 	}
 	m.docGen++
+	m.goalViaItem = false
 	if from == screenGoals {
 		ids := m.goalRowIDs()
 		m.goals.moveTo(slices.Index(ids, list[i].id), ids)

@@ -204,6 +204,9 @@ func (m *tuiModel) hintsLine(p palette) string {
 		tries = m.answerHints(hint)
 	case m.screen == screenItem:
 		first := [][2]string{{"↑↓", "next"}}
+		if g := m.goalHint(); g != ([2]string{}) {
+			first = append(first, g)
+		}
 		if m.linkOpenable() {
 			first = append(first, m.openHint())
 		}

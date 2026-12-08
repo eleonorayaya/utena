@@ -1,20 +1,19 @@
 === a path that is its own text
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ /work/docs/login-plan.md                       │
-                                                                    │ ⏎ read it here                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  ⏎ read it here
+
+
+
+
+
+
+
+
+
 
 
 
@@ -32,25 +31,25 @@
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
+ a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === a relative path
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ docs/login-plan.md                             │
-                                                                    │ ⏎ read /work/docs/login-plan.md                  │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ docs/login-plan.md
+  ⏎ read /work/docs/login-plan.md
+
+
+
+
+
+
+
+
+
 
 
 
@@ -68,25 +67,25 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
+ a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === a home path
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ ~/notes/plan.md                                │
-                                                                    │ ⏎ read /home/user/notes/plan.md                  │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ ~/notes/plan.md
+  ⏎ read /home/user/notes/plan.md
+
+
+
+
+
+
+
+
+
 
 
 
@@ -104,25 +103,25 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
+ a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === not a path
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ https://example.invalid/plan.md                │
-                                                                    │ ⏎ open it in the browser                         │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ https://example.invalid/plan.md
+  ⏎ open it in the browser
+
+
+
+
+
+
+
+
+
 
 
 
@@ -140,25 +139,25 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ open • Y copy • ↑↓ next • esc back
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
+ a approve • c changes • x reject • o goal • ⏎ open • Y copy • ↑↓ next • esc back
 === not a .md file
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ /work/docs/login-plan.txt                      │
-                                                                    │ Shown as given: not a .md file.                  │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.txt
+  Shown as given: not a .md file.
+
+
+
+
+
+
+
+
+
 
 
 
@@ -176,26 +175,26 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • Y copy • ↑↓ next • esc back
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
+ a approve • c changes • x reject • o goal • Y copy • ↑↓ next • esc back
 === missing
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ docs/missing.md                                │
-                                                                    │ Shown as given: file not found:                  │
-                                                                    │ /work/docs/missing.md                            │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ docs/missing.md
+  Shown as given: file not found: /work/docs/missing.md
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -211,27 +210,27 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
  Shown as given: file not found: /work/docs/missing.md
- a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === not readable
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ /work/docs/login-plan.md                       │
-                                                                    │ Shown as given: cannot read it (permission       │
-                                                                    │ denied).                                         │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  Shown as given: cannot read it (permission denied).
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -247,26 +246,26 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
  Shown as given: cannot read it (permission denied).
- a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === not a regular file
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ /work/docs/login-plan.md                       │
-                                                                    │ Shown as given: not a regular file.              │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  Shown as given: not a regular file.
+
+
+
+
+
+
+
+
+
 
 
 
@@ -283,27 +282,27 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
  Shown as given: not a regular file.
- a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === a link to a file that is not .md
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ /work/docs/login-plan.md                       │
-                                                                    │ Shown as given: the link points to a file that   │
-                                                                    │ is not .md.                                      │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  Shown as given: the link points to a file that is not .md.
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -319,27 +318,27 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
  Shown as given: the link points to a file that is not .md.
- a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === over the cap
  utena  Home › Item                                                                                 3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Links ──────────────────────────────────────────╮
-                                                                    │ ▤ /work/docs/login-plan.md                       │
-                                                                    │ Shown as given: too large to open (2000000       │
-                                                                    │ bytes, limit 1 MiB).                             │
-                                                                    ╰──────────────────────────────────────────────────╯
-                                                                    ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal     Login discovery                         │
-                                                                    │ Task     Build the discovery step                │
-                                                                    │ Project  demo                                    │
-                                                                    │ Status   Sign-off asked of you                   │
-                                                                    │ Waiting  5 h                                     │
-                                                                    │ Id       ut-g3                                   │
-                                                                    ╰──────────────────────────────────────────────────╯
+LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▤ /work/docs/login-plan.md
+  Shown as given: too large to open (2000000 bytes, limit 1 MiB).
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -355,6 +354,7 @@ YOUR ANSWER ──────────────────────�
 
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a approve    o approve with a note    c request changes    x reject
+  a approve    c request changes    x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
  Shown as given: too large to open (2000000 bytes, limit 1 MiB).
- a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back

@@ -339,7 +339,7 @@ func TestTUIModel_TheItemFallsBackToTheListWhenShowFails(t *testing.T) {
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	settle(m, press(m, "enter"))
 	view := plain(m)
-	for _, want := range []string{"could not read the item: no such gate", "Find the login server from the server address?", "docs/login-plan.md", "Build the discovery step"} {
+	for _, want := range []string{"could not read the item: no such gate", "Find the login server from the server address?", "docs/login-plan.md"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view lacks %q\n%s", want, view)
 		}
