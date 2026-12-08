@@ -80,6 +80,10 @@ type tuiFake struct {
 	showFn   func(id string) (api.WorkShowResponse, error)
 	answers  [][3]string
 	answerFn func(id, answer, text string) error
+	opens    []string
+	openErr  error
+	edits    [][2]string
+	editMsg  tuiEditMsg
 }
 
 func (f *tuiFake) source() tuiSource {
@@ -102,6 +106,14 @@ func (f *tuiFake) source() tuiSource {
 				return f.answerFn(id, answer, text)
 			}
 			return nil
+		},
+		edit: func(_ context.Context, editor, text string) tea.Cmd {
+			f.edits = append(f.edits, [2]string{editor, text})
+			return func() tea.Msg { return f.editMsg }
+		},
+		open: func(_ context.Context, url string) error {
+			f.opens = append(f.opens, url)
+			return f.openErr
 		},
 		readDoc: func(_ context.Context, path string) ([]byte, error) {
 			f.reads = append(f.reads, path)
@@ -161,8 +173,8 @@ func press(m *tuiModel, name string) tea.Cmd {
 		k = tea.KeyPressMsg{Code: tea.KeyPgUp}
 	case "space":
 		k = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
-	case "ctrl+c":
-		k = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	case "ctrl+c", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "ctrl+e":
+		k = tea.KeyPressMsg{Code: rune(name[5]), Mod: tea.ModCtrl}
 	default:
 		k = tea.KeyPressMsg{Code: []rune(name)[0], Text: name}
 	}

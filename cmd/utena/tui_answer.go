@@ -13,8 +13,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 )
 
-const tuiAnswerLimit = 500
-
 const tuiAnswerWarning = "This cannot be undone: any answer lets the work that waits go on, and utena cannot reopen a closed sign-off."
 
 type ansMode int
@@ -55,6 +53,11 @@ type tuiAnswer struct {
 	closed   *api.WorkItem
 }
 
+type tuiEditMsg struct {
+	text string
+	err  error
+}
+
 type tuiAnswerMsg struct {
 	id  string
 	err error
@@ -69,21 +72,11 @@ func (a *tuiAnswer) start(choice string, withText bool) {
 }
 
 func (a *tuiAnswer) add(s string) {
-	s = tuiCleanLine(s)
-	room := tuiAnswerLimit - utf8.RuneCountInString(a.text)
-	if room <= 0 {
-		return
-	}
-	if utf8.RuneCountInString(s) > room {
-		s = string([]rune(s)[:room])
-	}
-	a.text += s
+	a.text += tuiCleanText(s)
 }
 
-var tuiLineBreaks = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
-
-func tuiCleanLine(s string) string {
-	return tuiSafeText(tuiLineBreaks.Replace(strings.ToValidUTF8(s, "")))
+func tuiCleanText(s string) string {
+	return tuiSafeLines(s)
 }
 
 func tuiAnswerWords(answer string) string {
@@ -94,6 +87,9 @@ func tuiAnswerWords(answer string) string {
 }
 
 func tuiShellQuote(s string) string {
+	if strings.ContainsAny(s, "\n\t") {
+		return "$'" + strings.NewReplacer("\\", "\\\\", "'", "\\'", "\n", "\\n", "\t", "\\t").Replace(s) + "'"
+	}
 	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }
 
@@ -155,6 +151,8 @@ func (m *tuiModel) answerTextKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.mode = ansConfirm
 	case k.String() == "esc":
 		a.mode, a.text = ansKeys, ""
+	case key.Matches(k, m.keys.editor):
+		return m, m.editAnswer()
 	case k.String() == "backspace":
 		_, n := utf8.DecodeLastRuneInString(a.text)
 		a.text = a.text[:len(a.text)-n]
@@ -162,6 +160,31 @@ func (m *tuiModel) answerTextKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.add(k.Text)
 	}
 	return m, nil
+}
+
+func (m *tuiModel) editAnswer() tea.Cmd {
+	a := &m.item.ans
+	if m.opts.editor == "" || m.src.edit == nil {
+		a.err = "$EDITOR is not set: type the answer here"
+		return nil
+	}
+	return m.src.edit(m.ctx, m.opts.editor, a.text)
+}
+
+func (m *tuiModel) editReply(msg tuiEditMsg) {
+	a := &m.item.ans
+	if m.screen != screenItem || a.mode != ansText {
+		return
+	}
+	text := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(strings.ToValidUTF8(msg.text, ""), "\r\n", "\n"), "\r", "\n"))
+	switch {
+	case msg.err != nil:
+		a.err = "The editor failed: " + tuiSafeText(msg.err.Error())
+	case text == "":
+		a.err = "The editor left nothing: write something first"
+	default:
+		a.text = tuiCleanText(text)
+	}
 }
 
 func (m *tuiModel) answerLockedKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -289,15 +312,19 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 	case ansKeys:
 		pairs := [][2]string{{"a", "approve"}, {"o", "with a note"}, {"c", "changes"}, {"x", "reject"}}
 		withRead := slices.Clone(pairs)
-		if m.docOpenable() {
-			withRead = append(withRead, hint(m.keys.read))
+		if m.linkOpenable() {
+			withRead = append(withRead, m.openHint())
 		}
 		return [][][2]string{
+			append(slices.Concat(withRead, m.linkHints(hint)), [2]string{"↑↓", "next"}, back),
 			append(slices.Clone(withRead), [2]string{"↑↓", "next"}, back),
 			append(slices.Clone(withRead), back),
 			append(slices.Clone(pairs), back),
 		}
 	case ansText:
+		if m.opts.editor != "" {
+			return [][][2]string{{{"⏎", "review the answer"}, hint(m.keys.editor), {"esc", "back"}}, {{"⏎", "review"}, hint(m.keys.editor), {"esc", "back"}}, {{"⏎", "review"}, {"esc", "back"}}}
+		}
 		return [][][2]string{{{"⏎", "review the answer"}, {"esc", "back"}}, {{"⏎", "review"}, {"esc", "back"}}}
 	case ansConfirm:
 		return [][][2]string{{{"y", "send the answer"}, {"esc", "back"}}}
@@ -305,8 +332,8 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 		return [][][2]string{{hint(m.keys.quit)}}
 	case ansDone:
 		var first [][2]string
-		if m.docOpenable() {
-			first = append(first, hint(m.keys.read))
+		if m.linkOpenable() {
+			first = append(first, m.openHint())
 		}
 		return [][][2]string{append(first, back, hint(m.keys.refresh)), {back}}
 	case ansGone:
@@ -353,11 +380,15 @@ func (m *tuiModel) answerPrompt(p palette, w int) []string {
 		title = "Reject"
 	}
 	var out []string
-	for _, l := range tuiWrap(title+": write one line (up to 500 characters), then ⏎", w-4) {
+	prompt := title + ": write your answer, then ⏎"
+	if m.opts.editor != "" {
+		prompt += " (ctrl+e: write it in $EDITOR)"
+	}
+	for _, l := range tuiWrap(prompt, w-4) {
 		out = append(out, "  "+p.fg(p.muted).Render(l))
 	}
 	avail := w - 5
-	text := a.text
+	text := strings.ReplaceAll(a.text, "\n", "↵")
 	if n := ansi.StringWidth(text); n > avail-1 {
 		text = ansi.TruncateLeft(text, n-(avail-2), "…")
 	}
@@ -389,7 +420,7 @@ func (m *tuiModel) answeredLines(p palette, w int) []string {
 		}
 		out = append(out, field("Answered", line)...)
 		if it.Answer.Text != "" {
-			out = append(out, field("Text", tuiSafeText(it.Answer.Text))...)
+			out = append(out, field("Text", tuiSafeLines(it.Answer.Text))...)
 		}
 	} else {
 		out = append(out, "  "+p.fg(p.muted).Render("Closed without an answer"))
@@ -419,9 +450,9 @@ func (m *tuiModel) confirmBox(p palette, w, budget int) []string {
 		head = append(field("Task", tuiSafeText(m.item.wait.title))[:1], field("Answer", tuiAnswerWords(a.choice))...)
 	}
 	if a.text != "" {
-		text = field("Text", tuiSafeText(a.text))
+		text = field("Text", tuiSafeLines(a.text))
 	}
-	runs = field("Runs", tuiSafeText(tuiAnswerCommand(m.item.wait.id, a.choice, a.text)))
+	runs = field("Runs", tuiSafeLines(tuiAnswerCommand(m.item.wait.id, a.choice, a.text)))
 	var warn []string
 	for _, l := range tuiWrap(tuiAnswerWarning, inner) {
 		warn = append(warn, p.fg(p.wait).Render(l))
