@@ -205,7 +205,7 @@ func newWorkspaceStop(service *workspace.Service, lookup hostLookup) *cobra.Comm
 		},
 	}
 	addLegacyServer(cmd, &lt)
-	return cmd
+	return markDestructive(cmd)
 }
 
 func newWorkspaceRm(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
@@ -225,7 +225,7 @@ func newWorkspaceRm(service *workspace.Service, lookup hostLookup, claims worksp
 		},
 	}
 	addLegacyServer(cmd, &lt)
-	return cmd
+	return markDestructive(cmd)
 }
 
 type workspaceRow struct {

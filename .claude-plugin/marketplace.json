@@ -8,7 +8,7 @@
     {
       "name": "utena",
       "source": "./plugins/utena",
-      "description": "A skill that says when to use utena and points at the guide the installed CLI prints"
+      "description": "Three skills (guide, work, agents) that say when to use utena and point at the guides the installed CLI prints"
     }
   ]
 }

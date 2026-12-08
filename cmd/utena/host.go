@@ -125,7 +125,7 @@ func newHostLs(stderr io.Writer, client *rex.Client, env environment) *cobra.Com
 }
 
 func newHostRm(stderr io.Writer, env environment) *cobra.Command {
-	return &cobra.Command{
+	return markDestructive(&cobra.Command{
 		Use:   "rm NAME",
 		Short: "Remove a host from the utena server",
 		Args:  exactlyOne("NAME"),
@@ -146,5 +146,5 @@ func newHostRm(stderr io.Writer, env environment) *cobra.Command {
 			}
 			return nil
 		},
-	}
+	})
 }

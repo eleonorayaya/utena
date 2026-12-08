@@ -100,7 +100,7 @@ func newProjectLs(client *api.Client, lookup hostLookup) *cobra.Command {
 }
 
 func newProjectRm(client *api.Client, lookup hostLookup) *cobra.Command {
-	return &cobra.Command{
+	return markDestructive(&cobra.Command{
 		Use:   "rm NAME",
 		Short: "Forget a project on the utena server, unless it still has open work",
 		Args:  exactlyOne("NAME"),
@@ -114,5 +114,5 @@ func newProjectRm(client *api.Client, lookup hostLookup) *cobra.Command {
 			}
 			return nil
 		},
-	}
+	})
 }
