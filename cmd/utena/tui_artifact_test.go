@@ -53,7 +53,7 @@ func TestTUIArtifact_TheItemListsItsAndItsGoalsArtifactsAndADigitOpensOne(t *tes
 	view := plain(m)
 	assert.Contains(t, view, "1 plan.md@2")
 	assert.Contains(t, view, "2 run.log@1")
-	assert.Contains(t, view, "shot.png@1 -o FILE")
+	assert.Contains(t, view, "shot.png@1 --output FILE")
 
 	settle(m, press(m, "1"))
 	require.Equal(t, screenDoc, m.screen, plain(m))

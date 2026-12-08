@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestArtifact_AddDefaultsTheNameAndTypeAndWorkShowListsIt(t *testing.T) {
+func TestArtifact_NewDefaultsTheNameAndTypeAndWorkShowListsIt(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("show", `[{"id":"ut-1","title":"G","status":"open","issue_type":"epic","labels":["project:alpha"]}]`, "", 0)
@@ -18,7 +18,7 @@ func TestArtifact_AddDefaultsTheNameAndTypeAndWorkShowListsIt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plan.md")
 	require.NoError(t, os.WriteFile(path, []byte("# plan"), 0o600))
 
-	code, stdout, stderr := p.run("artifact", "add", "ut-1", path)
+	code, stdout, stderr := p.run("artifact", "new", "ut-1", path)
 	require.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-1\tplan.md@1\t6\n", stdout)
 
@@ -32,14 +32,18 @@ func TestArtifact_AddDefaultsTheNameAndTypeAndWorkShowListsIt(t *testing.T) {
 	assert.Equal(t, "# plan", stdout)
 
 	out := filepath.Join(t.TempDir(), "copy.md")
-	code, _, stderr = p.run("artifact", "get", "ut-1", "plan.md", "-o", out)
+	code, _, stderr = p.run("artifact", "get", "ut-1", "plan.md", "--output", out)
 	require.Equal(t, 0, code, stderr)
 	b, err := os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, "# plan", string(b))
-	code, _, stderr = p.run("artifact", "get", "ut-1", "plan.md", "-o", out)
+	code, _, stderr = p.run("artifact", "get", "ut-1", "plan.md", "--output", out)
 	assert.Equal(t, 2, code)
-	assert.Contains(t, stderr, "exists")
+	assert.Contains(t, stderr, "exists; remove it first")
+
+	code, _, stderr = p.run("artifact", "get", "ut-1", "plan.md", "-o", out, "--force")
+	assert.Equal(t, 2, code)
+	assert.Contains(t, stderr, "unknown flag: --force")
 
 	code, stdout, stderr = p.run("artifact", "show", "ut-1", "plan.md")
 	require.Equal(t, 0, code, stderr)
@@ -51,11 +55,12 @@ func TestArtifact_UsageErrorsSendNothing(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	dir := t.TempDir()
 	tests := map[string][]string{
-		"stdin without a name": {"artifact", "add", "ut-1", "-"},
-		"a missing file":       {"artifact", "add", "ut-1", filepath.Join(dir, "nope")},
-		"a directory":          {"artifact", "add", "ut-1", dir},
-		"a bad id":             {"artifact", "add", "UT 1", dir},
+		"stdin without a name": {"artifact", "new", "ut-1", "-"},
+		"a missing file":       {"artifact", "new", "ut-1", filepath.Join(dir, "nope")},
+		"a directory":          {"artifact", "new", "ut-1", dir},
+		"a bad id":             {"artifact", "new", "UT 1", dir},
 		"a bad version":        {"artifact", "get", "ut-1", "plan.md@0"},
+		"the old add":          {"artifact", "add", "ut-1", dir},
 		"a bad name":           {"artifact", "rm", "ut-1", "../x"},
 	}
 	for name, args := range tests {
