@@ -6,6 +6,7 @@ type tuiKeys struct {
 	up        key.Binding
 	down      key.Binding
 	open      key.Binding
+	toggle    key.Binding
 	back      key.Binding
 	refresh   key.Binding
 	help      key.Binding
@@ -48,6 +49,7 @@ func newTuiKeys() tuiKeys {
 		up:        key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑ k", "up")),
 		down:      key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓ j", "down")),
 		open:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎", "open")),
+		toggle:    key.NewBinding(key.WithKeys("space", " "), key.WithHelp("space", "expand")),
 		back:      key.NewBinding(key.WithKeys("esc", "backspace"), key.WithHelp("esc", "back")),
 		refresh:   key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
 		help:      key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
@@ -88,6 +90,10 @@ func newTuiKeys() tuiKeys {
 
 func (k tuiKeys) nowHelp() [][]key.Binding {
 	return [][]key.Binding{{k.up, k.down, k.open, k.filter}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
+}
+
+func (k tuiKeys) goalsHelp() [][]key.Binding {
+	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.filter}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) goalHelp() [][]key.Binding {

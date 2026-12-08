@@ -1,13 +1,13 @@
  utena  Home  Goals                                                                                 3 to approve  14:33 
 GOALS  8 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
-›           Shared server storage                                                               1 Task open · 1 for you 
-            Sign-off flow                                                                       1 Task open · 1 for you 
-            Login discovery                                                                     1 Task open · 1 for you 
-  ● blocked Retry queue for outbound mail                                                                   1 Task open 
-            Dashboard                                                                                       1 Task open 
-            Nightly export job                                                                              1 Task open 
-            Settings page redesign                                                                          1 Task open 
-            Mobile client                                                                                   1 Task open 
+›           ▸ Shared server storage                                                             1 Task open · 1 for you 
+            ▸ Sign-off flow                                                                     1 Task open · 1 for you 
+            ▸ Login discovery                                                                   1 Task open · 1 for you 
+  ● blocked ▸ Retry queue for outbound mail                                                                 1 Task open 
+            ▸ Dashboard                                                                                     1 Task open 
+            ▸ Nightly export job                                                                            1 Task open 
+            ▸ Settings page redesign                                                                        1 Task open 
+            ▸ Mobile client                                                                                 1 Task open 
 
 
 
@@ -32,4 +32,4 @@ GOALS  8 ───────────────────────�
 
 
 
- ↑↓ move • ⏎ open • n Home • / filter • r refresh • ? help • q quit
+ ↑↓ move • ⏎ open • space expand • n Home • / filter • r refresh • ? help • q quit
