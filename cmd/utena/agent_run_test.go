@@ -455,7 +455,7 @@ func TestAgentRunOpenCode_RefusesStatusAndWorkspaceFlagsItOwns(t *testing.T) {
 	for _, extra := range [][]string{{"--port", "1"}, {"--port=1"}, {"--hostname", "0.0.0.0"}, {"--hostname=0.0.0.0"}, {"-y", "--port=9"}} {
 		rw := newUtenaWorld(t, "", "demo")
 		runner := newWorld().runner()
-		args := append([]string{"agent", "run", "--kind", "opencode", "-w", "demo", "agent1", "--"}, extra...)
+		args := append([]string{"agent", "new", "--kind", "opencode", "-w", "demo", "agent1", "--"}, extra...)
 		code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, args...)
 		equal(t, 2, code, extra)
 		equal(t, "", stdout)
@@ -470,7 +470,7 @@ func TestAgentRunOpenCode_SIsRefusedWithoutCallingRexOrWritingARow(t *testing.T)
 
 	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "--kind", "opencode", "-S", "sock", "-w", "demo", "agent1")
+	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "-S", "sock", "-w", "demo", "agent1")
 	equal(t, 2, code)
 	equal(t, "", stdout)
 	require.Contains(t, stderr, "-S is not supported for kind opencode")

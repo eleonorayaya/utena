@@ -259,7 +259,7 @@ func callsOf(runner *rex.FakeRunner, cmd string) [][]string {
 
 func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
-	return runWith(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "run"}, args...)...)
+	return runWith(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "new"}, args...)...)
 }
 
 func runWith(t *testing.T, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {

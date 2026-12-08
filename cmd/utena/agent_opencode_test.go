@@ -350,7 +350,7 @@ func TestAgentSendOpenCode_ForEndingBeforeTheTurnStartsIsUnconfirmedAndAnEarlier
 	f := newOCFollow(t)
 	f.busy()
 	f.onStream(idleEvent)
-	code, stdout, stderr := f.send("go", "--for", "300ms", "--stuck", "0")
+	code, stdout, stderr := f.send("go", "--timeout", "300ms", "--stuck", "0")
 	equal(t, 5, code, stderr)
 	equal(t, "timeout\nmsg: no end of turn within 300ms\ntyped: unconfirmed\n", stdout)
 	equal(t, []string{"send:go", "key:enter"}, f.w.sent())
@@ -398,7 +398,7 @@ func TestAgentWaitOpenCode_ForRunsOutAndWinsAgainstStuck(t *testing.T) {
 
 	f := newOCFollow(t)
 	f.busy()
-	code, stdout, stderr := f.wait("--for", "300ms", "--stuck", "1s")
+	code, stdout, stderr := f.wait("--timeout", "300ms", "--stuck", "1s")
 	equal(t, 5, code, stderr)
 	equal(t, "timeout\nmsg: no end of turn within 300ms\n", stdout)
 }
@@ -408,7 +408,7 @@ func TestAgentOpenCode_ARefusedPortIsRetriedUntilForRunsOut(t *testing.T) {
 
 	f := newOCFollow(t)
 	f.oc.srv.Close()
-	code, stdout, stderr := f.wait("--for", "400ms")
+	code, stdout, stderr := f.wait("--timeout", "400ms")
 	equal(t, 5, code, stderr)
 	equal(t, "timeout\nmsg: no end of turn within 400ms (during feed)\n", stdout)
 	f.noStatusOrCaptureRead()

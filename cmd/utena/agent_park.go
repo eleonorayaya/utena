@@ -15,18 +15,27 @@ const exitAlreadySatisfied = 10
 func newAgentPark(service *workspace.Service, client *api.Client, lookup hostLookup) *cobra.Command {
 	var ws, server, then string
 	cmd := &cobra.Command{
-		Use:   "park -w WS [-S HOST] NAME --then PROMPT -- WATCH_ARGS...",
+		Use:   "park -w WS [-S HOST] NAME PROMPT -- WATCH_ARGS...",
 		Short: "Type /exit into an agent's pane until work watch matches, then resume it with PROMPT",
 		Args: func(cmd *cobra.Command, args []string) error {
-			if positionalCount(cmd, args) != 1 || cmd.ArgsLenAtDash() < 0 || len(args) < 2 {
-				return errors.New("NAME and -- followed by the arguments of work watch are required")
+			want := 2
+			if cmd.Flags().Changed("then") {
+				want = 1
+			}
+			if positionalCount(cmd, args) != want || cmd.ArgsLenAtDash() < 0 || len(args) <= want {
+				return errors.New("NAME, PROMPT and -- followed by the arguments of work watch are required")
 			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "park"
-			name, watch := args[0], args[1:]
-			if err := api.ValidateText("--then", then); err != nil {
+			name, watch := args[0], args[positionalCount(cmd, args):]
+			if cmd.Flags().Changed("then") {
+				warnRenamed(cmd, "agent park --then", "the positional PROMPT")
+			} else {
+				then = args[1]
+			}
+			if err := api.ValidateText("PROMPT", then); err != nil {
 				return workUsage(cmd, step, "%v", err)
 			}
 			for _, arg := range watch {
@@ -60,7 +69,8 @@ func newAgentPark(service *workspace.Service, client *api.Client, lookup hostLoo
 	}
 	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
 	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
-	cmd.Flags().StringVar(&then, "then", "", "the prompt the agent gets when it resumes (required)")
+	cmd.Flags().StringVar(&then, "then", "", "renamed: the PROMPT operand")
+	hideRenamedFlag(cmd, "then")
 	return cmd
 }
 

@@ -27,7 +27,7 @@ The proposal or spec, written or revised at its path, and an evidence file next 
 
 ## Launch and task
 
-The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent run -w <ws> designer --tag designer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent new -w <ws> designer --tag designer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
 
 > You are the designer. Follow docs/roles/designer.md exactly for <artifact>, with the reviews <review paths>.
 > Read inside <repo> and <artifacts>.

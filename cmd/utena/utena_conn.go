@@ -230,7 +230,7 @@ func (l hostLookup) endpoint(ctx context.Context, name string) (string, error) {
 	case err == nil:
 		return host.Endpoint, nil
 	case notFound(err):
-		return "", &codedError{code: exitcode.Usage, msg: fmt.Sprintf("no host named %q; add it with host add", name)}
+		return "", &codedError{code: exitcode.Usage, msg: fmt.Sprintf("no host named %q; add it with host new", name)}
 	default:
 		return "", &codedError{code: exitcode.Other, msg: fmt.Sprintf("look up host %s: %v", name, err)}
 	}

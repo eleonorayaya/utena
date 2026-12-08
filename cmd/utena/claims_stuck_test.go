@@ -140,7 +140,7 @@ func TestAgentSendWait_OnlyAStuckTurnCallsBd(t *testing.T) {
 		c.agents("a1")
 		tw := newTimeoutWorld("working", appClaude, e2Screen)
 
-		code, stdout, stderr := c.stuckRun(tw, "wait", "--for", "300ms", "--stuck", "0")
+		code, stdout, stderr := c.stuckRun(tw, "wait", "--timeout", "300ms", "--stuck", "0")
 
 		assert.Equal(t, 5, code, stderr)
 		assert.NotContains(t, stdout, "stuck")

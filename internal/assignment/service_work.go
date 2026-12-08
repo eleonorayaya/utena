@@ -401,7 +401,7 @@ func requireTaker(c Caller) error {
 		return invalid("without an ID the caller must be an agent: give -w WS --as NAME")
 	}
 	if len(c.Tags) == 0 {
-		return invalid("this agent has no tags; give it --tag at agent run, or pass an ID")
+		return invalid("this agent has no tags; give it --tag at agent new, or pass an ID")
 	}
 	return nil
 }

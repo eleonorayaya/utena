@@ -84,18 +84,18 @@ func TestAgentPark_UsageErrorsExitTwoWithoutCallingRexOrBd(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
 		"no --then":            {"agent", "park", "-w", "ws", "c1", "--", "--ready"},
-		"an empty --then":      {"agent", "park", "-w", "ws", "c1", "--then", " ", "--", "--ready"},
-		"no watch arguments":   {"agent", "park", "-w", "ws", "c1", "--then", "go"},
-		"nothing after --":     {"agent", "park", "-w", "ws", "c1", "--then", "go", "--"},
-		"a bad filter":         {"agent", "park", "-w", "ws", "c1", "--then", "go", "--", "--ready", "--blocked"},
-		"an unknown flag":      {"agent", "park", "-w", "ws", "c1", "--then", "go", "--", "--nope"},
-		"an operand":           {"agent", "park", "-w", "ws", "c1", "--then", "go", "--", "ut-1"},
-		"a bad tag":            {"agent", "park", "-w", "ws", "c1", "--then", "go", "--", "--tag", "project:x"},
-		"a newline in --then":  {"agent", "park", "-w", "ws", "c1", "--then", "a\nb", "--", "--ready"},
-		"a newline in a watch": {"agent", "park", "-w", "ws", "c1", "--then", "go", "--", "--tag", "a\nb"},
-		"a bad name":           {"agent", "park", "-w", "ws", "Bad", "--then", "go", "--", "--ready"},
-		"a bad workspace":      {"agent", "park", "-w", "Bad", "c1", "--then", "go", "--", "--ready"},
-		"two names":            {"agent", "park", "-w", "ws", "c1", "c2", "--then", "go", "--", "--ready"},
+		"an empty --then":      {"agent", "park", "-w", "ws", "c1", " ", "--", "--ready"},
+		"no watch arguments":   {"agent", "park", "-w", "ws", "c1", "go"},
+		"nothing after --":     {"agent", "park", "-w", "ws", "c1", "go", "--"},
+		"a bad filter":         {"agent", "park", "-w", "ws", "c1", "go", "--", "--ready", "--blocked"},
+		"an unknown flag":      {"agent", "park", "-w", "ws", "c1", "go", "--", "--nope"},
+		"an operand":           {"agent", "park", "-w", "ws", "c1", "go", "--", "ut-1"},
+		"a bad tag":            {"agent", "park", "-w", "ws", "c1", "go", "--", "--tag", "project:x"},
+		"a newline in --then":  {"agent", "park", "-w", "ws", "c1", "a\nb", "--", "--ready"},
+		"a newline in a watch": {"agent", "park", "-w", "ws", "c1", "go", "--", "--tag", "a\nb"},
+		"a bad name":           {"agent", "park", "-w", "ws", "Bad", "go", "--", "--ready"},
+		"a bad workspace":      {"agent", "park", "-w", "Bad", "c1", "go", "--", "--ready"},
+		"two names":            {"agent", "park", "-w", "ws", "c1", "c2", "go", "--", "--ready"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestAgentPark_AServerRefusalOrAFailedPollIsAnErrorAndNothingIsKilled(t *tes
 			pw := newParkWorld(t)
 			pw.shim.Reply(tc.reply[0].(string), tc.reply[1].(string), tc.reply[2].(int))
 
-			code, stdout, _, runner := pw.run(append([]string{"agent", "park", "-w", "ws", "c1", "--then", "go", "--"}, tc.args...)...)
+			code, stdout, _, runner := pw.run(append([]string{"agent", "park", "-w", "ws", "c1", "go", "--"}, tc.args...)...)
 
 			assert.Equal(t, tc.code, code)
 			assert.Empty(t, stdout)
@@ -143,7 +143,7 @@ func TestAgentPark_AnUnknownAgentExitsThreeBeforeRex(t *testing.T) {
 	t.Parallel()
 	pw := newParkWorld(t)
 
-	code, _, _, runner := pw.run("agent", "park", "-w", "ws", "ghost", "--then", "go", "--", "--ready")
+	code, _, _, runner := pw.run("agent", "park", "-w", "ws", "ghost", "go", "--", "--ready")
 
 	assert.Equal(t, 3, code)
 	assert.Empty(t, runner.Calls())
@@ -154,7 +154,7 @@ func TestAgentPark_AnAlreadySatisfiedWaitPrintsTheItemsAndExitsTenWithoutParking
 	pw := newParkWorld(t)
 	pw.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", "--then", "go", "--", "--ready", "--json")
+	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", "go", "--", "--ready", "--json")
 
 	assert.Equal(t, 10, code, stderr)
 	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"A","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}`+"\n", stdout)
@@ -167,7 +167,7 @@ func TestAgentPark_AParkedAgentHasNoRootRecordSoItIsRefusedByTheRequestFileCheck
 	pw.w.statuses["block:c1"] = statusReply()
 	pw.w.parked["c1"] = true
 
-	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", "--then", "go", "--", "--ready")
+	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", "go", "--", "--ready")
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Empty(t, stdout)
