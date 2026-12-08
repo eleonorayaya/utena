@@ -19,8 +19,8 @@ import (
 func TestClient_ConfiguredIsAnErrorWithNoServerOrAConfigError(t *testing.T) {
 	t.Parallel()
 
-	assert.ErrorIs(t, api.NewClient("", http.DefaultClient, time.Second).Configured(), api.ErrNoServer)
-	assert.NoError(t, api.NewClient("http://h", http.DefaultClient, time.Second).Configured())
+	assert.ErrorIs(t, api.NewClient("", http.DefaultClient, time.Second, time.Second).Configured(), api.ErrNoServer)
+	assert.NoError(t, api.NewClient("http://h", http.DefaultClient, time.Second, time.Second).Configured())
 	cfgErr := errors.New("config.json: bad")
 	unset := api.NewUnsetClient(cfgErr)
 	assert.ErrorIs(t, unset.Configured(), cfgErr)
@@ -31,7 +31,7 @@ func TestClient_ConfiguredIsAnErrorWithNoServerOrAConfigError(t *testing.T) {
 func TestClient_TurnsAnErrorBodyBackIntoCategoryAndMessage(t *testing.T) {
 	t.Parallel()
 	utena := testsupport.NewUtenaServer(t)
-	client := api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout)
+	client := api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout, testsupport.PatientTimeout)
 	_, err := client.AddRepo(context.Background(), "api", "/r/api")
 	require.NoError(t, err)
 
@@ -46,7 +46,7 @@ func TestClient_TurnsAnErrorBodyBackIntoCategoryAndMessage(t *testing.T) {
 func TestClient_RoundTripsEveryCall(t *testing.T) {
 	t.Parallel()
 	utena := testsupport.NewUtenaServer(t)
-	client := api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout)
+	client := api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout, testsupport.PatientTimeout)
 	ctx := context.Background()
 
 	added, err := client.AddRepo(ctx, "api", "https://h/o/api.git")
@@ -67,7 +67,7 @@ func TestClient_ReportsAnUnreachableServerAsANonServiceError(t *testing.T) {
 	t.Parallel()
 	const down = "http://127.0.0.1:1"
 
-	_, err := api.NewClient(down, testsupport.HTTPClient(down), testsupport.PatientTimeout).ListRepos(context.Background())
+	_, err := api.NewClient(down, testsupport.HTTPClient(down), testsupport.PatientTimeout, testsupport.PatientTimeout).ListRepos(context.Background())
 
 	var apiErr *api.Error
 	assert.Error(t, err)
@@ -81,7 +81,7 @@ func TestClient_ReportsANonJSONErrorAsAnInternalError(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := api.NewClient(srv.URL, http.DefaultClient, testsupport.PatientTimeout).ListRepos(context.Background())
+	_, err := api.NewClient(srv.URL, http.DefaultClient, testsupport.PatientTimeout, testsupport.PatientTimeout).ListRepos(context.Background())
 
 	var apiErr *api.Error
 	require.ErrorAs(t, err, &apiErr)
@@ -97,7 +97,7 @@ func TestClient_AStalledServerTimesOut(t *testing.T) {
 
 	errs := make(chan error, 1)
 	go func() {
-		_, err := api.NewClient(srv.URL, http.DefaultClient, 300*time.Millisecond).ListRepos(context.Background())
+		_, err := api.NewClient(srv.URL, http.DefaultClient, 300*time.Millisecond, 300*time.Millisecond).ListRepos(context.Background())
 		errs <- err
 	}()
 
@@ -120,7 +120,7 @@ func TestClient_AsSendsTheCallerHeaderOnEveryRequestAndTheOriginalSendsNone(t *t
 		_, _ = w.Write([]byte(`{"items":[]}`))
 	}))
 	t.Cleanup(srv.Close)
-	base := api.NewClient(srv.URL, srv.Client(), time.Second)
+	base := api.NewClient(srv.URL, srv.Client(), time.Second, time.Second)
 
 	_, err := base.As("ws", "impl").ListWork(context.Background(), api.WorkQuery{})
 	require.NoError(t, err)

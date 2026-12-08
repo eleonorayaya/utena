@@ -243,6 +243,14 @@ func (s *Service) Show(ctx context.Context, c Caller, id string) (api.WorkShowRe
 	return api.WorkShowResponse{Item: it.API(), Tasks: items(kidsResult.items), WaitingOn: waiting.items}, nil
 }
 
+func (s *Service) Item(ctx context.Context, c Caller, id string) (api.WorkItem, error) {
+	it, err := s.work.Show(ctx, c.Actor, id)
+	if err != nil {
+		return api.WorkItem{}, work.AppError(err)
+	}
+	return it.API(), nil
+}
+
 func (s *Service) Note(ctx context.Context, c Caller, id, text string) error {
 	return work.AppError(s.work.Note(ctx, c.Actor, id, text))
 }

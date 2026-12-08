@@ -67,5 +67,5 @@ func LoadToken(lookup func(string) (string, bool), configPath string) (string, e
 }
 
 func SaveToken(configPath, token string) error {
-	return writeFile(TokenPath(configPath), []byte(token+"\n"), ".token-*.tmp")
+	return writeFile(TokenPath(configPath), []byte(token+"\n"))
 }

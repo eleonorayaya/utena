@@ -31,8 +31,12 @@ func whyLines(w tuiWait) string {
 }
 
 func (m *tuiModel) artifactLines(p palette, w int) []string {
+	rows := m.artifactRows(p, w)
 	link := tuiSafeText(m.item.wait.link)
 	if link == "" {
+		if len(rows) > 0 {
+			return rows
+		}
 		return []string{p.fg(p.muted).Render("None linked.")}
 	}
 	lines := []string{"▤ " + p.bold().Render(link)}
@@ -51,7 +55,7 @@ func (m *tuiModel) artifactLines(p palette, w int) []string {
 	for _, l := range tuiWrapWords(note, w) {
 		lines = append(lines, p.fg(p.muted).Render(l))
 	}
-	return lines
+	return append(lines, rows...)
 }
 
 func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) {

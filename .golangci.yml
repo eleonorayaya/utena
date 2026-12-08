@@ -2,6 +2,18 @@ version: "2"
 
 linters:
   default: standard
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        s3-client:
+          files:
+            - "$all"
+            - "!**/internal/s3objects/*.go"
+          deny:
+            - pkg: github.com/minio/minio-go
+              desc: only internal/s3objects talks to the artifact bucket
 
 formatters:
   enable:

@@ -28,12 +28,13 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 type Client struct {
-	base    string
-	http    *http.Client
-	timeout time.Duration
-	unset   error
-	reject  string
-	caller  string
+	base     string
+	http     *http.Client
+	timeout  time.Duration
+	transfer time.Duration
+	unset    error
+	reject   string
+	caller   string
 }
 
 func NewUnsetClient(err error) *Client { return &Client{unset: err} }
@@ -48,60 +49,84 @@ func (c *Client) Configured() error {
 	return nil
 }
 
-func NewClient(base string, httpClient *http.Client, timeout time.Duration) *Client {
-	return NewClientRejecting(base, httpClient, timeout, ErrRejected.Error())
+// NewClient bounds each JSON call by timeout and each artifact upload or download by transfer.
+func NewClient(base string, httpClient *http.Client, timeout, transfer time.Duration) *Client {
+	return NewClientRejecting(base, httpClient, timeout, transfer, ErrRejected.Error())
 }
 
-func NewClientRejecting(base string, httpClient *http.Client, timeout time.Duration, rejected string) *Client {
-	return &Client{base: strings.TrimSuffix(base, "/"), http: httpClient, timeout: timeout, reject: rejected}
+func NewClientRejecting(base string, httpClient *http.Client, timeout, transfer time.Duration, rejected string) *Client {
+	return &Client{base: strings.TrimSuffix(base, "/"), http: httpClient, timeout: timeout, transfer: transfer, reject: rejected}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
-	if err := c.Configured(); err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
 	var body io.Reader
+	var size int64
 	if in != nil {
 		data, err := json.Marshal(in)
 		if err != nil {
 			return fmt.Errorf("encode request: %w", err)
 		}
-		body = bytes.NewReader(data)
+		body, size = bytes.NewReader(data), int64(len(data))
+	}
+	resp, done, err := c.send(ctx, c.timeout, method, path, body, size, "application/json")
+	if err != nil {
+		return err
+	}
+	defer done()
+	if out == nil {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+	if err == nil {
+		err = json.Unmarshal(data, out)
+	}
+	if err != nil {
+		return fmt.Errorf("read the utena server's reply: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) send(ctx context.Context, timeout time.Duration, method, path string, body io.Reader, size int64, contentType string) (*http.Response, func(), error) {
+	if err := c.Configured(); err != nil {
+		return nil, nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	if body != nil {
+		body = struct{ io.Reader }{body}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		cancel()
+		return nil, nil, fmt.Errorf("build request: %w", err)
 	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.ContentLength = size
+		req.Header.Set("Content-Type", contentType)
 	}
 	if c.caller != "" {
 		req.Header.Set(CallerHeader, c.caller)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("call the utena server: %w", err)
+		cancel()
+		return nil, nil, fmt.Errorf("call the utena server: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	done := func() {
+		_ = resp.Body.Close()
+		cancel()
+	}
+	if resp.StatusCode < 300 {
+		return resp, done, nil
+	}
+	defer done()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, nil, &Error{Status: resp.StatusCode, Category: apperror.Unauthorized, Message: c.reject}
+	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
-		return fmt.Errorf("read the utena server's reply: %w", err)
+		return nil, nil, fmt.Errorf("read the utena server's reply: %w", err)
 	}
-	if resp.StatusCode == http.StatusUnauthorized {
-		return &Error{Status: resp.StatusCode, Category: apperror.Unauthorized, Message: c.reject}
-	}
-	if resp.StatusCode >= 300 {
-		return decodeError(resp.StatusCode, data)
-	}
-	if out == nil {
-		return nil
-	}
-	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("read the utena server's reply: %w", err)
-	}
-	return nil
+	return nil, nil, decodeError(resp.StatusCode, data)
 }
 
 func decodeError(status int, data []byte) error {

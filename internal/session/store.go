@@ -1,8 +1,7 @@
 package session
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +10,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/eleonorayaya/utena/internal/atomicfile"
 )
 
 const lockPoll = 20 * time.Millisecond
@@ -75,33 +76,7 @@ func (s *Store) Write(sess Session) error {
 	if err != nil {
 		return err
 	}
-	suffix := make([]byte, 6)
-	if _, err := rand.Read(suffix); err != nil {
-		return err
-	}
-	tmp := filepath.Join(dir, ".oidc-"+hex.EncodeToString(suffix)+".tmp")
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	cleanup := func(err error) error {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return err
-	}
-	if _, err := f.Write(append(data, '\n')); err != nil {
-		return cleanup(err)
-	}
-	if err := f.Sync(); err != nil {
-		return cleanup(err)
-	}
-	if err := f.Close(); err != nil {
-		return cleanup(err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		return cleanup(err)
-	}
-	return nil
+	return atomicfile.Write(s.path, bytes.NewReader(append(data, '\n')), 0o600, nil)
 }
 
 func (s *Store) Remove() error {

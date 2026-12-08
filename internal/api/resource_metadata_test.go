@@ -57,7 +57,7 @@ func TestClient_ResourceMetadataDecodesTheReplyIgnoresUnknownMembersAndReturnsTh
 		_, _ = w.Write([]byte(`{"resource":"https://h.example.test/api","authorization_servers":["https://idp.example.test"],"utena_client_id":"c","scopes_supported":["x"]}`))
 	}))
 	t.Cleanup(srv.Close)
-	client := api.NewClientRejecting(srv.URL, srv.Client(), time.Second, "no login information")
+	client := api.NewClientRejecting(srv.URL, srv.Client(), time.Second, time.Second, "no login information")
 
 	doc, err := client.ResourceMetadata(context.Background(), "/ok")
 	require.NoError(t, err)
