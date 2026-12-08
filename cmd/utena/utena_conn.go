@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/spf13/cobra"
-
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/config"
@@ -147,22 +145,6 @@ func notFound(err error) bool {
 type hostLookup struct {
 	stderr io.Writer
 	env    environment
-}
-
-func (l hostLookup) resolve(ctx context.Context, cmd *cobra.Command, flag string, value *string) error {
-	if !cmd.Flags().Changed(flag) {
-		return nil
-	}
-	prefix := "-S"
-	if flag != "S" {
-		prefix = "--" + flag
-	}
-	endpoint, err := l.endpoint(ctx, *value)
-	if err != nil {
-		return printCoded(l.stderr, prefix, err)
-	}
-	*value = endpoint
-	return nil
 }
 
 func (l hostLookup) ownHost() (string, error) {

@@ -142,7 +142,7 @@ func TestSkillGuide_DestructiveLeavesAreOnlyInTheirOwnLine(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"agent rm", "agent stop", "pane rm", "project rm", "work move", "workspace rm", "workspace stop"} {
+	for _, name := range []string{"agent rm", "agent stop", "project rm", "work move", "workspace rm", "workspace stop"} {
 		if !strings.Contains(owner, name) {
 			t.Errorf("%s is not in the destructive list", name)
 		}

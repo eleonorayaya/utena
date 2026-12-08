@@ -100,3 +100,32 @@ func hasSession(sessions []rex.Session, label string) bool {
 	}
 	return false
 }
+
+// preparePane checks that workspace ws is running and has no pane labelled label, and returns its target.
+func (s *Service) preparePane(ctx context.Context, server, ws, label string) (rex.Target, error) {
+	if !namePattern.MatchString(ws) {
+		return rex.Target{}, usageError("WS %q must match %s", ws, namePattern)
+	}
+	if !namePattern.MatchString(label) {
+		return rex.Target{}, usageError("NAME %q must match %s", label, namePattern)
+	}
+	target := rex.Target{Session: ws, Server: server}
+
+	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
+	if err != nil {
+		return rex.Target{}, classifyStep("list", err)
+	}
+	if !hasSession(sessions, ws) {
+		return rex.Target{}, &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
+	}
+	blocks, err := s.client.ListBlocks(ctx, target)
+	if err != nil {
+		return rex.Target{}, classifyStep("panes", err)
+	}
+	for _, block := range blocks {
+		if block.Label == label {
+			return rex.Target{}, &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s already exists", label)}
+		}
+	}
+	return target, nil
+}
