@@ -56,12 +56,12 @@ func tuiWebURL(link string) (string, bool) {
 	return link, true
 }
 
-func (m *tuiModel) itemLinks() []string {
+func (m *tuiModel) itemLinks(it *tuiItem) []string {
 	var out []string
-	if l := m.item.wait.link; l != "" {
+	if l := it.wait.link; l != "" {
 		out = append(out, l)
 	}
-	for _, u := range tuiLinksIn(tuiSafeLines(m.item.notes)) {
+	for _, u := range tuiLinksIn(tuiSafeLines(it.notes)) {
 		if !slices.Contains(out, u) {
 			out = append(out, u)
 		}
@@ -69,24 +69,24 @@ func (m *tuiModel) itemLinks() []string {
 	return out
 }
 
-func (m *tuiModel) linkIndex() int {
-	return max(0, min(m.item.link, len(m.itemLinks())-1))
+func (m *tuiModel) linkIndex(it *tuiItem) int {
+	return max(0, min(it.link, len(m.itemLinks(it))-1))
 }
 
 func (m *tuiModel) selectedLink() string {
-	links := m.itemLinks()
+	links := m.itemLinks(&m.item)
 	if len(links) == 0 {
 		return ""
 	}
-	return links[m.linkIndex()]
+	return links[m.linkIndex(&m.item)]
 }
 
 func (m *tuiModel) moveLink(by int) {
-	n := len(m.itemLinks())
+	n := len(m.itemLinks(&m.item))
 	if n < 2 {
 		return
 	}
-	m.item.link = (m.linkIndex() + by + n) % n
+	m.item.link = (m.linkIndex(&m.item) + by + n) % n
 	m.item.docFail = ""
 }
 
@@ -119,7 +119,7 @@ func (m *tuiModel) openHint() [2]string {
 
 func (m *tuiModel) linkHints(hint func(key.Binding) [2]string) [][2]string {
 	var out [][2]string
-	if len(m.itemLinks()) > 1 {
+	if len(m.itemLinks(&m.item)) > 1 {
 		out = append(out, hint(m.keys.linkNext))
 	}
 	if m.selectedLink() != "" {
@@ -169,15 +169,15 @@ func (m *tuiModel) copySelected() tea.Cmd {
 }
 
 func (m *tuiModel) linkLines(p palette, w int) []string {
-	links := m.itemLinks()
-	rows := m.artifactRows(p, w)
+	links := m.itemLinks(&m.item)
+	rows := m.artifactRows(p, w, &m.item)
 	if len(links) == 0 {
 		if len(rows) > 0 {
 			return rows
 		}
 		return []string{p.fg(p.muted).Render("None linked.")}
 	}
-	sel := m.linkIndex()
+	sel := m.linkIndex(&m.item)
 	start := max(0, min(sel-tuiLinkWindow/2, len(links)-tuiLinkWindow))
 	var lines []string
 	for i := start; i < min(start+tuiLinkWindow, len(links)); i++ {

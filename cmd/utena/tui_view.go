@@ -88,6 +88,9 @@ func (m *tuiModel) statusLine(p palette) string {
 	if m.item.showErr != "" && m.screen == screenItem {
 		parts = append(parts, p.fg(p.err).Render(m.item.showErr))
 	}
+	if m.goalItem.showErr != "" && m.screen == screenGoal {
+		parts = append(parts, p.fg(p.err).Render(m.goalItem.showErr))
+	}
 	if m.docErr != "" {
 		parts = append(parts, p.fg(p.err).Render(m.docErr))
 	}
@@ -134,10 +137,12 @@ func (m *tuiModel) header(p palette) string {
 	switch {
 	case m.screen == screenDoc && !m.help:
 		names := []string{"Home", "Item"}
-		switch m.from {
-		case screenGoal:
+		switch {
+		case m.docFrom == screenGoal:
+			names = []string{"Goals", "Goal"}
+		case m.from == screenGoal:
 			names = []string{"Goals", "Goal", "Item"}
-		case screenGoals:
+		case m.from == screenGoals:
 			names = []string{"Goals", "Item"}
 		}
 		tabs = crumb(append(names, filepath.Base(m.doc.path))...)
@@ -208,9 +213,15 @@ func (m *tuiModel) hintsLine(p palette) string {
 			core([2]string{"↑↓", "next"}, hint(m.keys.back)),
 		}
 	case m.screen == screenGoal:
+		move, docs := [2]string{"↑↓", "move"}, hint(m.keys.docs)
 		tries = [][][2]string{
-			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.filter), hint(m.keys.back)),
-			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.back)),
+			core(move, hint(m.keys.open), docs, hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), docs, hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.back)),
+		}
+		if len(m.goalItem.artifacts) == 0 {
+			tries = slices.Delete(tries, 0, 2)
 		}
 	case m.screen == screenGoals:
 		move, other := [2]string{"↑↓", "move"}, [2]string{"n", "Home"}
@@ -498,6 +509,23 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 
 const tuiGoalNotesMax = 8
 
+// goalDocs is the goal's docs: the URLs in its notes and its artifacts, one ▤ row each,
+// cut with … so the Tasks stay visible. A goal with none has no docs line.
+func (m *tuiModel) goalDocs(p palette, w, bh int) []string {
+	var rows []string
+	for _, u := range m.itemLinks(&m.goalItem) {
+		rows = append(rows, "▤ "+tuiSafeText(u))
+	}
+	rows = append(rows, m.artifactRows(p, w-2, &m.goalItem)...)
+	if len(rows) == 0 {
+		return nil
+	}
+	if limit := max(bh/3, 3); len(rows) > limit {
+		rows = append(rows[:limit-1], p.fg(p.muted).Render("…"))
+	}
+	return append(append([]string{tuiRuled(p, "DOCS", w)}, tuiIndent(rows)...), "")
+}
+
 func (m *tuiModel) goalNotes(p palette, g tuiGoal, w, bh int) []string {
 	notes := tuiSafeLines(g.item.Notes)
 	if strings.TrimSpace(notes) == "" {
@@ -520,9 +548,13 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	if g.hasBlocked() {
 		head += " " + p.fg(p.goalColor(goalBlocked)).Render("● "+goalBlocked)
 	}
+	if g.open > 0 {
+		head += p.fg(p.muted).Render("  " + strconv.Itoa(g.open) + " open")
+	}
 	tasks := m.visTasks()
 	out := []string{ansi.Truncate(head, w, "…"), ""}
 	out = append(out, m.goalNotes(p, g, w, bh)...)
+	out = append(out, m.goalDocs(p, w, bh)...)
 	out = append(out, tuiRuled(p, "TASKS  "+strconv.Itoa(len(tasks)), w))
 	if len(tasks) == 0 {
 		none := "No Tasks."

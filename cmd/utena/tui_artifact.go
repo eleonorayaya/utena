@@ -36,11 +36,11 @@ func artifactHidden(a api.Artifact) string {
 	return ""
 }
 
-func (m *tuiModel) openArtifact(i int) tea.Cmd {
-	if i < 0 || i >= len(m.item.artifacts) || m.src.readArtifact == nil {
+func (m *tuiModel) openArtifact(it *tuiItem, i int) tea.Cmd {
+	if i < 0 || i >= len(it.artifacts) || m.src.readArtifact == nil {
 		return nil
 	}
-	a := m.item.artifacts[i]
+	a := it.artifacts[i]
 	if why := artifactHidden(a); why != "" {
 		m.docErr = "Not shown here: " + why
 		return nil
@@ -49,14 +49,14 @@ func (m *tuiModel) openArtifact(i int) tea.Cmd {
 	return m.readDocCmd(label, &a, false)
 }
 
-func (m *tuiModel) artifactRows(p palette, w int) []string {
+func (m *tuiModel) artifactRows(p palette, w int, it *tuiItem) []string {
 	var lines []string
-	if m.item.artErr != "" {
-		lines = append(lines, p.fg(p.muted).Render(tuiSafeText(m.item.artErr)))
+	if it.artErr != "" {
+		lines = append(lines, p.fg(p.muted).Render(tuiSafeText(it.artErr)))
 	}
-	for i, a := range m.item.artifacts {
+	for i, a := range it.artifacts {
 		head := fmt.Sprintf("%s · %s · %d bytes", artifactLabel(a), a.ContentType, a.Size)
-		if a.Item != m.item.wait.id {
+		if a.Item != it.wait.id {
 			head += " · on " + a.Item
 		}
 		if i < 9 {

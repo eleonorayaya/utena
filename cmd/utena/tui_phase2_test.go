@@ -14,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
 )
@@ -873,4 +874,147 @@ func TestGoalsFilterSkipsCollapsedTasks(t *testing.T) {
 	viewHas(t, view, "GOALS  0", "No match.")
 	assert.NotContains(t, view, "Task ut-tb.1")
 	assert.False(t, m.expanded["ut-tb"], "the filter does not expand a collapsed goal")
+}
+
+// goalDocsModel is the Goal page of ut-d (notes with a URL, two tasks) with its artifacts read from docs.
+func goalDocsModel(t *testing.T, docs *[]api.Artifact, artErr *error, w, h int) (*tuiModel, *tuiFake) {
+	t.Helper()
+	task := func(id string, tags ...string) api.WorkItem {
+		return api.WorkItem{ID: id, Title: "Task " + id, Type: "task", Status: "open", Parent: "ut-d", Tags: tags, CreatedAt: ago(time.Hour)}
+	}
+	f := &tuiFake{list: api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "ut-d", Title: "Docs goal", Type: "goal", Status: "open", Notes: "Plan: https://example.com/plan"},
+		task("ut-d.1"), task("ut-d.2", "owner"),
+	}}}
+	f.showFn = func(id string) (api.WorkShowResponse, error) {
+		return api.WorkShowResponse{Item: api.WorkItem{ID: id, Notes: f.list.Items[0].Notes}}, nil
+	}
+	src := f.source()
+	src.artifacts = func(_ context.Context, id string) ([]api.Artifact, error) {
+		if artErr != nil && *artErr != nil {
+			return nil, *artErr
+		}
+		var out []api.Artifact
+		for _, a := range *docs {
+			if a.Item == id {
+				out = append(out, a)
+			}
+		}
+		return out, nil
+	}
+	src.readArtifact = func(context.Context, api.Artifact) ([]byte, error) { return []byte("# Spec\n\nthe body"), nil }
+	m := newTestModel(f, tuiOptions{}, w, h)
+	m.src = src
+	press(m, "g")
+	settle(m, press(m, "enter"))
+	require.Equal(t, screenGoal, m.screen)
+	return m, f
+}
+
+func goalDoc() api.Artifact {
+	return api.Artifact{Item: "ut-d", Name: "spec.md", Version: 1, ContentType: "text/markdown", Size: 20, By: "writer"}
+}
+
+func TestTUIModel_TheGoalPageListsDocsAndADigitOpensOneAndEscReturnsToThePage(t *testing.T) {
+	t.Parallel()
+
+	docs := []api.Artifact{goalDoc()}
+	m, _ := goalDocsModel(t, &docs, nil, 120, 35)
+	viewHas(t, plain(m), "DOCS", "▤ https://example.com/plan", "1 spec.md@1", "Task ut-d.1")
+	settle(m, press(m, "1"))
+	require.Equal(t, screenDoc, m.screen)
+	viewHas(t, plain(m), "Goals", "spec.md@1 by writer")
+	settle(m, press(m, "esc"))
+	require.Equal(t, screenGoal, m.screen, "back on the Goal page, not Home or an Item")
+	viewHas(t, plain(m), "DOCS", "1 spec.md@1")
+}
+
+func TestTUIModel_TheGoalPageHasNoDocsLineWithoutDocs(t *testing.T) {
+	t.Parallel()
+
+	m, f := goalDocsModel(t, &[]api.Artifact{}, nil, 120, 35)
+	f.list.Items[0].Notes = "no links"
+	settle(m, press(m, "r"))
+	assert.NotContains(t, plain(m), "DOCS")
+	viewHas(t, plain(m), "Task ut-d.1")
+}
+
+func TestTUIModel_TheGoalPageTaskRowsAreTheGoalsTreeRows(t *testing.T) {
+	t.Parallel()
+
+	docs := []api.Artifact{goalDoc()}
+	m, _ := goalDocsModel(t, &docs, nil, 120, 35)
+	rows := func() []string {
+		var out []string
+		for _, l := range strings.Split(plain(m), "\n") {
+			if strings.Contains(l, "Task ut-d.") {
+				out = append(out, strings.TrimSpace(strings.TrimPrefix(strings.TrimLeft(l, " ›*"), "")))
+			}
+		}
+		return out
+	}
+	page := rows()
+	require.Len(t, page, 2)
+	press(m, "esc")
+	press(m, "space")
+	assert.Equal(t, page, rows())
+}
+
+func TestTUIModel_AFailingArtifactListIsOneLineAndTheTasksStillShow(t *testing.T) {
+	t.Parallel()
+
+	docs := []api.Artifact{}
+	artErr := error(errors.New("boom"))
+	m, _ := goalDocsModel(t, &docs, &artErr, 120, 35)
+	view := plain(m)
+	assert.Equal(t, 1, strings.Count(view, "could not list the artifacts"))
+	viewHas(t, view, "Task ut-d.1", "Task ut-d.2")
+}
+
+func TestTUIModel_APollThatAddsAnArtifactShowsItOnTheOpenGoalPage(t *testing.T) {
+	t.Parallel()
+
+	docs := []api.Artifact{}
+	m, _ := goalDocsModel(t, &docs, nil, 120, 35)
+	assert.NotContains(t, plain(m), "spec.md")
+	docs = append(docs, goalDoc())
+	settle(m, m.tick(tuiTickMsg{gen: m.tickGen}))
+	viewHas(t, plain(m), "1 spec.md@1")
+}
+
+func TestTUIModel_ShowRepliesForTheOtherPageAreDropped(t *testing.T) {
+	t.Parallel()
+
+	docs := []api.Artifact{goalDoc()}
+	m, _ := goalDocsModel(t, &docs, nil, 120, 35)
+	m.Update(tuiShowMsg{gen: m.showGen, id: "ut-d.1", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "item notes https://example.com/item"}}})
+	assert.NotContains(t, plain(m), "item notes")
+	assert.NotContains(t, plain(m), "https://example.com/item")
+
+	late := tuiShowMsg{gen: m.showGen, id: "ut-d", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "late goal https://example.com/late"}}}
+	settle(m, press(m, "enter"))
+	require.Equal(t, screenItem, m.screen)
+	before := m.item.notes
+	m.Update(late)
+	assert.Equal(t, before, m.item.notes)
+	assert.Equal(t, "ut-d.1", m.item.wait.id)
+}
+
+func TestTUIModel_GoalPageWithAndWithoutDocsMatchTheGoldens(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range [][2]int{{120, 35}, {80, 24}, {60, 14}} {
+		w, h := size[0], size[1]
+		docs := []api.Artifact{goalDoc()}
+		m, f := goalDocsModel(t, &docs, nil, w, h)
+		with := plain(m)
+		checkShape(t, with, w, h)
+		golden(t, fmt.Sprintf("tui_goal_docs_%dx%d", w, h), with)
+		docs = nil
+		f.list.Items[0].Notes = ""
+		settle(m, press(m, "r"))
+		without := plain(m)
+		checkShape(t, without, w, h)
+		golden(t, fmt.Sprintf("tui_goal_nodocs_%dx%d", w, h), without)
+	}
 }

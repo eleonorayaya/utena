@@ -122,6 +122,9 @@ func (m *tuiModel) docHeight() int {
 
 func (m *tuiModel) readDocCmd(path string, art *api.Artifact, reload bool) tea.Cmd {
 	m.docGen++
+	if !reload {
+		m.docFrom = m.screen
+	}
 	src, ctx, gen, w, p, dark := m.src, m.ctx, m.docGen, m.w, m.palette(), m.isDark()
 	return func() tea.Msg {
 		var data []byte
@@ -156,7 +159,7 @@ func (m *tuiModel) rerenderCmd() tea.Cmd {
 }
 
 func (m *tuiModel) docReply(msg tuiDocMsg) tea.Cmd {
-	wantScreen := screenItem
+	wantScreen := m.docFrom
 	if msg.reload {
 		wantScreen = screenDoc
 	}
@@ -193,6 +196,10 @@ func (m *tuiModel) docReply(msg tuiDocMsg) tea.Cmd {
 func (m *tuiModel) leaveDoc() tea.Cmd {
 	m.doc = tuiDoc{}
 	m.docGen++
+	if m.docFrom == screenGoal {
+		m.screen = screenGoal
+		return m.fetch()
+	}
 	m.screen = screenItem
 	if check := m.reconcileItem(true); check != nil {
 		return tea.Batch(check, m.fetchList())

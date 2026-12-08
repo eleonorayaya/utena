@@ -35,6 +35,7 @@ type tuiKeys struct {
 	read      key.Binding
 	linkNext  key.Binding
 	linkPrev  key.Binding
+	docs      key.Binding
 	copy      key.Binding
 	editor    key.Binding
 	approve   key.Binding
@@ -78,6 +79,7 @@ func newTuiKeys() tuiKeys {
 		read:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎", "read or open the link")),
 		linkNext:  key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "link")),
 		linkPrev:  key.NewBinding(key.WithKeys("shift+tab")),
+		docs:      key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"), key.WithHelp("1-9", "read")),
 		copy:      key.NewBinding(key.WithKeys("Y"), key.WithHelp("Y", "copy")),
 		editor:    key.NewBinding(key.WithKeys("ctrl+e"), key.WithHelp("ctrl+e", "editor")),
 		approve:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
@@ -97,7 +99,7 @@ func (k tuiKeys) goalsHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) goalHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.open, k.filter}, {k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.open, k.docs, k.filter}, {k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) itemHelp() [][]key.Binding {

@@ -124,6 +124,8 @@ type tuiModel struct {
 	screen    tuiScreen
 	from      tuiScreen
 	item      tuiItem
+	goalItem  tuiItem
+	docFrom   tuiScreen
 	scroll    int
 	help      bool
 	filter    string
@@ -497,18 +499,25 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if ok, cmd := m.answerChecked(msg); ok {
 			return m, cmd
 		}
-		if msg.gen != m.showGen || m.screen != screenItem || msg.id != m.item.wait.id {
+		it := &m.item
+		switch {
+		case msg.gen != m.showGen:
+			return m, nil
+		case m.screen == screenItem && msg.id == m.item.wait.id:
+		case m.screen == screenGoal && msg.id == m.goalItem.wait.id:
+			it = &m.goalItem
+		default:
 			return m, nil
 		}
 		if msg.err != nil {
-			m.item.showErr = fmt.Sprintf("could not read the item: %v", msg.err)
+			it.showErr = fmt.Sprintf("could not read the item: %v", msg.err)
 			return m, nil
 		}
-		m.item.showErr = ""
-		m.item.notes = msg.resp.Item.Notes
-		m.item.artifacts, m.item.artErr = msg.artifacts, ""
+		it.showErr = ""
+		it.notes = msg.resp.Item.Notes
+		it.artifacts, it.artErr = msg.artifacts, ""
 		if msg.artErr != nil {
-			m.item.artErr = fmt.Sprintf("could not list the artifacts: %v", msg.artErr)
+			it.artErr = fmt.Sprintf("could not list the artifacts: %v", msg.artErr)
 		}
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
@@ -622,9 +631,11 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case key.Matches(k, m.keys.open):
 		if m.screen == screenGoals {
-			if _, ok := m.goalByID(m.goals.id); ok {
+			if g, ok := m.goalByID(m.goals.id); ok {
 				m.screen, m.filter, m.tasks = screenGoal, "", tuiCursor{}
+				m.goalItem = tuiItem{wait: tuiWait{id: g.item.ID, title: g.item.Title, kind: kindTask}, notes: g.item.Notes}
 				m.syncCursors()
+				return m, m.showCmd(m.goalItem.wait)
 			} else if i := slices.Index(waitIDs(m.goalTaskWaits()), m.goals.id); i >= 0 {
 				return m, m.openItem(i, screenGoals)
 			}
@@ -653,6 +664,8 @@ func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		} else {
 			m.goTo(screenGoals)
 		}
+	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
+		return m, m.openArtifact(&m.goalItem, int(k.Text[0]-'1'))
 	case key.Matches(k, m.keys.open):
 		return m, m.openItem(m.tasks.idx, screenGoal)
 	}
@@ -665,8 +678,11 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, m.keys.back):
 		m.screen = m.from
 		m.syncCursors()
+		if m.screen == screenGoal {
+			return m, m.showCmd(m.goalItem.wait)
+		}
 	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
-		return m, m.openArtifact(int(k.Text[0] - '1'))
+		return m, m.openArtifact(&m.item, int(k.Text[0]-'1'))
 	case m.answerStart(k):
 	case key.Matches(k, m.keys.read):
 		return m, m.openSelected()
@@ -713,5 +729,5 @@ func (m *tuiModel) openItem(i int, from tuiScreen) tea.Cmd {
 	m.screen = screenItem
 	m.scroll = 0
 	m.item = tuiItem{wait: list[i]}
-	return m.showCmd(list[i].id)
+	return m.showCmd(list[i])
 }
