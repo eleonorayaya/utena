@@ -223,9 +223,13 @@ func (m *tuiModel) docKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		d.y -= h
 	case key.Matches(k, m.keys.docPageDn):
 		d.y += h
-	case key.Matches(k, m.keys.top):
+	case key.Matches(k, m.keys.docHalfUp):
+		d.y -= max(h/2, 1)
+	case key.Matches(k, m.keys.docHalfDn):
+		d.y += max(h/2, 1)
+	case key.Matches(k, m.keys.docTop):
 		d.y = 0
-	case key.Matches(k, m.keys.bottom):
+	case key.Matches(k, m.keys.docBottom):
 		d.y = len(d.lines)
 	case key.Matches(k, m.keys.left):
 		d.x -= tuiSideStep

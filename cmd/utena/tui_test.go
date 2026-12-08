@@ -161,8 +161,8 @@ func press(m *tuiModel, name string) tea.Cmd {
 		k = tea.KeyPressMsg{Code: tea.KeyPgUp}
 	case "space":
 		k = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
-	case "ctrl+c":
-		k = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	case "ctrl+c", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
+		k = tea.KeyPressMsg{Code: rune(name[5]), Mod: tea.ModCtrl}
 	default:
 		k = tea.KeyPressMsg{Code: []rune(name)[0], Text: name}
 	}

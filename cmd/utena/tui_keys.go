@@ -23,6 +23,10 @@ type tuiKeys struct {
 	confirm   key.Binding
 	docPageUp key.Binding
 	docPageDn key.Binding
+	docHalfUp key.Binding
+	docHalfDn key.Binding
+	docTop    key.Binding
+	docBottom key.Binding
 	left      key.Binding
 	right     key.Binding
 	next      key.Binding
@@ -55,8 +59,12 @@ func newTuiKeys() tuiKeys {
 		shiftTab:  key.NewBinding(key.WithKeys("shift+tab")),
 		filter:    key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		confirm:   key.NewBinding(key.WithKeys("enter")),
-		docPageUp: key.NewBinding(key.WithKeys("pgup", "b"), key.WithHelp("b pgup", "page up")),
-		docPageDn: key.NewBinding(key.WithKeys("pgdown", "space", " "), key.WithHelp("space pgdn", "page down")),
+		docPageUp: key.NewBinding(key.WithKeys("pgup", "ctrl+b", "b"), key.WithHelp("ctrl+b b pgup", "page up")),
+		docPageDn: key.NewBinding(key.WithKeys("pgdown", "ctrl+f", "space", " "), key.WithHelp("ctrl+f space pgdn", "page down")),
+		docHalfUp: key.NewBinding(key.WithKeys("ctrl+u"), key.WithHelp("ctrl+u", "half page up")),
+		docHalfDn: key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("ctrl+d", "half page down")),
+		docTop:    key.NewBinding(key.WithKeys("home", "g"), key.WithHelp("g home", "top")),
+		docBottom: key.NewBinding(key.WithKeys("end", "G"), key.WithHelp("G end", "bottom")),
 		left:      key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("← h", "left")),
 		right:     key.NewBinding(key.WithKeys("right", "l"), key.WithHelp("→ l", "right")),
 		next:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "next match")),
@@ -87,5 +95,5 @@ func (k tuiKeys) answerHelp() []key.Binding {
 }
 
 func (k tuiKeys) docHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.docPageUp, k.docPageDn, k.top, k.bottom, k.left, k.right}, {k.filter, k.next, k.prev, k.back}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.docPageUp, k.docPageDn, k.docHalfUp, k.docHalfDn, k.docTop, k.docBottom, k.left, k.right}, {k.filter, k.next, k.prev, k.back}, {k.refresh, k.redraw, k.help, k.quit}}
 }
