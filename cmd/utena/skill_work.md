@@ -1,6 +1,6 @@
 # utena work: take, note, finish, create, assign, hand over
 
-Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree and takes no ID. Narrow: `utena work ls -p PROJECT --tag T`, `utena work ls --state ready` (also `blocked`, `closed`, `all`; default `open`), `utena work ls --mine --state ready`. `utena work show ID` shows one item: notes, close reason, tasks.
+Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree and takes no ID. Narrow: `utena work ls -p PROJECT --tag T`, `utena work ls --state open|ready|blocked|closed|all` (default `open`), `utena work ls --mine --state ready`. `utena work show ID` shows one item: notes, close reason, tasks.
 
 ## Do your task
 1. `utena work take ID` claims the task you were given (an id in your brief or start message: use it; harmless if it is already yours); it prints `ID<TAB>TITLE`. `utena work ls --mine` lists what you hold. A bare `utena work take` works only for an agent started with `--tag`. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" but `utena work show ID` says you hold it: go on.
