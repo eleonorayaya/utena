@@ -73,6 +73,7 @@ How we work: process, collaboration and conduct. What utena does and how it's bu
 
 - Task is the only way to build, run, test, format and lint. Nobody runs `go` directly.
 - Code follows `docs/code-standards.md`.
+- A change that adds, renames or removes a command, flag, exit code or environment variable is not done until the agent skills (`cmd/utena/skill*.md`) say so. The skill tests fail on a command or flag a guide names that does not exist, and on a new command no skill owns. Mark a command that deletes, stops or moves something with `markDestructive`.
 
 ## Writing things down
 
