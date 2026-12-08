@@ -824,7 +824,7 @@ func TestWorkLs_AnAgentCallersReadyIsOneCallPerGoalInIdOrder(t *testing.T) {
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-2"}, "[]", "", 0)
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-9"}, list(item("ut-9.2", "B", "task", "open", "", "ut-9", "project:beta")), "", 0)
 
-	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--ready", "--tag", "role:x")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--state", "ready", "--tag", "role:x")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\nut-9.2  task  open    -       beta     B\n", stdout)
@@ -840,7 +840,7 @@ func TestWorkLs_AnAgentCallersReadyWithAProjectOnlyAsksItsGoals(t *testing.T) {
 	p := scopeWorld(t)
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--ready", "-p", "alpha")
+	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--state", "ready", "-p", "alpha")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.ElementsMatch(t, [][]string{
@@ -860,7 +860,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedTasks(t *te
 	), "", 0)
 	p.shim.ReplyWhen([]string{"blocked", "-l", "project:beta"}, "[]", "", 0)
 
-	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--blocked", "--tag", "role:x")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--state", "blocked", "--tag", "role:x")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.3  task  open    -       alpha    Mine\n", stdout)
@@ -888,7 +888,7 @@ func TestWorkLs_AnAgentCallerIsCappedAtAHundredAndSaysSo(t *testing.T) {
 
 func TestWorkLs_AnAgentCallerWithNoGoalsCallsBdZeroTimes(t *testing.T) {
 	t.Parallel()
-	for _, flags := range [][]string{nil, {"--ready"}, {"--blocked"}, {"-p", "alpha"}} {
+	for _, flags := range [][]string{nil, {"--state", "ready"}, {"--state", "blocked"}, {"-p", "alpha"}} {
 		p := newProjectWorld(t, "host-a")
 		p.team()
 
@@ -1101,8 +1101,8 @@ func TestWork_NewReadCallsAreReadOnlyAndClaimsAreNot(t *testing.T) {
 		{"work", "release", "ut-1.2", "-w", "ws", "--as", "impl"},
 		{"work", "release", "ut-pj"},
 		{"work", "ls", "-w", "ws", "--as", "impl"},
-		{"work", "ls", "--ready", "-w", "ws", "--as", "impl"},
-		{"work", "ls", "--blocked", "-w", "ws", "--as", "impl"},
+		{"work", "ls", "--state", "ready", "-w", "ws", "--as", "impl"},
+		{"work", "ls", "--state", "blocked", "-w", "ws", "--as", "impl"},
 	} {
 		p.shim.ReplyFor("blocked", "[]", "", 0)
 		code, _, stderr := p.runTable(args...)

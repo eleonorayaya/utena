@@ -22,8 +22,8 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 6. Waiting for a person or something outside utena: `utena work wait ID 'WHAT' --link URL` prints the id of a wait; the task stays blocked until that id is closed. Add `--sign-off` for a question a person answers with `utena work close ID --answer approved|changes|rejected`.
 
 ## See the work
-- `utena work ls` is a tree of open goals and tasks. Narrow it with `--ready`, `--blocked`, `--mine`, `--tag T`, `-p PROJECT` or `--all`. An agent sees only the goals given to its workspace.
-- `utena work ls --mine --ready` shows what you can take now. `utena work watch` waits for a change but blocks and has no deadline flag: run it in the background with a time limit. `--json` is for scripts.
+- `utena work ls` is a tree of open goals and tasks. Narrow it with `--state ready|blocked|closed|all`, `--creator NAME`, `--mine`, `--tag T` or `-p PROJECT`. An agent sees only the goals given to its workspace.
+- `utena work ls --mine --state ready` shows what you can take now. `utena work watch` waits for a change but blocks and has no deadline flag: run it in the background with a time limit. `--json` is for scripts.
 - Exit codes: 1 refused (the message says why), 2 bad command line, 3 not found, 4 the utena server or its work database can't be reached (say so; don't loop), except `work watch`, where 5 means nothing matched or it was cancelled.
 
 ## Split and hand out work

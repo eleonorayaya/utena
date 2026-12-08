@@ -102,7 +102,7 @@ func TestWorkWatch_ReadyOnceReturnsAtOnceWhenATaskIsAlreadyReady(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
 
-	code, stdout, stderr := p.run("work", "watch", "--ready", "--once")
+	code, stdout, stderr := p.run("work", "watch", "--state", "ready", "--once")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, taskCells("ut-1.1", "open"), stdout)
@@ -113,7 +113,7 @@ func TestWorkWatch_ReadyOnceWaitsUntilATaskIsReady(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyWhen(readyList, "[]", "", 0)
-	w := p.watch("--ready", "--once")
+	w := p.watch("--state", "ready", "--once")
 	w.afterMorePolls()
 	assert.False(t, w.exited())
 
@@ -156,7 +156,7 @@ func TestWorkWatch_ReadyStreamPrintsTheFirstPollAndThenOnlyNewTasks(t *testing.T
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
-	w := p.watch("--ready")
+	w := p.watch("--state", "ready")
 	w.waitOut(taskCells("ut-1.1", "open"))
 	w.afterMorePolls()
 	w.waitOut(taskCells("ut-1.1", "open"))
@@ -171,7 +171,7 @@ func TestWorkWatch_BlockedFirstPollOnlyRecordsABaseline(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyWhen(blockedList, list(task("ut-1.1", "open")), "", 0)
-	w := p.watch("--blocked")
+	w := p.watch("--state", "blocked")
 	w.afterMorePolls()
 	w.waitOut("")
 
@@ -197,7 +197,7 @@ func TestWorkWatch_ClosedReportsAVanishedItemOnlyWhenItIsClosed(t *testing.T) {
 			p.shim.ReplyFor("show", list(task("ut-1.1", tc.status)), "", 0)
 			p.shim.ReplyFor("children", "[]", "", 0)
 			p.shim.ReplyWhen(openList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
-			w := p.watch("--closed")
+			w := p.watch("--state", "closed")
 			w.afterMorePolls()
 			w.waitOut("")
 
@@ -217,7 +217,7 @@ func TestWorkWatch_JSONIsOneLinePerPollWithTheChangedItemsOnly(t *testing.T) {
 	first := `{"items":[{"id":"ut-1.1","title":"Tut-1.1","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}` + "\n"
 	second := `{"items":[{"id":"ut-1.2","title":"Tut-1.2","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}]}` + "\n"
 	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
-	w := p.watch("--ready", "--json")
+	w := p.watch("--state", "ready", "--json")
 	w.waitOut(first)
 
 	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
@@ -231,7 +231,7 @@ func TestWorkWatch_CreatorKeepsTheItemsABdActorMade(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyWhen(readyList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), createdBy(task("ut-1.2", "open"), "owner"), task("ut-1.3", "open")), "", 0)
 
-	code, stdout, stderr := p.run("work", "watch", "--ready", "--once", "--creator", "ws.impl")
+	code, stdout, stderr := p.run("work", "watch", "--state", "ready", "--once", "--creator", "ws.impl")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, taskCells("ut-1.1", "open"), stdout)
@@ -244,7 +244,7 @@ func TestWorkWatch_MineReadyWakesForTasksTheAgentCouldTake(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(task("ut-1.1", "open")), "", 0)
 
-	code, stdout, stderr := p.runAs("ws", "impl", "work", "watch", "--mine", "--ready", "--once", "--tag", "role:y")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "watch", "--mine", "--state", "ready", "--once", "--tag", "role:y")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, taskCells("ut-1.1", "open"), stdout)
@@ -255,7 +255,7 @@ func TestWorkWatch_AnAgentWithNoGoalsIsToldOnceAndKeepsPolling(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
-	w := p.watchAs("ws", "impl", "--ready")
+	w := p.watchAs("ws", "impl", "--state", "ready")
 	require.Eventually(t, func() bool { return w.stderr.String() != "" }, testsupport.PatientTimeout, 5*time.Millisecond)
 	assert.Never(t, func() bool { return strings.Count(w.stderr.String(), "\n") > 1 || w.exited() }, 100*time.Millisecond, 5*time.Millisecond)
 
@@ -282,15 +282,15 @@ func TestWorkWatch_UsageErrors(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
 		"ready and blocked":         {"--ready", "--blocked"},
-		"blocked and mine":          {"--blocked", "--mine"},
+		"blocked and mine":          {"--state", "blocked", "--mine"},
 		"closed and ready":          {"--closed", "--ready"},
-		"closed and mine":           {"--closed", "--mine"},
+		"closed and mine":           {"--state", "closed", "--mine"},
 		"mine and ready and closed": {"--mine", "--ready", "--closed"},
 		"an empty creator":          {"--creator", ""},
 		"a bad tag":                 {"--tag", "project:x"},
 		"an operand":                {"ut-1"},
-		"the owner mine and ready":  {"--mine", "--ready", "--once"},
-		"no tags mine and ready":    {"--mine", "--ready", "--once", "-w", "ws", "--as", "impl"},
+		"the owner mine and ready":  {"--mine", "--state", "ready", "--once"},
+		"no tags mine and ready":    {"--mine", "--state", "ready", "--once", "-w", "ws", "--as", "impl"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -328,7 +328,7 @@ func TestWorkWatch_CreatorLimitsWhichVanishedItemsAreLookedUp(t *testing.T) {
 	p.shim.ReplyFor("show", list(task("ut-1.1", "closed")), "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
 	p.shim.ReplyWhen(openList, list(createdBy(task("ut-1.1", "open"), "ws.impl"), createdBy(task("ut-1.2", "open"), "owner")), "", 0)
-	w := p.watch("--closed", "--creator", "ws.impl")
+	w := p.watch("--state", "closed", "--creator", "ws.impl")
 	w.afterMorePolls()
 	w.waitOut("")
 
@@ -379,7 +379,7 @@ func TestWorkWatch_AFailedPollEndsTheWatchKeepingWhatWasPrinted(t *testing.T) {
 				} else {
 					p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
 				}
-				w := p.watch("--ready")
+				w := p.watch("--state", "ready")
 				if printed != "" {
 					w.waitOut(printed)
 					p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
@@ -411,7 +411,7 @@ func TestWorkWatch_AClosedLookupThatFailsEndsTheWatch(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.shim.ReplyFor("show", tc.stdout, tc.stderr, tc.status)
 			p.shim.ReplyWhen(openList, list(task("ut-1.1", "open")), "", 0)
-			w := p.watch("--closed")
+			w := p.watch("--state", "closed")
 			w.afterMorePolls()
 
 			p.shim.ReplyWhen(openList, "[]", "", 0)

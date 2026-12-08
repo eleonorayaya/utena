@@ -18,28 +18,22 @@ type watchEvents struct {
 }
 
 type watchFlags struct {
-	filter  workFilter
-	creator string
-	once    bool
-	asJSON  bool
+	filter workFilter
+	once   bool
+	asJSON bool
 }
 
 func (fl *watchFlags) addFlags(cmd *cobra.Command) {
+	fl.filter.watch = true
 	fl.filter.addFlags(cmd)
-	cmd.Flags().BoolVar(&fl.filter.closed, "closed", false, "report the items that get closed while watching")
-	cmd.Flags().StringVar(&fl.creator, "creator", "", "only items created by this actor")
+	cmd.Flags().BoolVar(&fl.filter.closed, "closed", false, "renamed --state closed")
+	hideRenamedFlag(cmd, "closed")
 	cmd.Flags().BoolVar(&fl.once, "once", false, "exit 0 after the first poll that has an event")
 	cmd.Flags().BoolVar(&fl.asJSON, "json", false, "print one {\"items\":[...]} line per poll that has events")
 }
 
-func (fl watchFlags) validate(cmd *cobra.Command, step string) error {
-	if err := fl.filter.validate(cmd, step); err != nil {
-		return err
-	}
-	if cmd.Flags().Changed("creator") && fl.creator == "" {
-		return workUsage(cmd, step, "--creator needs a NAME")
-	}
-	return nil
+func (fl *watchFlags) validate(cmd *cobra.Command, step string) error {
+	return fl.filter.validate(cmd, step)
 }
 
 type workWatch struct {
@@ -110,8 +104,8 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 		printf(cmd.ErrOrStderr(), "utena: work watch: showing the first %d items\n", api.WorkListLimit)
 	}
 	items := list.Items
-	if w.creator != "" {
-		items = slices.DeleteFunc(items, func(it api.WorkItem) bool { return it.Creator != w.creator })
+	if w.filter.creator != "" {
+		items = slices.DeleteFunc(items, func(it api.WorkItem) bool { return it.Creator != w.filter.creator })
 	}
 	events, err := w.events(cmd, id.client, items)
 	if err != nil {
@@ -134,7 +128,7 @@ func newWorkWatch(e workCtx) *cobra.Command {
 	var c caller
 	var fl watchFlags
 	cmd := &cobra.Command{
-		Use:   "watch [-p PROJECT] [--tag TAG]... [--ready | --blocked | --closed | --mine | --mine --ready] [--creator NAME] [--once] [--json]",
+		Use:   "watch [-p PROJECT] [--tag TAG]... [--state open|ready|blocked|closed] [--creator NAME] [--mine] [--once] [--json]",
 		Short: "Poll the work and print the items that appear or change",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
