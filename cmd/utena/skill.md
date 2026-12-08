@@ -1,6 +1,6 @@
 # utena: what it is for and when to use it
 
-utena runs coding agents in Rex panes and keeps their work as items on a utena server: a goal holds tasks, and a task can hold subtasks. Use it to take and finish tasks, split work for other agents, watch them, and wait for a person. `utena COMMAND --help` has the exact flags; this says what to reach for.
+utena runs coding agents in Rex panes and keeps their work as items on a utena server: a goal holds tasks, and a task can hold subtasks. Use it to take and finish tasks, split work, watch agents, and wait for a person. `utena COMMAND --help` has the exact flags; this says what to reach for.
 
 ## First: who you are
 - Neither UTENA_WORKSPACE nor UTENA_AGENT is set (utena did not start you): `work` commands act as the owner, a person. To act as an agent, set `UTENA_WORKSPACE` and `UTENA_AGENT` to its workspace and name. Read-only commands (`work ls`, `work show`, `agent ls`, `pane capture`) are fine when they help what the user asked. Anything that changes something (`work take`, `close`, `note`, `tag`, `new`, `edit`, `assign`, `release`, `wait`, `agent new`, `agent send`, `pane send`) only when the user explicitly asks, and say out loud that you are acting as the owner. The rest of this guide is for agents utena started; it applies to you only on that ask.
