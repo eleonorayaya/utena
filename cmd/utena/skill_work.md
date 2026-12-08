@@ -11,10 +11,10 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 6. A task with open subtasks can't be closed: close them first.
 7. Waiting for a person or an outside event: `utena work wait ID 'QUESTION' --link PATH_OR_URL` prints a wait id; the task stays blocked until that id is closed. A person's decision: `utena work wait ID 'QUESTION' --link PATH --sign-off`; they answer with `utena work close WAITID --answer approved|changes|rejected --reason 'TEXT'`. QUESTION is one line, at most 255 characters.
 
-## Create and split (move only when the user asks)
+## Create and split
 - Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent ID --tag TAG --after ID` (it waits for the items in its after-list; repeatable; change later with `utena work edit ID --after ID`, `utena work edit ID --no-after ID` or `utena work edit ID --title 'TEXT'`). Each prints the new id. A step made without an after-list is ready at once.
 - Titles say what the step is; done criteria and requirements go in notes, not in titles or in a chat message alone: a sent message can be lost, a note on the item is not.
-- `utena work tag ID TAG` adds a tag (`utena work tag ID TAG --rm` removes it). `utena work move ID -p PROJECT` moves a goal.
+- `utena work tag ID TAG` adds a tag (`utena work tag ID TAG --rm` removes it).
 
 ## Hand out work
 1. The goal must be given to a workspace first: `utena work assign GOAL -w WS`. Assigning a task of an ungiven goal fails ("ID is inside GOAL; give the goal"); `work take` fails "not in a goal given to workspace WS".
@@ -31,9 +31,12 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
   Exit 0: an event. Exit 5: nothing matched, or your kill after 600 s ("context canceled"): not an error, run it again. Exit 4: the server: say so, don't loop. Check the exit status in any loop: exit 2 repeats forever ("this agent has no tags" means the agent was started without a tag: leave out the mine filter).
 - To wake an idle agent when work appears, see `utena agent park` in the agents skill.
 
-## Finishing a goal (workspace rm only when the user asks)
+## Finishing a goal
 - A goal closes like a task, after its tasks are closed: `utena work close GOAL --reason 'DONE'`. A task that is still open or held: close the children first; `utena work close ID --force --reason 'WHY'` is for the owner only, only for a task, and cancels it.
-- A goal stays given to its workspace after it closes: `utena work release GOAL` before `utena workspace rm WS` (agents skill).
+- A goal stays given to its workspace after it closes: `utena work release GOAL` before the workspace is removed (Clean up in the agents skill).
+
+## Move a goal (only when the user asks)
+`utena work move ID -p PROJECT` moves a goal to another project.
 - If your task asks for a pull request, make it a draft (`gh pr create --draft`) and leave marking it ready to the person who asked.
 
 ## Failure modes

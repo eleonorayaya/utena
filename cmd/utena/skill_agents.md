@@ -42,12 +42,14 @@ One workspace per goal, named after it:
 ## Sandbox
 Checkouts are git worktrees; their git directory sits outside the agent sandbox. `git commit`, `fetch`, `push`, `gh`, go module downloads and anything calling `rex` can fail with "Operation not permitted" (exit 128 or 255, `index.lock`, `FETCH_HEAD`): run those with the sandbox switched off for that call. If that is refused, build in a fresh clone inside the workspace folder and push from there; leave the checkout read-only. A utena call that times out in the sandbox (exit 4 `context deadline exceeded`) works outside it. One plain command per call: `cd X && git status | head; utena ...` can prompt again. Nested `claude -p` runs load the user's MCP servers and plugins and raise prompts for hosts you don't need: run them with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_TELEMETRY=1` and `--strict-mcp-config --mcp-config '{"mcpServers":{}}'`, and deny those prompts.
 
-## Recover (stop and rm only when the user asks)
-- `agent ls` shows unknown and prints a line: Rex restarted. Run it: `utena agent stop -w WS NAME && utena agent resume -w WS NAME` for each (resume keeps the conversation).
-- `utena agent rm -w WS NAME`: stop it, free its tasks, forget it (exit 3 if it is gone: harmless). Start fresh (empty context, or a missing tag) with `agent rm` then `utena agent run -w WS --tag TAG NAME`.
+## Recover
+- `agent ls` shows STATE unknown and prints a line: Rex restarted. Run the restart line it prints for each agent (below; resume keeps the conversation).
 - `work assign` says "agent NAME is not in workspace WS on the utena server": it was not made with `agent run`. `pane run` panes are shells, not agents.
 
-## Clean up (ends things for good: only when the user or your brief says so)
+## Clean up and restart (ends things for good: only when the user or your brief says so)
+Restart: `utena agent stop -w WS NAME && utena agent resume -w WS NAME` (the unknown-STATE fix). Fresh start (empty context, or a missing tag): `utena agent rm -w WS NAME` (frees its tasks, forgets it; exit 3 if gone: harmless), then `utena agent run -w WS --tag TAG NAME`.
+
+For good:
 1. Keep what matters: plans and docs live in the workspace's docs folder and go with the workspace. `utena workspace cp WS:PATH DST:PATH` copies docs between workspaces; attach plans to their goal.
 2. `utena work release GOAL` for every goal given to the workspace, closed or not (`workspace rm` refuses while any is; closing a goal doesn't release it: read from the code, not run).
 3. `utena agent rm -w WS NAME` for each agent, `utena workspace stop WS` (stops the session and its agents, keeps files), `utena workspace rm WS` (deletes the workspace, its worktrees and their branches). `utena workspace ls` shows what is left (STATE running, stopped, unknown).
