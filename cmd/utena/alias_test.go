@@ -58,6 +58,24 @@ func TestRenamedCommands_TheOldNamesAreHiddenFromHelp(t *testing.T) {
 	}
 }
 
+func TestRenamedFlags_TheOldFlagsAreHiddenFromHelp(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct{ sub, old string }{
+		"send": {"send", "--for"},
+		"wait": {"wait", "--for"},
+		"park": {"park", "--then"},
+	}
+	for name, tc := range tests {
+		code, stdout, stderr := runWithEnv(t, envWith(t, nil), "agent", tc.sub, "--help")
+		require.Equal(t, 0, code, name+": "+stderr)
+		assert.NotContains(t, stdout, tc.old, name)
+	}
+	for _, sub := range []string{"send", "wait"} {
+		_, stdout, _ := runWithEnv(t, envWith(t, nil), "agent", sub, "--help")
+		assert.Contains(t, stdout, "--timeout", sub)
+	}
+}
+
 func TestAgentSendWait_ForIsAHiddenAliasOfTimeout(t *testing.T) {
 	t.Parallel()
 	tw := newTimeoutWorld("working", appClaude, nil)
