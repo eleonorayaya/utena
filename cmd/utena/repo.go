@@ -109,7 +109,7 @@ func newRepoLs(client *api.Client) *cobra.Command {
 }
 
 func newRepoRm(client *api.Client) *cobra.Command {
-	return &cobra.Command{
+	return markDestructive(&cobra.Command{
 		Use:   "rm NAME",
 		Short: "Forget a known repo, unless workspaces use it",
 		Args:  exactlyOne("NAME"),
@@ -122,5 +122,5 @@ func newRepoRm(client *api.Client) *cobra.Command {
 			}
 			return nil
 		},
-	}
+	})
 }

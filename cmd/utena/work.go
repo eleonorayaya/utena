@@ -710,7 +710,7 @@ func newWorkMove(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVarP(&project, "project", "p", "", "the project to move the goal to")
-	return cmd
+	return markDestructive(cmd)
 }
 
 func newWorkAssign(e workCtx) *cobra.Command {

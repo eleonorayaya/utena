@@ -173,7 +173,7 @@ func newAgentNamed(use, short string, act func(*workspace.Service, context.Conte
 }
 
 func newAgentStop(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	return newAgentNamed("stop -w WS [-S HOST] NAME", "Stop an agent and keep its row on the utena server", (*workspace.Service).StopAgent, service, lookup)
+	return markDestructive(newAgentNamed("stop -w WS [-S HOST] NAME", "Stop an agent and keep its row on the utena server", (*workspace.Service).StopAgent, service, lookup))
 }
 
 func newAgentResume(service *workspace.Service, lookup hostLookup) *cobra.Command {
@@ -184,5 +184,5 @@ func newAgentRm(service *workspace.Service, lookup hostLookup, claims workspace.
 	remove := func(s *workspace.Service, ctx context.Context, server, ws, name string) (string, error) {
 		return s.RemoveAgent(ctx, server, ws, name, claims)
 	}
-	return newAgentNamed("rm -w WS [-S HOST] NAME", "Stop an agent, free the tasks it holds and forget it", remove, service, lookup)
+	return markDestructive(newAgentNamed("rm -w WS [-S HOST] NAME", "Stop an agent, free the tasks it holds and forget it", remove, service, lookup))
 }

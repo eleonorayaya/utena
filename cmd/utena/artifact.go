@@ -310,7 +310,7 @@ func newArtifactRm(e workCtx) *cobra.Command {
 		},
 	}
 	addCaller(cmd, &c)
-	return cmd
+	return markDestructive(cmd)
 }
 
 func printArtifacts(out io.Writer, list []api.Artifact, now time.Time) {

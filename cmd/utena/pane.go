@@ -148,5 +148,5 @@ func newPaneRm(service *workspace.Service, lookup hostLookup) *cobra.Command {
 		},
 	}
 	f.registerBlock(cmd)
-	return cmd
+	return markDestructive(cmd)
 }
