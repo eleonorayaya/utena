@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 
@@ -514,6 +517,40 @@ func TestTUIModel_AGoalRowShowsNoCountsAtZeroAndNoLegendWithoutAWaitingTask(t *t
 	assert.NotContains(t, plain(m), tuiWaitsLegend)
 }
 
+var sgrSeq = regexp.MustCompile("\x1b\\[([0-9;]*)m")
+
+// sgrParams returns the parameters of the first SGR sequence in s.
+func sgrParams(s string) string {
+	if m := sgrSeq.FindStringSubmatch(s); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// sgrHasBackground reports whether any SGR sequence in s sets a background
+// colour. lipgloss joins parameters into one sequence, so the background code
+// is not at the start of it: each parameter is walked, skipping the operands
+// of the extended colour forms.
+func sgrHasBackground(s string) bool {
+	for _, m := range sgrSeq.FindAllStringSubmatch(s, -1) {
+		params := strings.Split(m[1], ";")
+		for i := 0; i < len(params); i++ {
+			n, _ := strconv.Atoi(params[i])
+			switch {
+			case n == 38 || n == 58:
+				if i+1 < len(params) && params[i+1] == "2" {
+					i += 4
+				} else {
+					i += 2
+				}
+			case n == 48, n >= 40 && n <= 47, n >= 100 && n <= 107:
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func TestTUIModel_SelectionIsAGutterMarkNotABackground(t *testing.T) {
 	t.Parallel()
 
@@ -525,7 +562,17 @@ func TestTUIModel_SelectionIsAGutterMarkNotABackground(t *testing.T) {
 		}
 		raw := m.View().Content
 		_, body, _ := strings.Cut(raw, "\n") // the first line is the header bar, which has a background
-		assert.NotContains(t, body, "\x1b[48", screen)
+		assert.False(t, sgrHasBackground(body), screen)
+		p := m.palette()
+		accentBold := sgrParams(lipgloss.NewStyle().Bold(true).Foreground(p.accent).Render("x"))
+		assert.NotEmpty(t, accentBold, screen)
+		selRow := ""
+		for _, l := range strings.Split(body, "\n") {
+			if strings.HasPrefix(strings.TrimLeft(ansi.Strip(l), " "), "›") {
+				selRow = l
+			}
+		}
+		assert.Contains(t, selRow, "\x1b["+accentBold+"m›", screen+": the selected row is bold in the accent")
 		sel := 0
 		for _, l := range strings.Split(ansi.Strip(raw), "\n") {
 			if strings.HasPrefix(strings.TrimLeft(l, " "), "›") {
