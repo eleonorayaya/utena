@@ -16,42 +16,40 @@ func (m *tuiModel) kindPill(p palette, kind string) string {
 	return p.pill(kind, pillWait)
 }
 
-func whyLines(w tuiWait) string {
-	switch w.kind {
-	case kindSignOff:
-		return "Work waits on your answer and cannot go on without it. Any answer closes the question and lets the work go on; utena gives the answer no other meaning. Your answer and text are recorded on the question (utena work show " + w.id + ")."
-	case kindWait:
-		return "Work waits on this and cannot go on until it is closed. Close it with: utena work close " + w.id
-	case kindBlocked:
-		return "Tagged blocked: the work stopped and asked."
-	case kindTask:
-		return "A Task of this Goal: shown to read, not waiting on you."
+func whyLine(w tuiWait, answered bool) string {
+	switch {
+	case answered:
+		return "Answered"
+	case w.kind == kindSignOff:
+		return "Sign-off asked of you"
+	case w.kind == kindWait:
+		return "Waits on you to close it"
+	case w.kind == kindBlocked:
+		return "Tagged blocked"
+	case w.kind == kindTask:
+		return "A Task of this Goal"
 	}
-	return "Tagged as needing a person: the work asked for you."
+	return "Tagged as needing you"
 }
 
-func (m *tuiModel) artifactLines(p palette, w int) []string {
-	link := tuiSafeText(m.item.wait.link)
-	if link == "" {
-		return []string{p.fg(p.muted).Render("None linked.")}
+func tuiSafeLines(s string) string {
+	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n"), "\n")
+	for i, l := range lines {
+		lines[i] = tuiSafeText(strings.ToValidUTF8(l, ""))
 	}
-	lines := []string{"▤ " + p.bold().Render(link)}
-	note := m.item.docFail
-	if note == "" {
-		path, reason := m.docTarget()
-		switch {
-		case reason != "":
-			note = reason
-		case path == m.item.wait.link:
-			note = "⏎ read it here"
-		default:
-			note = "⏎ read " + tuiMiddleCut(path, w-len("⏎ read "))
-		}
+	return strings.Join(lines, "\n")
+}
+
+func contextRows(p palette, rows [][2]string) []string {
+	width := 0
+	for _, r := range rows {
+		width = max(width, ansi.StringWidth(r[0]))
 	}
-	for _, l := range tuiWrapWords(note, w) {
-		lines = append(lines, p.fg(p.muted).Render(l))
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = p.fg(p.muted).Render(tuiPad(r[0], width+2)) + r[1]
 	}
-	return lines
+	return out
 }
 
 func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) {
@@ -61,11 +59,8 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 		head = append(head, " "+p.bold().Render(l))
 	}
 	pills := " " + m.kindPill(p, wt.kind)
-	switch {
-	case wt.kind == kindSignOff && m.item.ans.mode == ansDone:
+	if wt.kind == kindSignOff && m.item.ans.mode == ansDone {
 		pills += " " + p.pill("answered", pillOK)
-	case wt.kind != kindBlocked && wt.kind != kindTask && m.item.ans.mode != ansGone:
-		pills += " " + p.pill("waiting on you", pillWait)
 	}
 	if wt.goal.Title != "" {
 		pills += " " + p.pill("Goal: "+wt.goal.Title, pillAccent)
@@ -73,15 +68,16 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 	head = append(head, pills, "")
 
 	asked := func(cw int) []string {
-		if strings.TrimSpace(m.item.notes) == "" {
+		notes := tuiSafeLines(m.item.notes)
+		if strings.TrimSpace(notes) == "" {
 			return nil
 		}
-		return append([]string{tuiRuled(p, "WHAT IS ASKED", cw)}, tuiIndent(tuiWrap(m.item.notes, cw-4))...)
+		title := "NOTES"
+		if wt.kind == kindSignOff || wt.kind == kindWait {
+			title = "WHAT IS ASKED"
+		}
+		return append([]string{tuiRuled(p, title, cw)}, tuiIndent(tuiWrap(notes, cw-4))...)
 	}
-	why := func(cw int) []string {
-		return append([]string{tuiRuled(p, "WHY IT IS HERE", cw)}, tuiIndent(tuiWrap(whyLines(wt), cw-4))...)
-	}
-	label := func(s string) string { return p.fg(p.muted).Render(tuiFit(s, 8)) }
 	since := strings.TrimPrefix(strings.TrimPrefix(waitSince(wt, m.clock()), "waiting "), "open ")
 	sinceLabel := "Waiting"
 	if wt.kind != kindSignOff && wt.kind != kindWait {
@@ -97,25 +93,25 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 	if wide {
 		aw = rw - 4
 	}
-	artifact := m.artifactLines(p, aw)
-	var context []string
+	artifact := m.linkLines(p, aw)
+	var rows [][2]string
 	if wt.goal.Title != "" {
-		context = append(context, label("Goal")+wt.goal.Title)
+		rows = append(rows, [2]string{"Goal", wt.goal.Title})
 	}
 	if wt.task.ID != "" && wt.task.ID != wt.id {
-		context = append(context, label("Task")+wt.task.Title)
+		rows = append(rows, [2]string{"Task", wt.task.Title})
 	}
 	if wt.project != "" {
-		context = append(context, label("Project")+wt.project)
+		rows = append(rows, [2]string{"Project", wt.project})
 	}
-	context = append(context, label(sinceLabel)+since, label("Id")+wt.id)
+	rows = append(rows, [2]string{"Status", whyLine(wt, wt.kind == kindSignOff && m.item.ans.mode == ansDone)}, [2]string{sinceLabel, since}, [2]string{"Id", wt.id})
+	context := contextRows(p, rows)
 
 	answer = m.answerArea(p, w, bh-len(head))
 
 	if wide {
-		left := append(asked(lw), "")
-		left = append(left, why(lw)...)
-		right := tuiBox(p, "Artifacts", "", artifact, rw, len(artifact)+2, p.accent)
+		left := asked(lw)
+		right := tuiBox(p, "Links", "", artifact, rw, len(artifact)+2, p.accent)
 		right = append(right, tuiBox(p, "Context", "", context, rw, len(context)+2, p.accent)...)
 		mid = tuiJoin([][]string{left, right}, []int{lw, rw}, "  ", max(len(left), len(right)))
 	} else {
@@ -123,12 +119,10 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 			mid = append(mid, a...)
 			mid = append(mid, "")
 		}
-		mid = append(mid, tuiRuled(p, "ARTIFACTS", w))
+		mid = append(mid, tuiRuled(p, "LINKS", w))
 		mid = append(mid, tuiIndent(artifact)...)
 		mid = append(mid, "", tuiRuled(p, "CONTEXT", w))
 		mid = append(mid, tuiIndent(context)...)
-		mid = append(mid, "")
-		mid = append(mid, why(w)...)
 	}
 	return head, mid, answer
 }

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -76,7 +77,17 @@ func ValidateAnswer(answer, text string) error {
 		return fmt.Errorf("--answer must be one of %s", strings.Join(Answers, ", "))
 	}
 	if text != "" {
-		return ValidateText("REASON", text)
+		return ValidateFeedback("REASON", text)
+	}
+	return nil
+}
+
+func ValidateFeedback(what, text string) error {
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("%s must not be empty", what)
+	}
+	if strings.IndexFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) >= 0 {
+		return fmt.Errorf("%s must not contain control characters other than a line break or a tab", what)
 	}
 	return nil
 }

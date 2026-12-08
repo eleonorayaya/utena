@@ -23,3 +23,14 @@ Work items live in bd, in a Dolt database named `ut`, separate from the utena se
 - One server per Dolt. Project names are unique across hosts (a service check), because bd labels carry only the name.
 - Goals given to workspaces stay in the record database; claims, tags and notes stay in bd. A `move` relabels items in bd and the goal's project in the record database, and runs to the end if the client disconnects.
 - Settings and the exact behaviour: `docs/api.md`, "The work database".
+
+## Artifact store
+
+An artifact is a file kept with a work item: any bytes (a plan, a review, evidence, a log, a screenshot, a binary). The utena server is its only writer.
+
+- The bytes are one immutable object per version in the artifact store, under a random key (no item id or name in it, so a key never leaves a prefix or a directory). The store is a local directory (`internal/dirobjects`, the default, for a laptop or a SQLite server) or an S3-compatible bucket (`internal/s3objects`, the only importer of the S3 client, enforced by depguard). The wiring picks one from `artifacts.store`.
+- The record is in the utena server database: `artifacts` (item, name, the last version number given out) and `artifact_versions` (version, size, type, sha256, object key, who added it). The item is the bd id as plain text, as `assignments.goal` is. Not in bd: a record needs columns bd has no place for, and bd comments take text only, as one argument.
+- An upload is streamed into the store first; one transaction then takes the version number and writes the row, so a failed upload leaves nothing and a failed write leaves only an object no row names. Version numbers are never reused, so `NAME@N` names one object for the item's life.
+- Artifacts are never deleted by utena: not on close, answer, move or any other state. `artifact rm` removes one by hand (`docs/api.md` A4). Objects that no row names, and rows whose bd item is gone, are not swept; a sweep waits until storage is a real problem.
+- Nothing moves between stores: switching `dir` and `s3` starts empty, and the old store is left as it was. Back up the record database and the store together.
+- An operator running the s3 store provides: a private bucket (or a prefix in one) with no lifecycle or expiry rule; a key pair limited to it (get, put, delete objects, and head the bucket) given as `UTENA_ARTIFACTS_S3_ACCESS_KEY_ID` and `UTENA_ARTIFACTS_S3_SECRET_ACCESS_KEY`; an endpoint the server reaches, with a certificate the image trusts; a proxy in front of the server that allows bodies of `artifacts.max_size` and uploads of `artifacts.timeout`. With the dir store in the image, a volume at `/srv/utena/artifacts`: without one a restart loses the bytes while the record survives.

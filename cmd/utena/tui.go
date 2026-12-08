@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
+	"os/exec"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
@@ -49,10 +52,45 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 		opts.home, _ = env.userHomeDir()
 	}
 	opts.cwd, _ = os.Getwd()
-	src := tuiSource{list: client.ListWork, show: client.ShowWork, readDoc: readLocalDoc, answer: client.AnswerWork}
+	opts.editor = strings.TrimSpace(env.lookupValue("EDITOR"))
+	src := tuiSource{list: client.ListWork, show: client.ShowWork, readDoc: readLocalDoc, answer: client.AnswerWork, open: func(_ context.Context, u string) error {
+		if env.openURL == nil {
+			return errors.New("no way to open a link here")
+		}
+		return env.openURL(u)
+	}, edit: editInEditor, artifacts: client.ListArtifacts, readArtifact: readArtifactFrom(client)}
 	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
 	return model, nil
+}
+
+func editInEditor(_ context.Context, editor, text string) tea.Cmd {
+	fields := strings.Fields(editor)
+	if len(fields) == 0 {
+		return func() tea.Msg { return tuiEditMsg{err: errors.New("EDITOR is empty")} }
+	}
+	f, err := os.CreateTemp("", "utena-answer-*.md")
+	if err != nil {
+		return func() tea.Msg { return tuiEditMsg{err: err} }
+	}
+	path := f.Name()
+	_, werr := f.WriteString(text)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(path)
+		return func() tea.Msg { return tuiEditMsg{err: werr} }
+	}
+	cmd := exec.Command(fields[0], append(fields[1:], path)...)
+	return tea.ExecProcess(cmd, func(runErr error) tea.Msg {
+		defer func() { _ = os.Remove(path) }()
+		if runErr != nil {
+			return tuiEditMsg{err: runErr}
+		}
+		data, err := os.ReadFile(path)
+		return tuiEditMsg{text: string(data), err: err}
+	})
 }
 
 func runTUI(cmd *cobra.Command, stderr io.Writer, model *tuiModel) error {

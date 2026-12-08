@@ -526,7 +526,7 @@ func TestWorkShow_JSONIsTheShowResponse(t *testing.T) {
 	code, stdout, stderr := p.run("work", "show", "ut-1.2", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"notes":"n","close_reason":"merged in 7"},"tasks":[],"waiting_on":[]}`+"\n", stdout)
+	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"notes":"n","close_reason":"merged in 7"},"tasks":[],"waiting_on":[],"artifacts":[]}`+"\n", stdout)
 }
 
 func TestWorkShow_UsageErrors(t *testing.T) {
@@ -705,19 +705,20 @@ func TestWorkNoteTagClose_BdAnswers(t *testing.T) {
 func TestWorkNoteTagClose_UsageErrorsMakeNoBdCall(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
-		"a note of -f":            {"work", "note", "ut-1", "--", "-f"},
-		"a note of --force":       {"work", "note", "ut-1", "--", "--force"},
-		"an empty note":           {"work", "note", "ut-1", ""},
-		"a note with a newline":   {"work", "note", "ut-1", "a\nb"},
-		"a bad id":                {"work", "note", "bad id", "x"},
-		"note with one operand":   {"work", "note", "ut-1"},
-		"a project tag":           {"work", "tag", "ut-1", "project:x"},
-		"a bad tag":               {"work", "tag", "ut-1", "a b"},
-		"one good, one bad tag":   {"work", "tag", "ut-1", "ok", "-x"},
-		"tag without a tag":       {"work", "tag", "ut-1"},
-		"a bad close id":          {"work", "close", "-x"},
-		"an empty reason":         {"work", "close", "ut-1", "--reason", ""},
-		"a reason with a newline": {"work", "close", "ut-1", "--reason", "a\nb"},
+		"a note of -f":                       {"work", "note", "ut-1", "--", "-f"},
+		"a note of --force":                  {"work", "note", "ut-1", "--", "--force"},
+		"an empty note":                      {"work", "note", "ut-1", ""},
+		"a note with a newline":              {"work", "note", "ut-1", "a\nb"},
+		"a bad id":                           {"work", "note", "bad id", "x"},
+		"note with one operand":              {"work", "note", "ut-1"},
+		"a project tag":                      {"work", "tag", "ut-1", "project:x"},
+		"a bad tag":                          {"work", "tag", "ut-1", "a b"},
+		"one good, one bad tag":              {"work", "tag", "ut-1", "ok", "-x"},
+		"tag without a tag":                  {"work", "tag", "ut-1"},
+		"a bad close id":                     {"work", "close", "-x"},
+		"an empty reason":                    {"work", "close", "ut-1", "--reason", ""},
+		"a reason with a newline":            {"work", "close", "ut-1", "--reason", "a\nb"},
+		"an answer with a control character": {"work", "close", "ut-1", "--answer", "changes", "--reason", "a\x1bb"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -1084,7 +1085,7 @@ func TestWorkShow_JSONCarriesTheTimesAndAClosedAtOnlyWhenClosed(t *testing.T) {
 	code, stdout, stderr := p.run("work", "show", "ut-1.2", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"created_at":"2026-12-04T09:00:00Z","updated_at":"2026-12-04T10:00:00Z","closed_at":"2026-12-04T10:00:00Z"},"tasks":[],"waiting_on":[]}`+"\n", stdout)
+	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"created_at":"2026-12-04T09:00:00Z","updated_at":"2026-12-04T10:00:00Z","closed_at":"2026-12-04T10:00:00Z"},"tasks":[],"waiting_on":[],"artifacts":[]}`+"\n", stdout)
 }
 
 func TestWorkShow_TextPrintsTheAgesAgainstTheClock(t *testing.T) {

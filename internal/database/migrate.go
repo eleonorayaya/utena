@@ -195,6 +195,33 @@ var migrations = []migration{
 			`CREATE UNIQUE INDEX assignments_host_id_goal_idx ON assignments (host_id, goal)`,
 		},
 	},
+	{
+		version: "0008_artifacts",
+		portable: []string{
+			`CREATE TABLE artifacts (
+				id text PRIMARY KEY,
+				item text NOT NULL,
+				name text NOT NULL,
+				last_version integer NOT NULL DEFAULT 1,
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX artifacts_item_name_idx ON artifacts (item, name)`,
+			`CREATE TABLE artifact_versions (
+				id text PRIMARY KEY,
+				artifact_id text NOT NULL REFERENCES artifacts (id) ON DELETE CASCADE,
+				version integer NOT NULL,
+				size bigint NOT NULL,
+				content_type text NOT NULL,
+				sha256 text NOT NULL,
+				object_key text NOT NULL,
+				created_by text NOT NULL,
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX artifact_versions_artifact_id_version_idx ON artifact_versions (artifact_id, version)`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

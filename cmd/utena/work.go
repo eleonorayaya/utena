@@ -407,7 +407,18 @@ func newWorkShow(e workCtx) *cobra.Command {
 }
 
 func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id string, asJSON bool) error {
+	var artifacts []api.Artifact
+	var listErr error
+	listed := make(chan struct{})
+	go func() {
+		defer close(listed)
+		artifacts, listErr = client.ListArtifacts(cmd.Context(), id)
+	}()
 	shown, err := client.ShowWork(cmd.Context(), id)
+	<-listed
+	if err == nil {
+		err = listErr
+	}
 	if err != nil {
 		return repoFail(cmd, "work show", err)
 	}
@@ -419,7 +430,13 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		if shown.WaitingOn == nil {
 			shown.WaitingOn = []api.WorkItem{}
 		}
-		printJSON(out, shown)
+		if artifacts == nil {
+			artifacts = []api.Artifact{}
+		}
+		printJSON(out, struct {
+			api.WorkShowResponse
+			Artifacts []api.Artifact `json:"artifacts"`
+		}{shown, artifacts})
 		return nil
 	}
 	it := shown.Item
@@ -473,6 +490,7 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 			printf(out, "  %s\n", line)
 		}
 	}
+	printArtifacts(out, artifacts, now)
 	if len(shown.Tasks) > 0 {
 		printf(out, "tasks:\n")
 		rows := make([][]string, 0, len(shown.Tasks))
@@ -644,7 +662,7 @@ func newWorkClose(e workCtx) *cobra.Command {
 						return workUsage(cmd, "close", "%v", err)
 					}
 				}
-				if cmd.Flags().Changed("reason") {
+				if cmd.Flags().Changed("reason") && !cmd.Flags().Changed("answer") {
 					if err := api.ValidateText("REASON", reason); err != nil {
 						return workUsage(cmd, "close", "%v", err)
 					}
