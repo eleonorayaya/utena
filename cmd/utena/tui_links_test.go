@@ -60,7 +60,7 @@ func TestTUILinks_AMergeTaskListsItsPRFromTheNotesAndEnterOpensIt(t *testing.T) 
 	f := linkFake(tuiPRNote)
 	m := openBlockedTask(t, f, 100, 30)
 	view := plain(m)
-	viewHas(t, view, "Links", "▤ https://github.com/example/repo/pull", "⏎ open it in the browser", "⏎ open")
+	viewHas(t, view, "LINKS", "▤ https://github.com/example/repo/pull", "⏎ open it in the browser", "⏎ open")
 	assert.NotContains(t, view, "None linked.")
 	settle(m, press(m, "enter"))
 	assert.Equal(t, []string{"https://github.com/example/repo/pull/7"}, f.opens)
@@ -111,7 +111,7 @@ func TestTUILinks_TabOnASignOffWithOneLinkDoesNothingAndItsAnswerKeysStillWork(t
 	assert.Equal(t, screenItem, m.screen)
 	assert.Equal(t, ansKeys, m.item.ans.mode)
 	press(m, "a")
-	assert.Equal(t, ansConfirm, m.item.ans.mode)
+	assert.Equal(t, ansText, m.item.ans.mode)
 }
 
 func TestTUILinks_YCopiesTheSelectedLinkWithOSC52(t *testing.T) {

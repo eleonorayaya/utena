@@ -156,25 +156,6 @@ func tuiBox(p palette, title, info string, lines []string, w, h int, titleColor 
 	return append(out, ansi.Truncate(bottom, w, ""))
 }
 
-func tuiJoin(cols [][]string, widths []int, gap string, h int) []string {
-	out := make([]string, h)
-	for r := range out {
-		var b strings.Builder
-		for c := range cols {
-			if c > 0 {
-				b.WriteString(gap)
-			}
-			l := ""
-			if r < len(cols[c]) {
-				l = cols[c][r]
-			}
-			b.WriteString(tuiPad(l, widths[c]))
-		}
-		out[r] = b.String()
-	}
-	return out
-}
-
 func tuiHints(p palette, w int, pairs [][2]string) string {
 	hs := make([]string, 0, len(pairs))
 	for _, kv := range pairs {

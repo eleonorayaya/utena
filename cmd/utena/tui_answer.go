@@ -44,13 +44,15 @@ type tuiAnswer struct {
 	mode     ansMode
 	choice   string
 	withText bool
-	text     string
-	err      string
-	checkGen int
-	after    ansAfter
-	line     string
-	fromDoc  bool
-	closed   *api.WorkItem
+	// noteOptional lets an empty text through to the confirm: a plain approval has no note.
+	noteOptional bool
+	text         string
+	err          string
+	checkGen     int
+	after        ansAfter
+	line         string
+	fromDoc      bool
+	closed       *api.WorkItem
 }
 
 type tuiEditMsg struct {
@@ -65,6 +67,7 @@ type tuiAnswerMsg struct {
 
 func (a *tuiAnswer) start(choice string, withText bool) {
 	a.choice, a.withText, a.text, a.err = choice, withText, "", ""
+	a.noteOptional = choice == api.AnswerApproved
 	a.mode = ansConfirm
 	if withText {
 		a.mode = ansText
@@ -124,8 +127,6 @@ func (m *tuiModel) answerStart(k tea.KeyPressMsg) bool {
 	a := &m.item.ans
 	switch {
 	case key.Matches(k, m.keys.approve):
-		a.start(api.AnswerApproved, false)
-	case key.Matches(k, m.keys.note):
 		a.start(api.AnswerApproved, true)
 	case key.Matches(k, m.keys.changes):
 		a.start(api.AnswerChanges, true)
@@ -144,7 +145,7 @@ func (m *tuiModel) answerTextKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case key.Matches(k, m.keys.confirm):
 		a.text = strings.TrimSpace(a.text)
-		if a.text == "" {
+		if a.text == "" && !a.noteOptional {
 			a.err = "Write a line first"
 			return m, nil
 		}
@@ -310,7 +311,10 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 	back := hint(m.keys.back)
 	switch a.mode {
 	case ansKeys:
-		pairs := [][2]string{{"a", "approve"}, {"o", "with a note"}, {"c", "changes"}, {"x", "reject"}}
+		pairs := [][2]string{{"a", "approve"}, {"c", "changes"}, {"x", "reject"}}
+		if g := m.goalHint(); g != ([2]string{}) {
+			pairs = append(pairs, g)
+		}
 		withRead := slices.Clone(pairs)
 		if m.linkOpenable() {
 			withRead = append(withRead, m.openHint())
@@ -346,7 +350,10 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 	a := &m.item.ans
 	muted := func(s string) string { return p.fg(p.muted).Render(s) }
 	rule := tuiRuled(p, "YOUR ANSWER", w)
-	if m.item.wait.kind != kindSignOff || a.mode == ansNoAction {
+	if m.item.wait.kind != kindSignOff {
+		return nil
+	}
+	if a.mode == ansNoAction {
 		return []string{rule, muted("  No answer action for this one in v1")}
 	}
 	switch a.mode {
@@ -361,18 +368,18 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 	}
 	keyed := func(k, label string) string { return p.fg(p.accent).Render(k) + " " + label }
 	if w >= tuiWideWidth {
-		return []string{rule, "  " + strings.Join([]string{keyed("a", "approve"), keyed("o", "approve with a note"), keyed("c", "request changes"), keyed("x", "reject")}, "    ")}
+		return []string{rule, "  " + strings.Join([]string{keyed("a", "approve"), keyed("c", "request changes"), keyed("x", "reject")}, "    ")}
 	}
 	return []string{
 		rule,
-		"  " + keyed("a", "approve") + "   " + keyed("o", "with a note"),
-		"  " + keyed("c", "request changes") + "   " + keyed("x", "reject"),
+		"  " + keyed("a", "approve") + "   " + keyed("c", "request changes"),
+		"  " + keyed("x", "reject"),
 	}
 }
 
 func (m *tuiModel) answerPrompt(p palette, w int) []string {
 	a := m.item.ans
-	title := "Approve with a note"
+	title := "Approve"
 	switch a.choice {
 	case api.AnswerChanges:
 		title = "Request changes"
@@ -381,6 +388,9 @@ func (m *tuiModel) answerPrompt(p palette, w int) []string {
 	}
 	var out []string
 	prompt := title + ": write your answer, then ⏎"
+	if a.noteOptional {
+		prompt = title + ": write a note, or ⏎ to approve with none"
+	}
 	if m.opts.editor != "" {
 		prompt += " (ctrl+e: write it in $EDITOR)"
 	}

@@ -1,6 +1,5 @@
  utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
 WHAT IS ASKED ──────────────────────────────────────────────
   The client would find the login server from the server
@@ -9,6 +8,7 @@ WHAT IS ASKED ──────────────────────
 
   …
 YOUR ANSWER ────────────────────────────────────────────────
-  a approve   o with a note
-  c request changes   x reject
- a approve • o with a note • c changes • x reject • esc back
+  a approve   c request changes
+  x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
+ a approve • c changes • x reject • o goal • esc back

@@ -1,16 +1,15 @@
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ docs/login-plan.md
   ⏎ read /work/docs/login-plan.md
 
-CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal     Login discovery
-  Task     Build the discovery step
-  Project  demo
-  …
+
+
+
+
+
 ╭─ Send this answer? ──────────────────────────────────────────────────────────╮
 │ Task   Find the login server from the server address?                        │
 │ Answer changes requested                                                     │
@@ -21,4 +20,5 @@ CONTEXT ────────────────────────
 │ cannot reopen a closed sign-off.                                             │
 │ y send   esc back                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+ You approve this · Login discovery · waiting 5 h · ut-g3
  y send the answer • esc back

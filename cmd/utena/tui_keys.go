@@ -39,7 +39,7 @@ type tuiKeys struct {
 	copy      key.Binding
 	editor    key.Binding
 	approve   key.Binding
-	note      key.Binding
+	goal      key.Binding
 	changes   key.Binding
 	reject    key.Binding
 	yes       key.Binding
@@ -83,7 +83,7 @@ func newTuiKeys() tuiKeys {
 		copy:      key.NewBinding(key.WithKeys("Y"), key.WithHelp("Y", "copy")),
 		editor:    key.NewBinding(key.WithKeys("ctrl+e"), key.WithHelp("ctrl+e", "editor")),
 		approve:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
-		note:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "approve with a note")),
+		goal:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open the goal")),
 		changes:   key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "request changes")),
 		reject:    key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "reject")),
 		yes:       key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "send, at the confirm")),
@@ -103,11 +103,11 @@ func (k tuiKeys) goalHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) itemHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.read, k.linkNext, k.copy, k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.read, k.linkNext, k.copy, k.goal, k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) answerHelp() []key.Binding {
-	return []key.Binding{k.approve, k.note, k.changes, k.reject, k.editor, k.yes}
+	return []key.Binding{k.approve, k.changes, k.reject, k.editor, k.yes}
 }
 
 func (k tuiKeys) docHelp() [][]key.Binding {

@@ -1,18 +1,17 @@
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
-  sign-off   Goal: Login discovery 
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ docs/login-plan.md
   ⏎ read /work/docs/login-plan.md
 
-CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal     Login discovery
-  Task     Build the discovery step
-  Project  demo
-  Status   Sign-off asked of you
-  Waiting  5 h
-  Id       ut-g3
+
+
+
+
+
+
+
 
 
 
@@ -21,4 +20,5 @@ CONTEXT ────────────────────────
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   Request changes: write your answer, then ⏎
   > merge the bypass lists▏
+ You approve this · Login discovery · waiting 5 h · ut-g3
  ⏎ review the answer • esc back
