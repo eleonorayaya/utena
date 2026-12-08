@@ -41,7 +41,7 @@ func TestAgentSendWait_AStuckTurnTagsAndNotesEachHeldTaskWithoutTouchingAClaim(t
 
 			code, stdout, stderr := c.stuckRun(tw, sub, "--stuck", "100ms")
 
-			assert.Equal(t, 9, code, stderr)
+			assert.Equal(t, 5, code, stderr)
 			assert.Equal(t, stuckStdoutFor(sub), stdout)
 			assert.Equal(t, "utena: agent "+sub+": tagged ut-1.1 ut-1.3 stuck\n", stderr)
 			note := "stuck: no progress on the pane for 100ms (agent a1)"
@@ -66,7 +66,7 @@ func TestAgentSendWait_AStuckTurnWithNothingToTagPrintsNothingExtra(t *testing.T
 
 	code, stdout, stderr := c.stuckRun(tw, "wait", "--stuck", "100ms")
 
-	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, stuckStdout, stdout)
 	assert.Empty(t, stderr)
 	assert.Equal(t, [][]string{c.heldByCall("demo.a1")}, c.args())
@@ -96,7 +96,7 @@ func TestAgentSendWait_AFailingMarkingNeverChangesTheResult(t *testing.T) {
 				start := time.Now()
 				code, stdout, stderr := c.stuckRun(tw, sub, "--stuck", "100ms")
 
-				assert.Equal(t, 9, code, stderr)
+				assert.Equal(t, 5, code, stderr)
 				assert.Equal(t, stuckStdoutFor(sub), stdout)
 				assert.Contains(t, stderr, "utena: agent "+sub+": the stuck agent's claimed tasks were not tagged: ")
 				assert.Equal(t, 1, countLines(stderr))
@@ -131,7 +131,7 @@ func TestAgentSendWait_OnlyAStuckTurnCallsBd(t *testing.T) {
 
 			code, _, stderr := c.stuckRun(mk(), "wait", "--stuck", "0")
 
-			assert.NotEqual(t, 9, code, stderr)
+			assert.NotEqual(t, 5, code, stderr)
 			assert.Empty(t, c.args())
 		})
 	}
@@ -140,9 +140,10 @@ func TestAgentSendWait_OnlyAStuckTurnCallsBd(t *testing.T) {
 		c.agents("a1")
 		tw := newTimeoutWorld("working", appClaude, e2Screen)
 
-		code, _, stderr := c.stuckRun(tw, "wait", "--for", "300ms", "--stuck", "0")
+		code, stdout, stderr := c.stuckRun(tw, "wait", "--for", "300ms", "--stuck", "0")
 
-		assert.NotEqual(t, 9, code, stderr)
+		assert.Equal(t, 5, code, stderr)
+		assert.NotContains(t, stdout, "stuck")
 		assert.Empty(t, c.args())
 	})
 }

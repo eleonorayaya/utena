@@ -149,7 +149,7 @@ func TestWorkWatch_StreamPrintsNewAndChangedItemsOnly(t *testing.T) {
 	p.shim.ReplyWhen(openList, list(item("ut-1.1", "T", "task", "in_progress", "ws.impl", "ut-1", "project:alpha", "a", "b"), task("ut-1.2", "open")), "", 0)
 	w.afterMorePolls()
 	assert.Equal(t, 4, strings.Count(w.stdout.String(), "\n"))
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }
 
 func TestWorkWatch_ReadyStreamPrintsTheFirstPollAndThenOnlyNewTasks(t *testing.T) {
@@ -164,7 +164,7 @@ func TestWorkWatch_ReadyStreamPrintsTheFirstPollAndThenOnlyNewTasks(t *testing.T
 	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
 
 	w.waitOut(taskCells("ut-1.1", "open") + taskCells("ut-1.2", "open"))
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }
 
 func TestWorkWatch_BlockedFirstPollOnlyRecordsABaseline(t *testing.T) {
@@ -178,7 +178,7 @@ func TestWorkWatch_BlockedFirstPollOnlyRecordsABaseline(t *testing.T) {
 	p.shim.ReplyWhen(blockedList, list(task("ut-1.1", "open"), task("ut-1.3", "open")), "", 0)
 
 	w.waitOut(taskCells("ut-1.3", "open"))
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }
 
 func TestWorkWatch_ClosedReportsAVanishedItemOnlyWhenItIsClosed(t *testing.T) {
@@ -206,7 +206,7 @@ func TestWorkWatch_ClosedReportsAVanishedItemOnlyWhenItIsClosed(t *testing.T) {
 			require.Eventually(t, func() bool { return p.count("show") >= 1 }, testsupport.PatientTimeout, 5*time.Millisecond)
 			w.afterMorePolls()
 			w.waitOut(tc.want)
-			assert.Equal(t, 4, w.stop())
+			assert.Equal(t, 5, w.stop())
 		})
 	}
 }
@@ -223,7 +223,7 @@ func TestWorkWatch_JSONIsOneLinePerPollWithTheChangedItemsOnly(t *testing.T) {
 	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open"), task("ut-1.2", "open")), "", 0)
 
 	w.waitOut(first + second)
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }
 
 func TestWorkWatch_CreatorKeepsTheItemsABdActorMade(t *testing.T) {
@@ -264,17 +264,17 @@ func TestWorkWatch_AnAgentWithNoGoalsIsToldOnceAndKeepsPolling(t *testing.T) {
 
 	w.waitOut(taskCells("ut-1.1", "open"))
 	assert.Equal(t, "utena: work watch: no goals are given to workspace ws\n", w.stderr.String())
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }
 
-func TestWorkWatch_ACancelWhileARequestIsBlockedExitsFour(t *testing.T) {
+func TestWorkWatch_ACancelWhileARequestIsBlockedExitsFive(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.BlockUntilKilled()
 	w := p.watch()
 	require.Eventually(t, func() bool { return w.polls() >= 1 }, testsupport.PatientTimeout, 5*time.Millisecond)
 
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 	assert.Empty(t, w.stdout.String())
 }
 
@@ -319,7 +319,7 @@ func TestWorkWatch_MineFirstPollOnlyRecordsABaseline(t *testing.T) {
 	p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress"), task("ut-1.2", "in_progress")), "", 0)
 
 	w.waitOut(taskCells("ut-1.2", "in_progress"))
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }
 
 func TestWorkWatch_CreatorLimitsWhichVanishedItemsAreLookedUp(t *testing.T) {
@@ -337,7 +337,7 @@ func TestWorkWatch_CreatorLimitsWhichVanishedItemsAreLookedUp(t *testing.T) {
 	w.waitOut(taskCells("ut-1.1", "closed"))
 	w.afterMorePolls()
 	assert.Equal(t, 1, p.count("show"))
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }
 
 func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
@@ -353,7 +353,7 @@ func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
 	w.afterMorePolls()
 
 	assert.Equal(t, "utena: work watch: showing the first 100 items\n", w.stderr.String())
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }
 
 func TestWorkWatch_AFailedPollEndsTheWatchKeepingWhatWasPrinted(t *testing.T) {
@@ -435,5 +435,5 @@ func TestWorkWatch_ANoteOnlyChangeIsNotAnEvent(t *testing.T) {
 	w.afterMorePolls()
 
 	w.waitOut("")
-	assert.Equal(t, 4, w.stop())
+	assert.Equal(t, 5, w.stop())
 }

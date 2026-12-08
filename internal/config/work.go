@@ -95,6 +95,9 @@ func (w *Work) Defaults() {
 func (w *Work) RegisterFlags(fs *pflag.FlagSet) {
 	for _, st := range workSettings() {
 		fs.String(st.flag, "", st.usage)
+		if st.flag != "work-dir" {
+			_ = fs.MarkHidden(st.flag)
+		}
 	}
 }
 

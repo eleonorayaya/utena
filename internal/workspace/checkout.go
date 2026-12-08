@@ -220,5 +220,5 @@ func classifyCheckout(opts CheckoutOptions, name, branch, base string, err error
 	case exitScriptWorktree:
 		return &Error{Code: ExitRex, Err: errors.New("checkout: worktree add failed")}
 	}
-	return &Error{Code: exitErr.ExitCode(), Err: fmt.Errorf("checkout: %w", err)}
+	return &Error{Code: clampStatus(exitErr.ExitCode()), Err: fmt.Errorf("checkout: %w", err)}
 }
