@@ -6,7 +6,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 1. `utena work take ID` claims the task you were given; it prints `ID<TAB>TITLE`. `utena work take` alone takes a ready task matching your tags and needs an agent started with a tag. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" but `utena work show ID` says you hold it: go on.
 2. `utena work show ID`: the notes say what to do and where.
 3. Record progress: `utena work note ID 'one line'`. A note is one line: a newline is refused (exit 2). Split text into several notes; quote with `'\''`.
-4. Done: `utena work close ID --reason 'END LINE'`. The reason is a flag, one line, at most 255 characters: longer is refused. Put detail in notes. Use the end line your task's notes give, e.g. `PLAN READY PATH`, `READY TO MERGE PR SHA`, `DONE`. Close and note print nothing: check with `utena work show ID`. A line in your pane is not enough; the close is how the orchestrator learns you are done.
+4. Done: `utena work close ID --reason 'END LINE'`. The reason is a flag, one line, about 255 characters at most: longer is refused. Put detail in notes. The reason is the end line your task's notes ask for (if they name none, a short outcome such as `DONE`); end your turn with the same line. Close and note print nothing: check with `utena work show ID`. A line in your pane is not enough; the close is how whoever gave you the task learns you are done.
 5. Not done: never close. `utena work note ID 'what is missing'`, then `utena work tag ID blocked`, then end your turn. Closing releases whatever waits on the task.
 6. A task with open subtasks can't be closed: close them first.
 7. Waiting for a person or an outside event: `utena work wait ID 'QUESTION' --link PATH_OR_URL` prints a wait id; the task stays blocked until that id is closed. A person's decision: `utena work wait ID 'QUESTION' --link PATH --sign-off`; they answer with `utena work close WAITID --answer approved|changes|rejected --reason 'TEXT'`. QUESTION is one line, at most 255 characters.
@@ -31,11 +31,10 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
   Exit 0: an event. Exit 5: nothing matched, or your kill after 600 s ("context canceled"): not an error, run it again. Exit 4: the server: say so, don't loop. Check the exit status in any loop: exit 2 repeats forever ("this agent has no tags" means the agent was started without a tag: leave out the mine filter).
 - To wake an idle agent when work appears, see `utena agent park` in the agents skill.
 
-## Closing, hand-over and PRs
-- End lines that mean something to the person who reads them: `PLAN READY PATH` (plans stop here until a person approves), `READY TO MERGE PR SHA` (PR number and the head commit, which must contain origin/next), `DONE`, a verdict (`PASS` or `CHANGES NEEDED` with the file with findings).
-- PRs are drafts: `gh pr create --draft`, base the default branch (usually next), CI green. Don't mark ready or merge unless the user said you may. If a hook blocks `gh pr ready`, that is the answer: close with the READY TO MERGE line.
-- Before a merge (whoever merges): the head equals the reported SHA; `git merge-base --is-ancestor origin/next HEAD`; grep the diff, commits and PR text for private names (the repo is public: no hostnames, names, secrets); `gh pr checks N` (exit 8 means pending, not failed); then `gh pr merge N --merge --match-head-commit SHA`; close the merge task with `utena work close ID --reason 'Merged #N at SHA'`; reinstall utena after a merge into next.
-- Closing a goal with open tasks: close or cancel them first. An item held by another agent: `utena work close ID --force --reason 'WHY'` is for the owner and only for a task: it cancels. Superseded or obsolete work: note why, then close.
+## Finishing a goal (workspace rm only when the user asks)
+- A goal closes like a task, after its tasks are closed: `utena work close GOAL --reason 'DONE'`. A task that is still open or held: close the children first; `utena work close ID --force --reason 'WHY'` is for the owner only, only for a task, and cancels it.
+- A goal stays given to its workspace after it closes: `utena work release GOAL` before `utena workspace rm WS` (agents skill).
+- If your task asks for a pull request, make it a draft (`gh pr create --draft`) and leave marking it ready to the person who asked.
 
 ## Failure modes
 - Text over 255 characters in a reason or a wait, or a newline in a note: shorten or split (exit 2 or 1).

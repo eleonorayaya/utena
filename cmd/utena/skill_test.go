@@ -146,6 +146,41 @@ func TestSkillGuide_EveryCommandAndFlagExists(t *testing.T) {
 	}
 }
 
+// otherProgramFlags are flags of programs other than utena that a guide names in a bare span.
+var otherProgramFlags = []string{"--strict-mcp-config", "--mcp-config"}
+
+// anyFlag reports whether some command of the tree has the flag token (--name, --name=v or -x).
+func anyFlag(root *cobra.Command, token string) bool {
+	found := false
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		found = found || hasFlag(c, token)
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(root)
+	return found
+}
+
+func TestSkillGuide_BareFlagSpansAreFlagsOfSomeCommand(t *testing.T) {
+	t.Parallel()
+
+	root := skillRoot()
+	for _, s := range skills {
+		for _, m := range codeSpan.FindAllStringSubmatch(skillText(s), -1) {
+			if !strings.HasPrefix(m[1], "-") || strings.HasPrefix(m[1], "utena ") {
+				continue
+			}
+			for _, tok := range splitSpan(m[1]) {
+				if strings.HasPrefix(tok.text, "-") && !tok.quoted && !anyFlag(root, tok.text) && !slices.Contains(otherProgramFlags, tok.text) {
+					t.Errorf("%s: the span %q has %s, which no command has", skillName(s), m[1], tok.text)
+				}
+			}
+		}
+	}
+}
+
 func TestGuideRefs_ReadsSpansAndBlocks(t *testing.T) {
 	t.Parallel()
 

@@ -62,7 +62,7 @@ var skills = []skillDef{
 		stub:        "utena",
 		description: "utena runs coding agents in terminal panes and tracks their work as items. Use it when the user mentions utena or a work item id (like ut-abc), when your brief says to take, note, close or wait on a utena task, or when you must start, watch or answer another agent. Not for ordinary coding that involves none of these.",
 		prose:       skillIndex,
-		cap:         2500,
+		cap:         2800,
 	},
 	{
 		arg:         "work",
@@ -71,7 +71,7 @@ var skills = []skillDef{
 		description: "Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take, show, note, close, new, assign, wait, watch; close lines and draft PR hand-over. Use when a task id is involved.",
 		prose:       skillWork,
 		owns:        []string{"work", "artifact"},
-		cap:         6600,
+		cap:         6000,
 	},
 	{
 		arg:         "agents",
@@ -80,7 +80,7 @@ var skills = []skillDef{
 		description: "Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent run/send/wait/park/rm, pane capture/send.",
 		prose:       skillAgents,
 		owns:        []string{"agent", "pane", "workspace", "project ls", "repo ls", "host ls"},
-		cap:         10200,
+		cap:         10300,
 	},
 }
 
