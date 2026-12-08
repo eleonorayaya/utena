@@ -26,6 +26,9 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 - `utena work ls --mine --ready` shows what you can take now. `utena work watch` waits for a change but blocks and has no deadline flag: run it in the background with a time limit. `--json` is for scripts.
 - Exit codes: 1 refused (the message says why), 2 bad command line, 3 not found, 4 the utena server or its work database can't be reached (say so; don't loop), except `work watch`, where 5 means nothing matched or it was cancelled.
 
+## Keep files with the work
+- `utena artifact add ID PATH` keeps a file with item ID (the same name again adds a version); `utena work show ID` lists them, `utena artifact get ID NAME` reads one.
+
 ## Split and hand out work
 - `utena work new --parent ID --after ID --tag TAG 'TITLE'` makes a task and prints its id; `--after` makes it wait for another. `utena work edit ID` changes the title or what it waits for.
 - `utena work assign ID -w WS NAME` gives a ready task to an agent (`--to PERSON` for a person); `utena work release ID` gives it back.

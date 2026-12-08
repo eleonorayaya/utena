@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/artifact"
 	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
@@ -21,7 +22,7 @@ const unauthorizedBody = `{"error":{"category":"unauthorized","message":"missing
 
 func realControllers(t *testing.T, logger *slog.Logger) []server.Controller {
 	t.Helper()
-	return testsupport.Controllers(testsupport.NewMigratedDB(t), logger, testsupport.NewWork(t).Client)
+	return testsupport.Controllers(testsupport.NewMigratedDB(t), logger, testsupport.NewWork(t).Client, artifact.NewFakeObjects())
 }
 
 type route struct{ method, path string }

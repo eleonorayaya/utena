@@ -58,7 +58,7 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 			return errors.New("no way to open a link here")
 		}
 		return env.openURL(u)
-	}, edit: editInEditor}
+	}, edit: editInEditor, artifacts: client.ListArtifacts, readArtifact: readArtifactFrom(client)}
 	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
 	return model, nil

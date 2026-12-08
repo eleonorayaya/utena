@@ -74,30 +74,35 @@ func (s *Server) Defaults() {
 	s.ShutdownTimeout = "10s"
 }
 
-func (s *Server) RegisterFlags(fs *pflag.FlagSet) {
-	for _, st := range s.settings() {
-		if st.flag == "" {
-			continue
+func registerFlags(fs *pflag.FlagSet, settings []setting) {
+	for _, st := range settings {
+		if st.flag != "" {
+			fs.String(st.flag, "", st.usage)
 		}
-		fs.String(st.flag, "", st.usage)
 	}
 }
 
-func (s *Server) ApplyFlags(fs *pflag.FlagSet) {
-	for _, st := range s.settings() {
+func applyFlags(fs *pflag.FlagSet, settings []setting) {
+	for _, st := range settings {
 		if st.flag != "" && fs.Changed(st.flag) {
 			*st.value, _ = fs.GetString(st.flag)
 		}
 	}
 }
 
-func (s *Server) ApplyEnv(lookup func(string) (string, bool)) {
-	for _, st := range s.settings() {
+func applyEnv(lookup func(string) (string, bool), settings []setting) {
+	for _, st := range settings {
 		if v, ok := lookup(st.env); ok {
 			*st.value = v
 		}
 	}
 }
+
+func (s *Server) RegisterFlags(fs *pflag.FlagSet) { registerFlags(fs, s.settings()) }
+
+func (s *Server) ApplyFlags(fs *pflag.FlagSet) { applyFlags(fs, s.settings()) }
+
+func (s *Server) ApplyEnv(lookup func(string) (string, bool)) { applyEnv(lookup, s.settings()) }
 
 type SettingError struct {
 	Key     string

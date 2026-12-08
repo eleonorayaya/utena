@@ -44,7 +44,7 @@ func TestTokenClient_SendsTheHeaderOnEveryRequestToTheConfiguredHost(t *testing.
 	t.Cleanup(srv.Close)
 	httpClient, err := api.NewTokenClient(srv.URL, fakeToken, nil)
 	require.NoError(t, err)
-	client := api.NewClient(srv.URL, httpClient, testsupport.PatientTimeout)
+	client := api.NewClient(srv.URL, httpClient, testsupport.PatientTimeout, testsupport.PatientTimeout)
 
 	_, err = client.ListRepos(context.Background())
 	require.NoError(t, err)
@@ -71,7 +71,7 @@ func TestTokenClient_ARedirectToAnotherHostDoesNotCarryTheToken(t *testing.T) {
 	httpClient, err := api.NewTokenClient(configured.URL, fakeToken, nil)
 	require.NoError(t, err)
 
-	_, err = api.NewClient(configured.URL, httpClient, testsupport.PatientTimeout).ListRepos(context.Background())
+	_, err = api.NewClient(configured.URL, httpClient, testsupport.PatientTimeout, testsupport.PatientTimeout).ListRepos(context.Background())
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Bearer " + fakeToken}, first.all())
@@ -89,7 +89,7 @@ func TestClient_AnyUnauthorizedAnswerIsTheRejectedTokenError(t *testing.T) {
 			}))
 			t.Cleanup(srv.Close)
 
-			_, err := api.NewClient(srv.URL, http.DefaultClient, testsupport.PatientTimeout).ListRepos(context.Background())
+			_, err := api.NewClient(srv.URL, http.DefaultClient, testsupport.PatientTimeout, testsupport.PatientTimeout).ListRepos(context.Background())
 
 			var apiErr *api.Error
 			require.ErrorAs(t, err, &apiErr)

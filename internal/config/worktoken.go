@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -8,6 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/eleonorayaya/utena/internal/atomicfile"
 )
 
 const workTokenBytes = 32
@@ -25,7 +28,7 @@ func EnsureWorkToken(workDir string) error {
 	if _, err := rand.Read(raw); err != nil {
 		return fmt.Errorf("make the work token: %w", err)
 	}
-	return createFile(path, []byte(hex.EncodeToString(raw)+"\n"), ".serve-token-*.tmp")
+	return createFile(path, []byte(hex.EncodeToString(raw)+"\n"))
 }
 
 func ReadWorkToken(workDir string) (string, error) {
@@ -47,8 +50,11 @@ func ReadWorkToken(workDir string) (string, error) {
 	return token, nil
 }
 
-func createFile(path string, data []byte, pattern string) error {
-	name, err := writeTemp(filepath.Dir(path), data, pattern)
+func createFile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	name, err := atomicfile.Temp(path, bytes.NewReader(data), 0o600)
 	if err != nil {
 		return err
 	}

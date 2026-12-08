@@ -142,7 +142,7 @@ func (m *tuiModel) openSelected() tea.Cmd {
 	case kind == linkWeb:
 		return m.openWebCmd(target)
 	case kind == linkDoc:
-		return m.readDocCmd(target, false)
+		return m.readDocCmd(target, nil, false)
 	}
 	m.docErr = reason
 	return nil
@@ -176,7 +176,11 @@ func (m *tuiModel) copySelected() tea.Cmd {
 
 func (m *tuiModel) linkLines(p palette, w int) []string {
 	links := m.itemLinks()
+	rows := m.artifactRows(p, w)
 	if len(links) == 0 {
+		if len(rows) > 0 {
+			return rows
+		}
 		return []string{p.fg(p.muted).Render("None linked.")}
 	}
 	sel := m.linkIndex()
@@ -213,5 +217,5 @@ func (m *tuiModel) linkLines(p palette, w int) []string {
 	for _, l := range tuiWrapWords(note, w) {
 		lines = append(lines, p.fg(p.muted).Render(ansi.Truncate(l, w, "")))
 	}
-	return lines
+	return append(lines, rows...)
 }
