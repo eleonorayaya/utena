@@ -12,19 +12,37 @@ import (
 
 func TestAddress_LegacyDashWWithANameIsWSDotNameAndWarns(t *testing.T) {
 	t.Parallel()
-	for _, kind := range agentKinds {
-		files := func() *workspace.FakeFiles { return recordFiles(map[string]string{"a1": recordOf(kind)}) }
+	// Each command stops early on a host with no session for demo, after its operands are read,
+	// so the old and the new spelling must end the same way.
+	tests := map[string]struct {
+		newForm, oldForm []string
+		warning          string
+	}{
+		"new":    {[]string{"agent", "new", "demo.a1"}, []string{"agent", "new", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
+		"send":   {[]string{"agent", "send", "demo.a1", "go"}, []string{"agent", "send", "-w", "demo", "a1", "go"}, "utena: -w WS NAME is now WS.NAME\n"},
+		"wait":   {[]string{"agent", "wait", "demo.a1"}, []string{"agent", "wait", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
+		"stop":   {[]string{"agent", "stop", "demo.a1"}, []string{"agent", "stop", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
+		"resume": {[]string{"agent", "resume", "demo.a1"}, []string{"agent", "resume", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
+		"rm":     {[]string{"agent", "rm", "demo.a1"}, []string{"agent", "rm", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
+		"park":   {[]string{"agent", "park", "demo.a1", "go", "--", "--state", "ready"}, []string{"agent", "park", "-w", "demo", "a1", "go", "--", "--state", "ready"}, "utena: -w WS NAME is now WS.NAME\n"},
+		"ls":     {[]string{"agent", "ls", "demo"}, []string{"agent", "ls", "-w", "demo"}, "utena: -w WS is now the operand WS\n"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := func() *workspace.FakeFiles { return recordFiles(map[string]string{"a1": recordOf("claude")}) }
+			boot := func() *world {
+				w := newWorld()
+				w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
+				return w
+			}
+			newCode, _, newErr, _ := runLifecycle(t, boot(), files(), tc.newForm...)
+			oldCode, _, oldErr, _ := runLifecycle(t, boot(), files(), tc.oldForm...)
 
-		w := newWorld()
-		w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
-		newCode, _, newErr, _ := runLifecycle(t, w, files(), "agent", "stop", "demo.a1")
-
-		w = newWorld()
-		w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
-		oldCode, _, oldErr, _ := runLifecycle(t, w, files(), "agent", "stop", "-w", "demo", "a1")
-
-		assert.Equal(t, newCode, oldCode, kind)
-		assert.Equal(t, "utena: -w WS NAME is now WS.NAME\n"+newErr, oldErr, kind)
+			assert.Equal(t, newCode, oldCode)
+			assert.Equal(t, tc.warning+newErr, oldErr)
+			assert.NotContains(t, newErr, "-w")
+		})
 	}
 }
 
