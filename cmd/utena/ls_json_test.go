@@ -15,7 +15,7 @@ func TestHostLs_JSONListsEachHostWithWhetherItAnswered(t *testing.T) {
 	t.Parallel()
 	utenaServer := startUtenaServer(t, nil)
 	for name, endpoint := range map[string]string{"b": "unix:///b.sock", "a": "ssh://u@a", "c": "unix:///c.sock"} {
-		require.Zero(t, runHost(t, utenaServer.env, &rex.FakeRunner{}, nil, "host", "add", name, endpoint, "--yes").code)
+		require.Zero(t, runHost(t, utenaServer.env, &rex.FakeRunner{}, nil, "host", "new", name, endpoint, "--yes").code)
 	}
 	runner := &rex.FakeRunner{OnRun: func(args []string) ([]byte, error) {
 		if args[2] == "unix:///c.sock" {
@@ -48,8 +48,8 @@ func TestRepoLs_JSONIsTheListResponse(t *testing.T) {
 	equal(t, 0, code, stderr)
 	equal(t, `{"repos":[]}`+"\n", stdout)
 
-	runRepoOn(client, "add", "web", "git@h:o/web.git")
-	runRepoOn(client, "add", "api", "https://h/o/api.git")
+	runRepoOn(client, "new", "web", "git@h:o/web.git")
+	runRepoOn(client, "new", "api", "https://h/o/api.git")
 	code, stdout, stderr = runRepoOn(client, "ls", "--json")
 
 	equal(t, 0, code, stderr)
