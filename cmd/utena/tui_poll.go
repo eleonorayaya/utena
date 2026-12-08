@@ -39,7 +39,10 @@ func (m *tuiModel) fetchList() tea.Cmd {
 func (m *tuiModel) fetch() tea.Cmd {
 	cmds := []tea.Cmd{m.fetchList()}
 	if m.screen == screenItem && m.item.ans.mode != ansDone {
-		cmds = append(cmds, m.showCmd(m.item.wait.id))
+		cmds = append(cmds, m.showCmd(m.item.wait))
+	}
+	if m.screen == screenGoal {
+		cmds = append(cmds, m.showCmd(m.goalItem.wait))
 	}
 	return tea.Batch(cmds...)
 }
@@ -52,10 +55,10 @@ func (m *tuiModel) listCmd(gen int) tea.Cmd {
 	}
 }
 
-func (m *tuiModel) showCmd(id string) tea.Cmd {
+func (m *tuiModel) showCmd(w tuiWait) tea.Cmd {
 	m.showGen++
-	src, ctx, gen := m.src, m.ctx, m.showGen
-	ids := m.artifactIDs(id)
+	src, ctx, gen, id := m.src, m.ctx, m.showGen, w.id
+	ids := artifactIDs(w)
 	return func() tea.Msg {
 		resp, err := src.show(ctx, id)
 		msg := tuiShowMsg{gen: gen, id: id, resp: resp, err: err}
@@ -77,9 +80,10 @@ func (m *tuiModel) showCmd(id string) tea.Cmd {
 	}
 }
 
-func (m *tuiModel) artifactIDs(id string) []string {
-	ids := []string{id}
-	for _, other := range []string{m.item.wait.task.ID, m.item.wait.goal.ID} {
+// artifactIDs is the items whose artifacts w shows: its own, its task's and its goal's.
+func artifactIDs(w tuiWait) []string {
+	ids := []string{w.id}
+	for _, other := range []string{w.task.ID, w.goal.ID} {
 		if other != "" && !slices.Contains(ids, other) {
 			ids = append(ids, other)
 		}

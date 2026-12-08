@@ -247,7 +247,7 @@ func (m *tuiModel) checkVanished(fromDoc bool) tea.Cmd {
 func (m *tuiModel) startCheck(fromDoc bool) tea.Cmd {
 	a := &m.item.ans
 	a.mode, a.fromDoc, a.err = ansChecking, fromDoc, ""
-	cmd := m.showCmd(m.item.wait.id)
+	cmd := m.showCmd(m.item.wait)
 	a.checkGen = m.showGen
 	return cmd
 }
