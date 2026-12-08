@@ -10,6 +10,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/eleonorayaya/utena/internal/api"
 )
 
 const tuiSideStep = 8
@@ -18,6 +20,7 @@ type tuiMatch struct{ line, col, w int }
 
 type tuiDoc struct {
 	path    string
+	art     *api.Artifact
 	md      string
 	lines   []string
 	width   int
@@ -34,6 +37,7 @@ type tuiDoc struct {
 type tuiDocMsg struct {
 	gen    int
 	path   string
+	art    *api.Artifact
 	md     string
 	lines  []string
 	width  int
@@ -116,32 +120,26 @@ func (m *tuiModel) docHeight() int {
 	return max(m.bodyHeight(m.palette())-1, 1)
 }
 
-func (m *tuiModel) openDoc() tea.Cmd {
-	if m.item.wait.link == "" || m.item.ans.mode == ansGone {
-		return nil
-	}
-	path, reason := m.docTarget()
-	if reason != "" {
-		m.docErr = reason
-		return nil
-	}
-	return m.readDocCmd(path, false)
-}
-
-func (m *tuiModel) readDocCmd(path string, reload bool) tea.Cmd {
+func (m *tuiModel) readDocCmd(path string, art *api.Artifact, reload bool) tea.Cmd {
 	m.docGen++
 	src, ctx, gen, w, p, dark := m.src, m.ctx, m.docGen, m.w, m.palette(), m.isDark()
 	return func() tea.Msg {
-		data, err := src.readDoc(ctx, path)
+		var data []byte
+		var err error
+		if art != nil {
+			data, err = src.readArtifact(ctx, *art)
+		} else {
+			data, err = src.readDoc(ctx, path)
+		}
 		if err != nil {
-			return tuiDocMsg{gen: gen, path: path, err: err, reload: reload}
+			return tuiDocMsg{gen: gen, path: path, art: art, err: err, reload: reload}
 		}
 		if len(data) > tuiDocLimit {
-			return tuiDocMsg{gen: gen, path: path, err: tuiDocTooLarge{size: int64(len(data))}, reload: reload}
+			return tuiDocMsg{gen: gen, path: path, art: art, err: tuiDocTooLarge{size: int64(len(data))}, reload: reload}
 		}
 		md := cleanDoc(data)
-		lines, err := renderDoc(md, w, p)
-		return tuiDocMsg{gen: gen, path: path, md: md, lines: lines, width: w, dark: dark, err: err, reload: reload}
+		lines, err := renderFor(md, w, p, art)
+		return tuiDocMsg{gen: gen, path: path, art: art, md: md, lines: lines, width: w, dark: dark, err: err, reload: reload}
 	}
 }
 
@@ -150,10 +148,10 @@ func (m *tuiModel) rerenderCmd() tea.Cmd {
 		return nil
 	}
 	m.docGen++
-	gen, w, p, dark, path, md := m.docGen, m.w, m.palette(), m.isDark(), m.doc.path, m.doc.md
+	gen, w, p, dark, path, md, art := m.docGen, m.w, m.palette(), m.isDark(), m.doc.path, m.doc.md, m.doc.art
 	return func() tea.Msg {
-		lines, err := renderDoc(md, w, p)
-		return tuiDocMsg{gen: gen, path: path, md: md, lines: lines, width: w, dark: dark, err: err, reload: true, again: true}
+		lines, err := renderFor(md, w, p, art)
+		return tuiDocMsg{gen: gen, path: path, art: art, md: md, lines: lines, width: w, dark: dark, err: err, reload: true, again: true}
 	}
 }
 
@@ -177,7 +175,7 @@ func (m *tuiModel) docReply(msg tuiDocMsg) tea.Cmd {
 	h, w := m.docHeight(), m.w
 	if !msg.reload {
 		m.screen = screenDoc
-		m.doc = tuiDoc{path: msg.path}
+		m.doc = tuiDoc{path: msg.path, art: msg.art}
 	}
 	d := &m.doc
 	oldTotal := len(d.lines)
@@ -223,9 +221,13 @@ func (m *tuiModel) docKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		d.y -= h
 	case key.Matches(k, m.keys.docPageDn):
 		d.y += h
-	case key.Matches(k, m.keys.top):
+	case key.Matches(k, m.keys.docHalfUp):
+		d.y -= max(h/2, 1)
+	case key.Matches(k, m.keys.docHalfDn):
+		d.y += max(h/2, 1)
+	case key.Matches(k, m.keys.docTop):
 		d.y = 0
-	case key.Matches(k, m.keys.bottom):
+	case key.Matches(k, m.keys.docBottom):
 		d.y = len(d.lines)
 	case key.Matches(k, m.keys.left):
 		d.x -= tuiSideStep
@@ -238,7 +240,7 @@ func (m *tuiModel) docKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, m.keys.prev):
 		d.step(-1, h, w)
 	case key.Matches(k, m.keys.refresh):
-		return m, m.readDocCmd(d.path, true)
+		return m, m.readDocCmd(d.path, d.art, true)
 	}
 	d.clamp(h, w)
 	return m, nil
@@ -327,18 +329,6 @@ func (m *tuiModel) docRule(p palette, w, h int) string {
 func (m *tuiModel) viewDoc(p palette, w, bh int) []string {
 	h := max(bh-1, 1)
 	return append([]string{m.docRule(p, w, h)}, m.docLines(p, w, h)...)
-}
-
-func (m *tuiModel) docTarget() (path, reason string) {
-	return tuiDocPath(m.item.wait.link, m.opts.home, m.opts.cwd)
-}
-
-func (m *tuiModel) docOpenable() bool {
-	if m.item.ans.mode == ansGone {
-		return false
-	}
-	_, reason := m.docTarget()
-	return reason == ""
 }
 
 func (m *tuiModel) searchCount() string {

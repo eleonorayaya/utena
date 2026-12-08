@@ -16,7 +16,7 @@ import (
 func newClient(t *testing.T) (*testsupport.UtenaServer, *api.Client) {
 	t.Helper()
 	utena := testsupport.NewUtenaServer(t)
-	return utena, api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout)
+	return utena, api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout, testsupport.PatientTimeout)
 }
 
 func category(t *testing.T, err error) apperror.Category {

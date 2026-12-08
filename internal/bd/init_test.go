@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -140,6 +141,56 @@ func TestPrepare_AFreshDirectoryWithTheServerAnsweringRunsInitOnce(t *testing.T)
 
 	assert.Equal(t, 1, initCalls(shim))
 	assert.FileExists(t, filepath.Join(w.Dir, ".beads", "metadata.json"))
+}
+
+func TestPrepare_AnInitialisedDirectoryThatIsNotAGitRepositoryBecomesOneWithoutRunningInit(t *testing.T) {
+	t.Parallel()
+	x, shim, w := newTestExec(t)
+	require.NoDirExists(t, filepath.Join(w.Dir, ".git"))
+
+	require.NoError(t, x.Prepare(context.Background()))
+	require.NoError(t, x.Prepare(context.Background()))
+
+	assert.DirExists(t, filepath.Join(w.Dir, ".git"))
+	assert.Empty(t, shim.Calls())
+	assert.FileExists(t, filepath.Join(w.Dir, ".beads", "metadata.json"))
+	cmd := exec.Command("git", "config", "--get", "beads.role")
+	cmd.Dir = w.Dir
+	role, err := cmd.Output()
+	require.NoError(t, err)
+	assert.Equal(t, "maintainer\n", string(role))
+}
+
+func TestPrepare_AnInitialisedDirectoryThatIsAlreadyAGitRepositoryIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	x, _, w := newTestExec(t)
+	require.NoError(t, x.Prepare(context.Background()))
+	require.NoError(t, os.WriteFile(filepath.Join(w.Dir, ".git", "HEAD"), []byte("ref: refs/heads/kept\n"), 0o600))
+
+	require.NoError(t, x.Prepare(context.Background()))
+
+	got, err := os.ReadFile(filepath.Join(w.Dir, ".git", "HEAD"))
+	require.NoError(t, err)
+	assert.Equal(t, "ref: refs/heads/kept\n", string(got))
+}
+
+func TestPrepare_AnInitialisedDirectoryInsideAnotherRepositoryGetsNoRepositoryOfItsOwn(t *testing.T) {
+	t.Parallel()
+	shim := NewShim(t)
+	parent := t.TempDir()
+	cmd := exec.Command("git", "init", "--quiet")
+	cmd.Dir = parent
+	require.NoError(t, cmd.Run())
+	w := testWork(t)
+	w.Dir = filepath.Join(parent, "work")
+	require.NoError(t, os.MkdirAll(filepath.Join(w.Dir, ".beads"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(w.Dir, ".beads", "metadata.json"), []byte(`{"dolt_database":"ut"}`), 0o600))
+	x, err := NewExec(shim.Path(), w, baseEnv(), nil)
+	require.NoError(t, err)
+
+	require.NoError(t, x.Prepare(context.Background()))
+
+	assert.NoDirExists(t, filepath.Join(w.Dir, ".git"))
 }
 
 func TestPrepare_AnInitialisedDirectoryMakesNoCalls(t *testing.T) {
