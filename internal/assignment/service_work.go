@@ -406,7 +406,7 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 
 func requireTaker(c Caller) error {
 	if !c.IsAgent() {
-		return invalid("without an ID the caller must be an agent: give -w WS --as NAME")
+		return invalid("without an ID the caller must be an agent: set UTENA_WORKSPACE and UTENA_AGENT")
 	}
 	if len(c.Tags) == 0 {
 		return invalid("this agent has no tags; give it --tag at agent new, or pass an ID")

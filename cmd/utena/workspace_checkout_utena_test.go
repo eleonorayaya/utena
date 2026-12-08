@@ -10,6 +10,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/testsupport"
+	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 const noServerMessage = "utena: client.server is not set; run utena config set server URL\n"
@@ -41,7 +42,7 @@ func TestWorkspaceCheckout_ByNameRecordsFirstAndRunsWithTheRecordedURLAndName(t 
 	utena.AddRepo(t, "api", "https://h/o/api.git")
 	runner := stepFake{ls: withNames("boot", "demo")}.runner()
 
-	code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "api")
+	code, stdout, stderr := checkoutOn(t, client, runner, "demo", "api")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/api\n", stdout)
@@ -62,7 +63,7 @@ func TestWorkspaceCheckout_ByNameWritesTheRowBeforeTheHostStep(t *testing.T) {
 		return nil, nil
 	}}.runner()
 
-	code, _, stderr := checkoutOn(t, client, runner, "-w", "demo", "api")
+	code, _, stderr := checkoutOn(t, client, runner, "demo", "api")
 
 	equal(t, 0, code, stderr)
 	equal(t, []string{"demo/api"}, rowsAtRun)
@@ -73,7 +74,7 @@ func TestWorkspaceCheckout_UnknownNameExitsThreeWithNoRexCall(t *testing.T) {
 	utena, client := utenaClient(t)
 	runner := &rex.FakeRunner{}
 
-	code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "nope")
+	code, stdout, stderr := checkoutOn(t, client, runner, "demo", "nope")
 
 	equal(t, 3, code)
 	equal(t, "", stdout)
@@ -91,7 +92,7 @@ func TestWorkspaceCheckout_ARepoThatIsNeitherANameNorAURLExitsTwoWithNoCalls(t *
 
 	for _, repo := range []string{"../x", "./x", "x y", "a/b", ""} {
 		runner := &rex.FakeRunner{}
-		code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "--", repo)
+		code, stdout, stderr := checkoutOn(t, client, runner, "demo", "--", repo)
 		equal(t, 2, code, repo)
 		equal(t, "", stdout)
 		if stderr == "" {
@@ -106,7 +107,7 @@ func TestWorkspaceCheckout_ARepoThatIsNeitherANameNorAURLSaysSo(t *testing.T) {
 	t.Parallel()
 	runner := &rex.FakeRunner{}
 
-	_, _, stderr := checkoutOn(t, unset(), runner, "-w", "demo", "--", "x y")
+	_, _, stderr := checkoutOn(t, unset(), runner, "demo", "--", "x y")
 
 	equal(t, "utena: REPO \"x y\" must be a known repo's name or a git URL\n", stderr)
 }
@@ -116,7 +117,7 @@ func TestWorkspaceCheckout_NoServerSetExitsTwoWithNoRexCall(t *testing.T) {
 
 	for _, repo := range []string{"api", "/abs/r", "https://h/o/r.git"} {
 		runner := &rex.FakeRunner{}
-		code, stdout, stderr := checkoutOn(t, unset(), runner, "-w", "demo", repo)
+		code, stdout, stderr := checkoutOn(t, unset(), runner, "demo", repo)
 		equal(t, 2, code, repo)
 		equal(t, "", stdout)
 		equal(t, noServerMessage, stderr)
@@ -137,7 +138,7 @@ func TestWorkspaceCheckout_AServiceFailureExitsFourWithNoRexCall(t *testing.T) {
 	} {
 		for _, repo := range []string{"api", "/abs/r"} {
 			runner := &rex.FakeRunner{}
-			code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", repo)
+			code, stdout, stderr := checkoutOn(t, client, runner, "demo", repo)
 			equal(t, 4, code, name+" "+repo)
 			equal(t, "", stdout)
 			if stderr == "" {
@@ -155,9 +156,9 @@ func TestWorkspaceCheckout_AURLEqualToAKnownReposURLRunsLikeItsNameAndRecordsThe
 	byName := stepFake{ls: withNames("demo")}.runner()
 	byURL := stepFake{ls: withNames("demo")}.runner()
 
-	code, nameOut, stderr := checkoutOn(t, client, byName, "-w", "demo", "mine")
+	code, nameOut, stderr := checkoutOn(t, client, byName, "demo", "mine")
 	equal(t, 0, code, stderr)
-	code, urlOut, stderr := checkoutOn(t, client, byURL, "-w", "demo2", "https://h/o/theirs.git")
+	code, urlOut, stderr := checkoutOn(t, client, byURL, "demo2", "https://h/o/theirs.git")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/mine\n", nameOut)
@@ -177,7 +178,7 @@ func TestWorkspaceCheckout_AURLNoKnownRepoHasRunsWithTheDerivedNameAndWritesNoRo
 	utena.AddRepo(t, "other", "https://h/o/other.git")
 	runner := stepFake{ls: withNames("demo")}.runner()
 
-	code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "https://h/o/r.git")
+	code, stdout, stderr := checkoutOn(t, client, runner, "demo", "https://h/o/r.git")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/r\n", stdout)
@@ -194,7 +195,7 @@ func TestWorkspaceCheckout_AURLDifferingByATrailingDotGitIsUnmatchedAndUnrecorde
 	utena.AddRepo(t, "r", "https://h/o/r")
 	runner := stepFake{ls: withNames("demo")}.runner()
 
-	code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", "https://h/o/r.git")
+	code, stdout, stderr := checkoutOn(t, client, runner, "demo", "https://h/o/r.git")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/r\n", stdout)
@@ -209,7 +210,7 @@ func TestWorkspaceCheckout_AURLMatchIsExactNotAPrefixOrCaseInsensitive(t *testin
 	utena.AddRepo(t, "mine", "https://h/o/Repo")
 
 	for _, url := range []string{"https://h/o/Repo/x", "https://H/o/Repo", "https://h/o/repo", "https://h/o/Repo/"} {
-		code, _, stderr := checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "-w", "demo", url)
+		code, _, stderr := checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "demo", url)
 		equal(t, 0, code, url+" "+stderr)
 	}
 	equal(t, []string(nil), utena.Rows(t))
@@ -223,7 +224,7 @@ func TestWorkspaceCheckout_AURLThatIsAPrefixOfAKnownURLIsUnmatchedAndUnrecorded(
 
 	for url, name := range map[string]string{"https://h/o/r": "r", "https://h/o/Rep": "Rep", "https://h/o": "o"} {
 		runner := stepFake{ls: withNames("demo")}.runner()
-		code, stdout, stderr := checkoutOn(t, client, runner, "-w", "demo", url)
+		code, stdout, stderr := checkoutOn(t, client, runner, "demo", url)
 		equal(t, 0, code, url+" "+stderr)
 		equal(t, "~/utena/workspaces/demo/"+name+"\n", stdout, url)
 		call := rexCall(t, runner)
@@ -238,7 +239,7 @@ func TestWorkspaceCheckout_TwoReposWithOneURLMatchTheFirstByName(t *testing.T) {
 	utena.AddRepo(t, "zeta", "/abs/r")
 	utena.AddRepo(t, "alpha", "/abs/r")
 
-	code, stdout, stderr := checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "-w", "demo", "/abs/r")
+	code, stdout, stderr := checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "demo", "/abs/r")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/alpha\n", stdout)
@@ -250,14 +251,14 @@ func TestWorkspaceCheckout_TheRowStaysWhenTheHostStepFailsAndTheRetryLeavesOne(t
 	utena, client := utenaClient(t)
 	utena.AddRepo(t, "api", "/r/api")
 
-	code, _, _ := checkoutOn(t, client, stepFake{ls: withNames("demo"), run: runFailing(11, "")}.runner(), "-w", "demo", "api")
+	code, _, _ := checkoutOn(t, client, stepFake{ls: withNames("demo"), run: runFailing(11, "")}.runner(), "demo", "api")
 	equal(t, 4, code)
 	equal(t, []string{"demo/api"}, utena.Rows(t))
 	code, _, stderr := runRepoOn(client, "rm", "api")
 	equal(t, 1, code)
 	equal(t, "utena: rm: repo api is used by workspaces: demo\n", stderr)
 
-	code, _, stderr = checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "-w", "demo", "api")
+	code, _, stderr = checkoutOn(t, client, stepFake{ls: withNames("demo")}.runner(), "demo", "api")
 	equal(t, 0, code, stderr)
 	equal(t, []string{"demo/api"}, utena.Rows(t))
 }
@@ -281,20 +282,21 @@ func TestWorkspaceCheckout_ByNameMapsTheScriptExitsAsByURL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code, stdout, stderr := checkoutOn(t, client, stepFake{ls: withNames("demo"), run: runFailing(tt.status, "boom\n")}.runner(), "-w", "demo", "api")
+		code, stdout, stderr := checkoutOn(t, client, stepFake{ls: withNames("demo"), run: runFailing(tt.status, "boom\n")}.runner(), "demo", "api")
 		equal(t, tt.wantCode, code, "status %d", tt.status)
 		equal(t, "", stdout)
 		equal(t, tt.wantStderr, stderr, "status %d", tt.status)
 	}
 }
 
-func TestWorkspaceCheckout_ByNamePassesBranchBaseAndServerUnchanged(t *testing.T) {
+func TestWorkspaceCheckout_ByNamePassesBranchBaseAndTheHostsEndpoint(t *testing.T) {
 	t.Parallel()
-	utena, client := utenaClient(t)
-	utena.AddRepo(t, "api", "/r/api")
+	rw := newUtenaWorld(t, "h", "demo")
+	rw.placeOn("demo", "sock")
+	rw.utena.AddRepo(t, "api", "/r/api")
 	runner := stepFake{ls: withNames("demo")}.runner()
 
-	code, _, stderr := checkoutOn(t, client, runner, "-S", "sock", "-w", "demo", "--branch", "x", "--base", "dev", "api")
+	code, _, stderr := runAppOn(context.Background(), rw.env, rw.client, runner, &workspace.FakeFiles{}, "workspace", "checkout", "--branch", "x", "--base", "dev", "demo", "api")
 
 	equal(t, 0, code, stderr)
 	call := rexCall(t, runner)

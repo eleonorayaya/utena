@@ -91,7 +91,7 @@ func (s *Service) bind(ctx context.Context, kind Kind, server string) (Kind, err
 		return kind, nil
 	}
 	if server != "" {
-		return nil, usageError("-S is not supported for kind %s: it runs on this machine only", kind.Name())
+		return nil, usageError("kind %s runs on this machine only, and the workspace is on another host", kind.Name())
 	}
 	port, err := opencode.FreePort(ctx)
 	if err != nil {

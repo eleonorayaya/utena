@@ -20,9 +20,14 @@ type caller struct {
 	agent string
 }
 
+// addCaller registers the old identity flags -w and --as. They are hidden: the caller is
+// the session (UTENA_WORKSPACE and UTENA_AGENT in an agent's pane, else the person), and
+// a flag that names that same identity is only a warning (see resolveCaller).
 func addCaller(cmd *cobra.Command, c *caller) {
-	cmd.Flags().StringVarP(&c.ws, "w", "w", "", "workspace of the calling agent (with --as)")
-	cmd.Flags().StringVar(&c.agent, "as", "", "name of the calling agent (with -w)")
+	cmd.Flags().StringVarP(&c.ws, "w", "w", "", "no longer needed: the caller is the session")
+	cmd.Flags().StringVar(&c.agent, "as", "", "no longer needed: the caller is the session")
+	_ = cmd.Flags().MarkHidden("w")
+	_ = cmd.Flags().MarkHidden("as")
 }
 
 func flagCaller(cmd *cobra.Command) caller {
@@ -62,35 +67,45 @@ type identity struct {
 
 func (id identity) isAgent() bool { return id.ws != "" }
 
+// resolveCaller is the session identity: UTENA_WORKSPACE and UTENA_AGENT together, or
+// neither (the person). The old -w and --as flags are accepted, and ignored, only when they
+// name that same identity; naming anyone else is an error that says what to set instead.
 func resolveCaller(cmd *cobra.Command, env environment, c caller) (caller, error) {
 	hasW, hasAs := cmd.Flags().Changed("w"), cmd.Flags().Changed("as")
-	wName, aName := "-w", "--as"
-	if !hasW && !hasAs {
-		ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
-		if ws == "" && agent == "" {
-			return caller{}, nil
-		}
+	if hasW != hasAs {
+		return caller{}, errors.New("-w and --as go together, and neither is needed: the caller is the session")
+	}
+	ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
+	session := caller{}
+	if ws != "" || agent != "" {
 		if ws == "" || agent == "" {
 			return caller{}, fmt.Errorf("%s and %s go together: set both or neither", envWorkspace, envAgent)
 		}
-		c = caller{ws: ws, agent: agent}
-		wName, aName = envWorkspace, envAgent
-	} else if hasW != hasAs {
-		return caller{}, errors.New("-w and --as go together: give both or neither")
+		session = caller{ws: ws, agent: agent}
+		if !api.CallerPattern().MatchString(ws) {
+			return caller{}, fmt.Errorf("%s %q must match %s", envWorkspace, ws, api.CallerPattern())
+		}
+		if !api.CallerPattern().MatchString(agent) {
+			return caller{}, fmt.Errorf("%s %q must match %s", envAgent, agent, api.CallerPattern())
+		}
 	}
-	if !api.CallerPattern().MatchString(c.ws) {
-		return caller{}, fmt.Errorf("%s %q must match %s", wName, c.ws, api.CallerPattern())
+	if hasW && c != session {
+		who := "the person"
+		if session.ws != "" {
+			who = session.ws + "." + session.agent
+		}
+		return caller{}, fmt.Errorf("-w %s --as %s names another identity than this session's (%s): the caller is the session, so set %s=%s and %s=%s to act as that agent", c.ws, c.agent, who, envWorkspace, c.ws, envAgent, c.agent)
 	}
-	if !api.CallerPattern().MatchString(c.agent) {
-		return caller{}, fmt.Errorf("%s %q must match %s", aName, c.agent, api.CallerPattern())
-	}
-	return c, nil
+	return session, nil
 }
 
 func (e workCtx) identify(cmd *cobra.Command, step string, c caller) (identity, error) {
 	who, err := resolveCaller(cmd, e.lookup.env, c)
 	if err != nil {
 		return identity{}, workUsage(cmd, step, "%v", err)
+	}
+	if cmd.Flags().Changed("w") {
+		printf(cmd.ErrOrStderr(), "utena: -w and --as are no longer needed: you act as %s.%s from %s and %s\n", who.ws, who.agent, envWorkspace, envAgent)
 	}
 	if err := repoConfigured(cmd, e.client); err != nil {
 		return identity{}, err
@@ -803,7 +818,7 @@ func newWorkTake(e workCtx) *cobra.Command {
 				return nil
 			}
 			if !id.isAgent() {
-				return workUsage(cmd, step, "without an ID the caller must be an agent: give -w WS --as NAME")
+				return workUsage(cmd, step, "without an ID the caller must be an agent: set UTENA_WORKSPACE and UTENA_AGENT")
 			}
 			taken, err := id.client.TakeNextWork(cmd.Context())
 			if err != nil {

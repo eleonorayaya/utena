@@ -71,6 +71,21 @@ func runAgentSub(t *testing.T, runner *rex.FakeRunner, sub string, args ...strin
 	return code, stdout.String(), stderr.String()
 }
 
+// runAgentSubRemote is runAgentSub with this machine on host "h" and demo on the host "sock":
+// every Rex call goes through unix:///x/r.sock, with no -S given.
+func runAgentSubRemote(t *testing.T, runner *rex.FakeRunner, sub string, args ...string) (int, string, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
+	defer cancel()
+	rw := newUtenaWorld(t, "h", "demo")
+	rw.placeOn("demo", "sock")
+	var stdout, stderr bytes.Buffer
+	client := rex.NewClient(runner)
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, rw.client, testLocal()), rex: client, utena: rw.client}
+	code := runWithEnvironment(ctx, append([]string{"agent", sub}, args...), &stdout, &stderr, svc, rw.env)
+	return code, stdout.String(), stderr.String()
+}
+
 func TestAgentSendWait_BadInputsExitTwoWithoutCallingRex(t *testing.T) {
 	t.Parallel()
 
@@ -78,27 +93,27 @@ func TestAgentSendWait_BadInputsExitTwoWithoutCallingRex(t *testing.T) {
 		sub  string
 		args []string
 	}{
-		{"send", []string{"-w", "demo", "Bad", "x"}},
-		{"send", []string{"-w", "Bad", "a1", "x"}},
-		{"send", []string{"-w", "demo", "a1", ""}},
-		{"send", []string{"-w", "demo", "a1"}},
-		{"send", []string{"-w", "demo", "a1", "x", "y"}},
-		{"send", []string{"-w", "demo", "-S", "nope", "a1", "x"}},
-		{"send", []string{"-w", "demo", "a1", "-x text"}},
-		{"wait", []string{"-w", "demo", "Bad"}},
-		{"wait", []string{"-w", "Bad", "a1"}},
-		{"wait", []string{"-w", "demo"}},
-		{"wait", []string{"-w", "demo", "a1", "x"}},
-		{"wait", []string{"-w", "demo", "-S", "nope", "a1"}},
+		{"send", []string{"demo.Bad", "x"}},
+		{"send", []string{"Bad.a1", "x"}},
+		{"send", []string{"demo.a1", ""}},
+		{"send", []string{"demo.a1"}},
+		{"send", []string{"demo.a1", "x", "y"}},
+		{"send", []string{"-S", "nope", "demo.a1", "x"}},
+		{"send", []string{"demo.a1", "-x text"}},
+		{"wait", []string{"demo.Bad"}},
+		{"wait", []string{"Bad.a1"}},
+		{"wait", []string{}},
+		{"wait", []string{"demo.a1", "x"}},
+		{"wait", []string{"-S", "nope", "demo.a1"}},
 	}
 	for _, flag := range []string{"-s", "--json", "-b", "-C", "--timeout", "-v", "--color", "--autostart"} {
 		tests = append(tests, struct {
 			sub  string
 			args []string
-		}{"send", []string{"-w", "demo", flag, "x", "a1", "p"}}, struct {
+		}{"send", []string{flag, "x", "demo.a1", "p"}}, struct {
 			sub  string
 			args []string
-		}{"wait", []string{"-w", "demo", flag, "x", "a1"}})
+		}{"wait", []string{flag, "x", "demo.a1"}})
 	}
 	for _, tc := range tests {
 		for _, kind := range statusKinds {
@@ -115,7 +130,7 @@ func TestAgentSendWait_LookupFailures(t *testing.T) {
 	t.Parallel()
 
 	for _, sub := range []string{"send", "wait"} {
-		args := []string{"-w", "demo", "a1"}
+		args := []string{"demo.a1"}
 		if sub == "send" {
 			args = append(args, "go")
 		}
@@ -183,7 +198,7 @@ func TestAgentSend_OnlyTheLiveMarkerIsReadBeforeTypingAndStaleOrForeignRecordsDo
 				}
 				w.proc.Push(statusEvent(paneID, "", "done", "", ""))
 				runner := w.runner()
-				code, stdout, stderr := runAgentSub(t, runner, "send", "-w", "demo", "a1", "it's \"quoted\"  x")
+				code, stdout, stderr := runAgentSub(t, runner, "send", "demo.a1", "it's \"quoted\"  x")
 				equal(t, tc.code, code, stderr)
 				equal(t, tc.stdout, stdout)
 				equal(t, "send:it's \"quoted\"  x key:enter", strings.Join(w.sent(), " "))
@@ -209,7 +224,7 @@ func TestAgentSend_PromptReachesRexAsOneArgumentAfterDoubleDash(t *testing.T) {
 			w.proc.Push(statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
 		}
 		runner := w.runner()
-		code, _, stderr := runAgentSub(t, runner, "send", "-w", "demo", "a1", "--", "-x reply")
+		code, _, stderr := runAgentSub(t, runner, "send", "demo.a1", "--", "-x reply")
 		equal(t, 0, code, stderr)
 		calls := callsOf(runner, "send")
 		equal(t, 1, len(calls))
@@ -226,7 +241,7 @@ func TestAgentSend_RefusesBlocked(t *testing.T) {
 	for _, kind := range statusKinds {
 		rec := recordsByKind[kind]
 		w := agentWorld("blocked", rec.blockedKind, rec.blockedMsg)
-		code, _, stderr := runAgentSub(t, w.runner(), "send", "-w", "demo", "a1", "go")
+		code, _, stderr := runAgentSub(t, w.runner(), "send", "demo.a1", "go")
 		equal(t, 1, code, stderr)
 		if !strings.Contains(stderr, "a1 is blocked: "+rec.blockedKind+" "+rec.blockedMsg) || len(w.sent()) != 0 {
 			t.Errorf("kind %s: stderr %q sent %q", kind, stderr, w.sent())
@@ -238,7 +253,7 @@ func TestAgentSendWait_NoRootRecordExitsOne(t *testing.T) {
 	t.Parallel()
 
 	for _, sub := range []string{"send", "wait"} {
-		args := []string{"-w", "demo", "a1"}
+		args := []string{"demo.a1"}
 		if sub == "send" {
 			args = append(args, "go")
 		}
@@ -247,22 +262,22 @@ func TestAgentSendWait_NoRootRecordExitsOne(t *testing.T) {
 			w.status = status
 			code, _, stderr := runAgentSub(t, w.runner(), sub, args...)
 			equal(t, 1, code, stderr)
-			if !strings.Contains(stderr, "a1 reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows a1 unknown after a Rex restart, run: utena agent stop -w demo a1 && utena agent resume -w demo a1") || len(w.sent()) != 0 {
+			if !strings.Contains(stderr, "a1 reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows a1 unknown after a Rex restart, run: utena agent stop demo.a1 && utena agent resume demo.a1") || len(w.sent()) != 0 {
 				t.Errorf("%s: stderr %q sent %q", sub, stderr, w.sent())
 			}
 		}
 	}
 }
 
-func TestAgentSend_NoRootRecordMessageCarriesTheHostWhenGiven(t *testing.T) {
+func TestAgentSend_NoRootRecordMessageCarriesNoHost(t *testing.T) {
 	t.Parallel()
 
 	w := agentWorld("idle", "", "")
 	w.status = statusReply()
-	code, _, stderr := runAgentSub(t, w.runner(), "send", "-S", "sock", "-w", "demo", "a1", "go")
+	code, _, stderr := runAgentSubRemote(t, w.runner(), "send", "demo.a1", "go")
 
 	equal(t, 1, code, stderr)
-	if !strings.Contains(stderr, "run: utena agent stop -w demo -S HOST a1 && utena agent resume -w demo -S HOST a1") || strings.Contains(stderr, "sock") {
+	if !strings.Contains(stderr, "run: utena agent stop demo.a1 && utena agent resume demo.a1") || strings.Contains(stderr, "sock") {
 		t.Errorf("stderr %q", stderr)
 	}
 }
@@ -281,7 +296,7 @@ func TestAgentWait_FollowsAWorkingTurnAndDiscardsRecordsFromBeforeTheStreamWasLi
 			statusEvent(paneID, "", "working", "", ""),
 			statusEvent(paneID, "", "blocked", rec.blockedKind, rec.blockedMsg),
 		)
-		code, stdout, stderr := runAgentSub(t, runner, "wait", "-w", "demo", "a1")
+		code, stdout, stderr := runAgentSub(t, runner, "wait", "demo.a1")
 		equal(t, 6, code, stderr)
 		equal(t, "blocked\nkind: "+rec.blockedKind+"\nmsg: "+rec.blockedMsg+"\n", stdout)
 		equal(t, 0, len(w.sent()))
@@ -307,7 +322,7 @@ func TestAgentWait_ReturnsAtOnceReadingNoEventWhenNoTurnIsRunning(t *testing.T) 
 			w := agentWorld(tc.state, tc.kind, tc.msg)
 			runner := w.runner()
 			pushAfterStatusRead(w, runner, statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
-			code, stdout, stderr := runAgentSub(t, runner, "wait", "-w", "demo", "a1")
+			code, stdout, stderr := runAgentSub(t, runner, "wait", "demo.a1")
 			equal(t, tc.code, code, stderr)
 			equal(t, tc.stdout, stdout)
 			equal(t, 1, w.proc.Consumed())
@@ -322,7 +337,7 @@ func TestAgentSendWait_IdleBeforeWorking(t *testing.T) {
 		w := agentWorld("idle", kind, "")
 		runner := w.runner()
 		pushAfterStatusRead(w, runner, statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
-		code, stdout, _ := runAgentSub(t, runner, "wait", "-w", "demo", "a1")
+		code, stdout, _ := runAgentSub(t, runner, "wait", "demo.a1")
 		equal(t, 0, code)
 		equal(t, "idle\n", stdout)
 
@@ -330,7 +345,7 @@ func TestAgentSendWait_IdleBeforeWorking(t *testing.T) {
 		w.onKey = func(w *world, _ string) {
 			w.proc.Push(statusEvent(paneID, "", "idle", "", ""), statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
 		}
-		code, stdout, _ = runAgentSub(t, w.runner(), "send", "-w", "demo", "a1", "go")
+		code, stdout, _ = runAgentSub(t, w.runner(), "send", "demo.a1", "go")
 		equal(t, 0, code)
 		equal(t, "done\n", stdout)
 	}
@@ -343,7 +358,7 @@ func TestAgentSendWait_PaneClosesDuringTheWait(t *testing.T) {
 		for _, sub := range []string{"send", "wait"} {
 			w := agentWorld("idle", "", "")
 			runner := w.runner()
-			args := []string{"-w", "demo", "a1"}
+			args := []string{"demo.a1"}
 			if sub == "send" {
 				args = append(args, "go")
 				w.onKey = func(w *world, _ string) {
@@ -365,7 +380,7 @@ func TestAgentSendWait_StreamAndRexFailures(t *testing.T) {
 	t.Parallel()
 
 	for _, sub := range []string{"send", "wait"} {
-		args := []string{"-w", "demo", "a1"}
+		args := []string{"demo.a1"}
 		if sub == "send" {
 			args = append(args, "go")
 		}
@@ -421,7 +436,7 @@ func TestAgentSend_KeyFailsAfterTextTyped(t *testing.T) {
 	for _, kind := range statusKinds {
 		w := agentWorld("idle", kind, "")
 		w.failOn["send-key"] = errors.New("boom")
-		code, _, stderr := runAgentSub(t, w.runner(), "send", "-w", "demo", "a1", "go")
+		code, _, stderr := runAgentSub(t, w.runner(), "send", "demo.a1", "go")
 		equal(t, 4, code, stderr)
 		if !strings.Contains(stderr, "typed but not submitted") {
 			t.Errorf("stderr %q", stderr)
@@ -436,14 +451,14 @@ func TestAgentSendWait_ServerFlagAndAutostartOnEveryCall(t *testing.T) {
 	for _, sub := range []string{"send", "wait"} {
 		w := agentWorld("idle", "", "")
 		runner := w.runner()
-		args := []string{"-S", "sock", "-w", "demo", "a1"}
+		args := []string{"demo.a1"}
 		if sub == "send" {
 			args = append(args, "go")
 			w.onKey = func(w *world, _ string) {
 				w.proc.Push(statusEvent(paneID, "", "working", "", ""), statusEvent(paneID, "", "done", "", ""))
 			}
 		}
-		code, _, stderr := runAgentSub(t, runner, sub, args...)
+		code, _, stderr := runAgentSubRemote(t, runner, sub, args...)
 		equal(t, 0, code, stderr)
 		calls := runner.Calls()
 		if len(calls) < 4 {

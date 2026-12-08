@@ -244,7 +244,7 @@ func TestWorkWatch_MineReadyWakesForTasksTheAgentCouldTake(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(task("ut-1.1", "open")), "", 0)
 
-	code, stdout, stderr := p.run("work", "watch", "--mine", "--ready", "--once", "--tag", "role:y", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "watch", "--mine", "--ready", "--once", "--tag", "role:y")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, taskCells("ut-1.1", "open"), stdout)
@@ -255,7 +255,7 @@ func TestWorkWatch_AnAgentWithNoGoalsIsToldOnceAndKeepsPolling(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.team()
-	w := p.watch("--ready", "-w", "ws", "--as", "impl")
+	w := p.watchAs("ws", "impl", "--ready")
 	require.Eventually(t, func() bool { return w.stderr.String() != "" }, testsupport.PatientTimeout, 5*time.Millisecond)
 	assert.Never(t, func() bool { return strings.Count(w.stderr.String(), "\n") > 1 || w.exited() }, 100*time.Millisecond, 5*time.Millisecond)
 
@@ -299,7 +299,7 @@ func TestWorkWatch_UsageErrors(t *testing.T) {
 			p.team()
 			p.give("ws", "ut-1", "alpha")
 
-			code, stdout, _ := p.run(append([]string{"work", "watch"}, args...)...)
+			code, stdout, _ := p.runTable(append([]string{"work", "watch"}, args...)...)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)

@@ -314,12 +314,11 @@ func runnerFor(name string) *rex.FakeRunner {
 }
 
 var hostFlagCommands = map[string][]string{
-	"new":      {"workspace", "new", "-S", "sock", "demo"},
-	"checkout": {"workspace", "checkout", "-S", "sock", "-w", "demo", "/a/r"},
+	"new":      {"workspace", "new", "--host", "sock", "demo"},
+	"checkout": {"workspace", "checkout", "-S", "sock", "demo", "/a/r"},
 	"start":    {"workspace", "start", "-S", "sock", "demo"},
 	"rm":       {"workspace", "rm", "-S", "sock", "demo"},
-	"ls":       {"workspace", "ls", "-S", "sock"},
-	"cp":       {"workspace", "cp", "--src-server", "sock", "--dst-server", "sock", "ws1:a.md", "ws2:"},
+	"ls":       {"workspace", "ls", "--host", "sock"},
 }
 
 func TestServerFlag_AnUnknownNameExitsTwoWithoutCallingRex(t *testing.T) {
@@ -353,7 +352,7 @@ func TestServerFlag_ARawValueOrAPathIsRefusedWithoutARequest(t *testing.T) {
 	for _, value := range []string{"a/b", "unix:///x/r.sock", "Upper", "", "../x"} {
 		runner := &rex.FakeRunner{}
 
-		code, _, stderr := runApp(context.Background(), env, runner, &workspace.FakeFiles{}, "workspace", "new", "-S", value, "demo")
+		code, _, stderr := runApp(context.Background(), env, runner, &workspace.FakeFiles{}, "workspace", "new", "--host", value, "demo")
 
 		assert.Equal(t, 2, code, "%q: %s", value, stderr)
 		assert.Empty(t, runner.Calls())
@@ -388,18 +387,29 @@ func TestServerFlag_ExitsFourWithoutAServerOrWhenTheUtenaServerFailsAndNeverCall
 	}
 }
 
-func TestServerFlag_PassesTheStoredEndpointToEveryCommand(t *testing.T) {
+func TestHostRouting_EveryWorkspaceCommandReachesRexThroughTheHostsEndpoint(t *testing.T) {
 	t.Parallel()
-	for name, args := range hostFlagCommands {
+	commands := map[string][]string{
+		"new":      {"workspace", "new", "--host", "sock", "demo"},
+		"checkout": {"workspace", "checkout", "demo", "/a/r"},
+		"start":    {"workspace", "start", "demo"},
+		"rm":       {"workspace", "rm", "demo"},
+		"ls":       {"workspace", "ls", "--host", "sock"},
+		"cp":       {"workspace", "cp", "demo:a.md", "other:"},
+	}
+	for name, args := range commands {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			runner := runnerFor(name)
 
 			var seed []string
-			if name != "new" && name != "ls" && name != "cp" {
+			if name != "new" && name != "ls" {
 				seed = []string{"demo"}
 			}
-			rw := newUtenaWorld(t, "", seed...)
+			rw := newUtenaWorld(t, "h", seed...)
+			if len(seed) > 0 {
+				rw.placeOn("demo", "sock")
+			}
 			_, err := rw.client.AddWorkspace(context.Background(), "other", "sock")
 			require.NoError(t, err)
 

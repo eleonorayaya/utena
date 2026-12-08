@@ -38,7 +38,7 @@ func TestWorkClose_ForceIsRefusedForAnAgentCallerWithNoBdCall(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.withAgent("ws", "impl")
 
-	code, stdout, stderr := p.run("work", "close", "ut-1.1", "--force", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "close", "ut-1.1", "--force")
 
 	assert.Equal(t, 2, code)
 	assert.Empty(t, stdout)

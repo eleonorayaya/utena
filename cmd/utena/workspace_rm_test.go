@@ -68,7 +68,7 @@ func TestWorkspaceRm_CallSequence(t *testing.T) {
 	t.Parallel()
 
 	runner := rmFake{}.runner()
-	code, stdout, stderr := runWorkspaceCLI(t, runner, "rm", "-S", "sock", "demo")
+	code, stdout, stderr := runWorkspaceCLIAt(t, "h", "sock", runner, "rm", "demo")
 	equal(t, 0, code)
 	equal(t, "demo\n", stdout)
 	equal(t, "", stderr)
@@ -147,7 +147,7 @@ func TestWorkspaceRm_PreflightStatuses(t *testing.T) {
 
 	for _, tc := range []struct{ status, code int }{{8, 3}, {9, 1}, {10, 4}, {1, 4}, {127, 4}} {
 		runner := rmFake{preflight: failWith(tc.status, "")}.runner()
-		code, stdout, stderr := runWorkspaceCLI(t, runner, "rm", "demo")
+		code, stdout, stderr := runWorkspaceCLIAt(t, "h", "host-a", runner, "rm", "demo")
 		equal(t, tc.code, code, tc.status)
 		equal(t, "", stdout)
 		if !strings.HasPrefix(stderr, "utena: preflight: ") {
