@@ -157,7 +157,7 @@ func TestClient_A401FromTheServiceExitsFourWithTheHint(t *testing.T) {
 	srv := newCountingServer(t, 401, "<html>proxy says no</html>")
 	env, _ := clientEnv(t, srv.URL, map[string]string{"UTENA_TOKEN": testsupportToken})
 
-	for _, args := range [][]string{{"ls"}, {"add", "a", "/b"}, {"rm", "a"}} {
+	for _, args := range [][]string{{"ls"}, {"new", "a", "/b"}, {"rm", "a"}} {
 		code, stdout, stderr := runRepoOn(newUtenaClient(env), args...)
 		assert.Equal(t, 4, code, args)
 		assert.Empty(t, stdout)

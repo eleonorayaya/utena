@@ -15,14 +15,14 @@ import (
 func newHost(stderr io.Writer, client *rex.Client, env environment) *cobra.Command {
 	group := &cobra.Command{Use: "host", Short: "Add, list and remove hosts on the utena server"}
 	groupOnly(group, stderr)
-	group.AddCommand(newHostAdd(stderr, client, env), newHostLs(stderr, client, env), newHostRm(stderr, env))
+	group.AddCommand(newHostNew(stderr, client, env), renamedCommand(func() *cobra.Command { return newHostNew(stderr, client, env) }, "add", "host add", "host new"), newHostLs(stderr, client, env), newHostRm(stderr, env))
 	return group
 }
 
-func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Command {
+func newHostNew(stderr io.Writer, client *rex.Client, env environment) *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
-		Use:   "add NAME ENDPOINT",
+		Use:   "new NAME ENDPOINT",
 		Short: "Add a host, installing Rex on it first when ENDPOINT is ssh://",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
@@ -33,12 +33,12 @@ func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name, endpoint := args[0], args[1]
 			if err := api.ValidateHostName(name); err != nil {
-				return exitWith(stderr, exitcode.Usage, "host add: %v", err)
+				return exitWith(stderr, exitcode.Usage, "host new: %v", err)
 			}
 			if err := api.ValidateEndpoint(endpoint); err != nil {
-				return exitWith(stderr, exitcode.Usage, "host add: %v", err)
+				return exitWith(stderr, exitcode.Usage, "host new: %v", err)
 			}
-			conn, err := openUtena(stderr, env, "host add")
+			conn, err := openUtena(stderr, env, "host new")
 			if err != nil {
 				return err
 			}
@@ -46,13 +46,13 @@ func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 			_, err = conn.api.GetHost(ctx, name)
 			switch {
 			case err == nil:
-				return exitWith(stderr, exitcode.Failure, "host add: host %s already exists", name)
+				return exitWith(stderr, exitcode.Failure, "host new: host %s already exists", name)
 			case !notFound(err):
-				return exitWith(stderr, exitcode.Other, "%s", hostError("host add", err))
+				return exitWith(stderr, exitcode.Other, "%s", hostError("host new", err))
 			}
 			if api.IsSSH(endpoint) {
 				if err := client.InstallHost(ctx, endpoint, name, yes, env.stdin, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
-					return exitWith(stderr, exitcode.Other, "host add: install: %v", err)
+					return exitWith(stderr, exitcode.Other, "host new: install: %v", err)
 				}
 			}
 			if _, err := conn.api.AddHost(ctx, name, endpoint); err != nil {
@@ -60,7 +60,7 @@ func newHostAdd(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 				if refusal(err) {
 					code = exitcode.Failure
 				}
-				return exitWith(stderr, code, "%s", hostError("host add", err))
+				return exitWith(stderr, code, "%s", hostError("host new", err))
 			}
 			return nil
 		},

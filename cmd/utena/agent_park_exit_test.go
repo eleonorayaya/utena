@@ -53,7 +53,7 @@ func (pw *parkWorld) exits(toolRunning bool) {
 func (pw *parkWorld) park(flags ...string) (int, string, string, *rex.FakeRunner) {
 	pw.t.Helper()
 	args := append([]string{"agent", "park", "-w", "ws", "c1"}, flags...)
-	return pw.run(append(args, "--then", "go", "--", "--ready")...)
+	return pw.run(append(args, "go", "--", "--ready")...)
 }
 
 func TestAgentPark_AnIdleAgentGetsTheRequestThenTypedExitAndIsParked(t *testing.T) {
@@ -62,7 +62,7 @@ func TestAgentPark_AnIdleAgentGetsTheRequestThenTypedExitAndIsParked(t *testing.
 	pw.exits(false)
 	prompt := "it's \"done\" now; $(touch x)"
 
-	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", "--then", prompt, "--", "--ready", "--tag", "a-b")
+	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", prompt, "--", "--ready", "--tag", "a-b")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "c1\n", stdout)
@@ -257,7 +257,7 @@ func TestAgentPark_FailuresBeforeTheExitIsTyped(t *testing.T) {
 			pw := newParkWorld(t)
 			tc.setup(pw)
 
-			code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", tc.name, "--then", "go", "--", "--ready")
+			code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", tc.name, "go", "--", "--ready")
 
 			assert.Equal(t, tc.code, code, stderr)
 			assert.Empty(t, stdout)

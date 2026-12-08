@@ -20,7 +20,7 @@ const (
 func newRepo(stderr io.Writer, client *api.Client) *cobra.Command {
 	group := &cobra.Command{Use: "repo", Short: "Add, list and remove known repos"}
 	groupOnly(group, stderr)
-	group.AddCommand(newRepoAdd(client), newRepoLs(client), newRepoRm(client))
+	group.AddCommand(newRepoNew(client), renamedCommand(func() *cobra.Command { return newRepoNew(client) }, "add", "repo add", "repo new"), newRepoLs(client), newRepoRm(client))
 	return group
 }
 
@@ -53,9 +53,9 @@ func repoConfigured(cmd *cobra.Command, client *api.Client) error {
 	return nil
 }
 
-func newRepoAdd(client *api.Client) *cobra.Command {
+func newRepoNew(client *api.Client) *cobra.Command {
 	return &cobra.Command{
-		Use:   "add NAME URL",
+		Use:   "new NAME URL",
 		Short: "Add a known repo",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
@@ -68,7 +68,7 @@ func newRepoAdd(client *api.Client) *cobra.Command {
 				return err
 			}
 			if _, err := client.AddRepo(cmd.Context(), args[0], args[1]); err != nil {
-				return repoFail(cmd, "add", err)
+				return repoFail(cmd, "new", err)
 			}
 			return nil
 		},

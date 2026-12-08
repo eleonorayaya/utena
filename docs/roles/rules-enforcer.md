@@ -28,7 +28,7 @@ Close your task with `utena work close -w <ws> --as rules-enforcer ID --reason '
 
 ## Launch and task
 
-The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent run -w <ws> rules-enforcer --tag rules-enforcer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent new -w <ws> rules-enforcer --tag rules-enforcer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
 
 > You are the rules enforcer. Follow docs/roles/rules-enforcer.md exactly for the task directory <task dir>.
 > Read inside <repo> and <artifacts>. Write only <task dir>/rules-check.md, with <task dir> in <artifacts>.

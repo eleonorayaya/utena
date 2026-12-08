@@ -28,7 +28,7 @@ func TestRepoAdd_PrintsNothingAndRecordsTheRepo(t *testing.T) {
 	t.Parallel()
 	utena, client := utenaClient(t)
 
-	code, stdout, stderr := runRepoOn(client, "add", "api", "https://h/o/api.git")
+	code, stdout, stderr := runRepoOn(client, "new", "api", "https://h/o/api.git")
 
 	equal(t, 0, code, stderr)
 	equal(t, "", stdout)
@@ -39,13 +39,13 @@ func TestRepoAdd_PrintsNothingAndRecordsTheRepo(t *testing.T) {
 func TestRepoAdd_DuplicateNameExitsOne(t *testing.T) {
 	t.Parallel()
 	_, client := utenaClient(t)
-	runRepoOn(client, "add", "api", "/r/api")
+	runRepoOn(client, "new", "api", "/r/api")
 
-	code, stdout, stderr := runRepoOn(client, "add", "api", "/r/other")
+	code, stdout, stderr := runRepoOn(client, "new", "api", "/r/other")
 
 	equal(t, 1, code)
 	equal(t, "", stdout)
-	equal(t, "utena: add: repo api already exists\n", stderr)
+	equal(t, "utena: new: repo api already exists\n", stderr)
 }
 
 func TestRepoAdd_BadNameOrURLExitsTwoWithTheServicesMessage(t *testing.T) {
@@ -53,10 +53,10 @@ func TestRepoAdd_BadNameOrURLExitsTwoWithTheServicesMessage(t *testing.T) {
 	utena, client := utenaClient(t)
 
 	for _, args := range [][]string{{"..", "/r"}, {"docs", "/r"}, {"a b", "/r"}, {"good", "x"}, {"good", "https://h/a b"}} {
-		code, stdout, stderr := runRepoOn(client, append([]string{"add", "--"}, args...)...)
+		code, stdout, stderr := runRepoOn(client, append([]string{"new", "--"}, args...)...)
 		equal(t, 2, code, args)
 		equal(t, "", stdout)
-		if len(stderr) < len("utena: add: ") || stderr[:len("utena: add: ")] != "utena: add: " {
+		if len(stderr) < len("utena: new: ") || stderr[:len("utena: new: ")] != "utena: new: " {
 			t.Errorf("%q: stderr %q", args, stderr)
 		}
 	}
@@ -67,7 +67,7 @@ func TestRepoAdd_WrongNumberOfOperandsExitsTwo(t *testing.T) {
 	t.Parallel()
 	utena, client := utenaClient(t)
 
-	for _, args := range [][]string{{"add"}, {"add", "a"}, {"add", "a", "/b", "c"}, {"ls", "x"}, {"rm"}, {"rm", "a", "b"}, {"add", "-x", "a", "/b"}} {
+	for _, args := range [][]string{{"new"}, {"new", "a"}, {"new", "a", "/b", "c"}, {"ls", "x"}, {"rm"}, {"rm", "a", "b"}, {"new", "-x", "a", "/b"}} {
 		code, _, _ := runRepoOn(client, args...)
 		equal(t, 2, code, args)
 	}
@@ -82,9 +82,9 @@ func TestRepoLs_PrintsNameTabURLSortedAndNothingWhenEmpty(t *testing.T) {
 	equal(t, 0, code, stderr)
 	equal(t, "", stdout)
 
-	runRepoOn(client, "add", "web", "git@h:o/web.git")
-	runRepoOn(client, "add", "api", "https://h/o/api.git")
-	runRepoOn(client, "add", "B", "/abs/B")
+	runRepoOn(client, "new", "web", "git@h:o/web.git")
+	runRepoOn(client, "new", "api", "https://h/o/api.git")
+	runRepoOn(client, "new", "B", "/abs/B")
 	code, stdout, stderr = runRepoOn(client, "ls")
 
 	equal(t, 0, code, stderr)
@@ -95,7 +95,7 @@ func TestRepoLs_PrintsNameTabURLSortedAndNothingWhenEmpty(t *testing.T) {
 func TestRepoRm_ForgetsARepoAndAnUnknownNameExitsThree(t *testing.T) {
 	t.Parallel()
 	utena, client := utenaClient(t)
-	runRepoOn(client, "add", "api", "/r/api")
+	runRepoOn(client, "new", "api", "/r/api")
 
 	code, stdout, stderr := runRepoOn(client, "rm", "api")
 	equal(t, 0, code, stderr)
@@ -112,7 +112,7 @@ func TestRepoRm_ForgetsARepoAndAnUnknownNameExitsThree(t *testing.T) {
 func TestRepoRm_IsRefusedWhileWorkspacesUseItNamingThem(t *testing.T) {
 	t.Parallel()
 	utena, client := utenaClient(t)
-	runRepoOn(client, "add", "api", "/r/api")
+	runRepoOn(client, "new", "api", "/r/api")
 	for _, ws := range []string{"b", "a"} {
 		_, err := client.RecordCheckout(context.Background(), ws, "api")
 		if err != nil {
@@ -134,7 +134,7 @@ func TestRepoCommands_NoServerSetExitsTwoWithoutARequest(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests++ }))
 	t.Cleanup(srv.Close)
 
-	for _, args := range [][]string{{"add", "a", "/b"}, {"ls"}, {"rm", "a"}} {
+	for _, args := range [][]string{{"new", "a", "/b"}, {"ls"}, {"rm", "a"}} {
 		code, stdout, stderr := runRepoOn(unset(), args...)
 		equal(t, 2, code, args)
 		equal(t, "", stdout)
@@ -165,7 +165,7 @@ func TestRepoCommands_ServiceDownExitsFour(t *testing.T) {
 	t.Parallel()
 	client := newTestClient("http://127.0.0.1:1", testsupport.PatientTimeout)
 
-	for _, args := range [][]string{{"add", "a", "/b"}, {"ls"}, {"rm", "a"}} {
+	for _, args := range [][]string{{"new", "a", "/b"}, {"ls"}, {"rm", "a"}} {
 		code, stdout, stderr := runRepoOn(client, args...)
 		equal(t, 4, code, args)
 		equal(t, "", stdout)
@@ -179,7 +179,7 @@ func TestRepoCommands_BadNameWithTheServiceDownIsExitFour(t *testing.T) {
 	t.Parallel()
 	client := newTestClient("http://127.0.0.1:1", testsupport.PatientTimeout)
 
-	code, _, _ := runRepoOn(client, "add", "--", "../x", "/r")
+	code, _, _ := runRepoOn(client, "new", "--", "../x", "/r")
 
 	equal(t, 4, code)
 }
@@ -191,7 +191,7 @@ func TestRepoCommands_AStalledServiceIsExitFourWithinTheTimeout(t *testing.T) {
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
 
-	for _, args := range [][]string{{"add", "a", "/b"}, {"ls"}, {"rm", "a"}} {
+	for _, args := range [][]string{{"new", "a", "/b"}, {"ls"}, {"rm", "a"}} {
 		type result struct {
 			code   int
 			stderr string

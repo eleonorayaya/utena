@@ -625,7 +625,7 @@ func TestWorkTake_WithoutAnIdRefusals(t *testing.T) {
 
 		assert.Equal(t, 2, code, stderr)
 		assert.Empty(t, stdout)
-		assert.Contains(t, stderr, "this agent has no tags; give it --tag at agent run, or pass an ID")
+		assert.Contains(t, stderr, "this agent has no tags; give it --tag at agent new, or pass an ID")
 		p.noCalls()
 	})
 	t.Run("the owner", func(t *testing.T) {
@@ -1136,7 +1136,7 @@ func TestAgentRun_TagsReachTheUtenaServerSortedAndABadTagMakesNoRexCall(t *testi
 	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
 
-	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", "slow", "--tag", "role:impl", "agent1")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "--tag", "slow", "--tag", "role:impl", "agent1")
 
 	equal(t, 0, code, stderr)
 	agents, err := rw.client.ListAgents(context.Background(), "demo")
@@ -1148,7 +1148,7 @@ func TestAgentRun_TagsReachTheUtenaServerSortedAndABadTagMakesNoRexCall(t *testi
 		rw := newUtenaWorld(t, "", "demo")
 		runner := newWorld().runner()
 
-		code, stdout, _ := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "--tag", bad, "agent1")
+		code, stdout, _ := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "--tag", bad, "agent1")
 
 		equal(t, 2, code, bad)
 		equal(t, "", stdout)

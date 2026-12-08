@@ -20,11 +20,11 @@ func positionalCount(cmd *cobra.Command, args []string) int {
 	return len(args)
 }
 
-func newAgentRun(service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var ws, server, kind, model string
 	var tags []string
 	c := &cobra.Command{
-		Use:   "run -w WS [-S HOST] [--kind claude|opencode] [--model MODEL] [--tag TAG]... NAME [PROMPT] [-- ARG...]",
+		Use:   "new -w WS [-S HOST] [--kind claude|opencode] [--model MODEL] [--tag TAG]... NAME [PROMPT] [-- ARG...]",
 		Short: "Start a coding agent in a running workspace",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if n := positionalCount(cmd, args); n < 1 || n > 2 {
