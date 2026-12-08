@@ -562,16 +562,33 @@ func slicesIndexWait(ws []tuiWait, id string) int {
 	return -1
 }
 
-func TestTUIAnswer_TheWhyTextSaysWhatAnAnswerDoes(t *testing.T) {
+func TestTUIAnswer_TheItemHasOneTrueStatusLineAndNoWhySection(t *testing.T) {
 	t.Parallel()
 
-	m := openSignOff(t, &tuiFake{list: tuiFixture()}, 80, 24)
-	flat := strings.Join(strings.Fields(plain(m)), " ")
-	assert.Contains(t, flat, "Any answer closes the question and lets the work go on; utena gives the answer no other meaning.")
-	assert.Contains(t, flat, "recorded on the question (utena work show ut-g3)")
-	for _, bad := range []string{"stays blocked", "does not go on", "not available yet"} {
-		assert.NotContains(t, flat, bad)
+	for _, size := range [][2]int{{80, 24}, {120, 35}} {
+		m := openSignOff(t, &tuiFake{list: tuiFixture()}, size[0], size[1])
+		view := plain(m)
+		assert.Contains(t, view, "Status")
+		assert.Contains(t, view, "Sign-off asked of you")
+		assert.NotContains(t, view, "WHY IT IS HERE")
+		assert.NotContains(t, view, "waiting on you", "one signal: the kind pill, not a second pill")
 	}
+}
+
+func TestTUIItem_ContextLabelsArePaddedToTheWidestLabelPlusAGap(t *testing.T) {
+	t.Parallel()
+
+	// The blocked task is the fourth row on Now; its time label is "Open for", the widest.
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 80, 30)
+	for range 3 {
+		press(m, "down")
+	}
+	settle(m, press(m, "enter"))
+	require.Equal(t, "ut-p4.1", m.item.wait.id)
+	view := plain(m)
+	assert.Contains(t, view, "Open for  ")
+	assert.Regexp(t, "(?m)^  Status +Tagged blocked", view)
+	assert.Regexp(t, "(?m)^  Goal {6}Retry queue", view)
 }
 
 func TestTUIAnswer_EnterAtThePromptGoesOnAndNeverReads(t *testing.T) {

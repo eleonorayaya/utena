@@ -3,17 +3,17 @@
   sign-off   Goal: Login discovery 
 
                                                                     ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ docs/login-plan.md                             │
-  Work waits on your answer and cannot go on without it. Any        │ ⏎ read /work/docs/login-plan.md                  │
-  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
-  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
-  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    │ ▤ docs/login-plan.md                             │
+                                                                    │ ⏎ read /work/docs/login-plan.md                  │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 

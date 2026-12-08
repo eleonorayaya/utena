@@ -1,23 +1,23 @@
 === a path that is its own text
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
   ⏎ read it here
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
@@ -26,23 +26,23 @@ YOUR ANSWER ──────────────────────�
 === a relative path
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ docs/login-plan.md
   ⏎ read /work/docs/login-plan.md
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
@@ -51,23 +51,23 @@ YOUR ANSWER ──────────────────────�
 === a home path
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ ~/notes/plan.md
   ⏎ read /home/user/notes/plan.md
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
@@ -76,23 +76,23 @@ YOUR ANSWER ──────────────────────�
 === not a path
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ https://example.invalid/plan.md
   Shown as given: not a local file path.
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
@@ -101,23 +101,23 @@ YOUR ANSWER ──────────────────────�
 === not a .md file
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ /work/docs/login-plan.txt
   Shown as given: not a .md file.
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
@@ -126,23 +126,23 @@ YOUR ANSWER ──────────────────────�
 === missing
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ docs/missing.md
   Shown as given: file not found: /work/docs/missing.md
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
   c request changes   x reject
@@ -151,23 +151,23 @@ YOUR ANSWER ──────────────────────�
 === not readable
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
   Shown as given: cannot read it (permission denied).
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
   c request changes   x reject
@@ -176,23 +176,23 @@ YOUR ANSWER ──────────────────────�
 === not a regular file
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
   Shown as given: not a regular file.
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
   c request changes   x reject
@@ -201,23 +201,23 @@ YOUR ANSWER ──────────────────────�
 === a link to a file that is not .md
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
   Shown as given: the link points to a file that is not .md.
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
   c request changes   x reject
@@ -226,23 +226,23 @@ YOUR ANSWER ──────────────────────�
 === over the cap
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
   Shown as given: too large to open (2000000 bytes, limit 1 MiB).
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 
-WHY IT IS HERE ─────────────────────────────────────────────────────────────────
-  Work waits on your answer and cannot go on without it. Any answer closes the
-  question and lets the work go on; utena gives the answer no other meaning.
-  Your answer and text are recorded on the question (utena work show ut-g3).
+
+
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   o with a note
   c request changes   x reject

@@ -1,19 +1,19 @@
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 WHAT IS ASKED ────────────────────────────────────────────────────  ╭─ Artifacts ──────────────────────────────────────╮
   The client would find the login server from the server            │ ▤ docs/login-plan.md                             │
   address.                                                          │ ⏎ read /work/docs/login-plan.md                  │
   The stricter of the two bypass lists would win.                   ╰──────────────────────────────────────────────────╯
                                                                     ╭─ Context ────────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ Goal    Login discovery                          │
-  Work waits on your answer and cannot go on without it. Any        │ Task    Build the discovery step                 │
-  answer closes the question and lets the work go on; utena         │ Project demo                                     │
-  gives the answer no other meaning. Your answer and text are       │ Waiting 5 h                                      │
-  recorded on the question (utena work show ut-g3).                 │ Id      ut-g3                                    │
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
                                                                     ╰──────────────────────────────────────────────────╯
-
 
 
 

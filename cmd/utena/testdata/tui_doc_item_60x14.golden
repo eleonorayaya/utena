@@ -1,7 +1,7 @@
 === a path that is its own text
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
@@ -16,7 +16,7 @@ YOUR ANSWER ──────────────────────�
 === a relative path
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ docs/login-plan.md
@@ -31,7 +31,7 @@ YOUR ANSWER ──────────────────────�
 === a home path
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ ~/notes/plan.md
@@ -46,7 +46,7 @@ YOUR ANSWER ──────────────────────�
 === not a path
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ https://example.invalid/plan.md
@@ -61,7 +61,7 @@ YOUR ANSWER ──────────────────────�
 === not a .md file
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ /work/docs/login-plan.txt
@@ -76,7 +76,7 @@ YOUR ANSWER ──────────────────────�
 === missing
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ docs/missing.md
@@ -91,7 +91,7 @@ YOUR ANSWER ──────────────────────�
 === not readable
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
@@ -106,7 +106,7 @@ YOUR ANSWER ──────────────────────�
 === not a regular file
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
@@ -121,7 +121,7 @@ YOUR ANSWER ──────────────────────�
 === a link to a file that is not .md
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md
@@ -136,7 +136,7 @@ YOUR ANSWER ──────────────────────�
 === over the cap
  utena  Now › Item                     4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────
   ▤ /work/docs/login-plan.md

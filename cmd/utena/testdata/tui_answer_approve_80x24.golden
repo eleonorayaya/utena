@@ -1,18 +1,18 @@
  utena  Now › Item                                         4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
 ARTIFACTS ──────────────────────────────────────────────────────────────────────
   ▤ docs/login-plan.md
   ⏎ read /work/docs/login-plan.md
 
 CONTEXT ────────────────────────────────────────────────────────────────────────
-  Goal    Login discovery
-  Task    Build the discovery step
-  Project demo
-  Waiting 5 h
-  Id      ut-g3
-  …
+  Goal     Login discovery
+  Task     Build the discovery step
+  Project  demo
+  Status   Sign-off asked of you
+  Waiting  5 h
+  Id       ut-g3
 ╭─ Send this answer? ──────────────────────────────────────────────────────────╮
 │ Task   Find the login server from the server address?                        │
 │ Answer approved                                                              │

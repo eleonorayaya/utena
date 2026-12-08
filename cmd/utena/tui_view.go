@@ -432,6 +432,21 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 	return append(out, windowed(p, blocks, m.goals.idx, 1, bh-1)...)
 }
 
+const tuiGoalNotesMax = 8
+
+func (m *tuiModel) goalNotes(p palette, g tuiGoal, w, bh int) []string {
+	notes := tuiSafeLines(g.item.Notes)
+	if strings.TrimSpace(notes) == "" {
+		return nil
+	}
+	lines := tuiIndent(tuiWrap(notes, w-4))
+	limit := min(tuiGoalNotesMax, max(bh-8, 1))
+	if len(lines) > limit {
+		lines = append(lines[:limit-1], p.fg(p.muted).Render("  …"))
+	}
+	return append(append([]string{tuiRuled(p, "NOTES", w)}, lines...), "")
+}
+
 func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	g, ok := m.goalByID(m.goals.id)
 	if !ok {
@@ -439,7 +454,9 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	}
 	head := " " + p.bold().Render(g.item.Title) + " " + p.fg(p.goalColor(g.state)).Render("● "+g.state)
 	tasks := m.visTasks()
-	out := []string{ansi.Truncate(head, w, "…"), "", tuiRuled(p, "TASKS  "+strconv.Itoa(len(tasks)), w)}
+	out := []string{ansi.Truncate(head, w, "…"), ""}
+	out = append(out, m.goalNotes(p, g, w, bh)...)
+	out = append(out, tuiRuled(p, "TASKS  "+strconv.Itoa(len(tasks)), w))
 	if len(tasks) == 0 {
 		none := "No Tasks."
 		if m.filter != "" {
