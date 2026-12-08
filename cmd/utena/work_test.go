@@ -705,19 +705,20 @@ func TestWorkNoteTagClose_BdAnswers(t *testing.T) {
 func TestWorkNoteTagClose_UsageErrorsMakeNoBdCall(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
-		"a note of -f":            {"work", "note", "ut-1", "--", "-f"},
-		"a note of --force":       {"work", "note", "ut-1", "--", "--force"},
-		"an empty note":           {"work", "note", "ut-1", ""},
-		"a note with a newline":   {"work", "note", "ut-1", "a\nb"},
-		"a bad id":                {"work", "note", "bad id", "x"},
-		"note with one operand":   {"work", "note", "ut-1"},
-		"a project tag":           {"work", "tag", "ut-1", "project:x"},
-		"a bad tag":               {"work", "tag", "ut-1", "a b"},
-		"one good, one bad tag":   {"work", "tag", "ut-1", "ok", "-x"},
-		"tag without a tag":       {"work", "tag", "ut-1"},
-		"a bad close id":          {"work", "close", "-x"},
-		"an empty reason":         {"work", "close", "ut-1", "--reason", ""},
-		"a reason with a newline": {"work", "close", "ut-1", "--reason", "a\nb"},
+		"a note of -f":                       {"work", "note", "ut-1", "--", "-f"},
+		"a note of --force":                  {"work", "note", "ut-1", "--", "--force"},
+		"an empty note":                      {"work", "note", "ut-1", ""},
+		"a note with a newline":              {"work", "note", "ut-1", "a\nb"},
+		"a bad id":                           {"work", "note", "bad id", "x"},
+		"note with one operand":              {"work", "note", "ut-1"},
+		"a project tag":                      {"work", "tag", "ut-1", "project:x"},
+		"a bad tag":                          {"work", "tag", "ut-1", "a b"},
+		"one good, one bad tag":              {"work", "tag", "ut-1", "ok", "-x"},
+		"tag without a tag":                  {"work", "tag", "ut-1"},
+		"a bad close id":                     {"work", "close", "-x"},
+		"an empty reason":                    {"work", "close", "ut-1", "--reason", ""},
+		"a reason with a newline":            {"work", "close", "ut-1", "--reason", "a\nb"},
+		"an answer with a control character": {"work", "close", "ut-1", "--answer", "changes", "--reason", "a\x1bb"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {

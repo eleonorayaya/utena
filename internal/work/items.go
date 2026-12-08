@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/bd"
@@ -524,6 +525,32 @@ func (c *Client) NewWait(ctx context.Context, who, id, text, link string, signOf
 	return made.ID, nil
 }
 
+const answerReasonMax = 255
+
+const answerNoteSuffix = " (full text in the notes)"
+
+func answerReason(answer, text string) (reason string, full bool) {
+	if text == "" {
+		return answer, false
+	}
+	reason = answer + ": " + text
+	if !strings.ContainsAny(text, "\n\t") && utf8.RuneCountInString(reason) <= answerReasonMax {
+		return reason, false
+	}
+	first := ""
+	for _, line := range strings.Split(text, "\n") {
+		if first = strings.Join(strings.Fields(line), " "); first != "" {
+			break
+		}
+	}
+	prefix := answer + ": "
+	room := answerReasonMax - utf8.RuneCountInString(prefix) - utf8.RuneCountInString(answerNoteSuffix)
+	if runes := []rune(first); len(runes) > room {
+		first = strings.TrimRight(string(runes[:room-1]), " ") + "…"
+	}
+	return prefix + first + answerNoteSuffix, true
+}
+
 func (c *Client) Answer(ctx context.Context, who, id, answer, text string) error {
 	if err := ValidateID(id); err != nil {
 		return err
@@ -548,9 +575,14 @@ func (c *Client) Answer(ctx context.Context, who, id, answer, text string) error
 	if _, err := c.write(ctx, who, "update", id, "--metadata", string(meta)); err != nil {
 		return fmt.Errorf("record the answer on %s: %w", id, err)
 	}
-	reason := answer
-	if text != "" {
-		reason += ": " + text
+	reason, full := answerReason(answer, text)
+	if full {
+		note := answer + ", by " + who + ":\n" + text
+		if !strings.Contains(it.Notes, note) {
+			if _, err := c.write(ctx, who, "note", id, "--", note); err != nil {
+				return fmt.Errorf("add the full text of the answer to %s: %w", id, err)
+			}
+		}
 	}
 	if _, err := c.write(ctx, who, "close", id, "--reason="+reason); err != nil {
 		return fmt.Errorf("close %s: %w", id, err)

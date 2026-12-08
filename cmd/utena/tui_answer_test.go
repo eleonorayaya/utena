@@ -118,24 +118,40 @@ func TestTUIAnswer_ABlankLineIsRefusedForOCAndXWithNoCall(t *testing.T) {
 	}
 }
 
-func TestTUIAnswer_APastedLineBreakBecomesASpaceAndTheTextIsCapped(t *testing.T) {
+func TestTUIAnswer_APastedLineBreakIsKeptOtherControlCharactersAreDroppedAndThereIsNoCap(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture(), showFn: func(id string) (api.WorkShowResponse, error) { return closedGate(id, "changes", "x", "owner"), nil }}
 	m := openSignOff(t, f, 120, 35)
 	press(m, "c")
 	m.Update(tea.PasteMsg{Content: "one\r\ntwo\nthree\rfour\x1b[2J\x07\xe2\x80\xae end"})
-	assert.Equal(t, "one two three four[2J end", m.item.ans.text)
-	m.Update(tea.PasteMsg{Content: strings.Repeat("é", 600)})
-	assert.Equal(t, tuiAnswerLimit, utf8.RuneCountInString(m.item.ans.text))
+	assert.Equal(t, "one\ntwo\nthree\nfour[2J end", m.item.ans.text)
+	long := strings.Repeat("é", 2000)
+	m.Update(tea.PasteMsg{Content: "\n" + long})
+	assert.Equal(t, 2000, utf8.RuneCountInString(strings.TrimPrefix(m.item.ans.text, "one\ntwo\nthree\nfour[2J end\n")), "no length limit")
 	typeLine(m, "more")
-	assert.Equal(t, tuiAnswerLimit, utf8.RuneCountInString(m.item.ans.text))
+	assert.True(t, strings.HasSuffix(m.item.ans.text, long+"more"))
 	press(m, "enter")
 	drive(m, press(m, "y"))
 	require.Len(t, f.answers, 1)
-	assert.NotContains(t, f.answers[0][2], "\n")
+	assert.Equal(t, "one\ntwo\nthree\nfour[2J end\n"+long+"more", f.answers[0][2], "sent whole, with its line breaks")
 	assert.NotContains(t, f.answers[0][2], "\r")
 	assert.NotContains(t, f.answers[0][2], "\x1b")
+}
+
+func TestTUIAnswer_AMultiLineTextShowsOnItsLinesInTheConfirmAndTheRunsLineIsRunnable(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: tuiFixture()}
+	m := openSignOff(t, f, 120, 35)
+	press(m, "c")
+	m.Update(tea.PasteMsg{Content: "Fix the intro.\nCut section 3."})
+	view := plain(m)
+	viewHas(t, view, "Fix the intro.↵Cut section 3.")
+	press(m, "enter")
+	view = plain(m)
+	checkShape(t, view, 120, 35)
+	viewHas(t, view, "Text   Fix the intro.", "Cut section 3.", "--reason $'Fix the intro.\\nCut section 3.'")
 }
 
 func TestTUIAnswer_PasteOutsideThePromptDoesNothing(t *testing.T) {
@@ -157,6 +173,7 @@ func TestTUIAnswer_TheRunsLineQuotesTheText(t *testing.T) {
 		{"rejected", "it's no", "utena work close ut-q1a --answer rejected --reason 'it'\\''s no'"},
 		{"changes", "-x --force", "utena work close ut-q1a --answer changes --reason '-x --force'"},
 		{"approved", "grüße 日本", "utena work close ut-q1a --answer approved --reason 'grüße 日本'"},
+		{"changes", "a\nb'c\\d\te", "utena work close ut-q1a --answer changes --reason $'a\\nb\\'c\\\\d\\te'"},
 	} {
 		assert.Equal(t, tc.want, tuiAnswerCommand("ut-q1a", tc.answer, tc.text))
 	}
@@ -291,7 +308,7 @@ func TestTUIAnswer_TheErrorTableRowByRow(t *testing.T) {
 			name: "400 goes back to the text",
 			err:  &api.Error{Status: 400, Message: "text must be a single line"},
 			show: func(id string) (api.WorkShowResponse, error) { return openGate(id), nil },
-			mode: ansText, status: "text must be a single line", view: []string{"Request changes: write one line"},
+			mode: ansText, status: "text must be a single line", view: []string{"Request changes: write your answer"},
 		},
 		{
 			name: "404 says it no longer exists",
@@ -562,16 +579,32 @@ func slicesIndexWait(ws []tuiWait, id string) int {
 	return -1
 }
 
-func TestTUIAnswer_TheWhyTextSaysWhatAnAnswerDoes(t *testing.T) {
+func TestTUIAnswer_TheItemHasOneTrueStatusLineAndNoWhySection(t *testing.T) {
 	t.Parallel()
 
-	m := openSignOff(t, &tuiFake{list: tuiFixture()}, 80, 24)
-	flat := strings.Join(strings.Fields(plain(m)), " ")
-	assert.Contains(t, flat, "Any answer closes the question and lets the work go on; utena gives the answer no other meaning.")
-	assert.Contains(t, flat, "recorded on the question (utena work show ut-g3)")
-	for _, bad := range []string{"stays blocked", "does not go on", "not available yet"} {
-		assert.NotContains(t, flat, bad)
+	for _, size := range [][2]int{{80, 24}, {120, 35}} {
+		m := openSignOff(t, &tuiFake{list: tuiFixture()}, size[0], size[1])
+		view := plain(m)
+		assert.Contains(t, view, "Status")
+		assert.Contains(t, view, "Sign-off asked of you")
+		assert.NotContains(t, view, "WHY IT IS HERE")
+		assert.NotContains(t, view, "waiting on you", "one signal: the kind pill, not a second pill")
 	}
+}
+
+func TestTUIItem_ContextLabelsArePaddedToTheWidestLabelPlusAGap(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 80, 30)
+	for range 3 {
+		press(m, "down")
+	}
+	settle(m, press(m, "enter"))
+	require.Equal(t, "ut-p4.1", m.item.wait.id)
+	view := plain(m)
+	assert.Contains(t, view, "Open for  ")
+	assert.Regexp(t, "(?m)^  Status +Tagged blocked", view)
+	assert.Regexp(t, "(?m)^  Goal {6}Retry queue", view)
 }
 
 func TestTUIAnswer_EnterAtThePromptGoesOnAndNeverReads(t *testing.T) {
@@ -642,7 +675,7 @@ func TestTUIAnswer_TheHintsDropWholeItemsInOrder(t *testing.T) {
 		w    int
 		want string
 	}{
-		{120, " a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back"},
+		{120, " a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back"},
 		{80, " a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back"},
 		{70, " a approve • o with a note • c changes • x reject • ⏎ read • esc back"},
 		{60, " a approve • o with a note • c changes • x reject • esc back"},
