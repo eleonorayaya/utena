@@ -65,7 +65,7 @@ func TestWorkEdit_AnAgentCallerActsAsItself(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.withAgent("ws", "impl")
 
-	code, _, stderr := p.run("work", "edit", "ut-1.1", "--title", "New", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "edit", "ut-1.1", "--title", "New")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, [][]string{p.call("ws.impl", "update", "ut-1.1", "--title=New")}, p.args())

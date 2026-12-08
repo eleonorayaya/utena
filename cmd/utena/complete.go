@@ -38,22 +38,17 @@ func completions(c *completer) []completion {
 }
 
 func (c *completer) coreRows() []completion {
-	host := map[string]cobra.CompletionFunc{"S": c.Hosts()}
 	paneFlagRows := map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}
 	openIDs := c.WorkIDs(api.WorkQuery{}, nil, false, false)
 	openOrGateIDs := c.WorkIDs(api.WorkQuery{}, nil, true, false)
 	return []completion{
-		{command: "workspace new", flags: host},
-		{command: "workspace checkout", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
-		{command: "workspace start", args: []cobra.CompletionFunc{c.Workspaces("S")}, flags: host},
-		{command: "workspace stop", args: []cobra.CompletionFunc{c.Workspaces("S")}, flags: host},
-		{command: "workspace rm", args: []cobra.CompletionFunc{c.Workspaces("S")}, flags: host},
-		{command: "workspace ls", flags: host},
-		{
-			command: "workspace cp",
-			args:    []cobra.CompletionFunc{operand(c.Workspaces("src-server")), operand(c.Workspaces("dst-server"))},
-			flags:   map[string]cobra.CompletionFunc{"src-server": c.Hosts(), "dst-server": c.Hosts()},
-		},
+		{command: "workspace new", args: []cobra.CompletionFunc{cobra.NoFileCompletions, c.Repos()}, flags: map[string]cobra.CompletionFunc{"host": c.Hosts()}},
+		{command: "workspace checkout", args: []cobra.CompletionFunc{c.Workspaces(""), c.Repos()}},
+		{command: "workspace start", args: []cobra.CompletionFunc{c.Workspaces("")}},
+		{command: "workspace stop", args: []cobra.CompletionFunc{c.Workspaces("")}},
+		{command: "workspace rm", args: []cobra.CompletionFunc{c.Workspaces("")}},
+		{command: "workspace ls", flags: map[string]cobra.CompletionFunc{"host": c.Hosts()}},
+		{command: "workspace cp", args: []cobra.CompletionFunc{operand(c.Workspaces("")), operand(c.Workspaces(""))}},
 		{command: "host rm", args: []cobra.CompletionFunc{c.Hosts()}},
 		{command: "project new", flags: map[string]cobra.CompletionFunc{"repo": c.Repos()}},
 		{command: "project rm", args: []cobra.CompletionFunc{c.Projects()}},
@@ -74,12 +69,14 @@ func (c *completer) coreRows() []completion {
 		{command: "pane capture", flags: paneFlagRows},
 		{command: "pane ls", flags: paneFlagRows},
 		{command: "pane rm", flags: paneFlagRows},
-		{command: "agent ls", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
-		{command: "agent stop", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
-		{command: "agent rm", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
-		{command: "agent new", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S"), "kind": kindNames()}},
-		{command: "agent send", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
-		{command: "agent wait", flags: map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}},
+		{command: "agent new", args: []cobra.CompletionFunc{c.AgentAddress(false)}, flags: map[string]cobra.CompletionFunc{"kind": kindNames()}},
+		{command: "agent ls", args: []cobra.CompletionFunc{c.Workspaces("")}},
+		{command: "agent stop", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
+		{command: "agent rm", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
+		{command: "agent resume", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
+		{command: "agent send", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
+		{command: "agent wait", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
+		{command: "agent park", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
 	}
 }
 
@@ -322,6 +319,48 @@ func (c *completer) Sessions(hostFlag string) cobra.CompletionFunc {
 		}
 		return out, nil
 	})
+}
+
+// AgentAddress completes WS.NAME: the workspaces (as "WS.", with no space after) and, once the
+// dot is typed, the agents of that workspace when existing is true.
+func (c *completer) AgentAddress(existing bool) cobra.CompletionFunc {
+	agents := c.wrap(func(ctx context.Context, _ *cobra.Command, toComplete string) ([]string, error) {
+		conn, err := loadUtena(c.env)
+		if err != nil {
+			return nil, err
+		}
+		ws, _, hasDot := strings.Cut(toComplete, ".")
+		if !hasDot {
+			list, err := conn.api.ListWorkspaces(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]string, 0, len(list))
+			for _, w := range list {
+				out = append(out, w.Name+".")
+			}
+			return out, nil
+		}
+		if !existing {
+			return nil, nil
+		}
+		list, err := conn.api.ListAgents(ctx, ws)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(list))
+		for _, a := range list {
+			out = append(out, ws+"."+a.Name+"\t"+a.Kind)
+		}
+		return out, nil
+	})
+	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		out, directive := agents(cmd, args, toComplete)
+		if !strings.Contains(toComplete, ".") {
+			directive |= cobra.ShellCompDirectiveNoSpace
+		}
+		return out, directive
+	}
 }
 
 func kindNames() cobra.CompletionFunc {

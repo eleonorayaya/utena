@@ -58,17 +58,17 @@ func (f *ocFollow) onEnter(fn func(o *fakeOpenCode)) {
 
 func (f *ocFollow) cli(sub string, args ...string) (int, string, string) {
 	f.t.Helper()
-	return runWithUtena(f.t, f.rw, f.runner, f.files, longLimit, append([]string{"agent", sub, "-w", "demo"}, args...)...)
+	return runWithUtena(f.t, f.rw, f.runner, f.files, longLimit, append([]string{"agent", sub}, args...)...)
 }
 
 func (f *ocFollow) wait(args ...string) (int, string, string) {
 	f.t.Helper()
-	return f.cli("wait", append(args, "a1")...)
+	return f.cli("wait", append(args, "demo.a1")...)
 }
 
 func (f *ocFollow) send(text string, args ...string) (int, string, string) {
 	f.t.Helper()
-	return f.cli("send", append(args, "a1", text)...)
+	return f.cli("send", append(args, "demo.a1", text)...)
 }
 
 func (f *ocFollow) noStatusOrCaptureRead() {
@@ -178,7 +178,7 @@ func TestAgentOpenCode_PermissionAskIsBlockedWithTheToolAndItsPatterns(t *testin
 	code, stdout, stderr := f.send("go")
 	equal(t, 6, code, stderr)
 	equal(t, "blocked\nkind: permission\nmsg: bash uname\ntyped: yes\n", stdout)
-	equal(t, "utena: agent send: a1 is blocked (permission): read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait -w demo a1\n", stderr)
+	equal(t, "utena: agent send: a1 is blocked (permission): read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait demo.a1\n", stderr)
 }
 
 func TestAgentOpenCode_QuestionAskIsBlockedWithTheFirstHeader(t *testing.T) {
@@ -419,7 +419,7 @@ func TestAgentOpenCode_ARefusedPortWithoutForExitsFourAtTheReadyLimit(t *testing
 
 	f := newOCFollow(t)
 	f.oc.srv.Close()
-	code, stdout, stderr := runWithUtena(t, f.rw, f.runner, f.files, 300*time.Millisecond, "agent", "wait", "-w", "demo", "a1")
+	code, stdout, stderr := runWithUtena(t, f.rw, f.runner, f.files, 300*time.Millisecond, "agent", "wait", "demo.a1")
 	equal(t, 4, code)
 	equal(t, "", stdout)
 	require.True(t, strings.HasPrefix(stderr, "utena: feed: no answer from opencode for a1 within 300ms"), stderr)
@@ -492,19 +492,22 @@ func TestAgentOpenCode_TheEventStreamEndingWithThePaneOpenExitsFour(t *testing.T
 	equal(t, "utena: follow events: the opencode event stream ended\n", stderr)
 }
 
-func TestAgentSendWaitOpenCode_SIsRefusedBeforeAnyRexCall(t *testing.T) {
+func TestAgentSendWaitOpenCode_ARemoteWorkspaceIsRefusedBeforeAnyRexCall(t *testing.T) {
 	t.Parallel()
 
 	for _, sub := range []string{"send", "wait"} {
 		f := newOCFollow(t)
-		args := []string{"-S", "sock", "a1"}
+		f.rw = newUtenaWorld(t, "h", "demo")
+		f.rw.placeOn("demo", "sock")
+		f.rw.addAgent("demo", "a1", "opencode", "")
+		args := []string{"demo.a1"}
 		if sub == "send" {
 			args = append(args, "go")
 		}
 		code, stdout, stderr := f.cli(sub, args...)
 		equal(t, 2, code, stderr)
 		equal(t, "", stdout)
-		require.Contains(t, stderr, "-S is not supported for kind opencode")
+		require.Contains(t, stderr, "kind opencode runs on this machine only")
 		equal(t, 0, len(f.runner.Calls()), sub)
 		equal(t, 0, f.oc.streams(), sub)
 	}
@@ -518,7 +521,7 @@ func TestAgentSendWait_NoRowTakesTheRexPath(t *testing.T) {
 	w.proc.Push(statusEvent(paneID, "", "idle", "", ""))
 	runner := w.runner()
 	pushAfterStatusRead(w, runner, statusEvent(paneID, "", "idle", "", ""))
-	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
+	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "demo.a1")
 	equal(t, 0, code, stderr)
 	equal(t, "idle\n", stdout)
 	require.NotEmpty(t, callsOf(runner, "block"), "the Rex status was read")
@@ -532,7 +535,7 @@ func TestAgentSendWait_AClaudeRowTakesTheRexPath(t *testing.T) {
 	rw.addAgent("demo", "a1", "claude", claudeID)
 	runner := w.runner()
 	pushAfterStatusRead(w, runner, statusEvent(paneID, "", "idle", "", ""))
-	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
+	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "demo.a1")
 	equal(t, 0, code, stderr)
 	equal(t, "idle\n", stdout)
 	require.NotEmpty(t, callsOf(runner, "block"))
@@ -552,7 +555,7 @@ func TestAgentSendWait_ADownUtenaServerExitsFourBeforeAnyRexCallForEveryKind(t *
 			rw.addAgent("demo", "a1", kind, id)
 			rw.utena.Close()
 			runner := w.runner()
-			args := []string{"agent", sub, "-w", "demo", "a1"}
+			args := []string{"agent", sub, "demo.a1"}
 			if sub == "send" {
 				args = append(args, "go")
 			}
@@ -572,7 +575,7 @@ func TestAgentSendWait_AWorkspaceNotOnTheUtenaServerTakesTheRexPath(t *testing.T
 	w := agentWorld("idle", "", "")
 	rw := newUtenaWorld(t, "")
 	runner := w.runner()
-	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "-w", "demo", "a1")
+	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "wait", "demo.a1")
 	equal(t, 0, code, stderr)
 	equal(t, "idle\n", stdout)
 	require.NotEmpty(t, callsOf(runner, "block"))

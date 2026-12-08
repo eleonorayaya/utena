@@ -16,7 +16,7 @@ func TestRenamedCommands_TheOldNameWorksAndWarnsOnceOnStderr(t *testing.T) {
 	t.Run("agent run", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld()
-		code, stdout, stderr := runWith(t, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "run", "-w", "demo", "agent1")
+		code, stdout, stderr := runWith(t, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "run", "demo.agent1")
 		assert.Equal(t, 0, code, stderr)
 		assert.Equal(t, "agent1\n", stdout)
 		assert.Equal(t, "utena: agent run is now agent new\n", stderr)

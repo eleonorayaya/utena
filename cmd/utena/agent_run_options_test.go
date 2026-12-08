@@ -25,7 +25,7 @@ func TestAgentRunClaude_TheMergeAndMoveProgramsAreArgumentsAndNotScriptText(t *t
 
 	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "agent1", "go")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "demo.agent1", "go")
 	equal(t, 0, code, stderr)
 
 	run := rawPaneRun(runner)
@@ -52,7 +52,7 @@ func TestAgentRunClaude_ModelPassThroughAndPromptAreSeparateArguments(t *testing
 
 	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "claude", "-w", "demo", "--model", "opus", "agent1", "reply", "--", "--settings", `{"a":1}`, "--verbose")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "claude", "--model", "opus", "demo.agent1", "reply", "--", "--settings", `{"a":1}`, "--verbose")
 	equal(t, 0, code, stderr)
 
 	tail := runTail(t, paneRun(runner))
@@ -68,7 +68,7 @@ func TestAgentRunClaude_ModelOnlyAndPassThroughOnly(t *testing.T) {
 
 	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "--model", "opus", "agent1")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--model", "opus", "demo.agent1")
 	equal(t, 0, code, stderr)
 	tail := runTail(t, paneRun(runner))
 	require.Len(t, tail, 7)
@@ -79,7 +79,7 @@ func TestAgentRunClaude_ModelOnlyAndPassThroughOnly(t *testing.T) {
 
 	rw = newUtenaWorld(t, "", "demo")
 	runner = newWorld().runner()
-	code, _, stderr = runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "agent1", "--", "--verbose")
+	code, _, stderr = runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "demo.agent1", "--", "--verbose")
 	equal(t, 0, code, stderr)
 	tail = runTail(t, paneRun(runner))
 	require.Len(t, tail, 6)
@@ -94,7 +94,7 @@ func TestAgentRunClaude_PassThroughKeepsQuotesAndSpacesOutOfTheScript(t *testing
 
 	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "agent1", "--", "--append-system-prompt", prompt)
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "demo.agent1", "--", "--append-system-prompt", prompt)
 	equal(t, 0, code, stderr)
 	run := paneRun(runner)
 	equal(t, wantClaudeScript, run[slices.Index(run, "-c")+1])
@@ -117,7 +117,7 @@ func TestAgentRunOpenCode_PassThroughFollowsTheFixedArguments(t *testing.T) {
 	rw := newUtenaWorld(t, "", "demo")
 	w := newWorld()
 	runner := w.runner()
-	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "-w", "demo", "agent1", "reply", "--", "--agent", "plan", "-y")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "demo.agent1", "reply", "--", "--agent", "plan", "-y")
 	equal(t, 0, code, stderr)
 	equal(t, []string{"sh", "demo", "agent1", "PORT", "--agent", "plan", "-y"}, withoutPort(t, runTail(t, paneRun(runner))))
 	equal(t, []string{"send:reply", "key:enter"}, w.sent())
@@ -129,7 +129,7 @@ func TestAgentRunOpenCode_ModelBecomesDashMBeforeThePassThrough(t *testing.T) {
 
 	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "-w", "demo", "--model", "local/model", "agent1", "--", "--agent", "plan")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "--model", "local/model", "demo.agent1", "--", "--agent", "plan")
 	equal(t, 0, code, stderr)
 	equal(t, []string{"sh", "demo", "agent1", "PORT", "-m", "local/model", "--agent", "plan"}, withoutPort(t, runTail(t, paneRun(runner))))
 	require.JSONEq(t, `{"model":"local/model","args":["--agent","plan"]}`, onlyLaunch(t, rw))
@@ -143,7 +143,7 @@ func TestAgentRunOpenCode_AnEmptyModelExitsTwoWithoutCallingRexOrWritingARow(t *
 
 	rw := newUtenaWorld(t, "", "demo")
 	runner := newWorld().runner()
-	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "-w", "demo", "--model", "", "agent1")
+	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "--model", "", "demo.agent1")
 	equal(t, 2, code)
 	equal(t, "", stdout)
 	require.Contains(t, stderr, "--model must not be empty")
@@ -159,7 +159,7 @@ func TestAgentRun_NoOptionsAddsNoArgumentsAndStoresAnEmptyLaunch(t *testing.T) {
 	for _, kind := range agentKinds {
 		rw := newUtenaWorld(t, "", "demo")
 		runner := newWorld().runner()
-		code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "-w", "demo", "agent1")
+		code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "demo.agent1")
 		equal(t, 0, code, stderr)
 		tail := runTail(t, paneRun(runner))
 		if kind == "claude" {

@@ -49,27 +49,34 @@ func runLifecycle(t *testing.T, w *world, files *workspace.FakeFiles, args ...st
 	return code, stdout, stderr, runner
 }
 
+func runLifecycleRemote(t *testing.T, w *world, files *workspace.FakeFiles, args ...string) (int, string, string, *rex.FakeRunner) {
+	t.Helper()
+	runner := w.runner()
+	code, stdout, stderr := runWithRemote(t, runner, files, longLimit, args...)
+	return code, stdout, stderr, runner
+}
+
 func TestLifecycle_BadInputsExitTwoWithoutCallingRex(t *testing.T) {
 	t.Parallel()
 
 	refused := [][]string{{"-s", "x"}, {"--json"}, {"-b", "x"}, {"-C", "x"}, {"--timeout", "1s"}, {"-v"}, {"--color"}, {"--autostart"}}
 	var tests [][]string
-	tests = append(tests, []string{"agent", "ls", "-w", "Bad"}, []string{"agent", "ls"}, []string{"agent", "ls", "-w", "demo", "extra"})
+	tests = append(tests, []string{"agent", "ls", "Bad"}, []string{"agent", "ls"}, []string{"agent", "ls", "demo", "extra"})
 	tests = append(tests,
-		[]string{"agent", "stop", "-w", "Bad", "a1"}, []string{"agent", "stop", "-w", "demo", "Bad"}, []string{"agent", "stop", "-w", "demo"},
-		[]string{"agent", "stop", "-w", "demo", "a", "b"}, []string{"agent", "stop", "a1"},
-		[]string{"agent", "rm", "-w", "Bad", "a1"}, []string{"agent", "rm", "-w", "demo", "Bad"}, []string{"agent", "rm", "-w", "demo"},
-		[]string{"agent", "rm", "-w", "demo", strings.Repeat("a", 64)}, []string{"agent", "rm", "a1"},
+		[]string{"agent", "stop", "Bad.a1"}, []string{"agent", "stop", "demo.Bad"}, []string{"agent", "stop"},
+		[]string{"agent", "stop", "demo.a", "b"}, []string{"agent", "stop", "a1"},
+		[]string{"agent", "rm", "Bad.a1"}, []string{"agent", "rm", "demo.Bad"}, []string{"agent", "rm"},
+		[]string{"agent", "rm", "demo." + strings.Repeat("a", 64)}, []string{"agent", "rm", "a1"},
 		[]string{"workspace", "stop", "Bad"}, []string{"workspace", "stop"}, []string{"workspace", "stop", "a", "b"},
-		[]string{"workspace", "stop", "-w", "demo", "demo"},
+		[]string{"workspace", "stop", "demo.demo"},
 	)
 	for _, flag := range refused {
 		if flag[0] != "--json" {
-			tests = append(tests, append([]string{"agent", "ls", "-w", "demo"}, flag...))
+			tests = append(tests, append([]string{"agent", "ls", "demo"}, flag...))
 		}
 		tests = append(tests,
-			append([]string{"agent", "stop", "-w", "demo", "a1"}, flag...),
-			append([]string{"agent", "rm", "-w", "demo", "a1"}, flag...),
+			append([]string{"agent", "stop", "demo.a1"}, flag...),
+			append([]string{"agent", "rm", "demo.a1"}, flag...),
 			append([]string{"workspace", "stop", "demo"}, flag...),
 		)
 	}
@@ -95,9 +102,9 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 	w.statuses["block:e1"] = statusReply(recordJSON("", "blocked", "permission", "x"))
 	w.statuses["block:x1"] = statusReply(recordJSON("", "error", "", ""))
 	files := recordFiles(map[string]string{"k2": ocRec, "u1": claudeRec(claudeID), "c1": claudeRec(claudeID), "k1": ocRec, "c2": claudeRec(claudeID), "e1": ocRec})
-	code, stdout, stderr, runner := runLifecycle(t, w, files, "agent", "ls", "-S", "sock", "-w", "demo")
+	code, stdout, stderr, runner := runLifecycleRemote(t, w, files, "agent", "ls", "demo")
 	equal(t, 0, code, stderr)
-	equal(t, "utena: agent ls: u1 reports no status; if Rex restarted, run: utena agent stop -w demo -S HOST u1 && utena agent resume -w demo -S HOST u1\n", stderr, "only the Claude agent with no root record is named, not the OpenCode agent that is also unknown")
+	equal(t, "utena: agent ls: u1 reports no status; if Rex restarted, run: utena agent stop demo.u1 && utena agent resume demo.u1\n", stderr, "only the Claude agent with no root record is named, not the OpenCode agent that is also unknown")
 	equal(t, "NAME  KIND      STATE    TASKS\nc1    claude    working  -\nc2    claude    stopped  -\ne1    opencode  blocked  -\nk1    opencode  idle     -\nk2    opencode  stopped  -\nu1    claude    unknown  -\n", stdout)
 	for _, call := range runner.Calls() {
 		if i := slices.Index(call, "-S"); i != 1 || call[2] != "unix:///x/r.sock" {
@@ -117,7 +124,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 func TestAgentLs_NoAgentsPrintsNothing(t *testing.T) {
 	t.Parallel()
 
-	code, stdout, stderr, _ := runLifecycle(t, newWorld(), &workspace.FakeFiles{}, "agent", "ls", "-w", "demo")
+	code, stdout, stderr, _ := runLifecycle(t, newWorld(), &workspace.FakeFiles{}, "agent", "ls", "demo")
 	equal(t, 0, code, stderr)
 	equal(t, "", stdout)
 }
@@ -125,7 +132,7 @@ func TestAgentLs_NoAgentsPrintsNothing(t *testing.T) {
 func TestLifecycle_RecordsAndSessionFailuresAreTheSameForEveryCommand(t *testing.T) {
 	t.Parallel()
 
-	commands := [][]string{{"agent", "ls", "-w", "demo"}, {"agent", "stop", "-w", "demo", "a1"}, {"agent", "rm", "-w", "demo", "a1"}}
+	commands := [][]string{{"agent", "ls", "demo"}, {"agent", "stop", "demo.a1"}, {"agent", "rm", "demo.a1"}}
 	for _, args := range commands {
 		for _, kind := range agentKinds {
 			files := func() *workspace.FakeFiles { return recordFiles(map[string]string{"a1": recordOf(kind)}) }
@@ -180,7 +187,7 @@ func TestAgentStop_ClosesThePaneByBlockIDAndKeepsTheRow(t *testing.T) {
 		rw.seedFrom("demo", files)
 		before := rw.agentRows()
 		runner := w.runner()
-		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "stop", "-w", "demo", "a1")
+		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "stop", "demo.a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
 		equal(t, []string{"close:block:a1"}, w.operations(), kind)
@@ -197,13 +204,13 @@ func TestAgentStop_FailuresExitWithTheirCodes(t *testing.T) {
 		records := func() *workspace.FakeFiles { return recordFiles(map[string]string{"a1": recordOf(kind)}) }
 
 		w := newWorld()
-		code, _, stderr, runner := runLifecycle(t, w, records(), "agent", "stop", "-w", "demo", "zz")
+		code, _, stderr, runner := runLifecycle(t, w, records(), "agent", "stop", "demo.zz")
 		equal(t, 3, code)
 		equal(t, "utena: records: zz is not an agent of demo\n", stderr)
 		equal(t, 0, len(callsOf(runner, "block")))
 
 		w = newWorld()
-		code, _, stderr, _ = runLifecycle(t, w, records(), "agent", "stop", "-w", "demo", "a1")
+		code, _, stderr, _ = runLifecycle(t, w, records(), "agent", "stop", "demo.a1")
 		equal(t, 3, code)
 		equal(t, "utena: panes: a1 is not running\n", stderr)
 		equal(t, []string(nil), w.operations())
@@ -211,7 +218,7 @@ func TestAgentStop_FailuresExitWithTheirCodes(t *testing.T) {
 		w = newWorld()
 		w.blocks = blocksOf("a1", "block:a1")
 		w.failOn["close"] = &rex.ExitError{Status: 3, Stderr: "boom\n"}
-		code, stdout, stderr, _ := runLifecycle(t, w, records(), "agent", "stop", "-w", "demo", "a1")
+		code, stdout, stderr, _ := runLifecycle(t, w, records(), "agent", "stop", "demo.a1")
 		equal(t, 4, code)
 		equal(t, "", stdout)
 		if !strings.HasPrefix(stderr, "utena: close: ") {
@@ -225,9 +232,9 @@ func TestAgentStop_FailuresExitWithTheirCodes(t *testing.T) {
 		w.blocks = blocksOf("a1", "block:a1")
 		w.failOn["close"] = nil
 		files := records()
-		runLifecycle(t, w, files, "agent", "stop", "-w", "demo", "a1")
+		runLifecycle(t, w, files, "agent", "stop", "demo.a1")
 		w.blocks = blocksOf()
-		code, _, stderr, _ = runLifecycle(t, w, records(), "agent", "stop", "-w", "demo", "a1")
+		code, _, stderr, _ = runLifecycle(t, w, records(), "agent", "stop", "demo.a1")
 		equal(t, 3, code, "a second stop")
 		equal(t, "utena: panes: a1 is not running\n", stderr)
 	}
@@ -251,7 +258,7 @@ func TestAgentRm_ClosesThenDeletesTheOpenCodeDataThenTheRow(t *testing.T) {
 			}
 			return inner(args)
 		}
-		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "rm", "demo.a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
 		equal(t, []string{"close:block:a1", "script:delete"}, w.operations(), kind)
@@ -284,7 +291,7 @@ func TestAgentRm_StoppedAgentIsOnlyDeleted(t *testing.T) {
 		files := recordFiles(map[string]string{"a1": recordOf(kind)})
 		rw := newUtenaWorld(t, "", "demo")
 		rw.seedFrom("demo", files)
-		code, stdout, stderr := runWithUtena(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, stdout, stderr := runWithUtena(t, rw, w.runner(), files, longLimit, "agent", "rm", "demo.a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
 		equal(t, []string{"script:delete"}, w.operations(), kind)
@@ -306,7 +313,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		w := newWorld()
 		rw, files := seeded()
 		runner := w.runner()
-		code, _, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "zz")
+		code, _, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "rm", "demo.zz")
 		equal(t, 3, code)
 		equal(t, "utena: records: zz is not an agent of demo\n", stderr)
 		equal(t, 0, len(callsOf(runner, "block")))
@@ -315,7 +322,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		w.blocks = blocksOf("a1", "block:a1")
 		w.failOn["close"] = &rex.ExitError{Status: 5, Stderr: "boom\n"}
 		rw, files = seeded()
-		code, _, stderr = runWithUtena(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, _, stderr = runWithUtena(t, rw, w.runner(), files, longLimit, "agent", "rm", "demo.a1")
 		equal(t, 4, code)
 		if !strings.HasPrefix(stderr, "utena: close: ") {
 			t.Errorf("stderr %q", stderr)
@@ -327,7 +334,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		w.blocks = blocksOf("a1", "block:a1")
 		w.scriptErr["delete"] = &rex.ExitError{Status: 1, Stderr: "boom\n"}
 		rw, files = seeded()
-		code, stdout, stderr := runWithUtena(t, rw, w.runner(), files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, stdout, stderr := runWithUtena(t, rw, w.runner(), files, longLimit, "agent", "rm", "demo.a1")
 		equal(t, 4, code)
 		equal(t, "", stdout)
 		if !strings.HasPrefix(stderr, "utena: delete: ") {
@@ -348,7 +355,7 @@ func TestAgentRm_Failures(t *testing.T) {
 			}
 			return out, err
 		}
-		code, stdout, stderr = runWithUtena(t, rw, runner, files, longLimit, "agent", "rm", "-w", "demo", "a1")
+		code, stdout, stderr = runWithUtena(t, rw, runner, files, longLimit, "agent", "rm", "demo.a1")
 		equal(t, 4, code)
 		equal(t, "", stdout)
 		if !strings.HasPrefix(stderr, "utena: server: ") {
@@ -364,7 +371,7 @@ func TestWorkspaceStop_KillsTheOneSessionByID(t *testing.T) {
 	for _, kind := range agentKinds {
 		w := newWorld()
 		files := recordFiles(map[string]string{"a1": recordOf(kind)})
-		code, stdout, stderr, runner := runLifecycle(t, w, files, "workspace", "stop", "-S", "sock", "demo")
+		code, stdout, stderr, runner := runLifecycleRemote(t, w, files, "workspace", "stop", "demo")
 		equal(t, 0, code, stderr)
 		equal(t, "demo\n", stdout)
 		equal(t, [][]string{
@@ -416,7 +423,7 @@ func TestAgentRun_WritesTheRowBeforeThePane(t *testing.T) {
 			}
 			return inner(args)
 		}
-		code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "-w", "demo", "agent1", "reply")
+		code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "demo.agent1", "reply")
 		equal(t, 0, code, stderr)
 		rows := rw.agentRows()
 		if len(rows) != 1 {
@@ -446,7 +453,7 @@ func TestAgentRun_ARowThatAlreadyExistsExitsOneAndStartsNothing(t *testing.T) {
 		rw := newUtenaWorld(t, "", "demo")
 		rw.seedFrom("demo", files)
 		before := rw.agentRows()
-		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "new", "--kind", kind, "-w", "demo", "agent1")
+		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "new", "--kind", kind, "demo.agent1")
 		equal(t, 1, code, kind)
 		equal(t, "", stdout)
 		equal(t, "utena: server: agent agent1 already exists\n", stderr)
@@ -465,7 +472,7 @@ func TestAgentRun_AWorkspaceWithNoRowExitsThreeAndStartsNothing(t *testing.T) {
 		w := newWorld()
 		runner := w.runner()
 		rw := newUtenaWorld(t, "")
-		code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "-w", "demo", "agent1")
+		code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "demo.agent1")
 		equal(t, 3, code, kind)
 		equal(t, "", stdout)
 		equal(t, "utena: server: workspace demo is not on the utena server\n", stderr)
@@ -482,7 +489,7 @@ func TestAgentRun_AWorkspaceThatIsNotRunningExitsThreeBeforeTheUtenaServerIsRead
 	w := newWorld()
 	w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
 	rw := newUtenaWorld(t, "")
-	code, _, stderr := runWithUtena(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "agent1")
+	code, _, stderr := runWithUtena(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "new", "demo.agent1")
 	equal(t, 3, code)
 	equal(t, "utena: list: workspace demo is not running\n", stderr)
 }
@@ -495,7 +502,7 @@ func TestAgentRun_AUtenaServerThatIsDownExitsFourAndStartsNothing(t *testing.T) 
 		runner := w.runner()
 		rw := newUtenaWorld(t, "", "demo")
 		rw.utena.Close()
-		code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "-w", "demo", "agent1")
+		code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "demo.agent1")
 		equal(t, 4, code, kind)
 		equal(t, "", stdout)
 		if !strings.HasPrefix(stderr, "utena: server: ") {
@@ -521,7 +528,7 @@ func TestAgentRun_AWriteThatFailsAfterTheCheckStartsNothing(t *testing.T) {
 		}
 		return out, err
 	}
-	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "agent1")
+	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "demo.agent1")
 	equal(t, 4, code)
 	if !strings.HasPrefix(stderr, "utena: server: ") {
 		t.Errorf("stderr %q", stderr)
@@ -537,7 +544,7 @@ func TestAgentRunClaude_AFailingTrustStepLeavesNoRow(t *testing.T) {
 	w := newWorld()
 	rw := newUtenaWorld(t, "", "demo")
 	w.trustExit = 21
-	code, _, _ := runWithUtena(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "agent1")
+	code, _, _ := runWithUtena(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "new", "demo.agent1")
 	equal(t, 4, code)
 	equal(t, []string{"script:trust"}, w.operations())
 	equal(t, []string(nil), rw.agentRows())
@@ -557,7 +564,7 @@ func TestAgentRun_AFailingPaneStartDeletesTheRow(t *testing.T) {
 			}
 			return inner(args)
 		}
-		code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "-w", "demo", "agent1")
+		code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "demo.agent1")
 		equal(t, 4, code, kind)
 		equal(t, "utena: start: boom\n", stderr)
 		equal(t, []string(nil), rw.agentRows(), "the row is deleted")
@@ -566,7 +573,7 @@ func TestAgentRun_AFailingPaneStartDeletesTheRow(t *testing.T) {
 		}
 
 		w.scriptErr["delete"] = &rex.ExitError{Status: 1, Stderr: "x\n"}
-		code, _, stderr = runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "-w", "demo", "agent1")
+		code, _, stderr = runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", kind, "demo.agent1")
 		equal(t, 4, code)
 		if !strings.Contains(stderr, "the utena server's row for agent1 was left") {
 			t.Errorf("stderr %q", stderr)
@@ -581,7 +588,7 @@ func TestAgentRun_AFailedReadyStepKeepsTheRow(t *testing.T) {
 	w := newWorld()
 	rw := newUtenaWorld(t, "", "demo")
 	w.status = statusReply(recordJSON("", "blocked", "permission", "trust this folder"))
-	code, _, _ := runWithUtena(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "new", "-w", "demo", "agent1")
+	code, _, _ := runWithUtena(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "new", "demo.agent1")
 	equal(t, 4, code)
 	if slices.Contains(w.operations(), "script:delete") {
 		t.Error("the row was deleted although the pane was left")

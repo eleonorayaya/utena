@@ -52,7 +52,7 @@ func (pw *parkWorld) exits(toolRunning bool) {
 
 func (pw *parkWorld) park(flags ...string) (int, string, string, *rex.FakeRunner) {
 	pw.t.Helper()
-	args := append([]string{"agent", "park", "-w", "ws", "c1"}, flags...)
+	args := append([]string{"agent", "park", "ws.c1"}, flags...)
 	return pw.run(append(args, "go", "--", "--ready")...)
 }
 
@@ -62,7 +62,7 @@ func TestAgentPark_AnIdleAgentGetsTheRequestThenTypedExitAndIsParked(t *testing.
 	pw.exits(false)
 	prompt := "it's \"done\" now; $(touch x)"
 
-	code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", "c1", prompt, "--", "--ready", "--tag", "a-b")
+	code, stdout, stderr, runner := pw.run("agent", "park", "ws.c1", prompt, "--", "--ready", "--tag", "a-b")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "c1\n", stdout)
@@ -167,7 +167,7 @@ func TestAgentLs_AnAgentAtTheExitDialogShowsDoneNotBlocked(t *testing.T) {
 	pw.w.statuses["block:c1"] = wrapperRoot("done")
 	pw.w.screen = exitDialogScreen
 
-	code, stdout, stderr, _ := pw.run("agent", "ls", "-w", "ws")
+	code, stdout, stderr, _ := pw.run("agent", "ls", "ws")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, [][]string{{"c1", "claude", "done", "-"}, {"impl", "claude", "stopped", "-"}, {"o1", "opencode", "stopped", "-"}}, rowsOf(stdout))
@@ -217,8 +217,7 @@ func TestAgentPark_NoRootRecordAndNoRequestFileIsExitFourWithTheRecoveryLine(t *
 		extra []string
 		want  string
 	}{
-		"no host": {nil, "park: c1 reports no status; if agent ls shows it unknown after a Rex restart, run: utena agent stop -w ws c1 && utena agent resume -w ws c1"},
-		"a host":  {[]string{"-S", "host-a"}, "run: utena agent stop -w ws -S HOST c1 && utena agent resume -w ws -S HOST c1"},
+		"no host": {nil, "park: c1 reports no status; if agent ls shows it unknown after a Rex restart, run: utena agent stop ws.c1 && utena agent resume ws.c1"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -257,7 +256,7 @@ func TestAgentPark_FailuresBeforeTheExitIsTyped(t *testing.T) {
 			pw := newParkWorld(t)
 			tc.setup(pw)
 
-			code, stdout, stderr, runner := pw.run("agent", "park", "-w", "ws", tc.name, "go", "--", "--ready")
+			code, stdout, stderr, runner := pw.run("agent", "park", "ws."+tc.name, "go", "--", "--ready")
 
 			assert.Equal(t, tc.code, code, stderr)
 			assert.Empty(t, stdout)
@@ -319,7 +318,7 @@ func TestAgentPark_ARootThatGoesWithItsPaneIsEndedNotParkedAndTheRequestIsRemove
 
 	assert.Equal(t, 4, code)
 	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "park: c1 was ended, not parked: its pane closed with claude (it has no wrapper loop); run: utena agent resume -w ws c1; the request was removed")
+	assert.Contains(t, stderr, "park: c1 was ended, not parked: its pane closed with claude (it has no wrapper loop); run: utena agent resume ws.c1; the request was removed")
 	assert.Equal(t, []string{"script:park", "send:/exit", "send-key:enter", "script:unpark"}, parkSteps(runner))
 }
 

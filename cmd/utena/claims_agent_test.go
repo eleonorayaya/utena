@@ -29,7 +29,7 @@ func TestAgentLs_ShowsTheTasksEachAgentHoldsFromOneCall(t *testing.T) {
 		heldItem("ut-9.1", "demo-b.a"), heldItem("ut-9.2", "other.a"), heldItem("ut-9.3", "owner"),
 	), "", 0)
 
-	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
+	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "demo")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
@@ -43,7 +43,7 @@ func TestAgentLs_ShowsATaskOutsideTheWorkspacesGoals(t *testing.T) {
 	c.agents("a1")
 	c.shim.ReplyFor("list", briefList(heldItem("ut-zz.1", "demo.a1"), heldItem("ut-pj.1", "demo.a1")), "", 0)
 
-	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
+	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "demo")
 
 	assert.Equal(t, 0, code, stderr)
 	lines := strings.Split(strings.TrimSpace(stdout), "\n")
@@ -58,7 +58,7 @@ func TestAgentRm_ReleasesATaskOutsideTheWorkspacesGoals(t *testing.T) {
 	c.agents("a1")
 	c.shim.ReplyFor("list", briefList(heldItem("ut-zz.1", "demo.a1")), "", 0)
 
-	code, _, stderr := c.run(plainRunner(), "agent", "rm", "-w", "demo", "a1")
+	code, _, stderr := c.run(plainRunner(), "agent", "rm", "demo.a1")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, [][]string{c.heldByCall("demo.a1"), c.unclaim("demo.a1", "ut-zz.1")}, c.args())
@@ -68,7 +68,7 @@ func TestAgentRm_ReleasesATaskOutsideTheWorkspacesGoals(t *testing.T) {
 func TestAgentLs_NoAgentsMakesNoBdCall(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
 
-	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
+	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "demo")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
@@ -94,7 +94,7 @@ func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheRow(t *testing.T
 		return orig(args)
 	}
 
-	code, stdout, stderr := c.run(runner, "agent", "rm", "-w", "demo", "a1")
+	code, stdout, stderr := c.run(runner, "agent", "rm", "demo.a1")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "a1\n", stdout)
@@ -115,7 +115,7 @@ func TestAgentRm_WithNothingHeldOnlyTheListIsCalled(t *testing.T) {
 	c.agents("a1")
 	c.shim.ReplyFor("list", "[]", "", 0)
 
-	code, _, stderr := c.run(plainRunner(), "agent", "rm", "-w", "demo", "a1")
+	code, _, stderr := c.run(plainRunner(), "agent", "rm", "demo.a1")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, [][]string{c.heldByCall("demo.a1")}, c.args())
@@ -126,7 +126,7 @@ func TestAgentRm_AnUnknownAgentExitsThreeWithNoBdCall(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
 	c.agents("a1")
 
-	code, _, stderr := c.run(plainRunner(), "agent", "rm", "-w", "demo", "zz")
+	code, _, stderr := c.run(plainRunner(), "agent", "rm", "demo.zz")
 
 	assert.Equal(t, 3, code, stderr)
 	assert.Empty(t, c.args())
@@ -148,7 +148,7 @@ func TestAgentRm_FailsClosedAndARerunFinishes(t *testing.T) {
 			w := newWorld()
 			w.blocks = blocksOf("shell", "block:sh", "a1", "block:a1")
 
-			code, stdout, stderr := c.run(w.runner(), "agent", "rm", "-w", "demo", "a1")
+			code, stdout, stderr := c.run(w.runner(), "agent", "rm", "demo.a1")
 
 			assert.Equal(t, 4, code, stderr)
 			assert.Empty(t, stdout)
@@ -160,7 +160,7 @@ func TestAgentRm_FailsClosedAndARerunFinishes(t *testing.T) {
 			c.shim.ReplyFor("unclaim", "", "", 0)
 			c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1")), "", 0)
 			w2 := newWorld()
-			code, stdout, stderr = c.run(w2.runner(), "agent", "rm", "-w", "demo", "a1")
+			code, stdout, stderr = c.run(w2.runner(), "agent", "rm", "demo.a1")
 
 			assert.Equal(t, 0, code, stderr)
 			assert.Equal(t, "a1\n", stdout)
@@ -175,7 +175,7 @@ func TestAgentRm_FailsOnTheSecondUnclaimAndNamesIt(t *testing.T) {
 	c.shim.ReplyFor("list", briefList(heldItem("ut-1.1", "demo.a1"), heldItem("ut-1.2", "demo.a1")), "", 0)
 	c.shim.ReplyWhen([]string{"unclaim", "ut-1.2"}, "", "boom", 1)
 
-	code, _, stderr := c.run(plainRunner(), "agent", "rm", "-w", "demo", "a1")
+	code, _, stderr := c.run(plainRunner(), "agent", "rm", "demo.a1")
 
 	assert.Equal(t, 4, code, stderr)
 	assert.Contains(t, stderr, "release ut-1.2: boom")
@@ -187,7 +187,7 @@ func TestAgentLs_WhenTheWorkDatabaseCannotBeReadTasksAreQuestionMarksAndTheMessa
 	c.agents("a1")
 	c.doltDown()
 
-	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "-w", "demo")
+	code, stdout, stderr := c.run(plainRunner(), "agent", "ls", "demo")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "NAME  KIND    STATE    TASKS\na1    claude  stopped  ?\n", stdout)

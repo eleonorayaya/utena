@@ -35,16 +35,8 @@ func (s *Service) parked(ctx context.Context, target rex.Target, ws, name string
 	return false, classifyStep("parked", err)
 }
 
-func agentFlags(hostGiven bool, ws string) string {
-	flags := " -w " + ws
-	if hostGiven {
-		flags += " -S HOST"
-	}
-	return flags
-}
-
-func ResumeCommand(hostGiven bool, ws, name string) string {
-	return "utena agent resume" + agentFlags(hostGiven, ws) + " " + name
+func ResumeCommand(ws, name string) string {
+	return "utena agent resume " + ws + "." + name
 }
 
 func exitStatus(err error, want int) bool {
@@ -52,13 +44,12 @@ func exitStatus(err error, want int) bool {
 	return errors.As(err, &exitErr) && exitErr.Status == want
 }
 
-func RecoveryCommand(hostGiven bool, ws, name string) string {
-	flags := agentFlags(hostGiven, ws)
-	return "utena agent stop" + flags + " " + name + " && utena agent resume" + flags + " " + name
+func RecoveryCommand(ws, name string) string {
+	return "utena agent stop " + ws + "." + name + " && utena agent resume " + ws + "." + name
 }
 
-func RecoveryLoop(hostGiven bool, ws string, names []string) string {
-	return "for n in " + strings.Join(names, " ") + "; do " + RecoveryCommand(hostGiven, ws, "\"$n\"") + " || break; done"
+func RecoveryLoop(ws string, names []string) string {
+	return "for n in " + strings.Join(names, " ") + "; do " + RecoveryCommand(ws, "$n") + " || break; done"
 }
 
 func alreadyParked(name string) error {
@@ -108,7 +99,7 @@ func (s *Service) ParkAgent(ctx context.Context, server, ws, name string, watch 
 		} else if parked {
 			return "", alreadyParked(name)
 		}
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("park: %s reports no status; if agent ls shows it unknown after a Rex restart, run: %s", name, RecoveryCommand(server != "", ws, name))}
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("park: %s reports no status; if agent ls shows it unknown after a Rex restart, run: %s", name, RecoveryCommand(ws, name))}
 	}
 	if root.State == "blocked" {
 		return "", parkBlocked(name, root)
@@ -137,7 +128,7 @@ func (s *Service) ParkAgent(ctx context.Context, server, ws, name string, watch 
 	if _, found, err := s.paneOf(ctx, target, name); err != nil {
 		return "", err
 	} else if !found {
-		cause := &Error{Code: ExitRex, Err: fmt.Errorf("park: %s was ended, not parked: its pane closed with claude (it has no wrapper loop); run: %s", name, ResumeCommand(server != "", ws, name))}
+		cause := &Error{Code: ExitRex, Err: fmt.Errorf("park: %s was ended, not parked: its pane closed with claude (it has no wrapper loop); run: %s", name, ResumeCommand(ws, name))}
 		return "", s.withdraw(ctx, target, ws, name, cause)
 	}
 	return name, nil
@@ -288,7 +279,7 @@ func (s *Service) ResumeAgent(ctx context.Context, server, ws, name string) (str
 			if parked {
 				why = "is parked; to wake it early run:"
 			}
-			return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s %s %s", name, why, RecoveryCommand(server != "", ws, name))}
+			return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s %s %s", name, why, RecoveryCommand(ws, name))}
 		}
 		return "", &Error{Code: ExitExists, Err: fmt.Errorf("panes: %s is already running", name)}
 	}

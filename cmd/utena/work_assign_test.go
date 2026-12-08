@@ -61,17 +61,16 @@ func (p *projectWorld) noCalls() {
 	assert.Empty(p.t, p.args())
 }
 
-func TestWorkCaller_FlagsThenBothVariablesThenOwner(t *testing.T) {
+func TestWorkCaller_BothVariablesThenOwner(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
 		env   map[string]string
 		flags []string
 		actor string
 	}{
-		"nothing":         {nil, nil, "owner"},
-		"both variables":  {map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "impl"}, nil, "ws.impl"},
-		"both empty":      {map[string]string{"UTENA_WORKSPACE": "", "UTENA_AGENT": ""}, nil, "owner"},
-		"flags beat them": {map[string]string{"UTENA_WORKSPACE": "ghost", "UTENA_AGENT": "ghost"}, []string{"-w", "ws", "--as", "impl"}, "ws.impl"},
+		"nothing":        {nil, nil, "owner"},
+		"both variables": {map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "impl"}, nil, "ws.impl"},
+		"both empty":     {map[string]string{"UTENA_WORKSPACE": "", "UTENA_AGENT": ""}, nil, "owner"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -271,7 +270,7 @@ func TestWorkAssign_UsageErrorsMakeNoCall(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.team()
 
-			code, stdout, _ := p.run(args...)
+			code, stdout, _ := p.runTable(args...)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)
@@ -459,7 +458,7 @@ func TestWorkTake_WithAnIdClaimsAReadyTaskInScope(t *testing.T) {
 	p.shim.ReplyFor("show", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "closed"), dep("ut-1", "parent-child", "open"))), "", 0)
 	p.shim.ReplyFor("update", "", "", 0)
 
-	code, stdout, stderr := p.run("work", "take", "ut-1.2", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "take", "ut-1.2")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-1.2\tT\n", stdout)
@@ -507,7 +506,7 @@ func TestWorkTake_WithAnIdRefusals(t *testing.T) {
 			p.give("ws", "ut-1", "alpha")
 			p.shim.ReplyFor("show", tc.show, "", 0)
 
-			code, stdout, stderr := p.run("work", "take", tc.id, "-w", "ws", "--as", "impl")
+			code, stdout, stderr := p.runAs("ws", "impl", "work", "take", tc.id)
 
 			assert.Equal(t, 1, code, stderr)
 			assert.Empty(t, stdout)
@@ -526,7 +525,7 @@ func TestWorkTake_ATaskTheCallerAlreadyHoldsSucceeds(t *testing.T) {
 	p.shim.ReplyFor("show", list(taskWith("ut-1.2", "in_progress", "ws.impl")), "", 0)
 	p.shim.ReplyFor("update", "", "", 0)
 
-	code, stdout, stderr := p.run("work", "take", "ut-1.2", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "take", "ut-1.2")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-1.2\tT\n", stdout)
@@ -557,7 +556,7 @@ func TestWorkTake_ATaglessAgentCanStillTakeAnId(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyFor("show", list(taskWith("ut-1.2", "open", "")), "", 0)
 
-	code, _, stderr := p.run("work", "take", "ut-1.2", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "take", "ut-1.2")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, p.call("ws.impl", "update", "ut-1.2", "--claim"), p.args()[1])
@@ -587,7 +586,7 @@ func TestWorkTake_WithoutAnIdClaimsPerGoalInOrderWithTheAgentsTags(t *testing.T)
 			p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, tc.first, "", 0)
 			p.shim.ReplyWhen([]string{"ready", "--parent", "ut-2"}, tc.second, "", 0)
 
-			code, stdout, stderr := p.run("work", "take", "-w", "ws", "--as", "impl")
+			code, stdout, stderr := p.runAs("ws", "impl", "work", "take")
 
 			assert.Equal(t, 0, code, stderr)
 			assert.Equal(t, tc.wantOut, stdout)
@@ -608,7 +607,7 @@ func TestWorkTake_WithoutAnIdRefusals(t *testing.T) {
 		p := newProjectWorld(t, "host-a")
 		p.team("role:impl")
 
-		code, stdout, stderr := p.run("work", "take", "-w", "ws", "--as", "impl")
+		code, stdout, stderr := p.runAs("ws", "impl", "work", "take")
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Empty(t, stdout)
@@ -621,7 +620,7 @@ func TestWorkTake_WithoutAnIdRefusals(t *testing.T) {
 		p.team()
 		p.give("ws", "ut-1", "alpha")
 
-		code, stdout, stderr := p.run("work", "take", "-w", "ws", "--as", "impl")
+		code, stdout, stderr := p.runAs("ws", "impl", "work", "take")
 
 		assert.Equal(t, 2, code, stderr)
 		assert.Empty(t, stdout)
@@ -658,7 +657,7 @@ func TestWorkRelease_ATaskIsUnclaimedAsTheCaller(t *testing.T) {
 	p.shim.ReplyFor("show", list(taskWith("ut-1.2", "in_progress", "ws.impl")), "", 0)
 	p.shim.ReplyFor("unclaim", "", "", 0)
 
-	code, stdout, stderr := p.run("work", "release", "ut-1.2", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "release", "ut-1.2")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
@@ -799,7 +798,7 @@ func TestWorkLs_AnAgentCallerReadsTheOpenSetOnceAndKeepsOnlyItemsInScope(t *test
 		item("ut-2.4.1", "Deep", "task", "open", "", "ut-2.4", "project:alpha"),
 	), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
@@ -812,7 +811,7 @@ func TestWorkLs_AnAgentCallerHonoursTheProjectAndTagFlags(t *testing.T) {
 	p := scopeWorld(t)
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.run("work", "ls", "-p", "beta", "--tag", "role:x", "--tag", "slow", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "-p", "beta", "--tag", "role:x", "--tag", "slow")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
@@ -825,7 +824,7 @@ func TestWorkLs_AnAgentCallersReadyIsOneCallPerGoalInIdOrder(t *testing.T) {
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-2"}, "[]", "", 0)
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-9"}, list(item("ut-9.2", "B", "task", "open", "", "ut-9", "project:beta")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--ready", "--tag", "role:x", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--ready", "--tag", "role:x")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\nut-9.2  task  open    -       beta     B\n", stdout)
@@ -841,7 +840,7 @@ func TestWorkLs_AnAgentCallersReadyWithAProjectOnlyAsksItsGoals(t *testing.T) {
 	p := scopeWorld(t)
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.run("work", "ls", "--ready", "-p", "alpha", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--ready", "-p", "alpha")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.ElementsMatch(t, [][]string{
@@ -861,7 +860,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedTasks(t *te
 	), "", 0)
 	p.shim.ReplyWhen([]string{"blocked", "-l", "project:beta"}, "[]", "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--blocked", "--tag", "role:x", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--blocked", "--tag", "role:x")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.3  task  open    -       alpha    Mine\n", stdout)
@@ -880,7 +879,7 @@ func TestWorkLs_AnAgentCallerIsCappedAtAHundredAndSaysSo(t *testing.T) {
 	}
 	p.shim.ReplyFor("list", list(items...), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls")
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, 101, strings.Count(stdout, "\n"))
@@ -893,7 +892,7 @@ func TestWorkLs_AnAgentCallerWithNoGoalsCallsBdZeroTimes(t *testing.T) {
 		p := newProjectWorld(t, "host-a")
 		p.team()
 
-		code, stdout, stderr := p.run(append([]string{"work", "ls", "-w", "ws", "--as", "impl"}, flags...)...)
+		code, stdout, stderr := p.runAs("ws", "impl", append([]string{"work", "ls"}, flags...)...)
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Empty(t, stdout)
@@ -909,9 +908,9 @@ func TestWorkLs_MineAndAnItemAreAsBeforeForAnAgentCaller(t *testing.T) {
 	p.shim.ReplyFor("show", list(taskWith("ut-3.1", "open", "")), "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
 
-	code, _, stderr := p.run("work", "ls", "--mine", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--mine")
 	assert.Equal(t, 0, code, stderr)
-	code, _, stderr = p.run("work", "show", "ut-3.1", "-w", "ws", "--as", "impl")
+	code, _, stderr = p.runAs("ws", "impl", "work", "show", "ut-3.1")
 	assert.Equal(t, 0, code, stderr)
 
 	assert.ElementsMatch(t, [][]string{
@@ -937,7 +936,7 @@ func TestWorkLs_AUtenaServerFailureForAnAgentCallerExitsFourWithNoBdCall(t *test
 	p := scopeWorld(t)
 	p.client = newTestClient("http://127.0.0.1:1", time.Second)
 
-	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls")
 
 	assert.Equal(t, 4, code, stderr)
 	assert.Empty(t, stdout)
@@ -1035,7 +1034,7 @@ func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 				assignedTree(p)
 				tc.setup(p)
 
-				code, stdout, stderr := p.run(args...)
+				code, stdout, stderr := p.runTable(args...)
 
 				assert.Equal(t, 4, code, stderr)
 				assert.Empty(t, stdout)
@@ -1064,7 +1063,7 @@ func TestWork_AUtenaServerFailureFailsClosedWithNoBdWrite(t *testing.T) {
 			assignedTree(p)
 			p.client = newTestClient("http://127.0.0.1:1", time.Second)
 
-			code, stdout, stderr := p.run(args...)
+			code, stdout, stderr := p.runTable(args...)
 
 			assert.Equal(t, 4, code, stderr)
 			assert.Empty(t, stdout)
@@ -1106,7 +1105,7 @@ func TestWork_NewReadCallsAreReadOnlyAndClaimsAreNot(t *testing.T) {
 		{"work", "ls", "--blocked", "-w", "ws", "--as", "impl"},
 	} {
 		p.shim.ReplyFor("blocked", "[]", "", 0)
-		code, _, stderr := p.run(args...)
+		code, _, stderr := p.runTable(args...)
 		require.Equal(t, 0, code, "%v: %s", args, stderr)
 	}
 

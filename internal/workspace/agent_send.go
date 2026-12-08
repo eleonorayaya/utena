@@ -189,7 +189,7 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 		return f.fail("server", err)
 	}
 	if kind == "opencode" && server != "" {
-		return Turn{}, usageError("-S is not supported for kind opencode: it runs on this machine only")
+		return Turn{}, usageError("kind opencode runs on this machine only, and the workspace is on another host")
 	}
 
 	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
@@ -239,7 +239,7 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 	}
 	root, ok := rex.Root(records)
 	if !ok {
-		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows %s unknown after a Rex restart, run: %s", name, name, RecoveryCommand(server != "", ws, name))}
+		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows %s unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
 	}
 	f.pane = agentPane{target: target, id: id, stream: stream, root: root}
 	if send {

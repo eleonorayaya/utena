@@ -31,7 +31,7 @@ func TestWorkspaceCheckout_RunsInTheWorkspaceSessionWhenItIsRunning(t *testing.T
 	t.Parallel()
 
 	runner := stepFake{ls: withNames("boot", "demo")}.runner()
-	code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "https://h/o/r.git")
+	code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "https://h/o/r.git")
 
 	equal(t, 0, code)
 	equal(t, "~/utena/workspaces/demo/r\n", stdout)
@@ -58,7 +58,7 @@ func TestWorkspaceCheckout_OpensAShortLivedSessionWhenNoneIsRunning(t *testing.T
 		"label differs in case": withNames("Demo"),
 	} {
 		runner := stepFake{ls: ls}.runner()
-		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "/a/r")
+		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
 		equal(t, 0, code, name+": "+stderr)
 		equal(t, "~/utena/workspaces/demo/r\n", stdout, name)
 		calls := runner.Calls()
@@ -73,7 +73,7 @@ func TestWorkspaceCheckout_TwoSessionsWithTheWorkspaceLabelExitFourAndRunNothing
 	t.Parallel()
 
 	runner := stepFake{ls: withNames("demo", "boot", "demo")}.runner()
-	code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "/a/r")
+	code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
 	equal(t, 4, code)
 	equal(t, "", stdout)
 	for _, want := range []string{"utena: list: ", "session:a", "session:c"} {
@@ -97,7 +97,7 @@ func TestWorkspaceCheckout_ListFailureMapsLikeStartAndRunsNothing(t *testing.T) 
 		{reply("nope"), 4},
 	} {
 		runner := stepFake{ls: tc.ls}.runner()
-		code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "/a/r")
+		code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
 		equal(t, tc.code, code)
 		if !strings.HasPrefix(stderr, "utena: list: ") {
 			t.Errorf("stderr %q", stderr)
@@ -111,8 +111,8 @@ func TestWorkspaceCheckout_PassesServerAndFlagsUnchanged(t *testing.T) {
 
 	for _, flags := range [][]string{{"--branch", "x", "--base", "dev"}, {"--branch=x", "--base=dev"}} {
 		runner := stepFake{ls: withNames("demo")}.runner()
-		args := append([]string{"checkout", "-S", "sock", "-w", "demo"}, flags...)
-		code, _, stderr := runWorkspaceCLI(t, runner, append(args, "/abs/r")...)
+		args := append([]string{"checkout", "demo"}, flags...)
+		code, _, stderr := runWorkspaceCLIAt(t, "h", "sock", runner, append(args, "/abs/r")...)
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
@@ -133,36 +133,36 @@ func TestWorkspaceCheckout_RejectsBadInputWithoutCallingRex(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"ws empty", []string{"-w", "", "/a/r"}, "WS "},
-		{"ws upper", []string{"-w", "Demo", "/a/r"}, "WS "},
-		{"ws missing", []string{"/a/r"}, "WS "},
-		{"repo missing", []string{"-w", "demo"}, ""},
-		{"branch dotdot", []string{"-w", "demo", "--branch", "a..b", "/a/r"}, "--branch "},
-		{"branch leading dash", []string{"-w", "demo", "--branch", "-x", "/a/r"}, "--branch "},
-		{"branch empty", []string{"-w", "demo", "--branch", "", "/a/r"}, "--branch "},
-		{"branch space", []string{"-w", "demo", "--branch", "a b", "/a/r"}, "--branch "},
-		{"branch double slash", []string{"-w", "demo", "--branch", "a//b", "/a/r"}, "--branch "},
-		{"branch slash dot", []string{"-w", "demo", "--branch", "a/.b", "/a/r"}, "--branch "},
-		{"branch lock", []string{"-w", "demo", "--branch", "x.lock/y", "/a/r"}, "--branch "},
-		{"branch trailing slash", []string{"-w", "demo", "--branch", "a/", "/a/r"}, "--branch "},
-		{"branch trailing dot", []string{"-w", "demo", "--branch", "a.", "/a/r"}, "--branch "},
-		{"branch long", []string{"-w", "demo", "--branch", long, "/a/r"}, "--branch "},
-		{"base dotdot", []string{"-w", "demo", "--base", "..", "/a/r"}, "--base "},
-		{"base empty", []string{"-w", "demo", "--base", "", "/a/r"}, "--base "},
-		{"base slash dot", []string{"-w", "demo", "--base", "a/.b", "/a/r"}, "--base "},
-		{"base lock", []string{"-w", "demo", "--base", "x.lock/y", "/a/r"}, "--base "},
-		{"base long", []string{"-w", "demo", "--base", long, "/a/r"}, "--base "},
-		{"repo ../x", []string{"-w", "demo", "--", "../x"}, "REPO "},
-		{"repo ./x", []string{"-w", "demo", "--", "./x"}, "REPO "},
-		{"repo with a space", []string{"-w", "demo", "--", "x y"}, "REPO "},
-		{"repo not a name or a URL", []string{"-w", "demo", "--", "a/b"}, "REPO "},
-		{"repo no path", []string{"-w", "demo", "https://h/"}, "REPO "},
-		{"repo no slash", []string{"-w", "demo", "https://h"}, "REPO "},
-		{"repo .git", []string{"-w", "demo", "https://h/x/.git"}, "REPO "},
-		{"repo dotdot", []string{"-w", "demo", "https://h/a..b"}, "REPO "},
-		{"repo docs", []string{"-w", "demo", "https://h/docs"}, "REPO "},
-		{"repo space", []string{"-w", "demo", "https://h/my repo"}, "REPO "},
-		{"refused flag", []string{"-w", "demo", "--json", "/a/r"}, ""},
+		{"ws empty", []string{"", "/a/r"}, "WS "},
+		{"ws upper", []string{"Demo", "/a/r"}, "WS "},
+		{"ws missing", []string{"/a/r"}, "expected 2 "},
+		{"repo missing", []string{"demo"}, ""},
+		{"branch dotdot", []string{"--branch", "a..b", "demo", "/a/r"}, "--branch "},
+		{"branch leading dash", []string{"--branch", "-x", "demo", "/a/r"}, "--branch "},
+		{"branch empty", []string{"--branch", "", "demo", "/a/r"}, "--branch "},
+		{"branch space", []string{"--branch", "a b", "demo", "/a/r"}, "--branch "},
+		{"branch double slash", []string{"--branch", "a//b", "demo", "/a/r"}, "--branch "},
+		{"branch slash dot", []string{"--branch", "a/.b", "demo", "/a/r"}, "--branch "},
+		{"branch lock", []string{"--branch", "x.lock/y", "demo", "/a/r"}, "--branch "},
+		{"branch trailing slash", []string{"--branch", "a/", "demo", "/a/r"}, "--branch "},
+		{"branch trailing dot", []string{"--branch", "a.", "demo", "/a/r"}, "--branch "},
+		{"branch long", []string{"--branch", long, "demo", "/a/r"}, "--branch "},
+		{"base dotdot", []string{"--base", "..", "demo", "/a/r"}, "--base "},
+		{"base empty", []string{"--base", "", "demo", "/a/r"}, "--base "},
+		{"base slash dot", []string{"--base", "a/.b", "demo", "/a/r"}, "--base "},
+		{"base lock", []string{"--base", "x.lock/y", "demo", "/a/r"}, "--base "},
+		{"base long", []string{"--base", long, "demo", "/a/r"}, "--base "},
+		{"repo ../x", []string{"demo", "../x"}, "REPO "},
+		{"repo ./x", []string{"demo", "./x"}, "REPO "},
+		{"repo with a space", []string{"demo", "x y"}, "REPO "},
+		{"repo not a name or a URL", []string{"demo", "a/b"}, "REPO "},
+		{"repo no path", []string{"demo", "https://h/"}, "REPO "},
+		{"repo no slash", []string{"demo", "https://h"}, "REPO "},
+		{"repo .git", []string{"demo", "https://h/x/.git"}, "REPO "},
+		{"repo dotdot", []string{"demo", "https://h/a..b"}, "REPO "},
+		{"repo docs", []string{"demo", "https://h/docs"}, "REPO "},
+		{"repo space", []string{"demo", "https://h/my repo"}, "REPO "},
+		{"refused flag", []string{"--json", "demo", "/a/r"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -193,7 +193,7 @@ func TestWorkspaceCheckout_AcceptsRepoFormsAndNamesThem(t *testing.T) {
 	}
 	for _, tt := range tests {
 		runner := stepFake{}.runner()
-		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", tt.repo)
+		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", tt.repo)
 		equal(t, 0, code, stderr)
 		equal(t, "~/utena/workspaces/demo/"+tt.name+"\n", stdout)
 		calls := runner.Calls()
@@ -224,7 +224,7 @@ func TestWorkspaceCheckout_MapsRexFailures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		runner := stepFake{run: runFailing(tt.status, "boom\n")}.runner()
-		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "/a/r")
+		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
 		equal(t, tt.wantCode, code, "status %d", tt.status)
 		equal(t, "", stdout)
 		equal(t, tt.wantStderr, stderr, "status %d", tt.status)
@@ -235,7 +235,7 @@ func TestWorkspaceCheckout_NamesMissingBase(t *testing.T) {
 	t.Parallel()
 
 	runner := stepFake{run: runFailing(12, "")}.runner()
-	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "--base", "nope", "/a/r")
+	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "--base", "nope", "/a/r")
 	equal(t, 4, code)
 	equal(t, "utena: checkout: base nope not found\n", stderr)
 }
@@ -244,7 +244,7 @@ func TestWorkspaceCheckout_ReportsUnreachableRexAsFour(t *testing.T) {
 	t.Parallel()
 
 	runner := stepFake{run: func(string) ([]byte, error) { return nil, context.DeadlineExceeded }}.runner()
-	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "-w", "demo", "/a/r")
+	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
 	equal(t, 4, code)
 	if !strings.HasPrefix(stderr, "utena: checkout: ") {
 		t.Error(stderr)

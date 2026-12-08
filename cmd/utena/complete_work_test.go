@@ -188,10 +188,8 @@ func TestComplete_TakeAsksAsTheCallingAgent(t *testing.T) {
 		env    map[string]string
 		caller string
 	}{
-		"the variables":                {[]string{"work", "take", ""}, map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "impl"}, "ws.impl"},
-		"the flags":                    {[]string{"work", "take", "-w", "other", "--as", "rev", ""}, nil, "other.rev"},
-		"the flags beat the variables": {[]string{"work", "take", "-w", "other", "--as", "rev", ""}, map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "impl"}, "other.rev"},
-		"no caller":                    {[]string{"work", "take", ""}, nil, ""},
+		"the variables": {[]string{"work", "take", ""}, map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "impl"}, "ws.impl"},
+		"no caller":     {[]string{"work", "take", ""}, nil, ""},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -302,19 +300,19 @@ func TestResolveCaller_FollowsTheFlagsThenTheVariables(t *testing.T) {
 		want    caller
 		wantErr string
 	}{
-		"nothing":                      {nil, nil, caller{}, ""},
-		"the variables":                {nil, both, caller{ws: "ws", agent: "impl"}, ""},
-		"the flags":                    {[]string{"-w", "a", "--as", "b"}, nil, caller{ws: "a", agent: "b"}, ""},
-		"the flags beat the variables": {[]string{"-w", "a", "--as", "b"}, both, caller{ws: "a", agent: "b"}, ""},
-		"an empty variable":            {nil, map[string]string{"UTENA_WORKSPACE": "", "UTENA_AGENT": ""}, caller{}, ""},
-		"one variable":                 {nil, map[string]string{"UTENA_WORKSPACE": "ws"}, caller{}, "UTENA_WORKSPACE and UTENA_AGENT go together: set both or neither"},
-		"the other variable":           {nil, map[string]string{"UTENA_AGENT": "impl"}, caller{}, "UTENA_WORKSPACE and UTENA_AGENT go together: set both or neither"},
-		"one flag":                     {[]string{"-w", "a"}, both, caller{}, "-w and --as go together: give both or neither"},
-		"the other flag":               {[]string{"--as", "b"}, nil, caller{}, "-w and --as go together: give both or neither"},
-		"a bad workspace flag":         {[]string{"-w", "W S", "--as", "b"}, nil, caller{}, "-w \"W S\" must match"},
-		"a bad agent flag":             {[]string{"-w", "a", "--as", "Bad"}, nil, caller{}, "--as \"Bad\" must match"},
-		"a bad workspace variable":     {nil, map[string]string{"UTENA_WORKSPACE": "W S", "UTENA_AGENT": "impl"}, caller{}, "UTENA_WORKSPACE \"W S\" must match"},
-		"a bad agent variable":         {nil, map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "Bad"}, caller{}, "UTENA_AGENT \"Bad\" must match"},
+		"nothing":                       {nil, nil, caller{}, ""},
+		"the variables":                 {nil, both, caller{ws: "ws", agent: "impl"}, ""},
+		"the flags naming another":      {[]string{"-w", "a", "--as", "b"}, nil, caller{}, "names another identity"},
+		"the flags equal the variables": {[]string{"-w", "ws", "--as", "impl"}, both, caller{ws: "ws", agent: "impl"}, ""},
+		"an empty variable":             {nil, map[string]string{"UTENA_WORKSPACE": "", "UTENA_AGENT": ""}, caller{}, ""},
+		"one variable":                  {nil, map[string]string{"UTENA_WORKSPACE": "ws"}, caller{}, "UTENA_WORKSPACE and UTENA_AGENT go together: set both or neither"},
+		"the other variable":            {nil, map[string]string{"UTENA_AGENT": "impl"}, caller{}, "UTENA_WORKSPACE and UTENA_AGENT go together: set both or neither"},
+		"one flag":                      {[]string{"-w", "a"}, both, caller{}, "go together"},
+		"the other flag":                {[]string{"--as", "b"}, nil, caller{}, "go together"},
+		"a bad workspace flag":          {[]string{"-w", "W S", "--as", "b"}, nil, caller{}, "names another identity"},
+		"a bad agent flag":              {[]string{"-w", "a", "--as", "Bad"}, nil, caller{}, "names another identity"},
+		"a bad workspace variable":      {nil, map[string]string{"UTENA_WORKSPACE": "W S", "UTENA_AGENT": "impl"}, caller{}, "UTENA_WORKSPACE \"W S\" must match"},
+		"a bad agent variable":          {nil, map[string]string{"UTENA_WORKSPACE": "ws", "UTENA_AGENT": "Bad"}, caller{}, "UTENA_AGENT \"Bad\" must match"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

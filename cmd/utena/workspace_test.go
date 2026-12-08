@@ -37,6 +37,27 @@ func runWorkspaceCLIWith(t *testing.T, ctx context.Context, runner *rex.FakeRunn
 	return runAppOn(ctx, rw.env, rw.client, runner, &workspace.FakeFiles{}, append([]string{"workspace"}, args...)...)
 }
 
+// runWorkspaceCLIAt runs a workspace command with this machine on host ownHost and the
+// workspace demo on host rowHost; the command then reaches Rex the way the utena server's
+// row says (rex -S ENDPOINT of rowHost), with no -S given.
+func runWorkspaceCLIAt(t *testing.T, ownHost, rowHost string, runner *rex.FakeRunner, args ...string) (int, string, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
+	defer cancel()
+	rw := newUtenaWorld(t, ownHost, "demo")
+	rw.placeOn("demo", rowHost)
+	return runAppOn(ctx, rw.env, rw.client, runner, &workspace.FakeFiles{}, append([]string{"workspace"}, args...)...)
+}
+
+// runWorkspaceCLIFor is runWorkspaceCLI, or runWorkspaceCLIAt on the host "sock" when remote.
+func runWorkspaceCLIFor(t *testing.T, remote bool, runner *rex.FakeRunner, args ...string) (int, string, string) {
+	t.Helper()
+	if remote {
+		return runWorkspaceCLIAt(t, "h", "sock", runner, args...)
+	}
+	return runWorkspaceCLI(t, runner, args...)
+}
+
 func runWorkspaceCLIOn(ctx context.Context, client *api.Client, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	return runAppOn(ctx, testEnv(), client, runner, &workspace.FakeFiles{}, append([]string{"workspace"}, args...)...)
 }
@@ -74,7 +95,6 @@ func TestWorkspaceNew_RejectsBadCommandLines(t *testing.T) {
 		nil,
 		{"bogus"},
 		{"new"},
-		{"new", "a", "b"},
 		{"new", "--json", "demo"},
 		{"new", "-s", "x", "demo"},
 		{"new", "-b", "x", "demo"},
@@ -134,7 +154,7 @@ func TestWorkspaceNew_OpensRunsAndClosesAShortLivedSession(t *testing.T) {
 	t.Parallel()
 
 	runner := stepFake{}.runner()
-	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "-S", "sock", "demo")
+	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "--host", "sock", "demo")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/docs\n", stdout)

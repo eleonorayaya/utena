@@ -66,7 +66,7 @@ func TestWorkspaceNew_TheRowTakesTheNameOfTheDashSHost(t *testing.T) {
 	rw := newUtenaWorld(t, "h")
 	runner := newRunner(nil)
 
-	code, stdout, stderr := newOn(t, rw, runner, &workspace.FakeFiles{}, "-S", "sock", "demo")
+	code, stdout, stderr := newOn(t, rw, runner, &workspace.FakeFiles{}, "--host", "sock", "demo")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/docs\n", stdout)
@@ -101,7 +101,7 @@ func TestWorkspaceNew_NeitherDashSNorClientHostExitsTwoAndTouchesNothing(t *test
 
 	equal(t, 2, code)
 	equal(t, "", stdout)
-	equal(t, "utena: no host for the workspace: pass -S HOST or run utena config set host NAME\n", stderr)
+	equal(t, "utena: no host for the workspace: pass --host HOST or run utena config set host NAME\n", stderr)
 	equal(t, [][]string(nil), runner.Calls())
 	equal(t, []string(nil), rw.workspaceRows())
 }
@@ -131,7 +131,7 @@ func TestWorkspaceNew_ATakenNameExitsOneBeforeTheHostIsTouched(t *testing.T) {
 	equal(t, "", stdout)
 	equal(t, "utena: server: workspace demo already exists\n", stderr)
 	equal(t, [][]string(nil), runner.Calls())
-	equal(t, []string{"demo@host-a"}, rw.workspaceRows())
+	equal(t, []string{"demo@h"}, rw.workspaceRows())
 }
 
 func TestWorkspaceNew_AFailingDirectoryStepRemovesTheRow(t *testing.T) {
@@ -166,11 +166,11 @@ func TestWorkspaceNew_AFailedRowDeleteSaysTheRowWasLeftAndRmClearsIt(t *testing.
 
 func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImported(t *testing.T) {
 	t.Parallel()
-	rw := newUtenaWorld(t, "h")
+	rw := newUtenaWorld(t, "sock")
 	files := adoptionFiles()
 	runner := newRunner(existsOnHost)
 
-	code, stdout, stderr := newOn(t, rw, runner, files, "-S", "sock", "demo")
+	code, stdout, stderr := newOn(t, rw, runner, files, "--host", "sock", "demo")
 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/docs\n", stdout)
@@ -300,19 +300,18 @@ func TestWorkspaceRm_DeletesTheCheckoutsTheRowAndItsAgents(t *testing.T) {
 
 	equal(t, 0, code, stderr)
 	equal(t, "demo\n", stdout)
-	equal(t, []string{"keep@host-a"}, rw.workspaceRows())
+	equal(t, []string{"keep@h"}, rw.workspaceRows())
 	equal(t, []string{"keep/impl:opencode:<null>:{}"}, rw.agentRows())
 	equal(t, []string{"keep/web"}, rw.utena.Rows(t))
 }
 
 func TestWorkspaceRm_ADirectoryThatIsGoneIsCleanedUpOnTheRowsOwnHost(t *testing.T) {
 	t.Parallel()
-	for name, args := range map[string][]string{"-S": {"-S", "host-a", "demo"}, "client.host": {"demo"}} {
-		own := "h"
-		if name == "client.host" {
-			own = "host-a"
-		}
+	for name, args := range map[string][]string{"client.host": {"demo"}} {
+		own := "host-a"
 		rw := newUtenaWorld(t, own, "demo", "keep")
+		rw.placeOn("demo", "host-a")
+		rw.placeOn("keep", "host-a")
 		rw.addAgent("demo", "impl", "claude", claudeID)
 		usedBy(t, rw.utena, rw.client, "demo", "api")
 		runner := rmFake{preflight: failWith(8, "")}.runner()
@@ -364,14 +363,15 @@ func TestWorkspaceRm_ARerunAfterAFailedUtenaServerStepFinishesTheCleanup(t *test
 func TestWorkspaceRm_ADirectoryThatIsGoneOnAnotherHostChangesNothing(t *testing.T) {
 	t.Parallel()
 	for name, args := range map[string][]string{
-		"another host with -S":     {"-S", "sock", "demo"},
-		"no -S and no client.host": {"demo"},
+		"another host":   {"demo"},
+		"no client.host": {"demo"},
 	} {
 		own := "h"
-		if name == "no -S and no client.host" {
+		if name == "no client.host" {
 			own = ""
 		}
 		rw := newUtenaWorld(t, own, "demo")
+		rw.placeOn("demo", "host-a")
 		rw.addAgent("demo", "impl", "claude", claudeID)
 		usedBy(t, rw.utena, rw.client, "demo", "api")
 
@@ -421,6 +421,8 @@ func lsIn(t *testing.T, rw *utenaWorld, runner *rex.FakeRunner, args ...string) 
 func lsWorld(t *testing.T) *utenaWorld {
 	t.Helper()
 	rw := newUtenaWorld(t, "h", "alpha", "gamma")
+	rw.placeOn("alpha", "host-a")
+	rw.placeOn("gamma", "host-a")
 	_, err := rw.client.AddWorkspace(context.Background(), "beta", "sock")
 	if err != nil {
 		t.Fatal(err)
@@ -452,14 +454,14 @@ func TestWorkspaceLs_DashSFiltersToOneHostAndAnUnknownHostExitsTwo(t *testing.T)
 	rw := lsWorld(t)
 	runner := lsRunner(map[string]string{"hostA": `{"sessions":[{"session_id":"s1","label":"alpha"}]}`})
 
-	code, stdout, stderr := lsIn(t, rw, runner, "-S", "host-a")
+	code, stdout, stderr := lsIn(t, rw, runner, "--host", "host-a")
 
 	equal(t, 0, code, stderr)
 	equal(t, "NAME   HOST    STATE\nalpha  host-a  running\ngamma  host-a  stopped\n", stdout)
 	equal(t, [][]string{{"--autostart=false", "-S", "hostA", "ls", "--json"}}, runner.Calls())
 
 	runner = lsRunner(nil)
-	code, stdout, stderr = lsIn(t, rw, runner, "-S", "nosuch")
+	code, stdout, stderr = lsIn(t, rw, runner, "--host", "nosuch")
 	equal(t, 2, code)
 	equal(t, "", stdout)
 	if !strings.Contains(stderr, "nosuch") {

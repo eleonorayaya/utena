@@ -99,41 +99,10 @@ func TestWorkCaller_BothFlagsGiveWsDotName(t *testing.T) {
 	p.withAgent("ws", "impl")
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.run("work", "ls", "--mine", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--mine")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "100", "--assignee", "ws.impl", "--readonly")}, p.args())
-}
-
-func TestWorkCaller_Refusals(t *testing.T) {
-	t.Parallel()
-	tests := map[string]struct {
-		args []string
-		code int
-		msg  string
-	}{
-		"-w alone":                          {[]string{"-w", "ws"}, 2, "go together"},
-		"--as alone":                        {[]string{"--as", "impl"}, 2, "go together"},
-		"bad workspace":                     {[]string{"-w", "W S", "--as", "impl"}, 2, "-w"},
-		"bad agent":                         {[]string{"-w", "ws", "--as", "Impl"}, 2, "--as"},
-		"empty agent":                       {[]string{"-w", "ws", "--as", ""}, 2, "--as"},
-		"agent not on the utena server":     {[]string{"-w", "ws", "--as", "ghost"}, 3, "agent ghost is not in workspace ws on the utena server"},
-		"workspace not on the utena server": {[]string{"-w", "nows", "--as", "impl"}, 3, "agent impl is not in workspace nows on the utena server"},
-	}
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			p := newProjectWorld(t, "host-a")
-			p.withAgent("ws", "impl")
-
-			code, stdout, stderr := p.run(append([]string{"work", "ls"}, tc.args...)...)
-
-			assert.Equal(t, tc.code, code, stderr)
-			assert.Empty(t, stdout)
-			assert.Contains(t, stderr, tc.msg)
-			assert.Empty(t, p.args())
-		})
-	}
 }
 
 func TestWorkNew_AGoalIsAnEpicWithTheProjectLabel(t *testing.T) {
@@ -184,7 +153,7 @@ func TestWorkNew_ATaskAsACallerRunsAsThatActor(t *testing.T) {
 	p.shim.ReplyFor("show", list(goalJSON("ut-p1", "project:alpha")), "", 0)
 	p.shim.ReplyFor("create", "ut-p1.1\n", "", 0)
 
-	code, _, stderr := p.run("work", "new", "T", "--parent", "ut-p1", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "new", "T", "--parent", "ut-p1")
 
 	assert.Equal(t, 0, code, stderr)
 	for _, a := range p.args() {
@@ -277,7 +246,7 @@ func TestWorkNew_UsageErrorsMakeNoBdCall(t *testing.T) {
 			p := newProjectWorld(t, "host-a")
 			p.add("host-a", "alpha")
 
-			code, stdout, stderr := p.run(args...)
+			code, stdout, stderr := p.runTable(args...)
 
 			assert.Equal(t, 2, code, stderr)
 			assert.Empty(t, stdout)
@@ -333,7 +302,7 @@ func TestWorkLs_EachFormsExactBdArguments(t *testing.T) {
 		p.withAgent("ws", "impl")
 		p.shim.Reply("[]", "", 0)
 
-		code, _, stderr := p.run("work", "ls", "--mine", "-w", "ws", "--as", "impl")
+		code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--mine")
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "100", "--assignee", "ws.impl", "--readonly")}, p.args())
@@ -432,7 +401,7 @@ func TestWorkLs_MineAsAnAgentSaysNothingOfTheScope(t *testing.T) {
 	p := scopeWorld(t)
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.run("work", "ls", "--mine", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--mine")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
@@ -573,7 +542,7 @@ func TestWorkShow_UsageErrors(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
 
-			code, stdout, _ := p.run(args...)
+			code, stdout, _ := p.runTable(args...)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)
@@ -609,7 +578,7 @@ func TestWorkLs_JSONWithNoGoalsSaysSoOnBothStreams(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.team()
 
-	code, stdout, stderr := p.run("work", "ls", "-w", "ws", "--as", "impl", "--json")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--json")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, `{"items":[],"no_goals":true,"waiting_on":[]}`+"\n", stdout)
@@ -652,7 +621,7 @@ func TestWorkLs_UsageErrors(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
 
-			code, stdout, _ := p.run(args...)
+			code, stdout, _ := p.runTable(args...)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)
@@ -693,7 +662,7 @@ func TestWorkNoteTagClose_ExactArguments(t *testing.T) {
 		p := newProjectWorld(t, "host-a")
 		p.withAgent("ws", "impl")
 
-		code, _, stderr := p.run("work", "note", "ut-1", "hi", "-w", "ws", "--as", "impl")
+		code, _, stderr := p.runAs("ws", "impl", "work", "note", "ut-1", "hi")
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Equal(t, [][]string{p.call("ws.impl", "note", "ut-1", "--", "hi")}, p.args())
@@ -755,7 +724,7 @@ func TestWorkNoteTagClose_UsageErrorsMakeNoBdCall(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
 
-			code, stdout, _ := p.run(args...)
+			code, stdout, _ := p.runTable(args...)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)
@@ -905,7 +874,7 @@ func TestWorkMove_UnknownProjectUnknownItemAndUsage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
-			code, _, _ := p.run(args...)
+			code, _, _ := p.runTable(args...)
 			assert.Equal(t, 2, code)
 			assert.Empty(t, p.args())
 		})
@@ -935,7 +904,7 @@ func TestWork_EveryCommandExitsFourWhenBdCannotBeRun(t *testing.T) {
 				p.add("host-a", "alpha")
 				tc.setup(p)
 
-				code, stdout, stderr := p.run(args...)
+				code, stdout, stderr := p.runTable(args...)
 
 				assert.Equal(t, 4, code, stderr)
 				assert.Empty(t, stdout)
@@ -970,7 +939,7 @@ func TestWork_ReadsAreReadOnlyAndWritesAreNot(t *testing.T) {
 		{"work", "close", "ut-1"},
 		{"work", "move", "ut-1", "-p", "new"},
 	} {
-		code, _, stderr := p.run(args...)
+		code, _, stderr := p.runTable(args...)
 		require.Equal(t, 0, code, "%v: %s", args, stderr)
 	}
 
@@ -1018,7 +987,7 @@ func TestWorkLs_MineReadyListsWhatTakeWouldClaimForAnAgentCaller(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--mine", "--ready", "--tag", "role:y", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--ready", "--tag", "role:y")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\n", stdout)
@@ -1036,7 +1005,7 @@ func TestWorkLs_MineReadyRefusesTheOwnerAndAnAgentWithNoTags(t *testing.T) {
 			t.Parallel()
 			p := scopeWorld(t)
 
-			code, stdout, _ := p.run(args...)
+			code, stdout, _ := p.runTable(args...)
 
 			assert.Equal(t, 2, code)
 			assert.Empty(t, stdout)
@@ -1052,7 +1021,7 @@ func TestWorkLs_MineReadyJSONIsTheListResponse(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--mine", "--ready", "--json", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--ready", "--json")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"A","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}],"waiting_on":[]}`+"\n", stdout)
@@ -1065,7 +1034,7 @@ func TestWorkLs_MineReadyIsTheFlatTableAndStatesTheScope(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--mine", "--ready", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--ready")
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
