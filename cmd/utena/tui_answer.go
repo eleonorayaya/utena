@@ -299,7 +299,7 @@ func (m *tuiModel) answerChecked(msg tuiShowMsg) (bool, tea.Cmd) {
 func (m *tuiModel) leaveToList() {
 	m.screen = m.from
 	m.notice = "that item is no longer listed"
-	if m.from == screenNow {
+	if m.from == screenNow && homeBlock(m.item.wait.kind) < 2 {
 		m.notice = "that item no longer waits on you"
 	}
 	m.syncCursors()

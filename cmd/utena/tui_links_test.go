@@ -24,10 +24,7 @@ func linkFake(notes string) *tuiFake {
 func openBlockedTask(t *testing.T, f *tuiFake, w, h int) *tuiModel {
 	t.Helper()
 	m := newTestModel(f, tuiOptions{}, w, h)
-	for range 3 {
-		press(m, "down")
-	}
-	settle(m, press(m, "enter"))
+	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-p4.1"), screenNow))
 	require.Equal(t, "ut-p4.1", m.item.wait.id)
 	return m
 }

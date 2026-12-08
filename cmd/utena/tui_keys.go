@@ -57,7 +57,7 @@ func newTuiKeys() tuiKeys {
 		pageDn:    key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "scroll down")),
 		top:       key.NewBinding(key.WithKeys("home"), key.WithHelp("home", "top")),
 		bottom:    key.NewBinding(key.WithKeys("end"), key.WithHelp("end", "bottom")),
-		toNow:     key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "Now")),
+		toNow:     key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "Home")),
 		toGoals:   key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "Goals")),
 		tab:       key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "other tab")),
 		shiftTab:  key.NewBinding(key.WithKeys("shift+tab")),

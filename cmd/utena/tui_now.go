@@ -60,21 +60,39 @@ type tuiGoal struct {
 	tasks []tuiTask
 }
 
+// tuiData is what Home and Goals draw. waits are To approve (sign-offs) then
+// To do (the other waits), working is Working now; each is oldest first.
 type tuiData struct {
-	waits []tuiWait
-	goals []tuiGoal
+	waits   []tuiWait
+	working []tuiWait
+	goals   []tuiGoal
 }
 
-func kindRank(kind string) int {
+// homeBlock is the Home block a row belongs to.
+func homeBlock(kind string) int {
 	switch kind {
 	case kindSignOff:
 		return 0
-	case kindWait:
+	case kindWait, kindAsk:
 		return 1
-	case kindAsk:
-		return 2
 	}
-	return 3
+	return 2
+}
+
+func oldestFirst(rows []tuiWait) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		if ra, rb := homeBlock(a.kind), homeBlock(b.kind); ra != rb {
+			return ra < rb
+		}
+		switch {
+		case a.created != nil && b.created != nil && !a.created.Equal(*b.created):
+			return a.created.Before(*b.created)
+		case (a.created == nil) != (b.created == nil):
+			return a.created != nil
+		}
+		return idLess(a.id, b.id)
+	})
 }
 
 func isGate(it api.WorkItem) bool { return it.AwaitType != "" || it.Type == "gate" }
@@ -100,7 +118,8 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		}
 		return w
 	}
-	var waits []tuiWait
+	var waits, working []tuiWait
+	gateWaits := map[string]string{}
 	seen := map[string]bool{}
 	for _, gate := range list.WaitingOn {
 		if !isGate(gate) {
@@ -118,6 +137,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 			}
 		}
 		waits = append(waits, w)
+		gateWaits[gate.ID] = kind
 		seen[gate.ID] = true
 	}
 	for _, r := range tasks {
@@ -125,40 +145,32 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		if it.Status == "closed" || seen[it.ID] {
 			continue
 		}
-		kind := ""
+		w := tuiWait{id: it.ID, title: it.Title, created: it.CreatedAt}
 		switch {
 		case slices.Contains(it.Tags, "blocked"):
-			kind = kindBlocked
+			w.kind = kindBlocked
+			working = append(working, waitFor(it, w))
 		case slices.Contains(it.Tags, "owner"):
-			kind = kindAsk
-		default:
+			w.kind = kindAsk
+			waits = append(waits, waitFor(it, w))
+		}
+	}
+	// A task taskRow marks working joins Working now unless it is already a row
+	// above; an owner-tagged task is never working (E20).
+	for _, r := range tasks {
+		if r.item.Status == "closed" || seen[r.item.ID] {
 			continue
 		}
-		waits = append(waits, waitFor(it, tuiWait{id: it.ID, kind: kind, title: it.Title, created: it.CreatedAt}))
+		if t := taskRow(r, gateWaits, waitFor); t.word == goalWorking {
+			working = append(working, t.wait)
+		}
 	}
-	sort.SliceStable(waits, func(i, j int) bool {
-		a, b := waits[i], waits[j]
-		if ra, rb := kindRank(a.kind), kindRank(b.kind); ra != rb {
-			return ra < rb
-		}
-		switch {
-		case a.created != nil && b.created != nil && !a.created.Equal(*b.created):
-			return a.created.Before(*b.created)
-		case (a.created == nil) != (b.created == nil):
-			return a.created != nil
-		}
-		return idLess(a.id, b.id)
-	})
+	oldestFirst(waits)
+	oldestFirst(working)
 	waitingGoals := map[string]bool{}
 	for _, w := range waits {
-		if w.goal.ID != "" && w.kind != kindBlocked {
+		if w.goal.ID != "" {
 			waitingGoals[w.goal.ID] = true
-		}
-	}
-	gateWaits := map[string]string{}
-	for _, w := range waits {
-		if w.kind == kindSignOff || w.kind == kindWait {
-			gateWaits[w.id] = w.kind
 		}
 	}
 	var goalRows []tuiGoal
@@ -175,7 +187,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		}
 		return idLess(goalRows[i].item.ID, goalRows[j].item.ID)
 	})
-	return tuiData{waits: waits, goals: goalRows}
+	return tuiData{waits: waits, working: working, goals: goalRows}
 }
 
 func taskRow(r treeRow, gateWaits map[string]string, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
@@ -292,16 +304,6 @@ func goalRank(state string) int {
 		return 3
 	}
 	return 4
-}
-
-func (p palette) kindColor(kind string) color.Color {
-	switch kind {
-	case kindBlocked:
-		return p.blocked
-	case kindAsk:
-		return p.accent
-	}
-	return p.wait
 }
 
 func (p palette) goalColor(state string) color.Color {

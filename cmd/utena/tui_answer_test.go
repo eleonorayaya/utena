@@ -423,10 +423,10 @@ func TestTUIAnswer_SuccessShowsTheAnsweredViewAndKeepsItThroughAPoll(t *testing.
 	assert.Equal(t, ansDone, m.item.ans.mode)
 	assert.Len(t, f.shows, shows, "the Item's poll stops once the answered view has loaded")
 	viewHas(t, plain(m), "Answered   changes requested")
-	viewHas(t, plain(m), "3 wait on you")
+	viewHas(t, plain(m), "2 to approve")
 	press(m, "esc")
 	assert.Equal(t, screenNow, m.screen)
-	assert.Len(t, m.data.waits, 3)
+	assert.Len(t, m.data.waits, 2)
 }
 
 func TestTUIAnswer_AnsweredViewReadsOnceAndUpDownDoNotMove(t *testing.T) {
@@ -556,7 +556,7 @@ func TestTUIAnswer_NoAnswerKeysOnWhatIsNotASignOff(t *testing.T) {
 	} {
 		f := &tuiFake{list: tc.list}
 		m := newTestModel(f, tuiOptions{}, 120, 35)
-		i := slicesIndexWait(m.data.waits, tc.id)
+		i := slicesIndexWait(m.visWaits(), tc.id)
 		require.GreaterOrEqual(t, i, 0, name)
 		drive(m, m.openItem(i, screenNow))
 		require.Equal(t, tc.id, m.item.wait.id, name)
@@ -596,10 +596,7 @@ func TestTUIItem_ContextLabelsArePaddedToTheWidestLabelPlusAGap(t *testing.T) {
 	t.Parallel()
 
 	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 80, 30)
-	for range 3 {
-		press(m, "down")
-	}
-	settle(m, press(m, "enter"))
+	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-p4.1"), screenNow))
 	require.Equal(t, "ut-p4.1", m.item.wait.id)
 	view := plain(m)
 	assert.Contains(t, view, "Open for  ")
