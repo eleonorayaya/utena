@@ -10,6 +10,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 )
 
+// watchExitGaveUp is the exit of a watch that was cancelled (Ctrl-C, SIGTERM): it did not match, so run it again.
+const watchExitGaveUp = 5
+
 type watchEvents struct {
 	Items []api.WorkItem `json:"items"`
 }
@@ -147,6 +150,9 @@ func newWorkWatch(e workCtx) *cobra.Command {
 			interval := e.lookup.env.watchIntervalValue()
 			for {
 				done, err := w.poll(cmd, id)
+				if err != nil && cmd.Context().Err() != nil {
+					return &exitCodeError{code: watchExitGaveUp}
+				}
 				if err != nil || done {
 					return err
 				}
@@ -154,7 +160,8 @@ func newWorkWatch(e workCtx) *cobra.Command {
 				select {
 				case <-cmd.Context().Done():
 					timer.Stop()
-					return repoFail(cmd, "work watch", cmd.Context().Err())
+					printf(cmd.ErrOrStderr(), "utena: work watch: %v\n", cmd.Context().Err())
+					return &exitCodeError{code: watchExitGaveUp}
 				case <-timer.C:
 				}
 			}

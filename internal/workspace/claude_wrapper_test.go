@@ -190,9 +190,9 @@ func TestClaudeWrapper_ARequestWaitsForWatchThenResumesWithThePrompt(t *testing.
 	}
 }
 
-func TestClaudeWrapper_AWatchThatExitsFourIsRetriedAfterAPause(t *testing.T) {
+func TestClaudeWrapper_AWatchThatExitsFourOrFiveIsRetriedAfterAPause(t *testing.T) {
 	t.Parallel()
-	e := newWrapperEnv(t, "park 143\nrun 0\n", "4\n4\n0\n")
+	e := newWrapperEnv(t, "park 143\nrun 0\n", "4\n5\n0\n")
 	script, args := workspace.Claude{}.Resume("demo", "impl", "conv-1", workspace.LaunchOptions{})
 
 	code := e.run(script, args)

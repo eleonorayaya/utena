@@ -303,7 +303,7 @@ func TestAgentOpenCode_OnlyHeartbeatsForStuckIsStuck(t *testing.T) {
 	f.onStream(f.every(10*time.Millisecond, 1000, func(o *fakeOpenCode) { o.emit("server.heartbeat", "{}") }))
 	start := time.Now()
 	code, stdout, stderr := f.wait("--stuck", "300ms")
-	equal(t, 9, code, stderr)
+	equal(t, 5, code, stderr)
 	equal(t, "stuck\nmsg: no progress on the agent for 300ms\n", stdout)
 	require.GreaterOrEqual(t, time.Since(start), 300*time.Millisecond)
 	f.noStatusOrCaptureRead()
@@ -316,7 +316,7 @@ func TestAgentSendOpenCode_StuckAfterTypingReportsTypedAndTheClockRestartsAtTypi
 	f.onEnter(func(o *fakeOpenCode) { busyEvent(o) })
 	f.onStream(f.every(10*time.Millisecond, 1000, func(o *fakeOpenCode) { o.emit("server.heartbeat", "{}") }))
 	code, stdout, stderr := f.send("go", "--stuck", "300ms")
-	equal(t, 9, code, stderr)
+	equal(t, 5, code, stderr)
 	equal(t, "stuck\nmsg: no progress on the agent for 300ms\ntyped: yes\n", stdout)
 	equal(t, []string{"send:go", "key:enter"}, f.w.sent())
 }
@@ -389,7 +389,7 @@ func TestAgentWaitOpenCode_ChildProgressDoesNotCountAgainstStuck(t *testing.T) {
 		o.emit("message.part.updated", `{"part":{"sessionID":"`+childSession+`"}}`)
 	}))
 	code, stdout, stderr := f.wait("--stuck", "300ms")
-	equal(t, 9, code, stderr)
+	equal(t, 5, code, stderr)
 	equal(t, "stuck\nmsg: no progress on the agent for 300ms\n", stdout)
 }
 

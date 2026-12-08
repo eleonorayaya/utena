@@ -24,7 +24,7 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 ## See the work
 - `utena work ls` is a tree of open goals and tasks. Narrow it with `--ready`, `--blocked`, `--mine`, `--tag T`, `-p PROJECT` or `--all`. An agent sees only the goals given to its workspace.
 - `utena work ls --mine --ready` shows what you can take now. `utena work watch` waits for a change but blocks and has no deadline flag: run it in the background with a time limit. `--json` is for scripts.
-- Exit codes: 1 refused (the message says why), 2 bad command line, 3 not found, 4 the utena server or its work database can't be reached (say so; don't loop), except `work watch`, where 4 means nothing matched or it was cancelled.
+- Exit codes: 1 refused (the message says why), 2 bad command line, 3 not found, 4 the utena server or its work database can't be reached (say so; don't loop), except `work watch`, where 5 means nothing matched or it was cancelled.
 
 ## Split and hand out work
 - `utena work new --parent ID --after ID --tag TAG 'TITLE'` makes a task and prints its id; `--after` makes it wait for another. `utena work edit ID` changes the title or what it waits for.
@@ -32,7 +32,7 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 
 ## Other agents
 - `utena agent run -w WS NAME --tag TAG 'PROMPT'` starts one; `utena agent ls -w WS` shows each one's state: idle, working, done, blocked, error, parked, stopped or unknown.
-- `utena agent send -w WS NAME --for 10m 'MESSAGE'` types a message and waits for the end of its turn. Exit 0 done, 1 it was blocked (nothing typed), 5 timed out, 6 blocked, 7 error, 8 it can't be followed (nothing typed), 9 stuck. On 4, 5 or 9 the text may already be typed: read the pane (`utena pane capture`) before sending again.
+- `utena agent send -w WS NAME --for 10m 'MESSAGE'` types a message and waits for the end of its turn. Exit 0 done, 1 it was blocked or can't be followed (nothing typed), 5 timed out or stuck (the first output line says which), 6 blocked, 7 error. On 4 or 5 the text may already be typed: read the pane (`utena pane capture`) before sending again.
 - A blocked agent: read its pane with `utena pane capture -w WS -b NAME` first, then answer it with `utena pane send -w WS -b NAME TEXT`; TEXT is sent exactly as given (end it with a newline to submit it to a shell). Never send anything into a dialog you haven't read.
 
 ## Workspaces
