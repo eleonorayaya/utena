@@ -29,9 +29,9 @@ func artifactLabel(a api.Artifact) string {
 func artifactHidden(a api.Artifact) string {
 	switch {
 	case !textType(a.ContentType):
-		return fmt.Sprintf("%s, %d bytes: save it with utena artifact get %s %s -o FILE", a.ContentType, a.Size, a.Item, artifactLabel(a))
+		return fmt.Sprintf("%s, %d bytes: save it with utena artifact get %s %s --output FILE", a.ContentType, a.Size, a.Item, artifactLabel(a))
 	case a.Size > tuiDocLimit:
-		return fmt.Sprintf("%d bytes, over the 1 MiB the viewer opens: save it with utena artifact get %s %s -o FILE", a.Size, a.Item, artifactLabel(a))
+		return fmt.Sprintf("%d bytes, over the 1 MiB the viewer opens: save it with utena artifact get %s %s --output FILE", a.Size, a.Item, artifactLabel(a))
 	}
 	return ""
 }
