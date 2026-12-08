@@ -56,7 +56,7 @@ func newArtifact(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra
 	group := &cobra.Command{Use: "artifact", Short: "Keep files with work items on the utena server"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newArtifactAdd(e), newArtifactShow(e), newArtifactGet(e), newArtifactRm(e))
+	group.AddCommand(newArtifactNew(e), newArtifactShow(e), newArtifactGet(e), newArtifactRm(e))
 	return group
 }
 
@@ -122,15 +122,15 @@ func openUpload(path string, stdin io.Reader) (*upload, error) {
 	return u, nil
 }
 
-func newArtifactAdd(e workCtx) *cobra.Command {
+func newArtifactNew(e workCtx) *cobra.Command {
 	var c caller
 	var name, ctype string
 	cmd := &cobra.Command{
-		Use:   "add ID PATH [--name NAME] [--type TYPE]",
+		Use:   "new ID PATH [--name NAME] [--type TYPE]",
 		Short: "Upload a file (- for standard input) as an artifact of an item; the same NAME again adds a version",
 		Args:  exactlyTwo("ID", "PATH"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			const step = "add"
+			const step = "new"
 			id, path := args[0], args[1]
 			if err := api.ValidateItemID(id); err != nil {
 				return artifactUsage(cmd, step, "%v", err)
@@ -221,9 +221,8 @@ func newArtifactShow(e workCtx) *cobra.Command {
 func newArtifactGet(e workCtx) *cobra.Command {
 	var c caller
 	var output string
-	var force bool
 	cmd := &cobra.Command{
-		Use:   "get ID NAME[@N] [-o FILE]",
+		Use:   "get ID NAME[@N] [-o, --output FILE]",
 		Short: "Write an artifact's bytes to standard output or to FILE (the latest version unless @N)",
 		Args:  exactlyTwo("ID", "NAME[@N]"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -235,9 +234,9 @@ func newArtifactGet(e workCtx) *cobra.Command {
 			if err != nil {
 				return artifactUsage(cmd, step, "%v", err)
 			}
-			if output != "" && !force {
+			if output != "" {
 				if _, err := os.Lstat(output); err == nil {
-					return artifactUsage(cmd, step, "%s exists; give --force to replace it", output)
+					return artifactUsage(cmd, step, "%s exists; remove it first", output)
 				} else if !errors.Is(err, fs.ErrNotExist) {
 					return artifactUsage(cmd, step, "%v", err)
 				}
@@ -253,7 +252,7 @@ func newArtifactGet(e workCtx) *cobra.Command {
 			defer func() { _ = got.Body.Close() }()
 			if output == "" {
 				if e.lookup.env.isTerminal != nil && e.lookup.env.isTerminal() && !textType(got.ContentType) {
-					return artifactUsage(cmd, step, "%s is %s, not text: use -o FILE", args[1], got.ContentType)
+					return artifactUsage(cmd, step, "%s is %s, not text: use --output FILE", args[1], got.ContentType)
 				}
 				if _, err := io.Copy(cmd.OutOrStdout(), got.Body); err != nil {
 					printf(cmd.ErrOrStderr(), "utena: artifact %s: %v\n", step, err)
@@ -269,8 +268,7 @@ func newArtifactGet(e workCtx) *cobra.Command {
 		},
 	}
 	addCaller(cmd, &c)
-	cmd.Flags().StringVarP(&output, "o", "o", "", "write to FILE instead of standard output")
-	cmd.Flags().BoolVar(&force, "force", false, "replace FILE if it exists")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "write to FILE instead of standard output (an existing FILE is refused)")
 	return cmd
 }
 
