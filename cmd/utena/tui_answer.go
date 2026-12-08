@@ -75,7 +75,6 @@ func (a *tuiAnswer) add(s string) {
 	a.text += tuiCleanText(s)
 }
 
-// tuiCleanText keeps the line breaks of pasted or edited text and drops every other control character.
 func tuiCleanText(s string) string {
 	return tuiSafeLines(s)
 }
@@ -163,7 +162,6 @@ func (m *tuiModel) answerTextKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// editAnswer hands the text to $EDITOR (tuiOptions.editor) in a temp file and takes it back when the editor ends.
 func (m *tuiModel) editAnswer() tea.Cmd {
 	a := &m.item.ans
 	if m.opts.editor == "" || m.src.edit == nil {

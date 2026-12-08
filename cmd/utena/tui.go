@@ -64,8 +64,6 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	return model, nil
 }
 
-// editInEditor runs the editor (EDITOR split on spaces, no shell) on a private temp file holding text
-// and sends the file's content back when the editor ends. The file is removed either way.
 func editInEditor(_ context.Context, editor, text string) tea.Cmd {
 	fields := strings.Fields(editor)
 	if len(fields) == 0 {

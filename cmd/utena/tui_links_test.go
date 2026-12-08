@@ -21,7 +21,6 @@ func linkFake(notes string) *tuiFake {
 	return f
 }
 
-// openBlockedTask opens the blocked task (the fourth row on Now), which has no gate link.
 func openBlockedTask(t *testing.T, f *tuiFake, w, h int) *tuiModel {
 	t.Helper()
 	m := newTestModel(f, tuiOptions{}, w, h)

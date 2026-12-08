@@ -82,8 +82,6 @@ func ValidateAnswer(answer, text string) error {
 	return nil
 }
 
-// ValidateFeedback is ValidateText for the text of an answer, which may run over several lines:
-// a line break and a tab are allowed, any other control character is not.
 func ValidateFeedback(what, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return fmt.Errorf("%s must not be empty", what)

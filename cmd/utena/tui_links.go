@@ -30,7 +30,6 @@ type tuiOpenMsg struct {
 	err error
 }
 
-// tuiLinksIn lists the http(s) URLs in text, in order, without repeats.
 func tuiLinksIn(text string) []string {
 	var out []string
 	for _, u := range tuiURLPattern.FindAllString(text, -1) {
@@ -42,8 +41,6 @@ func tuiLinksIn(text string) []string {
 	return out
 }
 
-// tuiWebURL accepts only an absolute http or https URL with a host and no
-// white space or control character, so it can never read as an option to the opener.
 func tuiWebURL(link string) (string, bool) {
 	l := strings.ToLower(link)
 	if !strings.HasPrefix(l, "http://") && !strings.HasPrefix(l, "https://") {
@@ -59,7 +56,6 @@ func tuiWebURL(link string) (string, bool) {
 	return link, true
 }
 
-// itemLinks is the gate's link first, then the URLs in the item's notes.
 func (m *tuiModel) itemLinks() []string {
 	var out []string
 	if l := m.item.wait.link; l != "" {
@@ -94,7 +90,6 @@ func (m *tuiModel) moveLink(by int) {
 	m.item.docFail = ""
 }
 
-// linkTarget says what enter does with the selected link.
 func (m *tuiModel) linkTarget() (kind linkKind, target, reason string) {
 	link := m.selectedLink()
 	if u, ok := tuiWebURL(link); ok {
@@ -122,7 +117,6 @@ func (m *tuiModel) openHint() [2]string {
 	return [2]string{"⏎", "read"}
 }
 
-// linkHints are the hints for the link keys, when there is something to pick or copy.
 func (m *tuiModel) linkHints(hint func(key.Binding) [2]string) [][2]string {
 	var out [][2]string
 	if len(m.itemLinks()) > 1 {

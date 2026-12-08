@@ -595,7 +595,6 @@ func TestTUIAnswer_TheItemHasOneTrueStatusLineAndNoWhySection(t *testing.T) {
 func TestTUIItem_ContextLabelsArePaddedToTheWidestLabelPlusAGap(t *testing.T) {
 	t.Parallel()
 
-	// The blocked task is the fourth row on Now; its time label is "Open for", the widest.
 	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 80, 30)
 	for range 3 {
 		press(m, "down")

@@ -525,16 +525,10 @@ func (c *Client) NewWait(ctx context.Context, who, id, text, link string, signOf
 	return made.ID, nil
 }
 
-// answerReasonMax is how long the close reason of an answer may be. bd 1.3.4 kept a 70,000 character reason
-// and note when measured through its CLI (the `bd serve` path was not measured), so this is the owner's
-// figure for what a reason takes, not a limit found in bd.
 const answerReasonMax = 255
 
 const answerNoteSuffix = " (full text in the notes)"
 
-// answerReason is the close reason for an answer: "ANSWER" or "ANSWER: TEXT" while that is one line
-// of at most answerReasonMax characters; otherwise "ANSWER: FIRST LINE, cut" and a pointer to the
-// note that holds the whole text (full is true then).
 func answerReason(answer, text string) (reason string, full bool) {
 	if text == "" {
 		return answer, false

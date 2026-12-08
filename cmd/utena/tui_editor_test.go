@@ -2,8 +2,12 @@ package main
 
 import (
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -94,11 +98,76 @@ func TestTUIEditor_AnEditorReplyOutsideThePromptIsIgnored(t *testing.T) {
 	assert.Equal(t, ansKeys, m.item.ans.mode)
 }
 
-func TestTUIEditor_TheRealEditorIsRunWithoutAShellOnATempFileThatIsRemoved(t *testing.T) {
+type editRunner struct {
+	cmd tea.Cmd
+	msg tuiEditMsg
+}
+
+func (r *editRunner) Init() tea.Cmd { return r.cmd }
+
+func (r *editRunner) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m, ok := msg.(tuiEditMsg); ok {
+		r.msg = m
+		return r, tea.Quit
+	}
+	return r, nil
+}
+
+func (r *editRunner) View() tea.View { return tea.NewView("") }
+
+func runEditor(t *testing.T, editor, text string) tuiEditMsg {
+	t.Helper()
+	r := &editRunner{cmd: editInEditor(t.Context(), editor, text)}
+	_, err := tea.NewProgram(r, tea.WithInput(nil), tea.WithOutput(io.Discard)).Run()
+	require.NoError(t, err)
+	return r.msg
+}
+
+func TestTUIEditor_EditInEditorGivesTheEditorTheDraftReturnsTheEditedTextAndRemovesTheFile(t *testing.T) {
 	t.Parallel()
 
-	cmd := editInEditor(t.Context(), "", "x")
-	msg, ok := cmd().(tuiEditMsg)
+	dir := t.TempDir()
+	script := filepath.Join(dir, "editor.sh")
+	seen := filepath.Join(dir, "seen")
+	pathFile := filepath.Join(dir, "path")
+	body := "#!/bin/sh\ncp \"$2\" \"" + seen + "\"\nprintf '%s' \"$2\" > \"" + pathFile + "\"\nprintf 'appended\\n' >> \"$2\"\n"
+	require.NoError(t, os.WriteFile(script, []byte(body), 0o700))
+
+	msg := runEditor(t, script+" flag", "the draft\n")
+
+	require.NoError(t, msg.err)
+	assert.Equal(t, "the draft\nappended\n", msg.text)
+	draft, err := os.ReadFile(seen)
+	require.NoError(t, err)
+	assert.Equal(t, "the draft\n", string(draft))
+	path, err := os.ReadFile(pathFile)
+	require.NoError(t, err)
+	assert.NoFileExists(t, string(path))
+}
+
+func TestTUIEditor_EditInEditorRunsNoShellAndRemovesTheFileWhenTheEditorFails(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	script := filepath.Join(dir, "fail.sh")
+	pathFile := filepath.Join(dir, "path")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s' \"$1\" > \""+pathFile+"\"\nexit 3\n"), 0o700))
+	marker := filepath.Join(dir, "shell-ran")
+
+	msg := runEditor(t, script+" ; touch "+marker, "x")
+
+	require.Error(t, msg.err)
+	assert.NoFileExists(t, marker)
+	path, err := os.ReadFile(pathFile)
+	require.NoError(t, err)
+	assert.NotEmpty(t, string(path))
+	assert.NoFileExists(t, string(path))
+}
+
+func TestTUIEditor_EditInEditorWithAnEmptyEditorIsAnError(t *testing.T) {
+	t.Parallel()
+
+	msg, ok := editInEditor(t.Context(), "", "x")().(tuiEditMsg)
 	require.True(t, ok)
 	require.Error(t, msg.err)
 }
