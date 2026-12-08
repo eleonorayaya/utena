@@ -80,6 +80,8 @@ type tuiFake struct {
 	showFn   func(id string) (api.WorkShowResponse, error)
 	answers  [][3]string
 	answerFn func(id, answer, text string) error
+	opens    []string
+	openErr  error
 }
 
 func (f *tuiFake) source() tuiSource {
@@ -102,6 +104,10 @@ func (f *tuiFake) source() tuiSource {
 				return f.answerFn(id, answer, text)
 			}
 			return nil
+		},
+		open: func(_ context.Context, url string) error {
+			f.opens = append(f.opens, url)
+			return f.openErr
 		},
 		readDoc: func(_ context.Context, path string) ([]byte, error) {
 			f.reads = append(f.reads, path)

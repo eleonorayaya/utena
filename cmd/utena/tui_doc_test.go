@@ -126,10 +126,10 @@ func TestTUIDoc_ALinkThatIsNotAReadableMarkdownPathNeverCallsReadDoc(t *testing.
 	t.Parallel()
 
 	for link, reason := range map[string]string{
-		"https://example.invalid/plan.md": "Shown as given: not a local file path.",
-		"/work/docs/login-plan.txt":       "Shown as given: not a .md file.",
-		"plan.md#rules":                   "Shown as given: not a .md file.",
-		"file://host/plan.md":             "Shown as given: not a local file path.",
+		"ftp://example.invalid/plan.md": "Shown as given: not a local file path.",
+		"/work/docs/login-plan.txt":     "Shown as given: not a .md file.",
+		"plan.md#rules":                 "Shown as given: not a .md file.",
+		"file://host/plan.md":           "Shown as given: not a local file path.",
 	} {
 		f := &tuiFake{list: tuiFixture()}
 		f.list.WaitingOn[2].AwaitID = link

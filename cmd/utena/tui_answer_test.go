@@ -659,7 +659,7 @@ func TestTUIAnswer_TheHintsDropWholeItemsInOrder(t *testing.T) {
 		w    int
 		want string
 	}{
-		{120, " a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back"},
+		{120, " a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back"},
 		{80, " a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back"},
 		{70, " a approve • o with a note • c changes • x reject • ⏎ read • esc back"},
 		{60, " a approve • o with a note • c changes • x reject • esc back"},

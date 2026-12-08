@@ -3,7 +3,7 @@
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ /work/docs/login-plan.md                       │
                                                                     │ ⏎ read it here                                   │
                                                                     ╰──────────────────────────────────────────────────╯
@@ -33,13 +33,13 @@
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === a relative path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ docs/login-plan.md                             │
                                                                     │ ⏎ read /work/docs/login-plan.md                  │
                                                                     ╰──────────────────────────────────────────────────╯
@@ -69,13 +69,13 @@ YOUR ANSWER ──────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === a home path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ ~/notes/plan.md                                │
                                                                     │ ⏎ read /home/user/notes/plan.md                  │
                                                                     ╰──────────────────────────────────────────────────╯
@@ -105,15 +105,15 @@ YOUR ANSWER ──────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === not a path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ https://example.invalid/plan.md                │
-                                                                    │ Shown as given: not a local file path.           │
+                                                                    │ ⏎ open it in the browser                         │
                                                                     ╰──────────────────────────────────────────────────╯
                                                                     ╭─ Context ────────────────────────────────────────╮
                                                                     │ Goal     Login discovery                         │
@@ -141,13 +141,13 @@ YOUR ANSWER ──────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ open • Y copy • ↑↓ next • esc back
 === not a .md file
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ /work/docs/login-plan.txt                      │
                                                                     │ Shown as given: not a .md file.                  │
                                                                     ╰──────────────────────────────────────────────────╯
@@ -177,13 +177,13 @@ YOUR ANSWER ──────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • Y copy • ↑↓ next • esc back
 === missing
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ docs/missing.md                                │
                                                                     │ Shown as given: file not found:                  │
                                                                     │ /work/docs/missing.md                            │
@@ -213,13 +213,13 @@ YOUR ANSWER ──────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: file not found: /work/docs/missing.md
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === not readable
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ /work/docs/login-plan.md                       │
                                                                     │ Shown as given: cannot read it (permission       │
                                                                     │ denied).                                         │
@@ -249,13 +249,13 @@ YOUR ANSWER ──────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: cannot read it (permission denied).
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === not a regular file
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ /work/docs/login-plan.md                       │
                                                                     │ Shown as given: not a regular file.              │
                                                                     ╰──────────────────────────────────────────────────╯
@@ -285,13 +285,13 @@ YOUR ANSWER ──────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: not a regular file.
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === a link to a file that is not .md
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ /work/docs/login-plan.md                       │
                                                                     │ Shown as given: the link points to a file that   │
                                                                     │ is not .md.                                      │
@@ -321,13 +321,13 @@ YOUR ANSWER ──────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: the link points to a file that is not .md.
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === over the cap
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
+                                                                    ╭─ Links ──────────────────────────────────────────╮
                                                                     │ ▤ /work/docs/login-plan.md                       │
                                                                     │ Shown as given: too large to open (2000000       │
                                                                     │ bytes, limit 1 MiB).                             │
@@ -357,4 +357,4 @@ YOUR ANSWER ──────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: too large to open (2000000 bytes, limit 1 MiB).
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back

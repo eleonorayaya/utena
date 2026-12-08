@@ -52,30 +52,6 @@ func contextRows(p palette, rows [][2]string) []string {
 	return out
 }
 
-func (m *tuiModel) artifactLines(p palette, w int) []string {
-	link := tuiSafeText(m.item.wait.link)
-	if link == "" {
-		return []string{p.fg(p.muted).Render("None linked.")}
-	}
-	lines := []string{"▤ " + p.bold().Render(link)}
-	note := m.item.docFail
-	if note == "" {
-		path, reason := m.docTarget()
-		switch {
-		case reason != "":
-			note = reason
-		case path == m.item.wait.link:
-			note = "⏎ read it here"
-		default:
-			note = "⏎ read " + tuiMiddleCut(path, w-len("⏎ read "))
-		}
-	}
-	for _, l := range tuiWrapWords(note, w) {
-		lines = append(lines, p.fg(p.muted).Render(l))
-	}
-	return lines
-}
-
 func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) {
 	wt := m.item.wait
 	wide := w >= tuiWideWidth
@@ -117,7 +93,7 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 	if wide {
 		aw = rw - 4
 	}
-	artifact := m.artifactLines(p, aw)
+	artifact := m.linkLines(p, aw)
 	var rows [][2]string
 	if wt.goal.Title != "" {
 		rows = append(rows, [2]string{"Goal", wt.goal.Title})
@@ -135,7 +111,7 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 
 	if wide {
 		left := asked(lw)
-		right := tuiBox(p, "Artifacts", "", artifact, rw, len(artifact)+2, p.accent)
+		right := tuiBox(p, "Links", "", artifact, rw, len(artifact)+2, p.accent)
 		right = append(right, tuiBox(p, "Context", "", context, rw, len(context)+2, p.accent)...)
 		mid = tuiJoin([][]string{left, right}, []int{lw, rw}, "  ", max(len(left), len(right)))
 	} else {
@@ -143,7 +119,7 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 			mid = append(mid, a...)
 			mid = append(mid, "")
 		}
-		mid = append(mid, tuiRuled(p, "ARTIFACTS", w))
+		mid = append(mid, tuiRuled(p, "LINKS", w))
 		mid = append(mid, tuiIndent(artifact)...)
 		mid = append(mid, "", tuiRuled(p, "CONTEXT", w))
 		mid = append(mid, tuiIndent(context)...)

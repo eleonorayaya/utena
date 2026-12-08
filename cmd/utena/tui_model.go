@@ -25,6 +25,7 @@ type tuiSource struct {
 	show    func(ctx context.Context, id string) (api.WorkShowResponse, error)
 	readDoc func(ctx context.Context, path string) ([]byte, error)
 	answer  func(ctx context.Context, id, answer, text string) error
+	open    func(ctx context.Context, url string) error
 }
 
 type tuiOptions struct {
@@ -64,6 +65,7 @@ type tuiItem struct {
 	notes   string
 	showErr string
 	docFail string
+	link    int
 	ans     tuiAnswer
 }
 
@@ -355,6 +357,7 @@ func (m *tuiModel) findWait() (tuiWait, bool) {
 func (m *tuiModel) setWait(w tuiWait) {
 	if w.link != m.item.wait.link {
 		m.item.docFail = ""
+		m.item.link = 0
 	}
 	m.item.wait = w
 }
@@ -404,6 +407,9 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.rerenderCmd()
 	case tuiDocMsg:
 		return m, m.docReply(msg)
+	case tuiOpenMsg:
+		m.openReply(msg)
+		return m, nil
 	case tuiTickMsg:
 		return m, m.tick(msg)
 	case tuiListMsg:
@@ -577,7 +583,13 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.syncCursors()
 	case m.answerStart(k):
 	case key.Matches(k, m.keys.read):
-		return m, m.openDoc()
+		return m, m.openSelected()
+	case key.Matches(k, m.keys.linkNext):
+		m.moveLink(1)
+	case key.Matches(k, m.keys.linkPrev):
+		m.moveLink(-1)
+	case key.Matches(k, m.keys.copy):
+		return m, m.copySelected()
 	case key.Matches(k, m.keys.up) && m.itemWalks():
 		return m, m.openItem(m.itemCursor().idx-1, m.from)
 	case key.Matches(k, m.keys.down) && m.itemWalks():

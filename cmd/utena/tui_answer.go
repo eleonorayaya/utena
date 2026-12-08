@@ -289,10 +289,11 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 	case ansKeys:
 		pairs := [][2]string{{"a", "approve"}, {"o", "with a note"}, {"c", "changes"}, {"x", "reject"}}
 		withRead := slices.Clone(pairs)
-		if m.docOpenable() {
-			withRead = append(withRead, hint(m.keys.read))
+		if m.linkOpenable() {
+			withRead = append(withRead, m.openHint())
 		}
 		return [][][2]string{
+			append(slices.Concat(withRead, m.linkHints(hint)), [2]string{"↑↓", "next"}, back),
 			append(slices.Clone(withRead), [2]string{"↑↓", "next"}, back),
 			append(slices.Clone(withRead), back),
 			append(slices.Clone(pairs), back),
@@ -305,8 +306,8 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 		return [][][2]string{{hint(m.keys.quit)}}
 	case ansDone:
 		var first [][2]string
-		if m.docOpenable() {
-			first = append(first, hint(m.keys.read))
+		if m.linkOpenable() {
+			first = append(first, m.openHint())
 		}
 		return [][][2]string{append(first, back, hint(m.keys.refresh)), {back}}
 	case ansGone:

@@ -116,18 +116,6 @@ func (m *tuiModel) docHeight() int {
 	return max(m.bodyHeight(m.palette())-1, 1)
 }
 
-func (m *tuiModel) openDoc() tea.Cmd {
-	if m.item.wait.link == "" || m.item.ans.mode == ansGone {
-		return nil
-	}
-	path, reason := m.docTarget()
-	if reason != "" {
-		m.docErr = reason
-		return nil
-	}
-	return m.readDocCmd(path, false)
-}
-
 func (m *tuiModel) readDocCmd(path string, reload bool) tea.Cmd {
 	m.docGen++
 	src, ctx, gen, w, p, dark := m.src, m.ctx, m.docGen, m.w, m.palette(), m.isDark()
@@ -331,18 +319,6 @@ func (m *tuiModel) docRule(p palette, w, h int) string {
 func (m *tuiModel) viewDoc(p palette, w, bh int) []string {
 	h := max(bh-1, 1)
 	return append([]string{m.docRule(p, w, h)}, m.docLines(p, w, h)...)
-}
-
-func (m *tuiModel) docTarget() (path, reason string) {
-	return tuiDocPath(m.item.wait.link, m.opts.home, m.opts.cwd)
-}
-
-func (m *tuiModel) docOpenable() bool {
-	if m.item.ans.mode == ansGone {
-		return false
-	}
-	_, reason := m.docTarget()
-	return reason == ""
 }
 
 func (m *tuiModel) searchCount() string {

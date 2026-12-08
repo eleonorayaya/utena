@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -49,7 +50,12 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 		opts.home, _ = env.userHomeDir()
 	}
 	opts.cwd, _ = os.Getwd()
-	src := tuiSource{list: client.ListWork, show: client.ShowWork, readDoc: readLocalDoc, answer: client.AnswerWork}
+	src := tuiSource{list: client.ListWork, show: client.ShowWork, readDoc: readLocalDoc, answer: client.AnswerWork, open: func(_ context.Context, u string) error {
+		if env.openURL == nil {
+			return errors.New("no way to open a link here")
+		}
+		return env.openURL(u)
+	}}
 	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
 	return model, nil

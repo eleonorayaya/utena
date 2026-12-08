@@ -2,7 +2,7 @@
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
-WHAT IS ASKED ────────────────────────────────────────────────────  ╭─ Artifacts ──────────────────────────────────────╮
+WHAT IS ASKED ────────────────────────────────────────────────────  ╭─ Links ──────────────────────────────────────────╮
   The client would find the login server from the server            │ ▤ docs/login-plan.md                             │
   address.                                                          │ ⏎ read /work/docs/login-plan.md                  │
   The stricter of the two bypass lists would win.                   ╰──────────────────────────────────────────────────╯
@@ -32,4 +32,4 @@ WHAT IS ASKED ──────────────────────
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back

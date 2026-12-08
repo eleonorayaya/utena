@@ -32,6 +32,9 @@ type tuiKeys struct {
 	next      key.Binding
 	prev      key.Binding
 	read      key.Binding
+	linkNext  key.Binding
+	linkPrev  key.Binding
+	copy      key.Binding
 	approve   key.Binding
 	note      key.Binding
 	changes   key.Binding
@@ -69,7 +72,10 @@ func newTuiKeys() tuiKeys {
 		right:     key.NewBinding(key.WithKeys("right", "l"), key.WithHelp("→ l", "right")),
 		next:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "next match")),
 		prev:      key.NewBinding(key.WithKeys("N"), key.WithHelp("N", "previous match")),
-		read:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎", "read")),
+		read:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("⏎", "read or open the link")),
+		linkNext:  key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "link")),
+		linkPrev:  key.NewBinding(key.WithKeys("shift+tab")),
+		copy:      key.NewBinding(key.WithKeys("Y"), key.WithHelp("Y", "copy")),
 		approve:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
 		note:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "approve with a note")),
 		changes:   key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "request changes")),
@@ -87,7 +93,7 @@ func (k tuiKeys) goalHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) itemHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.read, k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.read, k.linkNext, k.copy, k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) answerHelp() []key.Binding {

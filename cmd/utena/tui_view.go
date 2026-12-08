@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -187,10 +188,14 @@ func (m *tuiModel) hintsLine(p palette) string {
 		tries = m.answerHints(hint)
 	case m.screen == screenItem:
 		first := [][2]string{{"↑↓", "next"}}
-		if m.docOpenable() {
-			first = append(first, hint(m.keys.read))
+		if m.linkOpenable() {
+			first = append(first, m.openHint())
 		}
-		tries = [][][2]string{core(append(first, hint(m.keys.back))...), core([2]string{"↑↓", "next"}, hint(m.keys.back))}
+		tries = [][][2]string{
+			core(append(slices.Concat(first, m.linkHints(hint)), hint(m.keys.back))...),
+			core(append(first, hint(m.keys.back))...),
+			core([2]string{"↑↓", "next"}, hint(m.keys.back)),
+		}
 	case m.screen == screenGoal:
 		tries = [][][2]string{
 			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.filter), hint(m.keys.back)),

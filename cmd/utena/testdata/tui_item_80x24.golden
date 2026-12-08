@@ -6,7 +6,7 @@ WHAT IS ASKED ──────────────────────
   The client would find the login server from the server address.
   The stricter of the two bypass lists would win.
 
-ARTIFACTS ──────────────────────────────────────────────────────────────────────
+LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ docs/login-plan.md
   ⏎ read /work/docs/login-plan.md
 
