@@ -20,7 +20,7 @@ If `utena` is not found, or `utena skill show` fails, utena is missing or older 
 === plugins/utena/skills/work/SKILL.md
 ---
 name: work
-description: Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take, show, note, close, new, assign, wait, watch; close lines and draft PR hand-over. Use when a task id is involved.
+description: Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take/show/note/close/new/assign/release/wait/watch; close lines and hand-over. Use when a task id is involved.
 ---
 
 Run `utena skill show work` and follow the guide it prints. The guide comes from the installed utena CLI, so it describes the commands of that version.
@@ -30,7 +30,7 @@ If `utena` is not found, or `utena skill show work` fails, utena is missing or o
 === plugins/utena/skills/agents/SKILL.md
 ---
 name: agents
-description: Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent run/send/wait/park/rm, pane capture/send.
+description: Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent new/send/wait/park/log/answer/rm.
 ---
 
 Run `utena skill show agents` and follow the guide it prints. The guide comes from the installed utena CLI, so it describes the commands of that version.
@@ -48,7 +48,7 @@ If `utena` is not found, or `utena skill show agents` fails, utena is missing or
     {
       "name": "utena",
       "source": "./plugins/utena",
-      "description": "A skill that says when to use utena and points at the guide the installed CLI prints"
+      "description": "Three skills (guide, work, agents) that say when to use utena and point at the guides the installed CLI prints"
     }
   ]
 }

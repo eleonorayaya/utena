@@ -126,6 +126,54 @@ func TestSkillTable_DescriptionsAreOneStringAndNameNoRole(t *testing.T) {
 	}
 }
 
+// descriptionRefs are the "GROUP a/b/c" lists in a description: each name must be a current command of the group.
+var descriptionRefs = regexp.MustCompile(`\b([a-z]+) ([a-z]+(?:/[a-z]+)+)`)
+
+func TestSkillTable_DescriptionsNameCurrentCommands(t *testing.T) {
+	t.Parallel()
+
+	root := skillRoot()
+	for _, s := range skills {
+		for _, ref := range guideRefs(root, s.description) {
+			if ref.cmd == nil {
+				t.Errorf("%s: the description names no current command: %q", skillName(s), ref.span)
+			}
+		}
+		for _, m := range descriptionRefs.FindAllStringSubmatch(s.description, -1) {
+			group, _, err := root.Find([]string{m[1]})
+			if err != nil || group == root || hiddenCommand(group) {
+				t.Errorf("%s: the description lists %q, but %s is not a current command group", skillName(s), m[0], m[1])
+				continue
+			}
+			for _, name := range strings.Split(m[2], "/") {
+				if sub, _, err := group.Find([]string{name}); err != nil || sub == group || hiddenCommand(sub) {
+					t.Errorf("%s: the description names %s %s, which is not a current command", skillName(s), m[1], name)
+				}
+			}
+		}
+		for _, c := range root.Commands() {
+			if hiddenCommand(c) && regexp.MustCompile(`\b`+c.Name()+`\b`).MatchString(s.description) {
+				t.Errorf("%s: the description names %q, a removed or hidden command", skillName(s), c.Name())
+			}
+		}
+	}
+}
+
+func TestGuideRefs_ACapitalisedTokenAfterAGroupNamesNoCommand(t *testing.T) {
+	t.Parallel()
+
+	root := skillRoot()
+	for _, span := range []string{"utena agent Frobnicate WS.NAME", "utena work ID", "utena workspace Frob"} {
+		refs := guideRefs(root, "Run `"+span+"`.")
+		if len(refs) != 1 || refs[0].cmd != nil {
+			t.Errorf("%q resolved to a command", span)
+		}
+	}
+	if refs := guideRefs(root, "Run `utena agent log WS.NAME`."); len(refs) != 1 || refs[0].cmd == nil {
+		t.Error("a real command after a group does not resolve")
+	}
+}
+
 func TestSkillGuide_EveryCommandAndFlagExists(t *testing.T) {
 	t.Parallel()
 

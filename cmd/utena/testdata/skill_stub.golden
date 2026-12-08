@@ -14,7 +14,7 @@ If `utena` is not found, or `utena skill show` fails, utena is missing or older 
 === utena-work
 ---
 name: utena-work
-description: Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take, show, note, close, new, assign, wait, watch; close lines and draft PR hand-over. Use when a task id is involved.
+description: Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take/show/note/close/new/assign/release/wait/watch; close lines and hand-over. Use when a task id is involved.
 metadata:
   utena-stub: "2"
 ---
@@ -27,7 +27,7 @@ If `utena` is not found, or `utena skill show work` fails, utena is missing or o
 === utena-agents
 ---
 name: utena-agents
-description: Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent run/send/wait/park/rm, pane capture/send.
+description: Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent new/send/wait/park/log/answer/rm.
 metadata:
   utena-stub: "2"
 ---

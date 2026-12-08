@@ -95,7 +95,9 @@ func resolveRef(root *cobra.Command, tokens []spanToken, span string, pos int, b
 	switch {
 	case err != nil:
 	case len(left) == 0:
-		if !hiddenCommand(found) {
+		// A placeholder (capitalised) token right after a group is not a subcommand name: the span names no command.
+		placeholderAfterGroup := found != root && len(found.Commands()) > 0 && i < len(tokens) && !tokens[i].quoted && startsUpper(tokens[i].text)
+		if !hiddenCommand(found) && !placeholderAfterGroup {
 			ref.cmd = found
 		}
 	case found.CommandPath() == "utena skill show" && len(left) == 1 && skillByArg(left[0]) != nil:
@@ -113,6 +115,8 @@ func hiddenCommand(c *cobra.Command) bool {
 	}
 	return false
 }
+
+func startsUpper(s string) bool { return s != "" && s[0] >= 'A' && s[0] <= 'Z' }
 
 type spanToken struct {
 	text   string
