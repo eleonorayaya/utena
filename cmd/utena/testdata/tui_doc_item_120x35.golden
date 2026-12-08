@@ -1,20 +1,20 @@
 === a path that is its own text
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it. Any        │ ⏎ read it here                                   │
-  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
-  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
-  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ /work/docs/login-plan.md                       │
+                                                                    │ ⏎ read it here                                   │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -33,24 +33,24 @@ WHY IT IS HERE ─────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === a relative path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ docs/login-plan.md                             │
-  Work waits on your answer and cannot go on without it. Any        │ ⏎ read /work/docs/login-plan.md                  │
-  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
-  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
-  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ docs/login-plan.md                             │
+                                                                    │ ⏎ read /work/docs/login-plan.md                  │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -69,24 +69,24 @@ WHY IT IS HERE ─────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === a home path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ ~/notes/plan.md                                │
-  Work waits on your answer and cannot go on without it. Any        │ ⏎ read /home/user/notes/plan.md                  │
-  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
-  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
-  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ ~/notes/plan.md                                │
+                                                                    │ ⏎ read /home/user/notes/plan.md                  │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -105,24 +105,24 @@ WHY IT IS HERE ─────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === not a path
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ https://example.invalid/plan.md                │
-  Work waits on your answer and cannot go on without it. Any        │ Shown as given: not a local file path.           │
-  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
-  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
-  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ https://example.invalid/plan.md                │
+                                                                    │ ⏎ open it in the browser                         │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -141,24 +141,24 @@ WHY IT IS HERE ─────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ open • Y copy • ↑↓ next • esc back
 === not a .md file
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.txt                      │
-  Work waits on your answer and cannot go on without it. Any        │ Shown as given: not a .md file.                  │
-  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
-  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
-  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ /work/docs/login-plan.txt                      │
+                                                                    │ Shown as given: not a .md file.                  │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -177,25 +177,25 @@ WHY IT IS HERE ─────────────────────�
 
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
- a approve • o with a note • c changes • x reject • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • Y copy • ↑↓ next • esc back
 === missing
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ docs/missing.md                                │
-  Work waits on your answer and cannot go on without it. Any        │ Shown as given: file not found:                  │
-  answer closes the question and lets the work go on; utena         │ /work/docs/missing.md                            │
-  gives the answer no other meaning. Your answer and text are       ╰──────────────────────────────────────────────────╯
-  recorded on the question (utena work show ut-g3).                 ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ docs/missing.md                                │
+                                                                    │ Shown as given: file not found:                  │
+                                                                    │ /work/docs/missing.md                            │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -213,25 +213,25 @@ WHY IT IS HERE ─────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: file not found: /work/docs/missing.md
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === not readable
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it. Any        │ Shown as given: cannot read it (permission       │
-  answer closes the question and lets the work go on; utena         │ denied).                                         │
-  gives the answer no other meaning. Your answer and text are       ╰──────────────────────────────────────────────────╯
-  recorded on the question (utena work show ut-g3).                 ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ /work/docs/login-plan.md                       │
+                                                                    │ Shown as given: cannot read it (permission       │
+                                                                    │ denied).                                         │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -249,24 +249,24 @@ WHY IT IS HERE ─────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: cannot read it (permission denied).
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === not a regular file
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it. Any        │ Shown as given: not a regular file.              │
-  answer closes the question and lets the work go on; utena         ╰──────────────────────────────────────────────────╯
-  gives the answer no other meaning. Your answer and text are       ╭─ Context ────────────────────────────────────────╮
-  recorded on the question (utena work show ut-g3).                 │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ /work/docs/login-plan.md                       │
+                                                                    │ Shown as given: not a regular file.              │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -285,25 +285,25 @@ WHY IT IS HERE ─────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: not a regular file.
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === a link to a file that is not .md
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it. Any        │ Shown as given: the link points to a file that   │
-  answer closes the question and lets the work go on; utena         │ is not .md.                                      │
-  gives the answer no other meaning. Your answer and text are       ╰──────────────────────────────────────────────────╯
-  recorded on the question (utena work show ut-g3).                 ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ /work/docs/login-plan.md                       │
+                                                                    │ Shown as given: the link points to a file that   │
+                                                                    │ is not .md.                                      │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -321,25 +321,25 @@ WHY IT IS HERE ─────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: the link points to a file that is not .md.
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back
 === over the cap
  utena  Now › Item                                                                                 4 wait on you  14:33 
  Find the login server from the server address?
-  sign-off   waiting on you   Goal: Login discovery 
+  sign-off   Goal: Login discovery 
 
-                                                                    ╭─ Artifacts ──────────────────────────────────────╮
-WHY IT IS HERE ───────────────────────────────────────────────────  │ ▤ /work/docs/login-plan.md                       │
-  Work waits on your answer and cannot go on without it. Any        │ Shown as given: too large to open (2000000       │
-  answer closes the question and lets the work go on; utena         │ bytes, limit 1 MiB).                             │
-  gives the answer no other meaning. Your answer and text are       ╰──────────────────────────────────────────────────╯
-  recorded on the question (utena work show ut-g3).                 ╭─ Context ────────────────────────────────────────╮
-                                                                    │ Goal    Login discovery                          │
-                                                                    │ Task    Build the discovery step                 │
-                                                                    │ Project demo                                     │
-                                                                    │ Waiting 5 h                                      │
-                                                                    │ Id      ut-g3                                    │
+                                                                    ╭─ Links ──────────────────────────────────────────╮
+                                                                    │ ▤ /work/docs/login-plan.md                       │
+                                                                    │ Shown as given: too large to open (2000000       │
+                                                                    │ bytes, limit 1 MiB).                             │
                                                                     ╰──────────────────────────────────────────────────╯
-
+                                                                    ╭─ Context ────────────────────────────────────────╮
+                                                                    │ Goal     Login discovery                         │
+                                                                    │ Task     Build the discovery step                │
+                                                                    │ Project  demo                                    │
+                                                                    │ Status   Sign-off asked of you                   │
+                                                                    │ Waiting  5 h                                     │
+                                                                    │ Id       ut-g3                                   │
+                                                                    ╰──────────────────────────────────────────────────╯
 
 
 
@@ -357,4 +357,4 @@ WHY IT IS HERE ─────────────────────�
 YOUR ANSWER ────────────────────────────────────────────────────────────────────────────────────────────────────────────
   a approve    o approve with a note    c request changes    x reject
  Shown as given: too large to open (2000000 bytes, limit 1 MiB).
- a approve • o with a note • c changes • x reject • ⏎ read • ↑↓ next • esc back
+ a approve • o with a note • c changes • x reject • ⏎ read • Y copy • ↑↓ next • esc back

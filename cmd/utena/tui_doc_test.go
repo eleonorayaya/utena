@@ -126,10 +126,10 @@ func TestTUIDoc_ALinkThatIsNotAReadableMarkdownPathNeverCallsReadDoc(t *testing.
 	t.Parallel()
 
 	for link, reason := range map[string]string{
-		"https://example.invalid/plan.md": "Shown as given: not a local file path.",
-		"/work/docs/login-plan.txt":       "Shown as given: not a .md file.",
-		"plan.md#rules":                   "Shown as given: not a .md file.",
-		"file://host/plan.md":             "Shown as given: not a local file path.",
+		"ftp://example.invalid/plan.md": "Shown as given: not a local file path.",
+		"/work/docs/login-plan.txt":     "Shown as given: not a .md file.",
+		"plan.md#rules":                 "Shown as given: not a .md file.",
+		"file://host/plan.md":           "Shown as given: not a local file path.",
 	} {
 		f := &tuiFake{list: tuiFixture()}
 		f.list.WaitingOn[2].AwaitID = link
@@ -651,4 +651,55 @@ func reSGR(s string) string {
 		out.WriteByte(s[i])
 	}
 	return out.String()
+}
+
+func TestTUIDoc_VimPagingKeysMoveByPageHalfPageAndEnds(t *testing.T) {
+	t.Parallel()
+
+	m := openViewer(t, docFake(longDoc(200)), tuiOptions{}, 80, 24)
+	h, total := m.docHeight(), len(m.doc.lines)
+	require.Greater(t, total, 4*h)
+	press(m, "ctrl+f")
+	assert.Equal(t, h, m.doc.y)
+	press(m, "ctrl+f")
+	assert.Equal(t, 2*h, m.doc.y)
+	press(m, "ctrl+b")
+	assert.Equal(t, h, m.doc.y)
+	press(m, "ctrl+d")
+	assert.Equal(t, h+h/2, m.doc.y)
+	press(m, "ctrl+u")
+	press(m, "ctrl+u")
+	assert.Equal(t, h+h/2-2*(h/2), m.doc.y)
+	press(m, "G")
+	assert.Equal(t, total-h, m.doc.y)
+	press(m, "ctrl+d")
+	assert.Equal(t, total-h, m.doc.y, "clamped at the bottom")
+	press(m, "g")
+	assert.Equal(t, 0, m.doc.y)
+	press(m, "ctrl+u")
+	assert.Equal(t, 0, m.doc.y, "clamped at the top")
+	press(m, "pgdown")
+	assert.Equal(t, h, m.doc.y, "PgDn is kept")
+	press(m, "pgup")
+	assert.Equal(t, 0, m.doc.y, "PgUp is kept")
+	assert.Equal(t, screenDoc, m.screen, "g is the top here, not the Goals screen")
+}
+
+func TestTUIDoc_GAndCtrlKeysAreTextWhileSearching(t *testing.T) {
+	t.Parallel()
+
+	m := openViewer(t, docFake(longDoc(200)), tuiOptions{}, 80, 24)
+	press(m, "/")
+	press(m, "g")
+	assert.Equal(t, "g", m.doc.query)
+	assert.Equal(t, screenDoc, m.screen)
+}
+
+func TestTUIDoc_TheHelpListsTheVimKeys(t *testing.T) {
+	t.Parallel()
+
+	m := openViewer(t, docFake(longDoc(200)), tuiOptions{}, 100, 40)
+	press(m, "?")
+	view := plain(m)
+	viewHas(t, view, "ctrl+f", "ctrl+d", "ctrl+u", "g home", "G end")
 }

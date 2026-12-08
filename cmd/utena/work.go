@@ -712,7 +712,7 @@ func newWorkClose(e workCtx) *cobra.Command {
 						return workUsage(cmd, "close", "%v", err)
 					}
 				}
-				if cmd.Flags().Changed("reason") {
+				if cmd.Flags().Changed("reason") && !cmd.Flags().Changed("answer") {
 					if err := api.ValidateText("REASON", reason); err != nil {
 						return workUsage(cmd, "close", "%v", err)
 					}

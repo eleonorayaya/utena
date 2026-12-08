@@ -9,7 +9,7 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 
 ## When to reach for utena (started by utena, or asked to)
 - You were handed a task or told to take work: do it as below.
-- The job splits into parts for other agents: split it and hand the parts out.
+- The job splits into parts: hand them to other agents.
 - Another agent may be stuck or blocked: look at it.
 - You need a person's answer, or an outside event, before you go on: say so on the task and wait.
 
@@ -17,7 +17,7 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 1. `utena work take ID` claims a task you were given. `utena work take` alone claims a ready task that matches your tags, and only an agent started with `--tag` can use it. It prints `ID<TAB>TITLE`; nothing printed: nothing to do, end your turn.
 2. `utena work show ID`: the notes say what to do and where.
 3. Work. Record progress with `utena work note ID 'one line'`.
-4. Done: `utena work close ID --reason 'RESULT'`, in the format your task's notes give (the orchestrator reads only the reason). Closing releases whatever waits on it.
+4. Done: `utena work close ID --reason 'RESULT'`, as your task's notes say (the orchestrator reads only the reason). Closing releases what waits on it.
 5. Blocked: don't close. `utena work note ID 'what is missing'`, then `utena work tag ID blocked`.
 6. Waiting for a person or something outside utena: `utena work wait ID 'WHAT' --link URL` prints the id of a wait; the task stays blocked until that id is closed. Add `--sign-off` for a question a person answers with `utena work close ID --answer approved|changes|rejected`.
 
