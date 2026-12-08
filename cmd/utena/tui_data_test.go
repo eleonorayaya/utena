@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -16,14 +17,19 @@ func TestDeriveTuiData_WaitsAreOrderedAndPairedWithTheirGoal(t *testing.T) {
 		ids = append(ids, w.id)
 		kinds = append(kinds, w.kind)
 	}
-	equal(t, []string{"ut-g3", "ut-g2", "ut-g1", "ut-p4.1"}, ids)
-	equal(t, []string{"sign-off", "sign-off", "sign-off", "blocked"}, kinds)
+	equal(t, []string{"ut-g3", "ut-g2", "ut-g1"}, ids)
+	equal(t, []string{"sign-off", "sign-off", "sign-off"}, kinds)
 	first := data.waits[0]
 	equal(t, "ut-p3.1", first.task.ID)
 	equal(t, "Login discovery", first.goal.Title)
 	equal(t, "demo", first.project)
 	equal(t, "docs/login-plan.md", first.link)
-	last := data.waits[3]
+	var work []string
+	for _, w := range data.working {
+		work = append(work, w.kind+":"+w.id)
+	}
+	equal(t, []string{"task:ut-p5.1", "task:ut-p6.1", "task:ut-p7.1", "blocked:ut-p4.1"}, work)
+	last := data.working[3]
 	equal(t, "Retry queue for outbound mail", last.goal.Title)
 	equal(t, "ut-p4.1", last.task.ID)
 }
@@ -82,7 +88,8 @@ func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
 			t.Parallel()
 
 			var got []string
-			for _, w := range deriveTuiData(tt.list).waits {
+			data := deriveTuiData(tt.list)
+			for _, w := range slices.Concat(data.waits, data.working) {
 				got = append(got, w.kind+":"+w.id)
 			}
 			equal(t, tt.want, got)

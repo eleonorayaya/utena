@@ -228,7 +228,7 @@ func checkShape(t *testing.T, view string, w, h int) {
 	}
 }
 
-func TestTUIModel_NowAndItemMatchTheGoldens(t *testing.T) {
+func TestTUIModel_HomeAndItemMatchTheGoldens(t *testing.T) {
 	t.Parallel()
 
 	for _, size := range [][2]int{{120, 35}, {80, 24}, {60, 14}} {
@@ -239,7 +239,7 @@ func TestTUIModel_NowAndItemMatchTheGoldens(t *testing.T) {
 		m := newTestModel(f, tuiOptions{}, w, h)
 		now := plain(m)
 		checkShape(t, now, w, h)
-		golden(t, fmt.Sprintf("tui_now_%dx%d", w, h), now)
+		golden(t, fmt.Sprintf("tui_home_%dx%d", w, h), now)
 
 		settle(m, press(m, "enter"))
 		item := plain(m)
@@ -281,7 +281,7 @@ func TestTUIModel_RefreshCallsTheSourceOnceAndKeepsTheCursorByID(t *testing.T) {
 	equal(t, 1, f.lists)
 	equal(t, "ut-g2", m.now.id)
 	equal(t, m.data.waits[m.now.idx].id, "ut-g2")
-	equal(t, 5, len(m.data.waits))
+	equal(t, 4, len(m.data.waits))
 	equal(t, 0, len(f.shows))
 }
 

@@ -1,5 +1,5 @@
 === a path that is its own text
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -14,7 +14,7 @@ YOUR ANSWER ──────────────────────�
   c request changes   x reject
  a approve • o with a note • c changes • x reject • esc back
 === a relative path
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -29,7 +29,7 @@ YOUR ANSWER ──────────────────────�
   c request changes   x reject
  a approve • o with a note • c changes • x reject • esc back
 === a home path
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -44,7 +44,7 @@ YOUR ANSWER ──────────────────────�
   c request changes   x reject
  a approve • o with a note • c changes • x reject • esc back
 === not a path
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -59,7 +59,7 @@ YOUR ANSWER ──────────────────────�
   c request changes   x reject
  a approve • o with a note • c changes • x reject • esc back
 === not a .md file
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -74,7 +74,7 @@ YOUR ANSWER ──────────────────────�
   c request changes   x reject
  a approve • o with a note • c changes • x reject • esc back
 === missing
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -89,7 +89,7 @@ YOUR ANSWER ──────────────────────�
  Shown as given: file not found: /work/docs/missing.md
  a approve • o with a note • c changes • x reject • esc back
 === not readable
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -104,7 +104,7 @@ YOUR ANSWER ──────────────────────�
  Shown as given: cannot read it (permission denied).
  a approve • o with a note • c changes • x reject • esc back
 === not a regular file
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -119,7 +119,7 @@ YOUR ANSWER ──────────────────────�
  Shown as given: not a regular file.
  a approve • o with a note • c changes • x reject • esc back
 === a link to a file that is not .md
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 
@@ -134,7 +134,7 @@ YOUR ANSWER ──────────────────────�
  Shown as given: the link points to a file that is not .md.
  a approve • o with a note • c changes • x reject • esc back
 === over the cap
- utena  Now › Item                     4 wait on you  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
   sign-off   Goal: Login discovery 
 

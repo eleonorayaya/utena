@@ -133,35 +133,41 @@ func (m *tuiModel) header(p palette) string {
 	var tabs string
 	switch {
 	case m.screen == screenDoc && !m.help:
-		names := []string{"Now", "Item"}
+		names := []string{"Home", "Item"}
 		if m.from == screenGoal {
 			names = []string{"Goals", "Goal", "Item"}
 		}
 		tabs = crumb(append(names, filepath.Base(m.doc.path))...)
 	case m.help || m.screen == screenNow:
-		tabs = tab("Now", m.screen == screenNow) + tab("Goals", false)
+		tabs = tab("Home", m.screen == screenNow) + tab("Goals", false)
 		if m.help {
-			tabs = tab("Now", false) + tab("Goals", false)
+			tabs = tab("Home", false) + tab("Goals", false)
 		}
 	case m.screen == screenGoals:
-		tabs = tab("Now", false) + tab("Goals", true)
+		tabs = tab("Home", false) + tab("Goals", true)
 	case m.screen == screenGoal:
 		tabs = crumb("Goals", "Goal")
 	case m.from == screenGoal:
 		tabs = crumb("Goals", "Goal", "Item")
 	default:
-		tabs = crumb("Now", "Item")
+		tabs = crumb("Home", "Item")
 	}
-	n := len(m.data.waits)
-	count := strconv.Itoa(n) + " wait on you"
-	if n == 1 {
-		count = "1 waits on you"
+	var counts []string
+	if n := m.countKind(kindSignOff); n > 0 {
+		counts = append(counts, strconv.Itoa(n)+" to approve")
+	}
+	if n := len(m.data.waits) - m.countKind(kindSignOff); n > 0 {
+		counts = append(counts, strconv.Itoa(n)+" to do")
+	}
+	count := ""
+	if len(counts) > 0 {
+		count = p.pill(strings.Join(counts, " · "), pillWait)
 	}
 	clock := p.onBar(p.muted, false).Render(" " + m.clock().Format("15:04") + " ")
-	right := p.pill(count, pillWait) + clock
+	right := count + clock
 	gap := m.w - ansi.StringWidth(left) - ansi.StringWidth(tabs) - ansi.StringWidth(right)
 	if gap < 1 {
-		right = p.pill(count, pillWait)
+		right = count
 		gap = m.w - ansi.StringWidth(left) - ansi.StringWidth(tabs) - ansi.StringWidth(right)
 	}
 	return ansi.Truncate(left+tabs+p.onBar(p.muted, false).Render(strings.Repeat(" ", max(gap, 0)))+right, m.w, "")
@@ -204,7 +210,7 @@ func (m *tuiModel) hintsLine(p palette) string {
 	default:
 		other := hint(m.keys.toGoals)
 		if m.screen == screenGoals {
-			other = [2]string{"n", "Now"}
+			other = [2]string{"n", "Home"}
 		}
 		tries = [][][2]string{
 			core([2]string{"↑↓", "move"}, hint(m.keys.open), other, hint(m.keys.filter)),
@@ -260,19 +266,6 @@ func (m *tuiModel) viewHelp(p palette, w, bh int) []string {
 	return out
 }
 
-func splitRows(avail, a, b, minB int) (int, int) {
-	if a+b <= avail {
-		return a, b
-	}
-	rb := min(b, max(minB, avail/3))
-	ra := avail - rb
-	if a < ra {
-		ra = a
-		rb = min(b, avail-a)
-	}
-	return max(ra, 0), max(rb, 0)
-}
-
 func windowed(p palette, blocks [][]string, sel, per, room int) []string {
 	if per < 1 || room < 1 {
 		return nil
@@ -301,32 +294,40 @@ func flatten(blocks [][]string) []string {
 	return out
 }
 
-func (m *tuiModel) waitBlocks(p palette, w int, two bool) [][]string {
-	waits := m.visWaits()
-	blocks := make([][]string, 0, len(waits))
-	for i, wt := range waits {
-		sel := i == m.now.idx
-		mark := m.mark(sel, "w:"+wt.id)
-		right := p.fg(p.muted).Render(waitSince(wt, m.clock()) + " ")
-		block := []string{tuiLine(p, sel, w, right, tuiSeg{mark, p.accent, true}, tuiSeg{tuiFit(wt.kind, 9) + " ", p.kindColor(wt.kind), false}, tuiSeg{wt.title, nil, true})}
-		if two {
-			meta := ""
-			if wt.goal.Title != "" {
-				meta = "Goal: " + wt.goal.Title
-			}
-			if wt.link != "" {
-				if meta != "" {
-					meta += " · "
-				}
-				meta += tuiSafeText(wt.link)
-			}
-			if meta != "" {
-				block = append(block, tuiLine(p, false, w, "", tuiSeg{"            ", nil, false}, tuiSeg{meta, p.muted, false}))
-			}
-		}
-		blocks = append(blocks, block)
+// homeSection is one block of Home: its heading and rows.
+type homeSection struct {
+	title string
+	rows  []tuiWait
+	two   bool
+}
+
+func (m *tuiModel) homeRow(p palette, w int, wt tuiWait, sel, two bool) []string {
+	mark := tuiSeg{m.mark(sel, "w:"+wt.id), p.accent, true}
+	if !two {
+		return []string{m.workingLine(p, w, wt, sel, mark)}
 	}
-	return blocks
+	right := p.fg(p.wait).Render(waitSince(wt, m.clock()) + " ")
+	block := []string{tuiLine(p, sel, w, right, mark, tuiSeg{wt.title, nil, true})}
+	if wt.link != "" {
+		block = append(block, tuiLine(p, false, w, "", tuiSeg{"  ▤ " + tuiSafeText(wt.link), p.muted, false}))
+	}
+	return block
+}
+
+// workingLine is one dim line: the title, then who and the workspace on the
+// right, and `blocked` in the warm colour when the task is tagged.
+func (m *tuiModel) workingLine(p palette, w int, wt tuiWait, sel bool, mark tuiSeg) string {
+	right := ""
+	if wt.kind == kindBlocked {
+		right = p.fg(p.goalColor(goalBlocked)).Render(goalBlocked) + " "
+	}
+	if who := whoName(wt.task.Assignee); who != "" {
+		right += p.fg(p.muted).Render(who + " ")
+		if ws, _, ok := strings.Cut(wt.task.Assignee, "."); ok && !strings.HasPrefix(wt.task.Assignee, "person:") {
+			right += p.fg(p.faint).Render(ws + " ")
+		}
+	}
+	return tuiLine(p, sel, w, right, mark, tuiSeg{wt.title, p.muted, false})
 }
 
 func (m *tuiModel) mark(sel bool, key string) string {
@@ -339,7 +340,7 @@ func (m *tuiModel) mark(sel bool, key string) string {
 	return "  "
 }
 
-func (m *tuiModel) goalLines(p palette, w int, long, pick bool, goals []tuiGoal) []string {
+func (m *tuiModel) goalLines(p palette, w int, long bool, goals []tuiGoal) []string {
 	lines := make([]string, 0, len(goals))
 	for i, g := range goals {
 		var counts []string
@@ -359,15 +360,12 @@ func (m *tuiModel) goalLines(p palette, w int, long, pick bool, goals []tuiGoal)
 		if count != "" {
 			count += " "
 		}
-		sel := pick && i == m.goals.idx
+		sel := i == m.goals.idx
 		state := tuiSeg{strings.Repeat(" ", 10), nil, false}
 		if g.hasBlocked() {
 			state = tuiSeg{"● " + tuiFit(goalBlocked, 7) + " ", p.goalColor(goalBlocked), false}
 		}
-		parts := []tuiSeg{state, {g.item.Title, nil, true}}
-		if pick {
-			parts = append([]tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}}, parts...)
-		}
+		parts := []tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}, state, {g.item.Title, nil, true}}
 		lines = append(lines, tuiLine(p, sel, w, p.fg(p.muted).Render(count), parts...))
 	}
 	return lines
@@ -396,63 +394,52 @@ func (m *tuiModel) taskLine(p palette, sel bool, w int, t tuiTask) string {
 }
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
-	wide := w >= tuiWideWidth
-	waits, flight := m.visWaits(), m.visFlight()
-	out := []string{tuiRuled(p, "WAITS ON YOU  "+strconv.Itoa(len(waits)), w)}
-	per := 1
-	if wide {
-		per = 2
-	}
-	empty := func(text string) []string { return []string{p.fg(p.muted).Render("  " + text)} }
-	goalsNone := "No Goals in flight."
-	if m.filter != "" {
-		goalsNone = "No match."
-	}
-	waitsNone := "Nothing waits on you."
-	if m.filter != "" {
-		waitsNone = "No match."
-	}
-	if wide {
-		goalsH := 3
-		if len(flight) > 0 {
-			goalsH = min(len(flight)+2, max(4, bh/3))
+	approve, todo, working := m.visHome()
+	sections := []homeSection{{"TO APPROVE", approve, true}, {"TO DO", todo, true}, {"WORKING NOW", working, false}}
+	var lines []string
+	var starts, ends []int // the first line and the end of each row in lines
+	idx := 0
+	for _, s := range sections {
+		if len(s.rows) == 0 {
+			continue
 		}
-		room := bh - 1 - 1 - goalsH
-		if len(waits) == 0 {
-			out = append(out, empty(waitsNone)...)
-		} else {
-			out = append(out, windowed(p, m.waitBlocks(p, w, true), m.now.idx, per, room)...)
+		if len(lines) > 0 {
+			lines = append(lines, "")
 		}
-		out = append(out, "")
-		goals := m.goalLines(p, w-4, true, false, flight)
-		if len(goals) == 0 {
-			goals = []string{p.fg(p.muted).Render(goalsNone)}
+		lines = append(lines, tuiRuled(p, s.title+"  "+strconv.Itoa(len(s.rows)), w))
+		for _, wt := range s.rows {
+			starts = append(starts, len(lines))
+			lines = append(lines, m.homeRow(p, w, wt, idx == m.now.idx, s.two)...)
+			ends = append(ends, len(lines))
+			idx++
 		}
-		if len(goals) > goalsH-2 {
-			goals = append(goals[:max(goalsH-3, 0)], tuiMore(p, len(goals)-max(goalsH-3, 0)))
+	}
+	if len(starts) == 0 {
+		none := "Nothing needs you and nothing is running."
+		if m.filter != "" {
+			none = "No match."
 		}
-		return append(out, tuiBox(p, "Goals in flight", strconv.Itoa(len(flight)), goals, w, goalsH, p.accentAlt)...)
+		return []string{p.fg(p.muted).Render("  " + none)}
 	}
-	avail := bh - 3
-	waitRows, goalRows := splitRows(avail, max(len(waits), 1), max(len(flight), 1), 3)
-	if len(waits) == 0 {
-		out = append(out, empty(waitsNone)...)
-	} else {
-		out = append(out, windowed(p, m.waitBlocks(p, w, false), m.now.idx, 1, waitRows)...)
+	if len(lines) <= bh {
+		return lines
 	}
-	out = append(out, "", tuiRuled(p, "GOALS IN FLIGHT  "+strconv.Itoa(len(flight)), w))
-	goals := m.goalLines(p, w, false, false, flight)
-	switch {
-	case len(goals) == 0:
-		out = append(out, empty(goalsNone)...)
-	case len(goals) > goalRows:
-		keep := max(goalRows-1, 0)
-		out = append(out, goals[:keep]...)
-		out = append(out, tuiMore(p, len(goals)-keep))
-	default:
-		out = append(out, goals...)
+	sel := min(max(m.now.idx, 0), len(starts)-1)
+	start := 0
+	if ends[sel] > bh-1 {
+		start = ends[sel] - (bh - 1)
 	}
-	return out
+	end := start + bh - 1
+	if end >= len(lines) {
+		return lines[len(lines)-bh:]
+	}
+	hidden := 0
+	for _, s := range starts {
+		if s >= end {
+			hidden++
+		}
+	}
+	return append(slices.Clone(lines[start:end]), tuiMore(p, hidden))
 }
 
 func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
@@ -465,7 +452,7 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 		}
 		return append(out, p.fg(p.muted).Render("  "+none))
 	}
-	lines := m.goalLines(p, w, w >= tuiWideWidth, true, goals)
+	lines := m.goalLines(p, w, w >= tuiWideWidth, goals)
 	blocks := make([][]string, len(lines))
 	for i, l := range lines {
 		blocks[i] = []string{l}
