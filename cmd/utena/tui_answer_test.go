@@ -128,7 +128,7 @@ func TestTUIAnswer_APastedLineBreakIsKeptOtherControlCharactersAreDroppedAndTher
 	assert.Equal(t, "one\ntwo\nthree\nfour[2J end", m.item.ans.text)
 	long := strings.Repeat("é", 2000)
 	m.Update(tea.PasteMsg{Content: "\n" + long})
-	assert.Equal(t, 2000, utf8.RuneCountInString(strings.TrimPrefix(m.item.ans.text, "one\ntwo\nthree\nfour[2J end\n")), "the old 500 character cap is gone")
+	assert.Equal(t, 2000, utf8.RuneCountInString(strings.TrimPrefix(m.item.ans.text, "one\ntwo\nthree\nfour[2J end\n")), "no length limit")
 	typeLine(m, "more")
 	assert.True(t, strings.HasSuffix(m.item.ans.text, long+"more"))
 	press(m, "enter")
