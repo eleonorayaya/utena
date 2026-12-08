@@ -279,8 +279,8 @@ func TestWorkLs_EachFormsExactBdArguments(t *testing.T) {
 	}{
 		"default":          {[]string{"work", "ls"}, "[]", []string{"list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"}},
 		"project and tags": {[]string{"work", "ls", "-p", "alpha", "--tag", "role:x", "--tag", "slow"}, "[]", []string{"list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"}},
-		"ready":            {[]string{"work", "ls", "--ready", "-p", "alpha"}, "[]", []string{"ready", "--json", "--limit", "100", "-t", "task", "-l", "project:alpha", "--readonly"}},
-		"blocked":          {[]string{"work", "ls", "--blocked", "--tag", "x"}, blockedReply, []string{"blocked", "--json", "-l", "x", "--readonly"}},
+		"ready":            {[]string{"work", "ls", "--state", "ready", "-p", "alpha"}, "[]", []string{"ready", "--json", "--limit", "100", "-t", "task", "-l", "project:alpha", "--readonly"}},
+		"blocked":          {[]string{"work", "ls", "--state", "blocked", "--tag", "x"}, blockedReply, []string{"blocked", "--json", "-l", "x", "--readonly"}},
 		"mine":             {[]string{"work", "ls", "--mine"}, "[]", []string{"list", "--json", "--limit", "100", "--assignee", "owner", "--readonly"}},
 	}
 	for name, tc := range tests {
@@ -366,7 +366,7 @@ func TestWorkLs_AllAsksBdForClosedItemsToo(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("list", list(item("ut-1", "Goal", "epic", "open", "", "", "project:alpha"), item("ut-1.1", "Plan", "task", "closed", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--all")
+	code, stdout, stderr := p.run("work", "ls", "--state", "all")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "STATE  TITLE   HOLDER  WAITS ON  PROJECT  ID\ngoal   Goal    -       -         alpha    ut-1\ndone     Plan  -       -         alpha    ut-1.1\n", stdout)
@@ -378,7 +378,7 @@ func TestWorkLs_ReadyKeepsTheFlatTable(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("ready", list(item("ut-1.1", "Build", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--ready")
+	code, stdout, stderr := p.run("work", "ls", "--state", "ready")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    Build\n", stdout)
@@ -389,7 +389,7 @@ func TestWorkLs_ReadyMakesNoShowCallForWhatTasksWaitOn(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("ready", list(rawTask("ut-1.1", "Build", "open", "ut-1", "ut-7")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--ready", "--json")
+	code, stdout, stderr := p.run("work", "ls", "--state", "ready", "--json")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Contains(t, stdout, `"waiting_on":[]`)
@@ -412,7 +412,7 @@ func TestWorkLs_BlockedListsTasksOnly(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.Reply(list(item("a", "T", "task", "open", "", "", "project:x"), item("b", "E", "epic", "open", "", "", "project:x")), "", 0)
 
-	_, stdout, _ := p.run("work", "ls", "--blocked")
+	_, stdout, _ := p.run("work", "ls", "--state", "blocked")
 
 	assert.Equal(t, "ID  TYPE  STATUS  HOLDER  PROJECT  TITLE\na   task  open    -       x        T\n", stdout)
 }
@@ -443,7 +443,7 @@ func TestWorkLs_AHundredResultsPrintTheNote(t *testing.T) {
 		items = append(items, item(fmt.Sprintf("ut-%d", i), "T", "task", "open", "", "", "project:x"))
 	}
 	p.shim.Reply(list(items...), "", 0)
-	code, stdout, stderr := p.run("work", "ls", "--blocked")
+	code, stdout, stderr := p.run("work", "ls", "--state", "blocked")
 	assert.Equal(t, 0, code)
 	assert.Equal(t, 101, strings.Count(stdout, "\n"), "blocked has no bd limit, so it is cut here")
 	assert.Contains(t, stderr, "showing the first 100 items")
@@ -609,10 +609,10 @@ func TestWorkLs_UsageErrors(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
 		"ready and blocked": {"work", "ls", "--ready", "--blocked"},
-		"blocked and mine":  {"work", "ls", "--blocked", "--mine"},
+		"blocked and mine":  {"work", "ls", "--state", "blocked", "--mine"},
 		"an id":             {"work", "ls", "ut-1"},
 		"an id and -p":      {"work", "ls", "ut-1", "-p", "alpha"},
-		"an id and --ready": {"work", "ls", "ut-1", "--ready"},
+		"an id and --ready": {"work", "ls", "ut-1", "--state", "ready"},
 		"a bad tag":         {"work", "ls", "--tag", "project:x"},
 		"two ids":           {"work", "ls", "a", "b"},
 	}
@@ -932,8 +932,8 @@ func TestWork_ReadsAreReadOnlyAndWritesAreNot(t *testing.T) {
 		{"work", "new", "-p", "alpha", "P"},
 		{"work", "new", "T", "--parent", "ut-1"},
 		{"work", "ls"},
-		{"work", "ls", "--ready"},
-		{"work", "ls", "--blocked"},
+		{"work", "ls", "--state", "ready"},
+		{"work", "ls", "--state", "blocked"},
 		{"work", "show", "ut-1"},
 		{"work", "note", "ut-1", "x"},
 		{"work", "tag", "ut-1", "x"},
@@ -988,7 +988,7 @@ func TestWorkLs_MineReadyListsWhatTakeWouldClaimForAnAgentCaller(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--ready", "--tag", "role:y")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--state", "ready", "--tag", "role:y")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\n", stdout)
@@ -998,8 +998,8 @@ func TestWorkLs_MineReadyListsWhatTakeWouldClaimForAnAgentCaller(t *testing.T) {
 func TestWorkLs_MineReadyRefusesTheOwnerAndAnAgentWithNoTags(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
-		"the owner":             {"work", "ls", "--mine", "--ready"},
-		"an agent with no tags": {"work", "ls", "--mine", "--ready", "-w", "ws", "--as", "impl"},
+		"the owner":             {"work", "ls", "--mine", "--state", "ready"},
+		"an agent with no tags": {"work", "ls", "--mine", "--state", "ready", "-w", "ws", "--as", "impl"},
 	}
 	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -1022,7 +1022,7 @@ func TestWorkLs_MineReadyJSONIsTheListResponse(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--ready", "--json")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--state", "ready", "--json")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"A","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}],"waiting_on":[]}`+"\n", stdout)
@@ -1035,7 +1035,7 @@ func TestWorkLs_MineReadyIsTheFlatTableAndStatesTheScope(t *testing.T) {
 	p.give("ws", "ut-1", "alpha")
 	p.shim.ReplyWhen([]string{"ready", "--parent", "ut-1"}, list(item("ut-1.1", "A", "task", "open", "", "ut-1", "project:alpha")), "", 0)
 
-	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--ready")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--state", "ready")
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)

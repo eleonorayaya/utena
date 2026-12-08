@@ -53,7 +53,8 @@ func (c *completer) coreRows() []completion {
 		{command: "project new", flags: map[string]cobra.CompletionFunc{"repo": c.Repos()}},
 		{command: "project rm", args: []cobra.CompletionFunc{c.Projects()}},
 		{command: "work new", flags: map[string]cobra.CompletionFunc{"project": c.Projects(), "parent": openIDs, "after": openIDs}},
-		{command: "work ls", flags: map[string]cobra.CompletionFunc{"project": c.Projects()}},
+		{command: "work ls", flags: map[string]cobra.CompletionFunc{"project": c.Projects(), "state": workStateNames(true)}},
+		{command: "work watch", flags: map[string]cobra.CompletionFunc{"project": c.Projects(), "state": workStateNames(false)}},
 		{command: "work show", args: []cobra.CompletionFunc{openOrGateIDs}},
 		{command: "work note", args: []cobra.CompletionFunc{openOrGateIDs}},
 		{command: "work wait", args: []cobra.CompletionFunc{c.WorkIDs(api.WorkQuery{}, []string{"task"}, false, false)}},
@@ -360,6 +361,23 @@ func (c *completer) AgentAddress(existing bool) cobra.CompletionFunc {
 			directive |= cobra.ShellCompDirectiveNoSpace
 		}
 		return out, directive
+	}
+}
+
+// workStateNames completes --state: all five for work ls, without "all" for work watch.
+func workStateNames(withAll bool) cobra.CompletionFunc {
+	states := workStates
+	if !withAll {
+		states = workStates[:4]
+	}
+	return func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		var out []string
+		for _, state := range states {
+			if strings.HasPrefix(state, toComplete) {
+				out = append(out, state)
+			}
+		}
+		return out, cobra.ShellCompDirectiveNoFileComp
 	}
 }
 
