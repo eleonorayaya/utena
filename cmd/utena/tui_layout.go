@@ -89,12 +89,12 @@ func tuiLine(p palette, sel bool, w int, right string, parts ...tuiSeg) string {
 		if p.plain {
 			return s
 		}
-		s = s.Bold(bold)
+		if sel && fg == nil && bold {
+			fg = p.accent
+		}
+		s = s.Bold(bold || sel)
 		if fg != nil {
 			s = s.Foreground(fg)
-		}
-		if sel {
-			s = s.Background(p.selection)
 		}
 		return s
 	}

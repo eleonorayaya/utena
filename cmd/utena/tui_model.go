@@ -160,7 +160,7 @@ func (m *tuiModel) filtersArea(area tuiScreen) bool {
 	case screenNow:
 		return m.screen == screenNow || m.screen == screenItem && m.from == screenNow
 	case screenGoals:
-		return m.screen == screenNow || m.screen == screenGoals
+		return m.screen == screenGoals
 	}
 	return m.screen == screenGoal || m.screen == screenItem && m.from == screenGoal
 }
@@ -173,30 +173,46 @@ func (m *tuiModel) matches(area tuiScreen, title, notes string) bool {
 	return strings.Contains(strings.ToLower(title), f) || strings.Contains(strings.ToLower(notes), f)
 }
 
-func (m *tuiModel) visWaits() []tuiWait {
-	var out []tuiWait
+// visHome is the rows Home shows in its three blocks: To approve, To do, Working now.
+func (m *tuiModel) visHome() (approve, todo, working []tuiWait) {
 	for _, w := range m.data.waits {
-		if m.matches(screenNow, w.title, "") {
-			out = append(out, w)
+		if !m.matches(screenNow, w.title, "") {
+			continue
+		}
+		if homeBlock(w.kind) == 0 {
+			approve = append(approve, w)
+		} else {
+			todo = append(todo, w)
 		}
 	}
-	return out
+	for _, w := range m.data.working {
+		if m.matches(screenNow, w.title, "") {
+			working = append(working, w)
+		}
+	}
+	return approve, todo, working
+}
+
+// visWaits is the one flat list the cursor walks, in block order.
+func (m *tuiModel) visWaits() []tuiWait {
+	a, t, w := m.visHome()
+	return slices.Concat(a, t, w)
+}
+
+func (m *tuiModel) countKind(kind string) int {
+	n := 0
+	for _, w := range m.data.waits {
+		if w.kind == kind {
+			n++
+		}
+	}
+	return n
 }
 
 func (m *tuiModel) visGoals() []tuiGoal {
 	var out []tuiGoal
 	for _, g := range m.data.goals {
 		if m.matches(screenGoals, g.item.Title, g.item.Notes) {
-			out = append(out, g)
-		}
-	}
-	return out
-}
-
-func (m *tuiModel) visFlight() []tuiGoal {
-	var out []tuiGoal
-	for _, g := range m.visGoals() {
-		if g.state == goalWorking || g.state == goalReady {
 			out = append(out, g)
 		}
 	}
@@ -334,7 +350,7 @@ func (m *tuiModel) load(list api.WorkListResponse) tea.Cmd {
 
 func rowKeys(d tuiData) map[string]string {
 	keys := map[string]string{}
-	for _, w := range d.waits {
+	for _, w := range slices.Concat(d.waits, d.working) {
 		keys["w:"+w.id] = fmt.Sprint(w.id, w.kind, w.title, w.link, w.created, w.task.ID, w.goal.Title)
 	}
 	for _, g := range d.goals {
@@ -354,7 +370,7 @@ func (m *tuiModel) findWait() (tuiWait, bool) {
 		}
 	}
 	if m.from == screenNow {
-		for _, w := range m.data.waits {
+		for _, w := range slices.Concat(m.data.waits, m.data.working) {
 			if w.id == m.item.wait.id {
 				return w, true
 			}

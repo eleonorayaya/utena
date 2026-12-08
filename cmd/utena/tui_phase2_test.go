@@ -9,6 +9,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/eleonorayaya/utena/internal/api"
 )
@@ -99,7 +101,7 @@ func TestTUIModel_AReplyOfAnOlderGenerationIsIgnored(t *testing.T) {
 	equal(t, 2, m.gen)
 	other := api.WorkListResponse{}
 	m.Update(tuiListMsg{gen: 1, list: other})
-	equal(t, 4, len(m.data.waits))
+	equal(t, 3, len(m.data.waits))
 	m.Update(tuiListMsg{gen: 2, list: other})
 	equal(t, 0, len(m.data.waits))
 }
@@ -196,21 +198,6 @@ func TestTUIModel_SeenIsKeptFromTheFirstLoadWhenTheServerSendsNoTime(t *testing.
 	viewHas(t, plain(m), "seen 14:33")
 }
 
-func TestTUIModel_NowListsOnlyTheWorkingAndReadyGoalsAndGoalsListsAll(t *testing.T) {
-	t.Parallel()
-
-	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 80, 24)
-	now := plain(m)
-	viewHas(t, now, "Dashboard", "Nightly export job", "Settings page redesign", "Mobile client", "GOALS IN FLIGHT  4")
-	for _, gone := range []string{"Shared server storage", "Sign-off flow", "Login discovery", "Retry queue for outbound mail"} {
-		if strings.Contains(now, gone) {
-			t.Errorf("Now lists %q, a Goal that waits or is blocked\n%s", gone, now)
-		}
-	}
-	press(m, "g")
-	viewHas(t, plain(m), "GOALS  8", "Shared server storage", "Retry queue for outbound mail", "Mobile client")
-}
-
 func TestTUIModel_GoalsAndGoalPageMatchTheGoldens(t *testing.T) {
 	t.Parallel()
 
@@ -292,7 +279,7 @@ func TestTUIModel_FilterIsCaseInsensitiveOverTheLoadedTitlesAndEscClearsIt(t *te
 	press(m, "/")
 	typeText(m, "LOGIN")
 	view := plain(m)
-	viewHas(t, view, "WAITS ON YOU  1", "Find the login server from the server address?", "/LOGIN")
+	viewHas(t, view, "TO APPROVE  1", "Find the login server from the server address?", "/LOGIN")
 	if strings.Contains(view, "Make approvals") {
 		t.Errorf("the filter keeps a title that does not match\n%s", view)
 	}
@@ -301,7 +288,7 @@ func TestTUIModel_FilterIsCaseInsensitiveOverTheLoadedTitlesAndEscClearsIt(t *te
 	equal(t, "ut-g3", m.now.id)
 	press(m, "esc")
 	equal(t, "", m.filter)
-	viewHas(t, plain(m), "WAITS ON YOU  4")
+	viewHas(t, plain(m), "TO APPROVE  3")
 }
 
 func TestTUIModel_WhileFilteringQAndQuestionMarkAreText(t *testing.T) {
@@ -380,7 +367,7 @@ func TestTUIModel_ChangedRowsGetAStarUntilTheCursorReachesThem(t *testing.T) {
 	if strings.Contains(view, "* ●") {
 		t.Errorf("the star stays after the cursor reached the row\n%s", view)
 	}
-	viewHas(t, view, "▸ ● blocked        Dashboard")
+	viewHas(t, view, "› ● blocked Dashboard")
 }
 
 func TestTUIModel_TheGoalPageGoesBackToGoalsWhenTheGoalVanishes(t *testing.T) {
@@ -412,4 +399,252 @@ func TestTUIModel_ATaskItemFromAGoalThatLeavesTheListGoesBackWithANotice(t *test
 	settle(m, press(m, "r"))
 	equal(t, screenGoal, m.screen)
 	viewHas(t, plain(m), "that item is no longer listed")
+}
+
+func lookFixture() api.WorkListResponse {
+	task := func(id string, mods ...func(*api.WorkItem)) api.WorkItem {
+		it := api.WorkItem{ID: id, Title: "Task " + id, Type: "task", Status: "open", Parent: "ut-l1", Projects: []string{"demo"}, CreatedAt: ago(time.Hour)}
+		for _, mod := range mods {
+			mod(&it)
+		}
+		return it
+	}
+	gate := func(id string, tags ...string) api.WorkItem {
+		return api.WorkItem{ID: id, Title: "Gate " + id, Type: "gate", Status: "open", AwaitType: "human", Tags: tags, CreatedAt: ago(time.Hour)}
+	}
+	return api.WorkListResponse{
+		Items: []api.WorkItem{
+			{ID: "ut-l1", Title: "Look goal", Type: "goal", Status: "open", Projects: []string{"demo"}, CreatedAt: ago(48 * time.Hour)},
+			task("ut-l1.1"),
+			task("ut-l1.2", func(it *api.WorkItem) { it.Status, it.Assignee = "in_progress", "ws.agent" }),
+			task("ut-l1.3", func(it *api.WorkItem) { it.Status, it.Assignee = "in_progress", "person:ann" }),
+			task("ut-l1.4", func(it *api.WorkItem) { it.After = []string{"ut-l1.1"} }),
+			task("ut-l1.5", func(it *api.WorkItem) { it.Tags = []string{"blocked"}; it.Assignee = "ws.stuck" }),
+			task("ut-l1.6", func(it *api.WorkItem) { it.After = []string{"ut-gs"} }),
+			task("ut-l1.7", func(it *api.WorkItem) { it.After = []string{"ut-gp"} }),
+			task("ut-l1.8", func(it *api.WorkItem) { it.Tags = []string{"owner"} }),
+			task("ut-l1.9", func(it *api.WorkItem) {
+				it.Tags = []string{"owner"}
+				it.Status, it.Assignee = "in_progress", "ws.agent"
+			}),
+		},
+		WaitingOn: []api.WorkItem{gate("ut-gs", "sign-off"), gate("ut-gp")},
+	}
+}
+
+func lookRow(t *testing.T, view, title string) string {
+	t.Helper()
+	for _, l := range strings.Split(view, "\n") {
+		if strings.Contains(l, title) {
+			return l
+		}
+	}
+	t.Fatalf("no row %q in\n%s", title, view)
+	return ""
+}
+
+func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: lookFixture()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	press(m, "g")
+	view := plain(m)
+	viewHas(t, view, "9 Tasks open · 4 for you")
+	assert.Equal(t, 1, strings.Count(view, tuiWaitsLegend))
+	press(m, "enter")
+	view = plain(m)
+	assert.Equal(t, 1, strings.Count(view, tuiWaitsLegend))
+	for title, want := range map[string]string{
+		"Task ut-l1.1": "",
+		"Task ut-l1.2": "● working",
+		"Task ut-l1.3": "● working",
+		"Task ut-l1.5": "● blocked",
+		"Task ut-l1.6": "● to approve",
+		"Task ut-l1.7": "● to do",
+		"Task ut-l1.8": "● to do",
+		"Task ut-l1.9": "● to do",
+	} {
+		row := lookRow(t, view, title)
+		if want == "" {
+			assert.NotContains(t, row, "●", title)
+		} else {
+			assert.Contains(t, row, want, title)
+		}
+	}
+	assert.NotContains(t, lookRow(t, view, "Task ut-l1.9"), "working")
+	assert.Contains(t, lookRow(t, view, "Task ut-l1.2"), "agent")
+	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "ws.")
+	assert.Contains(t, lookRow(t, view, "Task ut-l1.3"), "ann")
+	assert.NotContains(t, lookRow(t, view, "Task ut-l1.3"), "person:")
+	assert.Contains(t, lookRow(t, view, "Task ut-l1.5"), "stuck")
+	assert.NotContains(t, lookRow(t, view, "Task ut-l1.1"), "agent")
+	waiting := strings.TrimSpace(lookRow(t, view, "Task ut-l1.4"))
+	assert.True(t, strings.HasPrefix(strings.TrimPrefix(waiting, "› "), "⊘ Task ut-l1.4"), waiting)
+	assert.NotContains(t, waiting, "waiting")
+}
+
+func TestTUIModel_AGoalRowShowsNoCountsAtZeroAndNoLegendWithoutAWaitingTask(t *testing.T) {
+	t.Parallel()
+
+	list := tuiFixture()
+	m := newTestModel(&tuiFake{list: list}, tuiOptions{}, 120, 35)
+	press(m, "g")
+	view := plain(m)
+	assert.NotContains(t, view, tuiWaitsLegend)
+	assert.NotContains(t, view, "0 open")
+	assert.NotContains(t, view, "0 for you")
+	assert.NotContains(t, lookRow(t, view, "Mobile client"), "for you")
+	press(m, "enter")
+	assert.NotContains(t, plain(m), tuiWaitsLegend)
+}
+
+func TestTUIModel_SelectionIsAGutterMarkNotABackground(t *testing.T) {
+	t.Parallel()
+
+	for _, screen := range []string{"g", "enter"} {
+		m := newTestModel(&tuiFake{list: lookFixture()}, tuiOptions{}, 120, 35)
+		press(m, "g")
+		if screen == "enter" {
+			press(m, "enter")
+		}
+		raw := m.View().Content
+		_, body, _ := strings.Cut(raw, "\n") // the first line is the header bar, which has a background
+		assert.NotContains(t, body, "\x1b[48", screen)
+		sel := 0
+		for _, l := range strings.Split(ansi.Strip(raw), "\n") {
+			if strings.HasPrefix(strings.TrimLeft(l, " "), "›") {
+				sel++
+			}
+		}
+		assert.Equal(t, 1, sel, screen)
+	}
+}
+
+func TestTUIModel_PlainModeShowsTheSelectionAsTheGutterMarkOnly(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: lookFixture()}, tuiOptions{noColor: true}, 80, 24)
+	press(m, "g")
+	raw := m.View().Content
+	assert.NotContains(t, raw, "\x1b[")
+	assert.Contains(t, raw, "› ● blocked Look goal")
+	golden(t, "tui_goals_plain_80x24", raw)
+}
+
+func homeFixture() api.WorkListResponse {
+	list := lookFixture()
+	list.WaitingOn[0].AwaitID = "docs/plan.md"
+	for i := range list.Items {
+		it := &list.Items[i]
+		switch it.ID {
+		case "ut-l1.5":
+			it.Assignee = ""
+		case "ut-l1.8":
+			it.CreatedAt = ago(3 * time.Hour)
+		case "ut-l1.9":
+			it.CreatedAt = ago(2 * time.Hour)
+		}
+	}
+	return list
+}
+
+func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
+	approve, todo, working := m.visHome()
+	equal(t, []string{"ut-gs"}, waitIDs(approve))
+	equal(t, []string{"ut-l1.8", "ut-l1.9", "ut-gp"}, waitIDs(todo), "oldest first, an owner task with an assignee once")
+	equal(t, []string{"ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(working))
+	equal(t, []string{"ut-gs", "ut-l1.8", "ut-l1.9", "ut-gp", "ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(m.visWaits()))
+	view := plain(m)
+	viewHas(t, view, "TO APPROVE  1", "TO DO  3", "WORKING NOW  3", "1 to approve · 3 to do")
+	assert.NotContains(t, view, "wait on you")
+	assert.Equal(t, 1, strings.Count(view, "Task ut-l1.9"))
+	assert.Less(t, strings.Index(view, "TO APPROVE"), strings.Index(view, "TO DO"))
+	assert.Less(t, strings.Index(view, "TO DO"), strings.Index(view, "WORKING NOW"))
+	agent := lookRow(t, view, "Task ut-l1.2")
+	assert.Contains(t, agent, "agent")
+	assert.Contains(t, agent, "ws")
+	person := lookRow(t, view, "Task ut-l1.3")
+	assert.Contains(t, person, "ann")
+	assert.NotContains(t, person, "ws")
+	assert.NotContains(t, person, "blocked")
+	stuck := lookRow(t, view, "Task ut-l1.5")
+	assert.Contains(t, stuck, "blocked")
+	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "blocked")
+	assert.Contains(t, view, "▤")
+}
+
+func TestTUIModel_HomeDrawsNoEmptyBlockAndSaysSoWhenAllAreEmpty(t *testing.T) {
+	t.Parallel()
+
+	list := homeFixture()
+	list.Items = nil
+	list.WaitingOn = list.WaitingOn[:1]
+	m := newTestModel(&tuiFake{list: list}, tuiOptions{}, 80, 24)
+	view := plain(m)
+	viewHas(t, view, "TO APPROVE  1")
+	for _, gone := range []string{"TO DO", "WORKING NOW"} {
+		assert.NotContains(t, view, gone)
+	}
+	m.load(api.WorkListResponse{})
+	view = plain(m)
+	viewHas(t, view, "Nothing needs you and nothing is running.")
+	for _, gone := range []string{"TO APPROVE", "TO DO", "WORKING NOW", "to approve", "to do"} {
+		assert.NotContains(t, view, gone)
+	}
+}
+
+func TestTUIModel_HomeOpensEachKindAndDownWalksTheBlocksInOrder(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
+	for _, tc := range []struct {
+		id   string
+		keys bool
+	}{{"ut-gs", true}, {"ut-gp", false}, {"ut-l1.8", false}, {"ut-l1.2", false}, {"ut-l1.5", false}} {
+		m.screen = screenNow
+		i := slicesIndexWait(m.visWaits(), tc.id)
+		settle(m, m.openItem(i, screenNow))
+		equal(t, screenItem, m.screen)
+		equal(t, tc.id, m.item.wait.id)
+		equal(t, tc.keys, m.answerKeysOn(), tc.id)
+	}
+	m.screen = screenNow
+	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-gp"), screenNow))
+	settle(m, press(m, "down"))
+	equal(t, "ut-l1.2", m.item.wait.id, "from To do into Working now")
+	press(m, "esc")
+	equal(t, screenNow, m.screen)
+	equal(t, "ut-l1.2", m.now.id)
+}
+
+func TestTUIModel_HomeKeepsTheCursorOnTheSameIDWhenARowIsAddedAbove(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
+	press(m, "down")
+	press(m, "down")
+	equal(t, "ut-l1.9", m.now.id)
+	list := homeFixture()
+	list.WaitingOn = append(list.WaitingOn, api.WorkItem{ID: "ut-gz", Title: "New sign-off", Type: "gate", Status: "open", AwaitType: "human", Tags: []string{"sign-off"}, CreatedAt: ago(9 * time.Hour)})
+	m.load(list)
+	equal(t, "ut-l1.9", m.now.id)
+	equal(t, 3, m.now.idx)
+}
+
+func TestTUIModel_HomeFilterReachesAllThreeBlocks(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
+	press(m, "/")
+	for _, r := range "ut-l1.3" {
+		press(m, string(r))
+	}
+	equal(t, []string{"ut-l1.3"}, waitIDs(m.visWaits()))
+	press(m, "enter")
+	press(m, "esc")
+	equal(t, 7, len(m.visWaits()))
 }
