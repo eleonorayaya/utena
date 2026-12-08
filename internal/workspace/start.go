@@ -149,5 +149,5 @@ func classifyStep(step string, err error) error {
 	if !errors.As(err, &exitErr) {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("%s: %w", step, err)}
 	}
-	return &Error{Code: exitErr.ExitCode(), Err: fmt.Errorf("%s: %w", step, err)}
+	return &Error{Code: clampStatus(exitErr.ExitCode()), Err: fmt.Errorf("%s: %w", step, err)}
 }

@@ -339,7 +339,7 @@ func TestAgentSendWait_StuckWhenTheScreenStopsChanging(t *testing.T) {
 				t.Parallel()
 				tw := newTimeoutWorld("working", tc.app, tc.screen)
 				code, stdout, stderr := tw.run(t, sub, subArgs(sub, "--stuck", "100ms")...)
-				assert.Equal(t, 9, code, stderr)
+				assert.Equal(t, 5, code, stderr)
 				want := "stuck\nmsg: no progress on the pane for 100ms\n"
 				if sub == "send" {
 					want = "stuck\nmsg: no progress on the pane for 100ms; the text is typed and waits behind the earlier turn: do not send it again\ntyped: unconfirmed\n"
@@ -363,7 +363,7 @@ func TestAgentSend_StuckAfterTheTurnStartedReportsTyped(t *testing.T) {
 		w.proc.Push(statusEvent(paneID, "", "working", "", ""))
 	}
 	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
-	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\ntyped: yes\n", stdout)
 	log := tw.log
 	require.NotEmpty(t, log)
@@ -542,7 +542,7 @@ func TestAgentWait_ALatePollThatSeesAChangeIsNotStuck(t *testing.T) {
 		return nil, false, nil
 	}
 	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\n", stdout)
 	assert.GreaterOrEqual(t, tw.captureCount(), 4)
 }
@@ -627,14 +627,14 @@ func TestAgentSendWait_WorkRunningWidensTheStuckLimitToTwentyTimesTheFlag(t *tes
 		tw.status = fixtureStatus(t, fixture, appClaude)
 		start := time.Now()
 		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-		assert.Equal(t, 9, code, stderr)
+		assert.Equal(t, 5, code, stderr)
 		assert.Equal(t, "stuck\n"+stuck2s+"\n", stdout, fixture)
 		assert.GreaterOrEqual(t, time.Since(start), 2*time.Second, "%s: stuck must not come at the flag's own 100ms", fixture)
 
 		tw = newTimeoutWorld("working", appClaude, e3Screen)
 		tw.status = fixtureStatus(t, fixture, appClaude)
 		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
-		assert.Equal(t, 9, code, stderr)
+		assert.Equal(t, 5, code, stderr)
 		assert.Equal(t, "stuck\n"+stuck2s+"; the text is typed and waits behind the earlier turn: do not send it again\ntyped: unconfirmed\n", stdout, fixture)
 	}
 }
@@ -647,14 +647,14 @@ func TestAgentSend_ARootThatIsDoneWithAShellRunningGetsTheWiderLimitForThePrompt
 	tw.onKey = func(w *world, _ string) { w.proc.Push(statusEvent(paneID, "", "working", "", "")) }
 	start := time.Now()
 	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
-	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "stuck\nmsg: no progress on the pane for 2s\ntyped: yes\n", stdout)
 	assert.GreaterOrEqual(t, time.Since(start), 2*time.Second)
 
 	tw = newTimeoutWorld("done", appClaude, e3Screen)
 	tw.onKey = func(w *world, _ string) { w.proc.Push(statusEvent(paneID, "", "working", "", "")) }
 	code, stdout, stderr = tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
-	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\ntyped: yes\n", stdout, "a root-only status keeps the flag's own limit")
 }
 
@@ -663,7 +663,7 @@ func TestAgentWait_ARootThatIsWorkingWithNoOtherRecordIsStuckAtTheFlag(t *testin
 
 	tw := newTimeoutWorld("working", appClaude, e3Screen)
 	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\n", stdout)
 }
 
@@ -683,7 +683,7 @@ func TestAgentWait_AnotherAppKeepsTheFlagAndMakesNoSecondStatusRead(t *testing.T
 	tw := newTimeoutWorld("working", appOther, otherScreen)
 	tw.status = fixtureStatus(t, "status-bg-shell-turn-ended", appOther)
 	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\n", stdout)
 	assert.Equal(t, 1, statusReads(tw), "only the start-of-command read")
 }
@@ -765,7 +765,7 @@ func TestAgentWait_TheLimitFallsBackToTheFlagWhenTheWorkRecordGoesAway(t *testin
 	}
 	start := time.Now()
 	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "300ms")...)
-	assert.Equal(t, 9, code, stderr)
+	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "stuck\nmsg: no progress on the pane for 300ms\n", stdout)
 	assert.Less(t, time.Since(start), 5*time.Second, "the limit fell back from 6s to the flag's 300ms")
 }
