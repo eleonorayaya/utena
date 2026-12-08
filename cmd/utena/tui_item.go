@@ -83,6 +83,9 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 	}
 	mid = append(mid, tuiRuled(p, "LINKS", w))
 	mid = append(mid, tuiIndent(m.linkLines(p, w-2))...)
+	if n := len(m.notes[wt.id]); n > 0 && wt.kind == kindSignOff {
+		mid = append(mid, "", " "+p.fg(p.accent).Render("✎")+" "+p.fg(p.muted).Render(tuiNoteCount(n, "draft")+" · a or c sends them"))
+	}
 	if deps := m.openDeps(); len(deps) > 0 {
 		mid = append(mid, "")
 		for _, l := range tuiWrap("⊘ "+strings.Join(deps, ", "), w-2) {
