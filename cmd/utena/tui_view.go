@@ -332,7 +332,7 @@ func (m *tuiModel) waitBlocks(p palette, w int, two bool) [][]string {
 func (m *tuiModel) mark(sel bool, key string) string {
 	switch {
 	case sel:
-		return "▸ "
+		return "› "
 	case m.changed[key]:
 		return "* "
 	}
@@ -342,21 +342,57 @@ func (m *tuiModel) mark(sel bool, key string) string {
 func (m *tuiModel) goalLines(p palette, w int, long, pick bool, goals []tuiGoal) []string {
 	lines := make([]string, 0, len(goals))
 	for i, g := range goals {
-		count := strconv.Itoa(g.open) + " open"
-		if long {
-			count = strconv.Itoa(g.open) + " Tasks open"
-			if g.open == 1 {
-				count = "1 Task open"
+		var counts []string
+		if g.open > 0 {
+			counts = append(counts, strconv.Itoa(g.open)+" open")
+			if long {
+				counts[0] = strconv.Itoa(g.open) + " Tasks open"
+				if g.open == 1 {
+					counts[0] = "1 Task open"
+				}
 			}
 		}
+		if n := g.forYou(); n > 0 {
+			counts = append(counts, strconv.Itoa(n)+" for you")
+		}
+		count := strings.Join(counts, " · ")
+		if count != "" {
+			count += " "
+		}
 		sel := pick && i == m.goals.idx
-		parts := []tuiSeg{{"● " + tuiFit(g.state, 14) + " ", p.goalColor(g.state), false}, {g.item.Title, nil, true}}
+		state := tuiSeg{strings.Repeat(" ", 10), nil, false}
+		if g.hasBlocked() {
+			state = tuiSeg{"● " + tuiFit(goalBlocked, 7) + " ", p.goalColor(goalBlocked), false}
+		}
+		parts := []tuiSeg{state, {g.item.Title, nil, true}}
 		if pick {
 			parts = append([]tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}}, parts...)
 		}
 		lines = append(lines, tuiLine(p, sel, w, p.fg(p.muted).Render(count), parts...))
 	}
 	return lines
+}
+
+const tuiWaitsLegend = "⊘ waits on the item above"
+
+func (m *tuiModel) legend(p palette, w int) []string {
+	return []string{ansi.Truncate(" "+p.fg(p.muted).Render(tuiWaitsLegend), w, "")}
+}
+
+func (m *tuiModel) taskLine(p palette, sel bool, w int, t tuiTask) string {
+	mark := tuiSeg{m.mark(sel, "t:"+t.item.ID), p.accent, true}
+	if t.state == "waiting" {
+		return tuiLine(p, sel, w, "", mark, tuiSeg{"⊘ " + t.item.Title, p.muted, false})
+	}
+	word := tuiSeg{strings.Repeat(" ", 13), nil, false}
+	if t.word != "" {
+		word = tuiSeg{"● " + tuiFit(t.word, 10) + " ", p.goalColor(t.word), false}
+	}
+	right := ""
+	if t.who != "" {
+		right = p.fg(p.muted).Render(t.who + " ")
+	}
+	return tuiLine(p, sel, w, right, mark, word, tuiSeg{t.item.Title, nil, true})
 }
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
@@ -434,7 +470,18 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 	for i, l := range lines {
 		blocks[i] = []string{l}
 	}
-	return append(out, windowed(p, blocks, m.goals.idx, 1, bh-1)...)
+	room := bh - 1
+	waits := slices.ContainsFunc(goals, func(g tuiGoal) bool {
+		return slices.ContainsFunc(g.tasks, func(t tuiTask) bool { return t.state == "waiting" })
+	})
+	if waits {
+		room--
+	}
+	out = append(out, windowed(p, blocks, m.goals.idx, 1, room)...)
+	if waits {
+		out = append(out, m.legend(p, w)...)
+	}
+	return out
 }
 
 const tuiGoalNotesMax = 8
@@ -457,7 +504,10 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	if !ok {
 		return nil
 	}
-	head := " " + p.bold().Render(g.item.Title) + " " + p.fg(p.goalColor(g.state)).Render("● "+g.state)
+	head := " " + p.bold().Render(g.item.Title)
+	if g.hasBlocked() {
+		head += " " + p.fg(p.goalColor(goalBlocked)).Render("● "+goalBlocked)
+	}
 	tasks := m.visTasks()
 	out := []string{ansi.Truncate(head, w, "…"), ""}
 	out = append(out, m.goalNotes(p, g, w, bh)...)
@@ -471,15 +521,16 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	}
 	blocks := make([][]string, len(tasks))
 	for i, t := range tasks {
-		sel := i == m.tasks.idx
-		right := ""
-		if w >= tuiWideWidth && t.holder != "" {
-			right = p.fg(p.muted).Render(t.holder + " ")
-		}
-		blocks[i] = []string{tuiLine(p, sel, w, right,
-			tuiSeg{m.mark(sel, "t:"+t.item.ID), p.accent, true},
-			tuiSeg{"● " + tuiFit(t.state, 14) + " ", p.goalColor(t.state), false},
-			tuiSeg{t.item.Title, nil, true})}
+		blocks[i] = []string{m.taskLine(p, i == m.tasks.idx, w, t)}
 	}
-	return append(out, windowed(p, blocks, m.tasks.idx, 1, bh-len(out))...)
+	room := bh - len(out)
+	waits := slices.ContainsFunc(tasks, func(t tuiTask) bool { return t.state == "waiting" })
+	if waits {
+		room--
+	}
+	out = append(out, windowed(p, blocks, m.tasks.idx, 1, room)...)
+	if waits {
+		out = append(out, m.legend(p, w)...)
+	}
+	return out
 }

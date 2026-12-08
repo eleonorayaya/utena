@@ -1,6 +1,6 @@
  utena  Now  Goals                                                                                 4 wait on you  14:33 
 WAITS ON YOU  4 ────────────────────────────────────────────────────────────────────────────────────────────────────────
-▸ sign-off  Find the login server from the server address?                                                  waiting 5 h 
+› sign-off  Find the login server from the server address?                                                  waiting 5 h 
             Goal: Login discovery · docs/login-plan.md                                                                  
   sign-off  Make approvals a first-class answer?                                                            waiting 3 h 
             Goal: Sign-off flow · docs/sign-off-plan.md                                                                 
@@ -10,10 +10,10 @@ WAITS ON YOU  4 ─────────────────────�
             Goal: Retry queue for outbound mail                                                                         
 
 ╭─ Goals in flight ────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ● working        Dashboard                                                                               1 Task open │
-│ ● working        Nightly export job                                                                      1 Task open │
-│ ● working        Settings page redesign                                                                  1 Task open │
-│ ● ready          Mobile client                                                                           1 Task open │
+│           Dashboard                                                                                     1 Task open  │
+│           Nightly export job                                                                            1 Task open  │
+│           Settings page redesign                                                                        1 Task open  │
+│           Mobile client                                                                                 1 Task open  │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 4 ─╯
 
 

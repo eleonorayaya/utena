@@ -18,6 +18,12 @@ const (
 	kindTask    = "task"
 )
 
+// The words a task row shows (docs/api.md T11); a row not in this list shows none.
+const (
+	wordToApprove = "to approve"
+	wordToDo      = "to do"
+)
+
 const (
 	goalWaiting = "waiting on you"
 	goalBlocked = "blocked"
@@ -42,6 +48,8 @@ type tuiTask struct {
 	item   api.WorkItem
 	state  string
 	holder string
+	word   string
+	who    string
 	wait   tuiWait
 }
 
@@ -147,10 +155,10 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 			waitingGoals[w.goal.ID] = true
 		}
 	}
-	gateWaits := map[string]bool{}
+	gateWaits := map[string]string{}
 	for _, w := range waits {
 		if w.kind == kindSignOff || w.kind == kindWait {
-			gateWaits[w.id] = true
+			gateWaits[w.id] = w.kind
 		}
 	}
 	var goalRows []tuiGoal
@@ -170,7 +178,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 	return tuiData{waits: waits, goals: goalRows}
 }
 
-func taskRow(r treeRow, gateWaits map[string]bool, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
+func taskRow(r treeRow, gateWaits map[string]string, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
 	it := r.item
 	kind := kindTask
 	switch {
@@ -179,23 +187,68 @@ func taskRow(r treeRow, gateWaits map[string]bool, waitFor func(api.WorkItem, tu
 	case slices.Contains(it.Tags, "owner"):
 		kind = kindAsk
 	}
-	state := "ready"
+	state, word := "ready", ""
 	switch {
 	case kind == kindBlocked:
-		state = goalBlocked
+		state, word = goalBlocked, goalBlocked
 	case r.state == "done":
 		state = "done"
 	case r.state == "active":
 		state = goalWorking
+		word = goalWorking
 	case r.state == "waiting":
 		state = "waiting"
 		for _, id := range it.After {
-			if gateWaits[id] {
+			switch gateWaits[id] {
+			case kindSignOff:
+				state, word = goalWaiting, wordToApprove
+			case kindWait:
 				state = goalWaiting
+				if word == "" {
+					word = wordToDo
+				}
 			}
 		}
 	}
-	return tuiTask{item: it, state: state, holder: it.Assignee, wait: waitFor(it, tuiWait{id: it.ID, kind: kind, title: it.Title, created: it.CreatedAt})}
+	if kind == kindAsk && state != goalBlocked && state != "done" {
+		word = wordToDo
+	}
+	who := ""
+	if word == goalBlocked || word == goalWorking {
+		who = whoName(it.Assignee)
+	}
+	return tuiTask{item: it, state: state, holder: it.Assignee, word: word, who: who, wait: waitFor(it, tuiWait{id: it.ID, kind: kind, title: it.Title, created: it.CreatedAt})}
+}
+
+// whoName is the holder as a row shows it: WS.NAME as NAME, person:NAME as NAME.
+func whoName(holder string) string {
+	if name, ok := strings.CutPrefix(holder, "person:"); ok {
+		return name
+	}
+	if _, name, ok := strings.Cut(holder, "."); ok {
+		return name
+	}
+	return holder
+}
+
+// forYou counts the tasks that show `to do` or `to approve`.
+func (g tuiGoal) forYou() int {
+	n := 0
+	for _, t := range g.tasks {
+		if t.word == wordToDo || t.word == wordToApprove {
+			n++
+		}
+	}
+	return n
+}
+
+func (g tuiGoal) hasBlocked() bool {
+	for _, t := range g.tasks {
+		if t.word == goalBlocked {
+			return true
+		}
+	}
+	return false
 }
 
 func firstOf(list []string) string {
@@ -253,7 +306,7 @@ func (p palette) kindColor(kind string) color.Color {
 
 func (p palette) goalColor(state string) color.Color {
 	switch state {
-	case goalWaiting:
+	case goalWaiting, wordToDo, wordToApprove:
 		return p.wait
 	case goalBlocked:
 		return p.blocked
