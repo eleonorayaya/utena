@@ -184,7 +184,9 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	flagSettings.RegisterFlags(cmd.Flags())
 	var flagWork config.Work
 	flagWork.RegisterFlags(cmd.Flags())
-	cmd.AddCommand(newServerBD(stderr, env))
+	bd := newServerBD(stderr, env)
+	bd.Hidden = true
+	cmd.AddCommand(bd)
 	return cmd
 }
 

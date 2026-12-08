@@ -132,5 +132,16 @@ func classify(err error) error {
 	if !errors.As(err, &exitErr) {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("create: %w", err)}
 	}
-	return &Error{Code: exitErr.ExitCode(), Err: fmt.Errorf("create: %w", err)}
+	return &Error{Code: clampStatus(exitErr.ExitCode()), Err: fmt.Errorf("create: %w", err)}
+}
+
+// clampStatus keeps a status of a script or of rex that the CLI's exit codes already
+// mean (1 to 4) and turns any other into ExitRex, so a script's own number (8, 9, 20,
+// ...) never leaks out as an exit code of utena: 5 and above belong to agent turns,
+// and 20 is kept free for refusals by the permission model.
+func clampStatus(status int) int {
+	if status >= ExitExists && status <= ExitRex {
+		return status
+	}
+	return ExitRex
 }

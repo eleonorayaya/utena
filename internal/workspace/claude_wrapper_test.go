@@ -190,9 +190,9 @@ func TestClaudeWrapper_ARequestWaitsForWatchThenResumesWithThePrompt(t *testing.
 	}
 }
 
-func TestClaudeWrapper_AWatchThatExitsFourIsRetriedAfterAPause(t *testing.T) {
+func TestClaudeWrapper_AWatchThatExitsFiveIsRetriedAfterAPause(t *testing.T) {
 	t.Parallel()
-	e := newWrapperEnv(t, "park 143\nrun 0\n", "4\n4\n0\n")
+	e := newWrapperEnv(t, "park 143\nrun 0\n", "5\n5\n0\n")
 	script, args := workspace.Claude{}.Resume("demo", "impl", "conv-1", workspace.LaunchOptions{})
 
 	code := e.run(script, args)
@@ -203,6 +203,18 @@ func TestClaudeWrapper_AWatchThatExitsFourIsRetriedAfterAPause(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(log, "sleep 30"))
 	assert.Contains(t, log, "[wake it]")
 	assert.NotContains(t, log, "park: work watch exited")
+}
+
+func TestClaudeWrapper_AWatchThatExitsFourIsNotNoMatchAndWakesTheAgentWithTheFailure(t *testing.T) {
+	t.Parallel()
+	e := newWrapperEnv(t, "park 143\nrun 0\n", "4\n")
+	script, args := workspace.Claude{}.Resume("demo", "impl", "conv-1", workspace.LaunchOptions{})
+
+	code := e.run(script, args)
+
+	assert.Equal(t, 0, code)
+	assert.Equal(t, 0, strings.Count(e.log(), "sleep 30"))
+	assert.Contains(t, e.log(), "[park: work watch exited 4; the condition was not met. wake it]")
 }
 
 func TestClaudeWrapper_AWatchThatFailsResumesTheAgentWithTheFailureInThePrompt(t *testing.T) {

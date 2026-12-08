@@ -17,8 +17,8 @@ const (
 	ExitTimeout      = 5
 	ExitBlocked      = 6
 	ExitFailed       = 7
-	ExitCannotFollow = 8
-	ExitStuck        = 9
+	ExitCannotFollow = ExitBusy
+	ExitStuck        = ExitTimeout
 
 	DefaultStuck = 12 * time.Minute
 	bgFactor     = 20
