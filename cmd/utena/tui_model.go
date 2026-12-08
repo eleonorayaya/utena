@@ -26,6 +26,7 @@ type tuiSource struct {
 	readDoc func(ctx context.Context, path string) ([]byte, error)
 	answer  func(ctx context.Context, id, answer, text string) error
 	open    func(ctx context.Context, url string) error
+	edit    func(ctx context.Context, editor, text string) tea.Cmd
 }
 
 type tuiOptions struct {
@@ -35,6 +36,7 @@ type tuiOptions struct {
 	noColor bool
 	home    string
 	cwd     string
+	editor  string
 }
 
 type tuiListMsg struct {
@@ -407,6 +409,9 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.rerenderCmd()
 	case tuiDocMsg:
 		return m, m.docReply(msg)
+	case tuiEditMsg:
+		m.editReply(msg)
+		return m, nil
 	case tuiOpenMsg:
 		m.openReply(msg)
 		return m, nil

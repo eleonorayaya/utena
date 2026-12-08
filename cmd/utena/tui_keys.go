@@ -35,6 +35,7 @@ type tuiKeys struct {
 	linkNext  key.Binding
 	linkPrev  key.Binding
 	copy      key.Binding
+	editor    key.Binding
 	approve   key.Binding
 	note      key.Binding
 	changes   key.Binding
@@ -76,6 +77,7 @@ func newTuiKeys() tuiKeys {
 		linkNext:  key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "link")),
 		linkPrev:  key.NewBinding(key.WithKeys("shift+tab")),
 		copy:      key.NewBinding(key.WithKeys("Y"), key.WithHelp("Y", "copy")),
+		editor:    key.NewBinding(key.WithKeys("ctrl+e"), key.WithHelp("ctrl+e", "editor")),
 		approve:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
 		note:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "approve with a note")),
 		changes:   key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "request changes")),
@@ -97,7 +99,7 @@ func (k tuiKeys) itemHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) answerHelp() []key.Binding {
-	return []key.Binding{k.approve, k.note, k.changes, k.reject, k.yes}
+	return []key.Binding{k.approve, k.note, k.changes, k.reject, k.editor, k.yes}
 }
 
 func (k tuiKeys) docHelp() [][]key.Binding {
