@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,19 +19,22 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-const (
-	guideCap = 5000
-	// the heads of the two generated lines
-	destructiveHead = "Owner, destructive"
-	otherHead       = "Other commands"
-)
-
-// skillLeftOut are the top-level commands that are not agent groups. A new top-level command fails
-// TestSkillGuide_EveryTopLevelCommandIsClassified until it is in skillGroups or here.
-var skillLeftOut = []string{"completion", "config", "help", "host", "login", "logout", "repo", "server", "skill", "tui"}
+// otherAllowed are the owned commands each skill may leave to its generated "Other commands" line. A new
+// command is not in it, so it has to be taught in the prose or put here by a person who decided that.
+var otherAllowed = map[string][]string{
+	"work":   {"artifact add", "artifact get", "artifact rm", "artifact show", "work release", "work tag"},
+	"agents": {"agent resume", "agent stop", "pane ls", "pane rm", "pane run", "workspace ls"},
+}
 
 func skillRoot() *cobra.Command {
 	return newRoot(io.Discard, io.Discard, testServices(&rex.FakeRunner{}, &workspace.FakeFiles{}), testEnv())
+}
+
+func skillName(s skillDef) string {
+	if s.arg == "" {
+		return "index"
+	}
+	return s.arg
 }
 
 func hasFlag(cmd *cobra.Command, token string) bool {
@@ -44,130 +50,306 @@ func hasFlag(cmd *cobra.Command, token string) bool {
 	return true
 }
 
+// ownerOf returns the skill that owns the leaf, or nil. It fails the test for a leaf with no owner and not left out, or with two.
+func ownerOf(t *testing.T, root, leaf *cobra.Command) *skillDef {
+	t.Helper()
+	path := leafPath(root, leaf)
+	matches := func(entry string) bool { return path == entry || strings.HasPrefix(path, entry+" ") }
+	var owners []*skillDef
+	count := 0
+	for i := range skills {
+		for _, entry := range skills[i].owns {
+			if matches(entry) {
+				owners = append(owners, &skills[i])
+				count++
+			}
+		}
+	}
+	for _, entry := range skillLeftOut {
+		if matches(entry) {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("%s is claimed %d times by the skills and skillLeftOut; it needs exactly one owner", path, count)
+	}
+	if len(owners) == 1 {
+		return owners[0]
+	}
+	return nil
+}
+
+func TestSkillTable_EveryLeafHasOneOwner(t *testing.T) {
+	t.Parallel()
+
+	root := skillRoot()
+	for _, leaf := range leaves(root) {
+		ownerOf(t, root, leaf)
+	}
+	for _, entry := range slices.Concat(skillLeftOut, func() []string {
+		var all []string
+		for _, s := range skills {
+			all = append(all, s.owns...)
+		}
+		return all
+	}()) {
+		found, left, err := root.Find(strings.Fields(entry))
+		if entry != "help" && (err != nil || len(left) != 0 || found == root) {
+			t.Errorf("%q is listed but is not a command", entry)
+		}
+	}
+}
+
+func TestSkillTable_DescriptionsAreOneStringAndNameNoRole(t *testing.T) {
+	t.Parallel()
+
+	roles, err := filepath.Glob(filepath.Join("..", "..", "docs", "roles", "*.md"))
+	if err != nil || len(roles) == 0 {
+		t.Fatalf("no role docs found: %v", err)
+	}
+	for _, s := range skills {
+		if s.description == "" || len(s.description) > 1024 {
+			t.Errorf("%s: the description is %d bytes; OpenCode allows 1024", skillName(s), len(s.description))
+		}
+		for _, role := range roles {
+			stem := strings.TrimSuffix(filepath.Base(role), ".md")
+			if strings.Contains(strings.ToLower(s.description), stem) {
+				t.Errorf("%s: the description names the role %q", skillName(s), stem)
+			}
+		}
+	}
+}
+
 func TestSkillGuide_EveryCommandAndFlagExists(t *testing.T) {
 	t.Parallel()
 
-	refs := guideRefs(skillRoot(), skillGuide)
-	if len(refs) < 20 {
-		t.Fatalf("only %d utena code spans found in the guide", len(refs))
-	}
-	for _, ref := range refs {
-		if ref.cmd == nil {
-			t.Errorf("%q names no command", ref.span)
-			continue
+	root := skillRoot()
+	for _, s := range skills {
+		refs := guideRefs(root, skillText(s))
+		if len(refs) == 0 {
+			t.Errorf("%s: no utena command in the text", skillName(s))
 		}
-		for _, token := range ref.rest {
-			if strings.HasPrefix(token, "-") && !hasFlag(ref.cmd, token) {
-				t.Errorf("%q: %s has no flag %s", ref.span, ref.cmd.CommandPath(), token)
+		for _, ref := range refs {
+			if ref.cmd == nil {
+				t.Errorf("%s: %q names no command", skillName(s), ref.span)
+				continue
+			}
+			for _, token := range ref.rest {
+				if token == "--" {
+					break
+				}
+				if strings.HasPrefix(token, "-") && !hasFlag(ref.cmd, token) {
+					t.Errorf("%s: %q: %s has no flag %s", skillName(s), ref.span, ref.cmd.CommandPath(), token)
+				}
 			}
 		}
 	}
 }
 
-func TestSkillGuide_EveryTopLevelCommandIsClassified(t *testing.T) {
+func TestGuideRefs_ReadsSpansAndBlocks(t *testing.T) {
 	t.Parallel()
 
 	root := skillRoot()
-	for _, c := range root.Commands() {
-		if c.Hidden {
-			continue
+	text := "Run `utena work show ID` and `utena nope`.\n\n    utena agent send -w WS --bogus NAME 'x'; echo ok\n    sh -c 'utena work watch --once & w=$!'\n\nSee `utena skill show work` and `utena skill show nosuch`.\n"
+	var got []string
+	for _, ref := range guideRefs(root, text) {
+		name := "<none>"
+		if ref.cmd != nil {
+			name = ref.cmd.CommandPath()
 		}
-		if !slices.Contains(skillGroups, c.Name()) && !slices.Contains(skillLeftOut, c.Name()) {
-			t.Errorf("%q is in neither skillGroups nor skillLeftOut", c.Name())
-		}
+		got = append(got, name)
 	}
-	have := map[string]bool{"help": true}
-	for _, c := range root.Commands() {
-		have[c.Name()] = true
-	}
-	for _, name := range slices.Concat(skillGroups, skillLeftOut) {
-		if !have[name] {
-			t.Errorf("%q is listed but is not a command", name)
+	equal(t, []string{"utena work show", "<none>", "utena skill show", "<none>", "utena agent send", "utena work watch"}, got)
+	for _, ref := range guideRefs(root, text) {
+		if ref.cmd != nil && ref.cmd.CommandPath() == "utena agent send" && !slices.Contains(ref.rest, "--bogus") {
+			t.Errorf("the block reference lost its flag: %v", ref.rest)
 		}
 	}
 }
 
-func TestSkillGuide_NamesEveryGroupAndCoversEveryLeaf(t *testing.T) {
+func sectionOf(text string, pos int) string {
+	head := strings.LastIndex(text[:pos], "\n## ")
+	if head < 0 {
+		return ""
+	}
+	line := text[head+1:]
+	if end := strings.Index(line, "\n"); end >= 0 {
+		line = line[:end]
+	}
+	return line
+}
+
+func TestSkillGuide_DestructiveLeavesOnlyInGuardedSectionsOrTheirLine(t *testing.T) {
 	t.Parallel()
 
 	root := skillRoot()
-	rendered := renderGuide(root)
-	named := map[*cobra.Command]bool{}
-	for _, ref := range guideRefs(root, skillGuide) {
-		named[ref.cmd] = true
-	}
-	for _, group := range skillGroups {
-		if !strings.Contains(skillGuide, "utena "+group) {
-			t.Errorf("the guide never says `utena %s`", group)
-		}
-		g, _, err := root.Find([]string{group})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, leaf := range leaves(g) {
-			path := strings.TrimPrefix(leaf.CommandPath(), "utena ")
-			if !named[leaf] && !strings.Contains(rendered, path) {
-				t.Errorf("%s is neither in the guide nor in the generated lines", path)
+	for _, s := range skills {
+		text := skillText(s)
+		for _, ref := range guideRefs(root, text) {
+			if ref.cmd == nil || !destructive(ref.cmd) {
+				continue
+			}
+			if heading := sectionOf(text, ref.pos); !strings.Contains(heading, guardWords) {
+				t.Errorf("%s: %q names the destructive %s under %q, which does not say %q", skillName(s), ref.span, leafPath(root, ref.cmd), heading, guardWords)
 			}
 		}
-	}
-}
-
-func TestSkillGuide_DestructiveLeavesAreOnlyInTheirOwnLine(t *testing.T) {
-	t.Parallel()
-
-	root := skillRoot()
-	rendered := renderGuide(root)
-	head := strings.Index(rendered, otherHead)
-	tail := strings.Index(rendered, destructiveHead)
-	if head < 0 || tail < head {
-		t.Fatalf("the generated lines are missing or out of order:\n%s", rendered)
-	}
-	other, owner := rendered[head:tail], rendered[tail:]
-	for _, group := range skillGroups {
-		g, _, _ := root.Find([]string{group})
-		for _, leaf := range leaves(g) {
-			path := strings.TrimPrefix(leaf.CommandPath(), "utena ")
+		rendered := renderGuide(root, s)
+		named := map[*cobra.Command]bool{}
+		for _, ref := range guideRefs(root, text) {
+			named[ref.cmd] = true
+		}
+		for _, leaf := range ownedLeaves(root, s) {
 			if !destructive(leaf) {
 				continue
 			}
-			if strings.Contains(skillGuide, path) {
-				t.Errorf("the guide's prose names the destructive command %s", path)
+			line := rendered[strings.Index(rendered, destructiveHead+" "):]
+			if !named[leaf] && (!strings.Contains(rendered, destructiveHead) || !strings.Contains(line, leafPath(root, leaf))) {
+				t.Errorf("%s: %s is neither named under a guarded heading nor in the destructive line", skillName(s), leafPath(root, leaf))
 			}
-			if strings.Contains(other, path) {
-				t.Errorf("%s is in the first list", path)
-			}
-			if !strings.Contains(owner, path) {
-				t.Errorf("%s is not in the destructive list", path)
-			}
-		}
-	}
-	for _, name := range []string{"agent rm", "agent stop", "pane rm", "project rm", "work move", "workspace rm", "workspace stop"} {
-		if !strings.Contains(owner, name) {
-			t.Errorf("%s is not in the destructive list", name)
 		}
 	}
 }
 
-func TestSkillGuide_ProseStaysUnderTheCap(t *testing.T) {
+// destructiveHead is the head of the generated line of destructive commands.
+const destructiveHead = "Owner, destructive"
+
+func TestSkillGuide_DestructiveAnnotationBackstop(t *testing.T) {
 	t.Parallel()
 
-	if len(skillGuide) > guideCap {
-		t.Errorf("the guide is %d bytes, the cap is %d", len(skillGuide), guideCap)
+	root := skillRoot()
+	var marked []string
+	for _, leaf := range leaves(root) {
+		path := leafPath(root, leaf)
+		if destructive(leaf) {
+			marked = append(marked, path)
+		}
+		if slices.Contains([]string{"rm", "stop", "move", "cancel", "revoke"}, leaf.Name()) && !destructive(leaf) {
+			t.Errorf("%s is named like a destructive command but has no destructive annotation", path)
+		}
+	}
+	slices.Sort(marked)
+	equal(t, []string{"agent rm", "agent stop", "artifact rm", "host rm", "pane rm", "project rm", "repo rm", "work move", "workspace rm", "workspace stop"}, marked)
+}
+
+func TestSkillGuide_EveryOwnedLeafIsNamedOrGenerated(t *testing.T) {
+	t.Parallel()
+
+	root := skillRoot()
+	for _, s := range skills {
+		rendered := renderGuide(root, s)
+		for _, leaf := range ownedLeaves(root, s) {
+			if path := leafPath(root, leaf); !strings.Contains(rendered, path) {
+				t.Errorf("%s: %s is neither in the text nor in the generated lines", skillName(s), path)
+			}
+		}
 	}
 }
 
-func TestSkillStub_MatchesTheGolden(t *testing.T) {
+func TestSkillGuide_GeneratedOtherLineIsRatcheted(t *testing.T) {
 	t.Parallel()
 
-	golden, err := os.ReadFile(filepath.Join("testdata", "skill_stub.golden"))
-	if err != nil {
-		t.Fatal(err)
+	root := skillRoot()
+	for _, s := range skills {
+		rendered := renderGuide(root, s)
+		start := strings.Index(rendered, "Other commands")
+		if start < 0 {
+			continue
+		}
+		line, _, _ := strings.Cut(rendered[start:], "\n")
+		_, list, _ := strings.Cut(line, ": ")
+		for _, path := range strings.Split(list, ", ") {
+			if !slices.Contains(otherAllowed[skillName(s)], path) {
+				t.Errorf("%s: %s is left to the generated line; teach it in the text, or add it to otherAllowed in this test", skillName(s), path)
+			}
+		}
 	}
-	equal(t, string(golden), skillStub)
-	version, marked := stubVersion(skillStub)
-	if !marked || version != 1 {
-		t.Errorf("the stub's marker reads %d, %v", version, marked)
+}
+
+func TestSkillGuide_ProseStaysUnderTheCaps(t *testing.T) {
+	t.Parallel()
+
+	for _, s := range skills {
+		size := len(s.prose)
+		if s.arg == "" {
+			size = len(skillText(s))
+		}
+		if size > s.cap {
+			t.Errorf("%s is %d bytes, the cap is %d", skillName(s), size, s.cap)
+		}
+	}
+}
+
+func TestSkillGuide_ExitCodesMatchTheCode(t *testing.T) {
+	t.Parallel()
+
+	equal(t, 5, workspace.ExitTimeout)
+	equal(t, 6, workspace.ExitBlocked)
+	equal(t, 7, workspace.ExitFailed)
+	equal(t, 2, workspace.ExitUsage)
+	mention := regexp.MustCompile(`(?i)\bexits? (\d+)`)
+	known := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 97, 128, 255}
+	for _, s := range skills {
+		for _, m := range mention.FindAllStringSubmatch(skillText(s), -1) {
+			if n, _ := strconv.Atoi(m[1]); !slices.Contains(known, n) {
+				t.Errorf("%s: the text mentions exit %d, which no command returns", skillName(s), n)
+			}
+		}
+	}
+}
+
+func TestSkillGuide_EnvVarsExist(t *testing.T) {
+	t.Parallel()
+
+	var source strings.Builder
+	for _, dir := range []string{"../../cmd", "../../internal"} {
+		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, _ error) error {
+			if d != nil && !d.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+				if data, err := os.ReadFile(path); err == nil {
+					source.Write(data)
+				}
+			}
+			return nil
+		})
+	}
+	env := regexp.MustCompile(`UTENA_[A-Z_]+`)
+	for _, s := range skills {
+		for _, name := range env.FindAllString(skillText(s), -1) {
+			if !strings.Contains(source.String(), name) {
+				t.Errorf("%s: the text names %s, which no code reads or sets", skillName(s), name)
+			}
+		}
+	}
+}
+
+func shippedText() map[string]string {
+	out := map[string]string{"preamble": skillPreamble, "stub template": skillStubTemplate}
+	for _, s := range skills {
+		out[skillName(s)] = s.prose
+		out["plugin "+skillName(s)] = pluginSkill(s)
+		out["stub "+skillName(s)] = skillStub(s)
+	}
+	return out
+}
+
+func TestSkillShipped_NoPrivateDetails(t *testing.T) {
+	t.Parallel()
+
+	host := regexp.MustCompile(`\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|dev|ai|app|local|lan|home|internal|sh|run|me|co|xyz)\b`)
+	address := regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
+	for name, text := range shippedText() {
+		for _, bad := range []string{"/Users/", "/home/", "@"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s contains %q", name, bad)
+			}
+		}
+		for _, h := range host.FindAllString(text, -1) {
+			if h != "github.com" && h != "example.com" {
+				t.Errorf("%s names the host %q; only github.com and example.com may appear", name, h)
+			}
+		}
+		if a := address.FindString(text); a != "" {
+			t.Errorf("%s contains the address %s", name, a)
+		}
 	}
 }
 
@@ -184,18 +366,34 @@ func runSkill(t *testing.T, home string, args ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-func TestSkillShow_PrintsTheGuideAndTheGeneratedLines(t *testing.T) {
+func TestSkillShow_PrintsTheIndexByDefaultAndEachSkillByName(t *testing.T) {
 	t.Parallel()
 
-	code, stdout, stderr := runSkill(t, t.TempDir(), "show")
-	equal(t, 0, code, stderr)
-	equal(t, "", stderr)
-	if !strings.HasPrefix(stdout, "# utena: what it is for") {
-		t.Errorf("stdout starts %q", stdout[:40])
+	root := skillRoot()
+	for _, s := range skills {
+		args := []string{"show"}
+		if s.arg != "" {
+			args = append(args, s.arg)
+		}
+		code, stdout, stderr := runSkill(t, t.TempDir(), args...)
+		equal(t, 0, code, stderr)
+		equal(t, "", stderr)
+		equal(t, renderGuide(root, s), stdout)
+		if strings.Count(stdout, "## First: who you are") != 1 && strings.Contains(skillPreamble, "## First: who you are") {
+			t.Errorf("%s: the preamble is not printed exactly once", skillName(s))
+		}
 	}
-	for _, want := range []string{otherHead, destructiveHead, "agent park", "agent rm"} {
-		if !strings.Contains(stdout, want) {
-			t.Errorf("stdout lacks %q", want)
+}
+
+func TestSkillShow_UnknownNameExitsTwoAndListsTheNames(t *testing.T) {
+	t.Parallel()
+
+	code, stdout, stderr := runSkill(t, t.TempDir(), "show", "nosuch")
+	equal(t, 2, code)
+	equal(t, "", stdout)
+	for _, want := range []string{"nosuch", "work", "agents"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q: %s", want, stderr)
 		}
 	}
 }
@@ -205,7 +403,7 @@ func TestSkillShow_NeedsNoServerAndRefusesJSON(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	env := environment{lookup: func(string) (string, bool) { return "", false }, userConfigDir: func() (string, error) { return "", os.ErrNotExist }}
-	code := runWithEnvironment(context.Background(), []string{"skill", "show"}, &stdout, &stderr, testServices(&rex.FakeRunner{}, &workspace.FakeFiles{}), env)
+	code := runWithEnvironment(context.Background(), []string{"skill", "show", "work"}, &stdout, &stderr, testServices(&rex.FakeRunner{}, &workspace.FakeFiles{}), env)
 	equal(t, 0, code, stderr.String())
 
 	code, out, errOut := runSkill(t, t.TempDir(), "show", "--json")
@@ -228,21 +426,49 @@ func TestRootHelp_PointsAtSkillShow(t *testing.T) {
 	}
 }
 
-func stubFile(home string) string {
-	return filepath.Join(home, ".config", "opencode", "skills", "utena", "SKILL.md")
+func TestSkillStubs_MatchTheGolden(t *testing.T) {
+	t.Parallel()
+
+	var b strings.Builder
+	for _, s := range skills {
+		b.WriteString("=== " + s.stub + "\n" + skillStub(s) + "\n")
+		version, marked := stubVersion(skillStub(s))
+		if !marked || version != 2 {
+			t.Errorf("%s: the stub's marker reads %d, %v", s.stub, version, marked)
+		}
+	}
+	golden, err := os.ReadFile(filepath.Join("testdata", "skill_stub.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, string(golden), b.String())
 }
 
-func TestSkillSetup_WritesOnlyTheOpenCodeStub(t *testing.T) {
+func stubFile(home, stub string) string {
+	return filepath.Join(home, ".config", "opencode", "skills", stub, "SKILL.md")
+}
+
+func stubNames() []string {
+	var names []string
+	for _, s := range skills {
+		names = append(names, s.stub)
+	}
+	return names
+}
+
+func TestSkillSetup_WritesOnlyTheThreeOpenCodeStubs(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
 	code, _, stderr := runSkill(t, home, "setup")
 	equal(t, 0, code, stderr)
-	data, err := os.ReadFile(stubFile(home))
-	if err != nil {
-		t.Fatal(err)
+	for _, s := range skills {
+		data, err := os.ReadFile(stubFile(home, s.stub))
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, skillStub(s), string(data))
 	}
-	equal(t, skillStub, string(data))
 
 	var written []string
 	_ = filepath.WalkDir(home, func(path string, d os.DirEntry, _ error) error {
@@ -251,48 +477,72 @@ func TestSkillSetup_WritesOnlyTheOpenCodeStub(t *testing.T) {
 		}
 		return nil
 	})
-	equal(t, []string{".config/opencode/skills/utena/SKILL.md"}, written)
+	slices.Sort(written)
+	equal(t, []string{
+		".config/opencode/skills/utena-agents/SKILL.md",
+		".config/opencode/skills/utena-work/SKILL.md",
+		".config/opencode/skills/utena/SKILL.md",
+	}, written)
 }
 
-func TestSkillSetup_IsIdempotentAndRewritesAnOlderStub(t *testing.T) {
+func TestSkillSetup_IsIdempotentAndRewritesOlderStubs(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
 	runSkill(t, home, "setup")
 	code, _, stderr := runSkill(t, home, "setup")
 	equal(t, 0, code, stderr)
-	if !strings.Contains(stderr, "up to date") {
-		t.Error(stderr)
-	}
+	equal(t, len(skills), strings.Count(stderr, "up to date"))
 
-	older := strings.Replace(skillStub, `utena-stub: "1"`, `utena-stub: "0"`, 1)
-	if err := os.WriteFile(stubFile(home), []byte(older), 0o644); err != nil {
+	older := strings.Replace(skillStub(skills[0]), `utena-stub: "2"`, `utena-stub: "1"`, 1)
+	if err := os.WriteFile(stubFile(home, "utena"), []byte(older), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	code, _, stderr = runSkill(t, home, "setup")
 	equal(t, 0, code, stderr)
-	data, _ := os.ReadFile(stubFile(home))
-	equal(t, skillStub, string(data))
+	data, _ := os.ReadFile(stubFile(home, "utena"))
+	equal(t, skillStub(skills[0]), string(data))
 
-	newer := strings.Replace(skillStub, `utena-stub: "1"`, `utena-stub: "9"`, 1)
-	if err := os.WriteFile(stubFile(home), []byte(newer), 0o644); err != nil {
+	newer := strings.Replace(skillStub(skills[1]), `utena-stub: "2"`, `utena-stub: "9"`, 1)
+	if err := os.WriteFile(stubFile(home, "utena-work"), []byte(newer), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	code, _, _ = runSkill(t, home, "setup")
 	equal(t, 0, code)
-	data, _ = os.ReadFile(stubFile(home))
+	data, _ = os.ReadFile(stubFile(home, "utena-work"))
 	equal(t, newer, string(data))
 }
 
-func TestSkillSetupAndRemove_RefuseAFileWithoutTheMarker(t *testing.T) {
+func TestSkillSetup_AfterAnOlderSetupAddsTheAreaStubs(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Dir(stubFile(home)), 0o755); err != nil {
+	old := strings.Replace(skillStub(skills[0]), `utena-stub: "2"`, `utena-stub: "1"`, 1)
+	if err := os.MkdirAll(filepath.Dir(stubFile(home, "utena")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stubFile(home, "utena"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runSkill(t, home, "setup")
+	equal(t, 0, code, stderr)
+	for _, name := range stubNames() {
+		if _, err := os.Stat(stubFile(home, name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestSkillSetupAndRemove_RefuseAFileWithoutTheMarkerAndWriteNothingElse(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	foreign := stubFile(home, "utena-agents")
+	if err := os.MkdirAll(filepath.Dir(foreign), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	mine := "my own skill\n"
-	if err := os.WriteFile(stubFile(home), []byte(mine), 0o644); err != nil {
+	if err := os.WriteFile(foreign, []byte(mine), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	code, stdout, stderr := runSkill(t, home, "setup")
@@ -301,19 +551,38 @@ func TestSkillSetupAndRemove_RefuseAFileWithoutTheMarker(t *testing.T) {
 	if !strings.Contains(stderr, "was not made by utena; remove it first") {
 		t.Error(stderr)
 	}
-	data, _ := os.ReadFile(stubFile(home))
-	equal(t, mine, string(data))
+	for _, name := range []string{"utena", "utena-work"} {
+		if _, err := os.Stat(stubFile(home, name)); !os.IsNotExist(err) {
+			t.Errorf("%s was written although another stub is foreign: %v", name, err)
+		}
+	}
 
+	runSkillSetupOnlyMarked(t, home)
 	code, _, stderr = runSkill(t, home, "remove")
 	equal(t, 1, code)
 	if !strings.Contains(stderr, "was not made by utena") {
 		t.Error(stderr)
 	}
-	data, _ = os.ReadFile(stubFile(home))
+	data, _ := os.ReadFile(foreign)
 	equal(t, mine, string(data))
+	for _, name := range []string{"utena", "utena-work"} {
+		if _, err := os.Stat(stubFile(home, name)); !os.IsNotExist(err) {
+			t.Errorf("%s was not removed: %v", name, err)
+		}
+	}
 }
 
-func TestSkillRemove_RemovesOnlyAMarkedFileAndItsEmptyFolder(t *testing.T) {
+// runSkillSetupOnlyMarked writes the two stubs that setup refused to write while the third was foreign.
+func runSkillSetupOnlyMarked(t *testing.T, home string) {
+	t.Helper()
+	for _, s := range skills[:2] {
+		if err := writeSkillFile(stubFile(home, s.stub), []byte(skillStub(s))); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSkillRemove_RemovesMarkedFilesAndTheirEmptyFolders(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
@@ -324,13 +593,22 @@ func TestSkillRemove_RemovesOnlyAMarkedFileAndItsEmptyFolder(t *testing.T) {
 	}
 
 	runSkill(t, home, "setup")
+	extra := filepath.Join(filepath.Dir(stubFile(home, "utena-work")), "notes.txt")
+	if err := os.WriteFile(extra, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	code, _, stderr = runSkill(t, home, "remove")
 	equal(t, 0, code, stderr)
-	if _, err := os.Stat(stubFile(home)); !os.IsNotExist(err) {
-		t.Errorf("the stub is still there: %v", err)
+	for _, name := range stubNames() {
+		if _, err := os.Stat(stubFile(home, name)); !os.IsNotExist(err) {
+			t.Errorf("%s is still there: %v", name, err)
+		}
 	}
-	if _, err := os.Stat(filepath.Dir(stubFile(home))); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Dir(stubFile(home, "utena"))); !os.IsNotExist(err) {
 		t.Errorf("the empty folder is still there: %v", err)
+	}
+	if _, err := os.Stat(extra); err != nil {
+		t.Errorf("a file of the user's folder was removed: %v", err)
 	}
 }
 
@@ -339,11 +617,13 @@ func TestSkillSetup_LeavesNoTemporaryFileAndFailsCleanly(t *testing.T) {
 
 	home := t.TempDir()
 	runSkill(t, home, "setup")
-	entries, err := os.ReadDir(filepath.Dir(stubFile(home)))
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range stubNames() {
+		entries, err := os.ReadDir(filepath.Dir(stubFile(home, name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		equal(t, 1, len(entries))
 	}
-	equal(t, 1, len(entries))
 
 	blocked := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(blocked, ".config"), 0o755); err != nil {
@@ -362,7 +642,7 @@ func TestSkillSetup_LeavesNoTemporaryFileAndFailsCleanly(t *testing.T) {
 func TestSkill_BadCommandLinesExitTwo(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"setup", "x"}, {"remove", "x"}, {"show", "x"}, {"bogus"}, {}} {
+	for _, args := range [][]string{{"setup", "x"}, {"remove", "x"}, {"show", "x"}, {"show", "work", "x"}, {"bogus"}, {}} {
 		code, _, _ := runSkill(t, t.TempDir(), args...)
 		equal(t, 2, code, "%q", args)
 	}

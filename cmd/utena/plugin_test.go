@@ -158,28 +158,31 @@ func TestPlugin_ShipsOnlyTheSkillAndNoHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(files)
-	equal(t, []string{".claude-plugin/plugin.json", "skills/guide/SKILL.md"}, files)
+	equal(t, []string{".claude-plugin/plugin.json", "skills/agents/SKILL.md", "skills/guide/SKILL.md", "skills/work/SKILL.md"}, files)
 }
 
-func TestPlugin_SkillSaysWhenAndPointsOnlyAtSkillShow(t *testing.T) {
+func TestPlugin_EachSkillSaysWhenAndPointsOnlyAtItsSkillShow(t *testing.T) {
 	t.Parallel()
 
-	text := readText(t, filepath.Join(pluginRoot, "skills", "guide", "SKILL.md"))
-	front := frontmatter(t, text)
-	equal(t, "guide", front["name"])
-	description := front["description"]
-	if description == "" || len(description) > descriptionLimit {
-		t.Errorf("the description is %d characters, the limit is %d", len(description), descriptionLimit)
-	}
-	equal(t, frontmatter(t, skillStub)["description"], description, "the plugin's description and the stub's must be one string")
+	for _, s := range skills {
+		text := readText(t, filepath.Join(pluginRoot, "skills", s.plugin, "SKILL.md"))
+		equal(t, pluginSkill(s), text, "the plugin file and the table must agree: "+s.plugin)
+		front := frontmatter(t, text)
+		equal(t, s.plugin, front["name"])
+		description := front["description"]
+		if description == "" || len(description) > descriptionLimit {
+			t.Errorf("%s: the description is %d characters, the limit is %d", s.plugin, len(description), descriptionLimit)
+		}
+		equal(t, frontmatter(t, skillStub(s))["description"], description, "the plugin's description and the stub's must be one string")
 
-	refs := guideRefs(skillRoot(), text)
-	if len(refs) == 0 {
-		t.Fatal("the skill names no utena command")
-	}
-	for _, ref := range refs {
-		if ref.span != "utena skill show" || ref.cmd == nil || ref.cmd.CommandPath() != "utena skill show" || len(ref.rest) != 0 {
-			t.Errorf("%q is not exactly utena skill show", ref.span)
+		refs := guideRefs(skillRoot(), text)
+		if len(refs) == 0 {
+			t.Fatalf("%s: the skill names no utena command", s.plugin)
+		}
+		for _, ref := range refs {
+			if ref.span != s.command() || ref.cmd == nil || ref.cmd.CommandPath() != "utena skill show" {
+				t.Errorf("%s: %q is not exactly %s", s.plugin, ref.span, s.command())
+			}
 		}
 	}
 }
@@ -190,7 +193,7 @@ func TestPlugin_MatchesTheGolden(t *testing.T) {
 	_, _, p, _ := loadPlugin(t)
 	var b strings.Builder
 	b.WriteString("version: " + p.Version + "\n")
-	for _, rel := range []string{"plugins/utena/.claude-plugin/plugin.json", "plugins/utena/skills/guide/SKILL.md", ".claude-plugin/marketplace.json"} {
+	for _, rel := range []string{"plugins/utena/.claude-plugin/plugin.json", "plugins/utena/skills/guide/SKILL.md", "plugins/utena/skills/work/SKILL.md", "plugins/utena/skills/agents/SKILL.md", ".claude-plugin/marketplace.json"} {
 		b.WriteString("\n=== " + rel + "\n")
 		b.WriteString(readText(t, filepath.Join("..", "..", filepath.FromSlash(rel))))
 	}
