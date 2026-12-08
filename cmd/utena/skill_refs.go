@@ -95,11 +95,23 @@ func resolveRef(root *cobra.Command, tokens []spanToken, span string, pos int, b
 	switch {
 	case err != nil:
 	case len(left) == 0:
-		ref.cmd = found
+		if !hiddenCommand(found) {
+			ref.cmd = found
+		}
 	case found.CommandPath() == "utena skill show" && len(left) == 1 && skillByArg(left[0]) != nil:
 		ref.cmd = found
 	}
 	return ref, true
+}
+
+// hiddenCommand reports whether the command or a parent is hidden: a renamed command kept only as an alias.
+func hiddenCommand(c *cobra.Command) bool {
+	for ; c != nil; c = c.Parent() {
+		if c.Hidden {
+			return true
+		}
+	}
+	return false
 }
 
 type spanToken struct {

@@ -86,7 +86,7 @@ var skills = []skillDef{
 
 // skillLeftOut are the commands, by path, that no skill teaches. A command that is neither here nor in a
 // skill's owns fails TestSkillTable_EveryLeafHasOneOwner.
-var skillLeftOut = []string{"completion", "config", "help", "host add", "host rm", "login", "logout", "project new", "project rm", "repo add", "repo rm", "server", "skill", "tui"}
+var skillLeftOut = []string{"completion", "config", "help", "host new", "host rm", "login", "logout", "project new", "project rm", "repo new", "repo rm", "server", "skill", "tui"}
 
 var stubMarker = regexp.MustCompile(`(?m)^\s+utena-stub:\s*"(\d+)"\s*$`)
 

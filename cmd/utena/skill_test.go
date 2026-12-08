@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -37,15 +38,20 @@ func skillName(s skillDef) string {
 	return s.arg
 }
 
+// currentFlag is a flag that exists and is neither hidden nor deprecated: a renamed flag kept only for old scripts does not count.
+func currentFlag(f *pflag.Flag) bool {
+	return f != nil && !f.Hidden && f.Deprecated == ""
+}
+
 func hasFlag(cmd *cobra.Command, token string) bool {
 	switch {
 	case token == "--":
 		return true
 	case strings.HasPrefix(token, "--"):
 		name, _, _ := strings.Cut(token[2:], "=")
-		return name == "help" || cmd.Flag(name) != nil
+		return name == "help" || currentFlag(cmd.Flag(name))
 	case strings.HasPrefix(token, "-") && len(token) >= 2:
-		return token[1] == 'h' || cmd.Flags().ShorthandLookup(token[1:2]) != nil
+		return token[1] == 'h' || currentFlag(cmd.Flags().ShorthandLookup(token[1:2]))
 	}
 	return true
 }
@@ -131,7 +137,7 @@ func TestSkillGuide_EveryCommandAndFlagExists(t *testing.T) {
 		}
 		for _, ref := range refs {
 			if ref.cmd == nil {
-				t.Errorf("%s: %q names no command", skillName(s), ref.span)
+				t.Errorf("%s: %q names no current command (unknown, or a hidden alias)", skillName(s), ref.span)
 				continue
 			}
 			for _, token := range ref.rest {

@@ -18,10 +18,10 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 
 ## Hand out work
 1. The goal must be given to a workspace first: `utena work assign GOAL -w WS`. Assigning a task of an ungiven goal fails ("ID is inside GOAL; give the goal"); `work take` fails "not in a goal given to workspace WS".
-2. Then give the task to an agent of that workspace: `utena work assign TASK -w WS NAME` (the agent must have been started with `utena agent run`; a bare pane is "not in workspace WS on the utena server"). A person: `utena work assign TASK --to PERSON` (a name, `me` or `owner`).
+2. Then give the task to an agent of that workspace: `utena work assign TASK -w WS NAME` (the agent must have been started with `utena agent new`; a bare pane is "not in workspace WS on the utena server"). A person: `utena work assign TASK --to PERSON` (a name, `me` or `owner`).
 3. Refusals: "is not ready: it is a goal, not a task" (goals go to a workspace without NAME); "it waits for ID" (close or wait for that first); "its status is in_progress" (`utena work release ID` gives a task back or a goal back from its workspace).
 4. Tell the agent its task id and where to read: the notes. See the agents skill for the message.
-- Told to get agents to do tasks: start utena agents (`utena agent run`) and assign each its task. A subagent of your own tool (Agent/Task) is not a utena agent: nothing tracks it and a task can't be assigned to it.
+- Told to get agents to do tasks: start utena agents (`utena agent new`) and assign each its task. A subagent of your own tool (Agent/Task) is not a utena agent: nothing tracks it and a task can't be assigned to it.
 - An agent sees only the goals given to its workspace; `utena work ls` says "showing only the goals given to workspace WS".
 
 ## Waiting for work
