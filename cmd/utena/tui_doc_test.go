@@ -926,6 +926,35 @@ func TestTUIReader_ANoteFollowsItsLineWhenTheDocIsRenderedAgain(t *testing.T) {
 	assert.Equal(t, want, m.noteQuote(n.line))
 }
 
+func wrappingDoc(n int) string {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&b, "para%d %s\n\n", i, strings.Repeat(fmt.Sprintf("word%d alpha beta gamma delta ", i), 7))
+	}
+	return b.String()
+}
+
+func TestTUIReader_ANoteStaysOnItsParagraphWhenWrappedParagraphsAreRenderedAtAnotherWidth(t *testing.T) {
+	t.Parallel()
+
+	m := openViewer(t, docFake(wrappingDoc(12)), tuiOptions{}, 120, 12)
+	for i := range m.doc.lines {
+		if strings.HasPrefix(m.noteQuote(i), "para4") {
+			m.doc.y = i
+			break
+		}
+	}
+	require.True(t, strings.HasPrefix(m.noteQuote(m.doc.y), "para4"), m.noteQuote(m.doc.y))
+	addNote(m, "stays")
+
+	for _, w := range []int{50, 160, 120} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 12})
+		settle(m, m.rerenderCmd())
+		n := m.notes["ut-g3"][0]
+		assert.True(t, strings.HasPrefix(m.noteQuote(n.line), "para4 word4"), "width %d: note on %q", w, m.noteQuote(n.line))
+	}
+}
+
 func TestTUIReader_ViewerWithANoteAndItemWithDraftNotesMatchTheGoldens(t *testing.T) {
 	t.Parallel()
 

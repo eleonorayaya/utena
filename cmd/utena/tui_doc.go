@@ -432,8 +432,6 @@ func (m *tuiModel) docNotes() []tuiNote {
 	return m.notes[m.item.wait.id]
 }
 
-// noteQuote is the cleaned text of doc line i, cut to 60 characters. A note goes on the first line with text at or below the top of the screen.
-// (see addNote)
 // noteQuote is the cleaned text of doc line i, cut to 60 characters.
 func (m *tuiModel) noteQuote(i int) string {
 	if i < 0 || i >= len(m.doc.lines) {
@@ -476,10 +474,17 @@ func (m *tuiModel) relocateNotes(oldTotal int) {
 		if oldTotal > 0 {
 			want = n.line * len(m.doc.lines) / oldTotal
 		}
-		best := -1
+		// A wrapped paragraph starts with a shorter or longer line at another width, so
+		// a line also reads as the quote when one is the start of the other.
+		best, bestExact := -1, false
 		for j := range m.doc.lines {
-			if m.noteQuote(j) == n.quote && (best < 0 || abs(j-want) < abs(best-want)) {
-				best = j
+			q := m.noteQuote(j)
+			exact := q == n.quote
+			if q == "" || (!exact && !strings.HasPrefix(n.quote, q) && !strings.HasPrefix(q, n.quote)) {
+				continue
+			}
+			if best < 0 || (exact && !bestExact) || (exact == bestExact && abs(j-want) < abs(best-want)) {
+				best, bestExact = j, exact
 			}
 		}
 		if best >= 0 {
