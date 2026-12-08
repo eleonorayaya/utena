@@ -120,18 +120,6 @@ func (m *tuiModel) docHeight() int {
 	return max(m.bodyHeight(m.palette())-1, 1)
 }
 
-func (m *tuiModel) openDoc() tea.Cmd {
-	if m.item.wait.link == "" || m.item.ans.mode == ansGone {
-		return nil
-	}
-	path, reason := m.docTarget()
-	if reason != "" {
-		m.docErr = reason
-		return nil
-	}
-	return m.readDocCmd(path, nil, false)
-}
-
 func (m *tuiModel) readDocCmd(path string, art *api.Artifact, reload bool) tea.Cmd {
 	m.docGen++
 	src, ctx, gen, w, p, dark := m.src, m.ctx, m.docGen, m.w, m.palette(), m.isDark()
@@ -233,9 +221,13 @@ func (m *tuiModel) docKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		d.y -= h
 	case key.Matches(k, m.keys.docPageDn):
 		d.y += h
-	case key.Matches(k, m.keys.top):
+	case key.Matches(k, m.keys.docHalfUp):
+		d.y -= max(h/2, 1)
+	case key.Matches(k, m.keys.docHalfDn):
+		d.y += max(h/2, 1)
+	case key.Matches(k, m.keys.docTop):
 		d.y = 0
-	case key.Matches(k, m.keys.bottom):
+	case key.Matches(k, m.keys.docBottom):
 		d.y = len(d.lines)
 	case key.Matches(k, m.keys.left):
 		d.x -= tuiSideStep
@@ -337,18 +329,6 @@ func (m *tuiModel) docRule(p palette, w, h int) string {
 func (m *tuiModel) viewDoc(p palette, w, bh int) []string {
 	h := max(bh-1, 1)
 	return append([]string{m.docRule(p, w, h)}, m.docLines(p, w, h)...)
-}
-
-func (m *tuiModel) docTarget() (path, reason string) {
-	return tuiDocPath(m.item.wait.link, m.opts.home, m.opts.cwd)
-}
-
-func (m *tuiModel) docOpenable() bool {
-	if m.item.ans.mode == ansGone {
-		return false
-	}
-	_, reason := m.docTarget()
-	return reason == ""
 }
 
 func (m *tuiModel) searchCount() string {
