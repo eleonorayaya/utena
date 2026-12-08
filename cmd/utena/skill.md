@@ -3,9 +3,9 @@
 utena runs coding agents in Rex panes and keeps their work as items on a utena server: a goal holds tasks, and a task can hold subtasks. Use it to take and finish tasks, split work, watch agents, and wait for a person. `utena COMMAND --help` has the flags.
 
 ## First: who you are
-- Neither UTENA_WORKSPACE nor UTENA_AGENT is set (utena did not start you): `work` commands act as the owner, a person. To act as an agent, set `UTENA_WORKSPACE` and `UTENA_AGENT` to its workspace and name. Read-only commands (`work ls`, `work show`, `agent ls`, `pane capture`) are fine when they help what the user asked. Anything that changes something (`work take`, `close`, `note`, `tag`, `new`, `edit`, `assign`, `release`, `wait`, `agent new`, `agent send`, `pane send`) only when the user explicitly asks, and say out loud that you are acting as the owner. The rest of this guide is for agents utena started; it applies to you only on that ask.
+- Neither UTENA_WORKSPACE nor UTENA_AGENT is set (utena did not start you): `work` commands act as the owner, a person. To act as an agent, set `UTENA_WORKSPACE` and `UTENA_AGENT` to its workspace and name. Read-only commands (`work ls`, `work show`, `agent ls`, `agent log`) are fine when they help what the user asked. Anything that changes something (`work take`, `close`, `note`, `tag`, `new`, `edit`, `assign`, `release`, `wait`, `agent new`, `agent send`, `agent answer`) only when the user explicitly asks, and say out loud that you are acting as the owner. The rest of this guide is for agents utena started; it applies to you only on that ask.
 - Started by utena: follow your brief. `work` commands act as you, `WS.NAME`, from those two variables: do not pass `-w` or `--as`. If only one of the two variables is set, a `work` command exits 2.
-- Started by utena, `rex` refuses (exit 97); drive panes with `utena pane`.
+- Started by utena, `rex` refuses (exit 97); see Other agents.
 
 ## When to reach for utena (started by utena, or asked to)
 - You were handed a task or told to take work: do it as below.
@@ -35,8 +35,8 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 
 ## Other agents
 - `utena agent new WS.NAME --tag TAG 'PROMPT'` starts one; `utena agent ls WS` shows each one's state: idle, working, done, blocked, error, parked, stopped or unknown.
-- `utena agent send WS.NAME --timeout 10m 'MESSAGE'` types a message and waits for the end of its turn. Exit 0 done, 1 it was blocked or can't be followed (nothing typed), 5 timed out or stuck (the first output line says which), 6 blocked, 7 error. On 4 or 5 the text may already be typed: read the pane (`utena pane capture`) before sending again.
-- A blocked agent: read its pane with `utena pane capture -w WS -b NAME` first, then answer it with `utena pane send -w WS -b NAME TEXT`; TEXT is sent exactly as given (end it with a newline to submit it to a shell). Read a dialog before answering it.
+- `utena agent send WS.NAME --timeout 10m 'MESSAGE'` types a message and waits for the end of its turn. Exit 0 done, 1 it was blocked or can't be followed (nothing typed), 5 timed out or stuck (the first output line says which), 6 blocked, 7 error. On 4 or 5 the text may already be typed: read the screen (`utena agent log WS.NAME`) before sending again.
+- A blocked agent: read its screen with `utena agent log WS.NAME` first, then answer it with `utena agent answer WS.NAME TEXT`. TEXT is typed exactly as given (end it with a newline to submit it). An agent that is not blocked exits 1 and nothing is typed.
 
 ## Workspaces
 - A workspace is a folder on a host with a Rex session. `utena workspace checkout WS REPO --branch B --base BRANCH` gives it a checkout; shared files go in its `docs/` folder; `utena workspace cp` copies them.

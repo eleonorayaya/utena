@@ -178,7 +178,7 @@ func TestAgentOpenCode_PermissionAskIsBlockedWithTheToolAndItsPatterns(t *testin
 	code, stdout, stderr := f.send("go")
 	equal(t, 6, code, stderr)
 	equal(t, "blocked\nkind: permission\nmsg: bash uname\ntyped: yes\n", stdout)
-	equal(t, "utena: agent send: a1 is blocked (permission): read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait demo.a1\n", stderr)
+	equal(t, "utena: agent send: a1 is blocked (permission): read its screen (utena agent log demo.a1), answer it (utena agent answer demo.a1 TEXT), then utena agent wait demo.a1\n", stderr)
 }
 
 func TestAgentOpenCode_QuestionAskIsBlockedWithTheFirstHeader(t *testing.T) {
@@ -338,7 +338,7 @@ func TestAgentSendOpenCode_NoTurnStartingIsUnconfirmedExitFourNeverStuck(t *test
 			code, stdout, stderr := f.send("go", "--stuck", "100ms")
 			equal(t, 4, code, stderr)
 			equal(t, "", stdout)
-			equal(t, "utena: send: the text was typed but no turn started within 100ms; it may have been submitted. Read the pane (utena pane capture) before sending again\n", stderr)
+			equal(t, "utena: send: the text was typed but no turn started within 100ms; it may have been submitted. Read the screen (utena agent log) before sending again\n", stderr)
 			equal(t, []string{"send:go", "key:enter"}, f.w.sent())
 		})
 	}

@@ -38,7 +38,6 @@ func completions(c *completer) []completion {
 }
 
 func (c *completer) coreRows() []completion {
-	paneFlagRows := map[string]cobra.CompletionFunc{"S": c.Hosts(), "w": c.Workspaces("S")}
 	openIDs := c.WorkIDs(api.WorkQuery{}, nil, false, false)
 	openOrGateIDs := c.WorkIDs(api.WorkQuery{}, nil, true, false)
 	return []completion{
@@ -65,14 +64,11 @@ func (c *completer) coreRows() []completion {
 		{command: "work assign", args: []cobra.CompletionFunc{openIDs}},
 		{command: "work take", args: []cobra.CompletionFunc{c.WorkIDs(api.WorkQuery{Ready: true}, nil, false, true)}},
 		{command: "work release", args: []cobra.CompletionFunc{openIDs}},
-		{command: "pane run", flags: paneFlagRows},
-		{command: "pane send", flags: paneFlagRows},
-		{command: "pane capture", flags: paneFlagRows},
-		{command: "pane ls", flags: paneFlagRows},
-		{command: "pane rm", flags: paneFlagRows},
 		{command: "agent new", args: []cobra.CompletionFunc{c.AgentAddress(false)}, flags: map[string]cobra.CompletionFunc{"kind": kindNames()}},
 		{command: "agent ls", args: []cobra.CompletionFunc{c.Workspaces("")}},
 		{command: "agent stop", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
+		{command: "agent log", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
+		{command: "agent answer", args: []cobra.CompletionFunc{c.AgentAddress(true), cobra.NoFileCompletions}},
 		{command: "agent rm", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
 		{command: "agent resume", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
 		{command: "agent send", args: []cobra.CompletionFunc{c.AgentAddress(true)}},

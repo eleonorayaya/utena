@@ -36,7 +36,7 @@ var skillStub string
 
 // skillGroups are the command groups an agent works with. The guide names each, and every leaf of
 // them is either in the guide or in the generated lines that follow it.
-var skillGroups = []string{"agent", "artifact", "pane", "project", "work", "workspace"}
+var skillGroups = []string{"agent", "artifact", "project", "work", "workspace"}
 
 var (
 	stubMarker = regexp.MustCompile(`(?m)^\s+utena-stub:\s*"(\d+)"\s*$`)

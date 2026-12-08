@@ -123,33 +123,6 @@ func TestComplete_Candidates(t *testing.T) {
 	}
 }
 
-func TestComplete_HostFlagResolvesThroughTheUtenaServer(t *testing.T) {
-	t.Parallel()
-
-	var hits atomic.Int64
-	env := fakeEnv(t, listingHandler(&hits), nil)
-	runner := wsRunner()
-	_, stdout, _ := complete(t, env, runner, "pane", "ls", "-S", "sock", "-w", "")
-	assert.Equal(t, "alpha\tstopped\nbeta\tstopped\ngamma\tstopped\n:4\n", stdout)
-	require.NotEmpty(t, runner.Calls())
-	for _, call := range runner.Calls() {
-		assert.Equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock"}, call[:3])
-	}
-	assert.EqualValues(t, 2, hits.Load())
-}
-
-func TestComplete_PaneWorkspaceUsesTheHostFlagToo(t *testing.T) {
-	t.Parallel()
-
-	var hits atomic.Int64
-	env := fakeEnv(t, listingHandler(&hits), nil)
-	runner := wsRunner()
-	_, stdout, _ := complete(t, env, runner, "pane", "ls", "-S", "sock", "-w", "")
-	assert.Equal(t, "alpha\tstopped\nbeta\tstopped\ngamma\tstopped\n:4\n", stdout)
-	require.NotEmpty(t, runner.Calls())
-	assert.Equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock"}, runner.Calls()[0][:3])
-}
-
 func TestComplete_CpUsesEachSide(t *testing.T) {
 	t.Parallel()
 

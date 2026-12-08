@@ -184,6 +184,63 @@ func newAgentNamed(use, short string, act func(*workspace.Service, context.Conte
 	return cmd
 }
 
+func newAgentLog(service *workspace.Service, lookup hostLookup) *cobra.Command {
+	var lt legacyTarget
+	cmd := &cobra.Command{
+		Use:   "log WS.NAME",
+		Short: "Print what an agent's pane shows",
+		Args:  exactlyOne("WS.NAME"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ws, name, _, err := splitAgent(cmd, "log", &lt, args)
+			if err != nil {
+				return err
+			}
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
+				return err
+			}
+			screen, err := service.AgentLog(cmd.Context(), server, ws, name)
+			if err != nil {
+				return report(cmd, err)
+			}
+			printf(cmd.OutOrStdout(), "%s", screen)
+			return nil
+		},
+	}
+	addLegacyServer(cmd, &lt)
+	return cmd
+}
+
+func newAgentAnswer(service *workspace.Service, lookup hostLookup) *cobra.Command {
+	var lt legacyTarget
+	cmd := &cobra.Command{
+		Use:   "answer WS.NAME TEXT",
+		Short: "Type TEXT, exactly as given, into the dialog a blocked agent shows",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != 2 {
+				return errors.New("WS.NAME and TEXT are required")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ws, name, rest, err := splitAgent(cmd, "answer", &lt, args)
+			if err != nil {
+				return err
+			}
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
+				return err
+			}
+			if err := service.AnswerAgent(cmd.Context(), server, ws, name, rest[0]); err != nil {
+				return report(cmd, err)
+			}
+			return nil
+		},
+	}
+	addLegacyServer(cmd, &lt)
+	return cmd
+}
+
 func newAgentStop(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	return newAgentNamed("stop WS.NAME", "Stop an agent and keep its row on the utena server", (*workspace.Service).StopAgent, service, lookup)
 }

@@ -152,9 +152,9 @@ func (f *follower) submit(prompt string) error {
 
 func (f *follower) unconfirmed(window time.Duration) error {
 	if f.busy {
-		return &Error{Code: ExitRex, Err: fmt.Errorf("send: typed while the turn was running; no new turn started within %s; it may have been taken into that turn; read the pane (utena pane capture) before sending again (typed: unconfirmed)", window)}
+		return &Error{Code: ExitRex, Err: fmt.Errorf("send: typed while the turn was running; no new turn started within %s; it may have been taken into that turn; read the screen (utena agent log) before sending again (typed: unconfirmed)", window)}
 	}
-	return &Error{Code: ExitRex, Err: fmt.Errorf("send: the text was typed but no turn started within %s; it may have been submitted. Read the pane (utena pane capture) before sending again", window)}
+	return &Error{Code: ExitRex, Err: fmt.Errorf("send: the text was typed but no turn started within %s; it may have been submitted. Read the screen (utena agent log) before sending again", window)}
 }
 
 func (f *follower) fail(during string, err error) (Turn, error) {

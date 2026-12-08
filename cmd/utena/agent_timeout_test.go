@@ -370,9 +370,9 @@ func TestAgentSend_StuckAfterTheTurnStartedReportsTyped(t *testing.T) {
 	assert.Equal(t, []string{"send:go", "key:enter"}, log[:2])
 }
 
-const busyUnconfirmedMsg = "utena: send: typed while the turn was running; no new turn started within 100ms; it may have been taken into that turn; read the pane (utena pane capture) before sending again (typed: unconfirmed)\n"
+const busyUnconfirmedMsg = "utena: send: typed while the turn was running; no new turn started within 100ms; it may have been taken into that turn; read the screen (utena agent log) before sending again (typed: unconfirmed)\n"
 
-const unconfirmedMsg = "utena: send: the text was typed but no turn started within 100ms; it may have been submitted. Read the pane (utena pane capture) before sending again\n"
+const unconfirmedMsg = "utena: send: the text was typed but no turn started within 100ms; it may have been submitted. Read the screen (utena agent log) before sending again\n"
 
 func TestAgentSend_NoTurnStartingIsUnconfirmedExitFourNeverStuck(t *testing.T) {
 	t.Parallel()
@@ -450,7 +450,7 @@ func TestAgentSend_BlockedAfterTheTurnStartedHasTypedYesAndTheHintWaitHasNone(t 
 	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "0")...)
 	assert.Equal(t, 6, code)
 	assert.Equal(t, "blocked\nkind: permission\nmsg: Allow?\ntyped: yes\n", stdout)
-	assert.Equal(t, "utena: agent send: a1 is blocked (permission): read its pane (utena pane capture -w demo -b a1), answer it (utena pane send), then utena agent wait demo.a1\n", stderr)
+	assert.Equal(t, "utena: agent send: a1 is blocked (permission): read its screen (utena agent log demo.a1), answer it (utena agent answer demo.a1 TEXT), then utena agent wait demo.a1\n", stderr)
 
 	tw = newTimeoutWorld("working", appClaude, nil)
 	tw.pushed = [][]byte{statusEvent(paneID, "", "blocked", "permission", "Allow?")}
