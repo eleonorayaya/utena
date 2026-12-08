@@ -16,7 +16,7 @@ utena runs coding agents in Rex panes and keeps their work as items on a utena s
 ## Do your task
 1. `utena work take ID` claims a task you were given. `utena work take` alone claims a ready task that matches your tags, and only an agent started with `--tag` can use it. It prints `ID<TAB>TITLE`; nothing printed: nothing to do, end your turn.
 2. `utena work show ID`: the notes say what to do and where.
-3. Work. Record progress with `utena work note ID 'one line'`.
+3. Work. Record progress with `utena work note ID 'one line'`; a note is one line.
 4. Done: `utena work close ID --reason 'RESULT'`, as your task's notes say (the orchestrator reads only the reason). Closing releases what waits on it.
 5. Blocked: don't close. `utena work note ID 'what is missing'`, then `utena work tag ID blocked`.
 6. Waiting for a person or something outside utena: `utena work wait ID 'WHAT' --link URL` prints the id of a wait; the task stays blocked until that id is closed. Add `--sign-off` for a question a person answers with `utena work close ID --answer approved|changes|rejected`.
