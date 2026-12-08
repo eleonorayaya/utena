@@ -77,7 +77,7 @@ func TestAgentLogAndAnswer_FailuresExitWithTheirCodes(t *testing.T) {
 
 func TestAgentAnswer_TypesTheTextExactlyOnlyWhileBlocked(t *testing.T) {
 	t.Parallel()
-	for _, kind := range agentKinds {
+	for _, kind := range []string{"claude"} {
 		w, _, _ := screenWorld("blocked")
 		files := recordFiles(map[string]string{"a1": recordOf(kind)})
 
@@ -93,7 +93,7 @@ func TestAgentAnswer_RefusesAnAgentThatIsNotBlockedWithExitOne(t *testing.T) {
 	t.Parallel()
 	tests := map[string]string{"idle": "idle", "working": "working", "done": "done", "error": "error", "none": "unknown"}
 	for state, shown := range tests {
-		for _, kind := range agentKinds {
+		for _, kind := range []string{"claude"} {
 			w, _, _ := screenWorld(state)
 			files := recordFiles(map[string]string{"a1": recordOf(kind)})
 
@@ -159,4 +159,56 @@ func TestPane_IsHiddenFromHelp(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	assert.NotContains(t, stdout, "  pane ")
 	assert.Contains(t, stdout, "agent")
+}
+
+// An OpenCode agent reports no Rex status: its blocked state is a pending permission or question
+// on its own server.
+func openCodeAnswer(t *testing.T, set func(o *fakeOpenCode), text string) (*ocFollow, int, string, string) {
+	t.Helper()
+	f := newOCFollow(t)
+	f.w.status = statusReply()
+	f.oc.set(set)
+	code, stdout, stderr := f.cli("answer", "demo.a1", text)
+	return f, code, stdout, stderr
+}
+
+func TestAgentAnswerOpenCode_TypesTheTextOnlyWhileItsServerSaysBlocked(t *testing.T) {
+	t.Parallel()
+	asks := map[string]func(o *fakeOpenCode){
+		"permission": func(o *fakeOpenCode) {
+			o.sessions = `[{"id":"` + rootSession + `"}]`
+			o.status = busyStatus(rootSession)
+			o.permissions = `[{"id":"per_1","sessionID":"` + rootSession + `","permission":"bash","patterns":["uname"]}]`
+		},
+		"question": func(o *fakeOpenCode) {
+			o.sessions = `[{"id":"` + rootSession + `"}]`
+			o.questions = `[{"id":"que_1","sessionID":"` + rootSession + `","questions":[{"header":"Which?"}]}]`
+		},
+	}
+	for name, set := range asks {
+		f, code, stdout, stderr := openCodeAnswer(t, set, "  yes\n")
+		assert.Equal(t, 0, code, name+": "+stderr)
+		assert.Empty(t, stdout, name)
+		assert.Equal(t, []string{"send:  yes\n"}, f.w.sent(), name)
+		f.noStatusOrCaptureRead()
+	}
+}
+
+func TestAgentAnswerOpenCode_RefusesAnAgentThatIsNotBlockedAndTypesNothing(t *testing.T) {
+	t.Parallel()
+	tests := map[string]func(o *fakeOpenCode){
+		"idle": func(o *fakeOpenCode) {},
+		"working": func(o *fakeOpenCode) {
+			o.sessions = `[{"id":"` + rootSession + `"}]`
+			o.status = busyStatus(rootSession)
+		},
+	}
+	for state, set := range tests {
+		f, code, stdout, stderr := openCodeAnswer(t, set, "yes\n")
+		assert.Equal(t, 1, code, state)
+		assert.Empty(t, stdout, state)
+		assert.Equal(t, "utena: answer: a1 is not blocked (it is "+state+"); nothing was typed\n", stderr, state)
+		assert.Empty(t, f.w.sent(), state)
+		f.noStatusOrCaptureRead()
+	}
 }

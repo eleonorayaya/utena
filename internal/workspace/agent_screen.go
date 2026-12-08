@@ -2,8 +2,11 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"path"
 
+	"github.com/eleonorayaya/utena/internal/opencode"
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
@@ -53,20 +56,60 @@ func (s *Service) AnswerAgent(ctx context.Context, server, ws, name, text string
 	if err != nil {
 		return err
 	}
-	records, err := s.client.ProgramStatus(ctx, target, block.BlockID)
+	state, err := s.answerState(ctx, server, ws, name, target, block.BlockID)
 	if err != nil {
-		return classifyStep("status", err)
+		return err
 	}
-	root, ok := rex.Root(records)
-	if !ok || root.State != "blocked" {
-		state := "unknown"
-		if ok {
-			state = root.State
-		}
+	if state != "blocked" {
 		return &Error{Code: ExitBusy, Err: fmt.Errorf("answer: %s is not blocked (it is %s); nothing was typed", name, state)}
 	}
 	if err := s.client.Send(ctx, target, block.BlockID, text); err != nil {
 		return classifyStep("send", err)
 	}
 	return nil
+}
+
+// answerState is the state agent name reports: "blocked" when it waits on a dialog. A claude agent
+// reports it to Rex; an OpenCode agent reports it on its own server (a pending permission or
+// question), which agent send and agent wait read too.
+func (s *Service) answerState(ctx context.Context, server, ws, name string, target rex.Target, id string) (string, error) {
+	kind, err := s.rowKind(ctx, ws, name)
+	if err != nil {
+		return "", err
+	}
+	if kind == "opencode" {
+		return s.openCodeState(ctx, server, ws, name)
+	}
+	records, err := s.client.ProgramStatus(ctx, target, id)
+	if err != nil {
+		return "", classifyStep("status", err)
+	}
+	if root, ok := rex.Root(records); ok {
+		return root.State, nil
+	}
+	return "unknown", nil
+}
+
+func (s *Service) openCodeState(ctx context.Context, server, ws, name string) (string, error) {
+	if server != "" {
+		return "", usageError("kind opencode runs on this machine only, and the workspace is on another host")
+	}
+	if s.local.Home == "" {
+		return "", &Error{Code: ExitRex, Err: errors.New("status: the home directory is unknown, so the port file can't be found")}
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.limit)
+	defer cancel()
+	port, err := s.readPort(ctx, path.Join(s.local.Home, root, ws, ".utena", "opencode", name, "port"))
+	if err != nil {
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("status: %w", err)}
+	}
+	snap, err := s.local.Feed.Snapshot(ctx, port)
+	if err != nil {
+		return "", &Error{Code: ExitRex, Err: fmt.Errorf("status: %w", err)}
+	}
+	state := opencode.NewTracker(snap).State().State
+	if state == "" {
+		return "unknown", nil
+	}
+	return state, nil
 }
