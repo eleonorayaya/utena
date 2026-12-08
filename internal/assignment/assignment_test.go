@@ -27,7 +27,7 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	utena := testsupport.NewUtenaServer(t)
-	w := &world{t: t, utena: utena, c: api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout)}
+	w := &world{t: t, utena: utena, c: api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout, testsupport.PatientTimeout)}
 	ctx := context.Background()
 	for _, h := range [][2]string{{"box", "unix:///box"}, {"other", "unix:///other"}} {
 		_, err := w.c.AddHost(ctx, h[0], h[1])

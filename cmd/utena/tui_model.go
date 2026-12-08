@@ -25,6 +25,9 @@ type tuiSource struct {
 	show    func(ctx context.Context, id string) (api.WorkShowResponse, error)
 	readDoc func(ctx context.Context, path string) ([]byte, error)
 	answer  func(ctx context.Context, id, answer, text string) error
+
+	artifacts    func(ctx context.Context, id string) ([]api.Artifact, error)
+	readArtifact func(ctx context.Context, a api.Artifact) ([]byte, error)
 }
 
 type tuiOptions struct {
@@ -43,10 +46,12 @@ type tuiListMsg struct {
 }
 
 type tuiShowMsg struct {
-	gen  int
-	id   string
-	resp api.WorkShowResponse
-	err  error
+	gen       int
+	id        string
+	resp      api.WorkShowResponse
+	err       error
+	artifacts []api.Artifact
+	artErr    error
 }
 
 type tuiScreen int
@@ -60,11 +65,13 @@ const (
 )
 
 type tuiItem struct {
-	wait    tuiWait
-	notes   string
-	showErr string
-	docFail string
-	ans     tuiAnswer
+	wait      tuiWait
+	notes     string
+	showErr   string
+	docFail   string
+	ans       tuiAnswer
+	artifacts []api.Artifact
+	artErr    string
 }
 
 type tuiCursor struct {
@@ -427,6 +434,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.item.showErr = ""
 		m.item.notes = msg.resp.Item.Notes
+		m.item.artifacts, m.item.artErr = msg.artifacts, ""
+		if msg.artErr != nil {
+			m.item.artErr = fmt.Sprintf("could not list the artifacts: %v", msg.artErr)
+		}
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	}
@@ -575,6 +586,8 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, m.keys.back):
 		m.screen = m.from
 		m.syncCursors()
+	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
+		return m, m.openArtifact(int(k.Text[0] - '1'))
 	case m.answerStart(k):
 	case key.Matches(k, m.keys.read):
 		return m, m.openDoc()

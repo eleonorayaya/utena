@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -53,10 +55,36 @@ func (m *tuiModel) listCmd(gen int) tea.Cmd {
 func (m *tuiModel) showCmd(id string) tea.Cmd {
 	m.showGen++
 	src, ctx, gen := m.src, m.ctx, m.showGen
+	ids := m.artifactIDs(id)
 	return func() tea.Msg {
 		resp, err := src.show(ctx, id)
-		return tuiShowMsg{gen: gen, id: id, resp: resp, err: err}
+		msg := tuiShowMsg{gen: gen, id: id, resp: resp, err: err}
+		if err != nil || src.artifacts == nil {
+			return msg
+		}
+		lists := make([][]api.Artifact, len(ids))
+		errs := make([]error, len(ids))
+		var wg sync.WaitGroup
+		for i, aid := range ids {
+			wg.Go(func() { lists[i], errs[i] = src.artifacts(ctx, aid) })
+		}
+		wg.Wait()
+		msg.artErr = errors.Join(errs...)
+		if msg.artErr == nil {
+			msg.artifacts = slices.Concat(lists...)
+		}
+		return msg
 	}
+}
+
+func (m *tuiModel) artifactIDs(id string) []string {
+	ids := []string{id}
+	for _, other := range []string{m.item.wait.task.ID, m.item.wait.goal.ID} {
+		if other != "" && !slices.Contains(ids, other) {
+			ids = append(ids, other)
+		}
+	}
+	return ids
 }
 
 func (m *tuiModel) listReply(msg tuiListMsg) tea.Cmd {

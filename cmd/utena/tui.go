@@ -49,7 +49,7 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 		opts.home, _ = env.userHomeDir()
 	}
 	opts.cwd, _ = os.Getwd()
-	src := tuiSource{list: client.ListWork, show: client.ShowWork, readDoc: readLocalDoc, answer: client.AnswerWork}
+	src := tuiSource{list: client.ListWork, show: client.ShowWork, readDoc: readLocalDoc, answer: client.AnswerWork, artifacts: client.ListArtifacts, readArtifact: readArtifactFrom(client)}
 	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
 	return model, nil

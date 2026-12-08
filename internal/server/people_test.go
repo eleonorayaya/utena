@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/artifact"
 	"github.com/eleonorayaya/utena/internal/oidc"
 	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/testsupport"
@@ -38,7 +39,7 @@ func newPeopleWorld(t *testing.T) *peopleWorld {
 	v, err := oidc.NewVerifier(context.Background(), oidc.Settings{Issuer: p.URL, Audience: oidcAudience, Timeout: 2 * time.Second}, p.Client(), time.Now, logger)
 	require.NoError(t, err)
 	w := testsupport.NewWork(t)
-	controllers := testsupport.Controllers(testsupport.NewMigratedDB(t), logger, w.Client)
+	controllers := testsupport.Controllers(testsupport.NewMigratedDB(t), logger, w.Client, artifact.NewFakeObjects())
 	return &peopleWorld{p: p, v: v, handler: server.NewAuthHandler(logger, v, controllers...), work: w, logs: logs}
 }
 
