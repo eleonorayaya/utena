@@ -526,3 +526,40 @@ func reapProxies(t *testing.T, base, shared string) {
 		_ = exec.Command("pkill", "-f", "db-proxy-child --root ("+strings.Join(roots, "|")+") ").Run()
 	})
 }
+
+func TestContract_AWorkDirectoryWithBeadsAndNoGitRepositoryServesAfterPrepare(t *testing.T) {
+	r := newRig(t)
+	bdPath, err := exec.LookPath("bd")
+	require.NoError(t, err)
+	require.NoError(t, os.RemoveAll(filepath.Join(r.work.Dir, ".git")))
+	require.FileExists(t, filepath.Join(r.work.Dir, ".beads", "metadata.json"))
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(freePort(t)))
+	serve := func() *exec.Cmd {
+		return exec.Command(bdPath, "serve", "--addr", addr, "--auth-token-file", config.WorkTokenPath(r.work.Dir))
+	}
+
+	before := serve()
+	before.Dir, before.Env = r.work.Dir, r.cli.Env()
+	out, err := before.CombinedOutput()
+	require.Error(t, err)
+	require.Contains(t, string(out), "not a git repository")
+
+	require.NoError(t, r.cli.Prepare(context.Background()))
+	require.DirExists(t, filepath.Join(r.work.Dir, ".git"))
+	background(t, r.work.Dir, r.cli.Env(), bdPath, "serve", "--addr", addr, "--auth-token-file", config.WorkTokenPath(r.work.Dir))
+	token, err := os.ReadFile(config.WorkTokenPath(r.work.Dir))
+	require.NoError(t, err)
+	waitFor(t, "bd serve", func() bool {
+		req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/v0/beads/context", nil)
+		if err != nil {
+			return false
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode == http.StatusOK
+	})
+}
