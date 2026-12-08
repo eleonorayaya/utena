@@ -1,9 +1,9 @@
 ## First: who you are
-- `UTENA_WORKSPACE` and `UTENA_AGENT` set: utena started you; WS is `$UTENA_WORKSPACE`, you are `$UTENA_AGENT`. `agent`, `pane` and `workspace` commands need `-w WS` (write the value); `work` commands read both variables themselves, so don't pass `-w` or `--as` there. One variable alone: `work` exits 2.
-- Neither set: utena did not start you; you act as the owner, a person, with no `-w`/`--as` flags. Often you are the session the user opened to drive agents: what they ask you to do with utena (create, assign and watch work, start and message agents) is the ask; say once that you act as the owner. Otherwise read-only (`utena work ls`, `utena work show ID`, `utena agent ls -w WS`, `utena pane capture -w WS -b NAME`). Don't take or close a task an agent holds unless asked.
-- Message agents with `utena agent send` only. Key presses `utena pane send` cannot type go through `"${UTENA_REX:-rex}" send-key`. As an agent, plain `rex` is a stub that exits 97 and `$UTENA_REX` is the real one: use it only for `send-key`, never start a rex server. As the owner `$UTENA_REX` is unset and `rex` is the real one.
+- `UTENA_WORKSPACE` and `UTENA_AGENT` set: utena started you; WS is `$UTENA_WORKSPACE`, you are `$UTENA_AGENT` and `work` commands act as you; your agent is `$UTENA_WORKSPACE.$UTENA_AGENT`. One variable alone: exit 2.
+- Neither set: utena did not start you; you act as the owner, a person. Often you are the session the user opened to drive agents: what they ask you to do with utena (create, assign and watch work, start and message agents) is the ask; say once that you act as the owner. Otherwise stay read-only (`utena work ls`, `utena work show ID`, `utena agent log WS.NAME`). Don't take or close a task an agent holds unless asked.
+- Message agents with `utena agent send` only. Answer a blocked agent with `utena agent answer`. Esc, Enter and arrows go through `"${UTENA_REX:-rex}" send-key`. As an agent, plain `rex` is a stub that exits 97 and `$UTENA_REX` is the real one: use it only for `send-key`, never start a rex server. As the owner `$UTENA_REX` is unset; `rex` is real.
 - A refusal is an answer: a refused command, a sandbox, auto-mode or hook denial. Do the rest, run `utena work note ID 'what was refused'` and `utena work tag ID blocked`, tell the user. Never route around it with another tool.
-- A command named here that your `utena` does not know: it is older than this guide; tell the user.
+- A command named here that your `utena` doesn't know: it is older than this guide; tell the user.
 - Deny network prompts for hosts the task doesn't need (telemetry hosts, bd's telemetry) and carry on; bd works without them.
 
 ## Exit codes of every command

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -50,6 +51,34 @@ func (p *projectWorld) run(args ...string) (int, string, string) {
 	code := runWithEnvironment(context.Background(), args, &stdout, &stderr, svc, p.env)
 	assert.Empty(p.t, runner.Calls(), "a project command never calls rex")
 	return code, stdout.String(), stderr.String()
+}
+
+// runAs runs a command as the agent ws.agent, the way an agent's pane does: through
+// UTENA_WORKSPACE and UTENA_AGENT.
+func (p *projectWorld) runAs(ws, agent string, args ...string) (int, string, string) {
+	saved := p.env
+	defer func() { p.env = saved }()
+	p.env = withEnv(p.env, map[string]string{envWorkspace: ws, envAgent: agent})
+	return p.run(args...)
+}
+
+// runTable runs a table entry. An entry that names an agent carries the pair "-w WS --as NAME"
+// as a marker, which is run as that agent's session (UTENA_WORKSPACE and UTENA_AGENT) and not
+// as flags; every other entry runs as the person.
+func (p *projectWorld) runTable(args ...string) (int, string, string) {
+	as := slices.Index(args, "--as")
+	if as < 1 || args[as-2] != "-w" {
+		return p.run(args...)
+	}
+	rest := slices.Concat(args[:as-2], args[as+2:])
+	return p.runAs(args[as-1], args[as+1], rest...)
+}
+
+func (p *projectWorld) watchAs(ws, agent string, args ...string) *watching {
+	saved := p.env
+	defer func() { p.env = saved }()
+	p.env = withEnv(p.env, map[string]string{envWorkspace: ws, envAgent: agent})
+	return p.watch(args...)
 }
 
 func (p *projectWorld) add(host, name string, repos ...string) {

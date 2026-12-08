@@ -1,6 +1,6 @@
 # utena work: take, note, finish, create, assign, hand over
 
-Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree and takes no ID. Narrow it: `utena work ls -p PROJECT --tag T`, `utena work ls --ready`, `utena work ls --blocked`, `utena work ls --mine --ready`, `utena work ls --all` (with closed). `utena work show ID` shows one item: notes, close reason, tasks.
+Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree and takes no ID. Narrow it: `utena work ls -p PROJECT --tag T`, `utena work ls --state ready` (also `blocked`, `closed`, `all`; default `open`), `utena work ls --mine --state ready`. `utena work show ID` shows one item: notes, close reason, tasks.
 
 ## Do your task
 1. `utena work take ID` claims the task you were given (an id in your brief or start message: use it; harmless if it is already yours); it prints `ID<TAB>TITLE`. `utena work ls --mine` lists what you hold. A bare `utena work take` works only for an agent started with `--tag`. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" but `utena work show ID` says you hold it: go on.
@@ -13,7 +13,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 
 ## Create and split
 - Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL --tag TAG --after ID` (tasks go under the goal, not under your own task, unless your brief says so; `--after` waits for that item; repeatable; change later with `utena work edit ID --after ID`, `utena work edit ID --no-after ID` or `utena work edit ID --title 'TEXT'`). Each prints the new id. A step made without an after-list is ready at once.
-- Requirements go in notes, not only in a chat message: a message can be lost, a note is not.
+- Requirements go in notes: a chat message can be lost.
 - `utena work tag ID TAG` adds a tag (`utena work tag ID TAG --rm` removes it).
 
 ## Hand out work
@@ -25,9 +25,9 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 - An agent sees only the goals given to its workspace; `utena work ls` says "showing only the goals given to workspace WS".
 
 ## Waiting for work
-- Don't poll. `utena work watch --ready -p PROJECT --tag TAG` prints items that appear or change and never ends; `utena work watch --once --ready` exits 0 after the first event. It has no deadline: run it in the background (your agent tool's background command) with a time limit, and act when it exits:
+- Don't poll. `utena work watch --state ready -p PROJECT --tag TAG` prints items that appear or change and never ends; `utena work watch --once --state ready` exits 0 after the first event. It has no deadline: run it in the background (your agent tool's background command) with a time limit, and act when it exits:
 
-    sh -c 'utena work watch --once --mine --ready & w=$!; (sleep 600; kill $w 2>/dev/null) & s=$!; wait $w; r=$?; kill $s 2>/dev/null; exit $r'
+    sh -c 'utena work watch --once --mine --state ready & w=$!; (sleep 600; kill $w 2>/dev/null) & s=$!; wait $w; r=$?; kill $s 2>/dev/null; exit $r'
 
   Exit 0: an event. Exit 5: nothing matched, or your kill after 600 s ("context canceled"): not an error, run it again. Exit 4: the server: say so, don't loop. Check the exit status in any loop: exit 2 repeats forever ("this agent has no tags" means the agent was started without a tag: leave out the mine filter).
 - To wake an idle agent when work appears, see `utena agent park` in the agents skill.

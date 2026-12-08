@@ -11,14 +11,14 @@ import (
 )
 
 func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHook) *cobra.Command {
-	var ws, server string
+	var lt legacyTarget
 	var follow followFlags
 	cmd := &cobra.Command{
-		Use:   "send -w WS [-S HOST] [--timeout DURATION] [--stuck DURATION] NAME PROMPT",
+		Use:   "send [--timeout DURATION] [--stuck DURATION] WS.NAME PROMPT",
 		Short: "Wait for an agent's current turn, give it work and wait until that turn ends, time runs out or it is stuck",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
-				return errors.New("NAME and PROMPT are required")
+				return errors.New("WS.NAME and PROMPT are required")
 			}
 			return nil
 		},
@@ -27,40 +27,48 @@ func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHo
 			if err != nil {
 				return err
 			}
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+			ws, name, rest, err := splitAgent(cmd, "send", &lt, args)
+			if err != nil {
 				return err
 			}
-			turn, err := service.SendAgent(cmd.Context(), server, ws, args[0], args[1], opts)
-			return finishTurn(cmd, turn, err, claims, ws, args[0], "agent send")
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
+				return err
+			}
+			turn, err := service.SendAgent(cmd.Context(), server, ws, name, rest[0], opts)
+			return finishTurn(cmd, turn, err, claims, ws, name, "agent send")
 		},
 	}
-	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
-	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	addLegacyTarget(cmd, &lt)
 	follow.register(cmd)
 	return cmd
 }
 
 func newAgentWait(service *workspace.Service, lookup hostLookup, claims *claimHook) *cobra.Command {
-	var ws, server string
+	var lt legacyTarget
 	var follow followFlags
 	cmd := &cobra.Command{
-		Use:   "wait -w WS [-S HOST] [--timeout DURATION] [--stuck DURATION] NAME",
+		Use:   "wait [--timeout DURATION] [--stuck DURATION] WS.NAME",
 		Short: "Wait until an agent's current turn ends",
-		Args:  exactlyOne("NAME"),
+		Args:  exactlyOne("WS.NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts, err := follow.options(cmd)
 			if err != nil {
 				return err
 			}
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+			ws, name, _, err := splitAgent(cmd, "wait", &lt, args)
+			if err != nil {
 				return err
 			}
-			turn, err := service.WaitAgent(cmd.Context(), server, ws, args[0], opts)
-			return finishTurn(cmd, turn, err, claims, ws, args[0], "agent wait")
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
+				return err
+			}
+			turn, err := service.WaitAgent(cmd.Context(), server, ws, name, opts)
+			return finishTurn(cmd, turn, err, claims, ws, name, "agent wait")
 		},
 	}
-	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
-	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	addLegacyTarget(cmd, &lt)
 	follow.register(cmd)
 	return cmd
 }
@@ -108,7 +116,7 @@ func finishTurn(cmd *cobra.Command, turn workspace.Turn, err error, claims *clai
 		if turn.Kind != "" {
 			blocked += " (" + turn.Kind + ")"
 		}
-		printf(cmd.ErrOrStderr(), "utena: %s: %s: read its pane (utena pane capture -w %s -b %s), answer it (utena pane send), then utena agent wait -w %s %s\n", step, blocked, ws, name, ws, name)
+		printf(cmd.ErrOrStderr(), "utena: %s: %s: read its screen (utena agent log %s.%s), answer it (utena agent answer %s.%s TEXT), then utena agent wait %s.%s\n", step, blocked, ws, name, ws, name, ws, name)
 	}
 	if turn.State == "stuck" && cmd.Context().Err() == nil {
 		tagged, markErr := claims.MarkStuck(cmd.Context(), ws, name, turn.Msg)

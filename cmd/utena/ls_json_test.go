@@ -175,31 +175,3 @@ func TestAgentLs_JSONWhenTheWorkDatabaseCannotBeReadHasNullTasks(t *testing.T) {
 	assert.Equal(t, `{"agents":[{"name":"a1","kind":"claude","state":"stopped","tasks":null}]}`+"\n", stdout)
 	assert.Contains(t, stderr, "the work database was not read: ")
 }
-
-func TestPaneLs_JSONIsTheListUnderPanes(t *testing.T) {
-	t.Parallel()
-	w := newPaneWorld()
-	w.blocks = `{"blocks":[` + strings.Join([]string{
-		blockJSON("block:a", "p1", terminal),
-		blockJSON("block:note", "notes", "com.superlogical.note"),
-		blockJSON("block:d", "quiet", terminal),
-	}, ",") + `]}`
-	w.status["block:a"] = statusReply(recordJSON("", "working", "", ""))
-	w.status["block:d"] = statusReply()
-
-	code, stdout, stderr := paneCLI(t, w.runner(), "ls", "-w", "demo", "--json")
-
-	equal(t, 0, code, stderr)
-	equal(t, `{"panes":[{"label":"p1","state":"working"},{"label":"quiet","state":"-"}]}`+"\n", stdout)
-}
-
-func TestPaneLs_JSONOfNoPanesIsAnEmptyList(t *testing.T) {
-	t.Parallel()
-	w := newPaneWorld()
-	w.blocks = `{"blocks":[]}`
-
-	code, stdout, stderr := paneCLI(t, w.runner(), "ls", "-w", "demo", "--json")
-
-	equal(t, 0, code, stderr)
-	equal(t, `{"panes":[]}`+"\n", stdout)
-}

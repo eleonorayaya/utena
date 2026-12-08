@@ -43,7 +43,7 @@ func TestWorkWait_AnAgentCallerActsAsItself(t *testing.T) {
 	showTask(p, "task")
 	p.shim.ReplyFor("gate", `{"id":"ut-g1"}`, "", 0)
 
-	code, stdout, stderr := p.run("work", "wait", "ut-1.1", "Legal review", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "wait", "ut-1.1", "Legal review")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-g1\n", stdout)

@@ -24,12 +24,10 @@ func TestCLI_FlagsGoBeforeOrAfterPositional(t *testing.T) {
 	t.Parallel()
 
 	tests := [][]string{
-		{"workspace", "new", "-S", "h", "demo"},
-		{"workspace", "new", "demo", "-S", "h"},
-		{"workspace", "checkout", "-w", "demo", "-S", "h", "/a/r"},
-		{"workspace", "checkout", "/a/r", "-w", "demo", "-S", "h"},
-		{"workspace", "start", "-S", "h", "demo"},
-		{"workspace", "start", "demo", "-S", "h"},
+		{"workspace", "new", "--host", "h", "demo"},
+		{"workspace", "new", "demo", "--host", "h"},
+		{"workspace", "checkout", "demo", "/a/r"},
+		{"workspace", "start", "demo"},
 	}
 	for _, args := range tests {
 		runner := startFake{}.runner()
@@ -37,11 +35,6 @@ func TestCLI_FlagsGoBeforeOrAfterPositional(t *testing.T) {
 		equal(t, 0, code, "%q: %s", args, stderr)
 		if len(runner.Calls()) == 0 {
 			t.Errorf("%q: rex not called", args)
-		}
-		for _, call := range runner.Calls() {
-			if !slices.Contains(call, "h") {
-				t.Errorf("%q lacks %q", call, "h")
-			}
 		}
 	}
 }
@@ -82,11 +75,11 @@ func TestCLI_BadCommandLinesExitTwoOnStderr(t *testing.T) {
 		{"single dash long flag", []string{"workspace", "checkout", "-w", "demo", "-branch", "x", "/a/r"}, "unknown shorthand flag"},
 		{"single dash help", []string{"workspace", "new", "-help"}, "unknown shorthand flag"},
 		{"unknown flag", []string{"workspace", "new", "--x", "demo"}, "unknown flag: --x"},
-		{"flag missing value", []string{"workspace", "new", "demo", "-S"}, "flag needs an argument"},
-		{"new missing", []string{"workspace", "new"}, "exactly one NAME is required"},
-		{"new extra", []string{"workspace", "new", "a", "b"}, "exactly one NAME is required"},
-		{"checkout missing", []string{"workspace", "checkout", "-w", "demo"}, "exactly one REPO is required"},
-		{"checkout extra", []string{"workspace", "checkout", "-w", "demo", "a", "b"}, "exactly one REPO is required"},
+		{"flag missing value", []string{"workspace", "new", "demo", "--host"}, "flag needs an argument"},
+		{"new missing", []string{"workspace", "new"}, "NAME and at most one REPO are required"},
+		{"new extra", []string{"workspace", "new", "a", "b", "c"}, "NAME and at most one REPO are required"},
+		{"checkout missing", []string{"workspace", "checkout", "demo"}, "expected 2 operand(s), got 1"},
+		{"checkout extra", []string{"workspace", "checkout", "demo", "a", "b"}, "expected 2 operand(s), got 3"},
 		{"start missing", []string{"workspace", "start"}, "exactly one WS is required"},
 		{"start extra", []string{"workspace", "start", "a", "b"}, "exactly one WS is required"},
 		{"workspace bogus", []string{"workspace", "bogus"}, "unknown command \"bogus\" for \"utena workspace\""},
@@ -125,7 +118,7 @@ func TestCLI_CheckoutWithoutWorkspaceKeepsServiceMessage(t *testing.T) {
 	code, stdout, stderr := runCLI(t, runner, "workspace", "checkout", "/a/r")
 	equal(t, 2, code)
 	equal(t, "", stdout)
-	if !strings.HasPrefix(stderr, "utena: WS ") {
+	if !strings.HasPrefix(stderr, "utena: expected 2 operand(s)") {
 		t.Error(stderr)
 	}
 	equal(t, [][]string(nil), runner.Calls())
@@ -169,11 +162,11 @@ func TestCLI_HelpExitsZeroOnStdout(t *testing.T) {
 		{[]string{"--help"}, nil},
 		{[]string{"-h"}, nil},
 		{[]string{"workspace", "--help"}, nil},
-		{[]string{"workspace", "new", "--help"}, []string{"-S, --S "}},
-		{[]string{"workspace", "new", "-h"}, []string{"-S, --S "}},
-		{[]string{"workspace", "checkout", "--help"}, []string{"-w, --w ", "-S, --S ", "--branch", "--base"}},
-		{[]string{"workspace", "rm", "--help"}, []string{"-S, --S "}},
-		{[]string{"workspace", "start", "--help"}, []string{"-S, --S "}},
+		{[]string{"workspace", "new", "--help"}, []string{"--host", "--branch", "--base"}},
+		{[]string{"workspace", "new", "-h"}, []string{"--host"}},
+		{[]string{"workspace", "checkout", "--help"}, []string{"--branch", "--base"}},
+		{[]string{"workspace", "rm", "--help"}, nil},
+		{[]string{"workspace", "start", "--help"}, nil},
 		{[]string{"help", "workspace"}, nil},
 	}
 	for _, tt := range tests {

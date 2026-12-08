@@ -26,28 +26,28 @@ func TestAgentRun_BadInputsExitTwoWithoutCallingRex(t *testing.T) {
 	t.Parallel()
 
 	tests := [][]string{
-		{"-w", "demo", "Bad"},
-		{"-w", "demo", "-bad"},
-		{"-w", "demo", strings.Repeat("a", 64)},
-		{"-w", "Bad", "agent1"},
+		{"demo.Bad"},
+		{"-bad"},
+		{"demo." + strings.Repeat("a", 64)},
+		{"Bad.agent1"},
 		{"agent1"},
-		{"-w", "demo"},
-		{"-w", "demo", "a", "b", "c"},
-		{"-w", "demo", "--kind", "other", "agent1"},
-		{"-w", "demo", "--kind", "", "agent1"},
-		{"-w", "demo", "--kind", "Claude", "agent1"},
-		{"-w", "demo", "-s", "x", "agent1"},
-		{"-w", "demo", "--json", "agent1"},
-		{"-w", "demo", "-b", "x", "agent1"},
-		{"-w", "demo", "-C", "x", "agent1"},
-		{"-w", "demo", "--timeout", "1s", "agent1"},
-		{"-w", "demo", "-v", "agent1"},
-		{"-w", "demo", "--color", "agent1"},
-		{"-w", "demo", "--autostart", "agent1"},
-		{"-w", "demo", "agent1", "-x text"},
-		{"-w", "demo", "--", "--model", "x"},
-		{"-w", "demo", "a", "b", "c", "--", "x"},
-		{"-w", "demo", "--model", "", "agent1"},
+		{},
+		{"demo.a", "b", "c"},
+		{"--kind", "other", "demo.agent1"},
+		{"--kind", "", "demo.agent1"},
+		{"--kind", "Claude", "demo.agent1"},
+		{"-s", "demo.x", "agent1"},
+		{"--json", "demo.agent1"},
+		{"-b", "demo.x", "agent1"},
+		{"-C", "demo.x", "agent1"},
+		{"--timeout", "1s", "demo.agent1"},
+		{"-v", "demo.agent1"},
+		{"--color", "demo.agent1"},
+		{"--autostart", "demo.agent1"},
+		{"demo.agent1", "-x text"},
+		{"demo.--", "--model", "x"},
+		{"demo.a", "b", "c", "--", "x"},
+		{"--model", "", "demo.agent1"},
 	}
 	for _, args := range tests {
 		for _, kind := range agentKinds {
@@ -65,7 +65,7 @@ func TestAgentRun_NoKindMeansClaude(t *testing.T) {
 
 	w := newWorld()
 	runner := w.runner()
-	code, stdout, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "agent1")
+	code, stdout, stderr := runAgentCLI(t, runner, longLimit, "demo.agent1")
 	equal(t, 0, code, stderr)
 	equal(t, "agent1\n", stdout)
 	runs := [][]string{paneRun(runner)}
@@ -80,6 +80,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 	tests := []struct {
 		name   string
 		only   string
+		remote bool
 		args   []string
 		limit  time.Duration
 		setup  func(w *world, kind string)
@@ -89,7 +90,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 	}{
 		{
 			name: "starts the pane in the workspace session and prints NAME",
-			args: []string{"-w", "demo", "agent1"},
+			args: []string{"demo.agent1"},
 			check: func(t *testing.T, _ string, _ *world, runner *rex.FakeRunner) {
 				runs := [][]string{paneRun(runner)}
 				want := []string{"--autostart=false", "run", "-s", "demo", "--label", "agent1", "--focus=false", "--json", "--", "sh", "-c"}
@@ -102,7 +103,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 		},
 		{
 			name: "no session labelled WS",
-			args: []string{"-w", "demo", "agent1"},
+			args: []string{"demo.agent1"},
 			setup: func(w *world, _ string) {
 				w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"},{"session_id":"s2"}]}`
 			},
@@ -114,7 +115,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 		},
 		{
 			name: "pane NAME already exists",
-			args: []string{"-w", "demo", "agent1"},
+			args: []string{"demo.agent1"},
 			setup: func(w *world, _ string) {
 				w.blocks = `{"blocks":[{"block_id":"block:x","label":"agent1"}]}`
 			},
@@ -127,7 +128,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 		},
 		{
 			name: "an empty PROMPT counts as absent",
-			args: []string{"-w", "demo", "agent1", ""},
+			args: []string{"demo.agent1", ""},
 			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
 				run := paneRun(runner)
 				if kind == "claude" {
@@ -140,7 +141,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 		},
 		{
 			name: "WS and PROMPT are separate arguments and never in the script text",
-			args: []string{"-w", "demo", "agent1", prompt},
+			args: []string{"demo.agent1", prompt},
 			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
 				run := paneRun(runner)
 				script := run[slices.Index(run, "-c")+1]
@@ -158,7 +159,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 		{
 			name: "records from other panes and children are ignored",
 			only: "claude",
-			args: []string{"-w", "demo", "agent1"},
+			args: []string{"demo.agent1"},
 			setup: func(w *world, _ string) {
 				w.status = statusReply(recordJSON("child", "error", "", ""))
 				w.proc.Push(
@@ -175,7 +176,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 		{
 			name:  "nothing changes within the limit",
 			only:  "claude",
-			args:  []string{"-w", "demo", "agent1"},
+			args:  []string{"demo.agent1"},
 			limit: 50 * time.Millisecond,
 			setup: func(w *world, _ string) {
 				w.status = statusReply()
@@ -191,7 +192,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 		{
 			name: "a failing send-key after the pane started",
 			only: "opencode",
-			args: []string{"-w", "demo", "agent1", "x"},
+			args: []string{"demo.agent1", "x"},
 			setup: func(w *world, _ string) {
 				w.failOn["send-key"] = &rex.ExitError{Status: 3, Stderr: "boom\n"}
 			},
@@ -200,16 +201,17 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 		{
 			name: "a failing send after the pane started",
 			only: "opencode",
-			args: []string{"-w", "demo", "agent1", "x"},
+			args: []string{"demo.agent1", "x"},
 			setup: func(w *world, _ string) {
 				w.failOn["send"] = &rex.ExitError{Status: 2, Stderr: "boom\n"}
 			},
 			code: 4,
 		},
 		{
-			name: "-S is on every rex call",
-			only: "claude",
-			args: []string{"-S", "sock", "-w", "demo", "agent1", "x"},
+			name:   "-S is on every rex call",
+			only:   "claude",
+			args:   []string{"demo.agent1", "x"},
+			remote: true,
 			check: func(t *testing.T, kind string, w *world, runner *rex.FakeRunner) {
 				calls := runner.Calls()
 				if len(calls) < 6 {
@@ -239,7 +241,11 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 				if limit == 0 {
 					limit = longLimit
 				}
-				code, stdout, stderr := runAgentCLI(t, runner, limit, append([]string{"--kind", kind}, tt.args...)...)
+				run := runAgentCLI
+				if tt.remote {
+					run = runAgentCLIRemote
+				}
+				code, stdout, stderr := run(t, runner, limit, append([]string{"--kind", kind}, tt.args...)...)
 				equal(t, tt.code, code, stderr)
 				if tt.code == 0 {
 					equal(t, "agent1\n", stdout)
@@ -276,7 +282,7 @@ func TestAgentRun_ExitCodesOfRexStepsPassThrough(t *testing.T) {
 					}
 					return inner(args)
 				}
-				code, _, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "--kind", kind, "agent1")
+				code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", kind, "demo.agent1")
 				name := map[string]string{"ls": "list", "block": "panes", "run": "start"}[step]
 				if code != want || !strings.HasPrefix(stderr, "utena: "+name+": ") {
 					t.Errorf("%s %s %d: exit %d, stderr %q", kind, step, status, code, stderr)
@@ -292,7 +298,7 @@ func TestAgentRunClaude_LaunchScriptAndPromptArguments(t *testing.T) {
 	for _, p := range []string{"", "reply"} {
 		w := newWorld()
 		runner := w.runner()
-		args := []string{"-w", "demo", "agent1"}
+		args := []string{"demo.agent1"}
 		if p != "" {
 			args = append(args, p)
 		}
@@ -318,7 +324,7 @@ func TestAgentRunOpenCode_LaunchScriptAndArguments(t *testing.T) {
 
 	w := newWorld()
 	runner := w.runner()
-	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "-w", "demo", "agent1", "reply")
+	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "demo.agent1", "reply")
 	equal(t, 0, code, stderr)
 	run := paneRun(runner)
 	script := run[slices.Index(run, "-c")+1]
@@ -342,7 +348,7 @@ func TestAgentRunOpenCode_AFreshPortAtEveryLaunch(t *testing.T) {
 	for range 3 {
 		w := newWorld()
 		runner := w.runner()
-		code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "-w", "demo", "agent1")
+		code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "demo.agent1")
 		equal(t, 0, code, stderr)
 		tail := runTail(t, paneRun(runner))
 		equal(t, 4, len(tail))
@@ -357,7 +363,7 @@ func TestAgentRunOpenCode_ReadyWithoutPromptSendsNothing(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld()
-	code, stdout, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "opencode", "-w", "demo", "agent1")
+	code, stdout, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "opencode", "demo.agent1")
 	equal(t, 0, code, stderr)
 	equal(t, "agent1\n", stdout)
 	equal(t, []string{"capture"}, w.log)
@@ -369,7 +375,7 @@ func TestAgentRunOpenCode_PromptIsSentOnceThenEnterAndDoesNotWaitForTheTurn(t *t
 
 	for _, p := range []string{"reply with just the word ok", prompt, "/help"} {
 		w := newWorld()
-		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "opencode", "-w", "demo", "agent1", p)
+		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "opencode", "demo.agent1", p)
 		equal(t, 0, code, stderr)
 		equal(t, []string{"capture", "send:" + p, "key:enter"}, w.log)
 	}
@@ -389,7 +395,7 @@ func TestAgentRunOpenCode_ScreensThatAreNotReadySendNothing(t *testing.T) {
 		for _, p := range []string{"", "reply"} {
 			w := newWorld()
 			w.screen = screen
-			args := []string{"--kind", "opencode", "-w", "demo", "agent1"}
+			args := []string{"--kind", "opencode", "demo.agent1"}
 			if p != "" {
 				args = append(args, p)
 			}
@@ -420,7 +426,7 @@ func TestAgentRunOpenCode_WaitsForTheServerToAnswerAndThenForTheScreen(t *testin
 		}
 		return out, err
 	}
-	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "-w", "demo", "agent1", "reply")
+	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "demo.agent1", "reply")
 	equal(t, 0, code, stderr)
 	equal(t, 4, len(w.opencode().paths()))
 	equal(t, []string{"send:reply", "key:enter"}, w.sent())
@@ -431,7 +437,7 @@ func TestAgentRunOpenCode_TheServerNeverAnswersExitsFourAndSendsNothing(t *testi
 
 	w := newWorld()
 	w.ocSetup = func(o *fakeOpenCode) { o.notReady = 1 << 30 }
-	code, stdout, stderr := runAgentCLI(t, w.runner(), 300*time.Millisecond, "--kind", "opencode", "-w", "demo", "agent1", "reply")
+	code, stdout, stderr := runAgentCLI(t, w.runner(), 300*time.Millisecond, "--kind", "opencode", "demo.agent1", "reply")
 	equal(t, 4, code)
 	equal(t, "", stdout)
 	equal(t, "utena: ready: timed out waiting for agent1 (pane agent1, "+paneID+", was left running)\n", stderr)
@@ -444,7 +450,7 @@ func TestAgentRunOpenCode_ThePaneClosingDuringReadyFailsAtOnce(t *testing.T) {
 	w := newWorld()
 	w.ocSetup = func(o *fakeOpenCode) { o.notReady = 1 << 30 }
 	w.proc.Push(closedEvent(paneID))
-	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "opencode", "-w", "demo", "agent1", "reply")
+	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "opencode", "demo.agent1", "reply")
 	equal(t, 4, code)
 	equal(t, "utena: ready: the pane closed or its program exited (pane agent1, "+paneID+", was left running)\n", stderr)
 }
@@ -455,7 +461,7 @@ func TestAgentRunOpenCode_RefusesStatusAndWorkspaceFlagsItOwns(t *testing.T) {
 	for _, extra := range [][]string{{"--port", "1"}, {"--port=1"}, {"--hostname", "0.0.0.0"}, {"--hostname=0.0.0.0"}, {"-y", "--port=9"}} {
 		rw := newUtenaWorld(t, "", "demo")
 		runner := newWorld().runner()
-		args := append([]string{"agent", "new", "--kind", "opencode", "-w", "demo", "agent1", "--"}, extra...)
+		args := append([]string{"agent", "new", "--kind", "opencode", "demo.agent1", "--"}, extra...)
 		code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, args...)
 		equal(t, 2, code, extra)
 		equal(t, "", stdout)
@@ -465,15 +471,16 @@ func TestAgentRunOpenCode_RefusesStatusAndWorkspaceFlagsItOwns(t *testing.T) {
 	}
 }
 
-func TestAgentRunOpenCode_SIsRefusedWithoutCallingRexOrWritingARow(t *testing.T) {
+func TestAgentRunOpenCode_ARemoteWorkspaceIsRefusedWithoutCallingRexOrWritingARow(t *testing.T) {
 	t.Parallel()
 
-	rw := newUtenaWorld(t, "", "demo")
+	rw := newUtenaWorld(t, "h", "demo")
+	rw.placeOn("demo", "sock")
 	runner := newWorld().runner()
-	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "-S", "sock", "-w", "demo", "agent1")
+	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "demo.agent1")
 	equal(t, 2, code)
 	equal(t, "", stdout)
-	require.Contains(t, stderr, "-S is not supported for kind opencode")
+	require.Contains(t, stderr, "kind opencode runs on this machine only")
 	equal(t, 0, len(runner.Calls()))
 	require.Empty(t, rw.agentRows())
 }
@@ -504,14 +511,14 @@ func TestAgentRunClaude_TrustStepIsOneWaitingRunBeforeSubscribeAndThePane(t *tes
 
 	w := newWorld()
 	runner := w.runner()
-	code, _, stderr := runAgentCLI(t, runner, longLimit, "-S", "h", "-w", "demo", "agent1", "reply")
+	code, _, stderr := runAgentCLIRemote(t, runner, longLimit, "demo.agent1", "reply")
 	equal(t, 0, code, stderr)
 	trust := trustCalls(runner)
 	if len(trust) != 1 {
 		t.Fatalf("trust calls %q", trust)
 	}
 	call := trust[0]
-	want := []string{"--autostart=false", "-S", "h", "run", "-s", "demo", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram}
+	want := []string{"--autostart=false", "-S", "unix:///x/r.sock", "run", "-s", "demo", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram}
 	equal(t, want, call)
 	if strings.Contains(workspace.TrustScript, "demo") || strings.Contains(workspace.TrustScript, "perl -e '") || strings.Contains(workspace.TrustScript, "hasTrustDialogAccepted") {
 		t.Errorf("script %q", workspace.TrustScript)
@@ -538,7 +545,7 @@ func TestAgentRunOpenCode_MakesNoTrustCall(t *testing.T) {
 
 	w := newWorld()
 	runner := w.runner()
-	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "-w", "demo", "agent1")
+	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "demo.agent1")
 	equal(t, 0, code, stderr)
 	equal(t, 0, len(trustCalls(runner)))
 }
@@ -565,7 +572,7 @@ func TestAgentRunClaude_TrustScriptExitsMapToExitCodes(t *testing.T) {
 		w := newWorld()
 		w.trustExit = tt.status
 		runner := w.runner()
-		code, stdout, stderr := runAgentCLI(t, runner, longLimit, "-w", "demo", "agent1", "reply")
+		code, stdout, stderr := runAgentCLI(t, runner, longLimit, "demo.agent1", "reply")
 		equal(t, tt.code, code, tt.status)
 		equal(t, "", stdout)
 		if tt.msg != "" {
@@ -587,7 +594,7 @@ func TestAgentRunClaude_NeverCapturesOrSendsKeys(t *testing.T) {
 	for _, record := range []string{recordJSON("", "idle", "", ""), recordJSON("", "blocked", "permission", "trust this folder")} {
 		w := newWorld()
 		w.status = statusReply(record)
-		runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1", "reply")
+		runAgentCLI(t, w.runner(), longLimit, "demo.agent1", "reply")
 		equal(t, []string(nil), w.log)
 	}
 }
@@ -611,7 +618,7 @@ func TestAgentRunClaude_FirstRecordDecides(t *testing.T) {
 	for _, tt := range tests {
 		w := newWorld()
 		w.status = statusReply(tt.record)
-		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
+		code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "demo.agent1")
 		equal(t, tt.code, code, tt.name)
 		equal(t, tt.stderr, stderr, tt.name)
 	}
@@ -623,13 +630,13 @@ func TestAgentRunClaude_FirstRecordMayComeFromEvents(t *testing.T) {
 	w := newWorld()
 	w.status = statusReply()
 	w.proc.Push(statusEvent(paneID, "", "blocked", "permission", "trust this folder"))
-	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
+	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "demo.agent1")
 	equal(t, 4, code)
 	equal(t, "utena: trust: the dialog is still showing (pane agent1, "+paneID+", was left running)\n", stderr)
 
 	w = newWorld()
 	w.status = statusReply()
 	w.proc.Push(statusEvent(paneID, "", "idle", "", ""))
-	code, _, _ = runAgentCLI(t, w.runner(), longLimit, "-w", "demo", "agent1")
+	code, _, _ = runAgentCLI(t, w.runner(), longLimit, "demo.agent1")
 	equal(t, 0, code)
 }

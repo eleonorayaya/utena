@@ -20,9 +20,14 @@ type caller struct {
 	agent string
 }
 
+// addCaller registers the old identity flags -w and --as. They are hidden: the caller is
+// the session (UTENA_WORKSPACE and UTENA_AGENT in an agent's pane, else the person), and
+// a flag that names that same identity is only a warning (see resolveCaller).
 func addCaller(cmd *cobra.Command, c *caller) {
-	cmd.Flags().StringVarP(&c.ws, "w", "w", "", "workspace of the calling agent (with --as)")
-	cmd.Flags().StringVar(&c.agent, "as", "", "name of the calling agent (with -w)")
+	cmd.Flags().StringVarP(&c.ws, "w", "w", "", "no longer needed: the caller is the session")
+	cmd.Flags().StringVar(&c.agent, "as", "", "no longer needed: the caller is the session")
+	_ = cmd.Flags().MarkHidden("w")
+	_ = cmd.Flags().MarkHidden("as")
 }
 
 func flagCaller(cmd *cobra.Command) caller {
@@ -62,35 +67,45 @@ type identity struct {
 
 func (id identity) isAgent() bool { return id.ws != "" }
 
+// resolveCaller is the session identity: UTENA_WORKSPACE and UTENA_AGENT together, or
+// neither (the person). The old -w and --as flags are accepted, and ignored, only when they
+// name that same identity; naming anyone else is an error that says what to set instead.
 func resolveCaller(cmd *cobra.Command, env environment, c caller) (caller, error) {
 	hasW, hasAs := cmd.Flags().Changed("w"), cmd.Flags().Changed("as")
-	wName, aName := "-w", "--as"
-	if !hasW && !hasAs {
-		ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
-		if ws == "" && agent == "" {
-			return caller{}, nil
-		}
+	if hasW != hasAs {
+		return caller{}, errors.New("-w and --as go together, and neither is needed: the caller is the session")
+	}
+	ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
+	session := caller{}
+	if ws != "" || agent != "" {
 		if ws == "" || agent == "" {
 			return caller{}, fmt.Errorf("%s and %s go together: set both or neither", envWorkspace, envAgent)
 		}
-		c = caller{ws: ws, agent: agent}
-		wName, aName = envWorkspace, envAgent
-	} else if hasW != hasAs {
-		return caller{}, errors.New("-w and --as go together: give both or neither")
+		session = caller{ws: ws, agent: agent}
+		if !api.CallerPattern().MatchString(ws) {
+			return caller{}, fmt.Errorf("%s %q must match %s", envWorkspace, ws, api.CallerPattern())
+		}
+		if !api.CallerPattern().MatchString(agent) {
+			return caller{}, fmt.Errorf("%s %q must match %s", envAgent, agent, api.CallerPattern())
+		}
 	}
-	if !api.CallerPattern().MatchString(c.ws) {
-		return caller{}, fmt.Errorf("%s %q must match %s", wName, c.ws, api.CallerPattern())
+	if hasW && c != session {
+		who := "the person"
+		if session.ws != "" {
+			who = session.ws + "." + session.agent
+		}
+		return caller{}, fmt.Errorf("-w %s --as %s names another identity than this session's (%s): the caller is the session, so set %s=%s and %s=%s to act as that agent", c.ws, c.agent, who, envWorkspace, c.ws, envAgent, c.agent)
 	}
-	if !api.CallerPattern().MatchString(c.agent) {
-		return caller{}, fmt.Errorf("%s %q must match %s", aName, c.agent, api.CallerPattern())
-	}
-	return c, nil
+	return session, nil
 }
 
 func (e workCtx) identify(cmd *cobra.Command, step string, c caller) (identity, error) {
 	who, err := resolveCaller(cmd, e.lookup.env, c)
 	if err != nil {
 		return identity{}, workUsage(cmd, step, "%v", err)
+	}
+	if cmd.Flags().Changed("w") {
+		printf(cmd.ErrOrStderr(), "utena: -w and --as are no longer needed: you act as %s.%s from %s and %s\n", who.ws, who.agent, envWorkspace, envAgent)
 	}
 	if err := repoConfigured(cmd, e.client); err != nil {
 		return identity{}, err
@@ -224,18 +239,30 @@ func joinOrDash(list []string) string {
 type workFilter struct {
 	project string
 	tags    []string
+	state   string
+	creator string
+	mine    bool
+	// ready, blocked, closed and all are what state says; the flags of the same names are hidden aliases of it.
 	ready   bool
 	blocked bool
-	mine    bool
 	closed  bool
+	all     bool
+	// watch is set by work watch, which has no "all".
+	watch bool
 }
+
+var workStates = []string{"open", "ready", "blocked", "closed", "all"}
 
 func (f *workFilter) addFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&f.project, "project", "p", "", "only items of this project")
 	cmd.Flags().StringArrayVar(&f.tags, "tag", nil, "only items with this tag (repeatable)")
-	cmd.Flags().BoolVar(&f.ready, "ready", false, "only tasks that are ready")
-	cmd.Flags().BoolVar(&f.blocked, "blocked", false, "only tasks that are blocked")
-	cmd.Flags().BoolVar(&f.mine, "mine", false, "only items the caller holds (with --ready: ready tasks the caller could take)")
+	cmd.Flags().StringVar(&f.state, "state", "", "only items in this state: open (the default), ready, blocked, closed or all")
+	cmd.Flags().StringVar(&f.creator, "creator", "", "only items created by this actor")
+	cmd.Flags().BoolVar(&f.ready, "ready", false, "renamed --state ready")
+	cmd.Flags().BoolVar(&f.blocked, "blocked", false, "renamed --state blocked")
+	hideRenamedFlag(cmd, "ready")
+	hideRenamedFlag(cmd, "blocked")
+	cmd.Flags().BoolVar(&f.mine, "mine", false, "only items the caller holds (with --state ready: ready tasks the caller could take)")
 }
 
 func signOffRows(list api.WorkListResponse) [][]string {
@@ -259,7 +286,42 @@ func signOffRows(list api.WorkListResponse) [][]string {
 	return rows
 }
 
-func (f workFilter) validate(cmd *cobra.Command, step string) error {
+// resolveState turns --state into the four booleans the rest reads, or, for a renamed flag
+// (--ready, --blocked, --closed, --all), warns and keeps its boolean. Both together exit 2.
+func (f *workFilter) resolveState(cmd *cobra.Command, step string) error {
+	var old []string
+	for _, name := range []string{"ready", "blocked", "closed", "all"} {
+		if cmd.Flags().Lookup(name) != nil && cmd.Flags().Changed(name) {
+			old = append(old, name)
+		}
+	}
+	if !cmd.Flags().Changed("state") {
+		for _, name := range old {
+			warnRenamed(cmd, "--"+name, "--state "+name)
+		}
+		return nil
+	}
+	if len(old) > 0 {
+		return workUsage(cmd, step, "--%s is now --state %s: give only --state", old[0], old[0])
+	}
+	if !slices.Contains(workStates, f.state) || (f.watch && f.state == "all") {
+		allowed := workStates
+		if f.watch {
+			allowed = workStates[:4]
+		}
+		return workUsage(cmd, step, "--state %q must be one of %s", f.state, strings.Join(allowed, ", "))
+	}
+	f.ready, f.blocked, f.closed, f.all = f.state == "ready", f.state == "blocked", f.state == "closed", f.state == "all"
+	return nil
+}
+
+func (f *workFilter) validate(cmd *cobra.Command, step string) error {
+	if err := f.resolveState(cmd, step); err != nil {
+		return err
+	}
+	if cmd.Flags().Changed("creator") && f.creator == "" {
+		return workUsage(cmd, step, "--creator needs a NAME")
+	}
 	kinds := 0
 	for _, b := range []bool{f.ready || f.mine, f.blocked, f.closed} {
 		if b {
@@ -267,11 +329,7 @@ func (f workFilter) validate(cmd *cobra.Command, step string) error {
 		}
 	}
 	if kinds > 1 {
-		names := "--ready, --blocked and --mine"
-		if f.closed {
-			names = "--ready, --blocked, --closed and --mine"
-		}
-		return workUsage(cmd, step, "%s exclude each other; --mine --ready is the one pair that combines", names)
+		return workUsage(cmd, step, "--state ready, blocked and closed, and --mine exclude each other; --mine --state ready is the one pair that combines")
 	}
 	if cmd.Flags().Changed("project") {
 		if err := validateProject(cmd, step, f.project); err != nil {
@@ -281,7 +339,9 @@ func (f workFilter) validate(cmd *cobra.Command, step string) error {
 	return validateTags(cmd, step, f.tags)
 }
 
-func (f workFilter) tree() bool { return !f.ready && !f.blocked && !f.mine }
+func (f workFilter) tree() bool {
+	return !f.ready && !f.blocked && !f.mine && !f.closed && f.creator == ""
+}
 
 func (f workFilter) scoped() bool { return !f.mine || f.ready }
 
@@ -296,10 +356,10 @@ func workCells(it api.WorkItem) []string {
 func newWorkLs(e workCtx) *cobra.Command {
 	var c caller
 	var f workFilter
-	var all, asJSON, signOff bool
+	var asJSON, signOff bool
 	cmd := &cobra.Command{
-		Use:   "ls [-p PROJECT] [--tag TAG]... [--all] [--ready | --blocked | --mine | --mine --ready] | --sign-off [-p PROJECT]",
-		Short: "List open work as a tree, or the ready, blocked or held tasks as a table",
+		Use:   "ls [-p PROJECT] [--tag TAG]... [--state open|ready|blocked|closed|all] [--creator NAME] [--mine] | --sign-off [-p PROJECT]",
+		Short: "List work as a tree, or the filtered items as a table",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
 				return errors.New("ls takes no ID; use work show ID")
@@ -312,7 +372,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 				return err
 			}
 			if signOff {
-				for _, other := range []string{"tag", "all", "ready", "blocked", "mine", "json"} {
+				for _, other := range []string{"tag", "state", "creator", "all", "ready", "blocked", "mine", "json"} {
 					if cmd.Flags().Changed(other) {
 						return workUsage(cmd, step, "--sign-off does not go with --%s", other)
 					}
@@ -323,11 +383,15 @@ func newWorkLs(e workCtx) *cobra.Command {
 				return err
 			}
 			q := f.query()
-			q.All = all
+			q.All = f.all || f.closed
 			list, err := id.client.ListWork(cmd.Context(), q)
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
+			capped := len(list.Items) >= api.WorkListLimit
+			list.Items = slices.DeleteFunc(list.Items, func(it api.WorkItem) bool {
+				return (f.closed && it.Status != "closed") || (f.creator != "" && it.Creator != f.creator)
+			})
 			if id.isAgent() && f.scoped() {
 				printf(cmd.ErrOrStderr(), "utena: work ls: showing only the goals given to workspace %s\n", id.ws)
 			}
@@ -353,7 +417,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 				}
 				printTable(cmd.OutOrStdout(), []string{"ID", "TYPE", "STATUS", "HOLDER", "PROJECT", "TITLE"}, rows)
 			}
-			if len(list.Items) >= api.WorkListLimit {
+			if capped {
 				printf(cmd.ErrOrStderr(), "utena: work ls: showing the first %d items\n", api.WorkListLimit)
 			}
 			return nil
@@ -361,7 +425,8 @@ func newWorkLs(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	f.addFlags(cmd)
-	cmd.Flags().BoolVar(&all, "all", false, "include closed items")
+	cmd.Flags().BoolVar(&f.all, "all", false, "renamed --state all")
+	hideRenamedFlag(cmd, "all")
 	cmd.Flags().BoolVar(&signOff, "sign-off", false, "list the open sign-offs: the question, the artifact and the task that waits")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
@@ -803,7 +868,7 @@ func newWorkTake(e workCtx) *cobra.Command {
 				return nil
 			}
 			if !id.isAgent() {
-				return workUsage(cmd, step, "without an ID the caller must be an agent: give -w WS --as NAME")
+				return workUsage(cmd, step, "without an ID the caller must be an agent: set UTENA_WORKSPACE and UTENA_AGENT")
 			}
 			taken, err := id.client.TakeNextWork(cmd.Context())
 			if err != nil {

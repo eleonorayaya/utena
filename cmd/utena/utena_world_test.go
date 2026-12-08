@@ -43,7 +43,13 @@ func newUtenaWorldWork(t *testing.T, ownHost string, wo testsupport.WorkOptions,
 		require.NoError(t, utena.DB.Gorm().Create(&model.Host{Name: h[0], Endpoint: h[1]}).Error)
 	}
 	for _, name := range workspaces {
-		_, err := client.AddWorkspace(ctx, name, "host-a")
+		host := "host-a"
+		for _, seeded := range seededHosts {
+			if seeded[0] == ownHost {
+				host = ownHost
+			}
+		}
+		_, err := client.AddWorkspace(ctx, name, host)
 		require.NoError(t, err)
 	}
 	body := `{"client":{"server":"` + utena.URL + `"`
@@ -54,6 +60,15 @@ func newUtenaWorldWork(t *testing.T, ownHost string, wo testsupport.WorkOptions,
 	path := filepath.Join(t.TempDir(), "config.json")
 	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
 	return &utenaWorld{t: t, utena: utena, client: client, env: configEnv(path)}
+}
+
+// placeOn moves the workspace's row to a host, as if it had been created there.
+func (r *utenaWorld) placeOn(ws, host string) {
+	r.t.Helper()
+	ctx := context.Background()
+	require.NoError(r.t, r.client.RemoveWorkspace(ctx, ws))
+	_, err := r.client.AddWorkspace(ctx, ws, host)
+	require.NoError(r.t, err)
 }
 
 func (r *utenaWorld) addAgent(ws, name, kind, id string) {

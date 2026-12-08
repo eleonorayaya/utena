@@ -89,7 +89,7 @@ func runTargets(calls [][]string) []string {
 
 var stepCommands = map[string][]string{
 	"new":      {"new", "demo"},
-	"checkout": {"checkout", "-w", "demo", "/a/r"},
+	"checkout": {"checkout", "demo", "/a/r"},
 	"rm":       {"rm", "demo"},
 }
 

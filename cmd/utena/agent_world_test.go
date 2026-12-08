@@ -257,6 +257,11 @@ func callsOf(runner *rex.FakeRunner, cmd string) [][]string {
 	return out
 }
 
+func runAgentCLIRemote(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args ...string) (int, string, string) {
+	t.Helper()
+	return runWithRemote(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "new"}, args...)...)
+}
+
 func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
 	return runWith(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "new"}, args...)...)
@@ -265,6 +270,16 @@ func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args
 func runWith(t *testing.T, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
 	rw := newUtenaWorld(t, "", "demo")
+	rw.seedFrom("demo", files)
+	return runWithUtena(t, rw, runner, files, limit, args...)
+}
+
+// runWithRemote is runWith with this machine on host "h" and demo on the host "sock", so
+// every call reaches Rex through the endpoint unix:///x/r.sock.
+func runWithRemote(t *testing.T, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
+	t.Helper()
+	rw := newUtenaWorld(t, "h", "demo")
+	rw.placeOn("demo", "sock")
 	rw.seedFrom("demo", files)
 	return runWithUtena(t, rw, runner, files, limit, args...)
 }

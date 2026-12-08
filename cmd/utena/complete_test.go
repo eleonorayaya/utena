@@ -85,19 +85,14 @@ func TestComplete_Candidates(t *testing.T) {
 		{"host rm", []string{"host", "rm", ""}, "alpha\tunix:///a.sock\nbeta\tssh://b\nsock\tunix:///x/r.sock\n:4\n"},
 		{"host rm prefix", []string{"host", "rm", "b"}, "beta\tssh://b\n:4\n"},
 		{"host rm second arg", []string{"host", "rm", "a", ""}, ":4\n"},
-		{"S on new", []string{"workspace", "new", "-S", "al"}, "alpha\tunix:///a.sock\n:4\n"},
-		{"S on checkout", []string{"workspace", "checkout", "-S", ""}, "alpha\tunix:///a.sock\nbeta\tssh://b\nsock\tunix:///x/r.sock\n:4\n"},
-		{"S on start", []string{"workspace", "start", "-S", "be"}, "beta\tssh://b\n:4\n"},
-		{"S on rm", []string{"workspace", "rm", "-S", "be"}, "beta\tssh://b\n:4\n"},
-		{"S on ls", []string{"workspace", "ls", "-S", "be"}, "beta\tssh://b\n:4\n"},
-		{"src-server", []string{"workspace", "cp", "--src-server", "al"}, "alpha\tunix:///a.sock\n:4\n"},
-		{"dst-server", []string{"workspace", "cp", "--dst-server", "be"}, "beta\tssh://b\n:4\n"},
+		{"host on ls", []string{"workspace", "ls", "--host", "be"}, "beta\tssh://b\n:4\n"},
+		{"host on new", []string{"workspace", "new", "--host", "be"}, "beta\tssh://b\n:4\n"},
 		{"start arg", []string{"workspace", "start", ""}, "alpha\trunning\nbeta\tstopped\ngamma\tstopped\n:4\n"},
 		{"start prefix", []string{"workspace", "start", "ga"}, "gamma\tstopped\n:4\n"},
 		{"rm arg", []string{"workspace", "rm", "be"}, "beta\tstopped\n:4\n"},
 		{"start second arg", []string{"workspace", "start", "alpha", ""}, ":4\n"},
-		{"checkout w", []string{"workspace", "checkout", "-w", "al"}, "alpha\trunning\n:4\n"},
-		{"checkout repo", []string{"workspace", "checkout", ""}, ":4\n"},
+		{"checkout w", []string{"workspace", "checkout", "al"}, "alpha\trunning\n:4\n"},
+		{"checkout workspace", []string{"workspace", "checkout", ""}, "alpha\trunning\nbeta\tstopped\ngamma\tstopped\n:4\n"},
 		{"cp src", []string{"workspace", "cp", ""}, "alpha\trunning\nbeta\tstopped\ngamma\tstopped\n:6\n"},
 		{"cp dst", []string{"workspace", "cp", "alpha:x", "ga"}, "gamma\tstopped\n:6\n"},
 		{"cp path", []string{"workspace", "cp", "alpha:"}, ":6\n"},
@@ -105,12 +100,11 @@ func TestComplete_Candidates(t *testing.T) {
 		{"new name", []string{"workspace", "new", ""}, ":4\n"},
 		{"branch flag", []string{"workspace", "checkout", "--branch", ""}, ":4\n"},
 		{"help", []string{"help", ""}, ":4\n"},
-		{"agent new S", []string{"agent", "new", "-S", "be"}, "beta\tssh://b\n:4\n"},
-		{"agent new w", []string{"agent", "new", "-w", "al"}, "alpha\trunning\n:4\n"},
+		{"agent new ws", []string{"agent", "new", "al"}, "alpha.\n:6\n"},
 		{"agent new kind", []string{"agent", "new", "--kind", ""}, "claude\nopencode\n:4\n"},
 		{"agent new kind prefix", []string{"agent", "new", "--kind", "op"}, "opencode\n:4\n"},
-		{"agent new name", []string{"agent", "new", "-w", "alpha", ""}, ":4\n"},
-		{"agent new prompt", []string{"agent", "new", "-w", "alpha", "a1", ""}, ":4\n"},
+		{"agent new name", []string{"agent", "new", "alpha."}, ":4\n"},
+		{"agent new prompt", []string{"agent", "new", "alpha.a1", ""}, ":4\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -127,33 +121,6 @@ func TestComplete_Candidates(t *testing.T) {
 			assert.Equal(t, wantErr, stderr)
 		})
 	}
-}
-
-func TestComplete_HostFlagResolvesThroughTheUtenaServer(t *testing.T) {
-	t.Parallel()
-
-	var hits atomic.Int64
-	env := fakeEnv(t, listingHandler(&hits), nil)
-	runner := wsRunner()
-	_, stdout, _ := complete(t, env, runner, "workspace", "start", "-S", "sock", "")
-	assert.Equal(t, "alpha\tstopped\nbeta\tstopped\ngamma\tstopped\n:4\n", stdout)
-	require.NotEmpty(t, runner.Calls())
-	for _, call := range runner.Calls() {
-		assert.Equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock"}, call[:3])
-	}
-	assert.EqualValues(t, 2, hits.Load())
-}
-
-func TestComplete_AgentRunWorkspaceUsesTheHostFlag(t *testing.T) {
-	t.Parallel()
-
-	var hits atomic.Int64
-	env := fakeEnv(t, listingHandler(&hits), nil)
-	runner := wsRunner()
-	_, stdout, _ := complete(t, env, runner, "agent", "new", "-S", "sock", "-w", "")
-	assert.Equal(t, "alpha\tstopped\nbeta\tstopped\ngamma\tstopped\n:4\n", stdout)
-	require.NotEmpty(t, runner.Calls())
-	assert.Equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock"}, runner.Calls()[0][:3])
 }
 
 func TestComplete_CpUsesEachSide(t *testing.T) {
@@ -239,7 +206,6 @@ func TestComplete_FailuresOfferNothing(t *testing.T) {
 		{"utena server 500", fakeEnv(t, fail500, nil), wsRunner(), []string{"host", "rm", ""}},
 		{"no client.server", configEnv(noServer), wsRunner(), []string{"host", "rm", ""}},
 		{"no client.server for -S", configEnv(noServer), wsRunner(), []string{"workspace", "start", "-S", "sock", ""}},
-		{"unknown host", fakeEnv(t, listingHandler(&hits), nil), wsRunner(), []string{"workspace", "start", "-S", "nope", ""}},
 		{"rex erroring", fakeEnv(t, listingHandler(&hits), nil), rexErr, []string{"workspace", "start", ""}},
 		{"timeout", fakeEnv(t, listingHandler(&hits), map[string]string{"UTENA_PROBE_TIMEOUT": "1ms"}), blocked, []string{"workspace", "start", ""}},
 		{"unreadable rex reply", fakeEnv(t, listingHandler(&hits), nil), &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return []byte("garbage"), nil }}, []string{"workspace", "start", ""}},

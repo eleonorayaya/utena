@@ -2,11 +2,14 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
@@ -21,7 +24,7 @@ func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLooku
 func newAgent(stderr io.Writer, service *workspace.Service, client *api.Client, lookup hostLookup, claims *claimHook) *cobra.Command {
 	group := &cobra.Command{Use: "agent", Short: "Start coding agents in a workspace"}
 	groupOnly(group, stderr)
-	group.AddCommand(newAgentNew(service, lookup), renamedCommand(func() *cobra.Command { return newAgentNew(service, lookup) }, "run", "agent run", "agent new"), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentRm(service, lookup, claims), newAgentPark(service, client, lookup), newAgentResume(service, lookup))
+	group.AddCommand(newAgentNew(service, lookup), renamedCommand(func() *cobra.Command { return newAgentNew(service, lookup) }, "run", "agent run", "agent new"), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentLog(service, lookup), newAgentAnswer(service, lookup), newAgentRm(service, lookup, claims), newAgentPark(service, client, lookup), newAgentResume(service, lookup))
 	return group
 }
 
@@ -43,40 +46,107 @@ func exactlyOne(what string) cobra.PositionalArgs {
 	}
 }
 
+// workspaceOperands checks the operands of a command that takes WS first and extra more
+// after it. With the old -w WS spelling WS is not an operand.
+func workspaceOperands(extra int) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		want := extra + 1
+		if cmd.Flags().Changed("w") {
+			want--
+		}
+		if len(args) != want {
+			return fmt.Errorf("expected %d operand(s), got %d", want, len(args))
+		}
+		return nil
+	}
+}
+
 func newWorkspaceNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	var server string
+	var host, oldServer string
+	var branch, base string
 	cmd := &cobra.Command{
-		Use:   "new NAME",
-		Short: "Create a workspace on a host",
-		Args:  exactlyOne("NAME"),
+		Use:   "new NAME [REPO] [--host HOST] [--base B] [--branch B]",
+		Short: "Create a workspace on a host, and check REPO out into it when REPO is given",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) < 1 || len(args) > 2 {
+				return errors.New("NAME and at most one REPO are required")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			host, err := lookup.rowHost(cmd.Context(), cmd, "S", &server)
+			name, repo := args[0], ""
+			if len(args) == 2 {
+				repo = args[1]
+			}
+			if repo == "" && (cmd.Flags().Changed("base") || cmd.Flags().Changed("branch")) {
+				return usageFail(cmd, "new", "--base and --branch go with REPO")
+			}
+			hostName, server, err := lookup.hostFlag(cmd, &host, &oldServer)
 			if err != nil {
 				return err
 			}
-			path, err := service.New(cmd.Context(), server, host, args[0])
-			return finish(cmd, path, err)
+			if hostName == "" {
+				own, err := lookup.ownHost()
+				if err != nil {
+					return err
+				}
+				if own == "" {
+					return exitWith(lookup.stderr, exitcode.Usage, "no host for the workspace: pass --host HOST or run utena config set host NAME")
+				}
+				hostName = own
+			}
+			path, err := service.New(cmd.Context(), server, hostName, name)
+			if err != nil {
+				return report(cmd, err)
+			}
+			printf(cmd.OutOrStdout(), "%s\n", path)
+			if repo == "" {
+				return nil
+			}
+			opts := workspace.CheckoutOptions{Workspace: name, Repo: repo}
+			if cmd.Flags().Changed("branch") {
+				opts.Branch = &branch
+			}
+			if cmd.Flags().Changed("base") {
+				opts.Base = &base
+			}
+			checkedOut, err := service.Checkout(cmd.Context(), server, opts)
+			if err != nil {
+				code := report(cmd, err)
+				printf(cmd.ErrOrStderr(), "utena: workspace %s was created; run utena workspace checkout %s %s to try the checkout again\n", name, name, repo)
+				return code
+			}
+			printf(cmd.OutOrStdout(), "%s\n", checkedOut)
+			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	cmd.Flags().StringVar(&host, "host", "", "host to create the workspace on (default: this machine's host)")
+	cmd.Flags().StringVarP(&oldServer, "S", "S", "", "renamed --host")
+	_ = cmd.Flags().MarkHidden("S")
+	cmd.Flags().StringVar(&branch, "branch", "", "new branch of the checkout, default the workspace name")
+	cmd.Flags().StringVar(&base, "base", "", "base branch of the checkout, default the repo's default branch")
 	return cmd
 }
 
 func newWorkspaceCheckout(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var (
-		server       string
-		ws           string
+		lt           legacyTarget
 		branch, base string
 	)
 	cmd := &cobra.Command{
-		Use:   "checkout REPO",
+		Use:   "checkout WS REPO",
 		Short: "Check a repo out into a workspace",
-		Args:  exactlyOne("REPO"),
+		Args:  workspaceOperands(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+			ws, rest, err := splitWorkspace(cmd, "checkout", &lt, args)
+			if err != nil {
 				return err
 			}
-			opts := workspace.CheckoutOptions{Workspace: ws, Repo: args[0]}
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
+				return err
+			}
+			opts := workspace.CheckoutOptions{Workspace: ws, Repo: rest[0]}
 			if cmd.Flags().Changed("branch") {
 				opts.Branch = &branch
 			}
@@ -87,24 +157,24 @@ func newWorkspaceCheckout(service *workspace.Service, lookup hostLookup) *cobra.
 			return finish(cmd, path, err)
 		},
 	}
-	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
-	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	addLegacyTarget(cmd, &lt)
 	cmd.Flags().StringVar(&branch, "branch", "", "new branch, default the workspace name")
 	cmd.Flags().StringVar(&base, "base", "", "base branch, default the repo's default branch")
 	return cmd
 }
 
 func newWorkspaceStart(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	var target rex.Target
+	var lt legacyTarget
 	cmd := &cobra.Command{
 		Use:   "start WS",
 		Short: "Open a workspace's session",
 		Args:  exactlyOne("WS"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &target.Server); err != nil {
+			server, err := lookup.serverOf(cmd, args[0], &lt)
+			if err != nil {
 				return err
 			}
-			name, err := service.Start(cmd.Context(), target, args[0])
+			name, err := service.Start(cmd.Context(), rex.Target{Server: server}, args[0])
 			var resume *workspace.ResumeError
 			if errors.As(err, &resume) {
 				for _, failure := range resume.Failures {
@@ -115,44 +185,46 @@ func newWorkspaceStart(service *workspace.Service, lookup hostLookup) *cobra.Com
 			return finish(cmd, name, err)
 		},
 	}
-	cmd.Flags().StringVarP(&target.Server, "S", "S", "", "rex server")
+	addLegacyServer(cmd, &lt)
 	return cmd
 }
 
 func newWorkspaceStop(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	var server string
+	var lt legacyTarget
 	cmd := &cobra.Command{
-		Use:   "stop [-S HOST] WS",
+		Use:   "stop WS",
 		Short: "Stop a workspace's session and its agents, keeping everything else",
 		Args:  exactlyOne("WS"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+			server, err := lookup.serverOf(cmd, args[0], &lt)
+			if err != nil {
 				return err
 			}
 			name, err := service.Stop(cmd.Context(), server, args[0])
 			return finish(cmd, name, err)
 		},
 	}
-	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	addLegacyServer(cmd, &lt)
 	return markDestructive(cmd)
 }
 
 func newWorkspaceRm(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
-	var server string
+	var lt legacyTarget
 	cmd := &cobra.Command{
 		Use:   "rm WS",
 		Short: "Stop a workspace and delete it, its worktrees and their branches",
 		Args:  exactlyOne("WS"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			here, err := lookup.hereEndpoint(cmd.Context(), cmd, "S", &server)
+			server, err := lookup.serverOf(cmd, args[0], &lt)
 			if err != nil {
 				return err
 			}
+			here := lookup.ownEndpoint(cmd.Context())
 			name, err := service.Remove(cmd.Context(), server, here, args[0], claims)
 			return finish(cmd, name, err)
 		},
 	}
-	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	addLegacyServer(cmd, &lt)
 	return markDestructive(cmd)
 }
 
@@ -163,18 +235,18 @@ type workspaceRow struct {
 }
 
 func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	var server string
+	var host, oldServer string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "ls [-S HOST]",
+		Use:   "ls [--host HOST]",
 		Short: "List the utena server's workspaces, their host and whether they are running",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			host, err := lookup.resolveNamed(cmd.Context(), cmd, "S", &server)
+			hostName, _, err := lookup.hostFlag(cmd, &host, &oldServer)
 			if err != nil {
 				return err
 			}
-			entries, err := service.List(cmd.Context(), host)
+			entries, err := service.List(cmd.Context(), hostName)
 			var failed *workspace.HostsError
 			if err != nil && !errors.As(err, &failed) {
 				return report(cmd, err)
@@ -199,13 +271,16 @@ func newWorkspaceLs(service *workspace.Service, lookup hostLookup) *cobra.Comman
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&server, "S", "S", "", "host name on the utena server")
+	cmd.Flags().StringVar(&host, "host", "", "only the workspaces on this host (a host name on the utena server)")
+	cmd.Flags().StringVarP(&oldServer, "S", "S", "", "renamed --host")
+	_ = cmd.Flags().MarkHidden("S")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
 
 func newWorkspaceCp(service *workspace.Service, lookup hostLookup) *cobra.Command {
 	var opts workspace.CopyOptions
+	var ignoredSrc, ignoredDst string
 	cmd := &cobra.Command{
 		Use:   "cp SRC DST",
 		Short: "Copy docs between workspaces, across hosts",
@@ -216,11 +291,23 @@ func newWorkspaceCp(service *workspace.Service, lookup hostLookup) *cobra.Comman
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := lookup.resolve(cmd.Context(), cmd, "src-server", &opts.SrcServer); err != nil {
-				return err
+			for _, flag := range []string{"src-server", "dst-server"} {
+				if cmd.Flags().Changed(flag) {
+					printf(cmd.ErrOrStderr(), "utena: --%s is no longer needed and is ignored: the utena server knows each workspace's host\n", flag)
+				}
 			}
-			if err := lookup.resolve(cmd.Context(), cmd, "dst-server", &opts.DstServer); err != nil {
-				return err
+			var none legacyTarget
+			var err error
+			// A malformed operand is left for the service to refuse (exit 2) before any call.
+			if ws, _, _ := strings.Cut(args[0], ":"); wsNamePattern.MatchString(ws) {
+				if opts.SrcServer, err = lookup.serverOf(cmd, ws, &none); err != nil {
+					return err
+				}
+			}
+			if ws, _, _ := strings.Cut(args[1], ":"); wsNamePattern.MatchString(ws) {
+				if opts.DstServer, err = lookup.serverOf(cmd, ws, &none); err != nil {
+					return err
+				}
 			}
 			opts.Src, opts.Dst = args[0], args[1]
 			if err := service.Copy(cmd.Context(), opts); err != nil {
@@ -229,8 +316,10 @@ func newWorkspaceCp(service *workspace.Service, lookup hostLookup) *cobra.Comman
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&opts.SrcServer, "src-server", "", "rex server of SRC's workspace")
-	cmd.Flags().StringVar(&opts.DstServer, "dst-server", "", "rex server of DST's workspace")
+	cmd.Flags().StringVar(&ignoredSrc, "src-server", "", "no longer needed")
+	cmd.Flags().StringVar(&ignoredDst, "dst-server", "", "no longer needed")
+	_ = cmd.Flags().MarkHidden("src-server")
+	_ = cmd.Flags().MarkHidden("dst-server")
 	return cmd
 }
 

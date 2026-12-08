@@ -132,7 +132,7 @@ func TestWorkLs_SignOffAsAnAgentWithGoalsListsOnlyTheSignOffsUnderThem(t *testin
 		other,
 	), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--sign-off", "-w", "ws", "--as", "impl")
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--sign-off")
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, "ID     ASKED     ARTIFACT      FOR\nut-g1  Ship it?  docs/plan.md  Build (ut-1.1)\n", stdout)

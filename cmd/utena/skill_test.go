@@ -24,7 +24,7 @@ import (
 // command is not in it, so it has to be taught in the prose or put here by a person who decided that.
 var otherAllowed = map[string][]string{
 	"work":   {"artifact add", "artifact get", "artifact rm", "artifact show", "work release", "work tag"},
-	"agents": {"agent resume", "agent stop", "pane ls", "pane rm", "pane run", "workspace ls"},
+	"agents": {"agent resume", "agent stop", "workspace ls"},
 }
 
 func skillRoot() *cobra.Command {
@@ -243,8 +243,11 @@ func TestSkillGuide_DestructiveLeavesOnlyInGuardedSectionsOrTheirLine(t *testing
 			if !destructive(leaf) {
 				continue
 			}
-			line := rendered[strings.Index(rendered, destructiveHead+" "):]
-			if !named[leaf] && (!strings.Contains(rendered, destructiveHead) || !strings.Contains(line, leafPath(root, leaf))) {
+			line := ""
+			if at := strings.Index(rendered, destructiveHead+" "); at >= 0 {
+				line = rendered[at:]
+			}
+			if !named[leaf] && !strings.Contains(line, leafPath(root, leaf)) {
 				t.Errorf("%s: %s is neither named under a guarded heading nor in the destructive line", skillName(s), leafPath(root, leaf))
 			}
 		}
@@ -269,7 +272,7 @@ func TestSkillGuide_DestructiveAnnotationBackstop(t *testing.T) {
 		}
 	}
 	slices.Sort(marked)
-	equal(t, []string{"agent rm", "agent stop", "artifact rm", "host rm", "pane rm", "project rm", "repo rm", "work move", "workspace rm", "workspace stop"}, marked)
+	equal(t, []string{"agent rm", "agent stop", "artifact rm", "host rm", "project rm", "repo rm", "work move", "workspace rm", "workspace stop"}, marked)
 }
 
 func TestSkillGuide_EveryOwnedLeafIsNamedOrGenerated(t *testing.T) {

@@ -152,9 +152,9 @@ func (f *follower) submit(prompt string) error {
 
 func (f *follower) unconfirmed(window time.Duration) error {
 	if f.busy {
-		return &Error{Code: ExitRex, Err: fmt.Errorf("send: typed while the turn was running; no new turn started within %s; it may have been taken into that turn; read the pane (utena pane capture) before sending again (typed: unconfirmed)", window)}
+		return &Error{Code: ExitRex, Err: fmt.Errorf("send: typed while the turn was running; no new turn started within %s; it may have been taken into that turn; read the screen (utena agent log) before sending again (typed: unconfirmed)", window)}
 	}
-	return &Error{Code: ExitRex, Err: fmt.Errorf("send: the text was typed but no turn started within %s; it may have been submitted. Read the pane (utena pane capture) before sending again", window)}
+	return &Error{Code: ExitRex, Err: fmt.Errorf("send: the text was typed but no turn started within %s; it may have been submitted. Read the screen (utena agent log) before sending again", window)}
 }
 
 func (f *follower) fail(during string, err error) (Turn, error) {
@@ -189,7 +189,7 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 		return f.fail("server", err)
 	}
 	if kind == "opencode" && server != "" {
-		return Turn{}, usageError("-S is not supported for kind opencode: it runs on this machine only")
+		return Turn{}, usageError("kind opencode runs on this machine only, and the workspace is on another host")
 	}
 
 	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
@@ -239,7 +239,7 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 	}
 	root, ok := rex.Root(records)
 	if !ok {
-		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows %s unknown after a Rex restart, run: %s", name, name, RecoveryCommand(server != "", ws, name))}
+		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows %s unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
 	}
 	f.pane = agentPane{target: target, id: id, stream: stream, root: root}
 	if send {

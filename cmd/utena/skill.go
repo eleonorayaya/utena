@@ -79,7 +79,7 @@ var skills = []skillDef{
 		stub:        "utena-agents",
 		description: "Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent run/send/wait/park/rm, pane capture/send.",
 		prose:       skillAgents,
-		owns:        []string{"agent", "pane", "workspace", "project ls", "repo ls", "host ls"},
+		owns:        []string{"agent", "workspace", "project ls", "repo ls", "host ls"},
 		cap:         10300,
 	},
 }

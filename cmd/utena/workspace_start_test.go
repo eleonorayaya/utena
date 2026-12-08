@@ -72,10 +72,9 @@ func TestWorkspaceStart_RunsListNewCheckAndPrintsWS(t *testing.T) {
 		args := []string{"start"}
 		pre := []string{"--autostart=false"}
 		if server != "" {
-			args = append(args, "-S", "sock")
 			pre = append(pre, "-S", server)
 		}
-		code, stdout, stderr := runWorkspaceCLI(t, runner, append(args, "demo")...)
+		code, stdout, stderr := runWorkspaceCLIFor(t, server != "", runner, append(args, "demo")...)
 
 		equal(t, 0, code, server)
 		equal(t, "demo\n", stdout)
@@ -139,10 +138,9 @@ func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {
 		args := []string{"start"}
 		want := []string{"--autostart=false"}
 		if server != "" {
-			args = append(args, "-S", "sock")
 			want = append(want, "-S", server)
 		}
-		code, stdout, stderr := runWorkspaceCLI(t, runner, append(args, "demo")...)
+		code, stdout, stderr := runWorkspaceCLIFor(t, server != "", runner, append(args, "demo")...)
 
 		equal(t, 3, code, server)
 		equal(t, "", stdout)
@@ -201,7 +199,7 @@ func TestWorkspaceStart_BadNewReplyKillsByLabel(t *testing.T) {
 
 	for _, r := range []string{"nope", "{}", `{"session_id":""}`} {
 		runner := startFake{newReply: reply(r)}.runner()
-		code, stdout, stderr := runWorkspaceCLI(t, runner, "start", "-S", "h", "demo")
+		code, stdout, stderr := runWorkspaceCLIAt(t, "sock", "h", runner, "start", "demo")
 		if code != 4 || stdout != "" || !strings.HasPrefix(stderr, "utena: start: ") || strings.Contains(stderr, "left") {
 			t.Errorf("reply %q: exit %d, stderr %q", r, code, stderr)
 		}

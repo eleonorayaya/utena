@@ -321,7 +321,7 @@ func TestWorkListReadyMine_RefusalsUseTakesWording(t *testing.T) {
 		client *api.Client
 		msg    string
 	}{
-		"the owner":             {w.c, "without an ID the caller must be an agent: give -w WS --as NAME"},
+		"the owner":             {w.c, "without an ID the caller must be an agent: set UTENA_WORKSPACE and UTENA_AGENT"},
 		"an agent with no tags": {w.c.As("ws-a", "untagged"), "this agent has no tags; give it --tag at agent new, or pass an ID"},
 	}
 	for name, tc := range tests {

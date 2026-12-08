@@ -21,14 +21,15 @@ func positionalCount(cmd *cobra.Command, args []string) int {
 }
 
 func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	var ws, server, kind, model string
+	var lt legacyTarget
+	var kind, model string
 	var tags []string
 	c := &cobra.Command{
-		Use:   "new -w WS [-S HOST] [--kind claude|opencode] [--model MODEL] [--tag TAG]... NAME [PROMPT] [-- ARG...]",
+		Use:   "new [--kind claude|opencode] [--model MODEL] [--tag TAG]... WS.NAME [PROMPT] [-- ARG...]",
 		Short: "Start a coding agent in a running workspace",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if n := positionalCount(cmd, args); n < 1 || n > 2 {
-				return errors.New("NAME and at most one PROMPT are required")
+				return errors.New("WS.NAME and at most one PROMPT are required")
 			}
 			return nil
 		},
@@ -45,7 +46,12 @@ func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
 		n := positionalCount(c, args)
 		extra := args[n:]
 		args = args[:n]
-		if err := lookup.resolve(c.Context(), c, "S", &server); err != nil {
+		ws, name, rest, err := splitAgent(c, "new", &lt, args)
+		if err != nil {
+			return err
+		}
+		server, err := lookup.serverOf(c, ws, &lt)
+		if err != nil {
 			return err
 		}
 		k, ok := workspace.KindNamed(kind)
@@ -53,14 +59,13 @@ func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
 			return fmt.Errorf("--kind must be claude or opencode, got %q", kind)
 		}
 		prompt := ""
-		if len(args) == 2 {
-			prompt = args[1]
+		if len(rest) == 1 {
+			prompt = rest[0]
 		}
-		name, err := service.RunAgent(c.Context(), server, ws, args[0], prompt, k, workspace.LaunchOptions{Model: model, Args: extra}, tags)
+		name, err = service.RunAgent(c.Context(), server, ws, name, prompt, k, workspace.LaunchOptions{Model: model, Args: extra}, tags)
 		return finish(c, name, err)
 	}
-	c.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
-	c.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	addLegacyTarget(c, &lt)
 	c.Flags().StringVar(&kind, "kind", "claude", "agent kind: claude or opencode")
 	c.Flags().StringVar(&model, "model", "", "model for the agent (claude: --model, opencode: -m)")
 	c.Flags().StringArrayVar(&tags, "tag", nil, "a tag the agent takes work by (repeatable)")
@@ -75,15 +80,19 @@ type agentRow struct {
 }
 
 func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
-	var ws, server string
+	var lt legacyTarget
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "ls -w WS [-S HOST]",
+		Use:   "ls WS",
 		Short: "List a workspace's agents and what each is doing",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			hostGiven := cmd.Flags().Changed("S")
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+		Args:  workspaceOperands(0),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ws, _, err := splitWorkspace(cmd, "ls", &lt, args)
+			if err != nil {
+				return err
+			}
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
 				return err
 			}
 			entries, err := service.ListAgents(cmd.Context(), server, ws)
@@ -126,17 +135,16 @@ func newAgentLs(service *workspace.Service, lookup hostLookup, claims workspace.
 			if claimErr != nil {
 				printf(cmd.ErrOrStderr(), "utena: agent ls: the work database was not read: %v; TASKS shows ?\n", claimErr)
 			}
-			printRestartHint(cmd, hostGiven, ws, entries)
+			printRestartHint(cmd, ws, entries)
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
-	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	addLegacyTarget(cmd, &lt)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
 
-func printRestartHint(cmd *cobra.Command, hostGiven bool, ws string, entries []workspace.AgentEntry) {
+func printRestartHint(cmd *cobra.Command, ws string, entries []workspace.AgentEntry) {
 	var names []string
 	for _, e := range entries {
 		if e.Kind == "claude" && e.State == workspace.StateUnknown {
@@ -146,43 +154,104 @@ func printRestartHint(cmd *cobra.Command, hostGiven bool, ws string, entries []w
 	if len(names) == 0 {
 		return
 	}
-	verb, recovery := "report", workspace.RecoveryLoop(hostGiven, ws, names)
+	verb, recovery := "report", workspace.RecoveryLoop(ws, names)
 	if len(names) == 1 {
-		verb, recovery = "reports", workspace.RecoveryCommand(hostGiven, ws, names[0])
+		verb, recovery = "reports", workspace.RecoveryCommand(ws, names[0])
 	}
 	printf(cmd.ErrOrStderr(), "utena: agent ls: %s %s no status; if Rex restarted, run: %s\n", strings.Join(names, ", "), verb, recovery)
 }
 
 func newAgentNamed(use, short string, act func(*workspace.Service, context.Context, string, string, string) (string, error), service *workspace.Service, lookup hostLookup) *cobra.Command {
-	var ws, server string
+	var lt legacyTarget
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
-		Args:  exactlyOne("NAME"),
+		Args:  exactlyOne("WS.NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := lookup.resolve(cmd.Context(), cmd, "S", &server); err != nil {
+			ws, name, _, err := splitAgent(cmd, strings.Fields(use)[0], &lt, args)
+			if err != nil {
 				return err
 			}
-			name, err := act(service, cmd.Context(), server, ws, args[0])
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
+				return err
+			}
+			name, err = act(service, cmd.Context(), server, ws, name)
 			return finish(cmd, name, err)
 		},
 	}
-	cmd.Flags().StringVarP(&ws, "w", "w", "", "workspace (required)")
-	cmd.Flags().StringVarP(&server, "S", "S", "", "rex server")
+	addLegacyTarget(cmd, &lt)
+	return cmd
+}
+
+func newAgentLog(service *workspace.Service, lookup hostLookup) *cobra.Command {
+	var lt legacyTarget
+	cmd := &cobra.Command{
+		Use:   "log WS.NAME",
+		Short: "Print what an agent's pane shows",
+		Args:  exactlyOne("WS.NAME"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ws, name, _, err := splitAgent(cmd, "log", &lt, args)
+			if err != nil {
+				return err
+			}
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
+				return err
+			}
+			screen, err := service.AgentLog(cmd.Context(), server, ws, name)
+			if err != nil {
+				return report(cmd, err)
+			}
+			printf(cmd.OutOrStdout(), "%s", screen)
+			return nil
+		},
+	}
+	addLegacyServer(cmd, &lt)
+	return cmd
+}
+
+func newAgentAnswer(service *workspace.Service, lookup hostLookup) *cobra.Command {
+	var lt legacyTarget
+	cmd := &cobra.Command{
+		Use:   "answer WS.NAME TEXT",
+		Short: "Type TEXT, exactly as given, into the dialog a blocked agent shows",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != 2 {
+				return errors.New("WS.NAME and TEXT are required")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ws, name, rest, err := splitAgent(cmd, "answer", &lt, args)
+			if err != nil {
+				return err
+			}
+			server, err := lookup.serverOf(cmd, ws, &lt)
+			if err != nil {
+				return err
+			}
+			if err := service.AnswerAgent(cmd.Context(), server, ws, name, rest[0]); err != nil {
+				return report(cmd, err)
+			}
+			return nil
+		},
+	}
+	addLegacyServer(cmd, &lt)
 	return cmd
 }
 
 func newAgentStop(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	return markDestructive(newAgentNamed("stop -w WS [-S HOST] NAME", "Stop an agent and keep its row on the utena server", (*workspace.Service).StopAgent, service, lookup))
+	return markDestructive(newAgentNamed("stop WS.NAME", "Stop an agent and keep its row on the utena server", (*workspace.Service).StopAgent, service, lookup))
 }
 
 func newAgentResume(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	return newAgentNamed("resume -w WS [-S HOST] NAME", "Start a stopped agent again with its conversation", (*workspace.Service).ResumeAgent, service, lookup)
+	return newAgentNamed("resume WS.NAME", "Start a stopped agent again with its conversation", (*workspace.Service).ResumeAgent, service, lookup)
 }
 
 func newAgentRm(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
 	remove := func(s *workspace.Service, ctx context.Context, server, ws, name string) (string, error) {
 		return s.RemoveAgent(ctx, server, ws, name, claims)
 	}
-	return markDestructive(newAgentNamed("rm -w WS [-S HOST] NAME", "Stop an agent, free the tasks it holds and forget it", remove, service, lookup))
+	return markDestructive(newAgentNamed("rm WS.NAME", "Stop an agent, free the tasks it holds and forget it", remove, service, lookup))
 }
