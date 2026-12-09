@@ -347,11 +347,11 @@ func (m *tuiModel) homeRow(p palette, w int, wt tuiWait, sel, two bool) []string
 }
 
 // workingLine is one dim line: the title, then who and the workspace on the
-// right, and `blocked` in the warm colour when the task is tagged.
+// right, and `paused` in the warm colour when the task has an open pause.
 func (m *tuiModel) workingLine(p palette, w int, wt tuiWait, sel bool, mark tuiSeg) string {
 	right := ""
-	if wt.kind == kindBlocked {
-		right = p.fg(p.goalColor(goalBlocked)).Render(goalBlocked) + " "
+	if wt.kind == kindPaused {
+		right = p.fg(p.goalColor(wordPaused)).Render(wordPaused) + " "
 	}
 	if who := whoName(wt.task.Assignee); who != "" {
 		right += p.fg(p.muted).Render(who + " ")
@@ -548,6 +548,20 @@ func (m *tuiModel) goalNotes(p palette, g tuiGoal, w, bh int) []string {
 	return append(append([]string{tuiRuled(p, "NOTES", w)}, lines...), "")
 }
 
+// goalWaits is one line per open item the goal waits for, up to three, then +N.
+func (m *tuiModel) goalWaits(p palette, w int) []string {
+	var out []string
+	waits := m.goalItem.waitsFor
+	for i, it := range waits {
+		if i == 3 {
+			out = append(out, p.fg(p.muted).Render(" +"+strconv.Itoa(len(waits)-3)))
+			break
+		}
+		out = append(out, ansi.Truncate(p.fg(p.muted).Render(" waits for "+it.ID+" "+tuiSafeText(it.Title)), w, "…"))
+	}
+	return out
+}
+
 func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	g, ok := m.goalByID(m.goals.id)
 	if !ok {
@@ -561,7 +575,9 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 		head += p.fg(p.muted).Render("  " + strconv.Itoa(g.open) + " open")
 	}
 	tasks := m.visTasks()
-	out := []string{ansi.Truncate(head, w, "…"), ""}
+	out := []string{ansi.Truncate(head, w, "…")}
+	out = append(out, m.goalWaits(p, w)...)
+	out = append(out, "")
 	out = append(out, m.goalNotes(p, g, w, bh)...)
 	out = append(out, m.goalDocs(p, w, bh)...)
 	out = append(out, tuiRuled(p, "TASKS  "+strconv.Itoa(len(tasks)), w))

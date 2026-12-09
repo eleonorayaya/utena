@@ -63,6 +63,33 @@ func init() {
 		assert.Equal(t, [][]string{e.BdCall("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, e.BdCalls())
 	})
 
+	add("states: a task under a waiting goal and a paused item are waiting", func(t *testing.T, e *env) {
+		e.Project("alpha")
+		e.Shim.ReplyFor("list", "["+strings.Join([]string{
+			stateItem("ut-1", "epic", "open", "", "", ""),
+			stateItem("ut-1.1", "task", "open", "ut-1", "", ""),
+			stateItem("ut-2", "epic", "open", "", "", "ut-1"),
+			stateItem("ut-2.1", "task", "open", "ut-2", "", ""),
+			stateItem("ut-3", "epic", "open", "", "", ""),
+			stateItem("ut-3.1", "task", "open", "ut-3", "", "ut-g9"),
+			stateItem("ut-3.2", "task", "open", "ut-3", "", ""),
+			`{"id":"ut-g9","title":"waiting for the vendor","status":"open","issue_type":"gate","await_type":"pause"}`,
+		}, ",")+"]", "", 0)
+
+		res := e.Run("work", "ls")
+
+		require.Equal(t, 0, res.Code, res.Stderr)
+		want := map[string]string{
+			"ut-1": "ready", "ut-1.1": "ready",
+			"ut-2": "waiting", "ut-2.1": "waiting",
+			"ut-3": "ready", "ut-3.1": "waiting", "ut-3.2": "ready",
+		}
+		for id, state := range want {
+			assert.Equal(t, state, stateOf(t, res.Stdout, id), id)
+		}
+		assert.Contains(t, res.Stdout, "waiting for the vendor", "the pause is named in WAITS ON")
+	})
+
 	add("states: work show prints state for a goal and a task, and --json has none", func(t *testing.T, e *env) {
 		e.Shim.ReplyWhen([]string{"show", "ut-2"}, "["+stateItem("ut-2", "epic", "open", "", "", "")+"]", "", 0)
 		e.Shim.ReplyWhen([]string{"show", "ut-2.1"}, "["+stateItem("ut-2.1", "task", "in_progress", "ut-2", "ws.impl", "")+"]", "", 0)

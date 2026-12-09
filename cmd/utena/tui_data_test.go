@@ -28,7 +28,7 @@ func TestDeriveTuiData_WaitsAreOrderedAndPairedWithTheirGoal(t *testing.T) {
 	for _, w := range data.working {
 		work = append(work, w.kind+":"+w.id)
 	}
-	equal(t, []string{"task:ut-p5.1", "task:ut-p6.1", "task:ut-p7.1", "blocked:ut-p4.1"}, work)
+	equal(t, []string{"task:ut-p5.1", "task:ut-p6.1", "task:ut-p7.1", "paused:ut-p4.1"}, work)
 	last := data.working[3]
 	equal(t, "Retry queue for outbound mail", last.goal.Title)
 	equal(t, "ut-p4.1", last.task.ID)
@@ -69,12 +69,16 @@ func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
 		{"a task tagged owner needs you", api.WorkListResponse{
 			Items: []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Tags: []string{"owner"}}},
 		}, []string{"needs you:ut-a.1"}},
-		{"blocked wins over owner and a closed task is left out", api.WorkListResponse{
+		{"paused wins over owner and a closed task is left out", api.WorkListResponse{
 			Items: []api.WorkItem{
-				{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Tags: []string{"owner", "blocked"}},
-				{ID: "ut-a.2", Title: "U", Type: "task", Status: "closed", Tags: []string{"blocked"}},
+				{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Tags: []string{"owner"}, After: []string{"ut-p"}},
+				{ID: "ut-a.2", Title: "U", Type: "task", Status: "closed", After: []string{"ut-p"}},
 			},
-		}, []string{"blocked:ut-a.1"}},
+			WaitingOn: []api.WorkItem{{ID: "ut-p", Title: "Waiting for a decision", Type: "gate", Status: "open", AwaitType: api.AwaitPause}},
+		}, []string{"paused:ut-a.1"}},
+		{"a task tagged blocked is only a task", api.WorkListResponse{
+			Items: []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Tags: []string{"blocked"}}},
+		}, nil},
 		{"an open task that is waited on is not a wait", api.WorkListResponse{
 			Items:     []api.WorkItem{{ID: "ut-a.2", Title: "U", Type: "task", Status: "open", After: []string{"ut-a.1"}}},
 			WaitingOn: []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open"}},
@@ -108,7 +112,7 @@ func TestWaitSince_LabelsByKindAndFallsBackToSeen(t *testing.T) {
 	}{
 		{"a sign-off is waiting", tuiWait{kind: kindSignOff, created: at(2 * time.Hour)}, "waiting 2 h"},
 		{"a wait in minutes", tuiWait{kind: kindWait, created: at(12 * time.Minute)}, "waiting 12 m"},
-		{"a blocked task is only open", tuiWait{kind: kindBlocked, created: at(12 * time.Minute)}, "open 12 m"},
+		{"a paused task is only open", tuiWait{kind: kindPaused, created: at(12 * time.Minute)}, "open 12 m"},
 		{"a task that asks is open", tuiWait{kind: kindAsk, created: at(72 * time.Hour)}, "open 3 d"},
 		{"a time ahead of the clock is just now", tuiWait{kind: kindWait, created: at(-time.Hour)}, "waiting just now"},
 		{"no time is the time it was first seen", tuiWait{kind: kindSignOff, seen: tuiClockAt.Add(-time.Hour)}, "seen 13:33"},

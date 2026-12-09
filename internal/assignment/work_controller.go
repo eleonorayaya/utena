@@ -35,6 +35,8 @@ func (c *WorkController) Routes() chi.Router {
 	r.Post("/work/{id}/title", c.Retitle)
 	r.Post("/work/{id}/links", c.EditLinks)
 	r.Post("/work/{id}/waits", c.Wait)
+	r.Post("/work/{id}/pause", c.Pause)
+	r.Post("/work/{id}/resume", c.Resume)
 	r.Post("/work/{id}/after", c.AddAfter)
 	r.Delete("/work/{id}/after/{dep}", c.RemoveAfter)
 	r.Post("/work/{id}/close", c.Close)

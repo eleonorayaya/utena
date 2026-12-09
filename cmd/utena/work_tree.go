@@ -59,7 +59,7 @@ func buildWorkTree(list api.WorkListResponse) workTree {
 	sortByID(detached)
 	row := func(it api.WorkItem, task bool, state func(waits []string) string) treeRow {
 		waits := waitsOn(it, known)
-		return treeRow{item: it, task: task, state: state(waits), waits: waits, blocked: slices.Contains(it.Tags, "blocked")}
+		return treeRow{item: it, task: task, state: state(waits), waits: waits, blocked: paused(it, known)}
 	}
 	var tree workTree
 	for _, goal := range roots {

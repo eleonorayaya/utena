@@ -123,7 +123,7 @@ func TestClient_NewTaskAndGoalPutTheLinksInTheCreateMetadata(t *testing.T) {
 
 	_, err := f.client.NewTask(context.Background(), "owner", "T", "t-1.1", "", nil, nil, links)
 	require.NoError(t, err)
-	_, err = f.client.NewGoal(context.Background(), "owner", "G", "alpha", links[:1])
+	_, err = f.client.NewGoal(context.Background(), "owner", "G", "alpha", nil, links[:1])
 	require.NoError(t, err)
 
 	got := f.args()
@@ -135,7 +135,7 @@ func TestClient_NewWithABadLinkMakesNoCreateCall(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
 
-	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", []string{"javascript:alert(1)"})
+	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", nil, []string{"javascript:alert(1)"})
 
 	require.Error(t, err)
 	assert.Empty(t, f.shim.Calls())
@@ -146,7 +146,7 @@ func TestClient_NewWithNoLinksSendsNoMetadata(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("create", "t-9\n", "", 0)
 
-	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", nil)
+	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", nil, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha", "--silent"}, f.args()[0])

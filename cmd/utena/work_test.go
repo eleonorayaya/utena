@@ -118,6 +118,34 @@ func TestWorkNew_AGoalIsAnEpicWithTheProjectLabel(t *testing.T) {
 	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha", "--silent")}, p.args())
 }
 
+func TestWorkNew_AGoalCanWaitForOtherWork(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.add("host-a", "alpha")
+	p.shim.ReplyFor("create", "ut-p2\n", "", 0)
+
+	code, stdout, stderr := p.run("work", "new", "-p", "alpha", "A goal", "--after", "ut-p1", "--after", "ut-3")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "ut-p2\n", stdout)
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "--deps", "ut-p1,ut-3", "-l", "project:alpha", "--silent")}, p.args())
+}
+
+func TestWorkEdit_AGoalCanWaitButNotForItsOwnTasks(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	showTask(p, "epic")
+
+	code, _, stderr := p.run("work", "edit", "ut-1.1", "--after", "ut-2")
+	assert.Equal(t, 0, code, stderr)
+
+	p = newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("show", list(item("ut-1", "G", "epic", "open", "", "", "project:alpha")), "", 0)
+	code, _, stderr = p.run("work", "edit", "ut-1", "--after", "ut-1.2")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "ut-1.2")
+}
+
 func TestWorkNew_ATaskTakesTheParentsProject(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
@@ -234,7 +262,6 @@ func TestWorkNew_UsageErrorsMakeNoBdCall(t *testing.T) {
 		"no title":                 {"work", "new", "--parent", "ut-1"},
 		"an empty title":           {"work", "new", "", "--parent", "ut-1"},
 		"a title with a newline":   {"work", "new", "a\nb", "-p", "alpha"},
-		"after without a parent":   {"work", "new", "T", "-p", "alpha", "--after", "ut-1"},
 		"tag without a parent":     {"work", "new", "T", "-p", "alpha", "--tag", "x"},
 		"a goal without a project": {"work", "new", "T"},
 		"a bad project name":       {"work", "new", "T", "-p", "Bad Name"},
@@ -407,14 +434,14 @@ func TestWorkLs_MineAsAnAgentSaysNothingOfTheScope(t *testing.T) {
 	assert.Empty(t, stderr)
 }
 
-func TestWorkLs_BlockedListsTasksOnly(t *testing.T) {
+func TestWorkLs_BlockedListsTasksAndWaitingGoals(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.Reply(list(item("a", "T", "task", "open", "", "", "project:x"), item("b", "E", "epic", "open", "", "", "project:x")), "", 0)
 
 	_, stdout, _ := p.run("work", "ls", "--state", "blocked")
 
-	assert.Equal(t, "ID  TYPE  STATUS  HOLDER  PROJECT  TITLE\na   task  open    -       x        T\n", stdout)
+	assert.Equal(t, "ID  TYPE  STATUS  HOLDER  PROJECT  TITLE\na   task  open    -       x        T\nb   goal  open    -       x        E\n", stdout)
 }
 
 func TestWorkLs_AHundredResultsPrintTheNote(t *testing.T) {
