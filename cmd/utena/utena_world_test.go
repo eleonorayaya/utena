@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -27,6 +28,14 @@ type utenaWorld struct {
 	utena  *testsupport.UtenaServer
 	client *api.Client
 	env    environment
+}
+
+// know makes each name a person the server has seen sign in.
+func (w *utenaWorld) know(names ...string) {
+	w.t.Helper()
+	for _, n := range names {
+		require.NoError(w.t, w.utena.DB.Gorm().Create(&model.Person{Name: n, FirstSeen: time.Now(), LastSeen: time.Now()}).Error)
+	}
 }
 
 func newUtenaWorld(t *testing.T, ownHost string, workspaces ...string) *utenaWorld {
