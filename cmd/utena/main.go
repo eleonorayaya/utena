@@ -30,6 +30,7 @@ import (
 type environment struct {
 	lookup        func(string) (string, bool)
 	userConfigDir func() (string, error)
+	userCacheDir  func() (string, error)
 	userHomeDir   func() (string, error)
 	lookPath      func(string) (string, error)
 	dial          func(ctx context.Context, addr string) error
@@ -79,7 +80,7 @@ func (e environment) watchIntervalValue() time.Duration {
 }
 
 func osEnvironment(stdin io.Reader) environment {
-	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, sleep: sleepContext, exec: execIn, environ: os.Environ, stdin: stdin, openURL: openBrowser, isTerminal: stdioIsTerminal}
+	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userCacheDir: os.UserCacheDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, sleep: sleepContext, exec: execIn, environ: os.Environ, stdin: stdin, openURL: openBrowser, isTerminal: stdioIsTerminal}
 }
 
 func stdioIsTerminal() bool {
