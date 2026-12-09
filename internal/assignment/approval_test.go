@@ -14,22 +14,26 @@ import (
 	"github.com/eleonorayaya/utena/internal/assignment"
 )
 
-func TestCaller_ALoginWithOnlyAUuidForASubjectIsRefusedNotNamedByIt(t *testing.T) {
+func TestCaller_ALoginWithOnlyAUuidForASubjectIsNamedByIt(t *testing.T) {
 	t.Parallel()
 	svc := newService(newWorld(t))
 	uuid := "0b1f3c9e-6a52-4d0f-9d57-2f3d1e8a7c10"
 
-	_, err := svc.Caller(api.WithSubject(context.Background(), uuid), "")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "the login has no usable name")
+	got, err := svc.Caller(api.WithSubject(context.Background(), uuid), "")
+	require.NoError(t, err)
+	assert.Equal(t, "person:"+uuid, got.Actor)
 
-	got, err := svc.Caller(api.WithUsername(api.WithSubject(context.Background(), uuid), "ann"), "")
+	got, err = svc.Caller(api.WithUsername(api.WithSubject(context.Background(), uuid), "ann"), "")
 	require.NoError(t, err)
 	assert.Equal(t, "person:ann", got.Actor)
 
 	got, err = svc.Caller(api.WithSubject(context.Background(), "ann.lee"), "")
 	require.NoError(t, err)
 	assert.Equal(t, "person:ann.lee", got.Actor)
+
+	_, err = svc.Caller(api.WithSubject(context.Background(), "not a name!"), "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the login has no usable name")
 }
 
 func approvalWorkItem(id, typ, status, assignee, creator string, labels ...string) string {
