@@ -67,6 +67,7 @@ type FakeProvider struct {
 	omitRefreshNext bool
 	expiresIn       int
 	userinfoName    string
+	userinfoSub     string
 	userinfoFail    bool
 	userinfoCalls   int
 	release         chan struct{}
@@ -303,6 +304,11 @@ func (p *FakeProvider) SetUserinfo(name string, fail bool) {
 	p.Set(func(p *FakeProvider) { p.userinfoName, p.userinfoFail = name, fail })
 }
 
+// SetUserinfoSub sets the sub the userinfo endpoint answers with; "" leaves it out.
+func (p *FakeProvider) SetUserinfoSub(sub string) {
+	p.Set(func(p *FakeProvider) { p.userinfoSub = sub })
+}
+
 // UserinfoCalls is how many times the userinfo endpoint was asked.
 func (p *FakeProvider) UserinfoCalls() int {
 	p.mu.Lock()
@@ -318,7 +324,7 @@ func (p *FakeProvider) userinfo(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no", http.StatusInternalServerError)
 		return
 	}
-	p.writeJSON(w, http.StatusOK, map[string]any{"sub": "x", "username": p.userinfoName})
+	p.writeJSON(w, http.StatusOK, map[string]any{"sub": p.userinfoSub, "username": p.userinfoName})
 }
 
 func (p *FakeProvider) jwks(w http.ResponseWriter, r *http.Request) {

@@ -96,12 +96,15 @@ func init() {
 
 	add("people: unassign clears a wrong holder as the stored holder, notes why and closes nothing", func(t *testing.T, e *env) {
 		who := osActor(t)
-		e.Shim.ReplyFor("show", heldTaskJSON("person:ann"), "", 0)
+		e.Shim.ReplyFor("show", strings.Replace(heldTaskJSON("person:ann"), `"labels":[`, `"labels":["stuck",`, 1), "", 0)
 
 		res := e.Run("work", "unassign", "ut-1.2", "--reason", "wrong person")
 
 		require.Equal(t, 0, res.Code, res.Stderr)
+		// bd's unclaim is what puts the status back to open; the item is released, not edited.
 		assert.Equal(t, [][]string{{"person:ann", "ut-1.2"}}, callsOf(e, "unclaim"))
+		assert.Empty(t, callsOf(e, "update"), "the status is bd's own unclaim, not a separate update")
+		assert.Equal(t, [][]string{{"owner", "remove", "ut-1.2", "stuck"}}, callsOf(e, "label"), "the stuck tag is cleared")
 		notes := callsOf(e, "note")
 		require.Len(t, notes, 1)
 		assert.Contains(t, strings.Join(notes[0], " "), "Unassigned from person:ann by "+who+": wrong person")

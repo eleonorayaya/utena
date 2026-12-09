@@ -10,22 +10,26 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/person"
+	"github.com/eleonorayaya/utena/internal/work"
 )
 
 var loginUUID = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 func newServerRenamePerson(stderr io.Writer, env environment) *cobra.Command {
 	var flagSettings config.Server
+	var flagWork config.Work
 	var dry bool
 	cmd := &cobra.Command{
 		Use:   "rename-person UUID NAME [--dry-run]",
-		Short: "Say which name a login (its UUID) goes by, so work held by it shows that name",
-		Long: "Say which name a login goes by: UUID is the login's subject as the provider gives it, NAME the person's name.\n" +
-			"The server's own configuration says which database to use. Running it again with the same pair changes\n" +
-			"nothing; a name that another login holds exits 1. --dry-run says what would change and writes nothing.",
+		Short: "Move what is stored under a login (its UUID) to a person by name",
+		Long: "Move what is stored under person:UUID to person:NAME: open items' holder and approver label in the work store,\n" +
+			"and the author of artifact versions. NAME must already be a person the server knows. The server's own\n" +
+			"configuration says which database and work store to use. Running it again changes nothing more.\n" +
+			"Exit 1 when NAME is not a known person or nothing is stored under UUID. --dry-run lists the items and writes nothing.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fail := func(code int, format string, a ...any) error {
@@ -62,28 +66,38 @@ func newServerRenamePerson(stderr io.Writer, env environment) *cobra.Command {
 			if err := db.Migrate(ctx, logger); err != nil {
 				return fail(exitcode.Other, "%v", err)
 			}
-			svc := person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() })
-			result, err := svc.Rename(ctx, uuid, name, dry)
-			if errors.Is(err, person.ErrNameTaken) {
-				return fail(exitcode.Failure, "%s is held by another login", name)
-			}
+			workSettings, err := workFrom(env, cmd.Flags(), cfg.Work)
 			if err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
+			if err := workSettings.MissingServe(); err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
+			workAPI, err := bd.NewAPI(workSettings, nil)
+			if err != nil {
+				return fail(exitcode.Usage, "work: %v", err)
+			}
+			svc := person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() })
+			res, err := svc.RenameLogin(ctx, uuid, name, work.NewClient(workAPI, workSettings.TimeoutValue()), dry)
+			switch {
+			case errors.Is(err, person.ErrUnknownName), errors.Is(err, person.ErrNowhere):
+				return fail(exitcode.Failure, "%v", err)
+			case err != nil:
 				return fail(exitcode.Other, "%v", err)
 			}
-			prefix := ""
+			verb := "renamed"
 			if dry {
-				prefix = "would be: "
+				verb = "would rename"
+				for _, id := range res.Items {
+					printf(cmd.OutOrStdout(), "%s\n", id)
+				}
 			}
-			switch result {
-			case "same":
-				printf(cmd.OutOrStdout(), "%s is already %s\n", uuid, name)
-			default:
-				printf(cmd.OutOrStdout(), "%s%s %s as %s\n", prefix, uuid, map[string]string{"added": "named", "renamed": "renamed"}[result], name)
-			}
+			printf(cmd.OutOrStdout(), "%s %d items, %d artifacts\n", verb, len(res.Items), res.Artifacts)
 			return nil
 		},
 	}
 	flagSettings.RegisterFlags(cmd.Flags())
+	flagWork.RegisterFlags(cmd.Flags())
 	cmd.Flags().BoolVar(&dry, "dry-run", false, "say what would change and write nothing")
 	return cmd
 }

@@ -33,56 +33,6 @@ func (s *Store) Touch(ctx context.Context, name, subject string, now time.Time) 
 	}).Create(&model.Person{Name: name, Subject: subject, FirstSeen: now, LastSeen: now}).Error
 }
 
-// ErrNameTaken is a rename onto a name that another subject holds.
-var ErrNameTaken = errors.New("that name belongs to another login")
-
-// Rename gives the person with this subject the name, or adds that person.
-func (s *Store) Rename(ctx context.Context, subject, name string, now time.Time, dry bool) (string, error) {
-	ctx, cancel := s.db.Context(ctx)
-	defer cancel()
-	result := ""
-	err := s.db.Gorm().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var byName model.Person
-		nameErr := tx.Where("name = ?", name).Take(&byName).Error
-		if nameErr != nil && !errors.Is(nameErr, gorm.ErrRecordNotFound) {
-			return nameErr
-		}
-		var bySubject model.Person
-		subjErr := tx.Where("subject = ?", subject).Take(&bySubject).Error
-		if subjErr != nil && !errors.Is(subjErr, gorm.ErrRecordNotFound) {
-			return subjErr
-		}
-		hasName, hasSubject := nameErr == nil, subjErr == nil
-		switch {
-		case hasName && hasSubject && byName.ID == bySubject.ID:
-			result = "same"
-		case hasName && byName.Subject == "":
-			// A person seen in token mode, now known by their login too.
-			result = "renamed"
-			if hasSubject {
-				return ErrNameTaken
-			}
-			if !dry {
-				return tx.Model(&byName).Update("subject", subject).Error
-			}
-		case hasName:
-			return ErrNameTaken
-		case hasSubject:
-			result = "renamed"
-			if !dry {
-				return tx.Model(&bySubject).Update("name", name).Error
-			}
-		default:
-			result = "added"
-			if !dry {
-				return tx.Create(&model.Person{Name: name, Subject: subject, FirstSeen: now, LastSeen: now}).Error
-			}
-		}
-		return nil
-	})
-	return result, err
-}
-
 // Has says whether a person of this name has been seen.
 func (s *Store) Has(ctx context.Context, name string) (bool, error) {
 	ctx, cancel := s.db.Context(ctx)
@@ -92,14 +42,36 @@ func (s *Store) Has(ctx context.Context, name string) (bool, error) {
 	return n > 0, err
 }
 
-// NameOf is the name of the person with this login subject, or "" when none is known.
+// NameOf is the name of the newest person (by last_seen) with this login subject, or "" when none is known.
 func (s *Store) NameOf(ctx context.Context, subject string) (string, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	var p model.Person
-	err := s.db.Gorm().WithContext(ctx).Where("subject = ?", subject).Take(&p).Error
+	err := s.db.Gorm().WithContext(ctx).Where("subject = ?", subject).Order("last_seen DESC").Take(&p).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", nil
 	}
 	return p.Name, err
+}
+
+// CountStored is how many artifact versions were made by this stored actor.
+func (s *Store) CountStored(ctx context.Context, stored string) (int64, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var n int64
+	err := s.db.Gorm().WithContext(ctx).Model(&model.ArtifactVersion{}).Where("created_by = ?", stored).Count(&n).Error
+	return n, err
+}
+
+// Restore rewrites the author of the artifact versions made by from to to, and makes subject the
+// login of the person called name (the newest holder of it).
+func (s *Store) Restore(ctx context.Context, from, to, name, subject string, now time.Time) error {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	return s.db.Gorm().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.ArtifactVersion{}).Where("created_by = ?", from).Update("created_by", to).Error; err != nil {
+			return err
+		}
+		return tx.Model(&model.Person{}).Where("name = ?", name).Updates(map[string]any{"subject": subject, "last_seen": now}).Error
+	})
 }

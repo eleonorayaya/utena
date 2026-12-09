@@ -3,6 +3,7 @@ package oidc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"sync"
@@ -13,6 +14,8 @@ const (
 	userinfoTTL     = 10 * time.Minute
 	userinfoFailTTL = 30 * time.Second
 )
+
+var errSubjectMismatch = errors.New("the userinfo answer is for another subject")
 
 type userinfoEntry struct {
 	name    string
@@ -46,7 +49,7 @@ func (u *userinfo) username(ctx context.Context, subject, token string) string {
 	if ok && u.now().Before(e.expires) {
 		return e.name
 	}
-	name, err := u.fetch(ctx, token)
+	name, err := u.fetch(ctx, subject, token)
 	ttl := userinfoTTL
 	if err != nil {
 		ttl = userinfoFailTTL
@@ -57,7 +60,7 @@ func (u *userinfo) username(ctx context.Context, subject, token string) string {
 	return name
 }
 
-func (u *userinfo) fetch(ctx context.Context, token string) (string, error) {
+func (u *userinfo) fetch(ctx context.Context, subject, token string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, u.timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.url, nil)
@@ -78,11 +81,15 @@ func (u *userinfo) fetch(ctx context.Context, token string) (string, error) {
 		return "", io.ErrUnexpectedEOF
 	}
 	var out struct {
+		Sub               string `json:"sub"`
 		Username          string `json:"username"`
 		PreferredUsername string `json:"preferred_username"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
 		return "", err
+	}
+	if out.Sub != "" && out.Sub != subject {
+		return "", errSubjectMismatch
 	}
 	if out.PreferredUsername != "" {
 		return out.PreferredUsername, nil

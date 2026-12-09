@@ -323,4 +323,9 @@ func TestVerifier_ANameFromTheUsernameClaimOrUserinfoIsCachedAndFailuresAreRemem
 	clk.Advance(time.Minute)
 	p.SetUserinfo("cy", false)
 	assert.Equal(t, "cy", who(bearer("s3", "")), "asked again after the failure expires")
+
+	p.SetUserinfoSub("someone-else")
+	assert.Empty(t, who(bearer("s4", "")), "an answer for another subject is ignored")
+	p.SetUserinfoSub("s5")
+	assert.Equal(t, "cy", who(bearer("s5", "")), "an answer for the token's own subject is used")
 }

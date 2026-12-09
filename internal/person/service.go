@@ -45,13 +45,6 @@ func (s *Service) Known(ctx context.Context, name string) (bool, error) {
 	return s.store.Has(ctx, name)
 }
 
-// Rename says that the login subject belongs to name: it renames the person who holds the subject,
-// or adds one. It is a no-op when that is already so, and refuses a name another subject holds.
-// With dry set it writes nothing. The result says what was (or would be) done: "added", "renamed" or "same".
-func (s *Service) Rename(ctx context.Context, subject, name string, dry bool) (string, error) {
-	return s.store.Rename(ctx, subject, name, s.now(), dry)
-}
-
 // NameLookup is NameOf as a function of the subject alone, for a reader that has no context to pass.
 // A failed lookup reads as no name.
 func NameLookup(s *Service) func(subject string) string {

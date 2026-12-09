@@ -63,3 +63,20 @@ func TestService_ASubjectGivesTheNameAndAnEmptyOneNeverErasesIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, name)
 }
+
+func TestService_TwoPeopleWithOneSubjectReadAsTheNewest(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewMigratedDB(t)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	svc := person.NewService(person.NewStore(db), func() time.Time { return now })
+	ctx := context.Background()
+	uuid := "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+
+	require.NoError(t, svc.Seen(ctx, "ann", uuid))
+	now = now.Add(time.Minute)
+	require.NoError(t, svc.Seen(ctx, "anna", uuid))
+
+	name, err := svc.NameOf(ctx, uuid)
+	require.NoError(t, err)
+	assert.Equal(t, "anna", name)
+}
