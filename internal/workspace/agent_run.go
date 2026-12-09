@@ -10,7 +10,19 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string, kind Kind, opts LaunchOptions, tags []string) (string, error) {
+// AssignRefused is what RunAgent returns, with the agent's name, when the agent is running but the
+// task it was asked to take was refused. Err is the server's answer, the one work assign reports.
+type AssignRefused struct{ Err error }
+
+func (e *AssignRefused) Error() string { return e.Err.Error() }
+
+func (e *AssignRefused) Unwrap() error { return e.Err }
+
+// RunAgent starts the agent. With a task, the task is assigned to the agent once its row exists and
+// before its pane starts, so a prompt typed at launch finds the task already assigned. A refused
+// assignment does not stop the launch: the agent runs and RunAgent returns *AssignRefused. If the
+// pane then fails to start, the assignment is released through claims before the row is forgotten.
+func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task string, kind Kind, opts LaunchOptions, tags []string, claims Claims) (string, error) {
 	if err := kind.CheckOptions(opts); err != nil {
 		return "", err
 	}
@@ -45,17 +57,34 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 	if _, err := s.api.AddAgent(ctx, ws, req); err != nil {
 		return "", serverError("server", err)
 	}
+	var refused error
+	assigned := false
+	if task != "" {
+		if err := s.api.AssignWork(ctx, task, ws, name); err != nil {
+			refused = &AssignRefused{Err: err}
+		} else {
+			assigned = true
+		}
+	}
+	undo := func(cause error) error {
+		if assigned {
+			if err := claims.ReleaseAgent(context.WithoutCancel(ctx), ws, name); err != nil {
+				return &Error{Code: ExitRex, Err: fmt.Errorf("%w; release: %v; the utena server's row for %s was left holding %s, run agent rm", cause, err, name, task)}
+			}
+		}
+		return s.undoRecord(ctx, target, ws, name, cause)
+	}
 
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
-		return "", s.undoRecord(ctx, target, ws, name, classifyStep("start", err))
+		return "", undo(classifyStep("start", err))
 	}
 	defer stream.Close()
 
 	script, scriptArgs := kind.Launch(ws, name, prompt, conversation, opts)
 	id, err := s.client.RunPane(ctx, target, name, script, scriptArgs)
 	if err != nil {
-		return "", s.undoRecord(ctx, target, ws, name, classifyStep("start", err))
+		return "", undo(classifyStep("start", err))
 	}
 
 	waitCtx, cancel := context.WithTimeout(ctx, s.limit)
@@ -64,7 +93,7 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt string,
 	if err := kind.Ready(waitCtx, s.client, pane); err != nil {
 		return "", readyError(ctx, waitCtx, name, id, err)
 	}
-	return name, nil
+	return name, refused
 }
 
 func (s *Service) undoRecord(ctx context.Context, target rex.Target, ws, name string, cause error) error {
