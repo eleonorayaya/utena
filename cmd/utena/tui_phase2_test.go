@@ -196,6 +196,7 @@ func TestTUIModel_SeenIsKeptFromTheFirstLoadWhenTheServerSendsNoTime(t *testing.
 	m := newTUIModel(f.source(), func() time.Time { return now }, tuiOptions{})
 	m.load(list)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 35})
+	settle(m, press(m, "enter"))
 	viewHas(t, plain(m), "seen 14:33")
 	now = now.Add(time.Hour)
 	m.load(list)
@@ -351,7 +352,7 @@ func TestTUIModel_ChangedRowsGetAStarUntilTheCursorReachesThem(t *testing.T) {
 	f := &tuiFake{list: tuiFixture()}
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	press(m, "g")
-	if strings.Contains(plain(m), "* ●") {
+	if strings.Contains(plain(m), "* ▸") {
 		t.Fatal("a row is marked before anything changed")
 	}
 	changed := tuiFixture()
@@ -363,16 +364,16 @@ func TestTUIModel_ChangedRowsGetAStarUntilTheCursorReachesThem(t *testing.T) {
 	changed.WaitingOn = append(changed.WaitingOn, api.WorkItem{ID: "ut-gz", Title: "Waiting for a decision", Type: "gate", Status: "open", AwaitType: api.AwaitPause})
 	f.list = changed
 	settle(m, press(m, "r"))
-	viewHas(t, plain(m), "* ● blocked")
+	viewHas(t, plain(m), "* ▸ Dashboard")
 	for range 4 {
 		press(m, "down")
 	}
 	equal(t, "ut-p5", m.goals.id)
 	view := plain(m)
-	if strings.Contains(view, "* ●") {
+	if strings.Contains(view, "* ▸") {
 		t.Errorf("the star stays after the cursor reached the row\n%s", view)
 	}
-	viewHas(t, view, "› ● blocked ▸ Dashboard")
+	viewHas(t, view, "› ▸ Dashboard")
 }
 
 func TestTUIModel_TheGoalPageGoesBackToGoalsWhenTheGoalVanishes(t *testing.T) {
@@ -462,22 +463,20 @@ func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	press(m, "g")
 	view := plain(m)
-	viewHas(t, view, "9 Tasks open · 4 for you")
-	assert.Equal(t, 0, strings.Count(view, tuiWaitsLegend), "a collapsed goal shows no waiting row to explain")
+	viewHas(t, view, "9 Tasks open · 3 for you")
 	press(m, "space")
-	assert.Equal(t, 1, strings.Count(plain(m), tuiWaitsLegend))
+	assert.NotContains(t, plain(m), tuiWaitsLegend)
 	press(m, "enter")
 	view = plain(m)
-	assert.Equal(t, 1, strings.Count(view, tuiWaitsLegend))
+	assert.NotContains(t, view, tuiWaitsLegend)
 	for title, want := range map[string]string{
 		"Task ut-l1.1": "",
-		"Task ut-l1.2": "● working",
-		"Task ut-l1.3": "● working",
-		"Task ut-l1.5": "● paused",
-		"Task ut-l1.6": "● to approve",
-		"Task ut-l1.7": "● to do",
-		"Task ut-l1.8": "● to do",
-		"Task ut-l1.9": "● to do",
+		"Task ut-l1.2": "●",
+		"Task ut-l1.3": "●",
+		"Task ut-l1.5": "paused",
+		"Task ut-l1.6": "to approve",
+		"Task ut-l1.8": "to do",
+		"Task ut-l1.9": "to do",
 	} {
 		row := lookRow(t, view, title)
 		if want == "" {
@@ -486,7 +485,11 @@ func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 			assert.Contains(t, row, want, title)
 		}
 	}
-	assert.NotContains(t, lookRow(t, view, "Task ut-l1.9"), "working")
+	// A task that waits on an outside wait is a quiet ⊘ row: not mine to do.
+	outsideWaiter := lookRow(t, view, "Task ut-l1.7")
+	assert.Contains(t, outsideWaiter, "⊘")
+	assert.NotContains(t, outsideWaiter, "to do")
+	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "working")
 	assert.Contains(t, lookRow(t, view, "Task ut-l1.2"), "agent")
 	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "ws.")
 	assert.Contains(t, lookRow(t, view, "Task ut-l1.3"), "ann")
@@ -586,7 +589,7 @@ func TestTUIModel_PlainModeShowsTheSelectionAsTheGutterMarkOnly(t *testing.T) {
 	press(m, "g")
 	raw := m.View().Content
 	assert.NotContains(t, raw, "\x1b[")
-	assert.Contains(t, raw, "› ● blocked ▸ Look goal")
+	assert.Contains(t, raw, "› ▸ Look goal")
 	golden(t, "tui_goals_plain_80x24", raw)
 }
 
@@ -611,13 +614,14 @@ func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) 
 	t.Parallel()
 
 	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
-	approve, todo, working := m.visHome()
+	approve, todo, working, outside := m.visHome()
 	equal(t, []string{"ut-l1.6"}, waitIDs(approve))
-	equal(t, []string{"ut-l1.8", "ut-l1.9", "ut-gp"}, waitIDs(todo), "oldest first, an owner task with an assignee once")
+	equal(t, []string{"ut-l1.8", "ut-l1.9"}, waitIDs(todo), "oldest first, an owner task with an assignee once")
+	equal(t, []string{"ut-gp"}, waitIDs(outside), "an outside wait is never a To do row")
 	equal(t, []string{"ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(working))
-	equal(t, []string{"ut-l1.6", "ut-l1.8", "ut-l1.9", "ut-gp", "ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(m.visWaits()))
+	equal(t, []string{"ut-l1.6", "ut-l1.8", "ut-l1.9", "ut-l1.2", "ut-l1.3", "ut-l1.5", "ut-gp"}, waitIDs(m.visWaits()))
 	view := plain(m)
-	viewHas(t, view, "TO APPROVE  1", "TO DO  3", "WORKING NOW  3", "1 to approve · 3 to do")
+	viewHas(t, view, "TO APPROVE  1", "TO DO  2", "WORKING NOW  3", "WAITING OUTSIDE  1", "⧖ Gate ut-gp", "1 to approve · 2 to do")
 	assert.NotContains(t, view, "wait on you")
 	assert.Equal(t, 1, strings.Count(view, "Task ut-l1.9"))
 	assert.Less(t, strings.Index(view, "TO APPROVE"), strings.Index(view, "TO DO"))
@@ -671,7 +675,7 @@ func TestTUIModel_HomeOpensEachKindAndDownWalksTheBlocksInOrder(t *testing.T) {
 		equal(t, tc.keys, m.answerKeysOn(), tc.id)
 	}
 	m.screen = screenNow
-	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-gp"), screenNow))
+	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-l1.9"), screenNow))
 	settle(m, press(m, "down"))
 	equal(t, "ut-l1.2", m.item.wait.id, "from To do into Working now")
 	press(m, "esc")
@@ -958,7 +962,7 @@ func TestTUIModel_TheGoalPageTaskRowsAreTheGoalsTreeRows(t *testing.T) {
 		var out []string
 		for _, l := range strings.Split(plain(m), "\n") {
 			if strings.Contains(l, "Task ut-d.") {
-				out = append(out, strings.TrimSpace(strings.TrimPrefix(strings.TrimLeft(l, " ›*"), "")))
+				out = append(out, strings.Join(strings.Fields(strings.TrimLeft(l, " ›*")), " "))
 			}
 		}
 		return out

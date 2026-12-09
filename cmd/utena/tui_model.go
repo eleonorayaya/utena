@@ -186,7 +186,7 @@ func (m *tuiModel) matches(area tuiScreen, title, notes string) bool {
 }
 
 // visHome is the rows Home shows in its three blocks: To approve, To do, Working now.
-func (m *tuiModel) visHome() (approve, todo, working []tuiWait) {
+func (m *tuiModel) visHome() (approve, todo, working, outside []tuiWait) {
 	for _, w := range m.data.waits {
 		if !m.matches(screenNow, w.title, "") {
 			continue
@@ -202,13 +202,18 @@ func (m *tuiModel) visHome() (approve, todo, working []tuiWait) {
 			working = append(working, w)
 		}
 	}
-	return approve, todo, working
+	for _, w := range m.data.outside {
+		if m.matches(screenNow, w.title, "") {
+			outside = append(outside, w)
+		}
+	}
+	return approve, todo, working, outside
 }
 
 // visWaits is the one flat list the cursor walks, in block order.
 func (m *tuiModel) visWaits() []tuiWait {
-	a, t, w := m.visHome()
-	return slices.Concat(a, t, w)
+	a, t, w, o := m.visHome()
+	return slices.Concat(a, t, w, o)
 }
 
 func (m *tuiModel) countKind(kind string) int {
@@ -229,7 +234,7 @@ func (m *tuiModel) openTasks(g tuiGoal) []tuiTask {
 	}
 	whole := m.matches(screenGoals, g.item.Title, g.item.Notes)
 	var out []tuiTask
-	for _, t := range g.tasks {
+	for _, t := range flatTasks(g.tasks, 0, func(t tuiTask) bool { return m.expanded[t.item.ID] }) {
 		if whole || m.matches(screenGoals, t.item.Title, t.item.Notes) {
 			out = append(out, t)
 		}
@@ -279,13 +284,25 @@ func (m *tuiModel) goalByID(id string) (tuiGoal, bool) {
 	return tuiGoal{}, false
 }
 
+// taskByID finds a task, however deep, in the goals.
+func (m *tuiModel) taskByID(id string) (tuiTask, bool) {
+	for _, g := range m.data.goals {
+		for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
+			if t.item.ID == id {
+				return t, true
+			}
+		}
+	}
+	return tuiTask{}, false
+}
+
 func (m *tuiModel) visTasks() []tuiTask {
 	g, ok := m.goalByID(m.goals.id)
 	if !ok {
 		return nil
 	}
 	var out []tuiTask
-	for _, t := range g.tasks {
+	for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
 		if m.matches(screenGoal, t.item.Title, t.item.Notes) {
 			out = append(out, t)
 		}
@@ -362,14 +379,16 @@ func (m *tuiModel) load(list api.WorkListResponse) tea.Cmd {
 	m.list = list
 	m.data = deriveTuiData(list)
 	now := m.clock()
-	for i, w := range m.data.waits {
-		if w.created != nil {
-			continue
+	for _, rows := range [][]tuiWait{m.data.waits, m.data.outside} {
+		for i, w := range rows {
+			if w.created != nil {
+				continue
+			}
+			if _, ok := m.firstSeen[w.id]; !ok {
+				m.firstSeen[w.id] = now
+			}
+			rows[i].seen = m.firstSeen[w.id]
 		}
-		if _, ok := m.firstSeen[w.id]; !ok {
-			m.firstSeen[w.id] = now
-		}
-		m.data.waits[i].seen = m.firstSeen[w.id]
 	}
 	keys := rowKeys(m.data)
 	if m.started {
@@ -406,12 +425,12 @@ func (m *tuiModel) load(list api.WorkListResponse) tea.Cmd {
 
 func rowKeys(d tuiData) map[string]string {
 	keys := map[string]string{}
-	for _, w := range slices.Concat(d.waits, d.working) {
+	for _, w := range slices.Concat(d.waits, d.working, d.outside) {
 		keys["w:"+w.id] = fmt.Sprint(w.id, w.kind, w.title, w.link, w.created, w.task.ID, w.goal.Title)
 	}
 	for _, g := range d.goals {
 		keys["g:"+g.item.ID] = fmt.Sprint(g.item.ID, g.item.Title, g.state, g.open)
-		for _, t := range g.tasks {
+		for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
 			it := t.item
 			keys["t:"+it.ID] = fmt.Sprint(it.ID, it.Title, it.Status, it.Assignee, it.Tags, it.After, it.UpdatedAt, t.state)
 		}
@@ -426,7 +445,7 @@ func (m *tuiModel) findWait() (tuiWait, bool) {
 		}
 	}
 	if m.from == screenNow {
-		for _, w := range slices.Concat(m.data.waits, m.data.working) {
+		for _, w := range slices.Concat(m.data.waits, m.data.working, m.data.outside) {
 			if w.id == m.item.wait.id {
 				return w, true
 			}
@@ -645,7 +664,8 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.goTo(screenNow)
 		}
 	case key.Matches(k, m.keys.toggle) && m.screen == screenGoals:
-		if _, ok := m.goalByID(m.goals.id); ok {
+		_, isGoal := m.goalByID(m.goals.id)
+		if t, ok := m.taskByID(m.goals.id); isGoal || ok && len(t.subs) > 0 {
 			m.expanded[m.goals.id] = !m.expanded[m.goals.id]
 			m.syncCursors()
 		}

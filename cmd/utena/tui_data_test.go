@@ -62,10 +62,10 @@ func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
 		list api.WorkListResponse
 		want []string
 	}{
-		{"a plain wait is a wait", api.WorkListResponse{
+		{"a plain wait is an outside wait", api.WorkListResponse{
 			Items:     []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Parent: "ut-a", After: []string{"ut-g"}}, {ID: "ut-a", Title: "G", Type: "goal", Status: "open"}},
 			WaitingOn: []api.WorkItem{{ID: "ut-g", Title: "Keep the limit?", Type: "gate", AwaitType: "human"}},
-		}, []string{"wait:ut-g"}},
+		}, []string{"outside:ut-g"}},
 		{"a task tagged owner needs you", api.WorkListResponse{
 			Items: []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open", Tags: []string{"owner"}}},
 		}, []string{"needs you:ut-a.1"}},
@@ -83,9 +83,9 @@ func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
 			Items:     []api.WorkItem{{ID: "ut-a.2", Title: "U", Type: "task", Status: "open", After: []string{"ut-a.1"}}},
 			WaitingOn: []api.WorkItem{{ID: "ut-a.1", Title: "T", Type: "task", Status: "open"}},
 		}, nil},
-		{"a gate nothing listed waits on still shows", api.WorkListResponse{
+		{"a gate nothing listed waits on still shows, outside", api.WorkListResponse{
 			WaitingOn: []api.WorkItem{{ID: "ut-g", Title: "Keep it?", Type: "gate", AwaitType: "human", Tags: []string{"sign-off"}}},
-		}, []string{"wait:ut-g"}},
+		}, []string{"outside:ut-g"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -93,7 +93,7 @@ func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
 
 			var got []string
 			data := deriveTuiData(tt.list)
-			for _, w := range slices.Concat(data.waits, data.working) {
+			for _, w := range slices.Concat(data.waits, data.working, data.outside) {
 				got = append(got, w.kind+":"+w.id)
 			}
 			equal(t, tt.want, got)
@@ -111,10 +111,10 @@ func TestWaitSince_LabelsByKindAndFallsBackToSeen(t *testing.T) {
 		want string
 	}{
 		{"an approval is waiting", tuiWait{kind: kindApproval, created: at(2 * time.Hour)}, "waiting 2 h"},
-		{"a wait in minutes", tuiWait{kind: kindWait, created: at(12 * time.Minute)}, "waiting 12 m"},
+		{"a wait in minutes", tuiWait{kind: kindOutside, created: at(12 * time.Minute)}, "waiting 12 m"},
 		{"a paused task is only open", tuiWait{kind: kindPaused, created: at(12 * time.Minute)}, "open 12 m"},
 		{"a task that asks is open", tuiWait{kind: kindAsk, created: at(72 * time.Hour)}, "open 3 d"},
-		{"a time ahead of the clock is just now", tuiWait{kind: kindWait, created: at(-time.Hour)}, "waiting just now"},
+		{"a time ahead of the clock is just now", tuiWait{kind: kindOutside, created: at(-time.Hour)}, "waiting just now"},
 		{"no time is the time it was first seen", tuiWait{kind: kindApproval, seen: tuiClockAt.Add(-time.Hour)}, "seen 13:33"},
 		{"a plain task is open", tuiWait{kind: kindTask, created: at(3 * time.Hour)}, "open 3 h"},
 	}

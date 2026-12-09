@@ -163,7 +163,7 @@ func TestTUILinks_YIsNothingWithoutALink(t *testing.T) {
 
 	m := openBlockedTask(t, linkFake("nothing linked"), 100, 30)
 	assert.Nil(t, press(m, "Y"))
-	viewHas(t, plain(m), "None linked.")
+	assert.NotContains(t, plain(m), "None linked")
 	assert.Nil(t, press(m, "enter"))
 }
 

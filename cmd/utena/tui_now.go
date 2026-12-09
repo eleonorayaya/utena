@@ -12,10 +12,11 @@ import (
 
 const (
 	kindApproval = "approval"
-	kindWait     = "wait"
-	kindAsk      = "needs you"
-	kindPaused   = "paused"
-	kindTask     = "task"
+	// kindOutside is a wait on something outside utena: a quiet row, never an ask.
+	kindOutside = "outside"
+	kindAsk     = "needs you"
+	kindPaused  = "paused"
+	kindTask    = "task"
 )
 
 // The words a task row shows (docs/api.md T11); a row not in this list shows none.
@@ -53,6 +54,9 @@ type tuiTask struct {
 	word   string
 	who    string
 	wait   tuiWait
+	// subs are the tasks under this one; depth is how far down it sits when a list flattens the tree.
+	subs  []tuiTask
+	depth int
 }
 
 type tuiGoal struct {
@@ -69,6 +73,8 @@ type tuiGoal struct {
 type tuiData struct {
 	waits   []tuiWait
 	working []tuiWait
+	// outside are the waits on something outside utena (Waiting outside); not asks.
+	outside []tuiWait
 	goals   []tuiGoal
 }
 
@@ -77,8 +83,10 @@ func homeBlock(kind string) int {
 	switch kind {
 	case kindApproval:
 		return 0
-	case kindWait, kindAsk:
+	case kindAsk:
 		return 1
+	case kindOutside:
+		return 3
 	}
 	return 2
 }
@@ -126,16 +134,34 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 			tasks = append(tasks, r)
 		}
 	}
+	byID := map[string]api.WorkItem{}
+	for _, it := range merged.Items {
+		byID[it.ID] = it
+	}
+	// goalOf climbs from a task through its parents (a subtask's parent is a task) to its goal.
+	goalOf := func(task api.WorkItem) api.WorkItem {
+		for range 16 {
+			if g, ok := goals[task.Parent]; ok {
+				return g
+			}
+			parent, ok := byID[task.Parent]
+			if !ok {
+				break
+			}
+			task = parent
+		}
+		return api.WorkItem{}
+	}
 	waitFor := func(task api.WorkItem, w tuiWait) tuiWait {
 		w.task = task
-		w.goal = goals[task.Parent]
+		w.goal = goalOf(task)
 		w.project = firstOf(task.Projects)
 		if w.project == "" {
 			w.project = firstOf(w.goal.Projects)
 		}
 		return w
 	}
-	var waits, working []tuiWait
+	var waits, working, outside []tuiWait
 	gateWaits := map[string]string{}
 	seen := map[string]bool{}
 	pauses := map[string]api.WorkItem{}
@@ -147,7 +173,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 			pauses[gate.ID] = gate
 			continue
 		}
-		kind := kindWait
+		kind := kindOutside
 		w := tuiWait{id: gate.ID, kind: kind, title: gate.Title, link: gate.AwaitID, created: gate.CreatedAt}
 		for _, r := range tasks {
 			if slices.Contains(r.item.After, gate.ID) {
@@ -155,7 +181,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 				break
 			}
 		}
-		waits = append(waits, w)
+		outside = append(outside, w)
 		gateWaits[gate.ID] = kind
 		seen[gate.ID] = true
 	}
@@ -195,17 +221,25 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 	}
 	oldestFirst(waits)
 	oldestFirst(working)
+	oldestFirst(outside)
 	waitingGoals := map[string]bool{}
 	for _, w := range waits {
 		if w.goal.ID != "" {
 			waitingGoals[w.goal.ID] = true
 		}
 	}
+	// A subtask has a task for its parent, so the tree holds it as detached; it hangs under that task.
+	subs := map[string][]treeRow{}
+	for _, r := range tree.detached {
+		if r.item.Status != "closed" {
+			subs[r.item.Parent] = append(subs[r.item.Parent], r)
+		}
+	}
 	var goalRows []tuiGoal
 	for _, g := range tree.goals {
 		row := tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID]), open: len(g.tasks), paused: g.goal.blocked}
 		for _, r := range g.tasks {
-			row.tasks = append(row.tasks, taskRow(r, gateWaits, pauses, waitFor))
+			row.tasks = append(row.tasks, withSubtasks(r, subs, gateWaits, pauses, waitFor))
 		}
 		goalRows = append(goalRows, row)
 	}
@@ -215,7 +249,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		}
 		return idLess(goalRows[i].item.ID, goalRows[j].item.ID)
 	})
-	return tuiData{waits: waits, working: working, goals: goalRows}
+	return tuiData{waits: waits, working: working, outside: outside, goals: goalRows}
 }
 
 func taskRow(r treeRow, gateWaits map[string]string, pauses map[string]api.WorkItem, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
@@ -244,11 +278,8 @@ func taskRow(r treeRow, gateWaits map[string]string, pauses map[string]api.WorkI
 		state = "waiting"
 		for _, id := range it.After {
 			switch gateWaits[id] {
-			case kindWait:
-				state = goalWaiting
-				if word == "" {
-					word = wordToDo
-				}
+			case kindOutside:
+				// An outside wait is not mine to do: the task just waits (⊘), with no word.
 			}
 		}
 	}
@@ -260,6 +291,34 @@ func taskRow(r treeRow, gateWaits map[string]string, pauses map[string]api.WorkI
 		who = whoName(it.Assignee)
 	}
 	return tuiTask{item: it, state: state, holder: it.Assignee, word: word, who: who, wait: waitFor(it, tuiWait{id: it.ID, kind: kind, title: it.Title, reason: pauseReason(it, pauses), created: it.CreatedAt})}
+}
+
+// withSubtasks is the task row of r with its subtasks under it, each a task row in turn.
+func withSubtasks(r treeRow, subs map[string][]treeRow, gateWaits map[string]string, pauses map[string]api.WorkItem, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
+	t := taskRow(r, gateWaits, pauses, waitFor)
+	var items []api.WorkItem
+	byID := map[string]treeRow{}
+	for _, c := range subs[r.item.ID] {
+		items = append(items, c.item)
+		byID[c.item.ID] = c
+	}
+	for _, it := range inAfterOrder(items) {
+		t.subs = append(t.subs, withSubtasks(byID[it.ID], subs, gateWaits, pauses, waitFor))
+	}
+	return t
+}
+
+// flatTasks lists ts in tree order, each with its depth; a task's subtasks follow it when open says so.
+func flatTasks(ts []tuiTask, depth int, open func(tuiTask) bool) []tuiTask {
+	var out []tuiTask
+	for _, t := range ts {
+		t.depth = depth
+		out = append(out, t)
+		if len(t.subs) > 0 && open(t) {
+			out = append(out, flatTasks(t.subs, depth+1, open)...)
+		}
+	}
+	return out
 }
 
 // whoName is the holder as a row shows it: WS.NAME as NAME, person:NAME as NAME.
@@ -276,7 +335,7 @@ func whoName(holder string) string {
 // forYou counts the tasks that show `to do` or `to approve`.
 func (g tuiGoal) forYou() int {
 	n := 0
-	for _, t := range g.tasks {
+	for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
 		if t.word == wordToDo || t.word == wordToApprove {
 			n++
 		}
@@ -288,7 +347,7 @@ func (g tuiGoal) hasBlocked() bool {
 	if g.paused {
 		return true
 	}
-	for _, t := range g.tasks {
+	for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
 		if t.word == wordPaused {
 			return true
 		}
@@ -363,7 +422,7 @@ func waitSince(w tuiWait, now time.Time) string {
 	}
 	d := age(now.Sub(*w.created))
 	d = strings.TrimSuffix(d, " ago")
-	if w.kind != kindApproval && w.kind != kindWait {
+	if w.kind != kindApproval && w.kind != kindOutside {
 		return "open " + d
 	}
 	return "waiting " + d

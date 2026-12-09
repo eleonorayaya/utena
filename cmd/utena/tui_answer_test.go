@@ -835,7 +835,8 @@ func TestTUIItem_WaitingOnNamesAnOpenDependencyAndIsAbsentWithNone(t *testing.T)
 
 	second := openGoalTask(t, &tuiFake{list: waitingGoalList()}, 80, 24, 1)
 	require.Equal(t, "ut-o.2", second.item.wait.id)
-	viewHas(t, plain(second), "⊘ First", tuiWaitsLegend)
+	viewHas(t, plain(second), "⊘ First")
+	assert.NotContains(t, plain(second), tuiWaitsLegend)
 
 	first := openGoalTask(t, &tuiFake{list: waitingGoalList()}, 80, 24, 0)
 	require.Equal(t, "ut-o.3", first.item.wait.id)

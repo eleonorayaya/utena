@@ -11,7 +11,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until it closes. One line, at most 255 characters. End your turn with the wait id and what you asked; don't poll. A review by a person is not a wait: attach and `work done`.
 
 ## Create and split
-- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id. The approver is you unless set, and is set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` waits for that item. Change later with `utena work edit ID --after ID`, `--no-after ID` or `--title 'TEXT'`.
+- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id: capture it from stdout only (never `2>&1`) and stop on a non-zero exit instead of going on with an empty id. The approver is you unless set, and is set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` waits for that item. Change later with `utena work edit ID --after ID`, `--no-after ID` or `--title 'TEXT'`.
 - Requirements and feedback about work live only in items, as notes or artifacts on the goal or task they fit best. Record feedback when it is given; if no item fits, create one. A note holds the content alone, in first person: no "the user said".
 - State and dependencies live in the structure (`--after`, waits, status), never in notes or tags.
 - `utena work tag ID TAG` adds a tag (`--rm` removes).

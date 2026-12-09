@@ -27,13 +27,13 @@ func TestTUILinks_StoredLinksComeFirstThenTheWaitsThenTheNotesWithoutRepeats(t *
 	assert.Equal(t, []string{"https://example.com/pr/9", "https://example.com/doc", tuiDocLink, "https://example.com/other"}, m.itemLinks(&m.item))
 }
 
-func TestTUILinks_AStoredLinkThatIsNotAWebURLIsNotListed(t *testing.T) {
+func TestTUILinks_EveryStoredLinkIsListedAsGiven(t *testing.T) {
 	t.Parallel()
 
 	m := openBlockedTask(t, storedLinkFake([]string{"ftp://example.com/x", "--help", "https://example.com/ok"}, ""), 100, 30)
 	settle(m, m.showCmd(m.item.wait))
 
-	assert.Equal(t, []string{"https://example.com/ok"}, m.itemLinks(&m.item))
+	assert.Equal(t, []string{"ftp://example.com/x", "--help", "https://example.com/ok"}, m.itemLinks(&m.item))
 }
 
 func TestTUILinks_AStoredLinkOpensThroughTheBrowserPathAndShowsInTheLinksBlock(t *testing.T) {

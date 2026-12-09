@@ -372,6 +372,19 @@ func TestSkillGuide_ProseStaysUnderTheCaps(t *testing.T) {
 	}
 }
 
+func TestSkillGuide_NoBulletJoinedMidLine(t *testing.T) {
+	t.Parallel()
+
+	joined := regexp.MustCompile("[.`)]- [A-Z`]")
+	for _, s := range skills {
+		for i, line := range strings.Split(skillText(s), "\n") {
+			if loc := joined.FindStringIndex(line); loc != nil && strings.HasPrefix(line, "- ") {
+				t.Errorf("%s line %d has a bullet joined mid-line near %q: put it on its own line", skillName(s), i+1, line[loc[0]:min(loc[1]+20, len(line))])
+			}
+		}
+	}
+}
+
 func TestSkillGuide_NeverCallsAPersonTheOwner(t *testing.T) {
 	t.Parallel()
 
