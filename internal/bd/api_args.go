@@ -8,7 +8,7 @@ import (
 var valueFlags = map[string]string{
 	"--limit": "limit", "-l": "label", "--label": "label", "-t": "type", "--type": "type", "--status": "status",
 	"--assignee": "assignee", "--parent": "parent", "--title": "title", "--reason": "reason", "--deps": "deps",
-	"--await-id": "await-id", "--blocks": "blocks", "--metadata": "metadata",
+	"--await-id": "await-id", "--blocks": "blocks", "--metadata": "metadata", "--notes": "notes",
 }
 
 var boolFlags = map[string]string{

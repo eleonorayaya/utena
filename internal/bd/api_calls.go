@@ -284,13 +284,13 @@ func (a *API) label(ctx context.Context, who string, c *call) ([]byte, error) {
 
 func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
 	title, claim, metadata, assign := c.str("title"), c.has("claim"), c.str("metadata"), c.has("assignee")
-	assignee := c.str("assignee")
+	assignee, setNotes, notes := c.str("assignee"), c.has("notes"), c.str("notes")
 	if err := c.check(1); err != nil {
 		return nil, err
 	}
 	id := c.pos[0]
 	chosen := 0
-	for _, set := range []bool{claim, title != "", metadata != "", assign} {
+	for _, set := range []bool{claim, title != "", metadata != "", assign, setNotes} {
 		if set {
 			chosen++
 		}
@@ -306,6 +306,8 @@ func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
 		return nil, a.patch(ctx, who, id, object{"title": title})
 	case assign:
 		return nil, a.patch(ctx, who, id, object{"assignee": assignee})
+	case setNotes:
+		return nil, a.patch(ctx, who, id, object{"notes": notes})
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(metadata), &fields); err != nil || fields == nil {

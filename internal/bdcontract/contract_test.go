@@ -359,6 +359,9 @@ func TestContract_EveryWriteLeavesWhatTheCLIWouldHaveLeft(t *testing.T) {
 		}
 		r.must(run, "owner", "note", id, "--", "first")
 		r.must(run, "owner", "note", id, "--", "-second")
+		r.must(run, "owner", "update", id, "--notes=first\nedited")
+		r.must(run, "owner", "update", id, "--notes=")
+		r.must(run, "owner", "note", id, "--", "again")
 		r.must(run, "owner", "label", "add", id, "gamma,delta")
 		r.must(run, "owner", "label", "remove", id, "alpha")
 		r.must(run, "owner", "update", id, "--title=Renamed")
@@ -369,7 +372,7 @@ func TestContract_EveryWriteLeavesWhatTheCLIWouldHaveLeft(t *testing.T) {
 		r.must(run, "owner", "dep", "rm", id, extra)
 	}
 	assert.Equal(t, r.shapeOf(cliTask).withoutCreator(), r.shapeOf(apiTask).withoutCreator())
-	assert.Equal(t, "first\n-second", r.shapeOf(apiTask).Notes)
+	assert.Equal(t, "again", r.shapeOf(apiTask).Notes)
 
 	for _, run := range []func(string, ...string) (string, error){r.cliRun, r.apiRun} {
 		r.must(run, "w.a", "update", dep, "--claim")

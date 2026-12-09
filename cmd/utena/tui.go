@@ -53,7 +53,7 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	}
 	opts.cwd, _ = os.Getwd()
 	opts.editor = strings.TrimSpace(env.lookupValue("EDITOR"))
-	src := tuiSource{list: tuiListWork(client), show: client.ShowWork, readDoc: readLocalDoc, answer: tuiAnswerWith(client), open: func(_ context.Context, u string) error {
+	src := tuiSource{list: tuiListWork(client), show: client.ShowWork, readDoc: readLocalDoc, answer: tuiAnswerWith(client), changeNote: tuiChangeNote(client), open: func(_ context.Context, u string) error {
 		if env.openURL == nil {
 			return errors.New("no way to open a link here")
 		}
@@ -62,6 +62,16 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
 	return model, nil
+}
+
+// tuiChangeNote edits a note, or removes it when text is nil.
+func tuiChangeNote(client *api.Client) func(context.Context, string, int, *string) error {
+	return func(ctx context.Context, id string, n int, text *string) error {
+		if text == nil {
+			return client.RemoveWorkNote(ctx, id, n)
+		}
+		return client.EditWorkNote(ctx, id, n, *text)
+	}
 }
 
 // tuiListWork is the list the TUI draws: the default list plus the tasks waiting on my approval.
