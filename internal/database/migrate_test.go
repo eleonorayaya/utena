@@ -52,7 +52,7 @@ func columnNames(t *testing.T, db *database.DB, table string, among ...string) [
 	return out
 }
 
-var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal", "0008_artifacts", "0009_grants"}
+var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal", "0008_artifacts", "0009_grants", "0010_people"}
 
 func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 	t.Parallel()
@@ -430,6 +430,34 @@ func TestMigrate_0006DeletingAnAgentRemovesItsTagsAndAnAssignmentBlocksItsWorksp
 func testSQLitePath(t *testing.T) string { return filepath.Join(t.TempDir(), "record.db") }
 
 func jsonBody(s string) *strings.Reader { return strings.NewReader(s) }
+
+func TestMigrate_0010CreatesPeopleWithAUniqueNameAndASubjectIndex(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewMigratedDB(t)
+	g := db.Gorm()
+
+	table := testsupport.Schema(t, db)["people"]
+	notNull := map[string]bool{}
+	for _, c := range table.Columns {
+		notNull[c.Name] = c.NotNull
+	}
+	assert.Equal(t, map[string]bool{"id": true, "name": true, "subject": true, "first_seen": true, "last_seen": true}, notNull)
+	indexes := map[string]bool{}
+	for _, i := range table.Indexes {
+		if i.Name == "people_name_idx" || i.Name == "people_subject_idx" {
+			indexes[i.Name] = i.Unique
+		}
+	}
+	assert.Equal(t, map[string]bool{"people_name_idx": true, "people_subject_idx": false}, indexes)
+
+	insert := func(id, name string) error {
+		return g.Exec("INSERT INTO people (id, name, first_seen, last_seen) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", id, name).Error
+	}
+	require.NoError(t, insert("p1", "ann"))
+	assert.Error(t, insert("p2", "ann"), "a name is unique")
+	assert.NoError(t, insert("p3", "bob"))
+	assert.Equal(t, []string{""}, strs(t, g, "SELECT DISTINCT subject FROM people"), "the subject defaults to empty")
+}
 
 func TestMigrate_0009CreatesGrantsWithTheirIndexesAndTheCascade(t *testing.T) {
 	t.Parallel()

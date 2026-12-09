@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/model"
+	"github.com/eleonorayaya/utena/internal/person"
 	"github.com/eleonorayaya/utena/internal/project"
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
@@ -110,7 +112,9 @@ func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects 
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	rosters := roster.NewService(roster.NewStore(db), hosts)
 	projects := project.NewService(project.NewStore(db), hosts, repos, wc)
-	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc)
+	people := person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() })
+	wc.WithNames(person.NameLookup(people))
+	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people)
 	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize)
 	return []server.Controller{
 		health.NewController(health.NewService(health.Database(db)), logger),

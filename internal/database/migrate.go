@@ -241,6 +241,20 @@ var migrations = []migration{
 			`CREATE UNIQUE INDEX grants_root_idx ON grants (principal, resource, scope, action) WHERE parent IS NULL`,
 		},
 	},
+	{
+		version: "0010_people",
+		portable: []string{
+			`CREATE TABLE people (
+				id text PRIMARY KEY,
+				name text NOT NULL,
+				subject text NOT NULL DEFAULT '',
+				first_seen {timestamp} NOT NULL,
+				last_seen {timestamp} NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX people_name_idx ON people (name)`,
+			`CREATE INDEX people_subject_idx ON people (subject)`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

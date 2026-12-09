@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -63,6 +64,8 @@ func (s *Service) agentIn(ctx context.Context, ws, agent string) (api.Agent, err
 
 const personPrefix = "person:"
 
+var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
 func personName(ctx context.Context) (string, error) {
 	if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
 		return name, nil
@@ -70,19 +73,39 @@ func personName(ctx context.Context) (string, error) {
 	if name := api.Subject(ctx); api.PersonPattern().MatchString(name) {
 		return name, nil
 	}
-	return "", apperror.New(apperror.Unauthorized, "the login has no usable name")
+	return "", apperror.New(apperror.Unauthorized, "the login has no usable name: give the account a username at the provider")
+}
+
+// DisplayName is the name that a stored actor (an artifact's author, say) reads as.
+func (s *Service) DisplayName(stored string) string { return s.work.Name(stored) }
+
+// seen records that a person signed in, so that they can be given work by name.
+func (s *Service) seen(ctx context.Context, name string) error {
+	if s.people == nil {
+		return nil
+	}
+	if uuidPattern.MatchString(name) {
+		return nil // a login named by its uuid has no name to be known by
+	}
+	return s.people.Seen(ctx, name, api.Subject(ctx))
 }
 
 func (s *Service) Caller(ctx context.Context, header string) (Caller, error) {
 	if header == "" {
 		if api.Subject(ctx) == "" {
 			if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
+				if err := s.seen(ctx, name); err != nil {
+					return Caller{}, err
+				}
 				return Caller{Actor: personPrefix + name}, nil
 			}
 			return Owner, nil
 		}
 		name, err := personName(ctx)
 		if err != nil {
+			return Caller{}, err
+		}
+		if err := s.seen(ctx, name); err != nil {
 			return Caller{}, err
 		}
 		return Caller{Actor: personPrefix + name}, nil
@@ -457,9 +480,37 @@ func (s *Service) AssignPerson(ctx context.Context, who Caller, id, person strin
 		if !api.PersonPattern().MatchString(person) {
 			return invalid("person %q must be me, owner or match %s", person, api.PersonPattern())
 		}
+		if err := s.requirePerson(ctx, person); err != nil {
+			return err
+		}
 		actor = personPrefix + person
 	}
 	return s.claimReady(ctx, actor, id)
+}
+
+// requirePerson refuses a name that is an agent (exit 2) or that no one has signed in as (exit 1).
+func (s *Service) requirePerson(ctx context.Context, name string) error {
+	if ws, agent, ok := strings.Cut(name, "."); ok && api.CallerPattern().MatchString(ws) && api.CallerPattern().MatchString(agent) {
+		_, err := s.agentIn(ctx, ws, agent)
+		var app *apperror.Error
+		switch {
+		case err == nil:
+			return invalid("that is an agent: use work assign ID %s", name)
+		case !errors.As(err, &app) || app.Category != apperror.NotFound:
+			return err
+		}
+	}
+	if s.people == nil {
+		return nil
+	}
+	known, err := s.people.Known(ctx, name)
+	if err != nil {
+		return err
+	}
+	if !known {
+		return rule("%s is not a person this server knows: they sign in once first", name)
+	}
+	return nil
 }
 
 func (s *Service) claimReady(ctx context.Context, actor, id string) error {
@@ -562,11 +613,55 @@ func (s *Service) ReleaseWork(ctx context.Context, c Caller, id string) error {
 		if it.Marked() {
 			return work.AppError(work.MarkedRelease(id))
 		}
-		return work.AppError(s.work.Unclaim(ctx, c.Actor, id))
+		if it.Assignee != "" && it.Assignee != c.Actor {
+			return rule("%s is held by %s, not %s: ask whoever manages it to run work unassign %s", id, it.Assignee, c.Actor, id)
+		}
+		return work.AppError(s.work.Unclaim(ctx, cmp.Or(it.Holder(), c.Actor), id))
 	case "epic":
 		return s.releaseGoal(ctx, c.Actor, id, it.Assignee != "")
 	}
 	return rule("%s is a %s; only tasks and goals can be released", id, it.Type)
+}
+
+// UnassignWork takes an item back from whoever holds it, as the stored holder, and keeps all else.
+func (s *Service) UnassignWork(ctx context.Context, c Caller, id, reason string) error {
+	if err := work.ValidateID(id); err != nil {
+		return work.AppError(err)
+	}
+	if reason != "" {
+		if err := work.ValidateText("REASON", reason); err != nil {
+			return work.AppError(err)
+		}
+	}
+	if c.IsAgent() {
+		return rule("an agent cannot unassign; use work release for your own task")
+	}
+	it, err := s.work.Show(ctx, c.Actor, id)
+	if err != nil {
+		return work.AppError(err)
+	}
+	if it.Status == "closed" {
+		return rule("%s is closed", id)
+	}
+	if it.Assignee == "" {
+		return rule("%s is not held by anyone", id)
+	}
+	switch it.Type {
+	case "task":
+		if err := s.work.Release(ctx, it); err != nil {
+			return work.AppError(err)
+		}
+	case "epic":
+		if err := s.releaseGoal(ctx, Owner.Actor, id, true); err != nil {
+			return err
+		}
+	default:
+		return rule("%s is a %s; only tasks and goals can be unassigned", id, it.Type)
+	}
+	if reason != "" {
+		return work.AppError(s.work.Note(ctx, c.Actor, id, fmt.Sprintf("Unassigned from %s by %s: %s", it.Assignee, c.Actor, reason)))
+	}
+	return nil
 }
 
 // releaseGoalRow gives the goal back and clears the holder bd keeps for it.

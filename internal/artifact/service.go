@@ -95,7 +95,7 @@ func (s *Service) Add(ctx context.Context, c assignment.Caller, item, name, ctyp
 	if err != nil {
 		return api.Artifact{}, fmt.Errorf("record artifact %s on %s: %w", name, item, err)
 	}
-	return toAPI(row), nil
+	return s.toAPI(row), nil
 }
 
 func hexSum(h hash.Hash) string { return hex.EncodeToString(h.Sum(nil)) }
@@ -110,7 +110,7 @@ func (s *Service) List(ctx context.Context, item string) ([]api.Artifact, error)
 	}
 	out := make([]api.Artifact, len(latest))
 	for i, l := range latest {
-		out[i] = withVersions(l.Row, l.Versions)
+		out[i] = s.withVersions(l.Row, l.Versions)
 	}
 	return out, nil
 }
@@ -125,13 +125,13 @@ func (s *Service) Versions(ctx context.Context, item, name string) (api.Artifact
 	}
 	versions := make([]api.Artifact, len(rows))
 	for i, r := range rows {
-		versions[i] = toAPI(r)
+		versions[i] = s.toAPI(r)
 	}
-	return api.ArtifactResponse{Artifact: withVersions(rows[len(rows)-1], len(rows)), Versions: versions}, nil
+	return api.ArtifactResponse{Artifact: s.withVersions(rows[len(rows)-1], len(rows)), Versions: versions}, nil
 }
 
-func withVersions(r Row, n int) api.Artifact {
-	a := toAPI(r)
+func (s *Service) withVersions(r Row, n int) api.Artifact {
+	a := s.toAPI(r)
 	a.Versions = &n
 	return a
 }
@@ -178,7 +178,7 @@ func (s *Service) Open(ctx context.Context, item, name string, version int) (api
 	if err != nil {
 		return api.Artifact{}, nil, unavailable(err)
 	}
-	return toAPI(row), body, nil
+	return s.toAPI(row), body, nil
 }
 
 func (s *Service) Remove(ctx context.Context, c assignment.Caller, item, name string, version int) error {
@@ -202,10 +202,10 @@ func (s *Service) Remove(ctx context.Context, c assignment.Caller, item, name st
 
 func (s *Service) Ready(ctx context.Context) error { return s.objects.Ready(ctx) }
 
-func toAPI(r Row) api.Artifact {
+func (s *Service) toAPI(r Row) api.Artifact {
 	return api.Artifact{
 		Item: r.Item, Name: r.Name, Version: r.Version, Size: r.Size, ContentType: r.ContentType,
-		SHA256: r.SHA256, By: r.CreatedBy, CreatedAt: r.CreatedAt,
+		SHA256: r.SHA256, By: s.assignments.DisplayName(r.CreatedBy), CreatedAt: r.CreatedAt,
 	}
 }
 

@@ -6,17 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 )
 
 const (
-	actor      = "owner"
-	taskType   = "task"
-	goalType   = "epic"
-	statusDone = "closed"
-	statusOpen = "open"
+	actor        = "owner"
+	personPrefix = "person:"
+	taskType     = "task"
+	goalType     = "epic"
+	statusDone   = "closed"
+	statusOpen   = "open"
 
 	statusInProgress = "in_progress"
 )
@@ -29,6 +31,7 @@ type Client struct {
 	bd      Runner
 	timeout time.Duration
 	alias   string
+	names   func(subject string) string
 }
 
 // WithOwnerAlias makes the client read the stored actor "owner" (an assignee or a creator) as
@@ -41,18 +44,41 @@ func (c *Client) WithOwnerAlias(actor string) *Client {
 // OwnerAlias is the actor that "owner" reads as, or "" when no hand-over has run.
 func (c *Client) OwnerAlias() string { return c.alias }
 
+// WithNames makes the client read a stored person:UUID (an assignee or a creator) as person:NAME
+// when lookup knows the name of that login subject. What bd holds is not rewritten.
+func (c *Client) WithNames(lookup func(subject string) string) *Client {
+	c.names = lookup
+	return c
+}
+
+var storedUUID = regexp.MustCompile("^person:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$")
+
+// Name is the name that a stored actor reads as: the owner alias, or the person a stored
+// person:UUID belongs to. It is the stored value when neither applies.
+func (c *Client) Name(stored string) string {
+	if stored == actor && c.alias != "" {
+		return c.alias
+	}
+	if c.names != nil {
+		if m := storedUUID.FindStringSubmatch(stored); m != nil {
+			if name := c.names(m[1]); name != "" {
+				return personPrefix + name
+			}
+		}
+	}
+	return stored
+}
+
 func (c *Client) parseItems(out []byte) ([]Item, error) {
 	items, err := parseItems(out)
-	if err != nil || c.alias == "" {
+	if err != nil || (c.alias == "" && c.names == nil) {
 		return items, err
 	}
 	for i := range items {
-		if items[i].Assignee == actor {
-			items[i].Assignee = c.alias
+		if read := c.Name(items[i].Assignee); read != items[i].Assignee {
+			items[i].StoredAssignee, items[i].Assignee = items[i].Assignee, read
 		}
-		if items[i].Creator == actor {
-			items[i].Creator = c.alias
-		}
+		items[i].Creator = c.Name(items[i].Creator)
 	}
 	return items, nil
 }

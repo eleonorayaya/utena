@@ -11,6 +11,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/model"
+	"github.com/eleonorayaya/utena/internal/person"
 	"github.com/eleonorayaya/utena/internal/project"
 	"github.com/eleonorayaya/utena/internal/roster"
 	"github.com/eleonorayaya/utena/internal/work"
@@ -22,10 +23,11 @@ type Service struct {
 	roster   *roster.Service
 	projects *project.Service
 	work     *work.Client
+	people   *person.Service
 }
 
-func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client) *Service {
-	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work}
+func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service) *Service {
+	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people}
 }
 
 func checkGoal(id string) error {

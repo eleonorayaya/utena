@@ -16,6 +16,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/assignment"
 	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/model"
+	"github.com/eleonorayaya/utena/internal/person"
 	"github.com/eleonorayaya/utena/internal/project"
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
@@ -193,7 +195,7 @@ func newService(w *world) *assignment.Service {
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	rosters := roster.NewService(roster.NewStore(db), hosts)
 	projects := project.NewService(project.NewStore(db), hosts, repos, w.utena.Work.Client)
-	return assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, w.utena.Work.Client)
+	return assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, w.utena.Work.Client, person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() }))
 }
 
 func TestWorkMove_ARequestThatIsCancelledStillFinishesTheWholeMove(t *testing.T) {
@@ -505,6 +507,7 @@ func TestWorkCaller_AHandedOverServerReadsTheOwnerAsThePersonAndAssignsToThem(t 
 	w.utena.Work.Client.WithOwnerAlias("person:ann")
 	w.utena.Work.Shim.Reply(items(workItem("ut-1.2", "task", "")), "", 0)
 	ctx := context.Background()
+	require.NoError(t, w.utena.DB.Gorm().Create(&model.Person{Name: "bob", FirstSeen: time.Now(), LastSeen: time.Now()}).Error)
 
 	require.NoError(t, w.c.AssignWorkToPerson(ctx, "ut-1.2", "owner"))
 	require.NoError(t, w.c.AsUser("ann").AssignWorkToPerson(ctx, "ut-1.2", "me"))
