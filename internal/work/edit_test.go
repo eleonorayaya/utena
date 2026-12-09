@@ -82,10 +82,10 @@ func TestClient_AddAfterAddsOneDependencyPerIDToATask(t *testing.T) {
 	assert.Equal(t, [][]string{{"show", "t-1.1", "--json", "--readonly"}, {"dep", "add", "t-1.1", "t-2"}, {"dep", "add", "t-1.1", "t-3"}}, f.args())
 }
 
-func TestClient_AddAfterRefusesAGoalAndBadIDsWithoutAChange(t *testing.T) {
+func TestClient_AddAfterRefusesAGateAndBadIDsWithoutAChange(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
-	f.shim.ReplyFor("show", `[{"id":"t-1","title":"A","status":"open","issue_type":"epic"}]`, "", 0)
+	f.shim.ReplyFor("show", `[{"id":"t-1","title":"A","status":"open","issue_type":"gate"}]`, "", 0)
 
 	assert.ErrorIs(t, f.client.AddAfter(context.Background(), "owner", "t-1", []string{"t-2"}), work.ErrInvalid)
 	assert.Error(t, f.client.AddAfter(context.Background(), "owner", "t-1.1", []string{"-x"}))

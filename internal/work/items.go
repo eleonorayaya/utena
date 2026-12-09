@@ -408,7 +408,7 @@ func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, e
 	if o.Kind == ListBlocked {
 		tasks := items[:0]
 		for _, it := range items {
-			if it.Type == taskType {
+			if it.Type == taskType || it.Type == goalType {
 				tasks = append(tasks, it)
 			}
 		}
@@ -428,7 +428,7 @@ func createdID(out []byte) (string, error) {
 	return id, nil
 }
 
-func (c *Client) NewGoal(ctx context.Context, who, title, project string, links []string) (string, error) {
+func (c *Client) NewGoal(ctx context.Context, who, title, project string, after, links []string) (string, error) {
 	if err := ValidateText("TITLE", title); err != nil {
 		return "", err
 	}
@@ -436,11 +436,18 @@ func (c *Client) NewGoal(ctx context.Context, who, title, project string, links 
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
+	if err := validateIDs(after); err != nil {
+		return "", err
+	}
+	args := []string{"create", "--title=" + title, "-t", goalType}
+	if len(after) > 0 {
+		args = append(args, "--deps", strings.Join(after, ","))
+	}
 	extra, err := createLinkArgs(links)
 	if err != nil {
 		return "", err
 	}
-	out, err := c.write(ctx, who, append([]string{"create", "--title=" + title, "-t", "epic", "-l", l, "--silent"}, extra...)...)
+	out, err := c.write(ctx, who, append(append(args, "-l", l, "--silent"), extra...)...)
 	if err != nil {
 		return "", fmt.Errorf("create the goal: %w", err)
 	}
@@ -674,8 +681,11 @@ func (c *Client) AddAfter(ctx context.Context, who, id string, deps []string) er
 	if err != nil {
 		return err
 	}
-	if it.Type != taskType {
-		return invalid("after goes with a task, and %s is a %s", id, TypeName(it))
+	if it.Type != taskType && it.Type != goalType {
+		return invalid("after goes with a task or a goal, and %s is a %s", id, TypeName(it))
+	}
+	if err := refuseOwnTree(it, deps); err != nil {
+		return err
 	}
 	for _, dep := range deps {
 		if _, err := c.write(ctx, who, "dep", "add", id, dep); err != nil {
@@ -865,7 +875,7 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 			return nil, err
 		}
 		for _, items := range results {
-			add(items, func(it Item) bool { return it.Type == taskType && inScope(it) })
+			add(items, func(it Item) bool { return (it.Type == taskType || it.Type == goalType) && inScope(it) })
 		}
 		return out, nil
 	}
