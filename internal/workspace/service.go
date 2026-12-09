@@ -13,11 +13,12 @@ import (
 )
 
 const (
-	ExitDone   = 0
-	ExitExists = 1
-	ExitUsage  = 2
-	ExitNoHost = 3
-	ExitRex    = 4
+	ExitDone      = 0
+	ExitExists    = 1
+	ExitUsage     = 2
+	ExitNoHost    = 3
+	ExitRex       = 4
+	ExitForbidden = 20
 
 	exitScriptExists = 9
 	root             = "utena/workspaces"
@@ -77,6 +78,8 @@ func serverError(step string, err error) *Error {
 			code = ExitUsage
 		case apperror.NotFound:
 			code = ExitNoHost
+		case apperror.Forbidden:
+			code = ExitForbidden
 		}
 		return &Error{Code: code, Err: fmt.Errorf("%s: %s", step, apiErr.Message)}
 	}
