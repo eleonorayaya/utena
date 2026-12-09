@@ -61,7 +61,7 @@ func TestClient_NewGoalWithAfterSendsDeps(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("create", "g-5\n", "", 0)
 
-	id, err := f.client.NewGoal(context.Background(), "owner", "T", "p", []string{"g-1", "t-2"})
+	id, err := f.client.NewGoal(context.Background(), "owner", "T", "p", []string{"g-1", "t-2"}, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "g-5", id)

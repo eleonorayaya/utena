@@ -152,9 +152,9 @@ func validateProject(cmd *cobra.Command, step, project string) error {
 func newWorkNew(e workCtx) *cobra.Command {
 	var c caller
 	var project, parent string
-	var after, tags []string
+	var after, tags, links []string
 	cmd := &cobra.Command{
-		Use:   "new TITLE (-p PROJECT [--after ID]... | --parent ID [--after ID]... [--tag TAG]...)",
+		Use:   "new TITLE (-p PROJECT [--after ID]... | --parent ID [--after ID]... [--tag TAG]...) [--link URL]...",
 		Short: "Make a goal in a project, or a task under a goal (a subtask under a task)",
 		Args:  exactlyOne("TITLE"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -167,6 +167,9 @@ func newWorkNew(e workCtx) *cobra.Command {
 				return err
 			}
 			if err := validateIDs(cmd, step, after...); err != nil {
+				return err
+			}
+			if err := validateLinkFlags(cmd, step, links...); err != nil {
 				return err
 			}
 			if cmd.Flags().Changed("project") {
@@ -188,7 +191,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			made, err := id.client.NewWork(cmd.Context(), api.NewWorkRequest{Title: title, Project: project, Parent: parent, After: after, Tags: tags})
+			made, err := id.client.NewWork(cmd.Context(), api.NewWorkRequest{Title: title, Project: project, Parent: parent, After: after, Tags: tags, Links: links})
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
@@ -201,6 +204,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 	cmd.Flags().StringVar(&parent, "parent", "", "make a task under this goal, or a subtask under this task")
 	cmd.Flags().StringArrayVar(&after, "after", nil, "the goal or task waits for this item (repeatable)")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "a tag for the task (repeatable)")
+	cmd.Flags().StringArrayVar(&links, "link", nil, "an http or https link to keep on the item (repeatable)")
 	return cmd
 }
 
@@ -517,6 +521,7 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 	printTime(out, "closed", it.ClosedAt, now)
 	printf(out, "holder: %s\n", holder(it))
 	printf(out, "tags: %s\n", joinOrDash(it.Tags))
+	printLinks(out, it.Links)
 	if it.Parent != "" {
 		printf(out, "parent: %s\n", it.Parent)
 	}
@@ -646,10 +651,10 @@ func newWorkTag(e workCtx) *cobra.Command {
 func newWorkEdit(e workCtx) *cobra.Command {
 	var c caller
 	var title string
-	var after, noAfter []string
+	var after, noAfter, links, noLinks []string
 	cmd := &cobra.Command{
-		Use:   "edit ID [--title TITLE] [--after ID]... [--no-after ID]...",
-		Short: "Change the title of an item or what a task waits for",
+		Use:   "edit ID [--title TITLE] [--after ID]... [--no-after ID]... [--link URL]... [--no-link URL]...",
+		Short: "Change the title of an item, what a task waits for, or its links",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "edit"
@@ -665,13 +670,21 @@ func newWorkEdit(e workCtx) *cobra.Command {
 						return err
 					}
 				}
+				if len(links) > 0 || len(noLinks) > 0 {
+					if err := client.EditWorkLinks(ctx, args[0], api.WorkLinksRequest{Add: links, Remove: noLinks}); err != nil {
+						return err
+					}
+				}
 				if hasTitle {
 					return client.RetitleWork(ctx, args[0], title)
 				}
 				return nil
 			}, func() error {
-				if !hasTitle && len(after) == 0 && len(noAfter) == 0 {
-					return workUsage(cmd, step, "at least one of --title, --after and --no-after is required")
+				if !hasTitle && len(after) == 0 && len(noAfter) == 0 && len(links) == 0 && len(noLinks) == 0 {
+					return workUsage(cmd, step, "at least one of --title, --after, --no-after, --link and --no-link is required")
+				}
+				if err := validateLinkFlags(cmd, step, slices.Concat(links, noLinks)...); err != nil {
+					return err
 				}
 				if hasTitle {
 					if err := api.ValidateText("TITLE", title); err != nil {
@@ -686,6 +699,8 @@ func newWorkEdit(e workCtx) *cobra.Command {
 	cmd.Flags().StringVar(&title, "title", "", "the new title")
 	cmd.Flags().StringArrayVar(&after, "after", nil, "make the goal or task wait for this item (repeatable)")
 	cmd.Flags().StringArrayVar(&noAfter, "no-after", nil, "stop the goal or task waiting for this item (repeatable)")
+	cmd.Flags().StringArrayVar(&links, "link", nil, "add an http or https link to the item (repeatable)")
+	cmd.Flags().StringArrayVar(&noLinks, "no-link", nil, "remove this link from the item (repeatable)")
 	return cmd
 }
 

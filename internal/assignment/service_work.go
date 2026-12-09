@@ -116,10 +116,10 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 		if _, err := s.projects.Named(ctx, req.Project); err != nil {
 			return "", err
 		}
-		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project, req.After)
+		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project, req.After, req.Links)
 		return id, work.AppError(err)
 	}
-	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, req.After, req.Tags)
+	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, req.After, req.Tags, req.Links)
 	return id, work.AppError(err)
 }
 
