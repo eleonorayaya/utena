@@ -41,6 +41,7 @@ func (c *WorkController) Routes() chi.Router {
 	r.Post("/work/{id}/after", c.AddAfter)
 	r.Delete("/work/{id}/after/{dep}", c.RemoveAfter)
 	r.Post("/work/{id}/close", c.Close)
+	r.Post("/work/{id}/cancel", c.Cancel)
 	r.Post("/work/{id}/done", c.Done)
 	r.Post("/work/{id}/approve", c.Approve)
 	r.Post("/work/{id}/send-back", c.SendBack)
@@ -255,6 +256,18 @@ func (c *WorkController) Close(w http.ResponseWriter, r *http.Request) {
 	c.done(w, r, c.service.Close(r.Context(), who, chi.URLParam(r, "id"), req.Reason, req.Force))
 }
 
+func (c *WorkController) Cancel(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkCancelRequest
+	if !c.decode(w, r, &req, "optionally reason") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.Cancel(r.Context(), who, chi.URLParam(r, "id"), req.Reason))
+}
+
 func (c *WorkController) Move(w http.ResponseWriter, r *http.Request) {
 	var req api.WorkMoveRequest
 	if !c.decode(w, r, &req, "project") {
@@ -284,7 +297,11 @@ func (c *WorkController) Assign(w http.ResponseWriter, r *http.Request) {
 		c.done(w, r, c.service.AssignPerson(r.Context(), who, chi.URLParam(r, "id"), req.Person))
 		return
 	}
-	c.done(w, r, c.service.AssignWork(r.Context(), chi.URLParam(r, "id"), req.Workspace, req.Agent))
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.AssignWork(r.Context(), who, chi.URLParam(r, "id"), req.Workspace, req.Agent))
 }
 
 func (c *WorkController) Release(w http.ResponseWriter, r *http.Request) {

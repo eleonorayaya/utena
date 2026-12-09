@@ -45,7 +45,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkUntag(e), newWorkEdit(e), newWorkClose(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkUntag(e), newWorkEdit(e), newWorkClose(e), newWorkCancel(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
 	return group
 }
 
@@ -776,6 +776,31 @@ func newWorkClose(e workCtx) *cobra.Command {
 	cmd.Flags().StringVar(&answer, "answer", "", "gone: use work approve or work send-back")
 	hideRenamedFlag(cmd, "answer")
 	return cmd
+}
+
+func newWorkCancel(e workCtx) *cobra.Command {
+	var c caller
+	var reason string
+	cmd := &cobra.Command{
+		Use:   "cancel ID [--reason TEXT]",
+		Short: "Cancel a task that is held or blocked, closing it without approval",
+		Args:  exactlyOne("ID"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return e.simple(cmd, "cancel", c, args[0], func(ctx context.Context, client *api.Client) error {
+				return client.CancelWork(ctx, args[0], reason)
+			}, func() error {
+				if cmd.Flags().Changed("reason") {
+					if err := api.ValidateText("REASON", reason); err != nil {
+						return workUsage(cmd, "cancel", "%v", err)
+					}
+				}
+				return nil
+			})
+		},
+	}
+	addCaller(cmd, &c)
+	cmd.Flags().StringVar(&reason, "reason", "", "why it is cancelled")
+	return markDestructive(cmd)
 }
 
 func newWorkFeedback(e workCtx, verb, short string, required bool, call func(*api.Client) func(context.Context, string, string) error) *cobra.Command {

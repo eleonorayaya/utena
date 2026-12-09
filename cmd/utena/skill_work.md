@@ -33,12 +33,16 @@ Don't poll. `utena work watch` (`--state ready`, `-p PROJECT`, `--tag TAG`) prin
 Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop. Exit 2 repeats forever ("this agent has no tags": leave out `--mine`).
 
 ## Finishing a goal
-- `utena work done GOAL` once its tasks are done; its approver approves. `utena work close ID --force --reason 'WHY'` (a person, tasks only) cancels a task still open or held. Cancel superseded or abandoned work at once; an agent asks the person.
+- `utena work done GOAL` once its tasks are done; its approver approves. To cancel a task still open or held, see Cancel a task below. Cancel superseded or abandoned work at once; an agent asks the person.
 - A closed goal stays given to its workspace: `utena work release GOAL` before the workspace is removed.
 - A pull request your task asks for is a draft (`gh pr create --draft`); leave marking it ready to whoever asked.
 
 ## Grants (only when the user asks)
-The server refuses what you hold no grant for: exit 20, `utena: STEP: WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Pass on a copy of a grant you hold with `utena grant new PRINCIPAL GRANT` (PRINCIPAL is `person:NAME`, `WS.NAME` or `me`; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); it prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on. `utena grant check` (`--json` for JSON) lists the grants that today's items need (the assignee's `work`, the approver's `approve`, the creator's `manage`) as `ok` or `WOULD REFUSE`, each refusal with the `grant new` command that fixes it; it exits 1 if any would be refused. Until the server runs with `--permissions enforce` a missing grant is only logged by the server and nothing is refused.
+The server refuses what you hold no grant for: exit 20, `utena: STEP: WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Pass on a copy of a grant you hold with `utena grant new PRINCIPAL GRANT` (PRINCIPAL is `person:NAME`, `WS.NAME` or `me`; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); it prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on. `utena grant check` (`--json` for JSON) lists the grants that today's items need (the assignee's `work`, the approver's `approve`, the creator's `manage`) as `ok` or `WOULD REFUSE`, each refusal with the `grant new` command that fixes it; it exits 1 if any would be refused. Creating work needs `create` on the project or the parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `release`, `move` and `cancel` need `work:ID:manage` (`move` also `create` on the target project); `work edit --after B` needs nothing on B. Until the server runs with `--permissions enforce` a missing grant is only logged by the server and nothing is refused.
+
+## Cancel a task (only when the user asks)
+
+`utena work cancel ID --reason 'WHY'` closes a task that is still open or held, without approval. It needs `manage` on the task. `utena work close ID --force` is the older spelling.
 
 ## Move a goal (only when the user asks)
 `utena work move ID -p PROJECT` moves a goal to another project.

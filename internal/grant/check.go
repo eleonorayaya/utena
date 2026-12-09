@@ -39,6 +39,13 @@ func WorkCreateNeed(project string) Need {
 	return Need{Resource: resourceWork, Action: actionCreate, Scope: project, Target: Target{Name: project, Within: []string{project}}}
 }
 
+// WorkCreateUnderNeed is the right to create work under item parent: "parent.*", or any ancestor's or
+// project's "X.*". projects are the projects parent belongs to.
+func WorkCreateUnderNeed(parent string, projects ...string) Need {
+	scope := parent + starSuffix
+	return Need{Resource: resourceWork, Action: actionCreate, Scope: scope, Target: Wanted(scope, projects...)}
+}
+
 // ArtifactDeleteNeed is the right to delete one version of an artifact; only a grant on that
 // version (or all) covers it.
 func ArtifactDeleteNeed(item, name string, version int) Need {
