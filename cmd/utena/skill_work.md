@@ -8,7 +8,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 3. Progress: `utena work note ID 'one line'`. A newline is refused (exit 2): split into several notes; quote with `'\''`.
 4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'END LINE'` (one line, at most about 255 characters; detail goes in notes). Use the end line the notes ask for (else a short outcome such as `DONE`) and end your turn with it. With an approver the task waits as `approval` until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Approver `none`: done closes it. Open subtasks block it. Done is how whoever gave you the task learns you finished: a line in your pane is not.
 5. Not done: never mark done, since done releases whatever waits on the task. `utena work pause ID 'what is missing'`, then end your turn.
-6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until it closes. End your turn with the wait id and what you asked; don't poll. A review by a person is not a wait: attach and `work done`.
+6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until it closes. One line, at most 255 characters. End your turn with the wait id and what you asked; don't poll. A review by a person is not a wait: attach and `work done`.
 
 ## Create and split
 - Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id. The approver is you unless set, and is set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` waits for that item. Change later with `utena work edit ID --after ID`, `--no-after ID` or `--title 'TEXT'`.
@@ -30,7 +30,7 @@ Don't poll. `utena work watch` (`--state ready`, `-p PROJECT`, `--tag TAG`) prin
 
     sh -c 'utena work watch --once --mine --state ready & w=$!; (sleep 600; kill $w 2>/dev/null) & s=$!; wait $w; r=$?; kill $s 2>/dev/null; exit $r'
 
-Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop. Exit 2 "this agent has no tags": leave out `--mine`.
+Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop. Exit 2 repeats forever ("this agent has no tags": leave out `--mine`).
 
 ## Finishing a goal
 - `utena work done GOAL` once its tasks are done; its approver approves. `utena work close ID --force --reason 'WHY'` (a person, tasks only) cancels a task still open or held. Cancel superseded or abandoned work at once; an agent asks the person.

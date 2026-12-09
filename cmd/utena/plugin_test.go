@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -205,7 +207,23 @@ func TestTeamPlugin_SkillsNameNoUtenaCommand(t *testing.T) {
 		for _, ref := range guideRefs(root, text) {
 			t.Errorf("%s: names the utena command %q; the team skills name none", s, ref.span)
 		}
+		for _, path := range commandPaths(root) {
+			if strings.Contains(text, path) {
+				t.Errorf("%s: names the utena command %q; the team skills name none", s, path)
+			}
+		}
 	}
+}
+
+// commandPaths are the paths of root's commands below their group, such as "work take", without "utena".
+func commandPaths(root *cobra.Command) []string {
+	var paths []string
+	for _, c := range root.Commands() {
+		for _, sub := range c.Commands() {
+			paths = append(paths, c.Name()+" "+sub.Name())
+		}
+	}
+	return paths
 }
 
 func TestPlugin_EachSkillSaysWhenAndPointsOnlyAtItsSkillShow(t *testing.T) {
