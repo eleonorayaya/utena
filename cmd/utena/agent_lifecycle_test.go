@@ -104,7 +104,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 	files := recordFiles(map[string]string{"k2": ocRec, "u1": claudeRec(claudeID), "c1": claudeRec(claudeID), "k1": ocRec, "c2": claudeRec(claudeID), "e1": ocRec})
 	code, stdout, stderr, runner := runLifecycleRemote(t, w, files, "agent", "ls", "demo")
 	equal(t, 0, code, stderr)
-	equal(t, "utena: agent ls: u1 reports no status; if Rex restarted, run: utena agent stop demo.u1 && utena agent resume demo.u1\n", stderr, "only the Claude agent with no root record is named, not the OpenCode agent that is also unknown")
+	equal(t, "utena: agent ls: u1 reports no status (a parked agent has none and wakes by itself); if Rex restarted, run: utena agent stop demo.u1 && utena agent resume demo.u1 (this loses a parked agent's wake prompt)\n", stderr, "only the Claude agent with no root record is named, not the OpenCode agent that is also unknown")
 	equal(t, "NAME  KIND      STATE    TASKS\nc1    claude    working  -\nc2    claude    stopped  -\ne1    opencode  blocked  -\nk1    opencode  idle     -\nk2    opencode  stopped  -\nu1    claude    unknown  -\n", stdout)
 	for _, call := range runner.Calls() {
 		if i := slices.Index(call, "-S"); i != 1 || call[2] != "unix:///x/r.sock" {
@@ -117,7 +117,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 		}
 	}
 	equal(t, 0, len(callsOf(runner, "cp")), "the agents come from the utena server, not from host files")
-	equal(t, 1, len(callsOf(runner, "run")), "only u1, a Claude agent with a pane and no root record, pays for the parked check")
+	equal(t, 0, len(callsOf(runner, "run")), "agent ls opens no window, u1 with a pane and no root record included")
 	equal(t, 0, len(files.Calls()))
 }
 

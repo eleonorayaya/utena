@@ -262,7 +262,7 @@ func TestAgentSendWait_NoRootRecordExitsOne(t *testing.T) {
 			w.status = status
 			code, _, stderr := runAgentSub(t, w.runner(), sub, args...)
 			equal(t, 1, code, stderr)
-			if !strings.Contains(stderr, "a1 reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows a1 unknown after a Rex restart, run: utena agent stop demo.a1 && utena agent resume demo.a1") || len(w.sent()) != 0 {
+			if !strings.Contains(stderr, "a1 reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself and shows unknown in agent ls. If a1 is not parked and agent ls shows it unknown after a Rex restart, run: utena agent stop demo.a1 && utena agent resume demo.a1") || len(w.sent()) != 0 {
 				t.Errorf("%s: stderr %q sent %q", sub, stderr, w.sent())
 			}
 		}

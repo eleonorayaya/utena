@@ -239,7 +239,7 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 	}
 	root, ok := rex.Root(records)
 	if !ok {
-		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself. If agent ls shows %s unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
+		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself and shows unknown in agent ls. If %s is not parked and agent ls shows it unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
 	}
 	f.pane = agentPane{target: target, id: id, stream: stream, root: root}
 	if send {
