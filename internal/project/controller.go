@@ -1,6 +1,7 @@
 package project
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,12 @@ const maxBody = 1 << 20
 type Controller struct {
 	service *Service
 	logger  *slog.Logger
+	actor   func(ctx context.Context, header string) (string, error)
+}
+
+func (c *Controller) WithActor(actor func(ctx context.Context, header string) (string, error)) *Controller {
+	c.actor = actor
+	return c
 }
 
 func NewController(service *Service, logger *slog.Logger) *Controller {
@@ -39,7 +46,15 @@ func (c *Controller) CreateProject(w http.ResponseWriter, r *http.Request) {
 		apperror.Render(r.Context(), c.logger, w, apperror.New(apperror.Invalid, "the body must be a JSON object with name and repos"))
 		return
 	}
-	p, err := c.service.Create(r.Context(), chi.URLParam(r, "host"), req.Name, req.Repos)
+	var creator string
+	if c.actor != nil {
+		var err error
+		if creator, err = c.actor(r.Context(), r.Header.Get(api.CallerHeader)); err != nil {
+			apperror.Render(r.Context(), c.logger, w, err)
+			return
+		}
+	}
+	p, err := c.service.Create(r.Context(), creator, chi.URLParam(r, "host"), req.Name, req.Repos)
 	if err != nil {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return

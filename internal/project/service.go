@@ -8,6 +8,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/repo"
@@ -15,17 +16,23 @@ import (
 )
 
 type Service struct {
-	store *Store
-	hosts *host.Service
-	repos *repo.Service
-	work  *work.Client
+	store  *Store
+	hosts  *host.Service
+	repos  *repo.Service
+	work   *work.Client
+	grants *grant.Store
+}
+
+func (s *Service) WithGrants(g *grant.Store) *Service {
+	s.grants = g
+	return s
 }
 
 func NewService(store *Store, hosts *host.Service, repos *repo.Service, work *work.Client) *Service {
 	return &Service{store: store, hosts: hosts, repos: repos, work: work}
 }
 
-func (s *Service) Create(ctx context.Context, hostName, name string, repoNames []string) (api.Project, error) {
+func (s *Service) Create(ctx context.Context, creator, hostName, name string, repoNames []string) (api.Project, error) {
 	if err := api.ValidateProjectName(name); err != nil {
 		return api.Project{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
 	}
@@ -60,6 +67,11 @@ func (s *Service) Create(ctx context.Context, hostName, name string, repoNames [
 			return api.Project{}, apperror.New(apperror.Conflict, fmt.Sprintf("project %s already exists on host %s", name, hostName))
 		}
 		return api.Project{}, err
+	}
+	if s.grants != nil {
+		if err := s.grants.ProjectCreated(ctx, creator, name); err != nil {
+			return api.Project{}, err
+		}
 	}
 	return api.Project{Name: name, Host: hostName, Repos: names}, nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/person"
@@ -24,6 +25,7 @@ type Service struct {
 	projects *project.Service
 	work     *work.Client
 	people   *person.Service
+	grants   *grant.Store
 }
 
 func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service) *Service {

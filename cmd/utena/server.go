@@ -188,15 +188,16 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				defer cancel()
 				warnOpenSignOffs(warnCtx, logger, workClient)
 			}()
-			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
-			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people)
-			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue())
+			grants := grant.NewStore(db)
+			projects := project.NewService(project.NewStore(db), hosts, repos, workClient).WithGrants(grants)
+			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people).WithGrants(grants)
+			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue()).WithGrants(grants)
 			controllers := []server.Controller{
 				health.NewController(health.NewService(health.Database(db), health.Check{Name: "work", Probe: workAPI}, health.Check{Name: "artifacts", Probe: artifacts}), logger),
 				host.NewController(hosts, logger),
 				roster.NewController(rosters, logger),
 				repo.NewController(repos, logger),
-				project.NewController(projects, logger),
+				project.NewController(projects, logger).WithActor(assignments.ActorOf),
 				assignment.NewController(assignments, logger),
 				assignment.NewWorkController(assignments, logger),
 				artifact.NewController(artifacts, logger),
