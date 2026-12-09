@@ -10,7 +10,7 @@ One workspace per goal, named after it:
 2. More repos later: `utena workspace checkout WS REPO [--branch BRANCH] [--base BASE]`. REPO is a known repo name or a git URL; write the same URL the same way each time (else exit 4 "already used for another URL"). 
 3. `utena workspace start WS` (exit 1: already running; exit 3: no row yet, run `workspace new`).
 4. Start each agent (Claude Code by default; add `--kind opencode` only when the user wants OpenCode): `utena agent new WS.NAME ['PROMPT'] [--model MODEL] [--tag TAG]...`. A tag is how an agent takes work (a bare `utena work take` needs one). PROMPT is optional, can't start with `-`; `new` does not wait for a turn, so to start work and learn when it ends use `new WS.NAME` then `agent send`.
-5. Wait ~20 s; `utena agent ls WS` (STATE idle, working, done, blocked, error, parked, stopped, unknown) and `utena agent log WS.NAME` for each: first-run dialogs show here (see Unblock).
+5. Wait ~20 s; `utena agent ls WS` (STATE idle, working, done, blocked, error, stopped, unknown) and `utena agent log WS.NAME` for each: first-run dialogs show here (see Unblock).
 6. Give the work: `utena work assign GOAL -w WS`, then tasks to agents (work skill).
 
 ## Give a task and wait without blocking
