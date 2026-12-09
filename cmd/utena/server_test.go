@@ -33,6 +33,7 @@ func TestServer_BadSettingExitsTwoNamingIt(t *testing.T) {
 		{"bad database log level", map[string]string{"UTENA_DATABASE_URL": "postgres://x"}, []string{"--database-log-level", "loud"}, "server.database_log_level"},
 		{"bad database timeout", map[string]string{"UTENA_DATABASE_URL": "postgres://x", "UTENA_DATABASE_TIMEOUT": "soon"}, nil, "server.database_timeout"},
 		{"zero shutdown timeout", map[string]string{"UTENA_DATABASE_URL": "postgres://x"}, []string{"--shutdown-timeout", "0s"}, "server.shutdown_timeout"},
+		{"bad permissions", map[string]string{"UTENA_DATABASE_URL": "postgres://x"}, []string{"--permissions", "bogus"}, "server.permissions"},
 		{"bad listen", map[string]string{"UTENA_DATABASE_URL": "postgres://x", "UTENA_LISTEN": "nope"}, nil, "server.listen"},
 	}
 	for _, tt := range tests {

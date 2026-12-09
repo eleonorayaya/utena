@@ -49,6 +49,8 @@ func checkoutOpts() workspace.LaunchOptions {
 type launched struct {
 	settings map[string]any
 	dirs     []string
+	strict   bool
+	mcp      []string
 	rest     []string
 }
 
@@ -68,6 +70,11 @@ func (e *wrapperEnv) launched(n int) launched {
 			i++
 		case args[i] == "--add-dir" && i+1 < len(args):
 			out.dirs = append(out.dirs, args[i+1])
+			i++
+		case args[i] == "--strict-mcp-config":
+			out.strict = true
+		case args[i] == "--mcp-config" && i+1 < len(args):
+			out.mcp = append(out.mcp, args[i+1])
 			i++
 		default:
 			out.rest = append(out.rest, args[i])
@@ -144,6 +151,8 @@ func TestClaudeScripts_StartInTheRootWithOneSettingsAndOneAddDirPerCheckout(t *t
 				assert.Equal(t, worktreeSettings(e.home, want), got.settings)
 				assert.Equal(t, want, got.dirs)
 				assert.Equal(t, rest, got.rest)
+				assert.True(t, got.strict)
+				assert.Equal(t, []string{`{"mcpServers":{}}`}, got.mcp)
 				assert.Equal(t, []string{e.ws}, e.cwds())
 			})
 		}
@@ -223,7 +232,7 @@ func TestClaudeWrapper_AParkRequestIsFoundInTheRootAndTheWakeStartsThereToo(t *t
 			assert.Equal(t, []string{e.ws, e.ws}, e.cwds())
 			assert.NoFileExists(t, e.request())
 			second := e.claudeArgs(2)
-			assert.Equal(t, []string{"--add-dir", api}, second[2:4])
+			assert.Equal(t, []string{"--add-dir", api}, second[5:7], "after --settings V --strict-mcp-config --mcp-config V")
 			assert.Equal(t, []string{"--resume", "conv-1", "--", "wake it"}, second[len(second)-4:])
 		})
 	}

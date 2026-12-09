@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/person"
@@ -24,10 +26,13 @@ type Service struct {
 	projects *project.Service
 	work     *work.Client
 	people   *person.Service
+	grants   *grant.Store
+	checker  *grant.Checker
+	logger   *slog.Logger
 }
 
-func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service) *Service {
-	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people}
+func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {
+	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants, checker: checker, logger: slog.Default()}
 }
 
 func checkGoal(id string) error {
@@ -174,3 +179,6 @@ func (s *Service) SetProject(ctx context.Context, hostName, goal, projectName st
 	}
 	return s.store.SetProject(ctx, h.ID, goal, p.ID)
 }
+
+// WithLogger sets where permission lookups that fail in log mode are reported.
+func (s *Service) WithLogger(l *slog.Logger) *Service { s.logger = l; return s }

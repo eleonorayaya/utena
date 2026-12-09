@@ -15,6 +15,7 @@ const (
 	repoExitUsage    = 2
 	repoExitNotFound = 3
 	repoExitFailed   = 4
+	repoExitForbid   = 20
 )
 
 func newRepo(stderr io.Writer, client *api.Client) *cobra.Command {
@@ -37,6 +38,8 @@ func repoFail(cmd *cobra.Command, step string, err error) error {
 		return &exitCodeError{code: repoExitUsage}
 	case apperror.NotFound:
 		return &exitCodeError{code: repoExitNotFound}
+	case apperror.Forbidden:
+		return &exitCodeError{code: repoExitForbid}
 	}
 	return &exitCodeError{code: repoExitFailed}
 }

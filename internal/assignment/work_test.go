@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/assignment"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/person"
@@ -194,8 +197,9 @@ func newService(w *world) *assignment.Service {
 	hosts := host.NewService(host.NewStore(db))
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	rosters := roster.NewService(roster.NewStore(db), hosts)
-	projects := project.NewService(project.NewStore(db), hosts, repos, w.utena.Work.Client)
-	return assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, w.utena.Work.Client, person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() }))
+	grants := grant.NewStore(db)
+	projects := project.NewService(project.NewStore(db), hosts, repos, w.utena.Work.Client, grants)
+	return assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, w.utena.Work.Client, person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() }), grants, grant.NewChecker(grants, grant.ModeLog, slog.New(slog.NewTextHandler(io.Discard, nil))))
 }
 
 func TestWorkMove_ARequestThatIsCancelledStillFinishesTheWholeMove(t *testing.T) {
