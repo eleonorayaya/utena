@@ -21,6 +21,7 @@ echo "$n" >"$T/claude.n"
 pwd -P >>"$T/cwd"
 {
 	echo "claude $n"
+	echo "env $CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC $DISABLE_TELEMETRY"
 	for a in "$@"; do printf '[%s]\n' "$a"; done
 } >>"$T/log"
 line=$(sed -n "${n}p" "$T/claude.plan")
