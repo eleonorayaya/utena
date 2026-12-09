@@ -498,8 +498,8 @@ func TestWorkShow_OneItemWithItsNotesAndTasks(t *testing.T) {
 		"parent: ut-1\n"+
 		"after: ut-1.1 (First), ut-9\n"+
 		"notes:\n"+
-		"  pr=7\n"+
-		"  head=abc\n"+
+		"  1. pr=7\n"+
+		"  2. head=abc\n"+
 		"tasks:\n"+
 		"ID        STATUS  HOLDER    TITLE\nut-1.2.1  closed  -         Sub one\nut-1.2.2  open    ws.other  Sub two\n", stdout)
 	calls := p.args()
@@ -695,6 +695,72 @@ func TestWorkNoteTagClose_ExactArguments(t *testing.T) {
 		assert.Equal(t, 0, code, stderr)
 		assert.Equal(t, [][]string{p.call("ws.impl", "note", "ut-1", "--", "hi")}, p.args())
 	})
+}
+
+func TestWorkNote_EditAndRemoveByNumber(t *testing.T) {
+	t.Parallel()
+	withNotes := strings.TrimSuffix(item("ut-1", "T", "task", "open", "", ""), "}") + `,"notes":"first\nsecond\nthird"}`
+	tests := map[string]struct {
+		args []string
+		want []string
+	}{
+		"edit the second":  {[]string{"work", "note", "ut-1", "--edit", "2", "fixed"}, []string{"update", "ut-1", "--notes=first\nfixed\nthird"}},
+		"remove the first": {[]string{"work", "note", "ut-1", "--rm", "1"}, []string{"update", "ut-1", "--notes=second\nthird"}},
+		"remove the last":  {[]string{"work", "note", "ut-1", "--rm", "3"}, []string{"update", "ut-1", "--notes=first\nsecond"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			p.shim.ReplyFor("show", list(withNotes), "", 0)
+
+			code, stdout, stderr := p.run(tc.args...)
+
+			assert.Equal(t, 0, code, stderr)
+			assert.Empty(t, stdout)
+			assert.Equal(t, [][]string{p.call("owner", tc.want...)}, p.writes())
+		})
+	}
+
+	t.Run("the only note leaves none", func(t *testing.T) {
+		t.Parallel()
+		p := newProjectWorld(t, "host-a")
+		p.shim.ReplyFor("show", list(strings.TrimSuffix(item("ut-1", "T", "task", "open", "", ""), "}")+`,"notes":"only"}`), "", 0)
+
+		code, _, stderr := p.run("work", "note", "ut-1", "--rm", "1")
+
+		assert.Equal(t, 0, code, stderr)
+		assert.Equal(t, [][]string{p.call("owner", "update", "ut-1", "--notes=")}, p.writes())
+	})
+
+	t.Run("a number with no note writes nothing", func(t *testing.T) {
+		t.Parallel()
+		p := newProjectWorld(t, "host-a")
+		p.shim.ReplyFor("show", list(withNotes), "", 0)
+
+		code, _, stderr := p.run("work", "note", "ut-1", "--rm", "4")
+
+		assert.Equal(t, 2, code)
+		assert.Contains(t, stderr, "has 3 notes")
+		assert.Empty(t, p.writes())
+	})
+
+	for name, args := range map[string][]string{
+		"number zero":        {"work", "note", "ut-1", "--rm", "0"},
+		"edit without text":  {"work", "note", "ut-1", "--edit", "1"},
+		"edit and remove":    {"work", "note", "ut-1", "--edit", "1", "--rm", "2", "x"},
+		"remove with a text": {"work", "note", "ut-1", "--rm", "1", "x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+
+			code, _, _ := p.run(args...)
+
+			assert.Equal(t, 2, code)
+			assert.Empty(t, p.args())
+		})
+	}
 }
 
 func TestWorkNoteTagClose_BdAnswers(t *testing.T) {

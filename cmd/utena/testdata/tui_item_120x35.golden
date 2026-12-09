@@ -2,8 +2,8 @@
  Find the login server from the server address?
 
 WHAT IS ASKED ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-  The client would find the login server from the server address.
-  The stricter of the two bypass lists would win.
+  1. The client would find the login server from the server address.
+  2. The stricter of the two bypass lists would win.
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ▤ docs/login-plan.md

@@ -25,8 +25,10 @@ type tuiSource struct {
 	show    func(ctx context.Context, id string) (api.WorkShowResponse, error)
 	readDoc func(ctx context.Context, path string) ([]byte, error)
 	answer  func(ctx context.Context, id, answer, text string) error
-	open    func(ctx context.Context, url string) error
-	edit    func(ctx context.Context, editor, text string) tea.Cmd
+	// changeNote replaces note n of an item with text, or removes it when text is nil.
+	changeNote func(ctx context.Context, id string, n int, text *string) error
+	open       func(ctx context.Context, url string) error
+	edit       func(ctx context.Context, editor, text string) tea.Cmd
 
 	artifacts    func(ctx context.Context, id string) ([]api.Artifact, error)
 	readArtifact func(ctx context.Context, a api.Artifact) ([]byte, error)
@@ -75,6 +77,7 @@ type tuiItem struct {
 	docFail   string
 	link      int
 	ans       tuiAnswer
+	ne        tuiNoteEdit
 	artifacts []api.Artifact
 	artErr    string
 	waitsFor  []api.WorkItem
@@ -497,9 +500,14 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.listReply(msg)
 	case tuiAnswerMsg:
 		return m, m.answerReply(msg)
+	case tuiNoteMsg:
+		return m, m.noteEditReply(msg)
 	case tea.PasteMsg:
 		if m.answerTyping() || m.noteTyping() {
 			m.item.ans.add(msg.Content)
+		}
+		if m.noteEditing() && m.item.ne.mode == noteEditText {
+			m.item.ne.text += noteOneLine(msg.Content)
 		}
 	case tuiShowMsg:
 		if ok, cmd := m.answerChecked(msg); ok {
@@ -540,6 +548,9 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.screen == screenDoc && m.doc.typing {
 		return m.docTypeKey(k)
+	}
+	if m.noteEditing() {
+		return m.noteEditKey(k)
 	}
 	if m.answerTyping() || m.noteTyping() {
 		return m.answerTextKey(k)
@@ -695,6 +706,7 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
 		return m, m.openArtifact(&m.item, int(k.Text[0]-'1'))
 	case m.answerStart(k):
+	case m.noteEditStart(k):
 	case key.Matches(k, m.keys.goal):
 		if g, ok := m.goalByID(m.item.wait.goal.ID); ok {
 			return m, m.enterGoal(g, true)

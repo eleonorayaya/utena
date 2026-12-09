@@ -71,7 +71,7 @@ var skills = []skillDef{
 		description: "Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take/show/note/done/approve/send-back/new/assign/release/pause/watch; approvals and hand-over. Use when a task id is involved.",
 		prose:       skillWork,
 		owns:        []string{"work", "artifact"},
-		cap:         6400,
+		cap:         6600,
 	},
 	{
 		arg:         "agents",
