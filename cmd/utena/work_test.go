@@ -350,7 +350,7 @@ func TestWorkLs_ListLines(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, "STATE   TITLE     HOLDER   WAITS ON  PROJECT  ID\ngoal    A goal    -        -         alpha    ut-1\nactive    A task  ws.impl  -         alpha    ut-1.1\nready   A bug     -        -         a,b      ut-2\nready   No label  -        -         -        ut-3\n", stdout)
+	assert.Equal(t, "STATE   TITLE     HOLDER   WAITS ON  PROJECT  ID\nactive  A goal    -        -         alpha    ut-1\nactive    A task  ws.impl  -         alpha    ut-1.1\nready   A bug     -        -         a,b      ut-2\nready   No label  -        -         -        ut-3\n", stdout)
 }
 
 func rawTask(id, title, status, parent string, after ...string) string {
@@ -373,7 +373,7 @@ func TestWorkLs_TheTreeNamesWhatATaskWaitsOnWithNoShowCall(t *testing.T) {
 	code, stdout, stderr := p.run("work", "ls", "-p", "alpha")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "STATE    TITLE    HOLDER  WAITS ON          PROJECT  ID\ngoal     Goal     -       -                 alpha    ut-1\nwaiting    Build  -       Elsewhere (ut-7)  alpha    ut-1.1\n", stdout)
+	assert.Equal(t, "STATE    TITLE    HOLDER  WAITS ON          PROJECT  ID\nwaiting  Goal     -       -                 alpha    ut-1\nwaiting    Build  -       Elsewhere (ut-7)  alpha    ut-1.1\n", stdout)
 	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
@@ -396,7 +396,7 @@ func TestWorkLs_AllAsksBdForClosedItemsToo(t *testing.T) {
 	code, stdout, stderr := p.run("work", "ls", "--state", "all")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "STATE  TITLE   HOLDER  WAITS ON  PROJECT  ID\ngoal   Goal    -       -         alpha    ut-1\ndone     Plan  -       -         alpha    ut-1.1\n", stdout)
+	assert.Equal(t, "STATE  TITLE   HOLDER  WAITS ON  PROJECT  ID\nempty  Goal    -       -         alpha    ut-1\ndone     Plan  -       -         alpha    ut-1.1\n", stdout)
 	assert.Equal(t, [][]string{p.call("owner", "list", "--json", "--limit", "100", "--all", "--readonly")}, p.args())
 }
 
@@ -492,6 +492,7 @@ func TestWorkShow_OneItemWithItsNotesAndTasks(t *testing.T) {
 		"type: task\n"+
 		"project: alpha\n"+
 		"status: in_progress\n"+
+		"state: active\n"+
 		"holder: ws.impl\n"+
 		"tags: role:x,slow\n"+
 		"parent: ut-1\n"+
@@ -515,7 +516,7 @@ func TestWorkShow_AGoalWithNothingElse(t *testing.T) {
 
 	_, stdout, _ := p.run("work", "show", "ut-1")
 
-	assert.Equal(t, "ut-1\tGoal\ntype: goal\nproject: a,b\nstatus: open\nholder: -\ntags: -\n", stdout)
+	assert.Equal(t, "ut-1\tGoal\ntype: goal\nproject: a,b\nstatus: open\nstate: empty\nholder: -\ntags: -\n", stdout)
 }
 
 func TestWorkShow_ACloseReasonFollowsTheStatus(t *testing.T) {
@@ -524,10 +525,10 @@ func TestWorkShow_ACloseReasonFollowsTheStatus(t *testing.T) {
 		reason string
 		want   string
 	}{
-		"one line":     {`"close_reason":"merged in 7",`, "status: closed\nclose reason: merged in 7\nholder: -\n"},
-		"several":      {`"close_reason":"merged in 7\nfollow-up: ut-9",`, "status: closed\nclose reason:\n  merged in 7\n  follow-up: ut-9\nholder: -\n"},
-		"none":         {"", "status: closed\nholder: -\n"},
-		"an empty one": {`"close_reason":"",`, "status: closed\nholder: -\n"},
+		"one line":     {`"close_reason":"merged in 7",`, "status: closed\nstate: done\nclose reason: merged in 7\nholder: -\n"},
+		"several":      {`"close_reason":"merged in 7\nfollow-up: ut-9",`, "status: closed\nstate: done\nclose reason:\n  merged in 7\n  follow-up: ut-9\nholder: -\n"},
+		"none":         {"", "status: closed\nstate: done\nholder: -\n"},
+		"an empty one": {`"close_reason":"",`, "status: closed\nstate: done\nholder: -\n"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -1122,7 +1123,7 @@ func TestWorkShow_TextPrintsTheAgesAgainstTheClock(t *testing.T) {
 		created, updated, closed string
 		want                     string
 	}{
-		"just now":     {"2026-12-05T11:59:30Z", "2026-12-05T11:59:30Z", "", "status: open\ncreated: just now\nupdated: just now\nholder: -\n"},
+		"just now":     {"2026-12-05T11:59:30Z", "2026-12-05T11:59:30Z", "", "status: open\nstate: ready\ncreated: just now\nupdated: just now\nholder: -\n"},
 		"minutes":      {"2026-12-05T11:15:00Z", "2026-12-05T11:59:00Z", "", "created: 45 m ago\nupdated: 1 m ago\n"},
 		"hours":        {"2026-12-05T09:30:00Z", "2026-12-05T10:00:00Z", "", "created: 2 h ago\nupdated: 2 h ago\n"},
 		"days":         {"2026-12-02T11:00:00Z", "2026-12-04T12:00:00Z", "", "created: 3 d ago\nupdated: 1 d ago\n"},

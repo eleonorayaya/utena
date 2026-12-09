@@ -102,7 +102,7 @@ func TestWorkShow_APausedItemSaysSoBeforeTheHolder(t *testing.T) {
 	code, stdout, stderr := p.run("work", "show", "ut-1.2")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Contains(t, stdout, "status: open\npaused: waiting for the vendor (ut-g5)\nholder: ws.impl\n")
+	assert.Contains(t, stdout, "status: open\nstate: active\npaused: waiting for the vendor (ut-g5)\nholder: ws.impl\n")
 }
 
 func TestWorkShow_AnItemThatIsNotPausedHasNoPausedLine(t *testing.T) {

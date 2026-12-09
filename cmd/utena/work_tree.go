@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,20 +57,25 @@ func buildWorkTree(list api.WorkListResponse) workTree {
 	}
 	sortByID(roots)
 	sortByID(detached)
-	row := func(it api.WorkItem, task bool) treeRow {
+	row := func(it api.WorkItem, task bool, state func(waits []string) string) treeRow {
 		waits := waitsOn(it, known)
-		return treeRow{item: it, task: task, state: treeState(it, waits), waits: waits, blocked: paused(it, known)}
+		return treeRow{item: it, task: task, state: state(waits), waits: waits, blocked: paused(it, known)}
 	}
 	var tree workTree
 	for _, goal := range roots {
-		g := treeGoal{goal: row(goal, false)}
+		goalWaits := waitsOn(goal, known)
+		g := treeGoal{}
+		var taskStates []string
 		for _, task := range inAfterOrder(children[goal.ID]) {
-			g.tasks = append(g.tasks, row(task, true))
+			r := row(task, true, func(waits []string) string { return taskState(task, len(waits) > 0, goalIsWaiting(goal, goalWaits)) })
+			g.tasks = append(g.tasks, r)
+			taskStates = append(taskStates, r.state)
 		}
+		g.goal = row(goal, false, func([]string) string { return rollupState(goal, goalWaits, taskStates) })
 		tree.goals = append(tree.goals, g)
 	}
 	for _, task := range detached {
-		tree.detached = append(tree.detached, row(task, false))
+		tree.detached = append(tree.detached, row(task, false, func(waits []string) string { return taskState(task, len(waits) > 0, false) }))
 	}
 	return tree
 }
@@ -119,18 +125,72 @@ func joinWaits(waits []string) string {
 	return strings.Join(waits, "; ")
 }
 
-func treeState(it api.WorkItem, waits []string) string {
+// Every item has one of five states: ready, active, waiting, empty or done.
+// A goal's own wait is its open items in after, as for a task.
+func goalIsWaiting(goal api.WorkItem, waits []string) bool {
+	return goal.Status != "closed" && len(waits) > 0
+}
+
+func taskState(it api.WorkItem, waiting, goalWaiting bool) string {
 	switch {
-	case it.Type == "goal":
-		return "goal"
 	case it.Status == "closed":
 		return "done"
 	case it.Status == "in_progress" || it.Assignee != "":
 		return "active"
-	case len(waits) > 0:
+	case waiting, goalWaiting:
 		return "waiting"
 	}
 	return "ready"
+}
+
+// rollupState rolls up taskStates, the states of the goal's tasks (done ones are skipped).
+func rollupState(goal api.WorkItem, waits, taskStates []string) string {
+	switch {
+	case goal.Status == "closed":
+		return "done"
+	case len(waits) > 0:
+		return "waiting"
+	case goal.Status == "in_progress" || goal.Assignee != "":
+		return "active"
+	}
+	open := slices.DeleteFunc(slices.Clone(taskStates), func(s string) bool { return s == "done" })
+	switch {
+	case len(open) == 0:
+		return "empty"
+	case slices.Contains(open, "active"):
+		return "active"
+	case slices.Contains(open, "ready"):
+		return "ready"
+	}
+	return "waiting"
+}
+
+// showState is the state of the item of a work show answer. A goal's tasks are
+// the children shown; a task of it waits when an item it follows is not known
+// to be closed.
+func showState(shown api.WorkShowResponse) string {
+	it := shown.Item
+	known := map[string]api.WorkItem{}
+	for _, w := range shown.WaitingOn {
+		known[w.ID] = w
+	}
+	waits := waitsOn(it, known)
+	if it.Type != "goal" {
+		return taskState(it, len(waits) > 0, false)
+	}
+	siblings := map[string]api.WorkItem{}
+	for _, t := range shown.Tasks {
+		siblings[t.ID] = t
+	}
+	var states []string
+	for _, t := range shown.Tasks {
+		waiting := slices.ContainsFunc(t.After, func(id string) bool {
+			s, ok := siblings[id]
+			return !ok || s.Status != "closed"
+		})
+		states = append(states, taskState(t, waiting, goalIsWaiting(it, waits)))
+	}
+	return rollupState(it, waits, states)
 }
 
 func inAfterOrder(tasks []api.WorkItem) []api.WorkItem {
