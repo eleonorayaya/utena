@@ -71,6 +71,17 @@ func (s *Store) Holds(ctx context.Context, principal, resource, action string, t
 	return n > 0, err
 }
 
+// starScopes are the "X.*" scopes who holds for the resource and action.
+func (s *Store) starScopes(ctx context.Context, principal, resource, action string) ([]string, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var out []string
+	err := s.db.Gorm().WithContext(ctx).Model(&model.Grant{}).
+		Where("principal = ? AND resource = ? AND action = ? AND scope LIKE ?", principal, resource, action, "%"+starSuffix).
+		Pluck("scope", &out).Error
+	return out, err
+}
+
 func (s *Store) Covering(ctx context.Context, principal, resource, action, wanted string) ([]model.Grant, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()

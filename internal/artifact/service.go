@@ -82,6 +82,9 @@ func (s *Service) Add(ctx context.Context, c assignment.Caller, item, name, ctyp
 	if _, err := s.assignments.Item(ctx, c, item); err != nil {
 		return api.Artifact{}, err
 	}
+	if err := s.assignments.PermitWork(ctx, c, "artifact new", item); err != nil {
+		return api.Artifact{}, err
+	}
 	key := model.NewID()
 	sum := sha256.New()
 	in := &exactReader{r: io.TeeReader(body, sum), left: size}
@@ -187,10 +190,20 @@ func (s *Service) Open(ctx context.Context, item, name string, version int) (api
 }
 
 func (s *Service) Remove(ctx context.Context, c assignment.Caller, item, name string, version int) error {
-	if c.IsAgent() {
+	rows, err := s.pick(ctx, item, name, version)
+	if err == nil {
+		needs := make([]grant.Need, len(rows))
+		for i, r := range rows {
+			needs[i] = grant.ArtifactDeleteNeed(item, name, r.Version)
+		}
+		if perr := s.assignments.Checker().Require(ctx, c.Actor, "artifact rm", "artifact", item+"/"+name, needs...); perr != nil {
+			return perr
+		}
+	}
+	// Until grants are enforced an agent is still refused here, as before.
+	if c.IsAgent() && !s.assignments.Enforcing() {
 		return invalid("artifact rm is for the owner, not for an agent")
 	}
-	rows, err := s.pick(ctx, item, name, version)
 	if err != nil {
 		return err
 	}

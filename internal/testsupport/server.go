@@ -103,12 +103,23 @@ func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
 	t.Helper()
 	db := NewMigratedDBWith(t, s)
 	logger := Logger()
-	srv := httptest.NewServer(server.NewHandler(logger, Token, Controllers(db, logger, w.Client, artifact.NewFakeObjects())...))
+	if s.Log != nil {
+		logger = slog.New(slog.NewTextHandler(s.Log, nil))
+	}
+	mode := grant.Mode(s.Permissions)
+	if mode == "" {
+		mode = grant.ModeLog
+	}
+	srv := httptest.NewServer(server.NewHandler(logger, Token, ControllersWith(db, logger, w.Client, artifact.NewFakeObjects(), mode)...))
 	t.Cleanup(srv.Close)
 	return &UtenaServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), Work: w, srv: srv}
 }
 
 func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects) []server.Controller {
+	return ControllersWith(db, logger, wc, objects, grant.ModeLog)
+}
+
+func ControllersWith(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects, mode grant.Mode) []server.Controller {
 	hosts := host.NewService(host.NewStore(db))
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	rosters := roster.NewService(roster.NewStore(db), hosts)
@@ -116,7 +127,7 @@ func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects 
 	projects := project.NewService(project.NewStore(db), hosts, repos, wc, grantStore)
 	people := person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() })
 	wc.WithNames(person.NameLookup(people))
-	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people, grantStore)
+	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people, grantStore, grant.NewChecker(grantStore, mode, logger)).WithLogger(logger)
 	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize, grantStore)
 	grants := grant.NewService(grantStore, rosters, func() time.Time { return time.Now().UTC() })
 	return []server.Controller{
@@ -128,7 +139,7 @@ func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects 
 		assignment.NewController(assignments, logger),
 		assignment.NewWorkController(assignments, logger),
 		artifact.NewController(artifacts, logger),
-		grant.NewController(grants, assignments.Actor, logger),
+		grant.NewController(grants, assignments.Actor, assignments.GrantCheck, logger),
 	}
 }
 

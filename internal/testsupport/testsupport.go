@@ -1,6 +1,7 @@
 package testsupport
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -39,6 +40,28 @@ const (
 type Settings struct {
 	MaxConnections int
 	Timeout        time.Duration
+	// Permissions is the server's mode, "log" (the default) or "enforce".
+	Permissions string
+	// Log, when set, receives the server's log.
+	Log io.Writer
+}
+
+// LogBuffer is a writer that a test can read while the server writes to it.
+type LogBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *LogBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *LogBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func (s Settings) withDefaults() Settings {

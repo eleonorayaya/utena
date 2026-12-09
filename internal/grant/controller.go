@@ -15,20 +15,25 @@ import (
 
 type Resolve func(ctx context.Context, header string) (string, error)
 
+// Report says which of today's needs are covered; the assignment service, which reads the work, makes it.
+type Report func(ctx context.Context) (api.GrantCheckResponse, error)
+
 type Controller struct {
 	service *Service
+	report  Report
 	resolve Resolve
 	logger  *slog.Logger
 }
 
-func NewController(service *Service, resolve Resolve, logger *slog.Logger) *Controller {
-	return &Controller{service: service, resolve: resolve, logger: logger}
+func NewController(service *Service, resolve Resolve, report Report, logger *slog.Logger) *Controller {
+	return &Controller{service: service, resolve: resolve, report: report, logger: logger}
 }
 
 func (c *Controller) Routes() chi.Router {
 	r := chi.NewRouter()
 	r.Post("/grants", c.Add)
 	r.Get("/grants", c.List)
+	r.Get("/grants/check", c.Check)
 	r.Delete("/grants/{id}", c.Remove)
 	return r
 }
@@ -78,6 +83,18 @@ func (c *Controller) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render.JSON(w, http.StatusOK, api.ListGrantsResponse{Grants: grants})
+}
+
+func (c *Controller) Check(w http.ResponseWriter, r *http.Request) {
+	if _, ok := c.caller(w, r); !ok {
+		return
+	}
+	out, err := c.report(r.Context())
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, out)
 }
 
 func (c *Controller) Remove(w http.ResponseWriter, r *http.Request) {
