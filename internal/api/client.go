@@ -35,6 +35,25 @@ type Client struct {
 	unset    error
 	reject   string
 	caller   string
+	user     *string
+}
+
+// AsUser is a copy of the client that names user in the Utena-User header instead of the OS user,
+// and none when user is empty. An agent's client (WithCaller) sends none whatever user says.
+func (c *Client) AsUser(user string) *Client {
+	cp := *c
+	cp.user = &user
+	return &cp
+}
+
+func (c *Client) username() string {
+	if c.user != nil {
+		if personPattern.MatchString(*c.user) {
+			return *c.user
+		}
+		return ""
+	}
+	return OSUsername()
 }
 
 func NewUnsetClient(err error) *Client { return &Client{unset: err} }
@@ -105,6 +124,8 @@ func (c *Client) send(ctx context.Context, timeout time.Duration, method, path s
 	}
 	if c.caller != "" {
 		req.Header.Set(CallerHeader, c.caller)
+	} else if name := c.username(); name != "" {
+		req.Header.Set(UserHeader, name)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

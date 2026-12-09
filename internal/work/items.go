@@ -296,7 +296,7 @@ func (c *Client) Show(ctx context.Context, who, id string) (Item, error) {
 	if err != nil {
 		return Item{}, fmt.Errorf("show %s: %w", id, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return Item{}, fmt.Errorf("show %s: %w", id, err)
 	}
@@ -334,7 +334,7 @@ func (c *Client) Children(ctx context.Context, who, id string) ([]Item, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the children of %s: %w", id, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("list the children of %s: %w", id, err)
 	}
@@ -376,6 +376,22 @@ func listLabels(o ListOptions) ([]string, error) {
 }
 
 func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, error) {
+	items, err := c.list(ctx, who, o)
+	if err != nil || o.Kind != ListMine || c.alias == "" || who != c.alias {
+		return items, err
+	}
+	stored, err := c.list(ctx, actor, o)
+	if err != nil {
+		return nil, err
+	}
+	items = mergeByID(items, stored)
+	if len(items) > ListLimit {
+		items = items[:ListLimit]
+	}
+	return items, nil
+}
+
+func (c *Client) list(ctx context.Context, who string, o ListOptions) ([]Item, error) {
 	labels, err := listLabels(o)
 	if err != nil {
 		return nil, err
@@ -401,7 +417,7 @@ func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, e
 	if err != nil {
 		return nil, fmt.Errorf("list work: %w", err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("list work: %w", err)
 	}
@@ -781,7 +797,7 @@ func (c *Client) ClaimReady(ctx context.Context, who, goal string, tags []string
 	if err != nil {
 		return nil, fmt.Errorf("claim a ready task of %s: %w", goal, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("claim a ready task of %s: %w", goal, err)
 	}
@@ -797,7 +813,7 @@ func (c *Client) InProgress(ctx context.Context, who, project string) ([]Item, e
 	if err != nil {
 		return nil, fmt.Errorf("list the tasks in progress of %s: %w", project, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("list the tasks in progress of %s: %w", project, err)
 	}
@@ -917,7 +933,7 @@ func (c *Client) readItems(ctx context.Context, who, what string, args []string)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}

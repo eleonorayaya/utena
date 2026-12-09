@@ -52,7 +52,7 @@ func columnNames(t *testing.T, db *database.DB, table string, among ...string) [
 	return out
 }
 
-var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal", "0008_artifacts"}
+var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal", "0008_artifacts", "0009_grants"}
 
 func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 	t.Parallel()
@@ -430,3 +430,45 @@ func TestMigrate_0006DeletingAnAgentRemovesItsTagsAndAnAssignmentBlocksItsWorksp
 func testSQLitePath(t *testing.T) string { return filepath.Join(t.TempDir(), "record.db") }
 
 func jsonBody(s string) *strings.Reader { return strings.NewReader(s) }
+
+func TestMigrate_0009CreatesGrantsWithTheirIndexesAndTheCascade(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewMigratedDB(t)
+	g := db.Gorm()
+
+	table := testsupport.Schema(t, db)["grants"]
+	var columns []string
+	for _, c := range table.Columns {
+		columns = append(columns, c.Name)
+	}
+	assert.ElementsMatch(t, []string{"id", "principal", "resource", "scope", "action", "granted_by", "parent", "source", "created_at"}, columns)
+	notNull := map[string]bool{}
+	for _, c := range table.Columns {
+		notNull[c.Name] = c.NotNull
+	}
+	assert.Equal(t, map[string]bool{"id": true, "principal": true, "resource": true, "scope": true, "action": true, "granted_by": false, "parent": false, "source": true, "created_at": true}, notNull)
+	indexes := map[string]bool{}
+	for _, i := range table.Indexes {
+		if i.Name == "grants_principal_idx" || i.Name == "grants_parent_idx" || i.Name == "grants_root_idx" {
+			indexes[i.Name] = i.Unique
+		}
+	}
+	assert.Equal(t, map[string]bool{"grants_principal_idx": false, "grants_parent_idx": false, "grants_root_idx": true}, indexes)
+	assert.Equal(t, []testsupport.ForeignKey{{Columns: []string{"parent"}, Target: "grants(id)", OnDelete: "cascade"}}, table.ForeignKeys)
+
+	insert := func(id, principal, resource, source string, parent any) error {
+		return g.Exec("INSERT INTO grants (id, principal, resource, scope, action, parent, source, created_at) VALUES (?, ?, ?, 'all', 'create', ?, ?, CURRENT_TIMESTAMP)", id, principal, resource, parent, source).Error
+	}
+	require.NoError(t, insert("g1", "person:ann", "hosts", "person", nil))
+	assert.Error(t, insert("g2", "person:ann", "hosts", "person", nil), "a root grant is unique")
+	assert.NoError(t, insert("g3", "person:bob", "hosts", "person", nil))
+	assert.Error(t, insert("g4", "person:ann", "pets", "person", nil), "the resource is one of the seven")
+	assert.Error(t, insert("g5", "person:ann", "repos", "owner", nil), "the source is one of the three")
+	require.NoError(t, insert("c1", "person:ann", "hosts", "delegation", "g1"), "a copy may repeat its parent's triple")
+	require.NoError(t, insert("c2", "person:ann", "hosts", "delegation", "g1"))
+	assert.Equal(t, []string{"c1", "c2", "g1", "g3"}, strs(t, g, "SELECT id FROM grants ORDER BY id"))
+
+	require.NoError(t, g.Exec("DELETE FROM grants WHERE id = 'g1'").Error)
+
+	assert.Equal(t, []string{"g3"}, strs(t, g, "SELECT id FROM grants ORDER BY id"), "the copies go with their parent")
+}

@@ -13,6 +13,7 @@ import (
 
 const (
 	CallerHeader  = "Utena-Agent"
+	UserHeader    = "Utena-User"
 	WorkListLimit = 100
 )
 

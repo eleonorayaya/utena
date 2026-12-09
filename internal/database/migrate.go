@@ -222,6 +222,25 @@ var migrations = []migration{
 			`CREATE UNIQUE INDEX artifact_versions_artifact_id_version_idx ON artifact_versions (artifact_id, version)`,
 		},
 	},
+	{
+		version: "0009_grants",
+		portable: []string{
+			`CREATE TABLE grants (
+				id text PRIMARY KEY,
+				principal text NOT NULL,
+				resource text NOT NULL CHECK (resource IN ('projects', 'repos', 'hosts', 'workspaces', 'agents', 'work', 'artifacts')),
+				scope text NOT NULL,
+				action text NOT NULL,
+				granted_by text,
+				parent text REFERENCES grants (id) ON DELETE CASCADE,
+				source text NOT NULL CHECK (source IN ('event', 'delegation', 'person')),
+				created_at {timestamp} NOT NULL
+			)`,
+			`CREATE INDEX grants_principal_idx ON grants (principal)`,
+			`CREATE INDEX grants_parent_idx ON grants (parent)`,
+			`CREATE UNIQUE INDEX grants_root_idx ON grants (principal, resource, scope, action) WHERE parent IS NULL`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

@@ -511,3 +511,23 @@ func TestWorkClose_AnAnswerRefusesAnOrdinaryTaskAndForce(t *testing.T) {
 	require.ErrorAs(t, w.c.AnswerWork(ctx, "ut-1.1", "maybe", ""), &apiErr)
 	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
 }
+
+func TestWorkCaller_AHandedOverServerReadsTheOwnerAsThePersonAndAssignsToThem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.utena.Work.Client.WithOwnerAlias("person:ann")
+	w.utena.Work.Shim.Reply(items(workItem("ut-1.2", "task", "")), "", 0)
+	ctx := context.Background()
+
+	require.NoError(t, w.c.AssignWorkToPerson(ctx, "ut-1.2", "owner"))
+	require.NoError(t, w.c.AsUser("ann").AssignWorkToPerson(ctx, "ut-1.2", "me"))
+	require.NoError(t, w.c.AsUser("").AssignWorkToPerson(ctx, "ut-1.2", "bob"))
+
+	var claims []string
+	for _, c := range w.utena.Work.Shim.Calls() {
+		if len(c.Args) > 4 && c.Args[4] == "update" {
+			claims = append(claims, c.Args[1])
+		}
+	}
+	assert.Equal(t, []string{"person:ann", "person:ann", "person:bob"}, claims)
+}
