@@ -126,9 +126,16 @@ func init() {
 		require.Equal(t, 0, res.Code, res.Stderr)
 		assert.Contains(t, res.Stdout, "ut-1.1")
 		assert.NotContains(t, res.Stdout, "closed")
+		assert.Contains(t, res.Stdout, "in_progress", "the status is not closed")
 		calls := e.BdCalls()
 		require.Len(t, calls, 1)
 		assert.Equal(t, e.BdCall(who, "list", "--json", "--limit", "100", "-l", "utena:approver:"+who, "-l", "utena:done", "--readonly"), calls[0])
+
+		// The tree of the whole list names its state: approval, ahead of active.
+		res = e.Run("work", "ls", "--state", "all")
+
+		require.Equal(t, 0, res.Code, res.Stderr)
+		assert.Equal(t, "approval", stateOf(t, res.Stdout, "ut-1.1"))
 	})
 
 	add("approval: work show says who the approver is and that it awaits approval", func(t *testing.T, e *env) {
