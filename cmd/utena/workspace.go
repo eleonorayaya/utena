@@ -24,7 +24,7 @@ func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLooku
 func newAgent(stderr io.Writer, service *workspace.Service, client *api.Client, lookup hostLookup, claims *claimHook) *cobra.Command {
 	group := &cobra.Command{Use: "agent", Short: "Start coding agents in a workspace"}
 	groupOnly(group, stderr)
-	group.AddCommand(newAgentNew(service, lookup), renamedCommand(func() *cobra.Command { return newAgentNew(service, lookup) }, "run", "agent run", "agent new"), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentLog(service, lookup), newAgentAnswer(service, lookup), newAgentRm(service, lookup, claims), newAgentPark(service, client, lookup), newAgentResume(service, lookup))
+	group.AddCommand(newAgentNew(service, lookup, claims), renamedCommand(func() *cobra.Command { return newAgentNew(service, lookup, claims) }, "run", "agent run", "agent new"), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentLog(service, lookup), newAgentAnswer(service, lookup), newAgentRm(service, lookup, claims), newAgentPark(service, client, lookup), newAgentResume(service, lookup))
 	return group
 }
 
