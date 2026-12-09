@@ -21,7 +21,7 @@ func TestCaller_ALoginWithOnlyAUuidForASubjectIsRefusedNotNamedByIt(t *testing.T
 
 	_, err := svc.Caller(api.WithSubject(context.Background(), uuid), "")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "the login has no usable name")
+	assert.Contains(t, err.Error(), "the login has no usable name: give the account a username at the provider")
 
 	got, err := svc.Caller(api.WithUsername(api.WithSubject(context.Background(), uuid), "ann"), "")
 	require.NoError(t, err)

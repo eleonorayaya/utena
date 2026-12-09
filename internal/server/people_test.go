@@ -16,6 +16,8 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/artifact"
+	"github.com/eleonorayaya/utena/internal/database"
+	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/oidc"
 	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/testsupport"
@@ -28,6 +30,7 @@ type peopleWorld struct {
 	v       *oidc.Verifier
 	handler http.Handler
 	work    *testsupport.Work
+	db      *database.DB
 	logs    *bytes.Buffer
 }
 
@@ -39,8 +42,15 @@ func newPeopleWorld(t *testing.T) *peopleWorld {
 	v, err := oidc.NewVerifier(context.Background(), oidc.Settings{Issuer: p.URL, Audience: oidcAudience, Timeout: 2 * time.Second}, p.Client(), time.Now, logger)
 	require.NoError(t, err)
 	w := testsupport.NewWork(t)
-	controllers := testsupport.Controllers(testsupport.NewMigratedDB(t), logger, w.Client, artifact.NewFakeObjects())
-	return &peopleWorld{p: p, v: v, handler: server.NewAuthHandler(logger, v, controllers...), work: w, logs: logs}
+	db := testsupport.NewMigratedDB(t)
+	controllers := testsupport.Controllers(db, logger, w.Client, artifact.NewFakeObjects())
+	return &peopleWorld{p: p, v: v, handler: server.NewAuthHandler(logger, v, controllers...), work: w, db: db, logs: logs}
+}
+
+// know makes a person someone the server has seen sign in.
+func (w *peopleWorld) know(t *testing.T, name string) {
+	t.Helper()
+	require.NoError(t, w.db.Gorm().Create(&model.Person{Name: name, FirstSeen: time.Now(), LastSeen: time.Now()}).Error)
 }
 
 func (w *peopleWorld) login(sub, username string) string {
@@ -153,6 +163,8 @@ func TestWorkAssign_APersonHoldsAReadyTaskAsTheyAreNamed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := newPeopleWorld(t)
+			w.know(t, "bob")
+			w.know(t, "bob.smith")
 			w.work.Shim.ReplyFor("show", readyTask, "", 0)
 
 			rec := w.request(t, "POST", "/work/ut-1.1/assign", w.login("user-1", "ann"), "", `{"person":"`+tc.person+`"}`)

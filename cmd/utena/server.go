@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -25,6 +26,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/oidc"
+	"github.com/eleonorayaya/utena/internal/person"
 	"github.com/eleonorayaya/utena/internal/project"
 	"github.com/eleonorayaya/utena/internal/repo"
 	"github.com/eleonorayaya/utena/internal/roster"
@@ -178,7 +180,9 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				workClient.WithOwnerAlias(handedOver)
 			}
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
-			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient)
+			people := person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() })
+			workClient.WithNames(person.NameLookup(people))
+			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people)
 			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue())
 			controllers := []server.Controller{
 				health.NewController(health.NewService(health.Database(db), health.Check{Name: "work", Probe: workAPI}, health.Check{Name: "artifacts", Probe: artifacts}), logger),
@@ -211,7 +215,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	flagArtifacts.RegisterFlags(cmd.Flags())
 	bd := newServerBD(stderr, env)
 	bd.Hidden = true
-	cmd.AddCommand(bd, newServerHandOver(stderr, env))
+	cmd.AddCommand(bd, newServerHandOver(stderr, env), newServerRenamePerson(stderr, env))
 	return cmd
 }
 

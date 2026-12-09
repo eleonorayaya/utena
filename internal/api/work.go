@@ -149,6 +149,10 @@ type WorkShowResponse struct {
 	WaitingOn []WorkItem `json:"waiting_on"`
 }
 
+type WorkUnassignRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
 type WorkNoteRequest struct {
 	Text string `json:"text"`
 }
@@ -329,6 +333,10 @@ func (c *Client) TakeNextWork(ctx context.Context) ([]WorkItem, error) {
 
 func (c *Client) ReleaseWork(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodPost, workItemPath(id)+"/release", nil, nil)
+}
+
+func (c *Client) UnassignWork(ctx context.Context, id, reason string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/unassign", WorkUnassignRequest{Reason: reason}, nil)
 }
 
 func (c *Client) WorkspaceClaims(ctx context.Context, workspace string) (ClaimsResponse, error) {

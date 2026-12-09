@@ -74,7 +74,7 @@ func (c *Client) Release(ctx context.Context, it Item) error {
 	if it.Marked() {
 		return MarkedRelease(it.ID)
 	}
-	if err := c.Unclaim(ctx, it.Assignee, it.ID); err != nil {
+	if err := c.Unclaim(ctx, it.Holder(), it.ID); err != nil {
 		return err
 	}
 	if it.HasTag(TagStuck) {

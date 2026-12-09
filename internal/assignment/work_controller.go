@@ -47,6 +47,7 @@ func (c *WorkController) Routes() chi.Router {
 	r.Post("/work/{id}/move", c.Move)
 	r.Post("/work/{id}/assign", c.Assign)
 	r.Post("/work/{id}/release", c.Release)
+	r.Post("/work/{id}/unassign", c.Unassign)
 	r.Post("/work/{id}/take", c.Take)
 	r.Get("/workspaces/{workspace}/claims", c.Claims)
 	r.Post("/workspaces/{workspace}/release", c.ReleaseWorkspace)
@@ -292,6 +293,18 @@ func (c *WorkController) Release(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.done(w, r, c.service.ReleaseWork(r.Context(), who, chi.URLParam(r, "id")))
+}
+
+func (c *WorkController) Unassign(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkUnassignRequest
+	if !c.decode(w, r, &req, `"reason"`) {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.UnassignWork(r.Context(), who, chi.URLParam(r, "id"), req.Reason))
 }
 
 func (c *WorkController) Take(w http.ResponseWriter, r *http.Request) {

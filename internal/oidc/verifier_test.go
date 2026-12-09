@@ -291,3 +291,36 @@ func TestNewVerifier_StartupFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestVerifier_ANameFromTheUsernameClaimOrUserinfoIsCachedAndFailuresAreRemembered(t *testing.T) {
+	t.Parallel()
+	p := oidc.NewFakeProvider(t, audience)
+	clk := newClock()
+	p.SetClock(clk.Now)
+	v, err := oidc.NewVerifier(context.Background(), oidc.Settings{Issuer: p.URL, Audience: audience, Timeout: 2 * time.Second}, p.Client(), clk.Now, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)))
+	require.NoError(t, err)
+	bearer := func(sub, name string) string {
+		return "Bearer " + p.Sign(p.KeyID(), p.Claims(sub, name, time.Hour))
+	}
+	who := func(auth string) string {
+		_, name, reason := v.Authenticate(context.Background(), auth)
+		require.Empty(t, reason)
+		return name
+	}
+
+	assert.Equal(t, "ann", who(bearer("s1", "ann")), "a claim needs no userinfo")
+	assert.Zero(t, p.UserinfoCalls())
+
+	p.SetUserinfo("bob", false)
+	assert.Equal(t, "bob", who(bearer("s2", "")))
+	assert.Equal(t, "bob", who(bearer("s2", "")))
+	assert.Equal(t, 1, p.UserinfoCalls(), "the answer is kept")
+
+	p.SetUserinfo("", true)
+	assert.Empty(t, who(bearer("s3", "")))
+	assert.Empty(t, who(bearer("s3", "")))
+	assert.Equal(t, 2, p.UserinfoCalls(), "a failure is kept too")
+	clk.Advance(time.Minute)
+	p.SetUserinfo("cy", false)
+	assert.Equal(t, "cy", who(bearer("s3", "")), "asked again after the failure expires")
+}

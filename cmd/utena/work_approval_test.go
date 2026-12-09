@@ -274,6 +274,7 @@ func TestWorkAssign_PrincipalForms(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
 			p.team()
+			p.know("bob")
 			p.shim.ReplyFor("show", list(tc.show), "", 0)
 			p.shim.ReplyFor("update", "", "", 0)
 
@@ -307,6 +308,7 @@ func TestWorkAssign_ABadPrincipalIsAUsageErrorAndAGoalToAPersonIsRefused(t *test
 	}
 	assert.Empty(t, p.args())
 
+	p.know("bob")
 	p.shim.ReplyFor("show", list(goalJSON("ut-1", "project:alpha")), "", 0)
 	code, _, stderr := p.run("work", "assign", "ut-1", "person:bob")
 	assert.Equal(t, 1, code, stderr)
