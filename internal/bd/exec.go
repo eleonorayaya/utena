@@ -102,7 +102,7 @@ func (x *Exec) down() error { return &ServerDownError{Host: x.host, Port: x.port
 
 func (x *Exec) metadata() string { return filepath.Join(x.dir, ".beads", "metadata.json") }
 
-const ServerRetryInterval = time.Second
+const serverRetryInterval = time.Second
 
 func (x *Exec) Addr() string { return net.JoinHostPort(x.host, strconv.Itoa(x.port)) }
 
@@ -127,7 +127,7 @@ func (x *Exec) WaitForServer(ctx context.Context, sleep func(context.Context, ti
 			waited = true
 			onFirstFail()
 		}
-		if err := sleep(ctx, ServerRetryInterval); err != nil {
+		if err := sleep(ctx, serverRetryInterval); err != nil {
 			return waited, err
 		}
 	}
