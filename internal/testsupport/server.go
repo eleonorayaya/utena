@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/database"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/model"
@@ -116,6 +117,7 @@ func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects 
 	wc.WithNames(person.NameLookup(people))
 	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people)
 	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize)
+	grants := grant.NewService(grant.NewStore(db), rosters, func() time.Time { return time.Now().UTC() })
 	return []server.Controller{
 		health.NewController(health.NewService(health.Database(db)), logger),
 		host.NewController(hosts, logger),
@@ -125,6 +127,7 @@ func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects 
 		assignment.NewController(assignments, logger),
 		assignment.NewWorkController(assignments, logger),
 		artifact.NewController(artifacts, logger),
+		grant.NewController(grants, assignments.Actor, logger),
 	}
 }
 

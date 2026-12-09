@@ -16,6 +16,7 @@ const (
 	Conflict     Category = "conflict"
 	Unavailable  Category = "unavailable"
 	Unauthorized Category = "unauthorized"
+	Forbidden    Category = "forbidden"
 	Internal     Category = "internal"
 )
 
@@ -52,6 +53,8 @@ func Status(category Category) int {
 		return http.StatusConflict
 	case Unauthorized:
 		return http.StatusUnauthorized
+	case Forbidden:
+		return http.StatusForbidden
 	case Unavailable:
 		return http.StatusServiceUnavailable
 	default:
@@ -77,7 +80,7 @@ func Render(ctx context.Context, logger *slog.Logger, w http.ResponseWriter, err
 	}
 	category, message := appErr.Category, appErr.Message
 	switch category {
-	case NotFound, Invalid, Conflict, Unauthorized:
+	case NotFound, Invalid, Conflict, Unauthorized, Forbidden:
 	case Unavailable:
 		logger.WarnContext(ctx, "request failed", "category", string(category), "error", err)
 	default:

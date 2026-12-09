@@ -142,6 +142,11 @@ func refusal(err error) bool {
 	return apiErr.Category == apperror.NotFound || apiErr.Category == apperror.Conflict
 }
 
+func forbidden(err error) bool {
+	var apiErr *api.Error
+	return errors.As(err, &apiErr) && apiErr.Category == apperror.Forbidden
+}
+
 func notFound(err error) bool {
 	var apiErr *api.Error
 	return errors.As(err, &apiErr) && apiErr.Category == apperror.NotFound
