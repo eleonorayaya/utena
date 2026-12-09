@@ -255,7 +255,18 @@ func (m *tuiModel) openTasks(g tuiGoal) []tuiTask {
 func (m *tuiModel) visGoals() []tuiGoal {
 	var out []tuiGoal
 	for _, g := range m.data.goals {
-		if m.matches(screenGoals, g.item.Title, g.item.Notes) || len(m.openTasks(g)) > 0 {
+		if !g.paused && (m.matches(screenGoals, g.item.Title, g.item.Notes) || len(m.openTasks(g)) > 0) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// pausedGoals is the goals with an open pause of their own: dim, at the bottom of Goals, not in the tree.
+func (m *tuiModel) pausedGoals() []tuiGoal {
+	var out []tuiGoal
+	for _, g := range m.data.goals {
+		if g.paused && m.matches(screenGoals, g.item.Title, g.item.Notes) {
 			out = append(out, g)
 		}
 	}
@@ -269,6 +280,9 @@ func (m *tuiModel) goalRowIDs() []string {
 	for _, g := range m.visGoals() {
 		ids = append(ids, g.item.ID)
 		ids = append(ids, taskIDs(m.openTasks(g))...)
+	}
+	for _, g := range m.pausedGoals() {
+		ids = append(ids, g.item.ID)
 	}
 	return append(ids, taskIDs(m.goalsPaused())...)
 }

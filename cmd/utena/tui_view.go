@@ -532,8 +532,16 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 			blocks = append(blocks, []string{m.taskLine(p, t.item.ID == m.goals.id, w, t, "  ", m.expanded[t.item.ID])})
 		}
 	}
-	if paused := m.goalsPaused(); len(paused) > 0 {
-		blocks = append(blocks, []string{tuiRuled(p, "PAUSED  "+strconv.Itoa(len(paused)), w)})
+	pausedGoals := m.pausedGoals()
+	if paused := m.goalsPaused(); len(paused)+len(pausedGoals) > 0 {
+		blocks = append(blocks, []string{tuiRuled(p, "PAUSED  "+strconv.Itoa(len(paused)+len(pausedGoals)), w)})
+		for _, g := range pausedGoals {
+			on := g.item.ID == m.goals.id
+			if on {
+				sel = len(blocks)
+			}
+			blocks = append(blocks, []string{tuiLine(p, on, w, "", tuiSeg{m.mark(on, ""), p.accent, true}, tuiSeg{"  ", nil, false}, tuiSeg{g.item.Title, p.muted, false})})
+		}
 		for _, t := range paused {
 			if t.item.ID == m.goals.id {
 				sel = len(blocks)

@@ -72,6 +72,24 @@ func TestTUILook_PausedIsItsOwnSectionOnHomeGoalsAndGoal(t *testing.T) {
 	golden(t, "tui_look_goal_paused_100x30", goal)
 }
 
+func TestTUILook_APausedGoalIsInPausedAtTheBottomOfGoalsNotInTheTree(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(&tuiFake{list: pauseList()}, tuiOptions{}, 100, 30)
+	press(m, "g")
+	view := plain(m)
+	assert.Contains(t, view, "GOALS  1", "the tree holds only the active goal")
+	assert.Equal(t, 1, strings.Count(view, "Goal B"))
+	assert.Greater(t, strings.Index(view, "Goal B"), strings.Index(view, "PAUSED"))
+	assert.NotContains(t, lookRow(t, view, "Goal B"), "open", "no count on a paused goal")
+	assert.NotContains(t, lookRow(t, view, "Goal B"), "▸")
+	golden(t, "tui_look_goals_paused_goal_100x30", view)
+	press(m, "down")
+	equal(t, "ut-b", m.goals.id)
+	press(m, "enter")
+	require.Equal(t, screenGoal, m.screen, "a paused goal still opens")
+}
+
 func TestTUILook_AGoalWhoseOnlyOpenTaskIsPausedShowsItAsPaused(t *testing.T) {
 	t.Parallel()
 
