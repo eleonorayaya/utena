@@ -26,8 +26,8 @@ func init() {
 		require.Equal(t, 0, res.Code, res.Stderr)
 		assert.Equal(t, "ut-g5\n", res.Stdout)
 		assert.Equal(t, [][]string{
-			e.BdCall("owner", "show", "ut-1.2", "--json", "--readonly"),
-			e.BdCall("owner", "gate", "create", "--type", "pause", "--blocks", "ut-1.2", "--title=waiting for the vendor", "--json"),
+			e.BdCall(osActor(t), "show", "ut-1.2", "--json", "--readonly"),
+			e.BdCall(osActor(t), "gate", "create", "--type", "pause", "--blocks", "ut-1.2", "--title=waiting for the vendor", "--json"),
 		}, e.BdCalls())
 	})
 
@@ -41,7 +41,7 @@ func init() {
 		assert.Equal(t, "ut-g6\n", res.Stdout)
 		calls := e.BdCalls()
 		require.Len(t, calls, 2)
-		assert.Equal(t, e.BdCall("owner", "gate", "create", "--type", "pause", "--blocks", "ut-1", "--title=freeze for the release", "--json"), calls[1])
+		assert.Equal(t, e.BdCall(osActor(t), "gate", "create", "--type", "pause", "--blocks", "ut-1", "--title=freeze for the release", "--json"), calls[1])
 	})
 
 	add("pause: an agent the server does not know is refused before any bd call", func(t *testing.T, e *env) {
@@ -130,7 +130,7 @@ func init() {
 		assert.Contains(t, res.Stdout, "ut-1.2")
 		calls := e.BdCalls()
 		require.NotEmpty(t, calls)
-		assert.Equal(t, e.BdCall("owner", "blocked", "--json", "--readonly"), calls[0])
+		assert.Equal(t, e.BdCall(osActor(t), "blocked", "--json", "--readonly"), calls[0])
 	})
 
 	add("pause: resume closes the open pause gate with the reason", func(t *testing.T, e *env) {
@@ -142,7 +142,7 @@ func init() {
 		require.Equal(t, 0, res.Code, res.Stderr)
 		assert.Empty(t, res.Stdout)
 		calls := e.BdCalls()
-		assert.Equal(t, e.BdCall("owner", "close", "ut-g5", "--reason=the vendor answered"), calls[len(calls)-1])
+		assert.Equal(t, e.BdCall(osActor(t), "close", "ut-g5", "--reason=the vendor answered"), calls[len(calls)-1])
 	})
 
 	add("pause: resume of an item that is not paused exits 1 and closes nothing", func(t *testing.T, e *env) {
