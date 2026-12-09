@@ -18,10 +18,11 @@ func (m *tuiModel) goalHint() [2]string {
 	return [2]string{"o", "goal"}
 }
 
-// openDeps is the titles of the open items the open item waits on (its After
-// entries found in the loaded list); one with no entry in the list is not named.
+// openDeps is one line per open item the open item waits on (its After entries found in the
+// loaded list or the show answer): ⊘ and its name for another item, ⧖ and its text and link for a
+// wait on something outside utena. A pause is not a dependency; one with no entry is not named.
 func (m *tuiModel) openDeps() []string {
-	all := slices.Concat(m.list.Items, m.list.WaitingOn)
+	all := slices.Concat(m.item.waitsFor, m.list.Items, m.list.WaitingOn)
 	find := func(id string) (api.WorkItem, bool) {
 		for _, x := range all {
 			if x.ID == id {
@@ -33,11 +34,46 @@ func (m *tuiModel) openDeps() []string {
 	self, _ := find(m.item.wait.id)
 	var titles []string
 	for _, id := range self.After {
-		if dep, ok := find(id); ok && dep.Status != "closed" {
-			titles = append(titles, tuiSafeText(dep.Title))
+		dep, ok := find(id)
+		switch {
+		case !ok || dep.Status == "closed" || dep.AwaitType == api.AwaitPause:
+		case isGate(dep):
+			line := "⧖ " + tuiSafeText(dep.Title)
+			if dep.AwaitID != "" {
+				line += " · " + tuiSafeText(dep.AwaitID)
+			}
+			if !slices.Contains(titles, line) {
+				titles = append(titles, line)
+			}
+		default:
+			if line := "⊘ " + tuiSafeText(dep.Title); !slices.Contains(titles, line) {
+				titles = append(titles, line)
+			}
 		}
 	}
 	return titles
+}
+
+// subtaskLine is one subtask of the open task: ⊘ when it waits, ● when someone works it, its word and who.
+func (m *tuiModel) subtaskLine(p palette, t tuiTask) string {
+	cell := "  "
+	switch {
+	case t.state == "waiting":
+		cell = "⊘ "
+	case t.word != "":
+		cell = "● "
+	}
+	line := cell + tuiSafeText(t.item.Title)
+	if t.state == "waiting" {
+		return p.fg(p.muted).Render(line)
+	}
+	if t.word == wordToDo || t.word == wordToApprove || t.word == wordPaused {
+		line += "  " + p.fg(p.goalColor(t.word)).Render(t.word)
+	}
+	if t.who != "" {
+		line += "  " + p.fg(p.muted).Render(t.who)
+	}
+	return line
 }
 
 // itemFoot is the last line: what my part is, the goal, the age and the id.
@@ -47,8 +83,10 @@ func (m *tuiModel) itemFoot(p palette, w int) string {
 	switch wt.kind {
 	case kindApproval:
 		parts = append(parts, "You approve this")
-	case kindWait, kindAsk:
+	case kindAsk:
 		parts = append(parts, "You do this")
+	case kindOutside:
+		parts = append(parts, "Waiting outside")
 	case kindPaused:
 		parts = append(parts, "Paused")
 	}
@@ -80,7 +118,7 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 	}
 	if notes := tuiSafeLines(m.item.notes); strings.TrimSpace(notes) != "" {
 		title := "NOTES"
-		if wt.kind == kindApproval || wt.kind == kindWait {
+		if wt.kind == kindApproval {
 			title = "WHAT IS ASKED"
 		}
 		mid = append(mid, tuiRuled(p, title, w))
@@ -89,17 +127,26 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 		}
 		mid = append(mid, "")
 	}
-	mid = append(mid, tuiRuled(p, "LINKS", w))
-	mid = append(mid, tuiIndent(m.linkLines(p, w-2))...)
+	if links := m.linkLines(p, w-2); len(links) > 0 {
+		mid = append(mid, tuiRuled(p, "LINKS", w))
+		mid = append(mid, tuiIndent(links)...)
+	}
+	if t, ok := m.taskByID(wt.id); ok && len(t.subs) > 0 {
+		mid = append(mid, "", tuiRuled(p, "SUBTASKS", w))
+		for _, s := range flatTasks(t.subs, 0, func(tuiTask) bool { return true }) {
+			mid = append(mid, ansi.Truncate(" "+strings.Repeat("  ", s.depth)+m.subtaskLine(p, s), w, "…"))
+		}
+	}
 	if n := len(m.notes[wt.id]); n > 0 && wt.kind == kindApproval {
 		mid = append(mid, "", " "+p.fg(p.accent).Render("✎")+" "+p.fg(p.muted).Render(tuiNoteCount(n, "draft")+" · a or c sends them"))
 	}
 	if deps := m.openDeps(); len(deps) > 0 {
 		mid = append(mid, "")
-		for _, l := range tuiWrap("⊘ "+strings.Join(deps, ", "), w-2) {
-			mid = append(mid, " "+p.fg(p.muted).Render(l))
+		for _, d := range deps {
+			for _, l := range tuiWrap(d, w-2) {
+				mid = append(mid, " "+p.fg(p.muted).Render(l))
+			}
 		}
-		mid = append(mid, m.legend(p, w)...)
 	}
 	answer = m.answerArea(p, w, bh-len(head)-1)
 	answer = append(answer, m.itemFoot(p, w))

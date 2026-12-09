@@ -296,7 +296,8 @@ func TestTUIModel_RefreshCallsTheSourceOnceAndKeepsTheCursorByID(t *testing.T) {
 	equal(t, 1, f.lists)
 	equal(t, "ut-p2.1", m.now.id)
 	equal(t, m.data.waits[m.now.idx].id, "ut-p2.1")
-	equal(t, 4, len(m.data.waits))
+	equal(t, 3, len(m.data.waits), "an outside wait is not a To do row")
+	equal(t, 1, len(m.data.outside))
 	equal(t, 0, len(f.shows))
 }
 

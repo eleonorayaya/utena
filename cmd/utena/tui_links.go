@@ -58,8 +58,9 @@ func tuiWebURL(link string) (string, bool) {
 
 func (m *tuiModel) itemLinks(it *tuiItem) []string {
 	var out []string
+	// Every stored link shows, as given: a URL opens, a file reads, anything else is text.
 	for _, l := range it.links {
-		if _, ok := tuiWebURL(l); ok && !slices.Contains(out, l) {
+		if l = strings.TrimSpace(l); l != "" && !slices.Contains(out, l) {
 			out = append(out, l)
 		}
 	}
@@ -180,7 +181,7 @@ func (m *tuiModel) linkLines(p palette, w int) []string {
 		if len(rows) > 0 {
 			return rows
 		}
-		return []string{p.fg(p.muted).Render("None linked.")}
+		return nil
 	}
 	sel := m.linkIndex(&m.item)
 	start := max(0, min(sel-tuiLinkWindow/2, len(links)-tuiLinkWindow))
