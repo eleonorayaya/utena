@@ -98,6 +98,22 @@ func scriptFor(kind string) (string, []string, []string) {
 	return script, args, []string{"--model", "m", "--x", "--resume", "conv-1"}
 }
 
+func worktreeSettings(home string, dirs []string) map[string]any {
+	settings := map[string]any{"tui": "default"}
+	if len(dirs) == 0 {
+		return settings
+	}
+	var allow, deny []any
+	for _, dir := range dirs {
+		name := filepath.Base(dir)
+		common := filepath.Join(home, "utena", "repos", name+".git")
+		allow = append(allow, common)
+		deny = append(deny, common+"/hooks", common+"/config", common+"/worktrees/"+name+"/config.worktree")
+	}
+	settings["sandbox"] = map[string]any{"filesystem": map[string]any{"allowWrite": allow, "denyWrite": deny}}
+	return settings
+}
+
 func TestClaudeScripts_StartInTheRootWithOneSettingsAndOneAddDirPerCheckout(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
@@ -132,7 +148,7 @@ func TestClaudeScripts_StartInTheRootWithOneSettingsAndOneAddDirPerCheckout(t *t
 				assert.Equal(t, 0, e.run(script, args))
 
 				got := e.launched(1)
-				assert.Equal(t, map[string]any{"tui": "default"}, got.settings)
+				assert.Equal(t, worktreeSettings(e.home, want), got.settings)
 				assert.Equal(t, want, got.dirs)
 				assert.Equal(t, rest, got.rest)
 				assert.True(t, got.strict)
@@ -170,7 +186,7 @@ func TestClaudeScripts_TheCheckoutsAreReadAgainAtTheFallbackAndAtAWake(t *testin
 	for n := 1; n <= 2; n++ {
 		got := e.launched(n)
 		assert.Equal(t, []string{api}, got.dirs, "call %d", n)
-		assert.Equal(t, map[string]any{"tui": "default"}, got.settings, "call %d", n)
+		assert.Equal(t, worktreeSettings(e.home, []string{api}), got.settings, "call %d", n)
 	}
 	assert.Contains(t, e.claudeArgs(1), "--resume")
 	assert.Contains(t, e.claudeArgs(2), "--session-id")
