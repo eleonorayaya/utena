@@ -339,6 +339,13 @@ type homeSection struct {
 
 func (m *tuiModel) homeRow(p palette, w int, wt tuiWait, sel, two bool) []string {
 	mark := tuiSeg{m.mark(sel, "w:"+wt.id), p.accent, true}
+	if wt.kind == kindOutside {
+		block := []string{tuiLine(p, sel, w, "", mark, tuiSeg{"⧖ " + tuiSafeText(wt.title), p.muted, false})}
+		if wt.link != "" {
+			block = append(block, tuiLine(p, false, w, "", tuiSeg{"    ▤ " + tuiSafeText(wt.link), p.faint, false}))
+		}
+		return block
+	}
 	if !two {
 		return []string{m.workingLine(p, w, wt, sel, mark)}
 	}
@@ -376,7 +383,8 @@ func (m *tuiModel) mark(sel bool, key string) string {
 	return "  "
 }
 
-// goalLine is one goal row: its title, with ▸ or ▾ when it has tasks to show or hide.
+// goalLine is one goal row. The grid of every list: a 2-cell gutter, a 2-cell disclosure cell
+// (▸ collapsed, ▾ open, · no tasks), then the title; a task sits 2 cells deeper, a subtask 2 more.
 func (m *tuiModel) goalLine(p palette, w int, long bool, g tuiGoal) string {
 	var counts []string
 	if g.open > 0 {
@@ -396,48 +404,52 @@ func (m *tuiModel) goalLine(p palette, w int, long bool, g tuiGoal) string {
 		count += " "
 	}
 	sel := g.item.ID == m.goals.id
-	state := tuiSeg{strings.Repeat(" ", 10), nil, false}
-	if g.hasBlocked() {
-		state = tuiSeg{"● " + tuiFit(goalBlocked, 7) + " ", p.goalColor(goalBlocked), false}
-	}
-	fold := "  "
+	fold := "· "
 	if len(g.tasks) > 0 {
 		fold = "▸ "
 		if m.expanded[g.item.ID] {
 			fold = "▾ "
 		}
 	}
-	parts := []tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}, state, {fold, p.muted, false}, {g.item.Title, nil, true}}
+	parts := []tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}, {fold, p.muted, false}, {g.item.Title, nil, true}}
 	return tuiLine(p, sel, w, p.fg(p.muted).Render(count), parts...)
 }
 
-const tuiWaitsLegend = "⊘ waits on the item above"
-
-func (m *tuiModel) legend(p palette, w int) []string {
-	return []string{ansi.Truncate(" "+p.fg(p.muted).Render(tuiWaitsLegend), w, "")}
-}
-
-// taskLine is one task row; indent is the space before it when it sits under a goal row.
-func (m *tuiModel) taskLine(p palette, sel bool, w int, t tuiTask, indent string) string {
+// taskLine is one task row on the same grid as goalLine; indent is the space before it when it
+// sits under a goal row, and the task's depth adds 2 cells per level. The cell before the title is
+// ▸/▾ for a task with subtasks, else ⊘ when it waits, ● when someone works it, else blank.
+func (m *tuiModel) taskLine(p palette, sel bool, w int, t tuiTask, indent string, open bool) string {
 	mark := tuiSeg{m.mark(sel, "t:"+t.item.ID), p.accent, true}
-	pad := tuiSeg{indent, nil, false}
-	if t.state == "waiting" {
-		return tuiLine(p, sel, w, "", mark, pad, tuiSeg{"⊘ " + t.item.Title, p.muted, false})
+	pad := tuiSeg{indent + strings.Repeat("  ", t.depth), nil, false}
+	cell := tuiSeg{"  ", nil, false}
+	title := tuiSeg{t.item.Title, nil, true}
+	switch {
+	case len(t.subs) > 0:
+		cell = tuiSeg{"▸ ", p.muted, false}
+		if open {
+			cell.text = "▾ "
+		}
+	case t.state == "waiting":
+		cell = tuiSeg{"⊘ ", p.muted, false}
+	case t.word != "":
+		cell = tuiSeg{"● ", p.goalColor(t.word), false}
 	}
-	word := tuiSeg{strings.Repeat(" ", 13), nil, false}
-	if t.word != "" {
-		word = tuiSeg{"● " + tuiFit(t.word, 10) + " ", p.goalColor(t.word), false}
+	if t.state == "waiting" {
+		title = tuiSeg{t.item.Title, p.muted, false}
 	}
 	right := ""
-	if t.who != "" {
-		right = p.fg(p.muted).Render(t.who + " ")
+	if t.word == wordToDo || t.word == wordToApprove || t.word == wordPaused {
+		right = p.fg(p.goalColor(t.word)).Render(t.word) + " "
 	}
-	return tuiLine(p, sel, w, right, mark, pad, word, tuiSeg{t.item.Title, nil, true})
+	if t.who != "" {
+		right += p.fg(p.muted).Render(t.who + " ")
+	}
+	return tuiLine(p, sel, w, right, mark, pad, cell, title)
 }
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
-	approve, todo, working := m.visHome()
-	sections := []homeSection{{"TO APPROVE", approve, true}, {"TO DO", todo, true}, {"WORKING NOW", working, false}}
+	approve, todo, working, outside := m.visHome()
+	sections := []homeSection{{"TO APPROVE", approve, true}, {"TO DO", todo, true}, {"WORKING NOW", working, false}, {"WAITING OUTSIDE", outside, false}}
 	var lines []string
 	var starts, ends []int // the first line and the end of each row in lines
 	idx := 0
@@ -495,7 +507,7 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 		return append(out, p.fg(p.muted).Render("  "+none))
 	}
 	var blocks [][]string
-	sel, waits := 0, false
+	sel := 0
 	for _, g := range goals {
 		if g.item.ID == m.goals.id {
 			sel = len(blocks)
@@ -505,18 +517,10 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 			if t.item.ID == m.goals.id {
 				sel = len(blocks)
 			}
-			blocks = append(blocks, []string{m.taskLine(p, t.item.ID == m.goals.id, w, t, "  ")})
-			waits = waits || t.state == "waiting"
+			blocks = append(blocks, []string{m.taskLine(p, t.item.ID == m.goals.id, w, t, "  ", m.expanded[t.item.ID])})
 		}
 	}
-	room := bh - 1
-	if waits {
-		room--
-	}
-	out = append(out, windowed(p, blocks, sel, 1, room)...)
-	if waits {
-		out = append(out, m.legend(p, w)...)
-	}
+	out = append(out, windowed(p, blocks, sel, 1, bh-1)...)
 	return out
 }
 
@@ -594,16 +598,8 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	}
 	blocks := make([][]string, len(tasks))
 	for i, t := range tasks {
-		blocks[i] = []string{m.taskLine(p, i == m.tasks.idx, w, t, "")}
+		blocks[i] = []string{m.taskLine(p, i == m.tasks.idx, w, t, "", true)}
 	}
-	room := bh - len(out)
-	waits := slices.ContainsFunc(tasks, func(t tuiTask) bool { return t.state == "waiting" })
-	if waits {
-		room--
-	}
-	out = append(out, windowed(p, blocks, m.tasks.idx, 1, room)...)
-	if waits {
-		out = append(out, m.legend(p, w)...)
-	}
+	out = append(out, windowed(p, blocks, m.tasks.idx, 1, bh-len(out))...)
 	return out
 }
