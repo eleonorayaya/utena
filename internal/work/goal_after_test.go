@@ -80,6 +80,19 @@ func TestClient_GoalWaitSaysWhichOpenItemTheGoalWaitsFor(t *testing.T) {
 	assert.Equal(t, [][]string{{"show", "g-2", "--json", "--readonly"}}, f.args())
 }
 
+func TestClient_GoalWaitFollowsASubtaskUpThroughItsTasksToTheGoal(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyWhen([]string{"show", "g-2.1"}, `[{"id":"g-2.1","title":"T","status":"open","issue_type":"task","parent":"g-2"}]`, "", 0)
+	f.shim.ReplyWhen([]string{"show", "g-2"}, `[{"id":"g-2","title":"G","status":"open","issue_type":"epic","dependencies":[{"depends_on_id":"g-1","type":"blocks","status":"open"}]}]`, "", 0)
+
+	reason, err := f.client.GoalWait(context.Background(), "owner", work.Item{ID: "g-2.1.1", Type: "task", Parent: "g-2.1"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "its goal g-2 waits for g-1 (open)", reason)
+	assert.Equal(t, [][]string{{"show", "g-2.1", "--json", "--readonly"}, {"show", "g-2", "--json", "--readonly"}}, f.args())
+}
+
 func TestClient_GoalWaitIsEmptyWhenTheAwaitedItemIsClosed(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)

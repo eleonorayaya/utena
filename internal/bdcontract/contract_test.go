@@ -479,7 +479,9 @@ func TestContract_ATaskOfAGoalThatWaitsIsBlockedNotReadyUntilTheAwaitedItemClose
 	ready := []string{"ready", "--parent", second, "-t", "task", "--json"}
 
 	assert.NotContains(t, idsOf(t, r.must(r.apiRun, "owner", ready...)), child)
-	assert.Contains(t, idsOf(t, r.must(r.apiRun, "owner", "blocked", "--json")), child)
+	blocked := idsOf(t, r.must(r.apiRun, "owner", "blocked", "--json"))
+	assert.Contains(t, blocked, child)
+	assert.Contains(t, blocked, second)
 
 	r.must(r.cliRun, "owner", "close", first)
 

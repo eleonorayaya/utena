@@ -12,7 +12,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 7. Waiting for a person or an outside event: `utena work wait ID 'QUESTION' [--link LINK]` prints a wait id; the task stays blocked until that id is closed. A person's decision: `utena work wait ID 'QUESTION' --sign-off [--link LINK]`; they answer with `utena work close WAITID --answer approved|changes|rejected --reason 'TEXT'`. QUESTION is one line, at most 255 characters. Then end your turn with one line (the wait id, what you asked): don't watch or poll for the answer; whoever answers resumes you.
 
 ## Create and split
-- Goal: `utena work new 'TITLE' -p PROJECT [--after ID]...`. Task: `utena work new 'TITLE' --parent GOAL [--tag TAG]... [--after ID]...` (tasks go under the goal, not under your own task, unless your brief says so; `--after` waits for that item; repeatable; change later with `utena work edit ID --after ID`, `utena work edit ID --no-after ID` or `utena work edit ID --title 'TEXT'`). Each prints the new id. A step made without an after-list is ready at once.
+- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--tag TAG]... [--after ID]...` (tasks go under the goal, not under your own task, unless your brief says so; `--after` waits for that item; repeatable; change later with `utena work edit ID --after ID`, `utena work edit ID --no-after ID` or `utena work edit ID --title 'TEXT'`). Each prints the new id. A step made without an after-list is ready at once.
 - Requirements go in notes: a chat message can be lost.
 - `utena work tag ID TAG` adds a tag (`--rm` removes).
 
