@@ -176,6 +176,11 @@ func (c *Client) Done(ctx context.Context, who, id, reason string) error {
 	return nil
 }
 
+type byGrantKey struct{}
+
+// ByGrant marks a request whose right to approve was decided by a grant, so the approver label no longer limits it.
+func ByGrant(ctx context.Context) context.Context { return context.WithValue(ctx, byGrantKey{}, true) }
+
 func (c *Client) awaiting(ctx context.Context, who, id string) (Item, error) {
 	it, err := c.shown(ctx, who, id)
 	if err != nil {
@@ -183,6 +188,9 @@ func (c *Client) awaiting(ctx context.Context, who, id string) (Item, error) {
 	}
 	if !it.Marked() {
 		return Item{}, &RuleError{Msg: id + " is not marked done: nothing awaits approval"}
+	}
+	if byGrant, _ := ctx.Value(byGrantKey{}).(bool); byGrant {
+		return it, nil
 	}
 	if approver, _ := it.Approver(); approver != who {
 		return Item{}, &RuleError{Msg: fmt.Sprintf("%s awaits approval by %s, not %s", id, approver, who)}

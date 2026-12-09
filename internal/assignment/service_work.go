@@ -213,18 +213,43 @@ func filterActor(c Caller, what, p string) (string, error) {
 }
 
 func (s *Service) Done(ctx context.Context, c Caller, id, reason string) error {
+	if err := s.PermitWork(ctx, c, "done", id); err != nil {
+		return err
+	}
 	return work.AppError(s.work.Done(ctx, c.Actor, id, reason))
 }
 
+// permitApprove checks the grant to approve id. Under enforce the grant, not the approver label, says who may.
+func (s *Service) permitApprove(ctx context.Context, c Caller, verb, id string) (context.Context, error) {
+	if err := s.permit(ctx, c, verb, id, workNeed("approve", id)); err != nil {
+		return ctx, err
+	}
+	if s.Enforcing() {
+		ctx = work.ByGrant(ctx)
+	}
+	return ctx, nil
+}
+
 func (s *Service) Approve(ctx context.Context, c Caller, id, reason string) error {
+	ctx, err := s.permitApprove(ctx, c, "approve", id)
+	if err != nil {
+		return err
+	}
 	return work.AppError(s.work.Approve(ctx, c.Actor, id, reason))
 }
 
 func (s *Service) SendBack(ctx context.Context, c Caller, id, reason string) error {
+	ctx, err := s.permitApprove(ctx, c, "send-back", id)
+	if err != nil {
+		return err
+	}
 	return work.AppError(s.work.SendBack(ctx, c.Actor, id, reason))
 }
 
 func (s *Service) Wait(ctx context.Context, c Caller, id string, req api.WorkWaitRequest) (string, error) {
+	if err := s.PermitWork(ctx, c, "wait", id); err != nil {
+		return "", err
+	}
 	gate, err := s.work.NewWait(ctx, c.Actor, id, req.Text, req.Link)
 	return gate, work.AppError(err)
 }
@@ -378,10 +403,16 @@ func (s *Service) Item(ctx context.Context, c Caller, id string) (api.WorkItem, 
 }
 
 func (s *Service) Note(ctx context.Context, c Caller, id, text string) error {
+	if err := s.PermitWork(ctx, c, "note", id); err != nil {
+		return err
+	}
 	return work.AppError(s.work.Note(ctx, c.Actor, id, text))
 }
 
 func (s *Service) Tag(ctx context.Context, c Caller, id string, tags []string, remove bool) error {
+	if err := s.PermitWork(ctx, c, "tag", id); err != nil {
+		return err
+	}
 	return work.AppError(s.work.Tag(ctx, c.Actor, id, tags, remove))
 }
 
@@ -400,6 +431,9 @@ func (s *Service) RemoveAfter(ctx context.Context, c Caller, id, dep string) err
 func (s *Service) Close(ctx context.Context, c Caller, id, reason string, force bool) error {
 	if force && c.IsAgent() {
 		return invalid("--force is for a person, not for an agent")
+	}
+	if err := s.permitClose(ctx, c, id, force); err != nil {
+		return err
 	}
 	return work.AppError(s.work.Close(ctx, c.Actor, id, reason, force))
 }
@@ -560,6 +594,11 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 	if err != nil {
 		return api.WorkItem{}, work.AppError(err)
 	}
+	if it.Assignee != c.Actor {
+		if err := s.checker.Refuse(ctx, c.Actor, "take", "work", id, "use work assign"); err != nil {
+			return api.WorkItem{}, err
+		}
+	}
 	heldByCaller := it.Type == "task" && it.Assignee == c.Actor && !it.Marked()
 	if c.IsAgent() && !heldByCaller {
 		goals, err := s.List(ctx, c.Workspace)
@@ -602,6 +641,9 @@ func requireTaker(c Caller) error {
 
 func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error) {
 	if err := requireTaker(c); err != nil {
+		return nil, err
+	}
+	if err := s.checker.Refuse(ctx, c.Actor, "take", "work", "", "use work assign"); err != nil {
 		return nil, err
 	}
 	goals, err := s.List(ctx, c.Workspace)

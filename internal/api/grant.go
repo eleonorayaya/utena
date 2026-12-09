@@ -14,6 +14,26 @@ type Grant struct {
 	From  string `json:"from"`
 }
 
+// GrantCheckLine is one need that today's data implies, and whether its principal holds it.
+type GrantCheckLine struct {
+	Principal string `json:"principal"`
+	Grant     string `json:"grant"`
+	Why       string `json:"why"`
+	Status    string `json:"status"`
+	Fix       string `json:"fix,omitempty"`
+}
+
+const (
+	GrantCheckOK     = "ok"
+	GrantCheckRefuse = "WOULD REFUSE"
+)
+
+type GrantCheckResponse struct {
+	Lines  []GrantCheckLine `json:"lines"`
+	OK     int              `json:"ok"`
+	Refuse int              `json:"would_refuse"`
+}
+
 type NewGrantRequest struct {
 	Principal string `json:"principal"`
 	Grant     string `json:"grant"`
@@ -50,6 +70,12 @@ func (c *Client) ListGrants(ctx context.Context, to, by string) ([]Grant, error)
 		return nil, err
 	}
 	return out.Grants, nil
+}
+
+func (c *Client) CheckGrants(ctx context.Context) (GrantCheckResponse, error) {
+	var out GrantCheckResponse
+	err := c.do(ctx, http.MethodGet, "/grants/check", nil, &out)
+	return out, err
 }
 
 func (c *Client) RemoveGrant(ctx context.Context, id string) error {

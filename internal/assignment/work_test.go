@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -197,7 +199,7 @@ func newService(w *world) *assignment.Service {
 	rosters := roster.NewService(roster.NewStore(db), hosts)
 	grants := grant.NewStore(db)
 	projects := project.NewService(project.NewStore(db), hosts, repos, w.utena.Work.Client, grants)
-	return assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, w.utena.Work.Client, person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() }), grants)
+	return assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, w.utena.Work.Client, person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() }), grants, grant.NewChecker(grants, grant.ModeLog, slog.New(slog.NewTextHandler(io.Discard, nil))))
 }
 
 func TestWorkMove_ARequestThatIsCancelledStillFinishesTheWholeMove(t *testing.T) {

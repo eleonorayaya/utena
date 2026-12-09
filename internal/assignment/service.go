@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -26,10 +27,12 @@ type Service struct {
 	work     *work.Client
 	people   *person.Service
 	grants   *grant.Store
+	checker  *grant.Checker
+	logger   *slog.Logger
 }
 
-func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store) *Service {
-	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants}
+func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {
+	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants, checker: checker, logger: slog.Default()}
 }
 
 func checkGoal(id string) error {
@@ -176,3 +179,6 @@ func (s *Service) SetProject(ctx context.Context, hostName, goal, projectName st
 	}
 	return s.store.SetProject(ctx, h.ID, goal, p.ID)
 }
+
+// WithLogger sets where permission lookups that fail in log mode are reported.
+func (s *Service) WithLogger(l *slog.Logger) *Service { s.logger = l; return s }

@@ -13,7 +13,7 @@ import (
 func newGrant(stderr io.Writer, client *api.Client, env environment) *cobra.Command {
 	group := &cobra.Command{Use: "grant", Short: "Give, list and take back grants"}
 	groupOnly(group, stderr)
-	group.AddCommand(newGrantNew(client, env), newGrantLs(client, env), newGrantRm(client, env))
+	group.AddCommand(newGrantNew(client, env), newGrantLs(client, env), newGrantRm(client, env), newGrantCheck(client, env))
 	return group
 }
 
@@ -90,6 +90,48 @@ func newGrantLs(client *api.Client, env environment) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&to, "to", "", "only grants held by PRINCIPAL")
 	cmd.Flags().StringVar(&by, "by", "", "only grants made by PRINCIPAL")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
+	return cmd
+}
+
+func newGrantCheck(client *api.Client, env environment) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "check",
+		Short: "Say which grants today's work needs and who lacks them; exit 1 if any would be refused",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := grantClient(cmd, "check", client, env)
+			if err != nil {
+				return err
+			}
+			rep, err := c.CheckGrants(cmd.Context())
+			if err != nil {
+				return repoFail(cmd, "grant check", err)
+			}
+			if rep.Lines == nil {
+				rep.Lines = []api.GrantCheckLine{}
+			}
+			if asJSON {
+				printJSON(cmd.OutOrStdout(), rep)
+			} else {
+				rows := make([][]string, 0, len(rep.Lines))
+				for _, l := range rep.Lines {
+					fix := ""
+					if l.Fix != "" {
+						fix = l.Fix
+					}
+					rows = append(rows, []string{l.Status, l.Principal, l.Grant, l.Why, fix})
+				}
+				printTable(cmd.OutOrStdout(), []string{"STATUS", "WHO", "GRANT", "WHY", "FIX"}, rows)
+				printf(cmd.OutOrStdout(), "%d ok, %d would refuse\n", rep.OK, rep.Refuse)
+			}
+			if rep.Refuse > 0 {
+				return &exitCodeError{code: exitcode.Failure}
+			}
+			return nil
+		},
+	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }

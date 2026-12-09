@@ -41,8 +41,9 @@ const (
 var allowedEnv = []string{"UTENA_WORKSPACE", "UTENA_AGENT", "UTENA_TIMEOUT"}
 
 type testCase struct {
-	name string
-	run  func(t *testing.T, e *env)
+	name     string
+	settings testsupport.Settings
+	run      func(t *testing.T, e *env)
 }
 
 var (
@@ -57,6 +58,19 @@ func add(name string, run func(t *testing.T, e *env)) {
 	cases = append(cases, testCase{name: name, run: run})
 }
 
+// addModes registers a case twice, once for a server in log mode and once in enforce mode.
+func addModes(name string, run func(t *testing.T, e *env, enforce bool)) {
+	for _, mode := range []string{"log", "enforce"} {
+		casesMu.Lock()
+		cases = append(cases, testCase{
+			name:     name + " [" + mode + "]",
+			settings: testsupport.Settings{Permissions: mode},
+			run:      func(t *testing.T, e *env) { run(t, e, mode == "enforce") },
+		})
+		casesMu.Unlock()
+	}
+}
+
 // Result is what one run of the binary did.
 type Result struct {
 	Code           int
@@ -69,7 +83,9 @@ type env struct {
 	bin    string
 	Server *testsupport.UtenaServer
 	// Shim is the bd the server calls; Shim.Calls() is what the CLI caused.
-	Shim    *bd.Shim
+	Shim *bd.Shim
+	// Log is what the server logged.
+	Log     *testsupport.LogBuffer
 	tmp     string
 	extra   map[string]string
 	noToken bool
@@ -189,15 +205,17 @@ func build(t *testing.T, dir string) string {
 	return bin
 }
 
-func newEnv(t *testing.T, bin string) *env {
+func newEnv(t *testing.T, bin string, settings testsupport.Settings) *env {
 	t.Helper()
-	srv := testsupport.NewUtenaServer(t)
+	logs := &testsupport.LogBuffer{}
+	settings.Log = logs
+	srv := testsupport.NewUtenaServerWith(t, settings)
 	u, err := url.Parse(srv.URL)
 	require.NoError(t, err)
 	ip := net.ParseIP(u.Hostname())
 	require.True(t, ip != nil && ip.IsLoopback(), "the server must be on loopback, not %s", srv.URL)
 	require.NoError(t, srv.DB.Gorm().Create(&model.Host{Name: hostName, Endpoint: "e2e"}).Error)
-	e := &env{t: t, bin: bin, Server: srv, Shim: srv.Work.Shim, tmp: t.TempDir(), extra: map[string]string{}}
+	e := &env{t: t, bin: bin, Server: srv, Shim: srv.Work.Shim, Log: logs, tmp: t.TempDir(), extra: map[string]string{}}
 	cfg := config.Config{Client: config.Client{Server: srv.URL, Host: hostName}}
 	require.NoError(t, config.Save(e.configPath(), cfg))
 	return e
@@ -214,7 +232,7 @@ func TestE2E(t *testing.T) {
 			t.Parallel()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			c.run(t, newEnv(t, bin))
+			c.run(t, newEnv(t, bin, c.settings))
 		})
 	}
 }

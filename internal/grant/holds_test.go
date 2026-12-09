@@ -70,25 +70,31 @@ func TestStore_HoldsMatchesPrincipalResourceAndAction(t *testing.T) {
 	}
 }
 
-func TestCovers(t *testing.T) {
+func TestWanted_CoveredByTheScopesThatCoverTheItem(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		held, wanted string
+		projects     []string
 		want         bool
 	}{
-		{"all", "all", true},
-		{"all", "ut-1", true},
-		{"ut-1", "all", false},
-		{"ut-1", "ut-1", true},
-		{"ut-1", "ut-1.*", false},
-		{"ut-1.*", "ut-1.*", true},
-		{"ut-1.*", "ut-1.2.*", true},
-		{"ut-1.*", "ut-1", false},
-		{"ut-1.2.*", "ut-1.*", false},
-		{"ut-1.*", "all", false},
+		{"all", "all", nil, true},
+		{"all", "ut-1", nil, true},
+		{"ut-1", "all", nil, false},
+		{"ut-1", "ut-1", nil, true},
+		{"ut-1", "ut-1.*", nil, false},
+		{"ut-1.*", "ut-1.*", nil, true},
+		{"ut-1.*", "ut-1.2.*", nil, true},
+		{"ut-1.*", "ut-1", nil, false},
+		{"ut-1.2.*", "ut-1.*", nil, false},
+		{"ut-1.*", "all", nil, false},
+		{"alpha.*", "ut-1.2", nil, false},
+		{"alpha.*", "ut-1.2", []string{"alpha"}, true},
+		{"alpha.*", "ut-1.*", []string{"alpha"}, true},
+		{"alpha.*", "ut-1.2", []string{"beta"}, false},
+		{"alpha", "ut-1.2", []string{"alpha"}, false},
 	}
 	for _, tt := range tests {
-		assert.Equal(t, tt.want, grant.Covers(tt.held, tt.wanted), "%s covers %s", tt.held, tt.wanted)
+		assert.Equal(t, tt.want, grant.Wanted(tt.wanted, tt.projects...).Covered(tt.held), "%s covers %s in %v", tt.held, tt.wanted, tt.projects)
 	}
 }
