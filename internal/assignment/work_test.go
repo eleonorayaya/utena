@@ -486,33 +486,19 @@ func TestWorkShow_AChildrenErrorWinsOverTheDependencyReadError(t *testing.T) {
 	assert.NotContains(t, err.Error(), "dependency read broke")
 }
 
-func TestWorkClose_AnyCallerMayAnswerASignOffAndByRecordsWho(t *testing.T) {
+func TestWorkClose_AnAnswerFieldIsRefusedWith400AndMakesNoBdCall(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.agent("ws-a", "impl")
-	ctx := context.Background()
-	shim := w.utena.Work.Shim
-	shim.ReplyFor("show", `[{"id":"ut-g1","issue_type":"gate","status":"open","labels":["sign-off"]}]`, "", 0)
+	req, err := http.NewRequest(http.MethodPost, w.utena.URL+"/work/ut-1.1/close", strings.NewReader(`{"reason":"x","answer":"approved"}`))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(api.CallerHeader, "owner")
+	resp, err := w.utena.HTTP.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
 
-	require.NoError(t, w.c.As("ws-a", "impl").AnswerWork(ctx, "ut-g1", "approved", ""))
-
-	calls := shim.Calls()
-	require.Len(t, calls, 3)
-	assert.Equal(t, []string{"update", "ut-g1", "--metadata", `{"signoff":{"answer":"approved","by":"ws-a.impl"}}`}, calls[1].Args[4:])
-}
-
-func TestWorkClose_AnAnswerRefusesAnOrdinaryTaskAndForce(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	ctx := context.Background()
-	shim := w.utena.Work.Shim
-	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
-
-	var apiErr *api.Error
-	require.ErrorAs(t, w.c.AnswerWork(ctx, "ut-1.1", "approved", ""), &apiErr)
-	assert.Equal(t, http.StatusConflict, apiErr.Status)
-	require.ErrorAs(t, w.c.AnswerWork(ctx, "ut-1.1", "maybe", ""), &apiErr)
-	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Empty(t, w.utena.Work.Shim.Calls())
 }
 
 func TestWorkCaller_AHandedOverServerReadsTheOwnerAsThePersonAndAssignsToThem(t *testing.T) {

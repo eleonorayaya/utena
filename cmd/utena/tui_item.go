@@ -44,7 +44,7 @@ func (m *tuiModel) itemFoot(p palette, w int) string {
 	wt := m.item.wait
 	var parts []string
 	switch wt.kind {
-	case kindSignOff:
+	case kindApproval:
 		parts = append(parts, "You approve this")
 	case kindWait, kindAsk:
 		parts = append(parts, "You do this")
@@ -79,7 +79,7 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 	}
 	if notes := tuiSafeLines(m.item.notes); strings.TrimSpace(notes) != "" {
 		title := "NOTES"
-		if wt.kind == kindSignOff || wt.kind == kindWait {
+		if wt.kind == kindApproval || wt.kind == kindWait {
 			title = "WHAT IS ASKED"
 		}
 		mid = append(mid, tuiRuled(p, title, w))
@@ -88,7 +88,7 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 	}
 	mid = append(mid, tuiRuled(p, "LINKS", w))
 	mid = append(mid, tuiIndent(m.linkLines(p, w-2))...)
-	if n := len(m.notes[wt.id]); n > 0 && wt.kind == kindSignOff {
+	if n := len(m.notes[wt.id]); n > 0 && wt.kind == kindApproval {
 		mid = append(mid, "", " "+p.fg(p.accent).Render("✎")+" "+p.fg(p.muted).Render(tuiNoteCount(n, "draft")+" · a or c sends them"))
 	}
 	if deps := m.openDeps(); len(deps) > 0 {

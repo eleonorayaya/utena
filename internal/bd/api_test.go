@@ -142,7 +142,7 @@ func TestAPI_EachWriteSendsTheActorAndTheRightBody(t *testing.T) {
 		{"label add", []string{"label", "add", "ut-1", "a,b"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"add_labels":["a","b"]}}`, `{}`, ""},
 		{"label remove", []string{"label", "remove", "ut-1", "a"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"remove_labels":["a"]}}`, `{}`, ""},
 		{"retitle", []string{"update", "ut-1", "--title=New"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"title":"New"}}`, `{}`, ""},
-		{"record metadata", []string{"update", "ut-1", "--metadata", `{"signoff":{"answer":"yes","by":"w.a"}}`}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"metadata":{"merge":{"signoff":{"answer":"yes","by":"w.a"}}}}}`, `{}`, ""},
+		{"record metadata", []string{"update", "ut-1", "--metadata", `{"reply":{"answer":"yes","by":"w.a"}}`}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"metadata":{"merge":{"reply":{"answer":"yes","by":"w.a"}}}}}`, `{}`, ""},
 		{"set the holder", []string{"update", "ut-1", "--assignee", "w.a"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"assignee":"w.a"}}`, `{}`, ""},
 		{"clear the holder", []string{"update", "ut-1", "--assignee", ""}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"assignee":""}}`, `{}`, ""},
 		{"claim", []string{"update", "ut-1", "--claim"}, "POST", "/issues/ut-1:claim", `{"actor":"w.a"}`, `{}`, ""},

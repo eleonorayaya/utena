@@ -36,7 +36,7 @@ func openSignOff(t *testing.T, f *tuiFake, w, h int) *tuiModel {
 	m := newTestModel(f, tuiOptions{}, w, h)
 	drive(m, press(m, "enter"))
 	require.Equal(t, screenItem, m.screen)
-	require.Equal(t, "ut-g3", m.item.wait.id)
+	require.Equal(t, "ut-p3.1", m.item.wait.id)
 	return m
 }
 
@@ -61,20 +61,28 @@ func toConfirm(m *tuiModel, choice, text string) {
 }
 
 func closedGate(id, answer, text, by string) api.WorkShowResponse {
-	it := api.WorkItem{ID: id, Title: "Find the login server from the server address?", Type: "gate", Status: "closed", Tags: []string{"sign-off"}, ClosedAt: ago(30 * time.Second)}
-	if answer != "" {
-		it.Answer = &api.WorkAnswer{Answer: answer, Text: text, By: by}
+	it := api.WorkItem{ID: id, Title: "Find the login server from the server address?", Type: "task", Status: "closed", ClosedAt: ago(30 * time.Second)}
+	switch answer {
+	case "approved":
+		// What work approve writes.
+		it.CloseReason = "approved by " + by
+		if text != "" {
+			it.CloseReason += ": " + text
+		}
+	case "changes":
+		// A send-back closes nothing: the task is open and no longer marked done.
+		it.Status, it.ClosedAt = "open", nil
 	}
 	return api.WorkShowResponse{Item: it}
 }
 
 func openGate(id string) api.WorkShowResponse {
-	return api.WorkShowResponse{Item: api.WorkItem{ID: id, Type: "gate", Status: "open", Tags: []string{"sign-off"}}}
+	return api.WorkShowResponse{Item: api.WorkItem{ID: id, Type: "task", Status: "open", Done: true}}
 }
 
 func withoutGate(f *tuiFake, id string) {
 	list := tuiFixture()
-	list.WaitingOn = slices.DeleteFunc(list.WaitingOn, func(g api.WorkItem) bool { return g.ID == id })
+	dropTask(&list, id)
 	f.list = list
 }
 
@@ -87,7 +95,6 @@ func TestTUIAnswer_EachKeyPathMakesTheExactCall(t *testing.T) {
 		{"a", "", "approved", ""},
 		{"a", "fine as it is", "approved", "fine as it is"},
 		{"c", "merge the bypass lists", "changes", "merge the bypass lists"},
-		{"x", "not this way", "rejected", "not this way"},
 	} {
 		f := &tuiFake{list: tuiFixture(), showFn: func(id string) (api.WorkShowResponse, error) {
 			return closedGate(id, tc.answer, tc.want, "owner"), nil
@@ -97,15 +104,15 @@ func TestTUIAnswer_EachKeyPathMakesTheExactCall(t *testing.T) {
 		require.Equal(t, ansConfirm, m.item.ans.mode, tc.key)
 		assert.Empty(t, f.answers)
 		drive(m, press(m, "y"))
-		assert.Equal(t, [][3]string{{"ut-g3", tc.answer, tc.want}}, f.answers, tc.key)
+		assert.Equal(t, [][3]string{{"ut-p3.1", tc.answer, tc.want}}, f.answers, tc.key)
 		assert.Equal(t, ansDone, m.item.ans.mode, tc.key)
 	}
 }
 
-func TestTUIAnswer_ABlankLineIsRefusedForCAndXWithNoCall(t *testing.T) {
+func TestTUIAnswer_ABlankLineIsRefusedForCWithNoCall(t *testing.T) {
 	t.Parallel()
 
-	for _, choice := range []string{"c", "x"} {
+	for _, choice := range []string{"c"} {
 		f := &tuiFake{list: tuiFixture()}
 		m := openSignOff(t, f, 120, 35)
 		press(m, choice)
@@ -169,13 +176,13 @@ func TestTUIAnswer_TheRunsLineQuotesTheText(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ answer, text, want string }{
-		{"approved", "", "utena work close ut-q1a --answer approved"},
-		{"changes", "merge the bypass lists", "utena work close ut-q1a --answer changes --reason 'merge the bypass lists'"},
-		{"changes", "  two  spaces", "utena work close ut-q1a --answer changes --reason '  two  spaces'"},
-		{"rejected", "it's no", "utena work close ut-q1a --answer rejected --reason 'it'\\''s no'"},
-		{"changes", "-x --force", "utena work close ut-q1a --answer changes --reason '-x --force'"},
-		{"approved", "grüße 日本", "utena work close ut-q1a --answer approved --reason 'grüße 日本'"},
-		{"changes", "a\nb'c\\d\te", "utena work close ut-q1a --answer changes --reason $'a\\nb\\'c\\\\d\\te'"},
+		{"approved", "", "utena work approve ut-q1a"},
+		{"changes", "merge the bypass lists", "utena work send-back ut-q1a --reason 'merge the bypass lists'"},
+		{"changes", "  two  spaces", "utena work send-back ut-q1a --reason '  two  spaces'"},
+		{"changes", "it's no", "utena work send-back ut-q1a --reason 'it'\\''s no'"},
+		{"changes", "-x --force", "utena work send-back ut-q1a --reason '-x --force'"},
+		{"approved", "grüße 日本", "utena work approve ut-q1a --reason 'grüße 日本'"},
+		{"changes", "a\nb'c\\d\te", "utena work send-back ut-q1a --reason $'a\\nb\\'c\\\\d\\te'"},
 	} {
 		assert.Equal(t, tc.want, tuiAnswerCommand("ut-q1a", tc.answer, tc.text))
 	}
@@ -264,7 +271,7 @@ func TestTUIAnswer_TheConfirmIgnoresNavigationKeys(t *testing.T) {
 	}
 	assert.Equal(t, screenItem, m.screen)
 	assert.Equal(t, ansConfirm, m.item.ans.mode)
-	assert.Equal(t, "ut-g3", m.item.wait.id)
+	assert.Equal(t, "ut-p3.1", m.item.wait.id)
 	assert.Empty(t, f.answers)
 	assert.Empty(t, f.reads)
 }
@@ -288,18 +295,18 @@ func TestTUIAnswer_TheErrorTableRowByRow(t *testing.T) {
 			name: "409 already answered shows the recorded answer and by",
 			err:  &api.Error{Status: 409, Message: "the sign-off was reworded: done"},
 			show: func(id string) (api.WorkShowResponse, error) {
-				return closedGate(id, "rejected", "someone else", "person:alice"), nil
+				return closedGate(id, "approved", "someone else", "person:alice"), nil
 			},
 			mode: ansDone, status: "Not sent: the sign-off was reworded: done",
-			view: []string{"Answered", "rejected, by person:alice", "someone else"},
+			view: []string{"Answered", "approved, by person:alice", "someone else"},
 		},
 		{
 			name: "409 still open and not a sign-off drops the keys",
-			err:  &api.Error{Status: 409, Message: "ut-g3 is not a sign-off"},
+			err:  &api.Error{Status: 409, Message: "ut-p3.1 is not a sign-off"},
 			show: func(id string) (api.WorkShowResponse, error) {
 				return api.WorkShowResponse{Item: api.WorkItem{ID: id, Type: "gate", Status: "open"}}, nil
 			},
-			mode: ansNoAction, status: "Not sent: ut-g3 is not a sign-off",
+			mode: ansNoAction, status: "Not sent: ut-p3.1 is not a sign-off",
 			view: []string{"No answer action for this one in v1"},
 		},
 		{
@@ -312,7 +319,7 @@ func TestTUIAnswer_TheErrorTableRowByRow(t *testing.T) {
 			name: "400 goes back to the text",
 			err:  &api.Error{Status: 400, Message: "text must be a single line"},
 			show: func(id string) (api.WorkShowResponse, error) { return openGate(id), nil },
-			mode: ansText, status: "text must be a single line", view: []string{"Request changes: write your answer"},
+			mode: ansText, status: "text must be a single line", view: []string{"Request changes: write what to change"},
 		},
 		{
 			name: "404 says it no longer exists",
@@ -334,7 +341,7 @@ func TestTUIAnswer_TheErrorTableRowByRow(t *testing.T) {
 			show: func(id string) (api.WorkShowResponse, error) {
 				return closedGate(id, "changes", "merge it", "owner"), nil
 			},
-			mode: ansDone, view: []string{"changes requested, by owner", "merge it"},
+			mode: ansDone, view: []string{"changes requested", "merge it"},
 		},
 		{
 			name: "a network error whose re-read finds it open goes back to the confirm",
@@ -350,9 +357,9 @@ func TestTUIAnswer_TheErrorTableRowByRow(t *testing.T) {
 		},
 		{
 			name: "a server failure shows its message",
-			err:  &api.Error{Status: 500, Message: "close ut-g3: dolt is down"},
+			err:  &api.Error{Status: 500, Message: "close ut-p3.1: dolt is down"},
 			show: func(id string) (api.WorkShowResponse, error) { return openGate(id), nil },
-			mode: ansConfirm, status: "Not sent or not finished: close ut-g3: dolt is down", again: true,
+			mode: ansConfirm, status: "Not sent or not finished: close ut-p3.1: dolt is down", again: true,
 		},
 	}
 	for _, tc := range cases {
@@ -410,23 +417,23 @@ func TestTUIAnswer_SuccessShowsTheAnsweredViewAndKeepsItThroughAPoll(t *testing.
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture(), showFn: func(id string) (api.WorkShowResponse, error) {
-		return closedGate(id, "changes", "merge the bypass lists", "owner"), nil
+		return closedGate(id, "approved", "merge the bypass lists", "person:ann"), nil
 	}}
 	m := openSignOff(t, f, 80, 24)
-	toConfirm(m, "c", "merge the bypass lists")
+	toConfirm(m, "a", "merge the bypass lists")
 	drive(m, press(m, "y"))
 	view := plain(m)
-	viewHas(t, view, "Answered   changes requested, by owner, just now", "Text       merge the bypass lists",
-		"The question is closed and the work that waited on it can go on.", "esc back • r refresh")
+	viewHas(t, view, "Answered   approved, by person:ann, just now", "Text       merge the bypass lists",
+		"The answer is recorded on the task.", "esc back • r refresh")
 	assert.NotContains(t, view, "waiting on you")
 	assert.NotContains(t, view, "a approve")
-	withoutGate(f, "ut-g3")
+	withoutGate(f, "ut-p3.1")
 	shows := len(f.shows)
 	drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
 	assert.Equal(t, screenItem, m.screen)
 	assert.Equal(t, ansDone, m.item.ans.mode)
 	assert.Len(t, f.shows, shows, "the Item's poll stops once the answered view has loaded")
-	viewHas(t, plain(m), "Answered   changes requested")
+	viewHas(t, plain(m), "Answered   approved, by person:ann")
 	viewHas(t, plain(m), "2 to approve")
 	press(m, "esc")
 	assert.Equal(t, screenNow, m.screen)
@@ -438,18 +445,18 @@ func TestTUIAnswer_AnsweredViewReadsOnceAndUpDownDoNotMove(t *testing.T) {
 
 	f := docFake(tuiDocSample)
 	f.showFn = func(id string) (api.WorkShowResponse, error) { return closedGate(id, "approved", "", "owner"), nil }
-	f.list.WaitingOn[2].AwaitID = tuiDocLink
+	taskLink(&f.list, tuiDocLink)
 	m := openSignOff(t, f, 120, 35)
 	toConfirm(m, "a", "")
 	drive(m, press(m, "y"))
 	require.Equal(t, ansDone, m.item.ans.mode)
-	viewHas(t, plain(m), "Answered   approved, by owner")
+	viewHas(t, plain(m), "Answered   approved")
 	cursor := m.now
 	press(m, "down")
 	press(m, "up")
 	press(m, "j")
 	assert.Equal(t, cursor, m.now)
-	assert.Equal(t, "ut-g3", m.item.wait.id)
+	assert.Equal(t, "ut-p3.1", m.item.wait.id)
 	assert.Empty(t, f.reads)
 	drive(m, press(m, "enter"))
 	assert.Equal(t, []string{tuiDocLink}, f.reads)
@@ -489,13 +496,13 @@ func TestTUIAnswer_TheItemLeavingUnderThePromptOrTheConfirmSendsNothing(t *testi
 				typeLine(m, "abc")
 				press(m, "enter")
 			}
-			withoutGate(f, "ut-g3")
+			withoutGate(f, "ut-p3.1")
 			drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
 			assert.Empty(t, f.answers)
 			assert.Equal(t, screenItem, m.screen, step)
 			if answered {
 				assert.Equal(t, ansDone, m.item.ans.mode)
-				viewHas(t, plain(m), "approved, by person:bo", "ok")
+				viewHas(t, plain(m), "approved", "ok")
 			} else {
 				assert.Equal(t, ansGone, m.item.ans.mode)
 				viewHas(t, plain(m), "This no longer waits on you.")
@@ -513,7 +520,7 @@ func TestTUIAnswer_AnAnswerThatArrivesAfterTheListDroppedTheQuestionStillWins(t 
 	m := openSignOff(t, f, 120, 35)
 	toConfirm(m, "a", "")
 	send := press(m, "y")
-	withoutGate(f, "ut-g3")
+	withoutGate(f, "ut-p3.1")
 	drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
 	assert.Equal(t, ansSending, m.item.ans.mode)
 	assert.Equal(t, screenItem, m.screen)
@@ -531,10 +538,10 @@ func TestTUIAnswer_ASignOffClosedWithoutAnAnswerSaysSo(t *testing.T) {
 	}}
 	m := openSignOff(t, f, 80, 24)
 	press(m, "c")
-	withoutGate(f, "ut-g3")
+	withoutGate(f, "ut-p3.1")
 	drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
 	view := plain(m)
-	viewHas(t, view, "Closed without an answer", "Reason     done elsewhere")
+	viewHas(t, view, "Closed without a recorded answer", "Reason     done elsewhere")
 	assert.NotContains(t, view, "a approve")
 	assert.Equal(t, ansDone, m.item.ans.mode)
 }
@@ -543,7 +550,7 @@ func TestTUIAnswer_NoAnswerKeysOnWhatIsNotASignOff(t *testing.T) {
 	t.Parallel()
 
 	plainWait := tuiFixture()
-	plainWait.WaitingOn[2].Tags = nil
+	plainWait.WaitingOn = append(plainWait.WaitingOn, api.WorkItem{ID: "ut-gx", Title: "Keep it?", Type: "gate", Status: "open", AwaitType: "human", CreatedAt: ago(time.Hour)})
 	owner := tuiFixture()
 	for i := range owner.Items {
 		if owner.Items[i].ID == "ut-p5.1" {
@@ -554,7 +561,7 @@ func TestTUIAnswer_NoAnswerKeysOnWhatIsNotASignOff(t *testing.T) {
 		list api.WorkListResponse
 		id   string
 	}{
-		"plain wait":   {plainWait, "ut-g3"},
+		"plain wait":   {plainWait, "ut-gx"},
 		"blocked task": {tuiFixture(), "ut-p4.1"},
 		"owner task":   {owner, "ut-p5.1"},
 	} {
@@ -589,7 +596,7 @@ func TestTUIAnswer_TheItemHasOneTrueStatusLineAndNoWhySection(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 35}} {
 		m := openSignOff(t, &tuiFake{list: tuiFixture()}, size[0], size[1])
 		view := plain(m)
-		assert.Contains(t, view, "You approve this · Login discovery · waiting 5 h · ut-g3")
+		assert.Contains(t, view, "You approve this · Login discovery · waiting 5 h · ut-p3.1")
 		assert.NotContains(t, view, "Status")
 		assert.NotContains(t, view, "WHY IT IS HERE")
 		assert.NotContains(t, view, "waiting on you", "one signal: the kind pill, not a second pill")
@@ -612,7 +619,7 @@ func TestTUIAnswer_EnterAtThePromptGoesOnAndNeverReads(t *testing.T) {
 	t.Parallel()
 
 	f := docFake(tuiDocSample)
-	f.list.WaitingOn[2].AwaitID = tuiDocLink
+	taskLink(&f.list, tuiDocLink)
 	m := openSignOff(t, f, 120, 35)
 	press(m, "a")
 	typeLine(m, "fine")
@@ -630,24 +637,24 @@ func TestTUIAnswer_TheViewersEscAfterAnAnswerElsewhereShowsTheAnsweredView(t *te
 
 	for _, answered := range []bool{true, false} {
 		f := docFake(tuiDocSample)
-		f.list.WaitingOn[2].AwaitID = tuiDocLink
+		taskLink(&f.list, tuiDocLink)
 		f.showFn = func(id string) (api.WorkShowResponse, error) {
 			if answered {
-				return closedGate(id, "rejected", "no", "owner"), nil
+				return closedGate(id, "approved", "no", "person:ann"), nil
 			}
-			return closedGate(id, "", "", ""), nil
+			return api.WorkShowResponse{Item: api.WorkItem{ID: id, Status: "open"}}, nil
 		}
 		m := openSignOff(t, f, 120, 35)
 		drive(m, press(m, "enter"))
 		require.Equal(t, screenDoc, m.screen)
-		withoutGate(f, "ut-g3")
+		withoutGate(f, "ut-p3.1")
 		tick(m)
 		assert.Equal(t, screenDoc, m.screen)
 		drive(m, press(m, "esc"))
 		if answered {
 			assert.Equal(t, screenItem, m.screen)
 			assert.Equal(t, ansDone, m.item.ans.mode)
-			viewHas(t, plain(m), "Answered   rejected, by owner", "Text       no")
+			viewHas(t, plain(m), "Answered   approved, by person:ann", "Text       no")
 		} else {
 			assert.Equal(t, screenNow, m.screen)
 			viewHas(t, plain(m), "that item no longer waits on you")
@@ -655,12 +662,51 @@ func TestTUIAnswer_TheViewersEscAfterAnAnswerElsewhereShowsTheAnsweredView(t *te
 	}
 }
 
+func TestTUIAnswer_ApproveAndSendBackFromTheDocReaderAreRecognisedByTheItemsState(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		key, text, want string
+		show            func(id string) api.WorkShowResponse
+	}{
+		{"a", "fine", "Answered   approved, by person:ann", func(id string) api.WorkShowResponse { return closedGate(id, "approved", "fine", "person:ann") }},
+		{"c", "redo it", "Answered   changes requested", func(id string) api.WorkShowResponse { return closedGate(id, "changes", "", "") }},
+	} {
+		f := docFake(tuiDocSample)
+		taskLink(&f.list, tuiDocLink)
+		f.showFn = func(id string) (api.WorkShowResponse, error) { return tc.show(id), nil }
+		m := openSignOff(t, f, 120, 35)
+		drive(m, press(m, "enter"))
+		require.Equal(t, screenDoc, m.screen, tc.key)
+		press(m, "esc")
+		toConfirm(m, tc.key, tc.text)
+		m.item.ans.fromDoc = true
+		drive(m, press(m, "y"))
+		assert.Len(t, f.answers, 1, tc.key)
+		assert.Equal(t, ansDone, m.item.ans.mode, tc.key)
+		viewHas(t, plain(m), tc.want, "Text       "+tc.text)
+		assert.NotContains(t, plain(m), "Not sent or not finished", tc.key)
+	}
+}
+
+func TestTUIAnswer_TheAnsweredViewReadsTheRealApprovalReason(t *testing.T) {
+	t.Parallel()
+
+	got := tuiAnswerOf(api.WorkItem{CloseReason: "approved by person:ann: looks right"})
+	require.NotNil(t, got)
+	assert.Equal(t, tuiAnswerRecord{Answer: "approved", Text: "looks right", By: "person:ann"}, *got)
+	got = tuiAnswerOf(api.WorkItem{CloseReason: "approved by ws.impl"})
+	require.NotNil(t, got)
+	assert.Equal(t, tuiAnswerRecord{Answer: "approved", By: "ws.impl"}, *got)
+	assert.Nil(t, tuiAnswerOf(api.WorkItem{CloseReason: "done elsewhere"}))
+}
+
 func TestTUIAnswer_HelpListsTheAnswerKeysOnASignOffOnly(t *testing.T) {
 	t.Parallel()
 
 	m := openSignOff(t, &tuiFake{list: tuiFixture()}, 120, 35)
 	press(m, "?")
-	viewHas(t, plain(m), "open the goal", "request changes", "reject", "send, at the confirm")
+	viewHas(t, plain(m), "open the goal", "request changes", "send, at the confirm")
 	m2 := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
 	drive(m2, m2.openItem(slicesIndexWait(m2.data.waits, "ut-p4.1"), screenNow))
 	press(m2, "?")
@@ -671,21 +717,20 @@ func TestTUIAnswer_TheHintsDropWholeItemsInOrder(t *testing.T) {
 	t.Parallel()
 
 	f := docFake(tuiDocSample)
-	f.list.WaitingOn[2].AwaitID = tuiDocLink
+	setTaskLink(f, tuiDocLink)
 	for _, tc := range []struct {
 		w    int
 		want string
 	}{
-		{120, " a approve • c changes • x reject • o goal • ⏎ read • Y copy • ↑↓ next • esc back"},
-		{80, " a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back"},
-		{70, " a approve • c changes • x reject • o goal • ⏎ read • esc back"},
-		{60, " a approve • c changes • x reject • o goal • esc back"},
+		{120, " a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back"},
+		{65, " a approve • c changes • o goal • ⏎ read • ↑↓ next • esc back"},
+		{61, " a approve • c changes • o goal • ⏎ read • ↑↓ next • esc back"},
 	} {
 		m := openSignOff(t, f, tc.w, 24)
 		lines := strings.Split(plain(m), "\n")
 		assert.Equal(t, strings.TrimRight(tc.want, " "), strings.TrimRight(lines[len(lines)-1], " "), fmt.Sprint(tc.w))
 	}
-	assert.Equal(t, 72, len([]rune(" a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back")))
+	assert.Equal(t, 61, len([]rune(" a approve • c changes • o goal • ⏎ read • ↑↓ next • esc back")))
 }
 
 func TestTUIAnswer_TheConfirmFitsEverySizeEvenWithAFiveHundredCharacterText(t *testing.T) {
@@ -701,7 +746,7 @@ func TestTUIAnswer_TheConfirmFitsEverySizeEvenWithAFiveHundredCharacterText(t *t
 		press(m, "enter")
 		view := plain(m)
 		checkShape(t, view, w, h)
-		viewHas(t, view, "Send this answer?", "This cannot be undone", "y send   esc back", "y send the answer • esc back")
+		viewHas(t, view, "Send this answer?", "Approving closes the task", "y send   esc back", "y send the answer • esc back")
 		golden(t, fmt.Sprintf("tui_answer_long_%dx%d", w, h), view)
 	}
 }
@@ -727,7 +772,7 @@ func TestTUIAnswer_GoldensForEveryStateAtThreeSizes(t *testing.T) {
 			},
 			"error": func(m *tuiModel, f *tuiFake) {
 				f.answerFn = func(string, string, string) error {
-					return &api.Error{Status: 500, Message: "close ut-g3: the work server is down"}
+					return &api.Error{Status: 500, Message: "close ut-p3.1: the work server is down"}
 				}
 				f.showFn = func(id string) (api.WorkShowResponse, error) { return openGate(id), nil }
 				toConfirm(m, "c", "merge the bypass lists")
@@ -736,7 +781,7 @@ func TestTUIAnswer_GoldensForEveryStateAtThreeSizes(t *testing.T) {
 			"gone": func(m *tuiModel, f *tuiFake) {
 				press(m, "c")
 				f.showFn = func(id string) (api.WorkShowResponse, error) { return openGate(id), nil }
-				withoutGate(f, "ut-g3")
+				withoutGate(f, "ut-p3.1")
 				drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
 			},
 		}
@@ -853,14 +898,14 @@ func TestTUIAnswer_ApproveTakesAnOptionalNoteAfterA(t *testing.T) {
 	press(m, "enter")
 	require.Equal(t, ansConfirm, m.item.ans.mode)
 	view := plain(m)
-	viewHas(t, view, "utena work close ut-g3 --answer approved")
+	viewHas(t, view, "utena work approve ut-p3.1")
 	assert.NotContains(t, view, "--reason")
 	press(m, "esc")
 	require.Equal(t, ansText, m.item.ans.mode)
 	typeLine(m, "fine")
 	press(m, "enter")
 	require.Equal(t, ansConfirm, m.item.ans.mode)
-	viewHas(t, plain(m), "utena work close ut-g3 --answer approved --reason 'fine'")
+	viewHas(t, plain(m), "utena work approve ut-p3.1 --reason 'fine'")
 }
 
 func TestTUIItem_GoldensForAToDoAndAWaitingTask(t *testing.T) {
@@ -869,10 +914,10 @@ func TestTUIItem_GoldensForAToDoAndAWaitingTask(t *testing.T) {
 	for _, size := range [][2]int{{120, 35}, {80, 24}, {60, 14}} {
 		w, h := size[0], size[1]
 		list := tuiFixture()
-		list.WaitingOn[2].Tags = nil
+		list.WaitingOn = append(list.WaitingOn, api.WorkItem{ID: "ut-gx", Title: "Find the login server from the server address?", Type: "gate", Status: "open", AwaitType: "human", CreatedAt: ago(5 * time.Hour)})
 		m := newTestModel(&tuiFake{list: list}, tuiOptions{}, w, h)
-		settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-g3"), screenNow))
-		require.Equal(t, "ut-g3", m.item.wait.id)
+		settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-gx"), screenNow))
+		require.Equal(t, "ut-gx", m.item.wait.id)
 		view := plain(m)
 		checkShape(t, view, w, h)
 		assert.NotContains(t, view, "YOUR ANSWER")

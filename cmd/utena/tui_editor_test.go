@@ -18,7 +18,7 @@ func openAnswerPrompt(t *testing.T, f *tuiFake, editor string, w, h int) *tuiMod
 	t.Helper()
 	m := newTestModel(f, tuiOptions{editor: editor}, w, h)
 	drive(m, press(m, "enter"))
-	require.Equal(t, "ut-g3", m.item.wait.id)
+	require.Equal(t, "ut-p3.1", m.item.wait.id)
 	press(m, "c")
 	require.Equal(t, ansText, m.item.ans.mode)
 	return m
@@ -38,7 +38,7 @@ func TestTUIEditor_CtrlEHandsTheTextToTheEditorAndTakesTheResultBack(t *testing.
 	assert.Equal(t, ansConfirm, m.item.ans.mode)
 	f.showFn = func(id string) (api.WorkShowResponse, error) { return closedGate(id, "changes", "x", "owner"), nil }
 	drive(m, press(m, "y"))
-	assert.Equal(t, [][3]string{{"ut-g3", "changes", "First line.\n\nSecond paragraph."}}, f.answers)
+	assert.Equal(t, [][3]string{{"ut-p3.1", "changes", "First line.\n\nSecond paragraph."}}, f.answers)
 }
 
 func TestTUIEditor_AnEmptyResultOrAFailureKeepsThePromptAndItsText(t *testing.T) {

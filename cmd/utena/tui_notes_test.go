@@ -27,7 +27,7 @@ func TestTUIModel_TheGoalPageShowsTheGoalsNotesAboveItsTasks(t *testing.T) {
 	assert.Contains(t, view, "  Keep the old path until it lands.")
 	assert.NotContains(t, view, "\x1b")
 	assert.Less(t, strings.Index(view, "NOTES"), strings.Index(view, "TASKS"))
-	assert.Contains(t, view, "Build the storage layer")
+	assert.Contains(t, view, "Move work storage to one shared server?")
 }
 
 func TestTUIModel_ALongGoalNoteIsCutAndTheTasksStillShow(t *testing.T) {
@@ -42,7 +42,7 @@ func TestTUIModel_ALongGoalNoteIsCutAndTheTasksStillShow(t *testing.T) {
 	checkShape(t, view, 60, 14)
 	assert.Contains(t, view, "…")
 	assert.Contains(t, view, "TASKS")
-	assert.Contains(t, view, "Build the storage layer")
+	assert.Contains(t, view, "Move work storage to one shared server?")
 }
 
 func TestTUIModel_ATasksItemShowsItsNotesFromTheShow(t *testing.T) {
@@ -58,8 +58,7 @@ func TestTUIModel_ATasksItemShowsItsNotesFromTheShow(t *testing.T) {
 	require.Equal(t, screenItem, m.screen)
 	assert.Equal(t, []string{"ut-p1.1"}, f.shows)
 	view := plain(m)
-	assert.Contains(t, view, "NOTES")
+	assert.Contains(t, view, "WHAT IS ASKED")
 	assert.Contains(t, view, "Open PR: https://example.com/pr/7")
 	assert.Contains(t, view, "second line")
-	assert.NotContains(t, view, "WHAT IS ASKED")
 }

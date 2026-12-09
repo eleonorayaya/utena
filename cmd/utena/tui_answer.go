@@ -13,7 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 )
 
-const tuiAnswerWarning = "This cannot be undone: any answer lets the work that waits go on, and utena cannot reopen a closed sign-off."
+const tuiAnswerWarning = "Approving closes the task and lets the work that waits on it go on. Requesting changes sends it back to its holder."
 
 type ansMode int
 
@@ -69,7 +69,7 @@ type tuiAnswerMsg struct {
 
 func (a *tuiAnswer) start(choice string, withText bool) {
 	a.choice, a.withText, a.text, a.err = choice, withText, "", ""
-	a.noteOptional = choice == api.AnswerApproved
+	a.noteOptional = choice == tuiAnswerApproved
 	a.mode = ansConfirm
 	if withText {
 		a.mode = ansText
@@ -85,7 +85,7 @@ func tuiCleanText(s string) string {
 }
 
 func tuiAnswerWords(answer string) string {
-	if answer == api.AnswerChanges {
+	if answer == tuiAnswerChanges {
 		return "changes requested"
 	}
 	return answer
@@ -99,11 +99,14 @@ func tuiShellQuote(s string) string {
 }
 
 func tuiAnswerCommand(id, answer, text string) string {
-	cmd := "utena work close " + id + " --answer " + answer
-	if text != "" {
-		cmd += " --reason " + tuiShellQuote(text)
+	if answer == tuiAnswerApproved {
+		cmd := "utena work approve " + id
+		if text != "" {
+			cmd += " --reason " + tuiShellQuote(text)
+		}
+		return cmd
 	}
-	return cmd
+	return "utena work send-back " + id + " --reason " + tuiShellQuote(text)
 }
 
 func (m *tuiModel) canAnswer() bool {
@@ -111,7 +114,7 @@ func (m *tuiModel) canAnswer() bool {
 }
 
 func (m *tuiModel) answerKeysOn() bool {
-	return m.screen == screenItem && m.item.wait.kind == kindSignOff
+	return m.screen == screenItem && m.item.wait.kind == kindApproval
 }
 
 func (m *tuiModel) answerTyping() bool {
@@ -129,13 +132,11 @@ func (m *tuiModel) answerStart(k tea.KeyPressMsg) bool {
 	a := &m.item.ans
 	switch {
 	case key.Matches(k, m.keys.approve):
-		a.start(api.AnswerApproved, true)
+		a.start(tuiAnswerApproved, true)
 		a.text = m.notesText(m.item.wait.id)
 	case key.Matches(k, m.keys.changes):
-		a.start(api.AnswerChanges, true)
+		a.start(tuiAnswerChanges, true)
 		a.text = m.notesText(m.item.wait.id)
-	case key.Matches(k, m.keys.reject):
-		a.start(api.AnswerRejected, true)
 	default:
 		return false
 	}
@@ -274,7 +275,7 @@ func (m *tuiModel) answerChecked(msg tuiShowMsg) (bool, tea.Cmd) {
 		return false, nil
 	}
 	it := msg.resp.Item
-	if msg.err == nil && it.Status == "closed" && (it.Answer != nil || !a.fromDoc) {
+	if msg.err == nil && (it.Status == "closed" || ((a.after == afterSent || a.after == afterFailed) && !it.Done && a.choice == tuiAnswerChanges)) {
 		a.closed, a.mode, a.err = &it, ansDone, ""
 		if a.after == afterConflict {
 			a.err = a.line
@@ -299,7 +300,7 @@ func (m *tuiModel) answerChecked(msg tuiShowMsg) (bool, tea.Cmd) {
 		a.mode = ansConfirm
 	case afterConflict:
 		a.mode = ansConfirm
-		if msg.err == nil && !slices.Contains(it.Tags, api.SignOffTag) {
+		if msg.err == nil && !it.Done {
 			a.mode = ansNoAction
 		}
 	case afterBad:
@@ -326,7 +327,7 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 	back := hint(m.keys.back)
 	switch a.mode {
 	case ansKeys:
-		pairs := [][2]string{{"a", "approve"}, {"c", "changes"}, {"x", "reject"}}
+		pairs := [][2]string{{"a", "approve"}, {"c", "changes"}}
 		if g := m.goalHint(); g != ([2]string{}) {
 			pairs = append(pairs, g)
 		}
@@ -365,7 +366,7 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 	a := &m.item.ans
 	muted := func(s string) string { return p.fg(p.muted).Render(s) }
 	rule := tuiRuled(p, "YOUR ANSWER", w)
-	if m.item.wait.kind != kindSignOff {
+	if m.item.wait.kind != kindApproval {
 		return nil
 	}
 	if a.mode == ansNoAction {
@@ -383,12 +384,11 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 	}
 	keyed := func(k, label string) string { return p.fg(p.accent).Render(k) + " " + label }
 	if w >= tuiWideWidth {
-		return []string{rule, "  " + strings.Join([]string{keyed("a", "approve"), keyed("c", "request changes"), keyed("x", "reject")}, "    ")}
+		return []string{rule, "  " + strings.Join([]string{keyed("a", "approve"), keyed("c", "request changes")}, "    ")}
 	}
 	return []string{
 		rule,
 		"  " + keyed("a", "approve") + "   " + keyed("c", "request changes"),
-		"  " + keyed("x", "reject"),
 	}
 }
 
@@ -396,13 +396,11 @@ func (m *tuiModel) answerPrompt(p palette, w int) []string {
 	a := m.item.ans
 	title := "Approve"
 	switch a.choice {
-	case api.AnswerChanges:
+	case tuiAnswerChanges:
 		title = "Request changes"
-	case api.AnswerRejected:
-		title = "Reject"
 	}
 	var out []string
-	prompt := title + ": write your answer, then ⏎"
+	prompt := title + ": write what to change, then ⏎"
 	if a.noteOptional {
 		prompt = title + ": write a note, or ⏎ to approve with none"
 	}
@@ -438,22 +436,30 @@ func (m *tuiModel) answeredLines(p palette, w int) []string {
 		return tuiIndent(tuiField(p, name, value, 11, w-2-11))
 	}
 	var out []string
-	if it.Answer != nil {
-		line := tuiAnswerWords(tuiSafeText(it.Answer.Answer)) + ", by " + tuiSafeText(it.Answer.By)
+	ans := tuiAnswerOf(*it)
+	if ans == nil && it.Status != "closed" && m.item.ans.choice == tuiAnswerChanges {
+		// A send-back closes nothing: what was sent is what this view shows.
+		ans = &tuiAnswerRecord{Answer: tuiAnswerChanges, Text: m.item.ans.text}
+	}
+	if ans != nil {
+		line := tuiAnswerWords(tuiSafeText(ans.Answer))
+		if ans.By != "" {
+			line += ", by " + tuiSafeText(ans.By)
+		}
 		if it.ClosedAt != nil {
 			line += ", " + age(m.clock().Sub(*it.ClosedAt))
 		}
 		out = append(out, field("Answered", line)...)
-		if it.Answer.Text != "" {
-			out = append(out, field("Text", tuiSafeLines(it.Answer.Text))...)
+		if ans.Text != "" {
+			out = append(out, field("Text", tuiSafeLines(ans.Text))...)
 		}
 	} else {
-		out = append(out, "  "+p.fg(p.muted).Render("Closed without an answer"))
+		out = append(out, "  "+p.fg(p.muted).Render("Closed without a recorded answer"))
 		if it.CloseReason != "" {
 			out = append(out, field("Reason", tuiSafeText(it.CloseReason))...)
 		}
 	}
-	for _, l := range tuiWrap("The question is closed and the work that waited on it can go on.", w-4) {
+	for _, l := range tuiWrap("The answer is recorded on the task.", w-4) {
 		out = append(out, "  "+p.fg(p.muted).Render(l))
 	}
 	return out

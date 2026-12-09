@@ -1,14 +1,14 @@
  utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
 
-LINKS ──────────────────────────────────────────────────────
   …
 ╭─ Send this answer? ──────────────────────────────────────╮
 │ Text   merge the lists merge the lists merge the lists…  │
-│ Runs   utena work close ut-g3 --answer changes --reason… │
-│ This cannot be undone: any answer lets the work that     │
-│ waits go on, and utena cannot reopen a closed sign-off.  │
+│ Runs   utena work send-back ut-p3.1 --reason 'merge the… │
+│ Approving closes the task and lets the work that waits   │
+│ on it go on. Requesting changes sends it back to its     │
+│ holder.                                                  │
 │ y send   esc back                                        │
 ╰──────────────────────────────────────────────────────────╯
- You approve this · Login discovery · waiting 5 h · ut-g3
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
  y send the answer • esc back

@@ -23,7 +23,7 @@ func TestClient_NewWaitReadsTheTaskThenMakesAHumanGateAndReturnsItsID(t *testing
 	f.shim.ReplyFor("show", taskJSON, "", 0)
 	f.shim.ReplyFor("gate", gateJSON, "", 0)
 
-	id, err := f.client.NewWait(context.Background(), "owner", "t-1.1", "Legal review", "https://example.test/1", false)
+	id, err := f.client.NewWait(context.Background(), "owner", "t-1.1", "Legal review", "https://example.test/1")
 
 	require.NoError(t, err)
 	assert.Equal(t, "t-g1", id)
@@ -39,7 +39,7 @@ func TestClient_NewWaitWithNoLinkLeavesOutTheAwaitID(t *testing.T) {
 	f.shim.ReplyFor("show", taskJSON, "", 0)
 	f.shim.ReplyFor("gate", gateJSON, "", 0)
 
-	_, err := f.client.NewWait(context.Background(), "owner", "t-1.1", "-x waits", "", false)
+	_, err := f.client.NewWait(context.Background(), "owner", "t-1.1", "-x waits", "")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"gate", "create", "--type", "human", "--blocks", "t-1.1", "--title=-x waits", "--json"}, f.args()[1])
@@ -59,7 +59,7 @@ func TestClient_NewWaitRefusesBadInputWithoutACall(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, time.Minute)
 
-			_, err := f.client.NewWait(context.Background(), "owner", tc[0], tc[1], tc[2], false)
+			_, err := f.client.NewWait(context.Background(), "owner", tc[0], tc[1], tc[2])
 
 			assert.ErrorIs(t, err, work.ErrInvalid)
 			assert.Empty(t, f.args())
@@ -72,7 +72,7 @@ func TestClient_NewWaitRefusesAGoalBeforeMakingAGate(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("show", `[{"id":"t-1","title":"P","status":"open","issue_type":"epic"}]`, "", 0)
 
-	_, err := f.client.NewWait(context.Background(), "owner", "t-1", "T", "", false)
+	_, err := f.client.NewWait(context.Background(), "owner", "t-1", "T", "")
 
 	assert.ErrorIs(t, err, work.ErrInvalid)
 	assert.Equal(t, [][]string{{"show", "t-1", "--json", "--readonly"}}, f.args())
@@ -84,7 +84,7 @@ func TestClient_NewWaitRefusesAReplyThatIsNotAGate(t *testing.T) {
 	f.shim.ReplyFor("show", taskJSON, "", 0)
 	f.shim.ReplyFor("gate", "Created gate t-g1", "", 0)
 
-	_, err := f.client.NewWait(context.Background(), "owner", "t-1.1", "T", "", false)
+	_, err := f.client.NewWait(context.Background(), "owner", "t-1.1", "T", "")
 
 	assert.Error(t, err)
 }

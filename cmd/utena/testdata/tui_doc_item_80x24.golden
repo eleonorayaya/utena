@@ -18,11 +18,11 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
+ a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === a relative path
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -43,11 +43,11 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
+ a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === a home path
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -68,11 +68,11 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
+ a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === not a path
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -93,11 +93,11 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • ⏎ open • ↑↓ next • esc back
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
+ a approve • c changes • o goal • ⏎ open • Y copy • ↑↓ next • esc back
 === not a .md file
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -118,11 +118,11 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • Y copy • ↑↓ next • esc back
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
+ a approve • c changes • o goal • Y copy • ↑↓ next • esc back
 === missing
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -142,12 +142,12 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
  Shown as given: file not found: /work/docs/missing.md
- a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back
+ a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === not readable
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -167,12 +167,12 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
  Shown as given: cannot read it (permission denied).
- a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back
+ a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === not a regular file
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -192,12 +192,12 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
  Shown as given: not a regular file.
- a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back
+ a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === a link to a file that is not .md
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -217,12 +217,12 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
  Shown as given: the link points to a file that is not .md.
- a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back
+ a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
 === over the cap
  utena  Home › Item                                         3 to approve  14:33 
  Find the login server from the server address?
@@ -242,9 +242,9 @@ LINKS ────────────────────────�
 
 
 
+
 YOUR ANSWER ────────────────────────────────────────────────────────────────────
   a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
  Shown as given: too large to open (2000000 bytes, limit 1 MiB).
- a approve • c changes • x reject • o goal • ⏎ read • ↑↓ next • esc back
+ a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back

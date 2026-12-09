@@ -416,7 +416,7 @@ func tuiNoteCount(n int, kind string) string {
 
 // noteAllowed is true in a doc opened from a sign-off Item that can still be answered.
 func (m *tuiModel) noteAllowed() bool {
-	return m.screen == screenDoc && m.docFrom == screenItem && m.item.wait.kind == kindSignOff &&
+	return m.screen == screenDoc && m.docFrom == screenItem && m.item.wait.kind == kindApproval &&
 		(m.item.ans.mode == ansKeys || m.item.ans.mode == ansNote)
 }
 
@@ -426,7 +426,7 @@ func (m *tuiModel) noteTyping() bool {
 
 // docNotes is the notes of the open doc: only a doc that notes are allowed on has any.
 func (m *tuiModel) docNotes() []tuiNote {
-	if m.screen != screenDoc || m.docFrom != screenItem || m.item.wait.kind != kindSignOff {
+	if m.screen != screenDoc || m.docFrom != screenItem || m.item.wait.kind != kindApproval {
 		return nil
 	}
 	return m.notes[m.item.wait.id]

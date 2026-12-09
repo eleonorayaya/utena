@@ -11,11 +11,11 @@ import (
 )
 
 const (
-	kindSignOff = "sign-off"
-	kindWait    = "wait"
-	kindAsk     = "needs you"
-	kindPaused  = "paused"
-	kindTask    = "task"
+	kindApproval = "approval"
+	kindWait     = "wait"
+	kindAsk      = "needs you"
+	kindPaused   = "paused"
+	kindTask     = "task"
 )
 
 // The words a task row shows (docs/api.md T11); a row not in this list shows none.
@@ -64,7 +64,7 @@ type tuiGoal struct {
 	paused bool
 }
 
-// tuiData is what Home and Goals draw. waits are To approve (sign-offs) then
+// tuiData is what Home and Goals draw. waits are To approve (done items I am the approver of) then
 // To do (the other waits), working is Working now; each is oldest first.
 type tuiData struct {
 	waits   []tuiWait
@@ -75,7 +75,7 @@ type tuiData struct {
 // homeBlock is the Home block a row belongs to.
 func homeBlock(kind string) int {
 	switch kind {
-	case kindSignOff:
+	case kindApproval:
 		return 0
 	case kindWait, kindAsk:
 		return 1
@@ -101,8 +101,21 @@ func oldestFirst(rows []tuiWait) {
 
 func isGate(it api.WorkItem) bool { return it.AwaitType != "" || it.Type == "gate" }
 
+// deriveTuiData reads the default list and its ToApprove items, the ones marked done that name me their
+// approver. A task awaiting approval joins the tree so a Goal shows it.
 func deriveTuiData(list api.WorkListResponse) tuiData {
-	tree := buildWorkTree(list)
+	merged := list
+	var awaiting []api.WorkItem
+	for _, it := range list.ToApprove {
+		if !it.Done || it.Status == "closed" {
+			continue
+		}
+		awaiting = append(awaiting, it)
+		if it.Type != "goal" && !slices.ContainsFunc(list.Items, func(o api.WorkItem) bool { return o.ID == it.ID }) {
+			merged.Items = append(slices.Clone(merged.Items), it)
+		}
+	}
+	tree := buildWorkTree(merged)
 	goals := map[string]api.WorkItem{}
 	for _, g := range tree.goals {
 		goals[g.goal.item.ID] = g.goal.item
@@ -135,9 +148,6 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 			continue
 		}
 		kind := kindWait
-		if slices.Contains(gate.Tags, "sign-off") {
-			kind = kindSignOff
-		}
 		w := tuiWait{id: gate.ID, kind: kind, title: gate.Title, link: gate.AwaitID, created: gate.CreatedAt}
 		for _, r := range tasks {
 			if slices.Contains(r.item.After, gate.ID) {
@@ -148,6 +158,14 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		waits = append(waits, w)
 		gateWaits[gate.ID] = kind
 		seen[gate.ID] = true
+	}
+	for _, it := range awaiting {
+		w := waitFor(it, tuiWait{id: it.ID, kind: kindApproval, title: it.Title, link: firstOf(it.Links), created: it.CreatedAt})
+		if it.Type == "goal" {
+			w.goal, w.task, w.project = it, api.WorkItem{}, firstOf(it.Projects)
+		}
+		waits = append(waits, w)
+		seen[it.ID] = true
 	}
 	for _, r := range tasks {
 		it := r.item
@@ -204,6 +222,8 @@ func taskRow(r treeRow, gateWaits map[string]string, pauses map[string]api.WorkI
 	it := r.item
 	kind := kindTask
 	switch {
+	case r.state == "approval":
+		kind = kindApproval
 	case r.blocked:
 		kind = kindPaused
 	case slices.Contains(it.Tags, "owner"):
@@ -213,17 +233,17 @@ func taskRow(r treeRow, gateWaits map[string]string, pauses map[string]api.WorkI
 	switch {
 	case kind == kindPaused:
 		state, word = goalBlocked, wordPaused
+	case r.state == "approval":
+		state, word = goalWaiting, wordToApprove
 	case r.state == "done":
 		state = "done"
-	case r.state == "active", r.state == "approval":
+	case r.state == "active":
 		state = goalWorking
 		word = goalWorking
 	case r.state == "waiting":
 		state = "waiting"
 		for _, id := range it.After {
 			switch gateWaits[id] {
-			case kindSignOff:
-				state, word = goalWaiting, wordToApprove
 			case kindWait:
 				state = goalWaiting
 				if word == "" {
@@ -343,7 +363,7 @@ func waitSince(w tuiWait, now time.Time) string {
 	}
 	d := age(now.Sub(*w.created))
 	d = strings.TrimSuffix(d, " ago")
-	if w.kind != kindSignOff && w.kind != kindWait {
+	if w.kind != kindApproval && w.kind != kindWait {
 		return "open " + d
 	}
 	return "waiting " + d
