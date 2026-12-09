@@ -75,6 +75,11 @@ func RequireAuth(logger *slog.Logger, auth Authenticator, next http.Handler, ope
 			if username != "" {
 				ctx = api.WithUsername(ctx, username)
 			}
+			if subject == "" {
+				if name := r.Header.Get(api.UserHeader); api.PersonPattern().MatchString(name) {
+					ctx = api.WithUsername(ctx, name)
+				}
+			}
 			r = r.WithContext(ctx)
 			next.ServeHTTP(w, r)
 			return

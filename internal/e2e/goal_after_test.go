@@ -32,10 +32,10 @@ func init() {
 		}
 
 		assert.Equal(t, [][]string{
-			e.BdCall("owner", "create", "--title=Second", "-t", "epic", "--deps", "ut-1", "-l", "project:alpha", "--silent"),
-			e.BdCall("owner", "show", "ut-2", "--json", "--readonly"),
-			e.BdCall("owner", "dep", "add", "ut-2", "ut-3"),
-			e.BdCall("owner", "dep", "rm", "ut-2", "ut-1"),
+			e.BdCall(osActor(t), "create", "--title=Second", "-t", "epic", "--deps", "ut-1", "-l", "project:alpha", "--silent"),
+			e.BdCall(osActor(t), "show", "ut-2", "--json", "--readonly"),
+			e.BdCall(osActor(t), "dep", "add", "ut-2", "ut-3"),
+			e.BdCall(osActor(t), "dep", "rm", "ut-2", "ut-1"),
 		}, e.BdCalls())
 	})
 
@@ -47,7 +47,7 @@ func init() {
 			assert.Equal(t, 1, res.Code, own)
 			assert.Contains(t, res.Stderr, own)
 		}
-		assert.Equal(t, [][]string{e.BdCall("owner", "show", "ut-2", "--json", "--readonly"), e.BdCall("owner", "show", "ut-2", "--json", "--readonly"), e.BdCall("owner", "show", "ut-2", "--json", "--readonly")}, e.BdCalls(), "nothing but reads reached bd")
+		assert.Equal(t, [][]string{e.BdCall(osActor(t), "show", "ut-2", "--json", "--readonly"), e.BdCall(osActor(t), "show", "ut-2", "--json", "--readonly"), e.BdCall(osActor(t), "show", "ut-2", "--json", "--readonly")}, e.BdCalls(), "nothing but reads reached bd")
 
 		e.Shim.ReplyFor("show", `[{"id":"ut-9","title":"Gate","issue_type":"gate","status":"open"}]`, "", 0)
 		res := e.Run("work", "edit", "ut-9", "--after", "ut-1")
@@ -79,7 +79,7 @@ func init() {
 
 		assert.Equal(t, 0, res.Code, res.Stderr)
 		calls := e.BdCalls()
-		assert.Equal(t, e.BdCall("owner", "update", "ut-2.1", "--claim"), calls[len(calls)-1])
+		assert.Equal(t, e.BdCall(osActor(t), "update", "ut-2.1", "--claim"), calls[len(calls)-1])
 	})
 
 	add("goal after: work ls --state blocked lists the waiting goal and work show names what it waits for", func(t *testing.T, e *env) {
