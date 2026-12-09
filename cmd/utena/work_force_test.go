@@ -42,7 +42,7 @@ func TestWorkClose_ForceIsRefusedForAnAgentCallerWithNoBdCall(t *testing.T) {
 
 	assert.Equal(t, 2, code)
 	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "--force is for the owner")
+	assert.Contains(t, stderr, "--force is for a person")
 	assert.Empty(t, p.args())
 }
 

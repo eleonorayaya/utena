@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -47,13 +48,30 @@ func init() {
 		require.Equal(t, 0, res.Code, res.Stderr)
 		assert.Contains(t, res.Stdout, "ut-1.1")
 
+		writes := func() [][]string {
+			var out [][]string
+			for _, c := range e.BdCalls() {
+				if slices.Contains([]string{"note", "label", "close", "update"}, c[4]) {
+					out = append(out, c)
+				}
+			}
+			return out
+		}
+		before := writes()
 		res = e.Run("work", "send-back", "ut-1.1")
 		assert.Equal(t, 2, res.Code, res.Stderr)
+		assert.Equal(t, before, writes(), "a send-back with no reason writes nothing")
 		res = e.Run("work", "send-back", "ut-1.1", "--reason", "add the tests")
 		assert.Equal(t, 0, res.Code, res.Stderr)
+		assert.Equal(t, [][]string{
+			e.BdCall(who, "note", "ut-1.1", "--", "Sent back by "+who+": add the tests"),
+			e.BdCall(who, "label", "remove", "ut-1.1", "utena:done"),
+		}, writes()[len(before):])
 
 		e.Shim.ReplyFor("show", approvalTask("ut-1.1", who, "utena:approver:"+who), "", 0)
+		before = writes()
 		res = e.Run("work", "approve", "ut-1.1")
 		assert.Equal(t, 1, res.Code, res.Stderr)
+		assert.Equal(t, before, writes(), "a refused approve writes nothing")
 	})
 }
