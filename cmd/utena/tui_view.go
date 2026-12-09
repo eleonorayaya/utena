@@ -415,8 +415,8 @@ func (m *tuiModel) taskLine(p palette, sel bool, w int, t tuiTask, indent string
 }
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
-	approve, todo, working := m.visHome()
-	sections := []homeSection{{"TO APPROVE", approve, true}, {"TO DO", todo, true}, {"WORKING NOW", working, false}}
+	todo, working := m.visHome()
+	sections := []homeSection{{"TO DO", todo, true}, {"WORKING NOW", working, false}}
 	var lines []string
 	var starts, ends []int // the first line and the end of each row in lines
 	idx := 0

@@ -501,7 +501,7 @@ func TestTUIDoc_TheHeaderAndHintsFollowTheViewer(t *testing.T) {
 	t.Parallel()
 
 	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 80, 24)
-	viewHas(t, plain(m), "Home › Item › login-plan.md", "↑↓ scroll • ←→ sideways • / search • m note • esc back • ? help • q quit")
+	viewHas(t, plain(m), "Home › Item › login-plan.md", "↑↓ scroll • ←→ sideways • space page • / search • esc back • ? help • q quit")
 	press(m, "/")
 	typeText(m, "rules")
 	viewHas(t, plain(m), "/rules", "1 of 1 matches", "⏎ keep", "esc clear")

@@ -1,4 +1,4 @@
- utena  Home › Item › login-plan.md     3 to approve  14:33 
+ utena  Home › Item › login-plan.md          3 to do  14:33 
 /work/docs/login-plan.md ──────────── lines 1-11 of 30 · 37%
 
    Login discovery plan
@@ -11,4 +11,4 @@
   • The server address is the only required setting.
   • A path in the address is kept; the login server is
   looked up from its host.
- ↑↓ scroll • / search • m note • esc back • ? help • q quit
+ ↑↓ scroll • / search • esc back • ? help • q quit

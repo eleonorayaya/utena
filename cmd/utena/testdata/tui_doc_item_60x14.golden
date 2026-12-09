@@ -1,5 +1,5 @@
 === a path that is its own text
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -8,13 +8,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • esc back
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
+ ↑↓ next • esc back • r refresh • ? help • q quit
 === a relative path
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -23,13 +23,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • esc back
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
+ ↑↓ next • esc back • r refresh • ? help • q quit
 === a home path
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -38,13 +38,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • esc back
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
+ ↑↓ next • esc back • r refresh • ? help • q quit
 === not a path
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -53,13 +53,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • esc back
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
+ ↑↓ next • esc back • r refresh • ? help • q quit
 === not a .md file
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -68,13 +68,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
- a approve • c changes • x reject • o goal • esc back
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
+ ↑↓ next • o goal • esc back • r refresh • ? help • q quit
 === missing
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -82,14 +82,14 @@ LINKS ────────────────────────�
   Shown as given: file not found: /work/docs/missing.md
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
  Shown as given: file not found: /work/docs/missing.md
- a approve • c changes • x reject • o goal • esc back
+ ↑↓ next • esc back • r refresh • ? help • q quit
 === not readable
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -97,14 +97,14 @@ LINKS ────────────────────────�
   Shown as given: cannot read it (permission denied).
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
  Shown as given: cannot read it (permission denied).
- a approve • c changes • x reject • o goal • esc back
+ ↑↓ next • esc back • r refresh • ? help • q quit
 === not a regular file
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -112,14 +112,14 @@ LINKS ────────────────────────�
   Shown as given: not a regular file.
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
  Shown as given: not a regular file.
- a approve • c changes • x reject • o goal • esc back
+ ↑↓ next • esc back • r refresh • ? help • q quit
 === a link to a file that is not .md
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -127,14 +127,14 @@ LINKS ────────────────────────�
   Shown as given: the link points to a file that is not .md.
 
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
  Shown as given: the link points to a file that is not .md.
- a approve • c changes • x reject • o goal • esc back
+ ↑↓ next • esc back • r refresh • ? help • q quit
 === over the cap
- utena  Home › Item                     3 to approve  14:33 
+ utena  Home › Item                          3 to do  14:33 
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
@@ -142,9 +142,9 @@ LINKS ────────────────────────�
   Shown as given: too large to open (2000000 bytes, limit 1
   MiB).
 
-YOUR ANSWER ────────────────────────────────────────────────
-  a approve   c request changes
-  x reject
- You approve this · Login discovery · waiting 5 h · ut-g3
+
+
+
+ You do this · Login discovery · waiting 5 h · ut-g3
  Shown as given: too large to open (2000000 bytes, limit 1 …
- a approve • c changes • x reject • o goal • esc back
+ ↑↓ next • esc back • r refresh • ? help • q quit

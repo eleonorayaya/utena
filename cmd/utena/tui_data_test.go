@@ -18,7 +18,7 @@ func TestDeriveTuiData_WaitsAreOrderedAndPairedWithTheirGoal(t *testing.T) {
 		kinds = append(kinds, w.kind)
 	}
 	equal(t, []string{"ut-g3", "ut-g2", "ut-g1"}, ids)
-	equal(t, []string{"sign-off", "sign-off", "sign-off"}, kinds)
+	equal(t, []string{"wait", "wait", "wait"}, kinds)
 	first := data.waits[0]
 	equal(t, "ut-p3.1", first.task.ID)
 	equal(t, "Login discovery", first.goal.Title)
@@ -81,7 +81,7 @@ func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
 		}, nil},
 		{"a gate nothing listed waits on still shows", api.WorkListResponse{
 			WaitingOn: []api.WorkItem{{ID: "ut-g", Title: "Keep it?", Type: "gate", AwaitType: "human", Tags: []string{"sign-off"}}},
-		}, []string{"sign-off:ut-g"}},
+		}, []string{"wait:ut-g"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

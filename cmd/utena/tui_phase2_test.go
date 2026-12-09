@@ -283,7 +283,7 @@ func TestTUIModel_FilterIsCaseInsensitiveOverTheLoadedTitlesAndEscClearsIt(t *te
 	press(m, "/")
 	typeText(m, "LOGIN")
 	view := plain(m)
-	viewHas(t, view, "TO APPROVE  1", "Find the login server from the server address?", "/LOGIN")
+	viewHas(t, view, "TO DO  1", "Find the login server from the server address?", "/LOGIN")
 	if strings.Contains(view, "Make approvals") {
 		t.Errorf("the filter keeps a title that does not match\n%s", view)
 	}
@@ -292,7 +292,7 @@ func TestTUIModel_FilterIsCaseInsensitiveOverTheLoadedTitlesAndEscClearsIt(t *te
 	equal(t, "ut-g3", m.now.id)
 	press(m, "esc")
 	equal(t, "", m.filter)
-	viewHas(t, plain(m), "TO APPROVE  3")
+	viewHas(t, plain(m), "TO DO  3")
 }
 
 func TestTUIModel_WhileFilteringQAndQuestionMarkAreText(t *testing.T) {
@@ -466,7 +466,7 @@ func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 		"Task ut-l1.2": "● working",
 		"Task ut-l1.3": "● working",
 		"Task ut-l1.5": "● blocked",
-		"Task ut-l1.6": "● to approve",
+		"Task ut-l1.6": "● to do",
 		"Task ut-l1.7": "● to do",
 		"Task ut-l1.8": "● to do",
 		"Task ut-l1.9": "● to do",
@@ -599,20 +599,18 @@ func homeFixture() api.WorkListResponse {
 	return list
 }
 
-func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) {
+func TestTUIModel_HomeHasTwoBlocksAndEachKindLandsInTheRightOne(t *testing.T) {
 	t.Parallel()
 
 	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
-	approve, todo, working := m.visHome()
-	equal(t, []string{"ut-gs"}, waitIDs(approve))
-	equal(t, []string{"ut-l1.8", "ut-l1.9", "ut-gp"}, waitIDs(todo), "oldest first, an owner task with an assignee once")
+	todo, working := m.visHome()
+	equal(t, []string{"ut-l1.8", "ut-l1.9", "ut-gp", "ut-gs"}, waitIDs(todo), "oldest first, an owner task with an assignee once")
 	equal(t, []string{"ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(working))
-	equal(t, []string{"ut-gs", "ut-l1.8", "ut-l1.9", "ut-gp", "ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(m.visWaits()))
+	equal(t, []string{"ut-l1.8", "ut-l1.9", "ut-gp", "ut-gs", "ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(m.visWaits()))
 	view := plain(m)
-	viewHas(t, view, "TO APPROVE  1", "TO DO  3", "WORKING NOW  3", "1 to approve · 3 to do")
+	viewHas(t, view, "TO DO  4", "WORKING NOW  3", "4 to do")
 	assert.NotContains(t, view, "wait on you")
 	assert.Equal(t, 1, strings.Count(view, "Task ut-l1.9"))
-	assert.Less(t, strings.Index(view, "TO APPROVE"), strings.Index(view, "TO DO"))
 	assert.Less(t, strings.Index(view, "TO DO"), strings.Index(view, "WORKING NOW"))
 	agent := lookRow(t, view, "Task ut-l1.2")
 	assert.Contains(t, agent, "agent")
@@ -635,14 +633,14 @@ func TestTUIModel_HomeDrawsNoEmptyBlockAndSaysSoWhenAllAreEmpty(t *testing.T) {
 	list.WaitingOn = list.WaitingOn[:1]
 	m := newTestModel(&tuiFake{list: list}, tuiOptions{}, 80, 24)
 	view := plain(m)
-	viewHas(t, view, "TO APPROVE  1")
-	for _, gone := range []string{"TO DO", "WORKING NOW"} {
+	viewHas(t, view, "TO DO  1")
+	for _, gone := range []string{"WORKING NOW"} {
 		assert.NotContains(t, view, gone)
 	}
 	m.load(api.WorkListResponse{})
 	view = plain(m)
 	viewHas(t, view, "Nothing needs you and nothing is running.")
-	for _, gone := range []string{"TO APPROVE", "TO DO", "WORKING NOW", "to approve", "to do"} {
+	for _, gone := range []string{"TO DO", "WORKING NOW", "to do"} {
 		assert.NotContains(t, view, gone)
 	}
 }
@@ -662,7 +660,7 @@ func TestTUIModel_HomeOpensEachKindAndDownWalksTheBlocksInOrder(t *testing.T) {
 		equal(t, tc.id, m.item.wait.id)
 	}
 	m.screen = screenNow
-	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-gp"), screenNow))
+	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-gs"), screenNow))
 	settle(m, press(m, "down"))
 	equal(t, "ut-l1.2", m.item.wait.id, "from To do into Working now")
 	press(m, "esc")
@@ -676,11 +674,11 @@ func TestTUIModel_HomeKeepsTheCursorOnTheSameIDWhenARowIsAddedAbove(t *testing.T
 	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
 	press(m, "down")
 	press(m, "down")
-	equal(t, "ut-l1.9", m.now.id)
+	equal(t, "ut-gp", m.now.id)
 	list := homeFixture()
 	list.WaitingOn = append(list.WaitingOn, api.WorkItem{ID: "ut-gz", Title: "New sign-off", Type: "gate", Status: "open", AwaitType: "human", Tags: []string{"sign-off"}, CreatedAt: ago(9 * time.Hour)})
 	m.load(list)
-	equal(t, "ut-l1.9", m.now.id)
+	equal(t, "ut-gp", m.now.id)
 	equal(t, 3, m.now.idx)
 }
 

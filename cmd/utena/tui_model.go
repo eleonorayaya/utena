@@ -174,30 +174,26 @@ func (m *tuiModel) matches(area tuiScreen, title, notes string) bool {
 	return strings.Contains(strings.ToLower(title), f) || strings.Contains(strings.ToLower(notes), f)
 }
 
-// visHome is the rows Home shows in its three blocks: To approve, To do, Working now.
-func (m *tuiModel) visHome() (approve, todo, working []tuiWait) {
+// visHome is the rows Home shows in its two blocks: To do, Working now.
+func (m *tuiModel) visHome() (todo, working []tuiWait) {
 	for _, w := range m.data.waits {
 		if !m.matches(screenNow, w.title, "") {
 			continue
 		}
-		if homeBlock(w.kind) == 0 {
-			approve = append(approve, w)
-		} else {
-			todo = append(todo, w)
-		}
+		todo = append(todo, w)
 	}
 	for _, w := range m.data.working {
 		if m.matches(screenNow, w.title, "") {
 			working = append(working, w)
 		}
 	}
-	return approve, todo, working
+	return todo, working
 }
 
 // visWaits is the one flat list the cursor walks, in block order.
 func (m *tuiModel) visWaits() []tuiWait {
-	a, t, w := m.visHome()
-	return slices.Concat(a, t, w)
+	t, w := m.visHome()
+	return slices.Concat(t, w)
 }
 
 // openTasks is the task rows shown under g: none while it is collapsed. A task
