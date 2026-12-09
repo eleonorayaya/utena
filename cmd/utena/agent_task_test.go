@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -77,6 +78,31 @@ func TestAgentNewTask_ARefusedAssignFailsLikeWorkAssignAndLeavesTheAgentRunning(
 	assert.Equal(t, []string{"impl"}, agentNames(t, p), "the agent row stays")
 	assert.NotNil(t, rawPaneRun(runner), "the agent was started")
 	assert.Empty(t, p.writes())
+}
+
+// A pane that fails to start after a successful assign leaves nothing behind: the task is released
+// (through the same path agent rm uses) and the row is forgotten.
+func TestAgentNewTask_APaneThatFailsToStartReleasesTheTask(t *testing.T) {
+	t.Parallel()
+	p := taskWorld(t)
+	p.shim.ReplyFor("show", list(taskWith("ut-1.2", "open", "", dep("ut-1", "parent-child", "open"))), "", 0)
+	p.shim.ReplyFor("update", "", "", 0)
+	p.shim.ReplyFor("list", briefList(heldItem("ut-1.2", "demo.impl")), "", 0)
+	runner := newWorld().runner()
+	inner := runner.OnRun
+	runner.OnRun = func(args []string) ([]byte, error) {
+		if cmd, _ := commandOf(args); cmd == "run" && !slices.Contains(args, "--wait") {
+			return nil, &rex.ExitError{Status: 5, Stderr: "boom\n"}
+		}
+		return inner(args)
+	}
+
+	code, _, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--task", "ut-1.2", "demo.impl", "go")
+
+	assert.Equal(t, 4, code, stderr)
+	assert.Contains(t, p.args(), p.call("demo.impl", "update", "ut-1.2", "--claim"), "the task was assigned")
+	assert.Contains(t, p.args(), p.call("demo.impl", "unclaim", "ut-1.2"), "and released again")
+	assert.Empty(t, agentNames(t, p), "the row is forgotten")
 }
 
 func TestAgentNewTask_FlagParsing(t *testing.T) {

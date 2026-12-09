@@ -20,8 +20,9 @@ func (e *AssignRefused) Unwrap() error { return e.Err }
 
 // RunAgent starts the agent. With a task, the task is assigned to the agent once its row exists and
 // before its pane starts, so a prompt typed at launch finds the task already assigned. A refused
-// assignment does not stop the launch: the agent runs and RunAgent returns *AssignRefused.
-func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task string, kind Kind, opts LaunchOptions, tags []string) (string, error) {
+// assignment does not stop the launch: the agent runs and RunAgent returns *AssignRefused. If the
+// pane then fails to start, the assignment is released through claims before the row is forgotten.
+func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task string, kind Kind, opts LaunchOptions, tags []string, claims Claims) (string, error) {
 	if err := kind.CheckOptions(opts); err != nil {
 		return "", err
 	}
@@ -57,22 +58,33 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 		return "", serverError("server", err)
 	}
 	var refused error
+	assigned := false
 	if task != "" {
 		if err := s.api.AssignWork(ctx, task, ws, name); err != nil {
 			refused = &AssignRefused{Err: err}
+		} else {
+			assigned = true
 		}
+	}
+	undo := func(cause error) error {
+		if assigned {
+			if err := claims.ReleaseAgent(context.WithoutCancel(ctx), ws, name); err != nil {
+				return &Error{Code: ExitRex, Err: fmt.Errorf("%w; release: %v; the utena server's row for %s was left holding %s, run agent rm", cause, err, name, task)}
+			}
+		}
+		return s.undoRecord(ctx, target, ws, name, cause)
 	}
 
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
-		return "", s.undoRecord(ctx, target, ws, name, classifyStep("start", err))
+		return "", undo(classifyStep("start", err))
 	}
 	defer stream.Close()
 
 	script, scriptArgs := kind.Launch(ws, name, prompt, conversation, opts)
 	id, err := s.client.RunPane(ctx, target, name, script, scriptArgs)
 	if err != nil {
-		return "", s.undoRecord(ctx, target, ws, name, classifyStep("start", err))
+		return "", undo(classifyStep("start", err))
 	}
 
 	waitCtx, cancel := context.WithTimeout(ctx, s.limit)

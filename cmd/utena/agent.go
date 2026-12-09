@@ -20,7 +20,7 @@ func positionalCount(cmd *cobra.Command, args []string) int {
 	return len(args)
 }
 
-func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newAgentNew(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
 	var lt legacyTarget
 	var kind, model, task string
 	var tags []string
@@ -67,7 +67,7 @@ func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
 		if len(rest) == 1 {
 			prompt = rest[0]
 		}
-		name, err = service.RunAgent(c.Context(), server, ws, name, prompt, task, k, workspace.LaunchOptions{Model: model, Args: extra}, tags)
+		name, err = service.RunAgent(c.Context(), server, ws, name, prompt, task, k, workspace.LaunchOptions{Model: model, Args: extra}, tags, claims)
 		var refused *workspace.AssignRefused
 		if errors.As(err, &refused) {
 			// The agent is running: say so, then fail the way work assign does.
