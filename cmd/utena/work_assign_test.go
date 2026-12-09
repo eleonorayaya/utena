@@ -310,6 +310,7 @@ func TestWorkAssign_ATaskIsClaimedAsThePersonNamed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
+			p.know("bob")
 			p.shim.ReplyFor("show", list(taskWith("ut-1.2", "open", "", dep("ut-1", "parent-child", "open"))), "", 0)
 			p.shim.ReplyFor("update", "", "", 0)
 
@@ -338,6 +339,7 @@ func TestWorkAssign_AGoalOrABlockedTaskIsRefusedForAPersonWithNoClaim(t *testing
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
+			p.know("bob")
 			p.shim.ReplyFor("show", tc.show, "", 0)
 
 			code, stdout, stderr := p.run("work", "assign", "ut-1.2", "--to", "bob")
@@ -699,7 +701,7 @@ func TestWorkRelease_BdRefusalsOfATaskPassThrough(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := newProjectWorld(t, "host-a")
-			p.shim.ReplyFor("show", list(taskWith("ut-1.2", "in_progress", "ws.impl")), "", 0)
+			p.shim.ReplyFor("show", list(taskWith("ut-1.2", "in_progress", "owner")), "", 0)
 			p.shim.ReplyFor("unclaim", "", msg, 1)
 
 			code, stdout, stderr := p.run("work", "release", "ut-1.2")

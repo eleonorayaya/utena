@@ -2,7 +2,7 @@
 name: {{name}}
 description: {{description}}
 metadata:
-  utena-stub: "2"
+  utena-stub: "3"
 ---
 <!-- Installed by "utena skill setup". Remove it with "utena skill remove". -->
 

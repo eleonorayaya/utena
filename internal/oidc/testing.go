@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -63,9 +64,14 @@ type FakeProvider struct {
 	failJWKS        bool
 	failDiscovery   bool
 	hang            bool
+	refuseProfile   bool
 	omitRefresh     bool
 	omitRefreshNext bool
 	expiresIn       int
+	userinfoName    string
+	userinfoSub     string
+	userinfoFail    bool
+	userinfoCalls   int
 	release         chan struct{}
 }
 
@@ -88,6 +94,7 @@ func NewFakeProvider(t testing.TB, audience string) *FakeProvider {
 	mux.HandleFunc("/authorize", p.authorize)
 	mux.HandleFunc("/token", p.token)
 	mux.HandleFunc("/jwks.json", p.jwks)
+	mux.HandleFunc("/userinfo", p.userinfo)
 	p.srv = httptest.NewTLSServer(mux)
 	p.URL = p.srv.URL
 	t.Cleanup(func() {
@@ -121,6 +128,8 @@ func (p *FakeProvider) Set(f func(p *FakeProvider)) {
 func (p *FakeProvider) SetFailJWKS(v bool) { p.Set(func(p *FakeProvider) { p.failJWKS = v }) }
 
 func (p *FakeProvider) SetFailDiscovery(v bool) { p.Set(func(p *FakeProvider) { p.failDiscovery = v }) }
+
+func (p *FakeProvider) SetRefuseProfile(v bool) { p.Set(func(p *FakeProvider) { p.refuseProfile = v }) }
 
 func (p *FakeProvider) SetHang(v bool) { p.Set(func(p *FakeProvider) { p.hang = v }) }
 
@@ -290,7 +299,36 @@ func (p *FakeProvider) discovery(w http.ResponseWriter, r *http.Request) {
 		"authorization_endpoint": p.URL + "/authorize",
 		"token_endpoint":         p.URL + "/token",
 		"jwks_uri":               jwksURI,
+		"userinfo_endpoint":      p.URL + "/userinfo",
 	})
+}
+
+// SetUserinfo sets the username the userinfo endpoint gives; fail makes it answer 500.
+func (p *FakeProvider) SetUserinfo(name string, fail bool) {
+	p.Set(func(p *FakeProvider) { p.userinfoName, p.userinfoFail = name, fail })
+}
+
+// SetUserinfoSub sets the sub the userinfo endpoint answers with; "" leaves it out.
+func (p *FakeProvider) SetUserinfoSub(sub string) {
+	p.Set(func(p *FakeProvider) { p.userinfoSub = sub })
+}
+
+// UserinfoCalls is how many times the userinfo endpoint was asked.
+func (p *FakeProvider) UserinfoCalls() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.userinfoCalls
+}
+
+func (p *FakeProvider) userinfo(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.userinfoCalls++
+	if p.userinfoFail || r.Header.Get("Authorization") == "" {
+		http.Error(w, "no", http.StatusInternalServerError)
+		return
+	}
+	p.writeJSON(w, http.StatusOK, map[string]any{"sub": p.userinfoSub, "username": p.userinfoName})
 }
 
 func (p *FakeProvider) jwks(w http.ResponseWriter, r *http.Request) {
@@ -321,6 +359,15 @@ func (p *FakeProvider) authorize(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		p.badRequests++
 		http.Error(w, "invalid authorization request", http.StatusBadRequest)
+		return
+	}
+	if p.refuseProfile && slices.Contains(strings.Fields(q.Get("scope")), "profile") {
+		target := *redirect
+		rq := target.Query()
+		rq.Set("error", "invalid_scope")
+		rq.Set("state", q.Get("state"))
+		target.RawQuery = rq.Encode()
+		http.Redirect(w, r, target.String(), http.StatusFound)
 		return
 	}
 	p.counter++

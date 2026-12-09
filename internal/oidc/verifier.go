@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/rsa"
@@ -35,6 +36,7 @@ type Verifier struct {
 	issuer   string
 	audience string
 	keys     *keySet
+	userinfo *userinfo
 }
 
 func NewVerifier(ctx context.Context, s Settings, hc *http.Client, now func() time.Time, logger *slog.Logger) (*Verifier, error) {
@@ -51,7 +53,11 @@ func NewVerifier(ctx context.Context, s Settings, hc *http.Client, now func() ti
 	if err := keys.load(ctx); err != nil {
 		return nil, err
 	}
-	return &Verifier{issuer: s.Issuer, audience: s.Audience, keys: keys}, nil
+	v := &Verifier{issuer: s.Issuer, audience: s.Audience, keys: keys}
+	if IsHTTPS(meta.UserinfoEndpoint) {
+		v.userinfo = newUserinfo(meta.UserinfoEndpoint, hc, s.Timeout, now)
+	}
+	return v, nil
 }
 
 type header struct {
@@ -63,6 +69,7 @@ type claims struct {
 	Iss               string          `json:"iss"`
 	Sub               string          `json:"sub"`
 	PreferredUsername string          `json:"preferred_username"`
+	Username          string          `json:"username"`
 	Aud               json.RawMessage `json:"aud"`
 	Exp               *float64        `json:"exp"`
 	Nbf               *float64        `json:"nbf"`
@@ -116,7 +123,11 @@ func (v *Verifier) Authenticate(ctx context.Context, authorization string) (subj
 	if rsa.VerifyPKCS1v15(entry.rsa, crypto.SHA256, digest[:], sig) != nil {
 		return "", "", ReasonSignature
 	}
-	return v.checkClaims(c)
+	subject, username, reason = v.checkClaims(c)
+	if reason == "" && username == "" {
+		username = v.userinfo.username(ctx, subject, token)
+	}
+	return subject, username, reason
 }
 
 func (v *Verifier) checkClaims(c claims) (subject, username, reason string) {
@@ -136,7 +147,7 @@ func (v *Verifier) checkClaims(c claims) (subject, username, reason string) {
 	if c.Nbf != nil && epoch(*c.Nbf).Add(-leeway).After(now) {
 		return "", "", ReasonExpired
 	}
-	return c.Sub, c.PreferredUsername, ""
+	return c.Sub, cmp.Or(c.PreferredUsername, c.Username), ""
 }
 
 func epoch(seconds float64) time.Time {

@@ -93,23 +93,33 @@ type Dependency struct {
 }
 
 type Item struct {
-	ID           string
-	Title        string
-	Type         string
-	Status       string
-	Assignee     string
-	Labels       []string
-	Parent       string
-	Notes        string
-	CloseReason  string
-	Creator      string
-	CreatedAt    *time.Time
-	UpdatedAt    *time.Time
-	ClosedAt     *time.Time
-	AwaitType    string
-	AwaitID      string
-	Links        []string
-	Dependencies []Dependency
+	ID       string
+	Title    string
+	Type     string
+	Status   string
+	Assignee string
+	// StoredAssignee is what bd holds when Assignee has been read as another name, else "".
+	StoredAssignee string
+	Labels         []string
+	Parent         string
+	Notes          string
+	CloseReason    string
+	Creator        string
+	CreatedAt      *time.Time
+	UpdatedAt      *time.Time
+	ClosedAt       *time.Time
+	AwaitType      string
+	AwaitID        string
+	Links          []string
+	Dependencies   []Dependency
+}
+
+// Holder is the assignee as bd stores it, which is the actor to unclaim as.
+func (i Item) Holder() string {
+	if i.StoredAssignee != "" {
+		return i.StoredAssignee
+	}
+	return i.Assignee
 }
 
 func (i Item) Projects() []string {

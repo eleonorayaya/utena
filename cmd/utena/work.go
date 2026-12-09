@@ -45,7 +45,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkEdit(e), newWorkClose(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkEdit(e), newWorkClose(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
 	return group
 }
 
@@ -757,7 +757,7 @@ func newWorkClose(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&reason, "reason", "", "why it is closed")
-	cmd.Flags().BoolVar(&force, "force", false, "close a held or blocked task anyway (owner only)")
+	cmd.Flags().BoolVar(&force, "force", false, "close a held or blocked task anyway (a person only)")
 	cmd.Flags().StringVar(&answer, "answer", "", "gone: use work approve or work send-back")
 	hideRenamedFlag(cmd, "answer")
 	return cmd

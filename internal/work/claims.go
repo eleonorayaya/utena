@@ -30,6 +30,26 @@ func (c *Client) InProgressAll(ctx context.Context) ([]Item, error) {
 	return c.listBrief(ctx, "the tasks in progress", "--status", "in_progress")
 }
 
+// OpenAll lists the items that are not closed, as bd stores them (no name is read as another).
+func (c *Client) OpenAll(ctx context.Context) ([]Item, error) {
+	return c.listBrief(ctx, "the open items", "--status", "open,in_progress,blocked,deferred,pinned,hooked")
+}
+
+// ReplaceLabel swaps one label of an item for another, adding the new one first so that no
+// moment leaves the item without it.
+func (c *Client) ReplaceLabel(ctx context.Context, id, from, to string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if _, err := c.write(ctx, actor, "label", "add", id, to); err != nil {
+		return fmt.Errorf("label %s: %w", id, err)
+	}
+	if _, err := c.write(ctx, actor, "label", "remove", id, from); err != nil {
+		return fmt.Errorf("label %s: %w", id, err)
+	}
+	return nil
+}
+
 func (c *Client) HeldBy(ctx context.Context, assignee string) ([]Item, error) {
 	if assignee == "" || strings.HasPrefix(assignee, "-") || strings.ContainsAny(assignee, " \t\r\n") {
 		return nil, invalid("the assignee %q is not a valid actor", assignee)
@@ -74,7 +94,7 @@ func (c *Client) Release(ctx context.Context, it Item) error {
 	if it.Marked() {
 		return MarkedRelease(it.ID)
 	}
-	if err := c.Unclaim(ctx, it.Assignee, it.ID); err != nil {
+	if err := c.Unclaim(ctx, it.Holder(), it.ID); err != nil {
 		return err
 	}
 	if it.HasTag(TagStuck) {
