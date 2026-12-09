@@ -140,7 +140,7 @@ func TestWorkEdit_RoutesMapRefusalsToTheirStatuses(t *testing.T) {
 	require.ErrorAs(t, w.c.AddWorkAfter(ctx, "ut-1.1", []string{"ut-2"}), &apiErr)
 	assert.Equal(t, http.StatusConflict, apiErr.Status)
 
-	shim.ReplyFor("show", items(workItem("ut-1", "epic", "", "project:alpha")), "", 0)
+	shim.ReplyFor("show", items(workItem("ut-1", "gate", "", "project:alpha")), "", 0)
 	require.ErrorAs(t, w.c.AddWorkAfter(ctx, "ut-1", []string{"ut-2"}), &apiErr)
 	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
 

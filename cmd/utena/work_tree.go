@@ -2,7 +2,6 @@ package main
 
 import (
 	"io"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,7 +58,7 @@ func buildWorkTree(list api.WorkListResponse) workTree {
 	sortByID(detached)
 	row := func(it api.WorkItem, task bool) treeRow {
 		waits := waitsOn(it, known)
-		return treeRow{item: it, task: task, state: treeState(it, waits), waits: waits, blocked: slices.Contains(it.Tags, "blocked")}
+		return treeRow{item: it, task: task, state: treeState(it, waits), waits: waits, blocked: paused(it, known)}
 	}
 	var tree workTree
 	for _, goal := range roots {

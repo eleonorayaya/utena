@@ -99,16 +99,16 @@ func TestWorkEdit_UsageErrorsMakeNoBdCall(t *testing.T) {
 	}
 }
 
-func TestWorkEdit_AfterOnAGoalIsRefusedBeforeAnyChange(t *testing.T) {
+func TestWorkEdit_AfterOnAGateIsRefusedBeforeAnyChange(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	showTask(p, "epic")
+	showTask(p, "gate")
 
 	code, stdout, stderr := p.run("work", "edit", "ut-1.1", "--after", "ut-2", "--title", "T")
 
 	assert.Equal(t, 2, code)
 	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "after goes with a task")
+	assert.Contains(t, stderr, "after goes with a task or a goal")
 	assert.Equal(t, [][]string{p.call("owner", "show", "ut-1.1", "--json", "--readonly")}, p.args())
 }
 

@@ -14,6 +14,7 @@ import (
 const (
 	actor      = "owner"
 	taskType   = "task"
+	goalType   = "epic"
 	statusDone = "closed"
 	statusOpen = "open"
 )

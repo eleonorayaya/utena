@@ -77,6 +77,7 @@ type tuiItem struct {
 	ans       tuiAnswer
 	artifacts []api.Artifact
 	artErr    string
+	waitsFor  []api.WorkItem
 }
 
 type tuiCursor struct {
@@ -520,6 +521,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		it.showErr = ""
 		it.notes = msg.resp.Item.Notes
+		it.waitsFor = msg.resp.WaitingOn
 		it.links = msg.resp.Item.Links
 		it.artifacts, it.artErr = msg.artifacts, ""
 		if msg.artErr != nil {
