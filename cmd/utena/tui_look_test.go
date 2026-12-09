@@ -69,6 +69,7 @@ func TestTUILook_PausedIsItsOwnSectionOnHomeGoalsAndGoal(t *testing.T) {
 	assert.Greater(t, strings.Index(goal, "Paused task"), strings.Index(goal, "PAUSED"))
 	assert.Less(t, strings.Index(goal, "Plain task"), strings.Index(goal, "PAUSED"))
 	assert.Contains(t, goal, "TASKS  1", "the paused task is not counted")
+	golden(t, "tui_look_goal_paused_100x30", goal)
 }
 
 func TestTUILook_AGoalWhoseOnlyOpenTaskIsPausedShowsItAsPaused(t *testing.T) {
@@ -133,7 +134,7 @@ func TestTUILook_SpaceFoldsATaskWithSubtasksOnTheGoalPage(t *testing.T) {
 
 	list := pauseList()
 	list.Items = append(list.Items, api.WorkItem{ID: "ut-a.2.1", Title: "Sub of plain", Type: "task", Status: "open", Parent: "ut-a.2", Projects: []string{"demo"}})
-	m := newTestModel(&tuiFake{list: list}, tuiOptions{}, 100, 30)
+	m := newTestModel(&tuiFake{list: list}, tuiOptions{}, 120, 30)
 	press(m, "g")
 	press(m, "enter")
 	assert.Contains(t, plain(m), "Sub of plain")
@@ -142,6 +143,7 @@ func TestTUILook_SpaceFoldsATaskWithSubtasksOnTheGoalPage(t *testing.T) {
 	assert.NotContains(t, plain(m), "Sub of plain", "space on the selected node collapses it")
 	press(m, "space")
 	assert.Contains(t, plain(m), "Sub of plain")
+	assert.Contains(t, plain(m), "space expand", "the footer names space on the Goal page")
 	press(m, "?")
 	assert.Contains(t, plain(m), "space")
 }

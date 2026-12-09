@@ -225,9 +225,10 @@ func (m *tuiModel) hintsLine(p palette) string {
 	case m.screen == screenGoal:
 		move, docs := [2]string{"↑↓", "move"}, hint(m.keys.docs)
 		tries = [][][2]string{
-			core(move, hint(m.keys.open), docs, hint(m.keys.filter), hint(m.keys.back)),
-			core(move, hint(m.keys.open), docs, hint(m.keys.back)),
-			core(move, hint(m.keys.open), hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), docs, hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), docs, hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.back)),
 			core(move, hint(m.keys.open), hint(m.keys.back)),
 		}
 		if len(m.goalItem.artifacts) == 0 {
