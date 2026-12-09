@@ -102,17 +102,10 @@ func (x *Exec) down() error { return &ServerDownError{Host: x.host, Port: x.port
 
 func (x *Exec) metadata() string { return filepath.Join(x.dir, ".beads", "metadata.json") }
 
-// ServerRetryInterval is the pause between dial attempts in WaitForServer.
 const ServerRetryInterval = time.Second
 
-// Addr is the host:port of the work database server.
 func (x *Exec) Addr() string { return net.JoinHostPort(x.host, strconv.Itoa(x.port)) }
 
-// WaitForServer dials the work database server until it answers, pausing
-// ServerRetryInterval between attempts with sleep, which returns early with the
-// context's error when the context ends. onFirstFail is called once, after the
-// first failed attempt; waited reports whether it was. A missing or unusable bd
-// and a nil dial fail at once, as Prepare does.
 func (x *Exec) WaitForServer(ctx context.Context, sleep func(context.Context, time.Duration) error, onFirstFail func()) (waited bool, err error) {
 	if x.pathErr != nil {
 		return false, x.pathErr

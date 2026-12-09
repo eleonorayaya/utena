@@ -20,9 +20,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The end-to-end test builds the utena CLI and runs "utena server bd" with the
-// real bd against a real Dolt that the test starts after the sidecar.
-
 type e2eProc struct {
 	cmd  *exec.Cmd
 	mu   sync.Mutex
@@ -208,7 +205,6 @@ func TestServerBD_EndToEnd_TheSidecarWaitsForADoltStartedAfterIt(t *testing.T) {
 	t.Run("a work directory that already has .beads", func(t *testing.T) {
 		r := newRig("prepared")
 		dataDir := filepath.Join(base, "prepared", "dolt")
-		// Prepare the work directory with a Dolt that is up, then stop both.
 		d := startDolt(dataDir, r.doltPort)
 		e2eEventually(t, "dolt", func() bool { return dolt(r.doltPort) })
 		first := startSidecar(r)
