@@ -55,9 +55,17 @@ func (m *tuiModel) artifactRows(p palette, w int, it *tuiItem) []string {
 		lines = append(lines, p.fg(p.muted).Render(tuiSafeText(it.artErr)))
 	}
 	for i, a := range it.artifacts {
-		head := fmt.Sprintf("%s · %s · %d bytes", artifactLabel(a), a.ContentType, a.Size)
+		head := a.Name
+		if !markdownArtifact(a) {
+			head += fmt.Sprintf(" · %s · %d bytes", a.ContentType, a.Size)
+		}
 		if a.Item != it.wait.id {
-			head += " · on " + a.Item
+			for _, x := range m.list.Items {
+				if x.ID == a.Item {
+					head += " · on " + x.Title
+					break
+				}
+			}
 		}
 		if i < 9 {
 			head = fmt.Sprintf("%d ", i+1) + head

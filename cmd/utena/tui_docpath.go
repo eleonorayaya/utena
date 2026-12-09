@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"unicode"
@@ -52,6 +53,27 @@ func tuiScheme(s string) (string, bool) {
 func tuiIsMD(path string) bool {
 	base := filepath.Base(path)
 	return len(base) > 3 && strings.EqualFold(base[len(base)-3:], ".md")
+}
+
+var tuiPathInText = regexp.MustCompile("(^|[\\s(\"'`])(?:~|\\.{1,2})?/(?:[^\\s/\"'`()<>]+/)+([^\\s/\"'`()<>]+)")
+
+// tuiNames shows a file path inside text as its file name.
+func tuiNames(s string) string {
+	return tuiPathInText.ReplaceAllString(s, "$1$2")
+}
+
+// tuiShowName is a link as a row shows it: a URL as given, a file path as its file name.
+func tuiShowName(link string) string {
+	if _, ok := tuiWebURL(link); ok {
+		return link
+	}
+	if _, ok := tuiScheme(link); ok && !strings.HasPrefix(strings.ToLower(link), "file:") {
+		return link
+	}
+	if strings.Contains(link, "/") && !strings.ContainsAny(link, " \t") {
+		return filepath.Base(strings.TrimRight(link, "/"))
+	}
+	return link
 }
 
 func tuiSafeText(s string) string {

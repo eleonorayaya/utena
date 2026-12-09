@@ -51,8 +51,10 @@ func TestTUIArtifact_TheItemListsItsAndItsGoalsArtifactsAndADigitOpensOne(t *tes
 	m, reads := artifactModel(t, build, map[string]string{"plan.md@2": "# The plan\n\nbody", "run.log@1": "a\tb\n# not a heading"})
 
 	view := plain(m)
-	assert.Contains(t, view, "1 plan.md@2")
-	assert.Contains(t, view, "2 run.log@1")
+	assert.Contains(t, view, "1 plan.md")
+	assert.NotContains(t, view, "plan.md@2", "no version beside a file name")
+	assert.NotContains(t, view, "10 bytes", "no size for a markdown file")
+	assert.Contains(t, view, "2 run.log · text/plain · 5 bytes")
 	assert.Contains(t, view, "shot.png@1 --output FILE")
 
 	settle(m, press(m, "1"))

@@ -30,13 +30,15 @@ func TestTUIPause_APauseIsNeverAWaitRowAndIsNotCounted(t *testing.T) {
 	data := deriveTuiData(pauseList())
 
 	assert.Empty(t, data.waits)
-	assert.Len(t, data.working, 1)
-	assert.Equal(t, kindPaused, data.working[0].kind)
-	assert.Equal(t, "ut-a.1", data.working[0].id)
-	assert.Equal(t, "Waiting for the vendor", data.working[0].reason)
+	assert.Empty(t, data.working, "a paused task is not in Working now")
+	assert.Len(t, data.paused, 1)
+	assert.Equal(t, kindPaused, data.paused[0].kind)
+	assert.Equal(t, "ut-a.1", data.paused[0].id)
+	assert.Equal(t, "Waiting for the vendor", data.paused[0].reason)
 	m := newTestModel(&tuiFake{list: pauseList()}, tuiOptions{}, 100, 30)
 	view := plain(m)
-	viewHas(t, view, "WORKING NOW  1", "Paused task", "paused")
+	viewHas(t, view, "PAUSED  1", "Paused task")
+	assert.NotContains(t, view, "WORKING NOW")
 	assert.NotContains(t, view, "TO DO")
 	assert.NotContains(t, view, "TO APPROVE")
 	assert.NotContains(t, view, "to do")
@@ -58,12 +60,11 @@ func TestTUIPause_TheGoalsTreeShowsPausedAndAPausedGoalIsBlocked(t *testing.T) {
 			continue
 		}
 		for _, task := range g.tasks {
-			if task.item.ID == "ut-a.1" {
-				assert.Equal(t, wordPaused, task.word)
-			} else {
-				assert.Empty(t, task.word)
-			}
+			assert.Empty(t, task.word, "the paused task is not in the tree")
 		}
+		assert.Len(t, g.pausedTasks, 1)
+		assert.Equal(t, "ut-a.1", g.pausedTasks[0].item.ID)
+		assert.Equal(t, 1, g.open, "open counts the tree, not the paused task")
 	}
 }
 
@@ -86,8 +87,8 @@ func TestTUIPause_ABlockedTagNoLongerChangesAnything(t *testing.T) {
 	list.Items[2].Tags = []string{"blocked"}
 	data := deriveTuiData(list)
 
-	assert.Len(t, data.working, 1)
-	assert.Equal(t, "ut-a.1", data.working[0].id)
+	assert.Len(t, data.paused, 1)
+	assert.Equal(t, "ut-a.1", data.paused[0].id)
 }
 
 func TestTUIPause_ResumingTakesTheTaskBackOutOfWorkingNow(t *testing.T) {
@@ -101,4 +102,5 @@ func TestTUIPause_ResumingTakesTheTaskBackOutOfWorkingNow(t *testing.T) {
 	m.load(list)
 
 	assert.Empty(t, m.data.working)
+	assert.Empty(t, m.data.paused)
 }

@@ -3,7 +3,7 @@
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ /work/docs/login-plan.md
+  ▤ login-plan.md
   ⏎ read it here
 
 
@@ -39,7 +39,7 @@ YOUR ANSWER ──────────────────────�
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ docs/login-plan.md
+  ▤ login-plan.md
   ⏎ read /work/docs/login-plan.md
 
 
@@ -75,7 +75,7 @@ YOUR ANSWER ──────────────────────�
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ ~/notes/plan.md
+  ▤ plan.md
   ⏎ read /home/user/notes/plan.md
 
 
@@ -147,7 +147,7 @@ YOUR ANSWER ──────────────────────�
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ /work/docs/login-plan.txt
+  ▤ login-plan.txt
   Shown as given: not a .md file.
 
 
@@ -183,7 +183,7 @@ YOUR ANSWER ──────────────────────�
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ docs/missing.md
+  ▤ missing.md
   Shown as given: file not found: /work/docs/missing.md
 
 
@@ -219,7 +219,7 @@ YOUR ANSWER ──────────────────────�
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ /work/docs/login-plan.md
+  ▤ login-plan.md
   Shown as given: cannot read it (permission denied).
 
 
@@ -255,7 +255,7 @@ YOUR ANSWER ──────────────────────�
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ /work/docs/login-plan.md
+  ▤ login-plan.md
   Shown as given: not a regular file.
 
 
@@ -291,7 +291,7 @@ YOUR ANSWER ──────────────────────�
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ /work/docs/login-plan.md
+  ▤ login-plan.md
   Shown as given: the link points to a file that is not .md.
 
 
@@ -327,7 +327,7 @@ YOUR ANSWER ──────────────────────�
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▤ /work/docs/login-plan.md
+  ▤ login-plan.md
   Shown as given: too large to open (2000000 bytes, limit 1 MiB).
 
 

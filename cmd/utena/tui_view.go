@@ -171,7 +171,7 @@ func (m *tuiModel) header(p palette) string {
 	}
 	count := ""
 	if len(counts) > 0 {
-		count = p.pill(strings.Join(counts, " · "), pillWait)
+		count = p.onBar(p.wait, false).Render(" " + strings.Join(counts, " · ") + " ")
 	}
 	clock := p.onBar(p.muted, false).Render(" " + m.clock().Format("15:04") + " ")
 	right := count + clock
@@ -342,29 +342,31 @@ func (m *tuiModel) homeRow(p palette, w int, wt tuiWait, sel, two bool) []string
 	if wt.kind == kindOutside {
 		block := []string{tuiLine(p, sel, w, "", mark, tuiSeg{"⧖ " + tuiSafeText(wt.title), p.muted, false})}
 		if wt.link != "" {
-			block = append(block, tuiLine(p, false, w, "", tuiSeg{"    ▤ " + tuiSafeText(wt.link), p.faint, false}))
+			block = append(block, tuiLine(p, false, w, "", tuiSeg{"    ▤ " + tuiShowName(tuiSafeText(wt.link)), p.faint, false}))
 		}
 		return block
 	}
 	if !two {
 		return []string{m.workingLine(p, w, wt, sel, mark)}
 	}
-	right := p.fg(p.wait).Render(waitSince(wt, m.clock()) + " ")
-	block := []string{tuiLine(p, sel, w, right, mark, tuiSeg{wt.title, nil, true})}
-	if wt.link != "" {
-		block = append(block, tuiLine(p, false, w, "", tuiSeg{"  ▤ " + tuiSafeText(wt.link), p.muted, false}))
+	word := wordToDo
+	if wt.kind == kindApproval {
+		word = wordToApprove
 	}
-	return block
+	right := p.fg(p.goalColor(word)).Render(word + " ")
+	block := []string{tuiLine(p, sel, w, right, mark, tuiSeg{wt.title, nil, true})}
+	ctx := waitSince(wt, m.clock())
+	if wt.link != "" {
+		ctx += " · ▤ " + tuiShowName(tuiSafeText(wt.link))
+	}
+	return append(block, tuiLine(p, false, w, "", tuiSeg{"    " + ctx, p.muted, false}))
 }
 
 // workingLine is one dim line: the title, then who and the workspace on the
 // right, and `paused` in the warm colour when the task has an open pause.
 func (m *tuiModel) workingLine(p palette, w int, wt tuiWait, sel bool, mark tuiSeg) string {
 	right := ""
-	if wt.kind == kindPaused {
-		right = p.fg(p.goalColor(wordPaused)).Render(wordPaused) + " "
-	}
-	if who := whoName(wt.task.Assignee); who != "" {
+	if who := m.you(whoName(wt.task.Assignee)); who != "" {
 		right += p.fg(p.muted).Render(who + " ")
 		if ws, _, ok := strings.Cut(wt.task.Assignee, "."); ok && !strings.HasPrefix(wt.task.Assignee, "person:") {
 			right += p.fg(p.faint).Render(ws + " ")
@@ -373,14 +375,19 @@ func (m *tuiModel) workingLine(p palette, w int, wt tuiWait, sel bool, mark tuiS
 	return tuiLine(p, sel, w, right, mark, tuiSeg{wt.title, p.muted, false})
 }
 
-func (m *tuiModel) mark(sel bool, key string) string {
-	switch {
-	case sel:
+func (m *tuiModel) mark(sel bool, _ string) string {
+	if sel {
 		return "› "
-	case m.changed[key]:
-		return "* "
 	}
 	return "  "
+}
+
+// you is a person as a row names them: "you" for the signed-in person.
+func (m *tuiModel) you(who string) string {
+	if who != "" && who == m.me {
+		return "you"
+	}
+	return who
 }
 
 // goalLine is one goal row. The grid of every list: a 2-cell gutter, a 2-cell disclosure cell
@@ -396,8 +403,9 @@ func (m *tuiModel) goalLine(p palette, w int, long bool, g tuiGoal) string {
 			}
 		}
 	}
-	if n := g.forYou(); n > 0 {
-		counts = append(counts, strconv.Itoa(n)+" for you")
+	dim := g.open == 0 && len(g.pausedTasks) > 0
+	if dim {
+		counts = append(counts, strconv.Itoa(len(g.pausedTasks))+" paused")
 	}
 	count := strings.Join(counts, " · ")
 	if count != "" {
@@ -412,6 +420,9 @@ func (m *tuiModel) goalLine(p palette, w int, long bool, g tuiGoal) string {
 		}
 	}
 	parts := []tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}, {fold, p.muted, false}, {g.item.Title, nil, true}}
+	if dim && !sel {
+		parts[2] = tuiSeg{g.item.Title, p.muted, false}
+	}
 	return tuiLine(p, sel, w, p.fg(p.muted).Render(count), parts...)
 }
 
@@ -441,15 +452,15 @@ func (m *tuiModel) taskLine(p palette, sel bool, w int, t tuiTask, indent string
 	if t.word == wordToDo || t.word == wordToApprove || t.word == wordPaused {
 		right = p.fg(p.goalColor(t.word)).Render(t.word) + " "
 	}
-	if t.who != "" {
-		right += p.fg(p.muted).Render(t.who + " ")
+	if who := m.you(t.who); who != "" {
+		right += p.fg(p.muted).Render(who + " ")
 	}
 	return tuiLine(p, sel, w, right, mark, pad, cell, title)
 }
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
-	approve, todo, working, outside := m.visHome()
-	sections := []homeSection{{"TO APPROVE", approve, true}, {"TO DO", todo, true}, {"WORKING NOW", working, false}, {"WAITING OUTSIDE", outside, false}}
+	approve, todo, working, outside, paused := m.visHome()
+	sections := []homeSection{{"TO APPROVE", approve, true}, {"TO DO", todo, true}, {"WORKING NOW", working, false}, {"WAITING OUTSIDE", outside, false}, {"PAUSED", paused, false}}
 	var lines []string
 	var starts, ends []int // the first line and the end of each row in lines
 	idx := 0
@@ -520,6 +531,15 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 			blocks = append(blocks, []string{m.taskLine(p, t.item.ID == m.goals.id, w, t, "  ", m.expanded[t.item.ID])})
 		}
 	}
+	if paused := m.goalsPaused(); len(paused) > 0 {
+		blocks = append(blocks, []string{tuiRuled(p, "PAUSED  "+strconv.Itoa(len(paused)), w)})
+		for _, t := range paused {
+			if t.item.ID == m.goals.id {
+				sel = len(blocks)
+			}
+			blocks = append(blocks, []string{m.workingLine(p, w, t.wait, t.item.ID == m.goals.id, tuiSeg{m.mark(t.item.ID == m.goals.id, ""), p.accent, true})})
+		}
+	}
 	out = append(out, windowed(p, blocks, sel, 1, bh-1)...)
 	return out
 }
@@ -531,7 +551,7 @@ const tuiGoalNotesMax = 8
 func (m *tuiModel) goalDocs(p palette, w, bh int) []string {
 	var rows []string
 	for _, u := range m.itemLinks(&m.goalItem) {
-		rows = append(rows, "▤ "+tuiSafeText(u))
+		rows = append(rows, "▤ "+tuiShowName(tuiSafeText(u)))
 	}
 	rows = append(rows, m.artifactRows(p, w-2, &m.goalItem)...)
 	if len(rows) == 0 {
@@ -544,7 +564,7 @@ func (m *tuiModel) goalDocs(p palette, w, bh int) []string {
 }
 
 func (m *tuiModel) goalNotes(p palette, g tuiGoal, w, bh int) []string {
-	notes := tuiSafeLines(g.item.Notes)
+	notes := tuiNames(tuiSafeLines(g.item.Notes))
 	if strings.TrimSpace(notes) == "" {
 		return nil
 	}
@@ -576,20 +596,19 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 		return nil
 	}
 	head := " " + p.bold().Render(g.item.Title)
-	if g.hasBlocked() {
-		head += " " + p.fg(p.goalColor(goalBlocked)).Render("● "+goalBlocked)
-	}
 	if g.open > 0 {
 		head += p.fg(p.muted).Render("  " + strconv.Itoa(g.open) + " open")
 	}
-	tasks := m.visTasks()
+	all := m.visTasks()
+	tasks := all[:len(all)-len(m.visPaused(g))]
+	paused := all[len(tasks):]
 	out := []string{ansi.Truncate(head, w, "…")}
 	out = append(out, m.goalWaits(p, w)...)
 	out = append(out, "")
 	out = append(out, m.goalNotes(p, g, w, bh)...)
 	out = append(out, m.goalDocs(p, w, bh)...)
 	out = append(out, tuiRuled(p, "TASKS  "+strconv.Itoa(len(tasks)), w))
-	if len(tasks) == 0 {
+	if len(tasks) == 0 && len(paused) == 0 {
 		none := "No Tasks."
 		if m.filter != "" {
 			none = "No match."
@@ -598,8 +617,19 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	}
 	blocks := make([][]string, len(tasks))
 	for i, t := range tasks {
-		blocks[i] = []string{m.taskLine(p, i == m.tasks.idx, w, t, "", true)}
+		blocks[i] = []string{m.taskLine(p, i == m.tasks.idx, w, t, "", !m.collapsed[t.item.ID])}
 	}
-	out = append(out, windowed(p, blocks, m.tasks.idx, 1, bh-len(out))...)
+	sel := m.tasks.idx
+	if len(paused) > 0 {
+		blocks = append(blocks, []string{tuiRuled(p, "PAUSED  "+strconv.Itoa(len(paused)), w)})
+		if sel >= len(tasks) {
+			sel++
+		}
+		for j, t := range paused {
+			on := len(tasks)+j == m.tasks.idx
+			blocks = append(blocks, []string{m.workingLine(p, w, t.wait, on, tuiSeg{m.mark(on, ""), p.accent, true})})
+		}
+	}
+	out = append(out, windowed(p, blocks, sel, 1, bh-len(out))...)
 	return out
 }
