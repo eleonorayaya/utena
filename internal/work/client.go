@@ -16,6 +16,8 @@ const (
 	taskType   = "task"
 	statusDone = "closed"
 	statusOpen = "open"
+
+	statusInProgress = "in_progress"
 )
 
 type Runner interface {

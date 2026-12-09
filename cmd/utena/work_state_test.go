@@ -53,7 +53,7 @@ func TestWorkLs_CreatorGoesWithState(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("ready", list(createdBy(task("ut-1.1", "open"), "ws.impl"), createdBy(task("ut-1.2", "open"), "owner")), "", 0)
 
-	code, stdout, stderr := p.run("work", "ls", "--state", "ready", "--creator", "owner")
+	code, stdout, stderr := p.run("work", "ls", "--state", "ready", "--creator", "me")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.NotContains(t, stdout, "ut-1.1")
@@ -66,18 +66,18 @@ func TestWork_StateAndCreatorRefusals(t *testing.T) {
 		args []string
 		want string
 	}{
-		"ls unknown state":       {[]string{"work", "ls", "--state", "done"}, "must be one of open, ready, blocked, closed, all"},
+		"ls unknown state":       {[]string{"work", "ls", "--state", "bogus"}, "must be one of open, ready, blocked, closed, done, all"},
 		"ls empty state":         {[]string{"work", "ls", "--state", ""}, "must be one of"},
 		"ls empty creator":       {[]string{"work", "ls", "--creator", ""}, "--creator needs a NAME"},
 		"ls state with --ready":  {[]string{"work", "ls", "--state", "ready", "--ready"}, "--ready is now --state ready: give only --state"},
 		"ls state with --all":    {[]string{"work", "ls", "--state", "open", "--all"}, "--all is now --state all: give only --state"},
 		"ls blocked and mine":    {[]string{"work", "ls", "--state", "blocked", "--mine"}, "exclude each other"},
 		"ls closed and mine":     {[]string{"work", "ls", "--state", "closed", "--mine"}, "exclude each other"},
-		"watch all":              {[]string{"work", "watch", "--state", "all"}, "must be one of open, ready, blocked, closed"},
+		"watch all":              {[]string{"work", "watch", "--state", "all"}, "must be one of open, ready, blocked, closed, done"},
 		"watch state and closed": {[]string{"work", "watch", "--state", "open", "--closed"}, "--closed is now --state closed: give only --state"},
 		"watch empty creator":    {[]string{"work", "watch", "--creator", ""}, "--creator needs a NAME"},
 		"sign-off with state":    {[]string{"work", "ls", "--sign-off", "--state", "open"}, "--sign-off does not go with --state"},
-		"sign-off with creator":  {[]string{"work", "ls", "--sign-off", "--creator", "x"}, "--sign-off does not go with --creator"},
+		"sign-off with creator":  {[]string{"work", "ls", "--sign-off", "--creator", "me"}, "--sign-off does not go with --creator"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

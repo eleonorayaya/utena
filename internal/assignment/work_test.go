@@ -260,6 +260,7 @@ func TestWorkRelease_AgentAndWorkspaceHandBackAndStuckMarking(t *testing.T) {
 	shim := w.utena.Work.Shim
 	shim.ReplyWhen([]string{"list", "--status", "in_progress", "--assignee", "ws-a.a1"}, items(workItem("ut-pj.1", "task", "ws-a.a1", "stuck"), workItem("ut-pj.2", "task", "ws-a.a1")), "", 0)
 	shim.ReplyWhen([]string{"list", "--status", "in_progress"}, items(workItem("ut-pj.1", "task", "ws-a.a1"), workItem("ut-9.1", "task", "ws-b.a1")), "", 0)
+	shim.ReplyWhen([]string{"show", "ut-pj"}, items(workItem("ut-pj", "epic", "", "project:alpha")), "", 0)
 
 	tagged, err := w.c.MarkStuck(ctx, "ws-a", "a1", "needs help")
 	require.NoError(t, err)

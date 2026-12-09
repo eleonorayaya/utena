@@ -45,7 +45,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkTag(e), newWorkEdit(e), newWorkClose(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkTag(e), newWorkEdit(e), newWorkClose(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e))
 	return group
 }
 
@@ -151,10 +151,10 @@ func validateProject(cmd *cobra.Command, step, project string) error {
 
 func newWorkNew(e workCtx) *cobra.Command {
 	var c caller
-	var project, parent string
+	var project, parent, approver string
 	var after, tags []string
 	cmd := &cobra.Command{
-		Use:   "new TITLE (-p PROJECT | --parent ID [--after ID]... [--tag TAG]...)",
+		Use:   "new TITLE (-p PROJECT | --parent ID [--after ID]... [--tag TAG]...) [--approver P|none]",
 		Short: "Make a goal in a project, or a task under a goal (a subtask under a task)",
 		Args:  exactlyOne("TITLE"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -174,6 +174,9 @@ func newWorkNew(e workCtx) *cobra.Command {
 					return err
 				}
 			}
+			if cmd.Flags().Changed("approver") && approver != "none" && !validPrincipal(approver) {
+				return workUsage(cmd, step, "--approver %q must be me, person:NAME, WORKSPACE.AGENT or none", approver)
+			}
 			if parent == "" {
 				if len(after) > 0 || len(tags) > 0 {
 					return workUsage(cmd, step, "--after and --tag go with --parent")
@@ -188,7 +191,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			made, err := id.client.NewWork(cmd.Context(), api.NewWorkRequest{Title: title, Project: project, Parent: parent, After: after, Tags: tags})
+			made, err := id.client.NewWork(cmd.Context(), api.NewWorkRequest{Title: title, Project: project, Parent: parent, After: after, Tags: tags, Approver: approver})
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
@@ -201,6 +204,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 	cmd.Flags().StringVar(&parent, "parent", "", "make a task under this goal, or a subtask under this task")
 	cmd.Flags().StringArrayVar(&after, "after", nil, "the task waits for this item (repeatable)")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "a tag for the task (repeatable)")
+	cmd.Flags().StringVar(&approver, "approver", "", "who approves it when done: me (the default), person:NAME, WORKSPACE.AGENT or none")
 	return cmd
 }
 
@@ -242,6 +246,10 @@ type workFilter struct {
 	state   string
 	creator string
 	mine    bool
+	// assignee and approver are me, person:NAME or WS.NAME; done is --state done.
+	assignee string
+	approver string
+	done     bool
 	// ready, blocked, closed and all are what state says; the flags of the same names are hidden aliases of it.
 	ready   bool
 	blocked bool
@@ -251,18 +259,38 @@ type workFilter struct {
 	watch bool
 }
 
-var workStates = []string{"open", "ready", "blocked", "closed", "all"}
+var workStates = []string{"open", "ready", "blocked", "closed", "done", "all"}
+
+func (f workFilter) allowedStates() []string {
+	if f.watch {
+		return slices.DeleteFunc(slices.Clone(workStates), func(s string) bool { return s == "all" })
+	}
+	return workStates
+}
+
+func validPrincipal(p string) bool {
+	if p == "me" {
+		return true
+	}
+	if name, ok := strings.CutPrefix(p, "person:"); ok {
+		return api.PersonPattern().MatchString(name)
+	}
+	ws, agent, ok := strings.Cut(p, ".")
+	return ok && api.CallerPattern().MatchString(ws) && api.CallerPattern().MatchString(agent)
+}
 
 func (f *workFilter) addFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&f.project, "project", "p", "", "only items of this project")
 	cmd.Flags().StringArrayVar(&f.tags, "tag", nil, "only items with this tag (repeatable)")
-	cmd.Flags().StringVar(&f.state, "state", "", "only items in this state: open (the default), ready, blocked, closed or all")
-	cmd.Flags().StringVar(&f.creator, "creator", "", "only items created by this actor")
+	cmd.Flags().StringVar(&f.state, "state", "", "only items in this state: open (the default), ready, blocked, closed, done (awaiting approval) or all")
+	cmd.Flags().StringVar(&f.creator, "creator", "", "only items created by this principal: me, person:NAME or WS.NAME")
+	cmd.Flags().StringVar(&f.assignee, "assignee", "", "only items held by this principal: me, person:NAME or WS.NAME")
+	cmd.Flags().StringVar(&f.approver, "approver", "", "only items this principal approves: me, person:NAME or WS.NAME")
 	cmd.Flags().BoolVar(&f.ready, "ready", false, "renamed --state ready")
 	cmd.Flags().BoolVar(&f.blocked, "blocked", false, "renamed --state blocked")
 	hideRenamedFlag(cmd, "ready")
 	hideRenamedFlag(cmd, "blocked")
-	cmd.Flags().BoolVar(&f.mine, "mine", false, "only items the caller holds (with --state ready: ready tasks the caller could take)")
+	cmd.Flags().BoolVar(&f.mine, "mine", false, "with --state ready: the ready tasks the caller could take; alone, renamed --assignee me")
 }
 
 func signOffRows(list api.WorkListResponse) [][]string {
@@ -304,14 +332,10 @@ func (f *workFilter) resolveState(cmd *cobra.Command, step string) error {
 	if len(old) > 0 {
 		return workUsage(cmd, step, "--%s is now --state %s: give only --state", old[0], old[0])
 	}
-	if !slices.Contains(workStates, f.state) || (f.watch && f.state == "all") {
-		allowed := workStates
-		if f.watch {
-			allowed = workStates[:4]
-		}
-		return workUsage(cmd, step, "--state %q must be one of %s", f.state, strings.Join(allowed, ", "))
+	if !slices.Contains(f.allowedStates(), f.state) {
+		return workUsage(cmd, step, "--state %q must be one of %s", f.state, strings.Join(f.allowedStates(), ", "))
 	}
-	f.ready, f.blocked, f.closed, f.all = f.state == "ready", f.state == "blocked", f.state == "closed", f.state == "all"
+	f.ready, f.blocked, f.closed, f.all, f.done = f.state == "ready", f.state == "blocked", f.state == "closed", f.state == "all", f.state == "done"
 	return nil
 }
 
@@ -322,6 +346,17 @@ func (f *workFilter) validate(cmd *cobra.Command, step string) error {
 	if cmd.Flags().Changed("creator") && f.creator == "" {
 		return workUsage(cmd, step, "--creator needs a NAME")
 	}
+	for _, p := range []struct{ flag, value string }{{"creator", f.creator}, {"assignee", f.assignee}, {"approver", f.approver}} {
+		if cmd.Flags().Changed(p.flag) && !validPrincipal(p.value) {
+			return workUsage(cmd, step, "--%s %q must be me, person:NAME or WORKSPACE.AGENT", p.flag, p.value)
+		}
+	}
+	if f.assignee != "" && (f.ready || f.blocked) {
+		return workUsage(cmd, step, "--assignee does not go with --state ready or blocked")
+	}
+	if (f.approver != "" || f.done) && (f.ready || f.blocked) {
+		return workUsage(cmd, step, "--approver and --state done do not go with --state ready or blocked")
+	}
 	kinds := 0
 	for _, b := range []bool{f.ready || f.mine, f.blocked, f.closed} {
 		if b {
@@ -330,6 +365,13 @@ func (f *workFilter) validate(cmd *cobra.Command, step string) error {
 	}
 	if kinds > 1 {
 		return workUsage(cmd, step, "--state ready, blocked and closed, and --mine exclude each other; --mine --state ready is the one pair that combines")
+	}
+	if f.mine && !f.ready {
+		if f.assignee != "" {
+			return workUsage(cmd, step, "--mine is --assignee me: give only --assignee")
+		}
+		warnRenamed(cmd, "--mine", "--assignee me")
+		f.mine, f.assignee = false, "me"
 	}
 	if cmd.Flags().Changed("project") {
 		if err := validateProject(cmd, step, f.project); err != nil {
@@ -340,13 +382,13 @@ func (f *workFilter) validate(cmd *cobra.Command, step string) error {
 }
 
 func (f workFilter) tree() bool {
-	return !f.ready && !f.blocked && !f.mine && !f.closed && f.creator == ""
+	return !f.ready && !f.blocked && !f.mine && !f.closed && !f.done && f.creator == "" && f.assignee == "" && f.approver == ""
 }
 
-func (f workFilter) scoped() bool { return !f.mine || f.ready }
+func (f workFilter) scoped() bool { return (!f.mine && f.assignee == "") || f.ready }
 
 func (f workFilter) query() api.WorkQuery {
-	return api.WorkQuery{Project: f.project, Tags: f.tags, Ready: f.ready, Blocked: f.blocked, Mine: f.mine}
+	return api.WorkQuery{Project: f.project, Tags: f.tags, Ready: f.ready, Blocked: f.blocked, Mine: f.mine, Assignee: f.assignee, Approver: f.approver, Creator: f.creator, Done: f.done}
 }
 
 func workCells(it api.WorkItem) []string {
@@ -358,7 +400,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 	var f workFilter
 	var asJSON, signOff bool
 	cmd := &cobra.Command{
-		Use:   "ls [-p PROJECT] [--tag TAG]... [--state open|ready|blocked|closed|all] [--creator NAME] [--mine] | --sign-off [-p PROJECT]",
+		Use:   "ls [-p PROJECT] [--tag TAG]... [--state open|ready|blocked|closed|done|all] [--assignee P] [--approver P] [--creator P] | --sign-off [-p PROJECT]",
 		Short: "List work as a tree, or the filtered items as a table",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
@@ -372,7 +414,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 				return err
 			}
 			if signOff {
-				for _, other := range []string{"tag", "state", "creator", "all", "ready", "blocked", "mine", "json"} {
+				for _, other := range []string{"tag", "state", "creator", "all", "ready", "blocked", "mine", "assignee", "approver", "json"} {
 					if cmd.Flags().Changed(other) {
 						return workUsage(cmd, step, "--sign-off does not go with --%s", other)
 					}
@@ -390,7 +432,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 			}
 			capped := len(list.Items) >= api.WorkListLimit
 			list.Items = slices.DeleteFunc(list.Items, func(it api.WorkItem) bool {
-				return (f.closed && it.Status != "closed") || (f.creator != "" && it.Creator != f.creator)
+				return f.closed && it.Status != "closed"
 			})
 			if id.isAgent() && f.scoped() {
 				printf(cmd.ErrOrStderr(), "utena: work ls: showing only the goals given to workspace %s\n", id.ws)
@@ -515,6 +557,16 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 	printTime(out, "created", it.CreatedAt, now)
 	printTime(out, "updated", it.UpdatedAt, now)
 	printTime(out, "closed", it.ClosedAt, now)
+	if it.Approver != "" {
+		suffix := ""
+		if it.ApproverDefault {
+			suffix = " (creator)"
+		}
+		printf(out, "approver: %s%s\n", it.Approver, suffix)
+	}
+	if it.Done {
+		printf(out, "awaiting approval by %s\n", it.Approver)
+	}
 	printf(out, "holder: %s\n", holder(it))
 	printf(out, "tags: %s\n", joinOrDash(it.Tags))
 	if it.Parent != "" {
@@ -698,6 +750,7 @@ func newWorkClose(e workCtx) *cobra.Command {
 		Short: "Close an item, or with --force cancel a held or blocked task",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			printf(cmd.ErrOrStderr(), "utena: work close is deprecated: use work done, then work approve\n")
 			return e.simple(cmd, "close", c, args[0], func(ctx context.Context, client *api.Client) error {
 				if cmd.Flags().Changed("answer") {
 					return client.AnswerWork(ctx, args[0], answer, reason)
@@ -726,6 +779,50 @@ func newWorkClose(e workCtx) *cobra.Command {
 	cmd.Flags().BoolVar(&force, "force", false, "close a held or blocked task anyway (owner only)")
 	cmd.Flags().StringVar(&answer, "answer", "", "answer a sign-off: approved, changes or rejected (--reason is the text; required for changes and rejected)")
 	return cmd
+}
+
+func newWorkFeedback(e workCtx, verb, short string, required bool, call func(*api.Client) func(context.Context, string, string) error) *cobra.Command {
+	var c caller
+	var reason string
+	use := verb + " ID [--reason TEXT]"
+	if required {
+		use = verb + " ID --reason TEXT"
+	}
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  exactlyOne("ID"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return e.simple(cmd, verb, c, args[0], func(ctx context.Context, client *api.Client) error {
+				return call(client)(ctx, args[0], reason)
+			}, func() error {
+				if required && !cmd.Flags().Changed("reason") {
+					return workUsage(cmd, verb, "--reason TEXT is required")
+				}
+				if cmd.Flags().Changed("reason") {
+					if err := api.ValidateFeedback("REASON", reason); err != nil {
+						return workUsage(cmd, verb, "%v", err)
+					}
+				}
+				return nil
+			})
+		},
+	}
+	addCaller(cmd, &c)
+	cmd.Flags().StringVar(&reason, "reason", "", "why")
+	return cmd
+}
+
+func newWorkDone(e workCtx) *cobra.Command {
+	return newWorkFeedback(e, "done", "Mark your item done: it closes, or waits for its approver", false, func(c *api.Client) func(context.Context, string, string) error { return c.DoneWork })
+}
+
+func newWorkApprove(e workCtx) *cobra.Command {
+	return newWorkFeedback(e, "approve", "Approve a done item: it closes", false, func(c *api.Client) func(context.Context, string, string) error { return c.ApproveWork })
+}
+
+func newWorkSendBack(e workCtx) *cobra.Command {
+	return newWorkFeedback(e, "send-back", "Send a done item back to its assignee, with the reason", true, func(c *api.Client) func(context.Context, string, string) error { return c.SendBackWork })
 }
 
 func (e workCtx) simple(cmd *cobra.Command, step string, c caller, id string, do func(context.Context, *api.Client) error, check func() error) error {
@@ -781,11 +878,11 @@ func newWorkMove(e workCtx) *cobra.Command {
 func newWorkAssign(e workCtx) *cobra.Command {
 	var ws, to string
 	cmd := &cobra.Command{
-		Use:   "assign ID (-w WS [NAME] | --to PERSON)",
-		Short: "Give a goal to a workspace, or a task to one of its agents or to a person",
+		Use:   "assign ID PRINCIPAL",
+		Short: "Give a goal to an agent's workspace, or a task to an agent or a person: WS.NAME, person:NAME or me",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) < 1 || len(args) > 2 {
-				return errors.New("an ID and at most one agent NAME are required")
+				return errors.New("an ID and a PRINCIPAL (WS.NAME, person:NAME or me) are required")
 			}
 			return nil
 		},
@@ -794,46 +891,76 @@ func newWorkAssign(e workCtx) *cobra.Command {
 			if err := validateIDs(cmd, step, args[0]); err != nil {
 				return err
 			}
-			toPerson := cmd.Flags().Changed("to")
-			if toPerson == cmd.Flags().Changed("w") {
-				return workUsage(cmd, step, "exactly one of -w and --to is required")
+			old := cmd.Flags().Changed("to") || cmd.Flags().Changed("w")
+			if old == (len(args) == 2 && !cmd.Flags().Changed("w")) {
+				if old {
+					return workUsage(cmd, step, "give PRINCIPAL, or the old -w and --to flags, not both")
+				}
+				return workUsage(cmd, step, "a PRINCIPAL is required: WS.NAME, person:NAME or me")
 			}
-			if toPerson {
-				if len(args) == 2 {
-					return workUsage(cmd, step, "--to takes no agent NAME")
+			var person, agent string
+			if old {
+				if cmd.Flags().Changed("to") == cmd.Flags().Changed("w") {
+					return workUsage(cmd, step, "exactly one of -w and --to is required")
 				}
-				if to != "me" && to != "owner" && !api.PersonPattern().MatchString(to) {
-					return workUsage(cmd, step, "--to %q must be me, owner or match %s", to, api.PersonPattern())
+				if cmd.Flags().Changed("to") {
+					if len(args) == 2 {
+						return workUsage(cmd, step, "--to takes no agent NAME")
+					}
+					if to != "me" && to != "owner" && !api.PersonPattern().MatchString(to) {
+						return workUsage(cmd, step, "--to %q must be me, owner or match %s", to, api.PersonPattern())
+					}
+					person = to
+					warnRenamed(cmd, "--to "+to, "work assign ID person:NAME")
+				} else {
+					if !api.CallerPattern().MatchString(ws) {
+						return workUsage(cmd, step, "-w %q must match %s", ws, api.CallerPattern())
+					}
+					if len(args) == 2 {
+						agent = args[1]
+						if !api.CallerPattern().MatchString(agent) {
+							return workUsage(cmd, step, "NAME %q must match %s", agent, api.CallerPattern())
+						}
+					}
+					warnRenamed(cmd, "-w WS [NAME]", "work assign ID WS[.NAME]")
 				}
-				if err := repoConfigured(cmd, e.client); err != nil {
-					return err
-				}
-				if err := e.client.AssignWorkToPerson(cmd.Context(), args[0], to); err != nil {
-					return repoFail(cmd, "work "+step, err)
-				}
-				return nil
-			}
-			if !api.CallerPattern().MatchString(ws) {
-				return workUsage(cmd, step, "-w %q must match %s", ws, api.CallerPattern())
-			}
-			agent := ""
-			if len(args) == 2 {
-				agent = args[1]
-				if !api.CallerPattern().MatchString(agent) {
-					return workUsage(cmd, step, "NAME %q must match %s", agent, api.CallerPattern())
+			} else {
+				p := args[1]
+				switch name, isPerson := strings.CutPrefix(p, "person:"); {
+				case p == "me":
+					person = "me"
+				case isPerson:
+					if !api.PersonPattern().MatchString(name) {
+						return workUsage(cmd, step, "PRINCIPAL %q must be me, person:NAME or WS.NAME", p)
+					}
+					person = name
+				default:
+					var ok bool
+					ws, agent, ok = strings.Cut(p, ".")
+					if !ok || !api.CallerPattern().MatchString(ws) || !api.CallerPattern().MatchString(agent) {
+						return workUsage(cmd, step, "PRINCIPAL %q must be me, person:NAME or WS.NAME", p)
+					}
 				}
 			}
 			if err := repoConfigured(cmd, e.client); err != nil {
 				return err
 			}
-			if err := e.client.AssignWork(cmd.Context(), args[0], ws, agent); err != nil {
+			var err error
+			if person != "" {
+				err = e.client.AssignWorkToPerson(cmd.Context(), args[0], person)
+			} else {
+				err = e.client.AssignWork(cmd.Context(), args[0], ws, agent)
+			}
+			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&ws, "w", "w", "", "the workspace to give the work to")
-	cmd.Flags().StringVar(&to, "to", "", "the person to give a ready task to: a name, me or owner")
+	cmd.Flags().StringVarP(&ws, "w", "w", "", "renamed: give PRINCIPAL WS.NAME")
+	cmd.Flags().StringVar(&to, "to", "", "renamed: give PRINCIPAL person:NAME")
+	hideRenamedFlag(cmd, "w")
+	hideRenamedFlag(cmd, "to")
 	return cmd
 }
 

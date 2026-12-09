@@ -52,6 +52,9 @@ func (c *Client) Release(ctx context.Context, it Item) error {
 	if it.Assignee == "" {
 		return invalid("%s is not held by anyone", it.ID)
 	}
+	if it.Marked() {
+		return MarkedRelease(it.ID)
+	}
 	if err := c.Unclaim(ctx, it.Assignee, it.ID); err != nil {
 		return err
 	}

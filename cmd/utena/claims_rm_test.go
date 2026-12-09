@@ -16,7 +16,12 @@ func (c *claimsWorld) giveGoals(ids ...string) {
 	c.add(c.wsHost, "alpha")
 	for _, id := range ids {
 		c.give("demo", id, "alpha")
+		c.shim.ReplyWhen([]string{"show", id}, fmt.Sprintf(`[{"id":%q,"issue_type":"epic","status":"open"}]`, id), "", 0)
 	}
+}
+
+func (c *claimsWorld) showCall(id string) []string {
+	return append(c.pre("owner"), "show", id, "--json", "--readonly")
 }
 
 func (c *claimsWorld) goalsLeft() []string {
@@ -117,7 +122,7 @@ func TestWorkspaceRm_TheOrderIsGuardPreflightKillClaimsGoalsRemoveScriptUtenaSer
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "demo\n", stdout)
-	assert.Equal(t, []string{"preflight bd=2 goals=2", "kill session:w bd=2 goals=2", "remove bd=6 goals=0", "kill session:step bd=6 goals=0"}, trace.log)
+	assert.Equal(t, []string{"preflight bd=2 goals=2", "kill session:w bd=2 goals=2", "remove bd=8 goals=0", "kill session:step bd=8 goals=0"}, trace.log)
 	assert.Equal(t, [][]string{
 		c.inProgressCall(),
 		c.listCall("-l", "ready-to-merge"),
@@ -125,6 +130,8 @@ func TestWorkspaceRm_TheOrderIsGuardPreflightKillClaimsGoalsRemoveScriptUtenaSer
 		c.unclaim("demo.gone", "ut-pj.3"),
 		c.call("owner", "label", "remove", "ut-pj.3", "stuck"),
 		c.unclaim("demo.a1", "ut-pk.1"),
+		c.showCall("ut-pj"),
+		c.showCall("ut-pk"),
 	}, c.args())
 	assert.Empty(t, c.workspaceRows())
 	assert.Empty(t, c.goalsLeft())

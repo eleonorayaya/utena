@@ -1,6 +1,7 @@
 package assignment
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -37,6 +38,9 @@ func (c *WorkController) Routes() chi.Router {
 	r.Post("/work/{id}/after", c.AddAfter)
 	r.Delete("/work/{id}/after/{dep}", c.RemoveAfter)
 	r.Post("/work/{id}/close", c.Close)
+	r.Post("/work/{id}/done", c.Done)
+	r.Post("/work/{id}/approve", c.Approve)
+	r.Post("/work/{id}/send-back", c.SendBack)
 	r.Post("/work/{id}/move", c.Move)
 	r.Post("/work/{id}/assign", c.Assign)
 	r.Post("/work/{id}/release", c.Release)
@@ -100,7 +104,7 @@ func (c *WorkController) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	query := api.WorkQuery{Project: q.Get("project"), Tags: q["tag"], Ready: queryFlag(q, "ready"), Blocked: queryFlag(q, "blocked"), Mine: queryFlag(q, "mine"), All: queryFlag(q, "all")}
+	query := api.WorkQuery{Project: q.Get("project"), Tags: q["tag"], Ready: queryFlag(q, "ready"), Blocked: queryFlag(q, "blocked"), Mine: queryFlag(q, "mine"), All: queryFlag(q, "all"), Assignee: q.Get("assignee"), Approver: q.Get("approver"), Creator: q.Get("creator"), Done: q.Get("done") == "1"}
 	out, err := c.service.ListWork(r.Context(), who, query)
 	if err != nil {
 		c.fail(w, r, err)
@@ -128,6 +132,30 @@ func (c *WorkController) done(w http.ResponseWriter, r *http.Request, err error)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (c *WorkController) feedback(w http.ResponseWriter, r *http.Request, run func(ctx context.Context, who Caller, id, reason string) error) {
+	var req api.WorkFeedbackRequest
+	if !c.decode(w, r, &req, "an optional reason") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, run(r.Context(), who, chi.URLParam(r, "id"), req.Reason))
+}
+
+func (c *WorkController) Done(w http.ResponseWriter, r *http.Request) {
+	c.feedback(w, r, c.service.Done)
+}
+
+func (c *WorkController) Approve(w http.ResponseWriter, r *http.Request) {
+	c.feedback(w, r, c.service.Approve)
+}
+
+func (c *WorkController) SendBack(w http.ResponseWriter, r *http.Request) {
+	c.feedback(w, r, c.service.SendBack)
 }
 
 func (c *WorkController) Note(w http.ResponseWriter, r *http.Request) {

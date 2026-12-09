@@ -11,7 +11,7 @@ One workspace per goal, named after it:
 3. `utena workspace start WS` (exit 1: already running; exit 3: no row yet, run `workspace new`).
 4. Start each agent (Claude Code by default; add `--kind opencode` only when the user wants OpenCode): `utena agent new WS.NAME ['PROMPT'] [--model MODEL] [--tag TAG]...`. A tag is how an agent takes work (a bare `utena work take` needs one). PROMPT is optional, can't start with `-`; `new` does not wait for a turn, so to start work and learn when it ends use `new WS.NAME` then `agent send`.
 5. Wait ~20 s; `utena agent ls WS` (STATE idle, working, done, blocked, error, parked, stopped, unknown) and `utena agent log WS.NAME` for each: first-run dialogs show here (see Unblock).
-6. Give the work: `utena work assign GOAL -w WS`, then tasks to agents (work skill).
+6. Give the work: `utena work assign GOAL WS.NAME`, then tasks (work skill).
 
 ## Give a task and wait without blocking
 - Put what the agent must do in the task's notes; the message is a nudge. Message an agent only with `utena agent send`, which waits for its turn to end. Text typed mid-turn sits in the input box and blocks a later permission dialog ("Send or clear your message to answer"). When the turn ends, read what the task produced (the file the notes name) and `utena work show ID` before reporting done. Template:
