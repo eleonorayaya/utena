@@ -35,14 +35,8 @@ for d in "$D"/*/; do
   fi
   if [ -d "$d/.git" ]; then
     echo "$c: unknown clone, not a utena worktree" >&2; found=1
-    if s=$(git -C "$d" stash list 2>/dev/null); then
-      if [ -n "$s" ]; then
-        n=$(printf '%s\n' "$s" | wc -l | tr -d ' ')
-        echo "$c: $n stashes" >&2
-      fi
-    else
-      echo "$c: stashes unreadable" >&2; bad=1
-    fi
+    s=$(git -C "$d" stash list 2>/dev/null) || { echo "$c: stashes unreadable" >&2; bad=1; }
+    [ -z "$s" ] || echo "$c: $(printf '%s\n' "$s" | wc -l | tr -d ' ') stashes" >&2
   fi
 done
 [ $bad = 0 ] || exit 10
