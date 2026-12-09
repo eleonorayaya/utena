@@ -12,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/assignment"
+	"github.com/eleonorayaya/utena/internal/model"
 )
 
 func TestCaller_ALoginWithOnlyAUuidForASubjectIsNamedByIt(t *testing.T) {
@@ -34,6 +35,26 @@ func TestCaller_ALoginWithOnlyAUuidForASubjectIsNamedByIt(t *testing.T) {
 	_, err = svc.Caller(api.WithSubject(context.Background(), "not a name!"), "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "the login has no usable name")
+}
+
+func TestCaller_OnlyALoginNamedByAUuidIsLeftOutOfThePeople(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	svc := newService(w)
+	ctx := context.Background()
+	uuid := "0b1f3c9e-6a52-4d0f-9d57-2f3d1e8a7c10"
+
+	_, err := svc.Caller(api.WithSubject(ctx, uuid), "")
+	require.NoError(t, err)
+	var n int64
+	require.NoError(t, w.utena.DB.Gorm().Model(&model.Person{}).Count(&n).Error)
+	assert.Zero(t, n, "a uuid-named login is not recorded")
+
+	_, err = svc.Caller(api.WithSubject(ctx, "ann.lee"), "")
+	require.NoError(t, err)
+	var names []string
+	require.NoError(t, w.utena.DB.Gorm().Model(&model.Person{}).Pluck("name", &names).Error)
+	assert.Equal(t, []string{"ann.lee"}, names, "a login named by a non-uuid sub is recorded")
 }
 
 func approvalWorkItem(id, typ, status, assignee, creator string, labels ...string) string {

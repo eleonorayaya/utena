@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -63,6 +64,8 @@ func (s *Service) agentIn(ctx context.Context, ws, agent string) (api.Agent, err
 
 const personPrefix = "person:"
 
+var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
 func personName(ctx context.Context) (string, error) {
 	if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
 		return name, nil
@@ -81,7 +84,7 @@ func (s *Service) seen(ctx context.Context, name string) error {
 	if s.people == nil {
 		return nil
 	}
-	if name == api.Subject(ctx) {
+	if uuidPattern.MatchString(name) {
 		return nil // a login named by its uuid has no name to be known by
 	}
 	return s.people.Seen(ctx, name, api.Subject(ctx))
