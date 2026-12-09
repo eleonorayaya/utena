@@ -41,3 +41,12 @@ func TestCaller_AnOIDCSubjectWinsOverAUsernameThatIsNotItsOwn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, assignment.Caller{Actor: "person:alice"}, c)
 }
+
+func TestCaller_AnAgentHeaderIsCheckedBeforeAnyUsername(t *testing.T) {
+	t.Parallel()
+	s := assignment.NewService(nil, nil, nil, nil, nil)
+
+	_, err := s.Caller(api.WithUsername(context.Background(), "ann"), "not a header")
+
+	require.Error(t, err)
+}
