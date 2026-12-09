@@ -210,13 +210,20 @@ func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 		}
 	}
 	c.has("silent")
+	meta := object{}
+	if raw := c.str("metadata"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &meta); err != nil || meta == nil {
+			return nil, c.refuse()
+		}
+	}
+	meta["creator"] = who
 	if title == "" || kind == "" {
 		return nil, c.refuse()
 	}
 	if err := c.check(0); err != nil {
 		return nil, err
 	}
-	body := object{"title": title, "issue_type": kind, "priority": createPriority, "actor": who, "metadata": object{"creator": who}}
+	body := object{"title": title, "issue_type": kind, "priority": createPriority, "actor": who, "metadata": meta}
 	if len(labels) > 0 {
 		body["labels"] = labels
 	}
