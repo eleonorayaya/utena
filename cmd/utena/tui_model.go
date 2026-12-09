@@ -445,7 +445,7 @@ func (m *tuiModel) reconcileItem(fromDoc bool) tea.Cmd {
 		m.setWait(w)
 		return nil
 	}
-	if m.item.wait.kind == kindSignOff {
+	if m.item.wait.kind == kindApproval {
 		switch m.item.ans.mode {
 		case ansText, ansConfirm:
 			return m.checkVanished(false)

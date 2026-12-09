@@ -92,7 +92,7 @@ func TestTUIModel_ATickOnAnItemReadsTheItemToo(t *testing.T) {
 	_, cmd := m.Update(tuiTickMsg{gen: m.tickGen})
 	settle(m, cmd)
 	equal(t, 1, f.lists)
-	equal(t, []string{"ut-g3", "ut-g3"}, f.shows)
+	equal(t, []string{"ut-p3.1", "ut-p3.1"}, f.shows)
 }
 
 func TestTUIModel_AReplyOfAnOlderGenerationIsIgnored(t *testing.T) {
@@ -191,7 +191,7 @@ func TestTUIModel_SeenIsKeptFromTheFirstLoadWhenTheServerSendsNoTime(t *testing.
 	t.Parallel()
 
 	now := tuiClockAt
-	list := api.WorkListResponse{WaitingOn: []api.WorkItem{{ID: "ut-g1", Title: "Keep the limit?", Type: "gate", Status: "open", AwaitType: "human"}}}
+	list := api.WorkListResponse{WaitingOn: []api.WorkItem{{ID: "ut-p1.1", Title: "Keep the limit?", Type: "gate", Status: "open", AwaitType: "human"}}}
 	f := &tuiFake{list: list}
 	m := newTUIModel(f.source(), func() time.Time { return now }, tuiOptions{})
 	m.load(list)
@@ -289,7 +289,7 @@ func TestTUIModel_FilterIsCaseInsensitiveOverTheLoadedTitlesAndEscClearsIt(t *te
 	}
 	press(m, "enter")
 	viewHas(t, plain(m), "filter: LOGIN (esc clears)")
-	equal(t, "ut-g3", m.now.id)
+	equal(t, "ut-p3.1", m.now.id)
 	press(m, "esc")
 	equal(t, "", m.filter)
 	viewHas(t, plain(m), "TO APPROVE  3")
@@ -400,6 +400,7 @@ func TestTUIModel_ATaskItemFromAGoalThatLeavesTheListGoesBackWithANotice(t *test
 	equal(t, screenItem, m.screen)
 	next := tuiFixture()
 	next.Items = next.Items[:8]
+	next.ToApprove = nil
 	f.list = next
 	settle(m, press(m, "r"))
 	equal(t, screenGoal, m.screen)
@@ -417,7 +418,7 @@ func lookFixture() api.WorkListResponse {
 	gate := func(id string, tags ...string) api.WorkItem {
 		return api.WorkItem{ID: id, Title: "Gate " + id, Type: "gate", Status: "open", AwaitType: "human", Tags: tags, CreatedAt: ago(time.Hour)}
 	}
-	return api.WorkListResponse{
+	list := api.WorkListResponse{
 		Items: []api.WorkItem{
 			{ID: "ut-l1", Title: "Look goal", Type: "goal", Status: "open", Projects: []string{"demo"}, CreatedAt: ago(48 * time.Hour)},
 			task("ut-l1.1"),
@@ -425,7 +426,7 @@ func lookFixture() api.WorkListResponse {
 			task("ut-l1.3", func(it *api.WorkItem) { it.Status, it.Assignee = "in_progress", "person:ann" }),
 			task("ut-l1.4", func(it *api.WorkItem) { it.After = []string{"ut-l1.1"} }),
 			task("ut-l1.5", func(it *api.WorkItem) { it.After = []string{"ut-lp"}; it.Assignee = "ws.stuck" }),
-			task("ut-l1.6", func(it *api.WorkItem) { it.After = []string{"ut-gs"} }),
+			task("ut-l1.6", func(it *api.WorkItem) { it.Done, it.Approver = true, "person:ann" }),
 			task("ut-l1.7", func(it *api.WorkItem) { it.After = []string{"ut-gp"} }),
 			task("ut-l1.8", func(it *api.WorkItem) { it.Tags = []string{"owner"} }),
 			task("ut-l1.9", func(it *api.WorkItem) {
@@ -433,8 +434,14 @@ func lookFixture() api.WorkListResponse {
 				it.Status, it.Assignee = "in_progress", "ws.agent"
 			}),
 		},
-		WaitingOn: []api.WorkItem{gate("ut-gs", "sign-off"), gate("ut-gp"), {ID: "ut-lp", Title: "Waiting for the vendor", Type: "gate", Status: "open", AwaitType: api.AwaitPause, CreatedAt: ago(time.Hour)}},
+		WaitingOn: []api.WorkItem{gate("ut-gp"), {ID: "ut-lp", Title: "Waiting for the vendor", Type: "gate", Status: "open", AwaitType: api.AwaitPause, CreatedAt: ago(time.Hour)}},
 	}
+	for _, it := range list.Items {
+		if it.Done {
+			list.ToApprove = append(list.ToApprove, it)
+		}
+	}
+	return list
 }
 
 func lookRow(t *testing.T, view, title string) string {
@@ -585,7 +592,7 @@ func TestTUIModel_PlainModeShowsTheSelectionAsTheGutterMarkOnly(t *testing.T) {
 
 func homeFixture() api.WorkListResponse {
 	list := lookFixture()
-	list.WaitingOn[0].AwaitID = "docs/plan.md"
+	editTask(&list, "ut-l1.6", func(it *api.WorkItem) { it.Links = []string{"docs/plan.md"} })
 	for i := range list.Items {
 		it := &list.Items[i]
 		switch it.ID {
@@ -605,10 +612,10 @@ func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) 
 
 	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
 	approve, todo, working := m.visHome()
-	equal(t, []string{"ut-gs"}, waitIDs(approve))
+	equal(t, []string{"ut-l1.6"}, waitIDs(approve))
 	equal(t, []string{"ut-l1.8", "ut-l1.9", "ut-gp"}, waitIDs(todo), "oldest first, an owner task with an assignee once")
 	equal(t, []string{"ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(working))
-	equal(t, []string{"ut-gs", "ut-l1.8", "ut-l1.9", "ut-gp", "ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(m.visWaits()))
+	equal(t, []string{"ut-l1.6", "ut-l1.8", "ut-l1.9", "ut-gp", "ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(m.visWaits()))
 	view := plain(m)
 	viewHas(t, view, "TO APPROVE  1", "TO DO  3", "WORKING NOW  3", "1 to approve · 3 to do")
 	assert.NotContains(t, view, "wait on you")
@@ -633,7 +640,7 @@ func TestTUIModel_HomeDrawsNoEmptyBlockAndSaysSoWhenAllAreEmpty(t *testing.T) {
 
 	list := homeFixture()
 	list.Items = nil
-	list.WaitingOn = list.WaitingOn[:1]
+	list.WaitingOn = nil
 	m := newTestModel(&tuiFake{list: list}, tuiOptions{}, 80, 24)
 	view := plain(m)
 	viewHas(t, view, "TO APPROVE  1")
@@ -655,7 +662,7 @@ func TestTUIModel_HomeOpensEachKindAndDownWalksTheBlocksInOrder(t *testing.T) {
 	for _, tc := range []struct {
 		id   string
 		keys bool
-	}{{"ut-gs", true}, {"ut-gp", false}, {"ut-l1.8", false}, {"ut-l1.2", false}, {"ut-l1.5", false}} {
+	}{{"ut-l1.6", true}, {"ut-gp", false}, {"ut-l1.8", false}, {"ut-l1.2", false}, {"ut-l1.5", false}} {
 		m.screen = screenNow
 		i := slicesIndexWait(m.visWaits(), tc.id)
 		settle(m, m.openItem(i, screenNow))
@@ -680,7 +687,9 @@ func TestTUIModel_HomeKeepsTheCursorOnTheSameIDWhenARowIsAddedAbove(t *testing.T
 	press(m, "down")
 	equal(t, "ut-l1.9", m.now.id)
 	list := homeFixture()
-	list.WaitingOn = append(list.WaitingOn, api.WorkItem{ID: "ut-gz", Title: "New sign-off", Type: "gate", Status: "open", AwaitType: "human", Tags: []string{"sign-off"}, CreatedAt: ago(9 * time.Hour)})
+	added := api.WorkItem{ID: "ut-l1.10", Title: "New approval", Type: "task", Status: "open", Parent: "ut-l1", Done: true, Approver: "person:ann", CreatedAt: ago(9 * time.Hour)}
+	list.Items = append(list.Items, added)
+	list.ToApprove = append(list.ToApprove, added)
 	m.load(list)
 	equal(t, "ut-l1.9", m.now.id)
 	equal(t, 3, m.now.idx)

@@ -163,10 +163,10 @@ func (m *tuiModel) header(p palette) string {
 		tabs = crumb("Home", "Item")
 	}
 	var counts []string
-	if n := m.countKind(kindSignOff); n > 0 {
+	if n := m.countKind(kindApproval); n > 0 {
 		counts = append(counts, strconv.Itoa(n)+" to approve")
 	}
-	if n := len(m.data.waits) - m.countKind(kindSignOff); n > 0 {
+	if n := len(m.data.waits) - m.countKind(kindApproval); n > 0 {
 		counts = append(counts, strconv.Itoa(n)+" to do")
 	}
 	count := ""

@@ -37,23 +37,24 @@ func tuiFixture() api.WorkListResponse {
 		}
 		return it
 	}
-	after := func(ids ...string) func(*api.WorkItem) { return func(it *api.WorkItem) { it.After = ids } }
 	active := func(it *api.WorkItem) { it.Status, it.Assignee = "in_progress", "ws.agent" }
 	blocked := func(it *api.WorkItem) {
 		it.After = []string{"ut-gz"}
 		it.CreatedAt = ago(12 * time.Minute)
 		it.Notes = "Paused on a decision: keep the 30 s limit or raise it?"
 	}
-	gate := func(id, title, link string, age time.Duration) api.WorkItem {
-		return api.WorkItem{ID: id, Title: title, Type: "gate", Status: "open", AwaitType: "human", AwaitID: link, Tags: []string{"sign-off"}, CreatedAt: ago(age)}
+	marked := func(link string, age time.Duration) func(*api.WorkItem) {
+		return func(it *api.WorkItem) {
+			it.Done, it.Approver, it.Links, it.CreatedAt = true, "person:ann", []string{link}, ago(age)
+		}
 	}
-	return api.WorkListResponse{
+	list := api.WorkListResponse{
 		Items: []api.WorkItem{
 			goal("ut-p1", "Shared server storage"), goal("ut-p2", "Sign-off flow"), goal("ut-p3", "Login discovery"), goal("ut-p4", "Retry queue for outbound mail"),
 			goal("ut-p5", "Dashboard"), goal("ut-p6", "Nightly export job"), goal("ut-p7", "Settings page redesign"), goal("ut-p8", "Mobile client"),
-			task("ut-p1.1", "Build the storage layer", "ut-p1", after("ut-g1")),
-			task("ut-p2.1", "Build the sign-off flow", "ut-p2", after("ut-g2")),
-			task("ut-p3.1", "Build the discovery step", "ut-p3", after("ut-g3")),
+			task("ut-p1.1", "Move work storage to one shared server?", "ut-p1", marked("docs/storage-design.md", 2*time.Hour)),
+			task("ut-p2.1", "Make approvals a first-class answer?", "ut-p2", marked("docs/approvals-plan.md", 3*time.Hour)),
+			task("ut-p3.1", "Find the login server from the server address?", "ut-p3", marked("docs/login-plan.md", 5*time.Hour)),
 			task("ut-p4.1", "Dead-letter report", "ut-p4", blocked),
 			task("ut-p5.1", "Chart the totals", "ut-p5", active),
 			task("ut-p6.1", "Write the export", "ut-p6", active),
@@ -61,12 +62,15 @@ func tuiFixture() api.WorkListResponse {
 			task("ut-p8.1", "Set up the project", "ut-p8"),
 		},
 		WaitingOn: []api.WorkItem{
-			gate("ut-g1", "Move work storage to one shared server?", "docs/storage-design.md", 2*time.Hour),
-			gate("ut-g2", "Make approvals a first-class answer?", "docs/sign-off-plan.md", 3*time.Hour),
-			gate("ut-g3", "Find the login server from the server address?", "docs/login-plan.md", 5*time.Hour),
 			{ID: "ut-gz", Title: "Waiting for the limit decision", Type: "gate", Status: "open", AwaitType: api.AwaitPause, CreatedAt: ago(12 * time.Minute)},
 		},
 	}
+	for _, it := range list.Items {
+		if it.Done {
+			list.ToApprove = append(list.ToApprove, it)
+		}
+	}
+	return list
 }
 
 type tuiFake struct {
@@ -273,15 +277,15 @@ func TestTUIModel_RefreshCallsTheSourceOnceAndKeepsTheCursorByID(t *testing.T) {
 	f := &tuiFake{list: tuiFixture()}
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	press(m, "down")
-	equal(t, "ut-g2", m.now.id)
+	equal(t, "ut-p2.1", m.now.id)
 
 	older := tuiFixture()
 	older.WaitingOn = append(older.WaitingOn, api.WorkItem{ID: "ut-g0", Title: "An older wait", Type: "gate", Status: "open", AwaitType: "human", CreatedAt: ago(30 * time.Hour)})
 	f.list = older
 	settle(m, press(m, "r"))
 	equal(t, 1, f.lists)
-	equal(t, "ut-g2", m.now.id)
-	equal(t, m.data.waits[m.now.idx].id, "ut-g2")
+	equal(t, "ut-p2.1", m.now.id)
+	equal(t, m.data.waits[m.now.idx].id, "ut-p2.1")
 	equal(t, 4, len(m.data.waits))
 	equal(t, 0, len(f.shows))
 }
@@ -292,10 +296,10 @@ func TestTUIModel_RefreshOnAnItemReadsTheItemToo(t *testing.T) {
 	f := &tuiFake{list: tuiFixture()}
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	settle(m, press(m, "enter"))
-	equal(t, []string{"ut-g3"}, f.shows)
+	equal(t, []string{"ut-p3.1"}, f.shows)
 	settle(m, press(m, "r"))
 	equal(t, 1, f.lists)
-	equal(t, []string{"ut-g3", "ut-g3"}, f.shows)
+	equal(t, []string{"ut-p3.1", "ut-p3.1"}, f.shows)
 }
 
 func TestTUIModel_AWaitThatVanishesSendsTheItemBackToNow(t *testing.T) {
@@ -306,7 +310,7 @@ func TestTUIModel_AWaitThatVanishesSendsTheItemBackToNow(t *testing.T) {
 	settle(m, press(m, "enter"))
 	equal(t, screenItem, m.screen)
 	gone := tuiFixture()
-	gone.WaitingOn = gone.WaitingOn[:2]
+	dropTask(&gone, "ut-p3.1")
 	f.list = gone
 	settle(m, press(m, "r"))
 	equal(t, screenNow, m.screen)
@@ -352,11 +356,11 @@ func TestTUIModel_AStaleShowReplyIsIgnored(t *testing.T) {
 
 	m := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
 	press(m, "enter")
-	m.Update(tuiShowMsg{gen: m.showGen, id: "ut-g1", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "from another item"}}})
+	m.Update(tuiShowMsg{gen: m.showGen, id: "ut-p1.1", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "from another item"}}})
 	equal(t, "", m.item.notes)
-	m.Update(tuiShowMsg{gen: m.showGen - 1, id: "ut-g3", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "an older read"}}})
+	m.Update(tuiShowMsg{gen: m.showGen - 1, id: "ut-p3.1", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "an older read"}}})
 	equal(t, "", m.item.notes)
-	m.Update(tuiShowMsg{gen: m.showGen, id: "ut-g3", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "mine"}}})
+	m.Update(tuiShowMsg{gen: m.showGen, id: "ut-p3.1", resp: api.WorkShowResponse{Item: api.WorkItem{Notes: "mine"}}})
 	equal(t, "mine", m.item.notes)
 }
 
@@ -367,14 +371,14 @@ func TestTUIModel_UpAndDownMoveBetweenWaitsOnTheItem(t *testing.T) {
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	settle(m, press(m, "enter"))
 	settle(m, press(m, "down"))
-	equal(t, "ut-g2", m.item.wait.id)
+	equal(t, "ut-p2.1", m.item.wait.id)
 	settle(m, press(m, "up"))
 	settle(m, press(m, "up"))
-	equal(t, "ut-g3", m.item.wait.id)
-	equal(t, []string{"ut-g3", "ut-g2", "ut-g3"}, f.shows)
+	equal(t, "ut-p3.1", m.item.wait.id)
+	equal(t, []string{"ut-p3.1", "ut-p2.1", "ut-p3.1"}, f.shows)
 	press(m, "esc")
 	equal(t, screenNow, m.screen)
-	equal(t, "ut-g3", m.now.id)
+	equal(t, "ut-p3.1", m.now.id)
 }
 
 func TestTUIModel_TheHundredItemLimitIsSaid(t *testing.T) {

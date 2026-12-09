@@ -2,13 +2,13 @@
  Find the login server from the server address?
 
 LINKS ──────────────────────────────────────────────────────
-  ▤ docs/login-plan.md
-  ⏎ read /work/docs/login-plan.md
+  …
 ╭─ Send this answer? ──────────────────────────────────────╮
-│ Runs   utena work close ut-g3 --answer approved          │
-│ This cannot be undone: any answer lets the work that     │
-│ waits go on, and utena cannot reopen a closed sign-off.  │
+│ Runs   utena work approve ut-p3.1                        │
+│ Approving closes the task and lets the work that waits   │
+│ on it go on. Requesting changes sends it back to its     │
+│ holder.                                                  │
 │ y send   esc back                                        │
 ╰──────────────────────────────────────────────────────────╯
- You approve this · Login discovery · waiting 5 h · ut-g3
+ You approve this · Login discovery · waiting 5 h · ut-p3.1
  y send the answer • esc back

@@ -20,7 +20,7 @@ func TestTUILinks_StoredLinksComeFirstThenTheWaitsThenTheNotesWithoutRepeats(t *
 	t.Parallel()
 
 	f := storedLinkFake([]string{"https://example.com/pr/9", "https://example.com/doc"}, "see https://example.com/doc and https://example.com/other")
-	f.list.WaitingOn[2].AwaitID = tuiDocLink
+	setTaskLink(f, tuiDocLink)
 	m := openSignOff(t, f, 120, 35)
 	settle(m, m.showCmd(m.item.wait))
 

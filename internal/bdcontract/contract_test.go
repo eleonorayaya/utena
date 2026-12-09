@@ -417,19 +417,19 @@ func TestContract_EveryWriteLeavesWhatTheCLIWouldHaveLeft(t *testing.T) {
 	_ = open
 }
 
-func TestContract_ASignOffIsAnsweredTheSameWayThroughTheAPIAndTheCLI(t *testing.T) {
+func TestContract_AGateTakesMetadataAndClosesTheSameWayThroughTheAPIAndTheCLI(t *testing.T) {
 	r := newRig(t)
 	epic := r.newID(r.cliRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:demo")
-	answer := `{"signoff":{"answer":"approve","text":"looks right","by":"owner"}}`
+	answer := `{"reply":{"answer":"approve","text":"looks right","by":"owner"}}`
 	var ids []string
 	for _, run := range []func(string, ...string) (string, error){r.cliRun, r.apiRun} {
 		task := r.newID(run, "owner", "create", "--title=Task", "-t", "task", "--parent", epic, "-l", "project:demo")
-		out := r.must(run, "owner", "gate", "create", "--type", "human", "--blocks", task, "--title=sign off", "--await-id=https://example.test/1", "--json")
+		out := r.must(run, "owner", "gate", "create", "--type", "human", "--blocks", task, "--title=asked", "--await-id=https://example.test/1", "--json")
 		var gate struct {
 			ID string `json:"id"`
 		}
 		require.NoError(t, json.Unmarshal([]byte(out), &gate))
-		r.must(run, "owner", "label", "add", gate.ID, "sign-off")
+		r.must(run, "owner", "label", "add", gate.ID, "asked")
 		r.must(run, "owner", "update", gate.ID, "--metadata", `{"earlier":"kept"}`)
 		r.must(run, "owner", "update", gate.ID, "--metadata", answer)
 		r.must(run, "owner", "close", gate.ID, "--reason=approve: looks right")
@@ -441,11 +441,11 @@ func TestContract_ASignOffIsAnsweredTheSameWayThroughTheAPIAndTheCLI(t *testing.
 	assert.Equal(t, cli, api)
 	assert.Equal(t, "closed", api.Status)
 	assert.Equal(t, "approve: looks right", api.CloseReason)
-	assert.Equal(t, map[string]any{"answer": "approve", "text": "looks right", "by": "owner"}, api.Metadata["signoff"])
+	assert.Equal(t, map[string]any{"answer": "approve", "text": "looks right", "by": "owner"}, api.Metadata["reply"])
 	assert.Equal(t, "https://example.test/1", r.shapeOf(ids[1]).Metadata["await_id"], "the gate's own fields survive an answer")
 	for _, id := range ids {
 		r.same("show", id, "--json", "--readonly")
-		assert.Contains(t, r.sameIDs("list", "-l", "sign-off", "--status", "closed", "--include-gates", "--json"), id)
+		assert.Contains(t, r.sameIDs("list", "-l", "asked", "--status", "closed", "--include-gates", "--json"), id)
 	}
 }
 
