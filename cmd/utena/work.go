@@ -674,7 +674,6 @@ func newWorkTag(e workCtx) *cobra.Command {
 	return cmd
 }
 
-// newWorkUntag is a hidden alias of work tag ID TAG... --rm, for the guessed spelling.
 func newWorkUntag(e workCtx) *cobra.Command {
 	c := newWorkTag(e)
 	c.Use = "untag ID TAG..."

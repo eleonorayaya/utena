@@ -54,7 +54,7 @@ func workspaceOperands(extra int) cobra.PositionalArgs {
 		if cmd.Flags().Changed("w") {
 			want--
 		}
-		if len(args) == 0 && want == extra+1 {
+		if extra == 0 && len(args) == 0 && want == 1 {
 			return fmt.Errorf("WS is required, such as: utena %s WS", cmd.CommandPath()[len("utena "):])
 		}
 		if len(args) != want {

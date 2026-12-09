@@ -230,7 +230,6 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	return root
 }
 
-// buildVersion is the module version the binary was built at, or "dev" for a plain build.
 func buildVersion() string {
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
 		return info.Main.Version

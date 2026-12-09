@@ -28,6 +28,15 @@ func TestGuessedForms_BareAgentLsSaysWSIsRequired(t *testing.T) {
 	assert.NotContains(t, stderr, "must match")
 }
 
+func TestGuessedForms_BareCheckoutKeepsTheOperandCount(t *testing.T) {
+	t.Parallel()
+	code, _, stderr := runWith(t, newWorld().runner(), &workspace.FakeFiles{}, longLimit, "workspace", "checkout")
+
+	assert.Equal(t, 2, code)
+	assert.Contains(t, stderr, "expected 2 operand(s), got 0")
+	assert.NotContains(t, stderr, "WS is required")
+}
+
 func TestGuessedForms_VersionFlagPrintsTheVersion(t *testing.T) {
 	t.Parallel()
 	code, stdout, stderr := runWith(t, newWorld().runner(), &workspace.FakeFiles{}, longLimit, "--version")
