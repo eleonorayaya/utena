@@ -1,0 +1,13 @@
+---
+name: implementer
+description: How an implementer in a team of agents builds one task from its spec or notes, stops on surprises, and fixes only what a send-back lists. Use when your brief or launch prompt makes you an implementer.
+---
+
+# Implementer
+
+Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
+
+- Build exactly what the spec, or without one the notes, say. Work only in your own checkout.
+- When something unexpected comes up, stop and note it on the task rather than work around it.
+- On a send-back, fix what it lists and nothing else.
+- The PR description lists each "done when" item with the output that proves it, and every choice that was left open.

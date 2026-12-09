@@ -110,18 +110,18 @@ func TestSkillTable_EveryLeafHasOneOwner(t *testing.T) {
 func TestSkillTable_DescriptionsAreOneStringAndNameNoRole(t *testing.T) {
 	t.Parallel()
 
-	roles, err := filepath.Glob(filepath.Join("..", "..", "docs", "roles", "*.md"))
-	if err != nil || len(roles) == 0 {
-		t.Fatalf("no role docs found: %v", err)
+	overview := readText(t, filepath.Join("..", "..", "plugins", "utena-team", "skills", "team", "SKILL.md"))
+	roles := regexp.MustCompile(`(?m)^- \*\*([A-Za-z]+)\*\*:`).FindAllStringSubmatch(overview, -1)
+	if len(roles) == 0 {
+		t.Fatal("no roles found in the team skill's Who does what")
 	}
 	for _, s := range skills {
 		if s.description == "" || len(s.description) > 1024 {
 			t.Errorf("%s: the description is %d bytes; OpenCode allows 1024", skillName(s), len(s.description))
 		}
 		for _, role := range roles {
-			stem := strings.TrimSuffix(filepath.Base(role), ".md")
-			if strings.Contains(strings.ToLower(s.description), stem) {
-				t.Errorf("%s: the description names the role %q", skillName(s), stem)
+			if name := strings.ToLower(role[1]); strings.Contains(strings.ToLower(s.description), name) {
+				t.Errorf("%s: the description names the role %q", skillName(s), name)
 			}
 		}
 	}
