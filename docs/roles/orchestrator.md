@@ -34,13 +34,13 @@ Each step is a task under the goal `P`, in the order of `docs/rules.md`: review,
 | Spec (`designer`), made only when the change needs design, notes: the brief and the artifact path | D0 | `DONE <path>` or `WAITING ON OWNER <path>` |
 | D1 | Spec | your decision |
 | Approve spec (`owner`), made only when the designer closed `WAITING ON OWNER` | D1 | `APPROVED` or `CHANGES: <text>` |
-| D4 | Approve spec | your decision |
-| Build (`implementer`) | D4, D1 with no owner task, or D0 with no spec | the PR's URL |
-| D5 | Build | your decision |
-| Review PR (`reviewer`) | D5 | `PASS` or `BLOCKED <path>` |
-| D6 | Review PR | your decision |
-| Fix PR (`implementer`), then Review PR round 2 (`reviewer`), then D7 | D6 | `DONE`, then `PASS` or `BLOCKED <path>` |
-| Simplify (`implementer`, runs `/simplify`) | D7 | `DONE <head>` |
+| D2 | Approve spec | your decision |
+| Build (`implementer`) | D2, D1 with no owner task, or D0 with no spec | the PR's URL |
+| D3 | Build | your decision |
+| Review PR (`reviewer`) | D3 | `PASS` or `BLOCKED <path>` |
+| D4 | Review PR | your decision |
+| Fix PR (`implementer`), then Review PR round 2 (`reviewer`), then D5 | D4 | `DONE`, then `PASS` or `BLOCKED <path>` |
+| Simplify (`implementer`, runs `/simplify`) | D5 | `DONE <head>` |
 | Re-check (`reviewer`), notes: only the simplify change (a re-check covers only whether the findings were fixed and whether the fixes broke anything) | the D after Simplify | `PASS` or `BLOCKED <path>` |
 | N, the task you were given | | `READY TO MERGE <PR> <head>` (see "Build, review and merge") |
 
@@ -55,7 +55,7 @@ A fix and its re-review are made together, because nothing needs deciding betwee
 
 A goal gets at most two rounds per gate, as `docs/rules.md` says. At a second failing review, do what's below for a blocked run: `work note N`, `work tag N blocked`, and no close.
 
-The owner gate exists only after a role closes `WAITING ON OWNER`. Then you make the `owner` task, `utena work new --parent P --after D1 --tag owner 'Approve <artifact>'`, and make D4 `--after` the owner task (the next role task waits for D4). Park the goal as `docs/rules.md` says: the question goes on the owner list, and you go on with your other goals. The owner finds it with `utena work ls --tag owner --state ready` and closes it with `utena work close ID --reason 'APPROVED'` or `CHANGES: <text>`. `CHANGES` gets a designer fix task, like a failed review. A reversible choice is made and logged and never gets an `owner` task.
+The owner gate exists only after a role closes `WAITING ON OWNER`. Then you make the `owner` task, `utena work new --parent P --after D1 --tag owner 'Approve <artifact>'`, and make D2 `--after` the owner task (the next role task waits for D2). Park the goal as `docs/rules.md` says: the question goes on the owner list, and you go on with your other goals. The owner finds it with `utena work ls --tag owner --state ready` and closes it with `utena work close ID --reason 'APPROVED'` or `CHANGES: <text>`. `CHANGES` gets a designer fix task, like a failed review. A reversible choice is made and logged and never gets an `owner` task.
 
 ## While roles run
 
