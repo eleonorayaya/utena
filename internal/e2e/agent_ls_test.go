@@ -45,11 +45,9 @@ func init() {
 		require.Equal(t, 0, second.Code, "%s; rex calls: %q", second.Stderr, all)
 		assert.Contains(t, first.Stdout, "c1    claude  unknown")
 		assert.Contains(t, first.Stderr, "c1 reports no status (a parked agent has none and wakes by itself)")
-		for _, call := range all {
-			assert.NotContains(t, strings.Fields(call), "run", "agent ls opened a window: %q", call)
-		}
 		var sawBlockLs, sawStatus bool
 		for _, call := range all {
+			assert.NotContains(t, strings.Fields(call), "run", "agent ls opened a window: %q", call)
 			sawBlockLs = sawBlockLs || strings.Contains(call, "block ls")
 			sawStatus = sawStatus || strings.Contains(call, "block call") && strings.Contains(call, "program_status")
 		}
