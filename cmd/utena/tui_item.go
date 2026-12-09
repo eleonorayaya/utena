@@ -70,8 +70,8 @@ func (m *tuiModel) subtaskLine(p palette, t tuiTask) string {
 	if t.word == wordToDo || t.word == wordToApprove || t.word == wordPaused {
 		line += "  " + p.fg(p.goalColor(t.word)).Render(t.word)
 	}
-	if t.who != "" {
-		line += "  " + p.fg(p.muted).Render(t.who)
+	if who := m.you(t.who); who != "" {
+		line += "  " + p.fg(p.muted).Render(who)
 	}
 	return line
 }
@@ -122,7 +122,7 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 			title = "WHAT IS ASKED"
 		}
 		mid = append(mid, tuiRuled(p, title, w))
-		for i, line := range api.NoteLines(notes) {
+		for i, line := range api.NoteLines(tuiNames(notes)) {
 			mid = append(mid, tuiIndent(tuiWrap(fmt.Sprintf("%d. %s", i+1, line), w-4))...)
 		}
 		mid = append(mid, "")

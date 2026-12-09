@@ -28,8 +28,11 @@ func TestDeriveTuiData_WaitsAreOrderedAndPairedWithTheirGoal(t *testing.T) {
 	for _, w := range data.working {
 		work = append(work, w.kind+":"+w.id)
 	}
-	equal(t, []string{"task:ut-p5.1", "task:ut-p6.1", "task:ut-p7.1", "paused:ut-p4.1"}, work)
-	last := data.working[3]
+	equal(t, []string{"task:ut-p5.1", "task:ut-p6.1", "task:ut-p7.1"}, work)
+	// A paused task is its own section, never in Working now.
+	equal(t, 1, len(data.paused))
+	last := data.paused[0]
+	equal(t, "paused:ut-p4.1", last.kind+":"+last.id)
 	equal(t, "Retry queue for outbound mail", last.goal.Title)
 	equal(t, "ut-p4.1", last.task.ID)
 }
@@ -93,7 +96,7 @@ func TestDeriveTuiData_KindsFromGatesAndTags(t *testing.T) {
 
 			var got []string
 			data := deriveTuiData(tt.list)
-			for _, w := range slices.Concat(data.waits, data.working, data.outside) {
+			for _, w := range slices.Concat(data.waits, data.working, data.outside, data.paused) {
 				got = append(got, w.kind+":"+w.id)
 			}
 			equal(t, tt.want, got)

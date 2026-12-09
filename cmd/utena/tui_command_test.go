@@ -157,8 +157,8 @@ func TestTUISetup_IsTheOwnerWhateverTheCallerVariablesSay(t *testing.T) {
 	equal(t, "", headers[0].Get(api.CallerHeader))
 	equal(t, "", headers[1].Get(api.CallerHeader))
 	equal(t, 0, len(m.data.waits))
-	equal(t, 1, len(m.data.working))
-	equal(t, kindPaused, m.data.working[0].kind)
+	equal(t, 1, len(m.data.paused))
+	equal(t, kindPaused, m.data.paused[0].kind)
 
 	half := tuiEnv(t, map[string]string{"UTENA_WORKSPACE": "ws"}, true)
 	if _, err := tuiSetupFor(t, half, client); err != nil {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -66,6 +67,8 @@ type tuiGoal struct {
 	tasks []tuiTask
 	// paused is true when the Goal itself has an open pause.
 	paused bool
+	// pausedTasks are the goal's tasks with an open pause, kept out of tasks and open.
+	pausedTasks []tuiTask
 }
 
 // tuiData is what Home and Goals draw. waits are To approve (done items I am the approver of) then
@@ -76,6 +79,8 @@ type tuiData struct {
 	// outside are the waits on something outside utena (Waiting outside); not asks.
 	outside []tuiWait
 	goals   []tuiGoal
+	// paused are the tasks with an open pause: their own dim section, never an ask or a count.
+	paused []tuiWait
 }
 
 // homeBlock is the Home block a row belongs to.
@@ -87,6 +92,8 @@ func homeBlock(kind string) int {
 		return 1
 	case kindOutside:
 		return 3
+	case kindPaused:
+		return 4
 	}
 	return 2
 }
@@ -161,7 +168,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		}
 		return w
 	}
-	var waits, working, outside []tuiWait
+	var waits, working, outside, pausedRows []tuiWait
 	gateWaits := map[string]string{}
 	seen := map[string]bool{}
 	pauses := map[string]api.WorkItem{}
@@ -203,7 +210,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		case r.blocked:
 			w.kind = kindPaused
 			w.reason = pauseReason(it, pauses)
-			working = append(working, waitFor(it, w))
+			pausedRows = append(pausedRows, waitFor(it, w))
 		case slices.Contains(it.Tags, "owner"):
 			w.kind = kindAsk
 			waits = append(waits, waitFor(it, w))
@@ -222,6 +229,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 	oldestFirst(waits)
 	oldestFirst(working)
 	oldestFirst(outside)
+	oldestFirst(pausedRows)
 	waitingGoals := map[string]bool{}
 	for _, w := range waits {
 		if w.goal.ID != "" {
@@ -237,10 +245,13 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 	}
 	var goalRows []tuiGoal
 	for _, g := range tree.goals {
-		row := tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID]), open: len(g.tasks), paused: g.goal.blocked}
+		row := tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID]), paused: g.goal.blocked}
+		var all []tuiTask
 		for _, r := range g.tasks {
-			row.tasks = append(row.tasks, withSubtasks(r, subs, gateWaits, pauses, waitFor))
+			all = append(all, withSubtasks(r, subs, gateWaits, pauses, waitFor))
 		}
+		row.tasks, row.pausedTasks = splitPaused(all)
+		row.open = len(row.tasks)
 		goalRows = append(goalRows, row)
 	}
 	sort.SliceStable(goalRows, func(i, j int) bool {
@@ -249,7 +260,23 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		}
 		return idLess(goalRows[i].item.ID, goalRows[j].item.ID)
 	})
-	return tuiData{waits: waits, working: working, outside: outside, goals: goalRows}
+	return tuiData{waits: waits, working: working, outside: outside, goals: goalRows, paused: pausedRows}
+}
+
+// splitPaused takes the paused tasks out of the tree, at any depth, into a flat list; a paused
+// task takes its subtasks with it.
+func splitPaused(ts []tuiTask) (live, paused []tuiTask) {
+	for _, t := range ts {
+		if t.word == wordPaused {
+			paused = append(paused, t)
+			continue
+		}
+		var p []tuiTask
+		t.subs, p = splitPaused(t.subs)
+		paused = append(paused, p...)
+		live = append(live, t)
+	}
+	return live, paused
 }
 
 func taskRow(r treeRow, gateWaits map[string]string, pauses map[string]api.WorkItem, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
@@ -321,38 +348,21 @@ func flatTasks(ts []tuiTask, depth int, open func(tuiTask) bool) []tuiTask {
 	return out
 }
 
-// whoName is the holder as a row shows it: WS.NAME as NAME, person:NAME as NAME.
+var tuiUUID = regexp.MustCompile("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+// whoName is the holder as a row shows it: WS.NAME as NAME, person:NAME as NAME. A person known
+// only by a uuid has no name to show.
 func whoName(holder string) string {
 	if name, ok := strings.CutPrefix(holder, "person:"); ok {
+		if tuiUUID.MatchString(name) {
+			return ""
+		}
 		return name
 	}
 	if _, name, ok := strings.Cut(holder, "."); ok {
 		return name
 	}
 	return holder
-}
-
-// forYou counts the tasks that show `to do` or `to approve`.
-func (g tuiGoal) forYou() int {
-	n := 0
-	for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
-		if t.word == wordToDo || t.word == wordToApprove {
-			n++
-		}
-	}
-	return n
-}
-
-func (g tuiGoal) hasBlocked() bool {
-	if g.paused {
-		return true
-	}
-	for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
-		if t.word == wordPaused {
-			return true
-		}
-	}
-	return false
 }
 
 func firstOf(list []string) string {

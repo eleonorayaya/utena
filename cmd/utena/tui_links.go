@@ -187,7 +187,7 @@ func (m *tuiModel) linkLines(p palette, w int) []string {
 	start := max(0, min(sel-tuiLinkWindow/2, len(links)-tuiLinkWindow))
 	var lines []string
 	for i := start; i < min(start+tuiLinkWindow, len(links)); i++ {
-		text := tuiSafeText(links[i])
+		text := tuiShowName(tuiSafeText(links[i]))
 		switch {
 		case len(links) == 1:
 			lines = append(lines, "▤ "+p.bold().Render(text))

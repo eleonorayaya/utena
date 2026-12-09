@@ -125,12 +125,16 @@ type tuiModel struct {
 	now       tuiCursor
 	goals     tuiCursor
 	expanded  map[string]bool
-	tasks     tuiCursor
-	screen    tuiScreen
-	from      tuiScreen
-	item      tuiItem
-	goalItem  tuiItem
-	docFrom   tuiScreen
+	// collapsed are the tasks the Goal page folds; it opens every task with subtasks.
+	collapsed map[string]bool
+	// me is how the signed-in person is named on a row (the approver of the items I approve).
+	me       string
+	tasks    tuiCursor
+	screen   tuiScreen
+	from     tuiScreen
+	item     tuiItem
+	goalItem tuiItem
+	docFrom  tuiScreen
 	// notes are the margin notes by item id, kept until the answer is sent or the TUI exits.
 	notes map[string][]tuiNote
 	// goalViaItem is set when the Goal page was opened by o from an Item: esc goes back to that Item.
@@ -161,7 +165,7 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 	return &tuiModel{
 		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
-		expanded: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, notes: map[string][]tuiNote{}, after: tea.Tick,
+		expanded: map[string]bool{}, collapsed: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, notes: map[string][]tuiNote{}, after: tea.Tick,
 	}
 }
 
@@ -186,7 +190,7 @@ func (m *tuiModel) matches(area tuiScreen, title, notes string) bool {
 }
 
 // visHome is the rows Home shows in its three blocks: To approve, To do, Working now.
-func (m *tuiModel) visHome() (approve, todo, working, outside []tuiWait) {
+func (m *tuiModel) visHome() (approve, todo, working, outside, paused []tuiWait) {
 	for _, w := range m.data.waits {
 		if !m.matches(screenNow, w.title, "") {
 			continue
@@ -207,13 +211,18 @@ func (m *tuiModel) visHome() (approve, todo, working, outside []tuiWait) {
 			outside = append(outside, w)
 		}
 	}
-	return approve, todo, working, outside
+	for _, w := range m.data.paused {
+		if m.matches(screenNow, w.title, "") {
+			paused = append(paused, w)
+		}
+	}
+	return approve, todo, working, outside, paused
 }
 
 // visWaits is the one flat list the cursor walks, in block order.
 func (m *tuiModel) visWaits() []tuiWait {
-	a, t, w, o := m.visHome()
-	return slices.Concat(a, t, w, o)
+	a, t, w, o, p := m.visHome()
+	return slices.Concat(a, t, w, o, p)
 }
 
 func (m *tuiModel) countKind(kind string) int {
@@ -246,7 +255,18 @@ func (m *tuiModel) openTasks(g tuiGoal) []tuiTask {
 func (m *tuiModel) visGoals() []tuiGoal {
 	var out []tuiGoal
 	for _, g := range m.data.goals {
-		if m.matches(screenGoals, g.item.Title, g.item.Notes) || len(m.openTasks(g)) > 0 {
+		if !g.paused && (m.matches(screenGoals, g.item.Title, g.item.Notes) || len(m.openTasks(g)) > 0) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// pausedGoals is the goals with an open pause of their own: dim, at the bottom of Goals, not in the tree.
+func (m *tuiModel) pausedGoals() []tuiGoal {
+	var out []tuiGoal
+	for _, g := range m.data.goals {
+		if g.paused && m.matches(screenGoals, g.item.Title, g.item.Notes) {
 			out = append(out, g)
 		}
 	}
@@ -261,7 +281,10 @@ func (m *tuiModel) goalRowIDs() []string {
 		ids = append(ids, g.item.ID)
 		ids = append(ids, taskIDs(m.openTasks(g))...)
 	}
-	return ids
+	for _, g := range m.pausedGoals() {
+		ids = append(ids, g.item.ID)
+	}
+	return append(ids, taskIDs(m.goalsPaused())...)
 }
 
 // goalTaskWaits is the tasks Goals shows, as the items an Item can open (no goal rows).
@@ -271,6 +294,9 @@ func (m *tuiModel) goalTaskWaits() []tuiWait {
 		for _, t := range m.openTasks(g) {
 			out = append(out, t.wait)
 		}
+	}
+	for _, t := range m.goalsPaused() {
+		out = append(out, t.wait)
 	}
 	return out
 }
@@ -287,7 +313,7 @@ func (m *tuiModel) goalByID(id string) (tuiGoal, bool) {
 // taskByID finds a task, however deep, in the goals.
 func (m *tuiModel) taskByID(id string) (tuiTask, bool) {
 	for _, g := range m.data.goals {
-		for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
+		for _, t := range flatTasks(slices.Concat(g.tasks, g.pausedTasks), 0, func(tuiTask) bool { return true }) {
 			if t.item.ID == id {
 				return t, true
 			}
@@ -302,9 +328,34 @@ func (m *tuiModel) visTasks() []tuiTask {
 		return nil
 	}
 	var out []tuiTask
-	for _, t := range flatTasks(g.tasks, 0, func(tuiTask) bool { return true }) {
+	for _, t := range flatTasks(g.tasks, 0, func(t tuiTask) bool { return !m.collapsed[t.item.ID] }) {
 		if m.matches(screenGoal, t.item.Title, t.item.Notes) {
 			out = append(out, t)
+		}
+	}
+	return slices.Concat(out, m.visPaused(g))
+}
+
+// visPaused is the goal's paused tasks that match the filter, shown apart at the bottom.
+func (m *tuiModel) visPaused(g tuiGoal) []tuiTask {
+	var out []tuiTask
+	for _, t := range g.pausedTasks {
+		if m.matches(screenGoal, t.item.Title, t.item.Notes) {
+			t.depth = 0
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// goalsPaused is the paused tasks of every goal Goals lists, for its PAUSED section.
+func (m *tuiModel) goalsPaused() []tuiTask {
+	var out []tuiTask
+	for _, g := range m.data.goals {
+		for _, t := range g.pausedTasks {
+			if m.matches(screenGoals, t.item.Title, t.item.Notes) {
+				out = append(out, t)
+			}
 		}
 	}
 	return out
@@ -378,6 +429,12 @@ func (m *tuiModel) touch() {
 func (m *tuiModel) load(list api.WorkListResponse) tea.Cmd {
 	m.list = list
 	m.data = deriveTuiData(list)
+	for _, it := range list.ToApprove {
+		if it.Approver != "" && it.Approver != "none" {
+			m.me = whoName(it.Approver)
+			break
+		}
+	}
 	now := m.clock()
 	for _, rows := range [][]tuiWait{m.data.waits, m.data.outside} {
 		for i, w := range rows {
@@ -425,7 +482,7 @@ func (m *tuiModel) load(list api.WorkListResponse) tea.Cmd {
 
 func rowKeys(d tuiData) map[string]string {
 	keys := map[string]string{}
-	for _, w := range slices.Concat(d.waits, d.working, d.outside) {
+	for _, w := range slices.Concat(d.waits, d.working, d.outside, d.paused) {
 		keys["w:"+w.id] = fmt.Sprint(w.id, w.kind, w.title, w.link, w.created, w.task.ID, w.goal.Title)
 	}
 	for _, g := range d.goals {
@@ -445,7 +502,7 @@ func (m *tuiModel) findWait() (tuiWait, bool) {
 		}
 	}
 	if m.from == screenNow {
-		for _, w := range slices.Concat(m.data.waits, m.data.working, m.data.outside) {
+		for _, w := range slices.Concat(m.data.waits, m.data.working, m.data.outside, m.data.paused) {
 			if w.id == m.item.wait.id {
 				return w, true
 			}
@@ -694,6 +751,11 @@ func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.touch()
 	case key.Matches(k, m.keys.filter):
 		m.filtering = true
+	case key.Matches(k, m.keys.toggle):
+		if t, ok := m.taskByID(m.tasks.id); ok && len(t.subs) > 0 {
+			m.collapsed[t.item.ID] = !m.collapsed[t.item.ID]
+			m.syncCursors()
+		}
 	case key.Matches(k, m.keys.back):
 		if m.filter != "" {
 			m.filter = ""

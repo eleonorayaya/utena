@@ -6,7 +6,7 @@ NOTES ────────────────────────�
 
 DOCS ───────────────────────────────────────────────────────────────────────────
   ▤ https://example.com/plan
-  ▤ 1 spec.md@1 · text/markdown · 20 bytes
+  ▤ 1 spec.md
   1 read it here
 
 TASKS  2 ───────────────────────────────────────────────────────────────────────
@@ -21,4 +21,4 @@ TASKS  2 ───────────────────────�
 
 
 
- ↑↓ move • ⏎ open • 1-9 read • / filter • esc back • r refresh • ? help • q quit
+ ↑↓ move • ⏎ open • space expand • esc back • r refresh • ? help • q quit

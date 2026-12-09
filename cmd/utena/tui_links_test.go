@@ -119,7 +119,7 @@ func TestTUILinks_TheGateLinkAndTheNoteURLsAreAllListedAndTabPicksOne(t *testing
 	m := openSignOff(t, f, 120, 35)
 	settle(m, m.showCmd(m.item.wait))
 	assert.Equal(t, []string{tuiDocLink, "https://example.com/plan", "https://example.com/pr/9"}, m.itemLinks(&m.item))
-	viewHas(t, plain(m), "▸ "+tuiDocLink, "▤ https://example.com/plan", "link 1 of 3", "⏎ read it here")
+	viewHas(t, plain(m), "▸ login-plan.md", "▤ https://example.com/plan", "link 1 of 3", "⏎ read it here")
 	press(m, "tab")
 	viewHas(t, plain(m), "▸ https://example.com/plan", "link 2 of 3", "⏎ open it in the browser")
 	press(m, "tab")
