@@ -217,6 +217,7 @@
 - Shared test helpers live in one test-support package, not copied between packages.
 - HTTP tests use `httptest` against the module's routes. A fake of another process's HTTP API (bd serve) is one exported fake in `testing.go` (`bd.FakeServe`), used by every package that needs it.
 - `norex` stubs rex and bd in every test package. A package that must run the real bd, in a rig of its own (`internal/bdcontract`), calls `norex.RunAllowing(m, "bd")` and skips unless `task test:contract` set `UTENA_CONTRACT`. Run that task whenever the pinned bd changes, with `TMPDIR` under `/tmp` (bd refuses a project under macOS's `/var/folders` as unsafe).
+- End-to-end cases (`internal/e2e`) run the real `utena` binary, built once by the test, against an in-process server with the bd shim, with an explicit child environment. They check exit codes, output and the exact bd calls a command caused. They never start rex, a real bd or a server outside the test. A case registers itself with `add` from its own file and needs no edit of a shared one; `go test -run 'TestE2E/work_new'` runs one.
 
 ## Code style
 
