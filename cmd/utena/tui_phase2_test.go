@@ -357,9 +357,10 @@ func TestTUIModel_ChangedRowsGetAStarUntilTheCursorReachesThem(t *testing.T) {
 	changed := tuiFixture()
 	for i := range changed.Items {
 		if changed.Items[i].ID == "ut-p5.1" {
-			changed.Items[i].Tags = []string{"blocked"}
+			changed.Items[i].After = []string{"ut-gz"}
 		}
 	}
+	changed.WaitingOn = append(changed.WaitingOn, api.WorkItem{ID: "ut-gz", Title: "Waiting for a decision", Type: "gate", Status: "open", AwaitType: api.AwaitPause})
 	f.list = changed
 	settle(m, press(m, "r"))
 	viewHas(t, plain(m), "* ● blocked")
@@ -423,7 +424,7 @@ func lookFixture() api.WorkListResponse {
 			task("ut-l1.2", func(it *api.WorkItem) { it.Status, it.Assignee = "in_progress", "ws.agent" }),
 			task("ut-l1.3", func(it *api.WorkItem) { it.Status, it.Assignee = "in_progress", "person:ann" }),
 			task("ut-l1.4", func(it *api.WorkItem) { it.After = []string{"ut-l1.1"} }),
-			task("ut-l1.5", func(it *api.WorkItem) { it.Tags = []string{"blocked"}; it.Assignee = "ws.stuck" }),
+			task("ut-l1.5", func(it *api.WorkItem) { it.After = []string{"ut-lp"}; it.Assignee = "ws.stuck" }),
 			task("ut-l1.6", func(it *api.WorkItem) { it.After = []string{"ut-gs"} }),
 			task("ut-l1.7", func(it *api.WorkItem) { it.After = []string{"ut-gp"} }),
 			task("ut-l1.8", func(it *api.WorkItem) { it.Tags = []string{"owner"} }),
@@ -432,7 +433,7 @@ func lookFixture() api.WorkListResponse {
 				it.Status, it.Assignee = "in_progress", "ws.agent"
 			}),
 		},
-		WaitingOn: []api.WorkItem{gate("ut-gs", "sign-off"), gate("ut-gp")},
+		WaitingOn: []api.WorkItem{gate("ut-gs", "sign-off"), gate("ut-gp"), {ID: "ut-lp", Title: "Waiting for the vendor", Type: "gate", Status: "open", AwaitType: api.AwaitPause, CreatedAt: ago(time.Hour)}},
 	}
 }
 
@@ -465,7 +466,7 @@ func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 		"Task ut-l1.1": "",
 		"Task ut-l1.2": "● working",
 		"Task ut-l1.3": "● working",
-		"Task ut-l1.5": "● blocked",
+		"Task ut-l1.5": "● paused",
 		"Task ut-l1.6": "● to approve",
 		"Task ut-l1.7": "● to do",
 		"Task ut-l1.8": "● to do",
@@ -620,10 +621,10 @@ func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) 
 	person := lookRow(t, view, "Task ut-l1.3")
 	assert.Contains(t, person, "ann")
 	assert.NotContains(t, person, "ws")
-	assert.NotContains(t, person, "blocked")
+	assert.NotContains(t, person, "paused")
 	stuck := lookRow(t, view, "Task ut-l1.5")
-	assert.Contains(t, stuck, "blocked")
-	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "blocked")
+	assert.Contains(t, stuck, "paused")
+	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "paused")
 	assert.Contains(t, view, "▤")
 }
 

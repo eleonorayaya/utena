@@ -14,7 +14,7 @@ const (
 	kindSignOff = "sign-off"
 	kindWait    = "wait"
 	kindAsk     = "needs you"
-	kindBlocked = "blocked"
+	kindPaused  = "paused"
 	kindTask    = "task"
 )
 
@@ -22,6 +22,7 @@ const (
 const (
 	wordToApprove = "to approve"
 	wordToDo      = "to do"
+	wordPaused    = "paused"
 )
 
 const (
@@ -36,6 +37,7 @@ type tuiWait struct {
 	id      string
 	kind    string
 	title   string
+	reason  string
 	link    string
 	created *time.Time
 	seen    time.Time
@@ -58,6 +60,8 @@ type tuiGoal struct {
 	state string
 	open  int
 	tasks []tuiTask
+	// paused is true when the Goal itself has an open pause.
+	paused bool
 }
 
 // tuiData is what Home and Goals draw. waits are To approve (sign-offs) then
@@ -121,8 +125,13 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 	var waits, working []tuiWait
 	gateWaits := map[string]string{}
 	seen := map[string]bool{}
+	pauses := map[string]api.WorkItem{}
 	for _, gate := range list.WaitingOn {
 		if !isGate(gate) {
+			continue
+		}
+		if gate.AwaitType == api.AwaitPause {
+			pauses[gate.ID] = gate
 			continue
 		}
 		kind := kindWait
@@ -147,8 +156,9 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		}
 		w := tuiWait{id: it.ID, title: it.Title, created: it.CreatedAt}
 		switch {
-		case slices.Contains(it.Tags, "blocked"):
-			w.kind = kindBlocked
+		case r.blocked:
+			w.kind = kindPaused
+			w.reason = pauseReason(it, pauses)
 			working = append(working, waitFor(it, w))
 		case slices.Contains(it.Tags, "owner"):
 			w.kind = kindAsk
@@ -161,7 +171,7 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 		if r.item.Status == "closed" || seen[r.item.ID] {
 			continue
 		}
-		if t := taskRow(r, gateWaits, waitFor); t.word == goalWorking {
+		if t := taskRow(r, gateWaits, pauses, waitFor); t.word == goalWorking {
 			working = append(working, t.wait)
 		}
 	}
@@ -175,9 +185,9 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 	}
 	var goalRows []tuiGoal
 	for _, g := range tree.goals {
-		row := tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID]), open: len(g.tasks)}
+		row := tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID]), open: len(g.tasks), paused: g.goal.blocked}
 		for _, r := range g.tasks {
-			row.tasks = append(row.tasks, taskRow(r, gateWaits, waitFor))
+			row.tasks = append(row.tasks, taskRow(r, gateWaits, pauses, waitFor))
 		}
 		goalRows = append(goalRows, row)
 	}
@@ -190,19 +200,19 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 	return tuiData{waits: waits, working: working, goals: goalRows}
 }
 
-func taskRow(r treeRow, gateWaits map[string]string, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
+func taskRow(r treeRow, gateWaits map[string]string, pauses map[string]api.WorkItem, waitFor func(api.WorkItem, tuiWait) tuiWait) tuiTask {
 	it := r.item
 	kind := kindTask
 	switch {
-	case slices.Contains(it.Tags, "blocked"):
-		kind = kindBlocked
+	case r.blocked:
+		kind = kindPaused
 	case slices.Contains(it.Tags, "owner"):
 		kind = kindAsk
 	}
 	state, word := "ready", ""
 	switch {
-	case kind == kindBlocked:
-		state, word = goalBlocked, goalBlocked
+	case kind == kindPaused:
+		state, word = goalBlocked, wordPaused
 	case r.state == "done":
 		state = "done"
 	case r.state == "active":
@@ -226,10 +236,10 @@ func taskRow(r treeRow, gateWaits map[string]string, waitFor func(api.WorkItem, 
 		word = wordToDo
 	}
 	who := ""
-	if word == goalBlocked || word == goalWorking {
+	if word == wordPaused || word == goalWorking {
 		who = whoName(it.Assignee)
 	}
-	return tuiTask{item: it, state: state, holder: it.Assignee, word: word, who: who, wait: waitFor(it, tuiWait{id: it.ID, kind: kind, title: it.Title, created: it.CreatedAt})}
+	return tuiTask{item: it, state: state, holder: it.Assignee, word: word, who: who, wait: waitFor(it, tuiWait{id: it.ID, kind: kind, title: it.Title, reason: pauseReason(it, pauses), created: it.CreatedAt})}
 }
 
 // whoName is the holder as a row shows it: WS.NAME as NAME, person:NAME as NAME.
@@ -255,8 +265,11 @@ func (g tuiGoal) forYou() int {
 }
 
 func (g tuiGoal) hasBlocked() bool {
+	if g.paused {
+		return true
+	}
 	for _, t := range g.tasks {
-		if t.word == goalBlocked {
+		if t.word == wordPaused {
 			return true
 		}
 	}
@@ -274,6 +287,8 @@ func goalState(g treeGoal, waiting bool) string {
 	switch {
 	case waiting:
 		return goalWaiting
+	case g.goal.blocked:
+		return goalBlocked
 	case len(g.tasks) == 0:
 		return goalNoTasks
 	}
@@ -310,7 +325,7 @@ func (p palette) goalColor(state string) color.Color {
 	switch state {
 	case goalWaiting, wordToDo, wordToApprove:
 		return p.wait
-	case goalBlocked:
+	case goalBlocked, wordPaused:
 		return p.blocked
 	case goalWorking:
 		return p.working

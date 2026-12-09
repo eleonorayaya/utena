@@ -48,8 +48,8 @@ func (m *tuiModel) itemFoot(p palette, w int) string {
 		parts = append(parts, "You approve this")
 	case kindWait, kindAsk:
 		parts = append(parts, "You do this")
-	case kindBlocked:
-		parts = append(parts, "Blocked")
+	case kindPaused:
+		parts = append(parts, "Paused")
 	}
 	if wt.goal.Title != "" {
 		parts = append(parts, tuiSafeText(wt.goal.Title))
@@ -72,6 +72,11 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 		head = append(head, " "+p.bold().Render(l))
 	}
 	head = append(head, "")
+	if wt.kind == kindPaused && wt.reason != "" {
+		mid = append(mid, tuiRuled(p, "PAUSED", w))
+		mid = append(mid, tuiIndent(tuiWrap(tuiSafeText(wt.reason), w-4))...)
+		mid = append(mid, "")
+	}
 	if notes := tuiSafeLines(m.item.notes); strings.TrimSpace(notes) != "" {
 		title := "NOTES"
 		if wt.kind == kindSignOff || wt.kind == kindWait {
