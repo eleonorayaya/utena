@@ -121,21 +121,21 @@ func TestClient_NewTaskAndGoalPutTheLinksInTheCreateMetadata(t *testing.T) {
 	f.shim.ReplyFor("create", "t-1.2\n", "", 0)
 	links := []string{"https://a.example/1", "https://a.example/1", "https://a.example/2"}
 
-	_, err := f.client.NewTask(context.Background(), "owner", "T", "t-1.1", "", nil, nil, links)
+	_, err := f.client.NewTask(context.Background(), "owner", "T", "t-1.1", "", "owner", nil, nil, links)
 	require.NoError(t, err)
-	_, err = f.client.NewGoal(context.Background(), "owner", "G", "alpha", nil, links[:1])
+	_, err = f.client.NewGoal(context.Background(), "owner", "G", "alpha", "owner", nil, links[:1])
 	require.NoError(t, err)
 
 	got := f.args()
-	assert.Equal(t, []string{"create", "--title=T", "-t", "task", "--parent", "t-1.1", "-l", "project:alpha", "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`}, got[1])
-	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha", "--silent", "--metadata", `{"links":["https://a.example/1"]}`}, got[2])
+	assert.Equal(t, []string{"create", "--title=T", "-t", "task", "--parent", "t-1.1", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`}, got[1])
+	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/1"]}`}, got[2])
 }
 
 func TestClient_NewWithABadLinkMakesNoCreateCall(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
 
-	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", nil, []string{"javascript:alert(1)"})
+	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", "owner", nil, []string{"javascript:alert(1)"})
 
 	require.Error(t, err)
 	assert.Empty(t, f.shim.Calls())
@@ -146,8 +146,8 @@ func TestClient_NewWithNoLinksSendsNoMetadata(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("create", "t-9\n", "", 0)
 
-	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", nil, nil)
+	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", "owner", nil, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha", "--silent"}, f.args()[0])
+	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent"}, f.args()[0])
 }

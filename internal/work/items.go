@@ -130,7 +130,7 @@ func (i Item) Projects() []string {
 func (i Item) Tags() []string {
 	var out []string
 	for _, l := range i.Labels {
-		if !strings.HasPrefix(l, projectPrefix) {
+		if !strings.HasPrefix(l, projectPrefix) && !strings.HasPrefix(l, api.ReservedLabelPrefix) {
 			out = append(out, l)
 		}
 	}
@@ -155,6 +155,9 @@ func (i Item) NotReady() string {
 		}
 		return fmt.Sprintf("it is a %s, not a task", kind)
 	}
+	if i.Marked() {
+		return "it is awaiting approval"
+	}
 	if i.Status != statusOpen {
 		return fmt.Sprintf("its status is %s, not %s", i.Status, statusOpen)
 	}
@@ -178,6 +181,8 @@ func (i Item) API() api.WorkItem {
 	if i.Status == statusDone && i.IsSignOff() {
 		out.Answer = i.SignOff
 	}
+	out.Approver, out.ApproverDefault = i.Approver()
+	out.Done = i.Marked()
 	out.Links = i.Links
 	if out.Projects == nil {
 		out.Projects = []string{}
@@ -351,10 +356,35 @@ const (
 )
 
 type ListOptions struct {
-	Project string
-	Tags    []string
-	Kind    ListKind
-	All     bool
+	Project  string
+	Tags     []string
+	Kind     ListKind
+	All      bool
+	Assignee string
+	Approver string
+	Done     bool
+}
+
+// filterLabels are the labels the approval filters add to a bd list.
+func filterLabels(approver string, done bool) []string {
+	var labels []string
+	if approver != "" {
+		labels = append(labels, api.ApproverLabelPrefix+approver)
+	}
+	if done {
+		labels = append(labels, api.DoneLabel)
+	}
+	return labels
+}
+
+// DropClosed keeps the items that are not closed: a marked item that is closed is no longer awaiting anything.
+func DropClosed(list []Item) []Item {
+	return slices.DeleteFunc(list, func(it Item) bool { return it.Status == statusDone })
+}
+
+// DropMarked keeps the items that are not marked done: a marked item is awaiting approval, so it is off the assignee's to-do list.
+func DropMarked(list []Item) []Item {
+	return slices.DeleteFunc(list, Item.Marked)
 }
 
 func listLabels(o ListOptions) ([]string, error) {
@@ -377,10 +407,15 @@ func listLabels(o ListOptions) ([]string, error) {
 
 func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, error) {
 	items, err := c.list(ctx, who, o)
-	if err != nil || o.Kind != ListMine || c.alias == "" || who != c.alias {
+	// After a hand-over the person's own list (mine, or filtered to the person) also holds what is stored as owner.
+	asked := o.Assignee
+	if o.Kind == ListMine {
+		asked = who
+	}
+	if err != nil || c.alias == "" || asked != c.alias || (o.Kind != ListMine && o.Kind != ListOpen) {
 		return items, err
 	}
-	stored, err := c.list(ctx, actor, o)
+	stored, err := c.listStored(ctx, who, o)
 	if err != nil {
 		return nil, err
 	}
@@ -389,6 +424,15 @@ func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, e
 		items = items[:ListLimit]
 	}
 	return items, nil
+}
+
+// listStored is the same list for the actor the hand-over replaced: what bd holds as owner.
+func (c *Client) listStored(ctx context.Context, who string, o ListOptions) ([]Item, error) {
+	if o.Kind == ListMine {
+		return c.list(ctx, actor, o)
+	}
+	o.Assignee = actor
+	return c.list(ctx, who, o)
 }
 
 func (c *Client) list(ctx context.Context, who string, o ListOptions) ([]Item, error) {
@@ -409,6 +453,10 @@ func (c *Client) list(ctx context.Context, who string, o ListOptions) ([]Item, e
 		if o.All {
 			args = append(args, "--all")
 		}
+		if o.Assignee != "" {
+			args = append(args, "--assignee", o.Assignee)
+		}
+		labels = append(labels, filterLabels(o.Approver, o.Done)...)
 	}
 	for _, l := range labels {
 		args = append(args, "-l", l)
@@ -420,6 +468,11 @@ func (c *Client) list(ctx context.Context, who string, o ListOptions) ([]Item, e
 	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("list work: %w", err)
+	}
+	if o.Done {
+		items = DropClosed(items)
+	} else if o.Kind == ListOpen && !o.All {
+		items = DropMarked(items)
 	}
 	if o.Kind == ListBlocked {
 		tasks := items[:0]
@@ -444,8 +497,12 @@ func createdID(out []byte) (string, error) {
 	return id, nil
 }
 
-func (c *Client) NewGoal(ctx context.Context, who, title, project string, after, links []string) (string, error) {
+func (c *Client) NewGoal(ctx context.Context, who, title, project, approver string, after, links []string) (string, error) {
 	if err := ValidateText("TITLE", title); err != nil {
+		return "", err
+	}
+	al, err := approverLabel(approver)
+	if err != nil {
 		return "", err
 	}
 	l, err := label(project)
@@ -463,15 +520,19 @@ func (c *Client) NewGoal(ctx context.Context, who, title, project string, after,
 	if err != nil {
 		return "", err
 	}
-	out, err := c.write(ctx, who, append(append(args, "-l", l, "--silent"), extra...)...)
+	out, err := c.write(ctx, who, append(append(args, "-l", l+","+al, "--silent"), extra...)...)
 	if err != nil {
 		return "", fmt.Errorf("create the goal: %w", err)
 	}
 	return createdID(out)
 }
 
-func (c *Client) NewTask(ctx context.Context, who, title, parent, project string, after, tags, links []string) (string, error) {
+func (c *Client) NewTask(ctx context.Context, who, title, parent, project, approver string, after, tags, links []string) (string, error) {
 	if err := ValidateText("TITLE", title); err != nil {
+		return "", err
+	}
+	al, err := approverLabel(approver)
+	if err != nil {
 		return "", err
 	}
 	if err := ValidateID(parent); err != nil {
@@ -503,7 +564,7 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project string
 	case project != "" && project != owned[0]:
 		return "", &RuleError{Msg: fmt.Sprintf("%s belongs to project %s, not %s", parent, owned[0], project)}
 	}
-	labels := strings.Join(append([]string{projectPrefix + owned[0]}, tags...), ",")
+	labels := strings.Join(append([]string{projectPrefix + owned[0], al}, tags...), ",")
 	args := []string{"create", "--title=" + title, "-t", taskType, "--parent", parent}
 	if len(after) > 0 {
 		args = append(args, "--deps", strings.Join(after, ","))
@@ -801,6 +862,11 @@ func (c *Client) ClaimReady(ctx context.Context, who, goal string, tags []string
 	if err != nil {
 		return nil, fmt.Errorf("claim a ready task of %s: %w", goal, err)
 	}
+	for _, it := range items {
+		if it.Marked() {
+			return nil, &RuleError{Msg: it.ID + " is awaiting approval: it cannot be taken"}
+		}
+	}
 	return items, nil
 }
 
@@ -821,11 +887,13 @@ func (c *Client) InProgress(ctx context.Context, who, project string) ([]Item, e
 }
 
 type ScopedOptions struct {
-	Goals   []api.Goal
-	Project string
-	Tags    []string
-	Kind    ListKind
-	All     bool
+	Goals    []api.Goal
+	Project  string
+	Tags     []string
+	Kind     ListKind
+	All      bool
+	Approver string
+	Done     bool
 }
 
 func scopedGoals(o ScopedOptions) ([]api.Goal, []string) {
@@ -908,9 +976,17 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 			args = append(args, "--all")
 		}
 		args = append(args, labels...)
+		for _, fl := range filterLabels(o.Approver, o.Done) {
+			args = append(args, "-l", fl)
+		}
 		items, err := c.readItems(ctx, who, "list work of "+name, args)
 		if err != nil {
 			return nil, err
+		}
+		if o.Done {
+			items = DropClosed(items)
+		} else if !o.All {
+			items = DropMarked(items)
 		}
 		add(items, inScope)
 	}

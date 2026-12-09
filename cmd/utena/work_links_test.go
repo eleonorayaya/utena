@@ -20,7 +20,7 @@ func TestWorkNew_LinksGoIntoTheCreateMetadata(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p1\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha", "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`)}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`)}, p.args())
 }
 
 func TestWorkNew_ATaskTakesLinksToo(t *testing.T) {
@@ -32,7 +32,7 @@ func TestWorkNew_ATaskTakesLinksToo(t *testing.T) {
 	code, _, stderr := p.run("work", "new", "T", "--parent", "ut-p1", "--link", "https://a.example/pr/7")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, p.call("owner", "create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent", "--metadata", `{"links":["https://a.example/pr/7"]}`), p.args()[1])
+	assert.Equal(t, p.call("owner", "create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/pr/7"]}`), p.args()[1])
 }
 
 func TestWorkLinks_BadLinksAndEmptyEditsExit2WithNoCall(t *testing.T) {

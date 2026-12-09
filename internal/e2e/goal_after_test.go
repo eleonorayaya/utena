@@ -32,7 +32,7 @@ func init() {
 		}
 
 		assert.Equal(t, [][]string{
-			e.BdCall(osActor(t), "create", "--title=Second", "-t", "epic", "--deps", "ut-1", "-l", "project:alpha", "--silent"),
+			e.BdCall(osActor(t), "create", "--title=Second", "-t", "epic", "--deps", "ut-1", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent"),
 			e.BdCall(osActor(t), "show", "ut-2", "--json", "--readonly"),
 			e.BdCall(osActor(t), "dep", "add", "ut-2", "ut-3"),
 			e.BdCall(osActor(t), "dep", "rm", "ut-2", "ut-1"),

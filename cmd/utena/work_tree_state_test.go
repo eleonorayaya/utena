@@ -31,16 +31,17 @@ func TestBuildWorkTree_AGoalHasARealState(t *testing.T) {
 		items []api.WorkItem
 		want  string
 	}{
-		"no tasks":                   {[]api.WorkItem{goal("open", "")}, "empty"},
-		"all tasks closed":           {[]api.WorkItem{goal("open", ""), task("1", "closed", "")}, "empty"},
-		"one active task":            {[]api.WorkItem{goal("open", ""), task("1", "in_progress", "ws.a"), task("2", "open", "")}, "active"},
-		"only ready tasks":           {[]api.WorkItem{goal("open", ""), task("1", "open", "")}, "ready"},
-		"ready and waiting":          {[]api.WorkItem{goal("open", ""), task("1", "open", "", "ut-w"), task("2", "open", "")}, "ready"},
-		"all waiting":                {[]api.WorkItem{goal("open", ""), task("1", "open", "", "ut-w")}, "waiting"},
-		"own wait over ready tasks":  {[]api.WorkItem{goal("open", "", "ut-w"), task("1", "open", "")}, "waiting"},
-		"held by an agent":           {[]api.WorkItem{goal("open", "ws.a")}, "active"},
-		"closed":                     {[]api.WorkItem{goal("closed", ""), task("1", "open", "")}, "done"},
-		"closed with a closed await": {[]api.WorkItem{goal("closed", "", "ut-w")}, "done"},
+		"no tasks":                      {[]api.WorkItem{goal("open", "")}, "empty"},
+		"all tasks closed":              {[]api.WorkItem{goal("open", ""), task("1", "closed", "")}, "empty"},
+		"one active task":               {[]api.WorkItem{goal("open", ""), task("1", "in_progress", "ws.a"), task("2", "open", "")}, "active"},
+		"only ready tasks":              {[]api.WorkItem{goal("open", ""), task("1", "open", "")}, "ready"},
+		"ready and waiting":             {[]api.WorkItem{goal("open", ""), task("1", "open", "", "ut-w"), task("2", "open", "")}, "ready"},
+		"all waiting":                   {[]api.WorkItem{goal("open", ""), task("1", "open", "", "ut-w")}, "waiting"},
+		"own wait over ready tasks":     {[]api.WorkItem{goal("open", "", "ut-w"), task("1", "open", "")}, "waiting"},
+		"held by an agent":              {[]api.WorkItem{goal("open", "ws.a")}, "active"},
+		"only a task awaiting approval": {[]api.WorkItem{goal("open", ""), doneTask("1")}, "active"},
+		"closed":                        {[]api.WorkItem{goal("closed", ""), task("1", "open", "")}, "done"},
+		"closed with a closed await":    {[]api.WorkItem{goal("closed", "", "ut-w")}, "done"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -73,4 +74,18 @@ func TestShowState_ComesFromTheItemItsTasksAndWaitingOn(t *testing.T) {
 	assert.Equal(t, "waiting", showState(api.WorkShowResponse{Item: waits, WaitingOn: []api.WorkItem{gate}}))
 	assert.Equal(t, "ready", showState(api.WorkShowResponse{Item: next}))
 	assert.Equal(t, "done", showState(api.WorkShowResponse{Item: done}))
+}
+
+func doneTask(id string) api.WorkItem {
+	it := treeItem("g."+id, "T"+id, "task", "in_progress", "ws.a", "g")
+	it.Done = true
+	return it
+}
+
+func TestBuildWorkTree_ATaskMarkedDoneIsInApprovalAheadOfActive(t *testing.T) {
+	t.Parallel()
+	items := []api.WorkItem{treeItem("g", "G", "goal", "open", "", ""), doneTask("1"), treeItem("g.2", "H", "task", "in_progress", "ws.a", "g")}
+
+	assert.Equal(t, "approval", stateOf(t, "g.1", items...))
+	assert.Equal(t, "active", stateOf(t, "g.2", items...))
 }

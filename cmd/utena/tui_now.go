@@ -215,7 +215,7 @@ func taskRow(r treeRow, gateWaits map[string]string, pauses map[string]api.WorkI
 		state, word = goalBlocked, wordPaused
 	case r.state == "done":
 		state = "done"
-	case r.state == "active":
+	case r.state == "active", r.state == "approval":
 		state = goalWorking
 		word = goalWorking
 	case r.state == "waiting":
@@ -297,7 +297,7 @@ func goalState(g treeGoal, waiting bool) string {
 		if t.blocked {
 			return goalBlocked
 		}
-		if t.state == "active" {
+		if t.state == "active" || t.state == "approval" {
 			working = true
 		}
 	}

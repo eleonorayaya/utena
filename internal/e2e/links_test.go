@@ -25,7 +25,7 @@ func init() {
 
 		require.Equal(t, 0, res.Code, res.Stderr)
 		assert.Equal(t, "ut-1\n", res.Stdout)
-		assert.Equal(t, [][]string{e.BdCall(osActor(t), "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha", "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`)}, e.BdCalls())
+		assert.Equal(t, [][]string{e.BdCall(osActor(t), "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`)}, e.BdCalls())
 	})
 
 	add("links: work new of a task puts the links in the create metadata", func(t *testing.T, e *env) {
@@ -37,7 +37,7 @@ func init() {
 		require.Equal(t, 0, res.Code, res.Stderr)
 		calls := e.BdCalls()
 		require.Len(t, calls, 2)
-		assert.Equal(t, e.BdCall(osActor(t), "create", "--title=T", "-t", "task", "--parent", "ut-1", "-l", "project:alpha", "--silent", "--metadata", `{"links":["https://a.example/1"]}`), calls[1])
+		assert.Equal(t, e.BdCall(osActor(t), "create", "--title=T", "-t", "task", "--parent", "ut-1", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent", "--metadata", `{"links":["https://a.example/1"]}`), calls[1])
 	})
 
 	add("links: work edit removes then adds and writes the whole array in one update", func(t *testing.T, e *env) {

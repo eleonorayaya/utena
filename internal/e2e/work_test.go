@@ -16,7 +16,7 @@ func init() {
 
 		require.Equal(t, 0, res.Code, res.Stderr)
 		assert.Equal(t, "ut-1\n", res.Stdout)
-		assert.Equal(t, [][]string{e.BdCall(osActor(t), "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha", "--silent")}, e.BdCalls())
+		assert.Equal(t, [][]string{e.BdCall(osActor(t), "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent")}, e.BdCalls())
 
 		e.Shim.ReplyFor("show", `[{"id":"ut-1","title":"Ship it","issue_type":"epic","status":"open","labels":["project:alpha"]}]`, "", 0)
 		e.Shim.ReplyFor("children", "[]", "", 0)

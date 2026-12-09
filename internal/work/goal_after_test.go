@@ -61,11 +61,11 @@ func TestClient_NewGoalWithAfterSendsDeps(t *testing.T) {
 	f := newFixture(t, time.Minute)
 	f.shim.ReplyFor("create", "g-5\n", "", 0)
 
-	id, err := f.client.NewGoal(context.Background(), "owner", "T", "p", []string{"g-1", "t-2"}, nil)
+	id, err := f.client.NewGoal(context.Background(), "owner", "T", "p", "owner", []string{"g-1", "t-2"}, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "g-5", id)
-	assert.Equal(t, [][]string{{"create", "--title=T", "-t", "epic", "--deps", "g-1,t-2", "-l", "project:p", "--silent"}}, f.args())
+	assert.Equal(t, [][]string{{"create", "--title=T", "-t", "epic", "--deps", "g-1,t-2", "-l", "project:p,utena:approver:owner", "--silent"}}, f.args())
 }
 
 func TestClient_GoalWaitSaysWhichOpenItemTheGoalWaitsFor(t *testing.T) {

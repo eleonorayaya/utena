@@ -14,12 +14,22 @@ var (
 	ItemIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 )
 
+const (
+	ReservedLabelPrefix = "utena:"
+	ApproverLabelPrefix = ReservedLabelPrefix + "approver:"
+	DoneLabel           = ReservedLabelPrefix + "done"
+	ApproverNone        = "none"
+)
+
 func ValidateTag(tag string) error {
 	if !tagPattern.MatchString(tag) {
 		return fmt.Errorf("tag %q must match %s", tag, tagPattern)
 	}
 	if strings.HasPrefix(tag, ProjectLabelPrefix) {
 		return fmt.Errorf("tag %q must not start with %s", tag, ProjectLabelPrefix)
+	}
+	if strings.HasPrefix(tag, ReservedLabelPrefix) {
+		return fmt.Errorf("tag %q must not start with %s", tag, ReservedLabelPrefix)
 	}
 	return nil
 }

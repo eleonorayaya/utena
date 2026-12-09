@@ -125,7 +125,8 @@ func joinWaits(waits []string) string {
 	return strings.Join(waits, "; ")
 }
 
-// Every item has one of five states: ready, active, waiting, empty or done.
+// Every item has one of six states: ready, active, waiting, empty, done or, for a task marked done that
+// awaits its approver, approval. A goal never rolls up to approval: its marked tasks count as active.
 // A goal's own wait is its open items in after, as for a task.
 func goalIsWaiting(goal api.WorkItem, waits []string) bool {
 	return goal.Status != "closed" && len(waits) > 0
@@ -135,6 +136,8 @@ func taskState(it api.WorkItem, waiting, goalWaiting bool) string {
 	switch {
 	case it.Status == "closed":
 		return "done"
+	case it.Done:
+		return "approval"
 	case it.Status == "in_progress" || it.Assignee != "":
 		return "active"
 	case waiting, goalWaiting:
@@ -157,7 +160,7 @@ func rollupState(goal api.WorkItem, waits, taskStates []string) string {
 	switch {
 	case len(open) == 0:
 		return "empty"
-	case slices.Contains(open, "active"):
+	case slices.Contains(open, "active"), slices.Contains(open, "approval"):
 		return "active"
 	case slices.Contains(open, "ready"):
 		return "ready"

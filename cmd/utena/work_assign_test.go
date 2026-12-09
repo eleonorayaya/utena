@@ -363,7 +363,6 @@ func TestWorkAssign_ATaskIsRefusedWithNoClaim(t *testing.T) {
 		"blocked by an open task":       {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "impl", 1, "ut-1.2 is not ready: it waits for ut-1.1 (open)", 1},
 		"blocked by a task in progress": {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "in_progress"))), "impl", 1, "it waits for ut-1.1 (in_progress)", 1},
 		"not open":                      {"ut-1.2", list(taskWith("ut-1.2", "in_progress", "ws.other")), "impl", 1, "its status is in_progress", 1},
-		"the goal itself":               {"ut-1", list(goalJSON("ut-1", "project:alpha")), "impl", 1, "it is a goal, not a task", 1},
 		"an agent that is not recorded": {"ut-1.2", list(taskWith("ut-1.2", "open", "")), "ghost", 3, "agent ghost is not in workspace ws on the utena server", 0},
 	}
 	for name, tc := range tests {
@@ -1038,8 +1037,8 @@ func assignedTree(p *projectWorld) {
 func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 	t.Parallel()
 	commands := map[string][]string{
-		"assign a goal":  {"work", "assign", "ut-1", "-w", "ws"},
-		"assign a task":  {"work", "assign", "ut-1.2", "impl", "-w", "ws"},
+		"assign a goal":  {"work", "assign", "ut-1", "ws.impl"},
+		"assign a task":  {"work", "assign", "ut-1.2", "ws.impl"},
 		"take an id":     {"work", "take", "ut-1.2", "-w", "ws", "--as", "impl"},
 		"take":           {"work", "take", "-w", "ws", "--as", "impl"},
 		"release":        {"work", "release", "ut-1.2"},
@@ -1070,8 +1069,8 @@ func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 func TestWork_AUtenaServerFailureFailsClosedWithNoBdWrite(t *testing.T) {
 	t.Parallel()
 	commands := map[string][]string{
-		"assign a goal":  {"work", "assign", "ut-1", "-w", "ws"},
-		"assign a task":  {"work", "assign", "ut-1.2", "impl", "-w", "ws"},
+		"assign a goal":  {"work", "assign", "ut-1", "ws.impl"},
+		"assign a task":  {"work", "assign", "ut-1.2", "ws.impl"},
 		"take an id":     {"work", "take", "ut-1.2", "-w", "ws", "--as", "impl"},
 		"take":           {"work", "take", "-w", "ws", "--as", "impl"},
 		"release a task": {"work", "release", "ut-1.2", "-w", "ws", "--as", "impl"},

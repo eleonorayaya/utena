@@ -115,7 +115,7 @@ func TestWorkNew_AGoalIsAnEpicWithTheProjectLabel(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p1\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha", "--silent")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent")}, p.args())
 }
 
 func TestWorkNew_AGoalCanWaitForOtherWork(t *testing.T) {
@@ -128,7 +128,7 @@ func TestWorkNew_AGoalCanWaitForOtherWork(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p2\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "--deps", "ut-p1,ut-3", "-l", "project:alpha", "--silent")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "--deps", "ut-p1,ut-3", "-l", "project:alpha,utena:approver:owner", "--silent")}, p.args())
 }
 
 func TestWorkEdit_AGoalCanWaitButNotForItsOwnTasks(t *testing.T) {
@@ -153,10 +153,10 @@ func TestWorkNew_ATaskTakesTheParentsProject(t *testing.T) {
 		parent string
 		want   []string
 	}{
-		"plain":             {nil, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"}},
-		"-p equal":          {[]string{"-p", "alpha"}, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"}},
-		"after and tags":    {[]string{"--after", "ut-p1.1", "--after", "ut-other.2", "--tag", "role:x", "--tag", "slow"}, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "--deps", "ut-p1.1,ut-other.2", "-l", "project:alpha,role:x,slow", "--silent"}},
-		"a split of a task": {nil, item("ut-p1", "Task", "task", "open", "", "ut-p0", "project:alpha", "role:y"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"}},
+		"plain":             {nil, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha,utena:approver:owner", "--silent"}},
+		"-p equal":          {[]string{"-p", "alpha"}, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha,utena:approver:owner", "--silent"}},
+		"after and tags":    {[]string{"--after", "ut-p1.1", "--after", "ut-other.2", "--tag", "role:x", "--tag", "slow"}, goalJSON("ut-p1", "project:alpha"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "--deps", "ut-p1.1,ut-other.2", "-l", "project:alpha,utena:approver:owner,role:x,slow", "--silent"}},
+		"a split of a task": {nil, item("ut-p1", "Task", "task", "open", "", "ut-p0", "project:alpha", "role:y"), []string{"create", "--title=T", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha,utena:approver:owner", "--silent"}},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -198,7 +198,7 @@ func TestWorkNew_ATitleThatStartsWithADashReachesBdAttached(t *testing.T) {
 	code, _, stderr := p.run("work", "new", "--parent", "ut-p1", "--", "-dash title")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, p.call("owner", "create", "--title=-dash title", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha", "--silent"), p.args()[1])
+	assert.Equal(t, p.call("owner", "create", "--title=-dash title", "-t", "task", "--parent", "ut-p1", "-l", "project:alpha,utena:approver:owner", "--silent"), p.args()[1])
 }
 
 func TestWorkNew_RulesThatCreateNothing(t *testing.T) {
@@ -428,7 +428,7 @@ func TestWorkLs_MineAsAnAgentSaysNothingOfTheScope(t *testing.T) {
 	p := scopeWorld(t)
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--mine")
+	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--assignee", "me")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
@@ -1078,7 +1078,7 @@ func TestWorkLs_JSONCarriesTheCreatorWhenBdReportsOne(t *testing.T) {
 	code, stdout, stderr := p.run("work", "ls", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"Tut-1.1","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"creator":"ws.impl"},{"id":"ut-1.2","title":"Tut-1.2","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}],"waiting_on":[]}`+"\n", stdout)
+	assert.Equal(t, `{"items":[{"id":"ut-1.1","title":"Tut-1.1","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"creator":"ws.impl","approver":"ws.impl","approver_default":true},{"id":"ut-1.2","title":"Tut-1.2","type":"task","status":"open","projects":["alpha"],"tags":[],"parent":"ut-1","after":[]}],"waiting_on":[]}`+"\n", stdout)
 }
 
 func TestWorkLs_JSONCarriesTheTimesWhenBdGivesThem(t *testing.T) {

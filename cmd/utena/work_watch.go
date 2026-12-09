@@ -103,11 +103,7 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 		w.capNoted = true
 		printf(cmd.ErrOrStderr(), "utena: work watch: showing the first %d items\n", api.WorkListLimit)
 	}
-	items := list.Items
-	if w.filter.creator != "" {
-		items = slices.DeleteFunc(items, func(it api.WorkItem) bool { return it.Creator != w.filter.creator })
-	}
-	events, err := w.events(cmd, id.client, items)
+	events, err := w.events(cmd, id.client, list.Items)
 	if err != nil {
 		return false, repoFail(cmd, "work watch", err)
 	}
@@ -128,7 +124,7 @@ func newWorkWatch(e workCtx) *cobra.Command {
 	var c caller
 	var fl watchFlags
 	cmd := &cobra.Command{
-		Use:   "watch [-p PROJECT] [--tag TAG]... [--state open|ready|blocked|closed] [--creator NAME] [--mine] [--once] [--json]",
+		Use:   "watch [-p PROJECT] [--tag TAG]... [--state open|ready|blocked|closed|done] [--assignee P] [--approver P] [--creator P] [--once] [--json]",
 		Short: "Poll the work and print the items that appear or change",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

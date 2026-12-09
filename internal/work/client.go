@@ -17,6 +17,8 @@ const (
 	goalType   = "epic"
 	statusDone = "closed"
 	statusOpen = "open"
+
+	statusInProgress = "in_progress"
 )
 
 type Runner interface {

@@ -35,7 +35,7 @@ func init() {
 		res := e.Run("work", "new", "-p", "alpha", "Ship it")
 
 		require.Equal(t, 0, res.Code, res.Stderr)
-		assert.Equal(t, [][]string{e.BdCall(who, "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha", "--silent")}, e.BdCalls())
+		assert.Equal(t, [][]string{e.BdCall(who, "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha,utena:approver:"+who, "--silent")}, e.BdCalls())
 	})
 
 	add("hand-over: an agent sends no user and acts as itself, not as the person", func(t *testing.T, e *env) {
