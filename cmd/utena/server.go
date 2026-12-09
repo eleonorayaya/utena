@@ -21,6 +21,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/database"
 	"github.com/eleonorayaya/utena/internal/dirobjects"
 	"github.com/eleonorayaya/utena/internal/exitcode"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
 	"github.com/eleonorayaya/utena/internal/oidc"
@@ -169,6 +170,13 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 			rosters := roster.NewService(roster.NewStore(db), hosts)
 			workClient := work.NewClient(workAPI, workSettings.TimeoutValue())
+			handedOver, err := grant.NewStore(db).HandedOver(ctx)
+			if err != nil {
+				return fail(exitcode.Failure, "grants: %v", err)
+			}
+			if handedOver != "" {
+				workClient.WithOwnerAlias(handedOver)
+			}
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient)
 			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue())
@@ -203,7 +211,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	flagArtifacts.RegisterFlags(cmd.Flags())
 	bd := newServerBD(stderr, env)
 	bd.Hidden = true
-	cmd.AddCommand(bd)
+	cmd.AddCommand(bd, newServerHandOver(stderr, env))
 	return cmd
 }
 

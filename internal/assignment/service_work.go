@@ -1,6 +1,7 @@
 package assignment
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -75,6 +76,9 @@ func personName(ctx context.Context) (string, error) {
 func (s *Service) Caller(ctx context.Context, header string) (Caller, error) {
 	if header == "" {
 		if api.Subject(ctx) == "" {
+			if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
+				return Caller{Actor: personPrefix + name}, nil
+			}
 			return Owner, nil
 		}
 		name, err := personName(ctx)
@@ -349,7 +353,7 @@ func (s *Service) AssignPerson(ctx context.Context, who Caller, id, person strin
 	case "me":
 		actor = who.Actor
 	case "owner":
-		actor = Owner.Actor
+		actor = cmp.Or(s.work.OwnerAlias(), Owner.Actor)
 	default:
 		if !api.PersonPattern().MatchString(person) {
 			return invalid("person %q must be me, owner or match %s", person, api.PersonPattern())
