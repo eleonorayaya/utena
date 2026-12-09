@@ -42,6 +42,16 @@ func openSignOffs(set []work.Item) []work.Item {
 	return gates
 }
 
+// blocksGoal is the id of a goal the gate blocks, or "".
+func blocksGoal(set []work.Item, gate string) string {
+	for _, it := range set {
+		if it.Type == "epic" && slices.Contains(it.After(), gate) {
+			return it.ID
+		}
+	}
+	return ""
+}
+
 type signOffReport struct {
 	Migrated int
 	Changed  int
@@ -67,7 +77,7 @@ func migrateSignOffs(ctx context.Context, w signOffWork, person string, out io.W
 	}
 	tasks := map[string]work.Item{}
 	for _, it := range set {
-		if it.Type != gateKind {
+		if it.Type != gateKind && it.Type != "epic" {
 			tasks[it.ID] = it
 		}
 	}
@@ -80,6 +90,11 @@ func migrateSignOffs(ctx context.Context, w signOffWork, person string, out io.W
 		}
 		slices.SortFunc(blocked, func(a, b work.Item) int { return cmp.Compare(a.ID, b.ID) })
 		if len(blocked) == 0 {
+			if goal := blocksGoal(set, gate.ID); goal != "" {
+				rep.Failed++
+				printf(out, "%s: skipped, it blocks the goal %s, which cannot be approved\n", gate.ID, goal)
+				continue
+			}
 			if err := w.Close(ctx, person, gate.ID, "migrated: no open task waited on it", false); err != nil {
 				rep.Failed++
 				printf(out, "%s: failed: %v\n", gate.ID, err)

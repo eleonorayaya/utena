@@ -196,6 +196,23 @@ func TestMigrateSignOffs_ARunThatStopsHalfWayRunsAgainCleanAndRepeatsNothing(t *
 	assert.Equal(t, []string{"person:ann close g1 --reason=migrated to an approval of t1"}, f.calls[before:], "the note and the labels are not repeated")
 }
 
+func TestMigrateSignOffs_AGateThatBlocksAGoalIsReportedAndLeftOpen(t *testing.T) {
+	t.Parallel()
+	f := &fakeStore{items: []work.Item{
+		gateItem("g1", "Ship the goal?", "", "sign-off"),
+		{ID: "e1", Title: "Goal", Type: "epic", Status: "open", Dependencies: []work.Dependency{{ID: "g1", Type: "blocks"}}},
+	}}
+	var out bytes.Buffer
+
+	rep, err := migrateSignOffs(context.Background(), f, "person:ann", &out)
+
+	require.NoError(t, err)
+	assert.Equal(t, signOffReport{Failed: 1}, rep)
+	assert.Empty(t, f.calls, "nothing is written or closed")
+	assert.Contains(t, out.String(), "g1: skipped, it blocks the goal e1")
+	assert.Equal(t, "open", f.find("g1").Status)
+}
+
 func TestOpenSignOffs_CountsOnlyOpenGatesWithTheLabel(t *testing.T) {
 	t.Parallel()
 

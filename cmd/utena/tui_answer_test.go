@@ -61,13 +61,17 @@ func toConfirm(m *tuiModel, choice, text string) {
 }
 
 func closedGate(id, answer, text, by string) api.WorkShowResponse {
-	it := api.WorkItem{ID: id, Title: "Find the login server from the server address?", Type: "gate", Status: "closed", Tags: []string{"sign-off"}, ClosedAt: ago(30 * time.Second)}
-	if answer != "" {
-		it.CloseReason = answer
+	it := api.WorkItem{ID: id, Title: "Find the login server from the server address?", Type: "task", Status: "closed", ClosedAt: ago(30 * time.Second)}
+	switch answer {
+	case "approved":
+		// What work approve writes.
+		it.CloseReason = "approved by " + by
 		if text != "" {
 			it.CloseReason += ": " + text
 		}
-		_ = by
+	case "changes":
+		// A send-back closes nothing: the task is open and no longer marked done.
+		it.Status, it.ClosedAt = "open", nil
 	}
 	return api.WorkShowResponse{Item: it}
 }
@@ -291,10 +295,10 @@ func TestTUIAnswer_TheErrorTableRowByRow(t *testing.T) {
 			name: "409 already answered shows the recorded answer and by",
 			err:  &api.Error{Status: 409, Message: "the sign-off was reworded: done"},
 			show: func(id string) (api.WorkShowResponse, error) {
-				return closedGate(id, "changes", "someone else", "person:alice"), nil
+				return closedGate(id, "approved", "someone else", "person:alice"), nil
 			},
 			mode: ansDone, status: "Not sent: the sign-off was reworded: done",
-			view: []string{"Answered", "changes requested", "someone else"},
+			view: []string{"Answered", "approved, by person:alice", "someone else"},
 		},
 		{
 			name: "409 still open and not a sign-off drops the keys",
@@ -413,13 +417,13 @@ func TestTUIAnswer_SuccessShowsTheAnsweredViewAndKeepsItThroughAPoll(t *testing.
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture(), showFn: func(id string) (api.WorkShowResponse, error) {
-		return closedGate(id, "changes", "merge the bypass lists", "owner"), nil
+		return closedGate(id, "approved", "merge the bypass lists", "person:ann"), nil
 	}}
 	m := openSignOff(t, f, 80, 24)
-	toConfirm(m, "c", "merge the bypass lists")
+	toConfirm(m, "a", "merge the bypass lists")
 	drive(m, press(m, "y"))
 	view := plain(m)
-	viewHas(t, view, "Answered   changes requested, just now", "Text       merge the bypass lists",
+	viewHas(t, view, "Answered   approved, by person:ann, just now", "Text       merge the bypass lists",
 		"The answer is recorded on the task.", "esc back • r refresh")
 	assert.NotContains(t, view, "waiting on you")
 	assert.NotContains(t, view, "a approve")
@@ -429,7 +433,7 @@ func TestTUIAnswer_SuccessShowsTheAnsweredViewAndKeepsItThroughAPoll(t *testing.
 	assert.Equal(t, screenItem, m.screen)
 	assert.Equal(t, ansDone, m.item.ans.mode)
 	assert.Len(t, f.shows, shows, "the Item's poll stops once the answered view has loaded")
-	viewHas(t, plain(m), "Answered   changes requested")
+	viewHas(t, plain(m), "Answered   approved, by person:ann")
 	viewHas(t, plain(m), "2 to approve")
 	press(m, "esc")
 	assert.Equal(t, screenNow, m.screen)
@@ -636,9 +640,9 @@ func TestTUIAnswer_TheViewersEscAfterAnAnswerElsewhereShowsTheAnsweredView(t *te
 		taskLink(&f.list, tuiDocLink)
 		f.showFn = func(id string) (api.WorkShowResponse, error) {
 			if answered {
-				return closedGate(id, "changes", "no", "owner"), nil
+				return closedGate(id, "approved", "no", "person:ann"), nil
 			}
-			return closedGate(id, "", "", ""), nil
+			return api.WorkShowResponse{Item: api.WorkItem{ID: id, Status: "open"}}, nil
 		}
 		m := openSignOff(t, f, 120, 35)
 		drive(m, press(m, "enter"))
@@ -650,12 +654,51 @@ func TestTUIAnswer_TheViewersEscAfterAnAnswerElsewhereShowsTheAnsweredView(t *te
 		if answered {
 			assert.Equal(t, screenItem, m.screen)
 			assert.Equal(t, ansDone, m.item.ans.mode)
-			viewHas(t, plain(m), "Answered   changes requested", "Text       no")
+			viewHas(t, plain(m), "Answered   approved, by person:ann", "Text       no")
 		} else {
 			assert.Equal(t, screenNow, m.screen)
 			viewHas(t, plain(m), "that item no longer waits on you")
 		}
 	}
+}
+
+func TestTUIAnswer_ApproveAndSendBackFromTheDocReaderAreRecognisedByTheItemsState(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		key, text, want string
+		show            func(id string) api.WorkShowResponse
+	}{
+		{"a", "fine", "Answered   approved, by person:ann", func(id string) api.WorkShowResponse { return closedGate(id, "approved", "fine", "person:ann") }},
+		{"c", "redo it", "Answered   changes requested", func(id string) api.WorkShowResponse { return closedGate(id, "changes", "", "") }},
+	} {
+		f := docFake(tuiDocSample)
+		taskLink(&f.list, tuiDocLink)
+		f.showFn = func(id string) (api.WorkShowResponse, error) { return tc.show(id), nil }
+		m := openSignOff(t, f, 120, 35)
+		drive(m, press(m, "enter"))
+		require.Equal(t, screenDoc, m.screen, tc.key)
+		press(m, "esc")
+		toConfirm(m, tc.key, tc.text)
+		m.item.ans.fromDoc = true
+		drive(m, press(m, "y"))
+		assert.Len(t, f.answers, 1, tc.key)
+		assert.Equal(t, ansDone, m.item.ans.mode, tc.key)
+		viewHas(t, plain(m), tc.want, "Text       "+tc.text)
+		assert.NotContains(t, plain(m), "Not sent or not finished", tc.key)
+	}
+}
+
+func TestTUIAnswer_TheAnsweredViewReadsTheRealApprovalReason(t *testing.T) {
+	t.Parallel()
+
+	got := tuiAnswerOf(api.WorkItem{CloseReason: "approved by person:ann: looks right"})
+	require.NotNil(t, got)
+	assert.Equal(t, tuiAnswerRecord{Answer: "approved", Text: "looks right", By: "person:ann"}, *got)
+	got = tuiAnswerOf(api.WorkItem{CloseReason: "approved by ws.impl"})
+	require.NotNil(t, got)
+	assert.Equal(t, tuiAnswerRecord{Answer: "approved", By: "ws.impl"}, *got)
+	assert.Nil(t, tuiAnswerOf(api.WorkItem{CloseReason: "done elsewhere"}))
 }
 
 func TestTUIAnswer_HelpListsTheAnswerKeysOnASignOffOnly(t *testing.T) {

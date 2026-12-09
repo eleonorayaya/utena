@@ -275,7 +275,7 @@ func (m *tuiModel) answerChecked(msg tuiShowMsg) (bool, tea.Cmd) {
 		return false, nil
 	}
 	it := msg.resp.Item
-	if msg.err == nil && (it.Status == "closed" || (a.after == afterSent && !it.Done && a.choice == tuiAnswerChanges)) && (tuiAnswerOf(it) != nil || !a.fromDoc) {
+	if msg.err == nil && (it.Status == "closed" || ((a.after == afterSent || a.after == afterFailed) && !it.Done && a.choice == tuiAnswerChanges)) {
 		a.closed, a.mode, a.err = &it, ansDone, ""
 		if a.after == afterConflict {
 			a.err = a.line
@@ -436,7 +436,12 @@ func (m *tuiModel) answeredLines(p palette, w int) []string {
 		return tuiIndent(tuiField(p, name, value, 11, w-2-11))
 	}
 	var out []string
-	if ans := tuiAnswerOf(*it); ans != nil {
+	ans := tuiAnswerOf(*it)
+	if ans == nil && it.Status != "closed" && m.item.ans.choice == tuiAnswerChanges {
+		// A send-back closes nothing: what was sent is what this view shows.
+		ans = &tuiAnswerRecord{Answer: tuiAnswerChanges, Text: m.item.ans.text}
+	}
+	if ans != nil {
 		line := tuiAnswerWords(tuiSafeText(ans.Answer))
 		if ans.By != "" {
 			line += ", by " + tuiSafeText(ans.By)

@@ -16,13 +16,13 @@ const (
 
 type tuiAnswerRecord struct{ Answer, Text, By string }
 
-// tuiAnswerOf is the answer a closed item's reason carries ("approved", "changes: TEXT"): the
-// server records no answer or answerer any more, so By is empty.
+// tuiAnswerOf is the answer a closed item's reason carries: work approve writes "approved by WHO" or
+// "approved by WHO: TEXT". A send-back closes nothing, so it has no reason to read.
 func tuiAnswerOf(it api.WorkItem) *tuiAnswerRecord {
-	word, text, _ := strings.Cut(it.CloseReason, ": ")
-	switch word {
-	case tuiAnswerApproved, tuiAnswerChanges:
-		return &tuiAnswerRecord{Answer: word, Text: text}
+	rest, ok := strings.CutPrefix(it.CloseReason, "approved by ")
+	if !ok {
+		return nil
 	}
-	return nil
+	who, text, _ := strings.Cut(rest, ": ")
+	return &tuiAnswerRecord{Answer: tuiAnswerApproved, Text: text, By: who}
 }
