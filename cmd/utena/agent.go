@@ -20,12 +20,12 @@ func positionalCount(cmd *cobra.Command, args []string) int {
 	return len(args)
 }
 
-func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
+func newAgentNew(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
 	var lt legacyTarget
-	var kind, model string
+	var kind, model, task string
 	var tags []string
 	c := &cobra.Command{
-		Use:   "new [--kind claude|opencode] [--model MODEL] [--tag TAG]... WS.NAME [PROMPT] [-- ARG...]",
+		Use:   "new [--kind claude|opencode] [--model MODEL] [--tag TAG]... [--task ID] WS.NAME [PROMPT] [-- ARG...]",
 		Short: "Start a coding agent in a running workspace",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if n := positionalCount(cmd, args); n < 1 || n > 2 {
@@ -41,6 +41,11 @@ func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
 		for _, tag := range tags {
 			if err := api.ValidateTag(tag); err != nil {
 				return err
+			}
+		}
+		if c.Flags().Changed("task") {
+			if err := api.ValidateItemID(task); err != nil {
+				return fmt.Errorf("--task: %w", err)
 			}
 		}
 		n := positionalCount(c, args)
@@ -62,13 +67,20 @@ func newAgentNew(service *workspace.Service, lookup hostLookup) *cobra.Command {
 		if len(rest) == 1 {
 			prompt = rest[0]
 		}
-		name, err = service.RunAgent(c.Context(), server, ws, name, prompt, k, workspace.LaunchOptions{Model: model, Args: extra}, tags)
+		name, err = service.RunAgent(c.Context(), server, ws, name, prompt, task, k, workspace.LaunchOptions{Model: model, Args: extra}, tags, claims)
+		var refused *workspace.AssignRefused
+		if errors.As(err, &refused) {
+			// The agent is running: say so, then fail the way work assign does.
+			printf(c.OutOrStdout(), "%s\n", name)
+			return repoFail(c, "work assign", refused.Err)
+		}
 		return finish(c, name, err)
 	}
 	addLegacyTarget(c, &lt)
 	c.Flags().StringVar(&kind, "kind", "claude", "agent kind: claude or opencode")
 	c.Flags().StringVar(&model, "model", "", "model for the agent (claude: --model, opencode: -m)")
 	c.Flags().StringArrayVar(&tags, "tag", nil, "a tag the agent takes work by (repeatable)")
+	c.Flags().StringVar(&task, "task", "", "assign this task to the agent as it starts (the work assign step); a refusal fails the command but leaves the agent running")
 	return c
 }
 
