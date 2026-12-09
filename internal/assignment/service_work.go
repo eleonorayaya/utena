@@ -409,6 +409,14 @@ func (s *Service) Item(ctx context.Context, c Caller, id string) (api.WorkItem, 
 	return it.API(), nil
 }
 
+// EditNote replaces note n of an item with text, or removes it when text is nil.
+func (s *Service) EditNote(ctx context.Context, c Caller, id string, n int, text *string) error {
+	if err := s.PermitWork(ctx, c, "note", id); err != nil {
+		return err
+	}
+	return work.AppError(s.work.EditNote(ctx, c.Actor, id, n, text))
+}
+
 func (s *Service) Note(ctx context.Context, c Caller, id, text string) error {
 	if err := s.PermitWork(ctx, c, "note", id); err != nil {
 		return err

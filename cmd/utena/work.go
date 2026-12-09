@@ -563,8 +563,8 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 	}
 	if it.Notes != "" {
 		printf(out, "notes:\n")
-		for _, line := range strings.Split(it.Notes, "\n") {
-			printf(out, "  %s\n", line)
+		for i, line := range api.NoteLines(it.Notes) {
+			printf(out, "  %d. %s\n", i+1, line)
 		}
 	}
 	printArtifacts(out, artifacts, now)
@@ -624,14 +624,36 @@ func newWorkWait(e workCtx) *cobra.Command {
 
 func newWorkNote(e workCtx) *cobra.Command {
 	var c caller
+	var edit, rm int
 	cmd := &cobra.Command{
-		Use:   "note ID TEXT",
-		Short: "Add a note to an item",
-		Args:  exactlyTwo("ID", "TEXT"),
+		Use:   "note ID TEXT | note ID --edit N TEXT | note ID --rm N",
+		Short: "Add a note to an item, or replace or remove one by its number in work show",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("edit") && cmd.Flags().Changed("rm") {
+				return errors.New("--edit and --rm cannot be used together")
+			}
+			if cmd.Flags().Changed("rm") {
+				return exactlyOne("ID")(cmd, args)
+			}
+			return exactlyTwo("ID", "TEXT")(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			editing, removing := cmd.Flags().Changed("edit"), cmd.Flags().Changed("rm")
 			return e.simple(cmd, "note", c, args[0], func(ctx context.Context, client *api.Client) error {
+				switch {
+				case editing:
+					return client.EditWorkNote(ctx, args[0], edit, args[1])
+				case removing:
+					return client.RemoveWorkNote(ctx, args[0], rm)
+				}
 				return client.AddWorkNote(ctx, args[0], args[1])
 			}, func() error {
+				if (editing && edit < 1) || (removing && rm < 1) {
+					return workUsage(cmd, "note", "the note number starts at 1, as work show numbers the notes")
+				}
+				if removing {
+					return nil
+				}
 				if err := api.ValidateText("TEXT", args[1]); err != nil {
 					return workUsage(cmd, "note", "%v", err)
 				}
@@ -640,6 +662,8 @@ func newWorkNote(e workCtx) *cobra.Command {
 		},
 	}
 	addCaller(cmd, &c)
+	cmd.Flags().IntVar(&edit, "edit", 0, "replace note N (its number in work show) with TEXT")
+	cmd.Flags().IntVar(&rm, "rm", 0, "remove note N (its number in work show)")
 	return cmd
 }
 

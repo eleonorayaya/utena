@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -83,7 +84,9 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 			title = "WHAT IS ASKED"
 		}
 		mid = append(mid, tuiRuled(p, title, w))
-		mid = append(mid, tuiIndent(tuiWrap(notes, w-4))...)
+		for i, line := range api.NoteLines(notes) {
+			mid = append(mid, tuiIndent(tuiWrap(fmt.Sprintf("%d. %s", i+1, line), w-4))...)
+		}
 		mid = append(mid, "")
 	}
 	mid = append(mid, tuiRuled(p, "LINKS", w))

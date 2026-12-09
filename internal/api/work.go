@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -29,6 +30,16 @@ func ValidateText(what, text string) error {
 		return fmt.Errorf("%s must be a single line", what)
 	}
 	return nil
+}
+
+// NoteLines is the notes of an item as the lines work show numbers: note 1 is the first.
+// An item with no notes has none.
+func NoteLines(notes string) []string {
+	notes = strings.TrimRight(notes, "\n")
+	if notes == "" {
+		return nil
+	}
+	return strings.Split(notes, "\n")
 }
 
 type WorkItem struct {
@@ -236,6 +247,19 @@ func (c *Client) AddWorkNote(ctx context.Context, id, text string) error {
 
 func (c *Client) AddWorkTags(ctx context.Context, id string, tags []string) error {
 	return c.do(ctx, http.MethodPost, workItemPath(id)+"/tags", WorkTagsRequest{Tags: tags}, nil)
+}
+
+func workNotePath(id string, n int) string {
+	return workItemPath(id) + "/notes/" + strconv.Itoa(n)
+}
+
+// EditWorkNote replaces note n of an item (numbered as work show numbers them).
+func (c *Client) EditWorkNote(ctx context.Context, id string, n int, text string) error {
+	return c.do(ctx, http.MethodPut, workNotePath(id, n), WorkNoteRequest{Text: text}, nil)
+}
+
+func (c *Client) RemoveWorkNote(ctx context.Context, id string, n int) error {
+	return c.do(ctx, http.MethodDelete, workNotePath(id, n), nil, nil)
 }
 
 func (c *Client) RemoveWorkTag(ctx context.Context, id, tag string) error {

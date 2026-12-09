@@ -39,6 +39,50 @@ func TestClient_RetitleRefusesABadIDOrTitleWithoutACall(t *testing.T) {
 	assert.Empty(t, f.args())
 }
 
+func TestClient_EditNoteWritesAllTheNotesBack(t *testing.T) {
+	t.Parallel()
+	one, none := "changed", (*string)(nil)
+	show := `[{"id":"t-1","title":"A","status":"open","issue_type":"task","notes":"a\nb\nc"}]`
+	read := []string{"show", "t-1", "--json", "--readonly"}
+	tests := map[string]struct {
+		n    int
+		text *string
+		want []string
+	}{
+		"edit the middle":  {2, &one, []string{"update", "t-1", "--notes=a\nchanged\nc"}},
+		"remove the last":  {3, none, []string{"update", "t-1", "--notes=a\nb"}},
+		"remove the first": {1, none, []string{"update", "t-1", "--notes=b\nc"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, time.Minute)
+			f.shim.ReplyFor("show", show, "", 0)
+
+			require.NoError(t, f.client.EditNote(context.Background(), "owner", "t-1", tc.n, tc.text))
+
+			assert.Equal(t, [][]string{read, tc.want}, f.args())
+		})
+	}
+}
+
+func TestClient_EditNoteRefusesANumberWithNoNoteAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("show", `[{"id":"t-1","title":"A","status":"open","issue_type":"task","notes":"a\nb"}]`, "", 0)
+	text := "x"
+
+	for _, n := range []int{0, 3, -1} {
+		err := f.client.EditNote(context.Background(), "owner", "t-1", n, &text)
+		require.ErrorIs(t, err, work.ErrInvalid)
+		assert.Contains(t, err.Error(), "has 2 notes")
+	}
+	assert.Error(t, f.client.EditNote(context.Background(), "owner", "t-1", 1, new(string)))
+	for _, a := range f.args() {
+		assert.Equal(t, "show", a[0])
+	}
+}
+
 func TestClient_CloseWithForceChecksTheTypeAndPassesForce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)

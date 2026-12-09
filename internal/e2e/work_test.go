@@ -35,6 +35,31 @@ func init() {
 		assert.Contains(t, res.Stdout, `"id":"ut-1"`)
 	})
 
+	add("work note edits and removes a note by its number in work show", func(t *testing.T, e *env) {
+		e.Shim.ReplyFor("show", `[{"id":"ut-1.1","title":"T","issue_type":"task","status":"open","notes":"first\nsecond\nthird"}]`, "", 0)
+
+		res := e.Run("work", "show", "ut-1.1")
+
+		require.Equal(t, 0, res.Code, res.Stderr)
+		assert.Contains(t, res.Stdout, "notes:\n  1. first\n  2. second\n  3. third\n")
+
+		res = e.Run("work", "note", "ut-1.1", "--edit", "2", "fixed")
+		require.Equal(t, 0, res.Code, res.Stderr)
+		res = e.Run("work", "note", "ut-1.1", "--rm", "1")
+		require.Equal(t, 0, res.Code, res.Stderr)
+		res = e.Run("work", "note", "ut-1.1", "--rm", "4")
+		assert.Equal(t, 2, res.Code, res.Stderr)
+		assert.Contains(t, res.Stderr, "has 3 notes")
+
+		var updates [][]string
+		for _, c := range e.BdCalls() {
+			if c[4] == "update" {
+				updates = append(updates, c[4:])
+			}
+		}
+		assert.Equal(t, [][]string{{"update", "ut-1.1", "--notes=first\nfixed\nthird"}, {"update", "ut-1.1", "--notes=second\nthird"}}, updates)
+	})
+
 	add("work show of an unknown id exits 3", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", "", "Error: no issue found matching \"ut-9\"", 1)
 
