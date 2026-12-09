@@ -224,7 +224,10 @@ func newWorkspaceRm(service *workspace.Service, lookup hostLookup, claims worksp
 				return err
 			}
 			here := lookup.ownEndpoint(cmd.Context())
-			name, err := service.Remove(cmd.Context(), server, here, args[0], force, claims)
+			name, findings, err := service.Remove(cmd.Context(), server, here, args[0], force, claims)
+			if err == nil && findings != "" {
+				printf(cmd.ErrOrStderr(), "utena: --force deleted %s; it had:\n%s", name, strings.TrimRight(findings, "\n")+"\n")
+			}
 			return finish(cmd, name, err)
 		},
 	}

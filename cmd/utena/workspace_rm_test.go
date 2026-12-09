@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/testsupport"
+	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 type rmFake struct {
@@ -157,7 +160,12 @@ func TestWorkspaceRm_PreflightStatuses(t *testing.T) {
 		if want := tc.status == 9 || tc.status == 10; hint != want {
 			t.Errorf("status %d: hint present %v, want %v: %q", tc.status, hint, want, stderr)
 		}
-		equal(t, []string{"new", "ls", "preflight", "kill"}, kinds(t, runner.Calls()), tc.status)
+		want := []string{"new", "ls", "preflight", "kill"}
+		if tc.status == 9 || tc.status == 10 {
+			// the findings are copied back, then the file is removed from the host
+			want = []string{"new", "ls", "preflight", "cp", "preflight", "kill"}
+		}
+		equal(t, want, kinds(t, runner.Calls()), tc.status)
 		equal(t, []string{stepID}, killed(runner.Calls()), tc.status)
 	}
 }
@@ -221,6 +229,39 @@ func TestWorkspaceRm_RemoveFailuresExitFour(t *testing.T) {
 		hint := strings.Contains(stderr, "fix the checkout, then run workspace rm again")
 		if want := status == 11; hint != want {
 			t.Errorf("status %d: hint present %v, want %v: %q", status, hint, want, stderr)
+		}
+	}
+}
+
+func TestWorkspaceRm_TheFindingsReachTheUserWithAndWithoutForce(t *testing.T) {
+	t.Parallel()
+
+	findings := "api: has uncommitted changes\nweb: 2 commits not on any remote\n"
+	for _, force := range []bool{false, true} {
+		runner := rmFake{preflight: failWith(9, "")}.runner()
+		files := &workspace.FakeFiles{Contents: map[string]string{"/stage/ws-cp/.rm-findings.demo": findings}}
+		ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
+		rw := newUtenaWorld(t, "h", "demo")
+		rw.placeOn("demo", "sock")
+		args := []string{"workspace", "rm", "demo"}
+		if force {
+			args = append(args, "--force")
+		}
+		code, _, stderr := runAppOn(ctx, rw.env, rw.client, runner, files, args...)
+		cancel()
+
+		for _, want := range []string{"api: has uncommitted changes", "web: 2 commits not on any remote"} {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("force %v: stderr %q lacks %q", force, stderr, want)
+			}
+		}
+		if strings.Contains(stderr, "exit status") {
+			t.Errorf("force %v: bare exit status in %q", force, stderr)
+		}
+		if force {
+			equal(t, 0, code)
+		} else {
+			equal(t, 1, code)
 		}
 	}
 }

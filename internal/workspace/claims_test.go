@@ -17,7 +17,7 @@ func TestRemove_AGuardRefusalIsExitOneAndTouchesNothing(t *testing.T) {
 	e.newWS("w1")
 	claims := &workspace.FakeClaims{GuardErr: &workspace.Error{Code: workspace.ExitExists, Err: errors.New("ready to merge")}}
 
-	_, err := e.service.Remove(context.Background(), "", "", "w1", false, claims)
+	_, _, err := e.service.Remove(context.Background(), "", "", "w1", false, claims)
 
 	var wsErr *workspace.Error
 	if !errors.As(err, &wsErr) {
@@ -34,7 +34,7 @@ func TestRemove_AHandBackFailureIsExitFourAndKeepsTheWorktrees(t *testing.T) {
 	e.newWS("w1")
 	claims := &workspace.FakeClaims{HandErr: errors.New("server: down")}
 
-	_, err := e.service.Remove(context.Background(), "", "", "w1", false, claims)
+	_, _, err := e.service.Remove(context.Background(), "", "", "w1", false, claims)
 
 	var wsErr *workspace.Error
 	if !errors.As(err, &wsErr) {
@@ -55,7 +55,7 @@ func TestRemove_TheHandBackRunsAfterThePreflightAndBeforeTheRemoveScript(t *test
 		assert.NoError(t, err, "the workspace directory still exists while claims are handed back")
 	}}
 
-	_, err := e.service.Remove(context.Background(), "", "", "w1", false, claims)
+	_, _, err := e.service.Remove(context.Background(), "", "", "w1", false, claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestRemove_AWorkspaceWithNoRowCallsNoHook(t *testing.T) {
 	e := newEnv(t)
 	claims := &workspace.FakeClaims{}
 
-	_, _ = e.service.Remove(context.Background(), "", "", "ghost", false, claims)
+	_, _, _ = e.service.Remove(context.Background(), "", "", "ghost", false, claims)
 
 	assert.Empty(t, claims.Ops())
 }
