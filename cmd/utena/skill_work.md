@@ -7,7 +7,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 2. `utena work show ID`: the notes say what to do and where.
 3. Record progress: `utena work note ID 'one line'`. A note is one line: a newline is refused (exit 2). Split text into several notes; quote with `'\''`.
 4. Done: `utena work close ID --reason 'END LINE'`. The reason is a flag, one line, about 255 characters at most: longer is refused. Put detail in notes. The reason is the end line your task's notes ask for (if they name none, a short outcome such as `DONE`); end your turn with the same line. Close and note print nothing: check with `utena work show ID`. A line in your pane is not enough: the close is how whoever gave you the task learns you are done.
-5. Not done: never close. `utena work note ID 'what is missing'`, then `utena work tag ID blocked`, then end your turn. Closing releases whatever waits on the task.
+5. Not done: never close. `utena work pause ID 'what is missing'`, then end your turn. Closing releases whatever waits on the task.
 6. A task with open subtasks can't be closed: close them first.
 7. Waiting for a person or an outside event: `utena work wait ID 'QUESTION' [--link LINK]` prints a wait id; the task stays blocked until that id is closed. A person's decision: `utena work wait ID 'QUESTION' --sign-off [--link LINK]`; they answer with `utena work close WAITID --answer approved|changes|rejected --reason 'TEXT'`. QUESTION is one line, at most 255 characters. Then end your turn with one line (the wait id, what you asked): don't watch or poll for the answer; whoever answers resumes you.
 

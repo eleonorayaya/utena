@@ -347,11 +347,11 @@ func (m *tuiModel) homeRow(p palette, w int, wt tuiWait, sel, two bool) []string
 }
 
 // workingLine is one dim line: the title, then who and the workspace on the
-// right, and `blocked` in the warm colour when the task is tagged.
+// right, and `paused` in the warm colour when the task has an open pause.
 func (m *tuiModel) workingLine(p palette, w int, wt tuiWait, sel bool, mark tuiSeg) string {
 	right := ""
-	if wt.kind == kindBlocked {
-		right = p.fg(p.goalColor(goalBlocked)).Render(goalBlocked) + " "
+	if wt.kind == kindPaused {
+		right = p.fg(p.goalColor(wordPaused)).Render(wordPaused) + " "
 	}
 	if who := whoName(wt.task.Assignee); who != "" {
 		right += p.fg(p.muted).Render(who + " ")

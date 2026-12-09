@@ -47,7 +47,7 @@ func workServer(t *testing.T, status int, hits *atomic.Int64, headers *[]http.He
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		if status == http.StatusOK {
-			_, _ = w.Write([]byte(`{"items":[{"id":"ut-t1","title":"A task","type":"task","status":"open","tags":["blocked"],"projects":["demo"],"after":[]}],"waiting_on":[]}`))
+			_, _ = w.Write([]byte(`{"items":[{"id":"ut-t1","title":"A task","type":"task","status":"open","projects":["demo"],"after":["ut-pz"]}],"waiting_on":[{"id":"ut-pz","title":"Waiting","type":"gate","status":"open","await_type":"pause","tags":[],"projects":[],"after":[]}]}`))
 		} else {
 			_, _ = w.Write([]byte(`{"error":{"category":"unavailable","message":"the work database is down"}}`))
 		}
@@ -157,7 +157,7 @@ func TestTUISetup_IsTheOwnerWhateverTheCallerVariablesSay(t *testing.T) {
 	equal(t, "", headers[0].Get(api.CallerHeader))
 	equal(t, 0, len(m.data.waits))
 	equal(t, 1, len(m.data.working))
-	equal(t, kindBlocked, m.data.working[0].kind)
+	equal(t, kindPaused, m.data.working[0].kind)
 
 	half := tuiEnv(t, map[string]string{"UTENA_WORKSPACE": "ws"}, true)
 	if _, err := tuiSetupFor(t, half, client); err != nil {
