@@ -964,14 +964,28 @@ func newWorkAssign(e workCtx) *cobra.Command {
 					}
 				}
 			}
+			// The session identity goes along as in every other verb, so the server checks the agent in the pane,
+			// not the person. The old -w here names the target, not the caller, so resolveCaller and identify,
+			// which read -w as the caller, are not used: the session comes from the environment alone.
+			sws, sagent := e.lookup.env.lookupValue(envWorkspace), e.lookup.env.lookupValue(envAgent)
+			if (sws == "") != (sagent == "") {
+				return workUsage(cmd, step, "%s and %s go together: set both or neither", envWorkspace, envAgent)
+			}
+			if sws != "" && (!api.CallerPattern().MatchString(sws) || !api.CallerPattern().MatchString(sagent)) {
+				return workUsage(cmd, step, "%s %q and %s %q must match %s", envWorkspace, sws, envAgent, sagent, api.CallerPattern())
+			}
 			if err := repoConfigured(cmd, e.client); err != nil {
 				return err
 			}
+			client := e.client
+			if sws != "" {
+				client = client.As(sws, sagent)
+			}
 			var err error
 			if person != "" {
-				err = e.client.AssignWorkToPerson(cmd.Context(), args[0], person)
+				err = client.AssignWorkToPerson(cmd.Context(), args[0], person)
 			} else {
-				err = e.client.AssignWork(cmd.Context(), args[0], ws, agent)
+				err = client.AssignWork(cmd.Context(), args[0], ws, agent)
 			}
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)

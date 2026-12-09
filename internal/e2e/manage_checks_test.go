@@ -77,7 +77,10 @@ func init() {
 		e.Shim.ReplyFor("show", goalJSON("ut-1"), "", 0)
 		expectRefusal(t, e, enforce, who, "move", "work:ut-1:manage", "work", "move", "ut-1", "-p", "beta")
 
-		// work assign sends no agent header, so it is the person's call: a person with no grants is refused too.
+		// work assign sends the session identity like every other verb: the grantless agent is refused, to an agent and to me.
+		expectRefusal(t, e, enforce, who, "assign", "work:ut-1.1:manage", "work", "assign", "ut-1.1", "ws.impl")
+		expectRefusal(t, e, enforce, who, "assign", "work:ut-1.1:manage", "work", "assign", "ut-1.1", "me")
+		// A person with no grants is refused too.
 		person := osActor(t)
 		withoutGrants(t, e, person)
 		asPerson(e)
