@@ -58,7 +58,12 @@ func tuiWebURL(link string) (string, bool) {
 
 func (m *tuiModel) itemLinks(it *tuiItem) []string {
 	var out []string
-	if l := it.wait.link; l != "" {
+	for _, l := range it.links {
+		if _, ok := tuiWebURL(l); ok && !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	if l := it.wait.link; l != "" && !slices.Contains(out, l) {
 		out = append(out, l)
 	}
 	for _, u := range tuiLinksIn(tuiSafeLines(it.notes)) {

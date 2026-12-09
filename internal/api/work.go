@@ -50,6 +50,7 @@ type WorkItem struct {
 	AwaitType   string      `json:"await_type,omitempty"`
 	AwaitID     string      `json:"await_id,omitempty"`
 	Answer      *WorkAnswer `json:"answer,omitempty"`
+	Links       []string    `json:"links,omitempty"`
 }
 
 const (
@@ -99,6 +100,7 @@ type NewWorkRequest struct {
 	Parent  string   `json:"parent,omitempty"`
 	After   []string `json:"after,omitempty"`
 	Tags    []string `json:"tags,omitempty"`
+	Links   []string `json:"links,omitempty"`
 }
 
 type WorkWaitRequest struct {

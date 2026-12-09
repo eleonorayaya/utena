@@ -109,6 +109,7 @@ type Item struct {
 	AwaitType    string
 	AwaitID      string
 	SignOff      *api.WorkAnswer
+	Links        []string
 	Dependencies []Dependency
 }
 
@@ -177,6 +178,7 @@ func (i Item) API() api.WorkItem {
 	if i.Status == statusDone && i.IsSignOff() {
 		out.Answer = i.SignOff
 	}
+	out.Links = i.Links
 	if out.Projects == nil {
 		out.Projects = []string{}
 	}
@@ -229,6 +231,7 @@ type itemMetadata struct {
 	AwaitType string
 	AwaitID   string
 	SignOff   *api.WorkAnswer
+	Links     []string
 }
 
 func (m *itemMetadata) UnmarshalJSON(data []byte) error {
@@ -239,6 +242,7 @@ func (m *itemMetadata) UnmarshalJSON(data []byte) error {
 	m.Creator, _ = fields["creator"].(string)
 	m.AwaitType, _ = fields["await_type"].(string)
 	m.AwaitID, _ = fields["await_id"].(string)
+	m.Links = linksOf(fields["links"])
 	var signOff struct {
 		SignOff *api.WorkAnswer `json:"signoff"`
 	}
@@ -251,6 +255,7 @@ func (m *itemMetadata) UnmarshalJSON(data []byte) error {
 func (r rawItem) item() Item {
 	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: cmp.Or(r.CreatedBy, r.Metadata.Creator), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: cmp.Or(r.AwaitType, r.Metadata.AwaitType), AwaitID: cmp.Or(r.AwaitID, r.Metadata.AwaitID)}
 	it.SignOff = r.Metadata.SignOff
+	it.Links = r.Metadata.Links
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {
@@ -439,7 +444,7 @@ func createdID(out []byte) (string, error) {
 	return id, nil
 }
 
-func (c *Client) NewGoal(ctx context.Context, who, title, project string) (string, error) {
+func (c *Client) NewGoal(ctx context.Context, who, title, project string, links []string) (string, error) {
 	if err := ValidateText("TITLE", title); err != nil {
 		return "", err
 	}
@@ -447,14 +452,18 @@ func (c *Client) NewGoal(ctx context.Context, who, title, project string) (strin
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	out, err := c.write(ctx, who, "create", "--title="+title, "-t", "epic", "-l", l, "--silent")
+	extra, err := createLinkArgs(links)
+	if err != nil {
+		return "", err
+	}
+	out, err := c.write(ctx, who, append([]string{"create", "--title=" + title, "-t", "epic", "-l", l, "--silent"}, extra...)...)
 	if err != nil {
 		return "", fmt.Errorf("create the goal: %w", err)
 	}
 	return createdID(out)
 }
 
-func (c *Client) NewTask(ctx context.Context, who, title, parent, project string, after, tags []string) (string, error) {
+func (c *Client) NewTask(ctx context.Context, who, title, parent, project string, after, tags, links []string) (string, error) {
 	if err := ValidateText("TITLE", title); err != nil {
 		return "", err
 	}
@@ -493,7 +502,11 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project string
 		args = append(args, "--deps", strings.Join(after, ","))
 	}
 	args = append(args, "-l", labels, "--silent")
-	out, err := c.write(ctx, who, args...)
+	extra, err := createLinkArgs(links)
+	if err != nil {
+		return "", err
+	}
+	out, err := c.write(ctx, who, append(args, extra...)...)
 	if err != nil {
 		return "", fmt.Errorf("create the task: %w", err)
 	}
