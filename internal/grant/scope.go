@@ -1,6 +1,9 @@
 package grant
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 const (
 	ScopeAll   = "all"
@@ -34,15 +37,20 @@ func (t Target) scopes() []string {
 	return out
 }
 
-func Covers(held, wanted string) bool {
-	switch {
-	case held == ScopeAll, held == wanted:
-		return true
-	case strings.HasSuffix(held, starSuffix):
-		return strings.HasPrefix(wanted, strings.TrimSuffix(held, "*"))
+// Wanted is the target of a grant to be given: scope wanted is covered by the same scopes that
+// cover an item of that name (all, the name, an ancestor's NAME.*, a project's NAME.* for projects),
+// and a wanted NAME.* by all, itself and the NAME.* of NAME's ancestors and projects.
+func Wanted(wanted string, projects ...string) Target {
+	if base, ok := strings.CutSuffix(wanted, starSuffix); ok {
+		t := NewTarget(base, projects...)
+		t.Name = wanted // NAME.* is held by itself, or by an ancestor's or a project's NAME.*, never through NAME
+		return t
 	}
-	return false
+	return NewTarget(wanted, projects...)
 }
+
+// Covered says whether a grant of scope held covers the target.
+func (t Target) Covered(held string) bool { return slices.Contains(t.scopes(), held) }
 
 func validScope(scope string) bool {
 	if scope == "" || strings.ContainsAny(scope, " \t\r\n:") {

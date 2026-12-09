@@ -34,15 +34,22 @@ var actions = map[string][]string{
 
 var onlyAll = []string{"projects", "repos", "hosts", "workspaces"}
 
+// ProjectsOf names the projects of work item id, for the grants that cover it by project.
+type ProjectsOf func(ctx context.Context, id string) ([]string, error)
+
 type Service struct {
-	store  *Store
-	roster *roster.Service
-	now    func() time.Time
+	projects ProjectsOf
+	store    *Store
+	roster   *roster.Service
+	now      func() time.Time
 }
 
 func NewService(store *Store, rosters *roster.Service, now func() time.Time) *Service {
 	return &Service{store: store, roster: rosters, now: now}
 }
+
+// WithProjects lets grant new see that a grant on a project covers an item in it.
+func (s *Service) WithProjects(p ProjectsOf) *Service { s.projects = p; return s }
 
 func invalid(format string, args ...any) error {
 	return apperror.New(apperror.Invalid, fmt.Sprintf(format, args...))
@@ -114,9 +121,18 @@ func (s *Service) Delegate(ctx context.Context, caller, principal, text string) 
 	if err != nil {
 		return api.Grant{}, err
 	}
-	held, err := s.store.Covering(ctx, caller, g.resource, g.action, g.scope)
+	held, err := s.store.Covering(ctx, caller, g.resource, g.action, Wanted(g.scope))
 	if err != nil {
 		return api.Grant{}, err
+	}
+	if len(held) == 0 && g.resource == resourceWork && g.scope != ScopeAll && s.projects != nil {
+		// A grant on a project covers the items in it, so the item's project is asked for.
+		base := strings.TrimSuffix(g.scope, starSuffix)
+		if projects, perr := s.projects(ctx, base); perr == nil && len(projects) > 0 {
+			if held, err = s.store.Covering(ctx, caller, g.resource, g.action, Wanted(g.scope, projects...)); err != nil {
+				return api.Grant{}, err
+			}
+		}
 	}
 	var usable []model.Grant
 	for _, h := range held {

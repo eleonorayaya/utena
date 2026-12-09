@@ -33,6 +33,15 @@ func (s *Service) resolve(ctx context.Context, id string) (work.Item, []string, 
 	return it, projects, nil
 }
 
+// ProjectsOf is the projects of item id (its own label, else its root goal's), or none when it cannot be read.
+func (s *Service) ProjectsOf(ctx context.Context, id string) ([]string, error) {
+	if err := work.ValidateID(id); err != nil {
+		return nil, nil
+	}
+	_, projects, err := s.resolve(ctx, id)
+	return projects, err
+}
+
 // permit checks that c holds what verb needs on work item id, after the id is known to be valid
 // and to exist (400, 404, then this). needs builds the list from the projects of the item. Grants
 // that need no project are tried first, so the common case reads nothing from the work store.

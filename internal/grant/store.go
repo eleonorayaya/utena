@@ -82,7 +82,7 @@ func (s *Store) starScopes(ctx context.Context, principal, resource, action stri
 	return out, err
 }
 
-func (s *Store) Covering(ctx context.Context, principal, resource, action, wanted string) ([]model.Grant, error) {
+func (s *Store) Covering(ctx context.Context, principal, resource, action string, t Target) ([]model.Grant, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	var rows []model.Grant
@@ -92,7 +92,7 @@ func (s *Store) Covering(ctx context.Context, principal, resource, action, wante
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(rows, func(g model.Grant) bool { return !Covers(g.Scope, wanted) }), nil
+	return slices.DeleteFunc(rows, func(g model.Grant) bool { return !t.Covered(g.Scope) }), nil
 }
 
 func (s *Store) Delegate(ctx context.Context, parent model.Grant, principal, scope, by string, now time.Time) (model.Grant, error) {

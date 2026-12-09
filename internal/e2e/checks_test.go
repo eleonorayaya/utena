@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
@@ -214,6 +213,7 @@ func init() {
 		)
 		holdWork(t, e, "ws.impl", "ut-1.1")
 		e.Shim.ReplyFor("list", list, "", 0)
+		e.Shim.ReplyFor("show", approvalTask("ut-1.2", ""), "", 0)
 
 		res := e.Run("grant", "check")
 		assert.Equal(t, 1, res.Code, res.Stderr)
@@ -232,10 +232,6 @@ func init() {
 		assert.Contains(t, created, "utena grant new ws.other 'work:ut-1.2:manage'")
 		assert.Equal(t, "1 would refuse", strings.Split(out[len(out)-1], ", ")[1])
 
-		// The person holds work:alpha.*:manage, which grant new does not read as covering work:ut-1.2:manage
-		// (it compares scopes as strings and does not know the item's project), so the fix line is refused
-		// with 20 for the person unless they hold a grant by the item's ID. The case gives them one.
-		holdWork(t, e, who, "ut-1.*", "manage")
 		res = e.Run("grant", "new", "ws.other", "work:ut-1.2:manage")
 		require.Equal(t, 0, res.Code, res.Stderr)
 		res = e.Run("grant", "check")
@@ -250,4 +246,17 @@ func init() {
 	})
 }
 
-var _ = model.GrantEvent
+func init() {
+	add("grant new: work:P.*:manage covers an item in P, and an item of another project stays 20", func(t *testing.T, e *env) {
+		handedOver(t, e)
+		e.Shim.ReplyFor("show", approvalTask("ut-1.2", "", "utena:approver:ws.impl"), "", 0)
+
+		res := e.Run("grant", "new", "ws.other", "work:ut-1.2:manage")
+		require.Equal(t, 0, res.Code, res.Stderr)
+
+		e.Shim.ReplyFor("show", `[{"id":"ut-2.1","title":"T","status":"open","issue_type":"task","parent":"ut-2","labels":["project:beta"]}]`, "", 0)
+		res = e.Run("grant", "new", "ws.other", "work:ut-2.1:manage")
+		assert.Equal(t, 20, res.Code, res.Stderr)
+		assert.Contains(t, res.Stderr, "needs work:ut-2.1:manage")
+	})
+}
