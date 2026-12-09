@@ -1,13 +1,24 @@
 # CLAUDE.md
 
-Read these before changing anything:
+utena drives coding agents that run in Rex panes. Read before changing anything:
 
-- `docs/rules.md`: every rule we've decided. Follow it.
 - `docs/requirements.md`: what utena has to do.
 - `docs/design.md`: the design. The code follows it.
 - `docs/code-standards.md`: how the code is written.
-- `docs/roles/`: the brief for each agent role.
+- `docs/api.md`: where the CLI differs from Rex's, and why.
 
-Use `task <target>` from the repo root for everything. Never run `go` directly.
+## Building
 
-Only create or change files after an explicit go-ahead for that specific work. Answers to narrow questions are not approval of a plan.
+- Use `task <target>` from the repo root for everything. Never run `go` directly.
+- Tests may run from several workspaces at once on one shared Postgres container: never run `task postgres:down`.
+- A change that adds, renames or removes a command, flag, exit code or environment variable is not done until the agent guides (`cmd/utena/skill*.md`) say so. The skill tests fail on a command or flag a guide names that doesn't exist, and on a new command no guide owns. Mark a command that deletes, stops or moves something with `markDestructive`.
+- The guides teach how to use utena and nothing about how a team splits work. That lives in the `utena-team` plugin (`plugins/utena-team`), which names no utena commands.
+
+## Changes and merging
+
+- PRs go into `next`. No direct pushes to `next`.
+- A PR is merged once its review passes on the current head, its CI checks pass, and `next` hasn't moved since.
+- Don't add a package outside the approved list in `docs/requirements.md` without the person's approval.
+- `docs/requirements.md` changes only with the person's approval.
+- Use utena to build utena. Where it can't yet do something, do it by hand.
+- Only create or change files after an explicit go-ahead for that specific work. An answer to a narrow question isn't approval of a plan.
