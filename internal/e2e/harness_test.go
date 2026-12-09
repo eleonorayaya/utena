@@ -27,8 +27,14 @@ import (
 
 const (
 	buildTimeout = 5 * time.Minute
-	runTimeout   = 30 * time.Second
-	hostName     = "host-a"
+	// runTimeout bounds one run of the binary. It sits above clientTimeout, the CLI's own limit
+	// on a call to the server, which is raised well above what a loaded machine needs.
+	runTimeout    = 90 * time.Second
+	clientTimeout = "60s"
+	// maxParallelCases is how many cases run at once, so a full suite does not
+	// start every server, database and bd process together.
+	maxParallelCases = 6
+	hostName         = "host-a"
 )
 
 // allowedEnv are the only UTENA_ names a case may add with Env.
@@ -67,6 +73,8 @@ type env struct {
 	tmp     string
 	extra   map[string]string
 	noToken bool
+	// rexDir, when set, is put first on the child's PATH, so a case can supply its own rex.
+	rexDir string
 }
 
 // Env adds one variable to the child's environment. Only the names in allowedEnv are accepted.
@@ -106,10 +114,10 @@ func (e *env) RunIn(stdin string, args ...string) Result {
 }
 
 // childEnv is the whole environment of the child. Nothing comes from os.Environ except PATH,
-// which norex has already pointed at stubs for rex and bd.
+// which norex has already pointed at stubs for rex and bd (a case may put its own rex first).
 func (e *env) childEnv() []string {
 	out := []string{
-		"PATH=" + os.Getenv("PATH"),
+		"PATH=" + e.path(),
 		"HOME=" + e.tmp,
 		"XDG_CONFIG_HOME=" + e.tmp,
 		config.EnvConfig + "=" + e.configPath(),
@@ -118,15 +126,27 @@ func (e *env) childEnv() []string {
 	if !e.noToken {
 		out = append(out, config.EnvToken+"="+testsupport.Token)
 	}
-	keys := make([]string, 0, len(e.extra))
-	for k := range e.extra {
+	vars := map[string]string{"UTENA_TIMEOUT": clientTimeout}
+	for k, v := range e.extra {
+		vars[k] = v
+	}
+	keys := make([]string, 0, len(vars))
+	for k := range vars {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		out = append(out, k+"="+e.extra[k])
+		out = append(out, k+"="+vars[k])
 	}
 	return out
+}
+
+// path is the child's PATH: the case's rexDir, if it set one, and then norex's.
+func (e *env) path() string {
+	if e.rexDir == "" {
+		return os.Getenv("PATH")
+	}
+	return e.rexDir + string(os.PathListSeparator) + os.Getenv("PATH")
 }
 
 func (e *env) configPath() string { return filepath.Join(e.tmp, "config.json") }
@@ -188,9 +208,12 @@ func TestE2E(t *testing.T) {
 	dir := t.TempDir()
 	bin := build(t, dir)
 	require.NotEmpty(t, cases, "no e2e cases are registered")
+	slots := make(chan struct{}, maxParallelCases)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			c.run(t, newEnv(t, bin))
 		})
 	}

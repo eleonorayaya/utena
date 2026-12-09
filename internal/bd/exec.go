@@ -102,6 +102,37 @@ func (x *Exec) down() error { return &ServerDownError{Host: x.host, Port: x.port
 
 func (x *Exec) metadata() string { return filepath.Join(x.dir, ".beads", "metadata.json") }
 
+const serverRetryInterval = time.Second
+
+func (x *Exec) Addr() string { return net.JoinHostPort(x.host, strconv.Itoa(x.port)) }
+
+func (x *Exec) WaitForServer(ctx context.Context, sleep func(context.Context, time.Duration) error, onFirstFail func()) (waited bool, err error) {
+	if x.pathErr != nil {
+		return false, x.pathErr
+	}
+	if x.dial == nil {
+		return false, apperror.New(apperror.Unavailable, "no way to reach the work database server")
+	}
+	for {
+		dialCtx, cancel := context.WithTimeout(ctx, x.timeout)
+		dialErr := x.dial(dialCtx, x.Addr())
+		cancel()
+		if dialErr == nil {
+			return waited, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return waited, err
+		}
+		if !waited {
+			waited = true
+			onFirstFail()
+		}
+		if err := sleep(ctx, serverRetryInterval); err != nil {
+			return waited, err
+		}
+	}
+}
+
 func (x *Exec) Prepare(ctx context.Context) error {
 	if x.pathErr != nil {
 		return x.pathErr
