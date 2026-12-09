@@ -147,11 +147,12 @@ func TestWorkClose_StillClosesAndSaysItIsDeprecated(t *testing.T) {
 func TestWorkLs_AssigneeAndApproverGoToBd(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	p.shim.ReplyFor("list", list(markedTask("ut-1.1", "ws.impl", "utena:approver:owner", "utena:done")), "", 0)
+	p.shim.ReplyFor("list", list(markedTask("ut-1.1", "ws.impl", "utena:approver:owner", "utena:done"), markedTask("ut-1.2", "ws.impl", "utena:approver:owner")), "", 0)
 
 	code, stdout, stderr := p.run("work", "ls", "--assignee", "ws.impl")
 	assert.Equal(t, 0, code, stderr)
-	assert.Contains(t, stdout, "ut-1.1")
+	assert.Contains(t, stdout, "ut-1.2")
+	assert.NotContains(t, stdout, "ut-1.1", "a task marked done is off the to-do list")
 	code, stdout, stderr = p.run("work", "ls", "--approver", "me", "--state", "done")
 	assert.Equal(t, 0, code, stderr)
 	assert.Contains(t, stdout, "ut-1.1")

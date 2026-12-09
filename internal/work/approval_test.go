@@ -240,6 +240,27 @@ func TestMarked_TheOpenListDropsMarkedItems(t *testing.T) {
 	assert.Equal(t, []string{"ut-1.2"}, idsOf(got.Items))
 }
 
+func TestList_AnAssigneeListLeavesOutMarkedItemsUnlessDoneOrAll(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("list", array(approvalItem("ut-1.1", "task", "in_progress", "ws.a", "owner", "utena:done"), approvalItem("ut-1.2", "task", "in_progress", "ws.a", "owner")), "", 0)
+
+	for name, o := range map[string]work.ListOptions{
+		"assignee": {Assignee: "ws.a"},
+		"approver": {Approver: "person:ann"},
+	} {
+		got, err := f.client.List(context.Background(), "owner", o)
+		require.NoError(t, err, name)
+		assert.Equal(t, []string{"ut-1.2"}, idsOf(got), name)
+	}
+	got, err := f.client.List(context.Background(), "owner", work.ListOptions{Assignee: "ws.a", Done: true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ut-1.1", "ut-1.2"}, idsOf(got), "state done keeps what bd returned (bd filters on the label)")
+	got, err = f.client.List(context.Background(), "owner", work.ListOptions{Assignee: "ws.a", All: true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ut-1.1", "ut-1.2"}, idsOf(got))
+}
+
 func TestList_TheApprovalFiltersGoToBd(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)

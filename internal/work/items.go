@@ -377,6 +377,11 @@ func DropClosed(list []Item) []Item {
 	return slices.DeleteFunc(list, func(it Item) bool { return it.Status == statusDone })
 }
 
+// DropMarked keeps the items that are not marked done: a marked item is awaiting approval, so it is off the assignee's to-do list.
+func DropMarked(list []Item) []Item {
+	return slices.DeleteFunc(list, Item.Marked)
+}
+
 func listLabels(o ListOptions) ([]string, error) {
 	var labels []string
 	if o.Project != "" {
@@ -431,6 +436,8 @@ func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, e
 	}
 	if o.Done {
 		items = DropClosed(items)
+	} else if o.Kind == ListOpen && !o.All {
+		items = DropMarked(items)
 	}
 	if o.Kind == ListBlocked {
 		tasks := items[:0]
@@ -925,6 +932,8 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		}
 		if o.Done {
 			items = DropClosed(items)
+		} else if !o.All {
+			items = DropMarked(items)
 		}
 		add(items, inScope)
 	}

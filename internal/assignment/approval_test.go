@@ -11,6 +11,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/assignment"
 )
 
 func TestCaller_ALoginWithOnlyAUuidForASubjectIsRefusedNotNamedByIt(t *testing.T) {
@@ -153,6 +154,33 @@ func TestWorkAssign_AGoalGivenToAnAgentGetsThatAgentAsHolderAndReleaseClearsIt(t
 	goals, err := w.c.ListGoals(ctx, "ws-a")
 	require.NoError(t, err)
 	assert.Empty(t, goals)
+}
+
+func TestWorkDone_AGoalGivenToAnAgentIsMarkedDoneByThatAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.agent("ws-a", "impl")
+	ctx := context.Background()
+	shim := w.utena.Work.Shim
+	goal := approvalWorkItem("ut-7", "epic", "in_progress", "ws-a.impl", "owner", "project:alpha", "utena:approver:owner")
+	shim.ReplyFor("show", items(goal), "", 0)
+	shim.ReplyFor("list", "[]", "", 0)
+	shim.ReplyFor("children", items(approvalWorkItem("ut-7.1", "task", "closed", "", "owner")), "", 0)
+	require.NoError(t, w.c.AssignWork(ctx, "ut-7", "ws-a", "impl"))
+
+	holder := assignment.Caller{Actor: "ws-a.impl", Workspace: "ws-a", Agent: "impl"}
+	require.NoError(t, newService(w).Done(ctx, holder, "ut-7", "all tasks closed"))
+	err := newService(w).Done(ctx, assignment.Caller{Actor: "ws-a.other", Workspace: "ws-a", Agent: "other"}, "ut-7", "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "held by ws-a.impl, not ws-a.other")
+
+	var marks [][]string
+	for _, c := range shim.Calls() {
+		if c.Args[4] == "label" {
+			marks = append(marks, c.Args[4:])
+		}
+	}
+	assert.Equal(t, [][]string{{"label", "add", "ut-7", "utena:done"}}, marks)
 }
 
 func TestWorkRelease_AMarkedTaskIsKeptByEveryReleasePath(t *testing.T) {
