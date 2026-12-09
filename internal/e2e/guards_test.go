@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,18 +24,30 @@ func names(environ []string) []string {
 
 func init() {
 	add("harness: the child sees only the names the harness sets", func(t *testing.T, e *env) {
-		want := []string{"DO_NOT_TRACK", "HOME", "PATH", "UTENA_CONFIG", "UTENA_TOKEN", "XDG_CONFIG_HOME"}
+		want := []string{"DO_NOT_TRACK", "HOME", "PATH", "UTENA_CONFIG", "UTENA_TIMEOUT", "UTENA_TOKEN", "XDG_CONFIG_HOME"}
 		assert.Equal(t, want, names(e.childEnv()))
 
 		e.Env("UTENA_WORKSPACE", "ws")
 		e.Env("UTENA_AGENT", "impl")
+		assert.Equal(t, slices.Sorted(slices.Values(slices.Concat(want, []string{"UTENA_WORKSPACE", "UTENA_AGENT"}))), names(e.childEnv()))
+
 		e.Env("UTENA_TIMEOUT", "5s")
-		assert.Equal(t, slices.Sorted(slices.Values(slices.Concat(want, allowedEnv))), names(e.childEnv()))
+		assert.Contains(t, e.childEnv(), "UTENA_TIMEOUT=5s")
+		assert.NotContains(t, e.childEnv(), "UTENA_TIMEOUT="+clientTimeout)
+		assert.Equal(t, 1, strings.Count(strings.Join(names(e.childEnv()), " "), "UTENA_TIMEOUT"))
 		for _, kv := range e.childEnv() {
 			for _, banned := range []string{"REX_", "BD_", "BEADS_", "UTENA_SERVER_URL=", "UTENA_REX="} {
 				assert.False(t, strings.HasPrefix(kv, banned), kv)
 			}
 		}
+	})
+
+	add("harness: the CLI timeout is above load and the run limit is above it", func(t *testing.T, e *env) {
+		d, err := time.ParseDuration(clientTimeout)
+		require.NoError(t, err)
+		assert.GreaterOrEqual(t, d, time.Minute)
+		assert.Greater(t, runTimeout, d)
+		assert.Contains(t, e.childEnv(), "UTENA_TIMEOUT="+clientTimeout)
 	})
 
 	add("harness: a name outside the allowed ones is not passed", func(t *testing.T, e *env) {

@@ -27,8 +27,14 @@ import (
 
 const (
 	buildTimeout = 5 * time.Minute
-	runTimeout   = 30 * time.Second
-	hostName     = "host-a"
+	// runTimeout bounds one run of the binary. It sits above clientTimeout, the CLI's own limit
+	// on a call to the server, which is raised well above what a loaded machine needs.
+	runTimeout    = 90 * time.Second
+	clientTimeout = "60s"
+	// maxParallelCases is how many cases run at once, so a full suite does not
+	// start every server, database and bd process together.
+	maxParallelCases = 6
+	hostName         = "host-a"
 )
 
 // allowedEnv are the only UTENA_ names a case may add with Env.
@@ -118,13 +124,17 @@ func (e *env) childEnv() []string {
 	if !e.noToken {
 		out = append(out, config.EnvToken+"="+testsupport.Token)
 	}
-	keys := make([]string, 0, len(e.extra))
-	for k := range e.extra {
+	vars := map[string]string{"UTENA_TIMEOUT": clientTimeout}
+	for k, v := range e.extra {
+		vars[k] = v
+	}
+	keys := make([]string, 0, len(vars))
+	for k := range vars {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		out = append(out, k+"="+e.extra[k])
+		out = append(out, k+"="+vars[k])
 	}
 	return out
 }
@@ -188,9 +198,12 @@ func TestE2E(t *testing.T) {
 	dir := t.TempDir()
 	bin := build(t, dir)
 	require.NotEmpty(t, cases, "no e2e cases are registered")
+	slots := make(chan struct{}, maxParallelCases)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			c.run(t, newEnv(t, bin))
 		})
 	}
