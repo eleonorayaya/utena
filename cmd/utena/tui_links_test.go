@@ -84,7 +84,7 @@ func TestTUILinks_TheGateLinkAndTheNoteURLsAreAllListedAndTabPicksOne(t *testing
 
 	f := linkFake("Plan is at https://example.com/plan and the PR is https://example.com/pr/9")
 	f.list.WaitingOn[2].AwaitID = tuiDocLink
-	m := openSignOff(t, f, 120, 35)
+	m := openGateWait(t, f, 120, 35)
 	settle(m, m.showCmd(m.item.wait))
 	assert.Equal(t, []string{tuiDocLink, "https://example.com/plan", "https://example.com/pr/9"}, m.itemLinks(&m.item))
 	viewHas(t, plain(m), "▸ "+tuiDocLink, "▤ https://example.com/plan", "link 1 of 3", "⏎ read it here")
@@ -103,15 +103,12 @@ func TestTUILinks_TheGateLinkAndTheNoteURLsAreAllListedAndTabPicksOne(t *testing
 	assert.Equal(t, []string{tuiDocLink}, f.reads)
 }
 
-func TestTUILinks_TabOnASignOffWithOneLinkDoesNothingAndItsAnswerKeysStillWork(t *testing.T) {
+func TestTUILinks_TabOnAWaitWithOneLinkDoesNothing(t *testing.T) {
 	t.Parallel()
 
-	m := openSignOff(t, docFake(tuiDocSample), 80, 24)
+	m := openGateWait(t, docFake(tuiDocSample), 80, 24)
 	press(m, "tab")
 	assert.Equal(t, screenItem, m.screen)
-	assert.Equal(t, ansKeys, m.item.ans.mode)
-	press(m, "a")
-	assert.Equal(t, ansText, m.item.ans.mode)
 }
 
 func TestTUILinks_YCopiesTheSelectedLinkWithOSC52(t *testing.T) {
@@ -140,7 +137,7 @@ func TestTUILinks_ALinkThatLooksLikeAnOptionIsShownButNeverOpened(t *testing.T) 
 
 	f := linkFake("")
 	f.list.WaitingOn[2].AwaitID = "--help"
-	m := openSignOff(t, f, 100, 30)
+	m := openGateWait(t, f, 100, 30)
 	assert.Nil(t, press(m, "enter"))
 	assert.Empty(t, f.opens)
 	assert.Empty(t, f.reads)

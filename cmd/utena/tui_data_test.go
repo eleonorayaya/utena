@@ -106,12 +106,11 @@ func TestWaitSince_LabelsByKindAndFallsBackToSeen(t *testing.T) {
 		w    tuiWait
 		want string
 	}{
-		{"a sign-off is waiting", tuiWait{kind: kindSignOff, created: at(2 * time.Hour)}, "waiting 2 h"},
 		{"a wait in minutes", tuiWait{kind: kindWait, created: at(12 * time.Minute)}, "waiting 12 m"},
 		{"a blocked task is only open", tuiWait{kind: kindBlocked, created: at(12 * time.Minute)}, "open 12 m"},
 		{"a task that asks is open", tuiWait{kind: kindAsk, created: at(72 * time.Hour)}, "open 3 d"},
 		{"a time ahead of the clock is just now", tuiWait{kind: kindWait, created: at(-time.Hour)}, "waiting just now"},
-		{"no time is the time it was first seen", tuiWait{kind: kindSignOff, seen: tuiClockAt.Add(-time.Hour)}, "seen 13:33"},
+		{"no time is the time it was first seen", tuiWait{kind: kindWait, seen: tuiClockAt.Add(-time.Hour)}, "seen 13:33"},
 		{"a plain task is open", tuiWait{kind: kindTask, created: at(3 * time.Hour)}, "open 3 h"},
 	}
 	for _, tt := range tests {

@@ -103,9 +103,6 @@ func (m *tuiModel) linkTarget() (kind linkKind, target, reason string) {
 }
 
 func (m *tuiModel) linkOpenable() bool {
-	if m.item.ans.mode == ansGone {
-		return false
-	}
 	kind, _, _ := m.linkTarget()
 	return kind != linkNone
 }
@@ -131,7 +128,7 @@ func (m *tuiModel) linkHints(hint func(key.Binding) [2]string) [][2]string {
 func (m *tuiModel) openSelected() tea.Cmd {
 	kind, target, reason := m.linkTarget()
 	switch {
-	case m.selectedLink() == "" || m.item.ans.mode == ansGone:
+	case m.selectedLink() == "":
 		return nil
 	case kind == linkWeb:
 		return m.openWebCmd(target)

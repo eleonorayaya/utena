@@ -265,27 +265,6 @@ func (f *workFilter) addFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.mine, "mine", false, "only items the caller holds (with --state ready: ready tasks the caller could take)")
 }
 
-func signOffRows(list api.WorkListResponse) [][]string {
-	waits := map[string][]string{}
-	for _, it := range list.Items {
-		for _, a := range it.After {
-			waits[a] = append(waits[a], it.Title+" ("+it.ID+")")
-		}
-	}
-	var rows [][]string
-	for _, g := range list.WaitingOn {
-		if g.Type != "gate" || !slices.Contains(g.Tags, api.SignOffTag) || len(waits[g.ID]) == 0 {
-			continue
-		}
-		link := g.AwaitID
-		if link == "" {
-			link = "-"
-		}
-		rows = append(rows, []string{g.ID, g.Title, link, strings.Join(waits[g.ID], "; ")})
-	}
-	return rows
-}
-
 // resolveState turns --state into the four booleans the rest reads, or, for a renamed flag
 // (--ready, --blocked, --closed, --all), warns and keeps its boolean. Both together exit 2.
 func (f *workFilter) resolveState(cmd *cobra.Command, step string) error {
@@ -358,7 +337,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 	var f workFilter
 	var asJSON, signOff bool
 	cmd := &cobra.Command{
-		Use:   "ls [-p PROJECT] [--tag TAG]... [--state open|ready|blocked|closed|all] [--creator NAME] [--mine] | --sign-off [-p PROJECT]",
+		Use:   "ls [-p PROJECT] [--tag TAG]... [--state open|ready|blocked|closed|all] [--creator NAME] [--mine]",
 		Short: "List work as a tree, or the filtered items as a table",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
@@ -368,15 +347,11 @@ func newWorkLs(e workCtx) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const step = "ls"
+			if signOff {
+				return workUsage(cmd, step, "--sign-off is gone: use work ls --approver me --state done")
+			}
 			if err := f.validate(cmd, step); err != nil {
 				return err
-			}
-			if signOff {
-				for _, other := range []string{"tag", "state", "creator", "all", "ready", "blocked", "mine", "json"} {
-					if cmd.Flags().Changed(other) {
-						return workUsage(cmd, step, "--sign-off does not go with --%s", other)
-					}
-				}
 			}
 			id, err := e.identify(cmd, step, c)
 			if err != nil {
@@ -398,9 +373,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 			if list.NoGoals {
 				printf(cmd.ErrOrStderr(), "utena: work ls: no goals are given to workspace %s\n", id.ws)
 			}
-			if signOff {
-				printTable(cmd.OutOrStdout(), []string{"ID", "ASKED", "ARTIFACT", "FOR"}, signOffRows(list))
-			} else if asJSON {
+			if asJSON {
 				if list.Items == nil {
 					list.Items = []api.WorkItem{}
 				}
@@ -427,7 +400,8 @@ func newWorkLs(e workCtx) *cobra.Command {
 	f.addFlags(cmd)
 	cmd.Flags().BoolVar(&f.all, "all", false, "renamed --state all")
 	hideRenamedFlag(cmd, "all")
-	cmd.Flags().BoolVar(&signOff, "sign-off", false, "list the open sign-offs: the question, the artifact and the task that waits")
+	cmd.Flags().BoolVar(&signOff, "sign-off", false, "gone: use --approver me --state done")
+	hideRenamedFlag(cmd, "sign-off")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of a table")
 	return cmd
 }
@@ -505,12 +479,6 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 			}
 		}
 	}
-	if it.Answer != nil {
-		printf(out, "answer: %s\n", it.Answer.Answer)
-		if it.Answer.Text != "" {
-			printf(out, "answer text: %s\n", it.Answer.Text)
-		}
-	}
 	now := clock()
 	printTime(out, "created", it.CreatedAt, now)
 	printTime(out, "updated", it.UpdatedAt, now)
@@ -557,11 +525,14 @@ func newWorkWait(e workCtx) *cobra.Command {
 	var link string
 	var signOff bool
 	cmd := &cobra.Command{
-		Use:   "wait ID TEXT [--link LINK] [--sign-off]",
-		Short: "Make a task wait for something outside utena, or for a person's answer with --sign-off",
+		Use:   "wait ID TEXT [--link LINK]",
+		Short: "Make a task wait for something outside utena",
 		Args:  exactlyTwo("ID", "TEXT"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "wait"
+			if signOff {
+				return workUsage(cmd, step, "--sign-off is gone: attach the doc with artifact new TASK PATH, then run work done TASK")
+			}
 			if err := validateIDs(cmd, step, args[0]); err != nil {
 				return err
 			}
@@ -577,7 +548,7 @@ func newWorkWait(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			gate, err := id.client.WaitWork(cmd.Context(), args[0], api.WorkWaitRequest{Text: args[1], Link: link, SignOff: signOff})
+			gate, err := id.client.WaitWork(cmd.Context(), args[0], api.WorkWaitRequest{Text: args[1], Link: link})
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
@@ -587,7 +558,8 @@ func newWorkWait(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&link, "link", "", "a link or reference for the wait, shown as given")
-	cmd.Flags().BoolVar(&signOff, "sign-off", false, "the wait is a question a person answers with work close --answer")
+	cmd.Flags().BoolVar(&signOff, "sign-off", false, "gone: attach the doc, then work done")
+	hideRenamedFlag(cmd, "sign-off")
 	return cmd
 }
 
@@ -694,25 +666,17 @@ func newWorkClose(e workCtx) *cobra.Command {
 	var reason, answer string
 	var force bool
 	cmd := &cobra.Command{
-		Use:   "close ID [--reason TEXT] [--force] [--answer approved|changes|rejected]",
+		Use:   "close ID [--reason TEXT] [--force]",
 		Short: "Close an item, or with --force cancel a held or blocked task",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("answer") {
+				return workUsage(cmd, "close", "--answer is gone: use work approve ID, or work send-back ID --reason TEXT")
+			}
 			return e.simple(cmd, "close", c, args[0], func(ctx context.Context, client *api.Client) error {
-				if cmd.Flags().Changed("answer") {
-					return client.AnswerWork(ctx, args[0], answer, reason)
-				}
 				return client.CloseWork(ctx, args[0], reason, force)
 			}, func() error {
-				if cmd.Flags().Changed("answer") {
-					if force {
-						return workUsage(cmd, "close", "--answer and --force cannot go together")
-					}
-					if err := api.ValidateAnswer(answer, reason); err != nil {
-						return workUsage(cmd, "close", "%v", err)
-					}
-				}
-				if cmd.Flags().Changed("reason") && !cmd.Flags().Changed("answer") {
+				if cmd.Flags().Changed("reason") {
 					if err := api.ValidateText("REASON", reason); err != nil {
 						return workUsage(cmd, "close", "%v", err)
 					}
@@ -724,7 +688,8 @@ func newWorkClose(e workCtx) *cobra.Command {
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&reason, "reason", "", "why it is closed")
 	cmd.Flags().BoolVar(&force, "force", false, "close a held or blocked task anyway (owner only)")
-	cmd.Flags().StringVar(&answer, "answer", "", "answer a sign-off: approved, changes or rejected (--reason is the text; required for changes and rejected)")
+	cmd.Flags().StringVar(&answer, "answer", "", "gone: use work approve or work send-back")
+	hideRenamedFlag(cmd, "answer")
 	return cmd
 }
 

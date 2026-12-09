@@ -660,7 +660,6 @@ func TestTUIModel_HomeOpensEachKindAndDownWalksTheBlocksInOrder(t *testing.T) {
 		settle(m, m.openItem(i, screenNow))
 		equal(t, screenItem, m.screen)
 		equal(t, tc.id, m.item.wait.id)
-		equal(t, tc.keys, m.answerKeysOn(), tc.id)
 	}
 	m.screen = screenNow
 	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-gp"), screenNow))

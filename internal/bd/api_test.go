@@ -142,7 +142,7 @@ func TestAPI_EachWriteSendsTheActorAndTheRightBody(t *testing.T) {
 		{"label add", []string{"label", "add", "ut-1", "a,b"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"add_labels":["a","b"]}}`, `{}`, ""},
 		{"label remove", []string{"label", "remove", "ut-1", "a"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"remove_labels":["a"]}}`, `{}`, ""},
 		{"retitle", []string{"update", "ut-1", "--title=New"}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"title":"New"}}`, `{}`, ""},
-		{"record metadata", []string{"update", "ut-1", "--metadata", `{"signoff":{"answer":"yes","by":"w.a"}}`}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"metadata":{"merge":{"signoff":{"answer":"yes","by":"w.a"}}}}}`, `{}`, ""},
+		{"record metadata", []string{"update", "ut-1", "--metadata", `{"reply":{"answer":"yes","by":"w.a"}}`}, "PATCH", "/issues/ut-1", `{"actor":"w.a","patch":{"metadata":{"merge":{"reply":{"answer":"yes","by":"w.a"}}}}}`, `{}`, ""},
 		{"claim", []string{"update", "ut-1", "--claim"}, "POST", "/issues/ut-1:claim", `{"actor":"w.a"}`, `{}`, ""},
 		{"unclaim", []string{"unclaim", "ut-1"}, "POST", "/issues/ut-1:release", `{"actor":"w.a"}`, `{}`, ""},
 		{"dep add", []string{"dep", "add", "ut-1", "ut-2"}, "POST", "/dependencies:add", `{"actor":"w.a","edges":[{"issue_id":"ut-1","depends_on_id":"ut-2","type":"blocks"}]}`, `{}`, ""},

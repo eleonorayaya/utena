@@ -76,8 +76,6 @@ func TestWork_StateAndCreatorRefusals(t *testing.T) {
 		"watch all":              {[]string{"work", "watch", "--state", "all"}, "must be one of open, ready, blocked, closed"},
 		"watch state and closed": {[]string{"work", "watch", "--state", "open", "--closed"}, "--closed is now --state closed: give only --state"},
 		"watch empty creator":    {[]string{"work", "watch", "--creator", ""}, "--creator needs a NAME"},
-		"sign-off with state":    {[]string{"work", "ls", "--sign-off", "--state", "open"}, "--sign-off does not go with --state"},
-		"sign-off with creator":  {[]string{"work", "ls", "--sign-off", "--creator", "x"}, "--sign-off does not go with --creator"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

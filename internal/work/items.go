@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/bd"
@@ -108,12 +107,7 @@ type Item struct {
 	ClosedAt     *time.Time
 	AwaitType    string
 	AwaitID      string
-	SignOff      *api.WorkAnswer
 	Dependencies []Dependency
-}
-
-func (i Item) IsSignOff() bool {
-	return i.Type == gateType && i.HasTag(api.SignOffTag)
 }
 
 func (i Item) Projects() []string {
@@ -174,9 +168,6 @@ func TypeName(it Item) string {
 
 func (i Item) API() api.WorkItem {
 	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, CloseReason: i.CloseReason, Creator: i.Creator, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, AwaitType: i.AwaitType, AwaitID: i.AwaitID, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
-	if i.Status == statusDone && i.IsSignOff() {
-		out.Answer = i.SignOff
-	}
 	if out.Projects == nil {
 		out.Projects = []string{}
 	}
@@ -228,7 +219,6 @@ type itemMetadata struct {
 	Creator   string
 	AwaitType string
 	AwaitID   string
-	SignOff   *api.WorkAnswer
 }
 
 func (m *itemMetadata) UnmarshalJSON(data []byte) error {
@@ -239,18 +229,11 @@ func (m *itemMetadata) UnmarshalJSON(data []byte) error {
 	m.Creator, _ = fields["creator"].(string)
 	m.AwaitType, _ = fields["await_type"].(string)
 	m.AwaitID, _ = fields["await_id"].(string)
-	var signOff struct {
-		SignOff *api.WorkAnswer `json:"signoff"`
-	}
-	if json.Unmarshal(data, &signOff) == nil && signOff.SignOff != nil && signOff.SignOff.Answer != "" {
-		m.SignOff = signOff.SignOff
-	}
 	return nil
 }
 
 func (r rawItem) item() Item {
 	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: cmp.Or(r.CreatedBy, r.Metadata.Creator), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: cmp.Or(r.AwaitType, r.Metadata.AwaitType), AwaitID: cmp.Or(r.AwaitID, r.Metadata.AwaitID)}
-	it.SignOff = r.Metadata.SignOff
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {
@@ -484,7 +467,7 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project string
 	return createdID(out)
 }
 
-func (c *Client) NewWait(ctx context.Context, who, id, text, link string, signOff bool) (string, error) {
+func (c *Client) NewWait(ctx context.Context, who, id, text, link string) (string, error) {
 	if err := ValidateID(id); err != nil {
 		return "", err
 	}
@@ -517,77 +500,7 @@ func (c *Client) NewWait(ctx context.Context, who, id, text, link string, signOf
 	if err := json.Unmarshal(bytes.TrimSpace(out), &made); err != nil || !idPattern.MatchString(made.ID) {
 		return "", errors.New("bd printed output that is not a gate")
 	}
-	if signOff {
-		if _, err := c.write(ctx, who, "label", "add", made.ID, api.SignOffTag); err != nil {
-			return "", fmt.Errorf("wait %s was made but not marked as a sign-off (run utena work tag %s %s to finish): %w", made.ID, made.ID, api.SignOffTag, err)
-		}
-	}
 	return made.ID, nil
-}
-
-const answerReasonMax = 255
-
-const answerNoteSuffix = " (full text in the notes)"
-
-func answerReason(answer, text string) (reason string, full bool) {
-	if text == "" {
-		return answer, false
-	}
-	reason = answer + ": " + text
-	if !strings.ContainsAny(text, "\n\t") && utf8.RuneCountInString(reason) <= answerReasonMax {
-		return reason, false
-	}
-	first := ""
-	for _, line := range strings.Split(text, "\n") {
-		if first = strings.Join(strings.Fields(line), " "); first != "" {
-			break
-		}
-	}
-	prefix := answer + ": "
-	room := answerReasonMax - utf8.RuneCountInString(prefix) - utf8.RuneCountInString(answerNoteSuffix)
-	if runes := []rune(first); len(runes) > room {
-		first = strings.TrimRight(string(runes[:room-1]), " ") + "…"
-	}
-	return prefix + first + answerNoteSuffix, true
-}
-
-func (c *Client) Answer(ctx context.Context, who, id, answer, text string) error {
-	if err := ValidateID(id); err != nil {
-		return err
-	}
-	if err := api.ValidateAnswer(answer, text); err != nil {
-		return invalid("%v", err)
-	}
-	it, err := c.Show(ctx, who, id)
-	if err != nil {
-		return err
-	}
-	if !it.IsSignOff() {
-		return &RuleError{Msg: id + " is not a sign-off"}
-	}
-	if it.Status == statusDone {
-		return &RuleError{Msg: id + " is already answered"}
-	}
-	meta, err := json.Marshal(map[string]api.WorkAnswer{"signoff": {Answer: answer, Text: text, By: who}})
-	if err != nil {
-		return err
-	}
-	if _, err := c.write(ctx, who, "update", id, "--metadata", string(meta)); err != nil {
-		return fmt.Errorf("record the answer on %s: %w", id, err)
-	}
-	reason, full := answerReason(answer, text)
-	if full {
-		note := answer + ", by " + who + ":\n" + text
-		if !strings.Contains(it.Notes, note) {
-			if _, err := c.write(ctx, who, "note", id, "--", note); err != nil {
-				return fmt.Errorf("add the full text of the answer to %s: %w", id, err)
-			}
-		}
-	}
-	if _, err := c.write(ctx, who, "close", id, "--reason="+reason); err != nil {
-		return fmt.Errorf("close %s: %w", id, err)
-	}
-	return nil
 }
 
 func (c *Client) Note(ctx context.Context, who, id, text string) error {
