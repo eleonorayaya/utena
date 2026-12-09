@@ -18,18 +18,21 @@ func SessionPath(configPath string) string {
 	return filepath.Join(filepath.Dir(configPath), SessionFileName)
 }
 
-// SessionLockDir is the directory of the session lock: utena under the user cache directory, one
-// path for every utena process (a per-process TMPDIR would not exclude anything) and writable from
-// an agent sandbox. "" when there is none, which puts the lock next to the session file.
-func SessionLockDir(userCacheDir func() (string, error)) string {
+// SessionPaths returns where the session file lives and where older versions kept it. The file and
+// its lock are in utena under the user cache directory: one path for every utena process (a
+// per-process TMPDIR would not exclude anything) and writable from an agent sandbox, unlike the
+// config directory. legacy is next to the config file ("" when it is the same as path); with no
+// cache directory the session stays there.
+func SessionPaths(configPath string, userCacheDir func() (string, error)) (path, legacy string) {
+	legacy = SessionPath(configPath)
 	if userCacheDir == nil {
-		return ""
+		return legacy, ""
 	}
 	dir, err := userCacheDir()
 	if err != nil || dir == "" {
-		return ""
+		return legacy, ""
 	}
-	return filepath.Join(dir, "utena")
+	return filepath.Join(dir, "utena", SessionFileName), legacy
 }
 
 func ValidateIssuer(raw string) error {

@@ -41,6 +41,11 @@ func printCoded(w io.Writer, prefix string, err error) error {
 	return exitWith(w, exitcode.Other, "%s: %v", prefix, err)
 }
 
+func newSessionStore(env environment, configPath string) *session.Store {
+	path, legacy := config.SessionPaths(configPath, env.userCacheDir)
+	return session.NewStore(path, legacy)
+}
+
 func buildUtenaClient(env environment, path string, cfg config.Client) (*api.Client, error) {
 	if cfg.Server == "" {
 		return api.NewClient("", http.DefaultClient, cfg.TimeoutValue(), cfg.TransferTimeoutValue()), nil
@@ -48,7 +53,7 @@ func buildUtenaClient(env environment, path string, cfg config.Client) (*api.Cli
 	if err := api.CheckServerURL(cfg.Server); err != nil {
 		return nil, err
 	}
-	store := session.NewStore(config.SessionPath(path), config.SessionLockDir(env.userCacheDir))
+	store := newSessionStore(env, path)
 	sess, hasSession, err := store.Read()
 	if err != nil {
 		return nil, &codedError{code: exitcode.Other, msg: err.Error()}

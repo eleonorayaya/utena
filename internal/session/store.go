@@ -2,8 +2,6 @@ package session
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,19 +46,16 @@ func (e *FileError) Unwrap() error { return e.Err }
 
 type Store struct {
 	path     string
+	legacy   string
 	lockPath string
 }
 
-// NewStore returns the store of the session file at path. The lock file lives in lockDir, which must
-// be one stable directory for every utena process, and writable from an agent sandbox (the user
-// cache directory); "" puts it next to the session file.
-func NewStore(path, lockDir string) *Store {
-	if lockDir == "" {
-		return &Store{path: path, lockPath: path + ".lock"}
-	}
-	sum := sha256.Sum256([]byte(path))
-	name := filepath.Base(path) + "-" + hex.EncodeToString(sum[:4]) + ".lock"
-	return &Store{path: path, lockPath: filepath.Join(lockDir, name)}
+// NewStore returns the store of the session file at path; its lock is path plus ".lock", in the same
+// directory. That directory must be one stable path for every utena process and writable from an
+// agent sandbox (utena under the user cache directory). legacy is where older versions kept the
+// file ("" for none): it is read when path does not exist, and moved to path when that works.
+func NewStore(path, legacy string) *Store {
+	return &Store{path: path, legacy: legacy, lockPath: path + ".lock"}
 }
 
 func (s *Store) LockPath() string { return s.lockPath }
@@ -84,20 +79,47 @@ func (s *Store) CheckWritable() error {
 
 func (s *Store) Path() string { return s.path }
 
+// Read returns the session. When only the legacy file exists it is read and moved to the new path if
+// that can be done without waiting (a read-only legacy directory keeps the old copy, which the next
+// write supersedes).
 func (s *Store) Read() (Session, bool, error) {
-	data, err := os.ReadFile(s.path)
+	sess, exists, err := readFile(s.path)
+	if exists || s.legacy == "" {
+		return sess, exists, err
+	}
+	sess, exists, err = readFile(s.legacy)
+	if exists && err == nil {
+		s.migrate(sess)
+	}
+	return sess, exists, err
+}
+
+func (s *Store) migrate(sess Session) {
+	unlock, err := s.Lock(0)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	if _, err := os.Stat(s.path); err == nil {
+		return
+	}
+	_ = s.Write(sess)
+}
+
+func readFile(path string) (Session, bool, error) {
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Session{}, false, nil
 	}
 	if err != nil {
-		return Session{}, true, &FileError{Path: s.path, Err: err}
+		return Session{}, true, &FileError{Path: path, Err: err}
 	}
 	var sess Session
 	if err := json.Unmarshal(data, &sess); err != nil {
-		return Session{}, true, &FileError{Path: s.path, Err: err}
+		return Session{}, true, &FileError{Path: path, Err: err}
 	}
 	if sess.Issuer == "" || sess.Audience == "" || sess.ClientID == "" || sess.AccessToken == "" || sess.RefreshToken == "" || sess.AccessExpires.IsZero() {
-		return Session{}, true, &FileError{Path: s.path, Err: errors.New("a field is missing")}
+		return Session{}, true, &FileError{Path: path, Err: errors.New("a field is missing")}
 	}
 	return sess, true, nil
 }
@@ -111,13 +133,23 @@ func (s *Store) Write(sess Session) error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(s.path, bytes.NewReader(append(data, '\n')), 0o600, nil)
+	if err := atomicfile.Write(s.path, bytes.NewReader(append(data, '\n')), 0o600, nil); err != nil {
+		return err
+	}
+	if s.legacy != "" {
+		_ = os.Remove(s.legacy)
+	}
+	return nil
 }
 
 func (s *Store) Remove() error {
-	err := os.Remove(s.path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, path := range []string{s.path, s.legacy} {
+		if path == "" {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }

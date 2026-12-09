@@ -451,24 +451,77 @@ func TestStore_RemoveIsFineForAMissingFile(t *testing.T) {
 	assert.NoError(t, session.NewStore(filepath.Join(t.TempDir(), "oidc.json"), "").Remove())
 }
 
-func TestStore_TheLockLivesInTheLockDirNotNextToTheSessionFile(t *testing.T) {
+func TestStore_TheLockIsNextToTheSessionFile(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	lockDir := filepath.Join(t.TempDir(), "cache", "utena")
-	store := session.NewStore(filepath.Join(dir, "oidc.json"), lockDir)
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	store := session.NewStore(path, "")
 
 	unlock, err := store.Lock(time.Second)
 	require.NoError(t, err)
 	t.Cleanup(unlock)
 
-	assert.Equal(t, lockDir, filepath.Dir(store.LockPath()))
+	assert.Equal(t, filepath.Dir(path), filepath.Dir(store.LockPath()))
 	assert.FileExists(t, store.LockPath())
-	assert.NoFileExists(t, filepath.Join(dir, "oidc.json.lock"))
-	other := session.NewStore(filepath.Join(dir, "oidc.json"), lockDir)
-	_, err = other.Lock(100 * time.Millisecond)
+	_, err = session.NewStore(path, "").Lock(100 * time.Millisecond)
 	assert.ErrorIs(t, err, session.ErrLocked)
-	different := session.NewStore(filepath.Join(t.TempDir(), "oidc.json"), lockDir)
-	assert.NotEqual(t, store.LockPath(), different.LockPath())
+}
+
+func legacySession() session.Session {
+	return session.Session{
+		Issuer: "https://idp.example.test", Audience: audience, ClientID: "c",
+		AccessToken: "legacy-access", AccessExpires: time.Now().Add(time.Hour), RefreshToken: "legacy-refresh",
+	}
+}
+
+func TestStore_ASessionOnlyInTheOldPlaceIsReadAndMoved(t *testing.T) {
+	t.Parallel()
+	legacy := filepath.Join(t.TempDir(), "oidc.json")
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	require.NoError(t, session.NewStore(legacy, "").Write(legacySession()))
+
+	sess, exists, err := session.NewStore(path, legacy).Read()
+
+	require.NoError(t, err)
+	assert.True(t, exists)
+	assert.Equal(t, "legacy-access", sess.AccessToken)
+	assert.FileExists(t, path)
+	assert.NoFileExists(t, legacy)
+}
+
+func TestStore_ASessionInAReadOnlyOldDirIsUsedAndTheNewCopyWinsAfterAWrite(t *testing.T) {
+	legacyDir := t.TempDir()
+	legacy := filepath.Join(legacyDir, "oidc.json")
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	require.NoError(t, session.NewStore(legacy, "").Write(legacySession()))
+	readOnlyDir(t, legacyDir)
+	store := session.NewStore(path, legacy)
+
+	sess, exists, err := store.Read()
+	require.NoError(t, err)
+	assert.True(t, exists)
+	assert.Equal(t, "legacy-access", sess.AccessToken)
+	assert.FileExists(t, path)
+	assert.FileExists(t, legacy)
+
+	sess.AccessToken = "new-access"
+	require.NoError(t, store.Write(sess))
+	got, _, err := store.Read()
+	require.NoError(t, err)
+	assert.Equal(t, "new-access", got.AccessToken)
+}
+
+func TestStore_RemoveDeletesTheOldCopyToo(t *testing.T) {
+	t.Parallel()
+	legacy := filepath.Join(t.TempDir(), "oidc.json")
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	require.NoError(t, session.NewStore(legacy, "").Write(legacySession()))
+	require.NoError(t, session.NewStore(path, "").Write(legacySession()))
+	require.NoError(t, os.WriteFile(legacy, []byte("{}"), 0o600))
+
+	require.NoError(t, session.NewStore(path, legacy).Remove())
+
+	assert.NoFileExists(t, path)
+	assert.NoFileExists(t, legacy)
 }
 
 func readOnlyDir(t *testing.T, path string) {
@@ -484,8 +537,7 @@ func readOnlyDir(t *testing.T, path string) {
 func TestRefresher_AFreshTokenInAReadOnlySessionDirNeedsNoLockAndNoWrite(t *testing.T) {
 	w := newRefreshWorld(t, time.Hour)
 	readOnlyDir(t, filepath.Dir(w.path))
-	lockDir := filepath.Join(t.TempDir(), "utena")
-	store := session.NewStore(w.path, lockDir)
+	store := session.NewStore(w.path, "")
 	r := session.NewRefresher(store, w.p.Client(), time.Now, w.timeout)
 
 	token, err := r.AccessToken(context.Background())
@@ -497,11 +549,14 @@ func TestRefresher_AFreshTokenInAReadOnlySessionDirNeedsNoLockAndNoWrite(t *test
 
 func TestRefresher_AnExpiredTokenInAReadOnlySessionDirFailsBeforeUsingTheRefreshToken(t *testing.T) {
 	w := newRefreshWorld(t, 0)
+	store := session.NewStore(w.path, "")
+	unlock, err := store.Lock(time.Second)
+	require.NoError(t, err)
+	unlock()
 	readOnlyDir(t, filepath.Dir(w.path))
-	store := session.NewStore(w.path, filepath.Join(t.TempDir(), "utena"))
 	r := session.NewRefresher(store, w.p.Client(), time.Now, w.timeout)
 
-	_, err := r.AccessToken(context.Background())
+	_, err = r.AccessToken(context.Background())
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, session.ErrReadOnly)
@@ -510,4 +565,28 @@ func TestRefresher_AnExpiredTokenInAReadOnlySessionDirFailsBeforeUsingTheRefresh
 	unlock, lockErr := store.Lock(200 * time.Millisecond)
 	require.NoError(t, lockErr)
 	unlock()
+}
+
+func TestRefresher_AnExpiredSessionInAReadOnlyOldConfigDirRefreshesIntoTheNewPlace(t *testing.T) {
+	p := oidc.NewFakeProvider(t, audience)
+	legacyDir := t.TempDir()
+	legacy := filepath.Join(legacyDir, "oidc.json")
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	require.NoError(t, session.NewStore(legacy, "").Write(session.Session{
+		Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID,
+		AccessToken: "old-access", AccessExpires: time.Now().Add(-time.Minute), RefreshToken: p.IssueRefreshToken(),
+	}))
+	readOnlyDir(t, legacyDir)
+	store := session.NewStore(path, legacy)
+	r := session.NewRefresher(store, p.Client(), time.Now, testsupport.PatientTimeout)
+
+	token, err := r.AccessToken(context.Background())
+
+	require.NoError(t, err)
+	assert.NotEqual(t, "old-access", token)
+	assert.Len(t, p.Refreshes(), 1)
+	assert.Equal(t, filepath.Dir(path), filepath.Dir(store.LockPath()))
+	got, _, err := session.NewStore(path, "").Read()
+	require.NoError(t, err)
+	assert.Equal(t, token, got.AccessToken)
 }

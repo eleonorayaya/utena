@@ -54,11 +54,17 @@ func newOIDCCase(t *testing.T, status int, vars map[string]string) *oidcCase {
 	env.provider = p.Client()
 	cache := t.TempDir()
 	env.userCacheDir = func() (string, error) { return cache, nil }
-	return &oidcCase{t: t, p: p, srv: srv, env: env, dir: dir, path: filepath.Join(dir, "oidc.json")}
+	return &oidcCase{t: t, p: p, srv: srv, env: env, dir: dir, path: filepath.Join(cache, "utena", "oidc.json")}
 }
 
 func (c *oidcCase) store() *session.Store {
-	return session.NewStore(c.path, config.SessionLockDir(c.env.userCacheDir))
+	return session.NewStore(c.path, filepath.Join(c.dir, "oidc.json"))
+}
+
+func (c *oidcCase) writeRaw(content string) {
+	c.t.Helper()
+	require.NoError(c.t, os.MkdirAll(filepath.Dir(c.path), 0o700))
+	require.NoError(c.t, os.WriteFile(c.path, []byte(content), 0o600))
 }
 
 func (c *oidcCase) writeSession(access string, expires time.Duration, refresh string) {
@@ -117,6 +123,23 @@ func TestClient_ASessionForAnotherServerWithNoTokenExitsTwoWithTheLoginHint(t *t
 	assert.Empty(t, c.srv.seen())
 }
 
+func TestClient_ASessionInTheOldConfigDirIsUsedAndMovedToTheCacheDir(t *testing.T) {
+	t.Parallel()
+	c := newOIDCCase(t, 200, nil)
+	old := filepath.Join(c.dir, "oidc.json")
+	require.NoError(t, session.NewStore(old, "").Write(session.Session{
+		Issuer: c.p.URL, Audience: c.p.Audience, ClientID: oidc.FakeClientID,
+		AccessToken: "old-session", AccessExpires: time.Now().Add(time.Hour), RefreshToken: "r",
+	}))
+
+	code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, []string{"Bearer old-session"}, c.srv.seen())
+	assert.FileExists(t, c.path)
+	assert.NoFileExists(t, old)
+}
+
 func TestClient_APlainHTTPServerToARemoteHostIsStillRefusedWithASession(t *testing.T) {
 	t.Parallel()
 	env, dir := clientEnv(t, "http://record.example.test:7400", map[string]string{"UTENA_TOKEN": testsupportToken})
@@ -140,7 +163,7 @@ func TestClient_AMalformedSessionFileExitsFourOnEveryPathAndTheTokenIsNotUsed(t 
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			c := newOIDCCase(t, 200, map[string]string{"UTENA_TOKEN": testsupportToken})
-			require.NoError(t, os.WriteFile(c.path, []byte(content), 0o600))
+			c.writeRaw(content)
 
 			code, _, stderr := runRepoOn(newUtenaClient(c.env), "ls")
 			assert.Equal(t, 4, code)
@@ -241,7 +264,7 @@ func TestLogout_RemovesTheSessionAndTheClientIsBackToTheToken(t *testing.T) {
 			case "":
 				c.writeSession("session-access", time.Hour, "r")
 			case "{":
-				require.NoError(t, os.WriteFile(c.path, []byte(content), 0o600))
+				c.writeRaw(content)
 			}
 
 			code, stdout, stderr := c.run("logout")
@@ -362,7 +385,10 @@ func (w *loginWorld) login(extra ...string) (int, string, string) {
 	return runWithEnv(w.t, w.env, args...)
 }
 
-func (w *loginWorld) sessionPath() string { return filepath.Join(w.dir, "oidc.json") }
+func (w *loginWorld) sessionPath() string {
+	path, _ := config.SessionPaths(filepath.Join(w.dir, "config.json"), w.env.userCacheDir)
+	return path
+}
 
 func (w *loginWorld) requests() []loginRequest {
 	w.mu.Lock()
@@ -804,7 +830,7 @@ func TestServer_OIDCModeAcceptsAProviderTokenAndRefusesTheSharedTokenAndLogsTheS
 func TestClient_AMalformedSessionFileExitsFourOnTheWorkspaceCommandsToo(t *testing.T) {
 	t.Parallel()
 	c := newOIDCCase(t, 200, map[string]string{"UTENA_TOKEN": testsupportToken})
-	require.NoError(t, os.WriteFile(c.path, []byte("{"), 0o600))
+	c.writeRaw("{")
 
 	code, _, stderr := runAppOn(context.Background(), c.env, newUtenaClient(c.env), &rex.FakeRunner{}, &workspace.FakeFiles{}, "workspace", "ls")
 

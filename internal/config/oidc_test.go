@@ -107,10 +107,15 @@ func TestOrigin_ComparesSchemeHostAndPortWithDefaults(t *testing.T) {
 	}
 }
 
-func TestSessionLockDir(t *testing.T) {
+func TestSessionPaths(t *testing.T) {
 	t.Parallel()
 	cache := func() (string, error) { return "/cache", nil }
-	assert.Equal(t, filepath.Join("/cache", "utena"), config.SessionLockDir(cache))
-	assert.Empty(t, config.SessionLockDir(nil))
-	assert.Empty(t, config.SessionLockDir(func() (string, error) { return "", errors.New("no cache dir") }))
+	path, legacy := config.SessionPaths("/cfg/config.json", cache)
+	assert.Equal(t, filepath.Join("/cache", "utena", "oidc.json"), path)
+	assert.Equal(t, filepath.Join("/cfg", "oidc.json"), legacy)
+	for _, none := range []func() (string, error){nil, func() (string, error) { return "", errors.New("no cache dir") }} {
+		path, legacy = config.SessionPaths("/cfg/config.json", none)
+		assert.Equal(t, filepath.Join("/cfg", "oidc.json"), path)
+		assert.Empty(t, legacy)
+	}
 }
