@@ -1,4 +1,4 @@
- utena  Home › Item                          3 to do  14:33 
+ utena  Home › Item                     3 to approve  14:33 
  Find the login server from the server address?
 
 WHAT IS ASKED ──────────────────────────────────────────────
@@ -6,9 +6,9 @@ WHAT IS ASKED ──────────────────────
   address.
   The stricter of the two bypass lists would win.
 
-LINKS ──────────────────────────────────────────────────────
-  ▤ docs/login-plan.md
-  ⏎ read /work/docs/login-plan.md
-
- You do this · Login discovery · waiting 5 h · ut-g3
- ↑↓ next • esc back • r refresh • ? help • q quit
+  …
+YOUR ANSWER ────────────────────────────────────────────────
+  a approve   c request changes
+  x reject
+ You approve this · Login discovery · waiting 5 h · ut-g3
+ a approve • c changes • x reject • o goal • esc back

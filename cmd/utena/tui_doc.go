@@ -15,7 +15,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 )
 
-const tuiSideStep = 8
+const (
+	tuiSideStep  = 8
+	tuiNoteQuote = 60
+)
 
 type tuiMatch struct{ line, col, w int }
 
@@ -184,6 +187,7 @@ func (m *tuiModel) docReply(msg tuiDocMsg) tea.Cmd {
 	d := &m.doc
 	oldTotal := len(d.lines)
 	d.set(msg.md, msg.lines, msg.width, msg.dark)
+	m.relocateNotes(oldTotal)
 	if msg.again && oldTotal > 0 {
 		d.y = d.y * len(d.lines) / oldTotal
 	}
@@ -241,6 +245,9 @@ func (m *tuiModel) docKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		d.x -= tuiSideStep
 	case key.Matches(k, m.keys.right):
 		d.x += tuiSideStep
+	case key.Matches(k, m.keys.note) && m.noteAllowed():
+		a := &m.item.ans
+		a.mode, a.text, a.err, a.noteOptional = ansNote, "", "", false
 	case key.Matches(k, m.keys.filter):
 		d.typing = true
 	case key.Matches(k, m.keys.next):
@@ -297,6 +304,10 @@ func (m *tuiModel) docLines(p palette, w, h int) []string {
 			byLine[mt.line] = append(byLine[mt.line], lipgloss.NewRange(mt.col, mt.col+mt.w, st))
 		}
 	}
+	marks := map[int]int{}
+	for _, n := range m.docNotes() {
+		marks[n.line]++
+	}
 	for i := d.y; i < min(d.y+h, len(d.lines)); i++ {
 		l := d.lines[i]
 		if rs := byLine[i]; rs != nil {
@@ -304,6 +315,11 @@ func (m *tuiModel) docLines(p palette, w, h int) []string {
 		}
 		if d.x > 0 {
 			l = ansi.Cut(l, d.x, d.x+w)
+		}
+		if n := marks[i]; n > 0 {
+			tag := fmt.Sprintf("✎ %d", n)
+			l = ansi.Truncate(l, max(w-ansi.StringWidth(tag)-1, 0), "")
+			l += "\x1b[0m" + strings.Repeat(" ", max(w-ansi.StringWidth(l)-ansi.StringWidth(tag), 0)) + p.fg(p.accent).Render(tag)
 		}
 		out = append(out, l)
 	}
@@ -356,13 +372,20 @@ func (m *tuiModel) searchStatus() string {
 
 func (m *tuiModel) docHints(hint func(key.Binding) [2]string) [][][2]string {
 	back := hint(m.keys.back)
+	if n := len(m.docNotes()); n > 0 {
+		back[1] = fmt.Sprintf("back (%s kept)", tuiNoteCount(n, ""))
+	}
 	tail := [][2]string{back, hint(m.keys.help), hint(m.keys.quit)}
 	scroll, side, page, search := [2]string{"↑↓", "scroll"}, [2]string{"←→", "sideways"}, [2]string{"space", "page"}, [2]string{"/", "search"}
 	if m.doc.query != "" {
 		return [][][2]string{{scroll, {"n N", "match"}, {"esc", "clear"}, hint(m.keys.help), hint(m.keys.quit)}}
 	}
+	var note [][2]string
+	if m.noteAllowed() {
+		note = [][2]string{hint(m.keys.note)}
+	}
 	with := func(first ...[2]string) [][2]string {
-		return slices.Concat(first, tail)
+		return slices.Concat(first, note, tail)
 	}
 	return [][][2]string{
 		with(scroll, side, page, search),
@@ -371,4 +394,122 @@ func (m *tuiModel) docHints(hint func(key.Binding) [2]string) [][][2]string {
 		with(scroll),
 		tail,
 	}
+}
+
+type tuiNote struct {
+	line  int
+	quote string
+	text  string
+}
+
+// tuiNoteCount is "N notes" (or "N draft notes"), singular for one.
+func tuiNoteCount(n int, kind string) string {
+	word := "notes"
+	if n == 1 {
+		word = "note"
+	}
+	if kind != "" {
+		word = kind + " " + word
+	}
+	return fmt.Sprintf("%d %s", n, word)
+}
+
+// noteAllowed is true in a doc opened from a sign-off Item that can still be answered.
+func (m *tuiModel) noteAllowed() bool {
+	return m.screen == screenDoc && m.docFrom == screenItem && m.item.wait.kind == kindSignOff &&
+		(m.item.ans.mode == ansKeys || m.item.ans.mode == ansNote)
+}
+
+func (m *tuiModel) noteTyping() bool {
+	return m.screen == screenDoc && m.item.ans.mode == ansNote
+}
+
+// docNotes is the notes of the open doc: only a doc that notes are allowed on has any.
+func (m *tuiModel) docNotes() []tuiNote {
+	if m.screen != screenDoc || m.docFrom != screenItem || m.item.wait.kind != kindSignOff {
+		return nil
+	}
+	return m.notes[m.item.wait.id]
+}
+
+// noteQuote is the cleaned text of doc line i, cut to 60 characters.
+func (m *tuiModel) noteQuote(i int) string {
+	if i < 0 || i >= len(m.doc.lines) {
+		return ""
+	}
+	r := []rune(strings.TrimSpace(tuiSafeText(ansi.Strip(m.doc.lines[i]))))
+	return string(r[:min(len(r), tuiNoteQuote)])
+}
+
+func (m *tuiModel) addNote() {
+	a := &m.item.ans
+	id := m.item.wait.id
+	line := m.doc.y
+	for line < len(m.doc.lines)-1 && m.noteQuote(line) == "" {
+		line++
+	}
+	m.notes[id] = append(m.notes[id], tuiNote{line: line, quote: m.noteQuote(line), text: a.text})
+	a.mode, a.text = ansKeys, ""
+}
+
+// notesText is the answer text the notes make: each as "> QUOTED LINE" then its text.
+func (m *tuiModel) notesText(id string) string {
+	parts := make([]string, 0, len(m.notes[id]))
+	for _, n := range m.notes[id] {
+		parts = append(parts, "> "+n.quote+"\n"+n.text)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// relocateNotes keeps each note on the line it was written on after the doc is rendered again:
+// a note whose line no longer reads as its quote moves to the nearest line that does.
+func (m *tuiModel) relocateNotes(oldTotal int) {
+	notes := m.docNotes()
+	for i := range notes {
+		n := &notes[i]
+		if m.noteQuote(n.line) == n.quote {
+			continue
+		}
+		want := n.line
+		if oldTotal > 0 {
+			want = n.line * len(m.doc.lines) / oldTotal
+		}
+		// A wrapped paragraph starts with a shorter or longer line at another width, so
+		// a line also reads as the quote when one is the start of the other.
+		best, bestExact := -1, false
+		for j := range m.doc.lines {
+			q := m.noteQuote(j)
+			exact := q == n.quote
+			if q == "" || (!exact && !strings.HasPrefix(n.quote, q) && !strings.HasPrefix(q, n.quote)) {
+				continue
+			}
+			if best < 0 || (exact && !bestExact) || (exact == bestExact && abs(j-want) < abs(best-want)) {
+				best, bestExact = j, exact
+			}
+		}
+		if best >= 0 {
+			n.line = best
+		}
+	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// noteLine is the hints line while a note is typed.
+func (m *tuiModel) noteLine(p palette) string {
+	pre := " " + p.fg(p.accent).Render("✎ note: ")
+	post := "  ⏎ add  esc cancel"
+	if m.opts.editor != "" && m.w >= 60 {
+		post += "  ctrl+e editor"
+	}
+	text := strings.ReplaceAll(m.item.ans.text, "\n", "↵")
+	if avail := m.w - ansi.StringWidth(pre) - ansi.StringWidth(post) - 1; ansi.StringWidth(text) > avail {
+		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-max(avail-1, 0), "…")
+	}
+	return ansi.Truncate(pre+text+p.fg(p.muted).Render("▏"+post), m.w, "")
 }

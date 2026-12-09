@@ -94,6 +94,9 @@ func (m *tuiModel) statusLine(p palette) string {
 	if m.docErr != "" {
 		parts = append(parts, p.fg(p.err).Render(m.docErr))
 	}
+	if m.screen == screenItem && m.item.ans.err != "" {
+		parts = append(parts, p.fg(p.err).Render(tuiSafeText(m.item.ans.err)))
+	}
 	if m.screen == screenDoc && m.doc.query != "" && !m.doc.typing {
 		parts = append(parts, p.fg(p.wait).Render(m.searchStatus()))
 	}
@@ -160,7 +163,10 @@ func (m *tuiModel) header(p palette) string {
 		tabs = crumb("Home", "Item")
 	}
 	var counts []string
-	if n := len(m.data.waits); n > 0 {
+	if n := m.countKind(kindSignOff); n > 0 {
+		counts = append(counts, strconv.Itoa(n)+" to approve")
+	}
+	if n := len(m.data.waits) - m.countKind(kindSignOff); n > 0 {
 		counts = append(counts, strconv.Itoa(n)+" to do")
 	}
 	count := ""
@@ -181,6 +187,9 @@ func (m *tuiModel) hintsLine(p palette) string {
 	if m.filtering {
 		return ansi.Truncate(" "+p.fg(p.accent).Render("/")+m.filter+p.fg(p.muted).Render("▏  ⏎ keep  esc clear"), m.w, "")
 	}
+	if m.noteTyping() && !m.help {
+		return m.noteLine(p)
+	}
 	if m.screen == screenDoc && m.doc.typing && !m.help {
 		return ansi.Truncate(" "+p.fg(p.accent).Render("/")+m.doc.query+p.fg(p.muted).Render("▏  "+m.searchCount()+"  ⏎ keep  esc clear"), m.w, "")
 	}
@@ -194,6 +203,8 @@ func (m *tuiModel) hintsLine(p palette) string {
 		tries = [][][2]string{{hint(m.keys.back), hint(m.keys.quit)}}
 	case m.screen == screenDoc:
 		tries = m.docHints(hint)
+	case m.screen == screenItem && m.answerKeysOn() && m.item.ans.mode != ansNoAction:
+		tries = m.answerHints(hint)
 	case m.screen == screenItem:
 		first := [][2]string{{"↑↓", "next"}}
 		if g := m.goalHint(); g != ([2]string{}) {
@@ -247,12 +258,18 @@ func (m *tuiModel) viewHelp(p palette, w, bh int) []string {
 	switch m.screen {
 	case screenItem:
 		groups = m.keys.itemHelp()
+		if m.answerKeysOn() {
+			groups = append(groups, m.keys.answerHelp())
+		}
 	case screenGoals:
 		groups = m.keys.goalsHelp()
 	case screenGoal:
 		groups = m.keys.goalHelp()
 	case screenDoc:
 		groups = m.keys.docHelp()
+		if m.noteAllowed() {
+			groups = append(groups, []key.Binding{m.keys.note})
+		}
 	}
 	var lines []string
 	for gi, group := range groups {
@@ -415,8 +432,8 @@ func (m *tuiModel) taskLine(p palette, sel bool, w int, t tuiTask, indent string
 }
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
-	todo, working := m.visHome()
-	sections := []homeSection{{"TO DO", todo, true}, {"WORKING NOW", working, false}}
+	approve, todo, working := m.visHome()
+	sections := []homeSection{{"TO APPROVE", approve, true}, {"TO DO", todo, true}, {"WORKING NOW", working, false}}
 	var lines []string
 	var starts, ends []int // the first line and the end of each row in lines
 	idx := 0

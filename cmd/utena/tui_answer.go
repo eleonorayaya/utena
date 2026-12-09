@@ -1,0 +1,512 @@
+package main
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/eleonorayaya/utena/internal/api"
+)
+
+const tuiAnswerWarning = "This cannot be undone: any answer lets the work that waits go on, and utena cannot reopen a closed sign-off."
+
+type ansMode int
+
+const (
+	ansKeys ansMode = iota
+	ansText
+	ansConfirm
+	ansSending
+	ansChecking
+	ansDone
+	ansGone
+	ansNoAction
+	// ansNote is the one-line prompt of a margin note in the viewer; it types into the answer text.
+	ansNote
+)
+
+type ansAfter int
+
+const (
+	afterVanished ansAfter = iota
+	afterSent
+	afterConflict
+	afterBad
+	afterMissing
+	afterAuth
+	afterFailed
+)
+
+type tuiAnswer struct {
+	mode     ansMode
+	choice   string
+	withText bool
+	// noteOptional lets an empty text through to the confirm: a plain approval has no note.
+	noteOptional bool
+	text         string
+	err          string
+	checkGen     int
+	after        ansAfter
+	line         string
+	fromDoc      bool
+	closed       *api.WorkItem
+}
+
+type tuiEditMsg struct {
+	text string
+	err  error
+}
+
+type tuiAnswerMsg struct {
+	id  string
+	err error
+}
+
+func (a *tuiAnswer) start(choice string, withText bool) {
+	a.choice, a.withText, a.text, a.err = choice, withText, "", ""
+	a.noteOptional = choice == tuiAnswerApproved
+	a.mode = ansConfirm
+	if withText {
+		a.mode = ansText
+	}
+}
+
+func (a *tuiAnswer) add(s string) {
+	a.text += tuiCleanText(s)
+}
+
+func tuiCleanText(s string) string {
+	return tuiSafeLines(s)
+}
+
+func tuiAnswerWords(answer string) string {
+	if answer == tuiAnswerChanges {
+		return "changes requested"
+	}
+	return answer
+}
+
+func tuiShellQuote(s string) string {
+	if strings.ContainsAny(s, "\n\t") {
+		return "$'" + strings.NewReplacer("\\", "\\\\", "'", "\\'", "\n", "\\n", "\t", "\\t").Replace(s) + "'"
+	}
+	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
+}
+
+func tuiAnswerCommand(id, answer, text string) string {
+	cmd := "utena work close " + id + " --answer " + answer
+	if text != "" {
+		cmd += " --reason " + tuiShellQuote(text)
+	}
+	return cmd
+}
+
+func (m *tuiModel) canAnswer() bool {
+	return m.answerKeysOn() && m.item.ans.mode == ansKeys
+}
+
+func (m *tuiModel) answerKeysOn() bool {
+	return m.screen == screenItem && m.item.wait.kind == kindSignOff
+}
+
+func (m *tuiModel) answerTyping() bool {
+	return m.screen == screenItem && m.item.ans.mode == ansText
+}
+
+func (m *tuiModel) answerLocked() bool {
+	return m.screen == screenItem && slices.Contains([]ansMode{ansConfirm, ansSending, ansChecking}, m.item.ans.mode)
+}
+
+func (m *tuiModel) answerStart(k tea.KeyPressMsg) bool {
+	if !m.canAnswer() {
+		return false
+	}
+	a := &m.item.ans
+	switch {
+	case key.Matches(k, m.keys.approve):
+		a.start(tuiAnswerApproved, true)
+		a.text = m.notesText(m.item.wait.id)
+	case key.Matches(k, m.keys.changes):
+		a.start(tuiAnswerChanges, true)
+		a.text = m.notesText(m.item.wait.id)
+	case key.Matches(k, m.keys.reject):
+		a.start(tuiAnswerRejected, true)
+	default:
+		return false
+	}
+	return true
+}
+
+func (m *tuiModel) answerTextKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	a := &m.item.ans
+	switch {
+	case k.String() == "ctrl+c":
+		return m, tea.Quit
+	case key.Matches(k, m.keys.confirm):
+		a.text = strings.TrimSpace(a.text)
+		if a.mode == ansNote {
+			if a.text == "" {
+				m.docErr = "Write a line first"
+			} else {
+				m.addNote()
+			}
+			return m, nil
+		}
+		if a.text == "" && !a.noteOptional {
+			a.err = "Write a line first"
+			return m, nil
+		}
+		a.mode = ansConfirm
+	case k.String() == "esc":
+		a.mode, a.text = ansKeys, ""
+	case key.Matches(k, m.keys.editor):
+		return m, m.editAnswer()
+	case k.String() == "backspace":
+		_, n := utf8.DecodeLastRuneInString(a.text)
+		a.text = a.text[:len(a.text)-n]
+	case k.Text != "":
+		a.add(k.Text)
+	}
+	return m, nil
+}
+
+func (m *tuiModel) editAnswer() tea.Cmd {
+	a := &m.item.ans
+	if m.opts.editor == "" || m.src.edit == nil {
+		a.err = "$EDITOR is not set: type the answer here"
+		return nil
+	}
+	return m.src.edit(m.ctx, m.opts.editor, a.text)
+}
+
+func (m *tuiModel) editReply(msg tuiEditMsg) {
+	a := &m.item.ans
+	if (m.screen != screenItem || a.mode != ansText) && !m.noteTyping() {
+		return
+	}
+	text := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(strings.ToValidUTF8(msg.text, ""), "\r\n", "\n"), "\r", "\n"))
+	switch {
+	case msg.err != nil:
+		a.err = "The editor failed: " + tuiSafeText(msg.err.Error())
+	case text == "":
+		a.err = "The editor left nothing: write something first"
+	default:
+		a.text = tuiCleanText(text)
+	}
+}
+
+func (m *tuiModel) answerLockedKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	a := &m.item.ans
+	if a.mode != ansConfirm {
+		return m, nil
+	}
+	switch {
+	case key.Matches(k, m.keys.yes):
+		return m, m.sendAnswer()
+	case key.Matches(k, m.keys.back):
+		a.mode = ansKeys
+		if a.withText {
+			a.mode = ansText
+		}
+	}
+	return m, nil
+}
+
+func (m *tuiModel) sendAnswer() tea.Cmd {
+	a := &m.item.ans
+	a.mode, a.err = ansSending, ""
+	src, ctx, id, choice, text := m.src, m.ctx, m.item.wait.id, a.choice, a.text
+	return func() tea.Msg {
+		return tuiAnswerMsg{id: id, err: src.answer(ctx, id, choice, text)}
+	}
+}
+
+func (m *tuiModel) answerReply(msg tuiAnswerMsg) tea.Cmd {
+	a := &m.item.ans
+	if msg.err == nil {
+		delete(m.notes, msg.id)
+	}
+	if m.screen != screenItem || msg.id != m.item.wait.id || a.mode != ansSending {
+		return nil
+	}
+	a.after, a.line = afterSent, ""
+	if msg.err != nil {
+		var apiErr *api.Error
+		text := tuiSafeText(msg.err.Error())
+		a.after, a.line = afterFailed, "Not sent or not finished: "+text
+		if errors.As(msg.err, &apiErr) {
+			switch apiErr.Status {
+			case 409:
+				a.after, a.line = afterConflict, "Not sent: "+text
+			case 400:
+				a.after, a.line = afterBad, text
+			case 404:
+				a.after, a.line = afterMissing, "Not sent: it no longer exists"
+			case 401:
+				a.after, a.line = afterAuth, text
+			}
+		}
+	}
+	return m.startCheck(false)
+}
+
+func (m *tuiModel) checkVanished(fromDoc bool) tea.Cmd {
+	m.item.ans.after = afterVanished
+	return m.startCheck(fromDoc)
+}
+
+func (m *tuiModel) startCheck(fromDoc bool) tea.Cmd {
+	a := &m.item.ans
+	a.mode, a.fromDoc, a.err = ansChecking, fromDoc, ""
+	cmd := m.showCmd(m.item.wait)
+	a.checkGen = m.showGen
+	return cmd
+}
+
+func (m *tuiModel) answerChecked(msg tuiShowMsg) (bool, tea.Cmd) {
+	a := &m.item.ans
+	if a.mode != ansChecking || m.screen != screenItem || msg.id != m.item.wait.id || msg.gen < a.checkGen {
+		return false, nil
+	}
+	it := msg.resp.Item
+	if msg.err == nil && it.Status == "closed" && (tuiAnswerOf(it) != nil || !a.fromDoc) {
+		a.closed, a.mode, a.err = &it, ansDone, ""
+		if a.after == afterConflict {
+			a.err = a.line
+		}
+		return true, m.fetchList()
+	}
+	if a.after == afterVanished {
+		if a.fromDoc {
+			m.leaveToList()
+			return true, nil
+		}
+		a.mode = ansGone
+		return true, nil
+	}
+	a.err = a.line
+	switch a.after {
+	case afterSent:
+		a.err = "Not sent or not finished: the question still reads as open"
+		if msg.err != nil {
+			a.err = "Not sent or not finished: could not read the question: " + tuiSafeText(msg.err.Error())
+		}
+		a.mode = ansConfirm
+	case afterConflict:
+		a.mode = ansConfirm
+		if msg.err == nil && !slices.Contains(it.Tags, tuiSignOffTag) {
+			a.mode = ansNoAction
+		}
+	case afterBad:
+		a.mode = ansText
+	case afterMissing:
+		a.mode = ansGone
+	default:
+		a.mode = ansConfirm
+	}
+	return true, nil
+}
+
+func (m *tuiModel) leaveToList() {
+	m.screen = m.from
+	m.notice = "that item is no longer listed"
+	if m.from == screenNow && homeBlock(m.item.wait.kind) < 2 {
+		m.notice = "that item no longer waits on you"
+	}
+	m.syncCursors()
+}
+
+func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
+	a := m.item.ans
+	back := hint(m.keys.back)
+	switch a.mode {
+	case ansKeys:
+		pairs := [][2]string{{"a", "approve"}, {"c", "changes"}, {"x", "reject"}}
+		if g := m.goalHint(); g != ([2]string{}) {
+			pairs = append(pairs, g)
+		}
+		withRead := slices.Clone(pairs)
+		if m.linkOpenable() {
+			withRead = append(withRead, m.openHint())
+		}
+		return [][][2]string{
+			append(slices.Concat(withRead, m.linkHints(hint)), [2]string{"↑↓", "next"}, back),
+			append(slices.Clone(withRead), [2]string{"↑↓", "next"}, back),
+			append(slices.Clone(withRead), back),
+			append(slices.Clone(pairs), back),
+		}
+	case ansText:
+		if m.opts.editor != "" {
+			return [][][2]string{{{"⏎", "review the answer"}, hint(m.keys.editor), {"esc", "back"}}, {{"⏎", "review"}, hint(m.keys.editor), {"esc", "back"}}, {{"⏎", "review"}, {"esc", "back"}}}
+		}
+		return [][][2]string{{{"⏎", "review the answer"}, {"esc", "back"}}, {{"⏎", "review"}, {"esc", "back"}}}
+	case ansConfirm:
+		return [][][2]string{{{"y", "send the answer"}, {"esc", "back"}}}
+	case ansSending, ansChecking:
+		return [][][2]string{{hint(m.keys.quit)}}
+	case ansDone:
+		var first [][2]string
+		if m.linkOpenable() {
+			first = append(first, m.openHint())
+		}
+		return [][][2]string{append(first, back, hint(m.keys.refresh)), {back}}
+	case ansGone:
+		return [][][2]string{{back}}
+	}
+	return nil
+}
+
+func (m *tuiModel) answerArea(p palette, w, budget int) []string {
+	a := &m.item.ans
+	muted := func(s string) string { return p.fg(p.muted).Render(s) }
+	rule := tuiRuled(p, "YOUR ANSWER", w)
+	if m.item.wait.kind != kindSignOff {
+		return nil
+	}
+	if a.mode == ansNoAction {
+		return []string{rule, muted("  No answer action for this one in v1")}
+	}
+	switch a.mode {
+	case ansText:
+		return append([]string{rule}, m.answerPrompt(p, w)...)
+	case ansConfirm, ansSending, ansChecking:
+		return m.confirmBox(p, w, budget)
+	case ansDone:
+		return append([]string{rule}, m.answeredLines(p, w)...)
+	case ansGone:
+		return []string{rule, muted("  This no longer waits on you."), muted("  esc goes back to the list.")}
+	}
+	keyed := func(k, label string) string { return p.fg(p.accent).Render(k) + " " + label }
+	if w >= tuiWideWidth {
+		return []string{rule, "  " + strings.Join([]string{keyed("a", "approve"), keyed("c", "request changes"), keyed("x", "reject")}, "    ")}
+	}
+	return []string{
+		rule,
+		"  " + keyed("a", "approve") + "   " + keyed("c", "request changes"),
+		"  " + keyed("x", "reject"),
+	}
+}
+
+func (m *tuiModel) answerPrompt(p palette, w int) []string {
+	a := m.item.ans
+	title := "Approve"
+	switch a.choice {
+	case tuiAnswerChanges:
+		title = "Request changes"
+	case tuiAnswerRejected:
+		title = "Reject"
+	}
+	var out []string
+	prompt := title + ": write your answer, then ⏎"
+	if a.noteOptional {
+		prompt = title + ": write a note, or ⏎ to approve with none"
+	}
+	if m.opts.editor != "" {
+		prompt += " (ctrl+e: write it in $EDITOR)"
+	}
+	for _, l := range tuiWrap(prompt, w-4) {
+		out = append(out, "  "+p.fg(p.muted).Render(l))
+	}
+	avail := w - 5
+	text := strings.ReplaceAll(a.text, "\n", "↵")
+	if n := ansi.StringWidth(text); n > avail-1 {
+		text = ansi.TruncateLeft(text, n-(avail-2), "…")
+	}
+	return append(out, "  "+p.fg(p.accent).Render(">")+" "+text+p.fg(p.muted).Render("▏"))
+}
+
+func tuiField(p palette, name, value string, labelW, wrapW int) []string {
+	var out []string
+	for i, l := range tuiWrap(value, wrapW) {
+		prefix := strings.Repeat(" ", labelW)
+		if i == 0 {
+			prefix = p.fg(p.muted).Render(tuiFit(name, labelW))
+		}
+		out = append(out, prefix+l)
+	}
+	return out
+}
+
+func (m *tuiModel) answeredLines(p palette, w int) []string {
+	it := m.item.ans.closed
+	field := func(name, value string) []string {
+		return tuiIndent(tuiField(p, name, value, 11, w-2-11))
+	}
+	var out []string
+	if ans := tuiAnswerOf(*it); ans != nil {
+		line := tuiAnswerWords(tuiSafeText(ans.Answer))
+		if ans.By != "" {
+			line += ", by " + tuiSafeText(ans.By)
+		}
+		if it.ClosedAt != nil {
+			line += ", " + age(m.clock().Sub(*it.ClosedAt))
+		}
+		out = append(out, field("Answered", line)...)
+		if ans.Text != "" {
+			out = append(out, field("Text", tuiSafeLines(ans.Text))...)
+		}
+	} else {
+		out = append(out, "  "+p.fg(p.muted).Render("Closed without an answer"))
+		if it.CloseReason != "" {
+			out = append(out, field("Reason", tuiSafeText(it.CloseReason))...)
+		}
+	}
+	for _, l := range tuiWrap("The question is closed and the work that waited on it can go on.", w-4) {
+		out = append(out, "  "+p.fg(p.muted).Render(l))
+	}
+	return out
+}
+
+func (m *tuiModel) confirmBox(p palette, w, budget int) []string {
+	a := m.item.ans
+	inner := max(w-4, 8)
+	field := func(name, value string) []string { return tuiField(p, name, value, 7, inner-7) }
+	cut := func(lines []string) []string {
+		if len(lines) <= 1 {
+			return lines
+		}
+		first := lines[0]
+		return []string{ansi.Truncate(first, inner-1, "") + "…"}
+	}
+	var head, text, runs []string
+	if m.h >= 24 {
+		head = append(field("Task", tuiSafeText(m.item.wait.title))[:1], field("Answer", tuiAnswerWords(a.choice))...)
+	}
+	if a.text != "" {
+		text = field("Text", tuiSafeLines(a.text))
+	}
+	runs = field("Runs", tuiSafeLines(tuiAnswerCommand(m.item.wait.id, a.choice, a.text)))
+	var warn []string
+	for _, l := range tuiWrap(tuiAnswerWarning, inner) {
+		warn = append(warn, p.fg(p.wait).Render(l))
+	}
+	last := p.fg(p.accent).Render("y") + " send   " + p.fg(p.accent).Render("esc") + " back"
+	switch a.mode {
+	case ansSending:
+		last = p.fg(p.muted).Render("Sending the answer…")
+	case ansChecking:
+		last = p.fg(p.muted).Render("Reading what was recorded…")
+	}
+	total := func() int { return len(head) + len(text) + len(runs) + len(warn) + 1 + 2 }
+	for total() > budget {
+		switch {
+		case len(text) > 1:
+			text = cut(text)
+		case len(runs) > 1:
+			runs = cut(runs)
+		case len(text) > 0:
+			text = nil
+		case len(runs) > 0:
+			runs = nil
+		default:
+			budget = total()
+		}
+	}
+	rows := slices.Concat(head, text, runs, warn, []string{last})
+	return tuiBox(p, "Send this answer?", "", rows, w, len(rows)+2, p.accent)
+}

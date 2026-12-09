@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	kindSignOff = "sign-off"
 	kindWait    = "wait"
 	kindAsk     = "needs you"
 	kindBlocked = "blocked"
@@ -18,7 +19,10 @@ const (
 )
 
 // The words a task row shows (docs/api.md T11); a row not in this list shows none.
-const wordToDo = "to do"
+const (
+	wordToApprove = "to approve"
+	wordToDo      = "to do"
+)
 
 const (
 	goalWaiting = "waiting on you"
@@ -56,8 +60,8 @@ type tuiGoal struct {
 	tasks []tuiTask
 }
 
-// tuiData is what Home and Goals draw. waits are To do, working is Working now;
-// each is oldest first.
+// tuiData is what Home and Goals draw. waits are To approve (sign-offs) then
+// To do (the other waits), working is Working now; each is oldest first.
 type tuiData struct {
 	waits   []tuiWait
 	working []tuiWait
@@ -67,10 +71,12 @@ type tuiData struct {
 // homeBlock is the Home block a row belongs to.
 func homeBlock(kind string) int {
 	switch kind {
-	case kindWait, kindAsk:
+	case kindSignOff:
 		return 0
+	case kindWait, kindAsk:
+		return 1
 	}
-	return 1
+	return 2
 }
 
 func oldestFirst(rows []tuiWait) {
@@ -120,6 +126,9 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 			continue
 		}
 		kind := kindWait
+		if slices.Contains(gate.Tags, "sign-off") {
+			kind = kindSignOff
+		}
 		w := tuiWait{id: gate.ID, kind: kind, title: gate.Title, link: gate.AwaitID, created: gate.CreatedAt}
 		for _, r := range tasks {
 			if slices.Contains(r.item.After, gate.ID) {
@@ -203,6 +212,8 @@ func taskRow(r treeRow, gateWaits map[string]string, waitFor func(api.WorkItem, 
 		state = "waiting"
 		for _, id := range it.After {
 			switch gateWaits[id] {
+			case kindSignOff:
+				state, word = goalWaiting, wordToApprove
 			case kindWait:
 				state = goalWaiting
 				if word == "" {
@@ -236,7 +247,7 @@ func whoName(holder string) string {
 func (g tuiGoal) forYou() int {
 	n := 0
 	for _, t := range g.tasks {
-		if t.word == wordToDo {
+		if t.word == wordToDo || t.word == wordToApprove {
 			n++
 		}
 	}
@@ -297,7 +308,7 @@ func goalRank(state string) int {
 
 func (p palette) goalColor(state string) color.Color {
 	switch state {
-	case goalWaiting, wordToDo:
+	case goalWaiting, wordToDo, wordToApprove:
 		return p.wait
 	case goalBlocked:
 		return p.blocked
@@ -317,7 +328,7 @@ func waitSince(w tuiWait, now time.Time) string {
 	}
 	d := age(now.Sub(*w.created))
 	d = strings.TrimSuffix(d, " ago")
-	if w.kind != kindWait {
+	if w.kind != kindSignOff && w.kind != kindWait {
 		return "open " + d
 	}
 	return "waiting " + d

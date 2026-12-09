@@ -38,7 +38,7 @@ func (m *tuiModel) fetchList() tea.Cmd {
 
 func (m *tuiModel) fetch() tea.Cmd {
 	cmds := []tea.Cmd{m.fetchList()}
-	if m.screen == screenItem {
+	if m.screen == screenItem && m.item.ans.mode != ansDone {
 		cmds = append(cmds, m.showCmd(m.item.wait))
 	}
 	if m.screen == screenGoal {

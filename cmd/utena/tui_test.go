@@ -69,17 +69,21 @@ func tuiFixture() api.WorkListResponse {
 }
 
 type tuiFake struct {
-	docs    map[string][]byte
-	docErrs map[string]error
-	reads   []string
-	ctxs    []context.Context
-	lists   int
-	shows   []string
-	list    api.WorkListResponse
-	listErr error
-	showFn  func(id string) (api.WorkShowResponse, error)
-	opens   []string
-	openErr error
+	docs     map[string][]byte
+	docErrs  map[string]error
+	reads    []string
+	ctxs     []context.Context
+	lists    int
+	shows    []string
+	list     api.WorkListResponse
+	listErr  error
+	showFn   func(id string) (api.WorkShowResponse, error)
+	answers  [][3]string
+	answerFn func(id, answer, text string) error
+	opens    []string
+	openErr  error
+	edits    [][2]string
+	editMsg  tuiEditMsg
 }
 
 func (f *tuiFake) source() tuiSource {
@@ -95,6 +99,17 @@ func (f *tuiFake) source() tuiSource {
 				return f.showFn(id)
 			}
 			return api.WorkShowResponse{Item: api.WorkItem{ID: id}}, nil
+		},
+		answer: func(_ context.Context, id, answer, text string) error {
+			f.answers = append(f.answers, [3]string{id, answer, text})
+			if f.answerFn != nil {
+				return f.answerFn(id, answer, text)
+			}
+			return nil
+		},
+		edit: func(_ context.Context, editor, text string) tea.Cmd {
+			f.edits = append(f.edits, [2]string{editor, text})
+			return func() tea.Msg { return f.editMsg }
 		},
 		open: func(_ context.Context, url string) error {
 			f.opens = append(f.opens, url)
@@ -476,32 +491,3 @@ func TestTUIModel_TheBackgroundAnswerPicksLightOrDark(t *testing.T) {
 type lightColor struct{}
 
 func (lightColor) RGBA() (r, g, b, a uint32) { return 0xffff, 0xffff, 0xffff, 0xffff }
-
-func typeLine(m *tuiModel, s string) {
-	for _, r := range s {
-		if r == ' ' {
-			press(m, "space")
-			continue
-		}
-		press(m, string(r))
-	}
-}
-
-func slicesIndexWait(ws []tuiWait, id string) int {
-	for i, w := range ws {
-		if w.id == id {
-			return i
-		}
-	}
-	return -1
-}
-
-func openGateWait(t *testing.T, f *tuiFake, w, h int) *tuiModel {
-	t.Helper()
-	m := newTestModel(f, tuiOptions{}, w, h)
-	settle(m, press(m, "enter"))
-	if m.screen != screenItem || m.item.wait.id != "ut-g3" {
-		t.Fatalf("not on ut-g3: %v %s", m.screen, m.item.wait.id)
-	}
-	return m
-}

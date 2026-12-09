@@ -44,6 +44,8 @@ func (m *tuiModel) itemFoot(p palette, w int) string {
 	wt := m.item.wait
 	var parts []string
 	switch wt.kind {
+	case kindSignOff:
+		parts = append(parts, "You approve this")
 	case kindWait, kindAsk:
 		parts = append(parts, "You do this")
 	case kindBlocked:
@@ -64,7 +66,7 @@ func tuiSafeLines(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-func (m *tuiModel) itemParts(p palette, w int) (head, mid, foot []string) {
+func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) {
 	wt := m.item.wait
 	for _, l := range tuiWrap(wt.title, w-2) {
 		head = append(head, " "+p.bold().Render(l))
@@ -72,7 +74,7 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, foot []string) {
 	head = append(head, "")
 	if notes := tuiSafeLines(m.item.notes); strings.TrimSpace(notes) != "" {
 		title := "NOTES"
-		if wt.kind == kindWait {
+		if wt.kind == kindSignOff || wt.kind == kindWait {
 			title = "WHAT IS ASKED"
 		}
 		mid = append(mid, tuiRuled(p, title, w))
@@ -81,6 +83,9 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, foot []string) {
 	}
 	mid = append(mid, tuiRuled(p, "LINKS", w))
 	mid = append(mid, tuiIndent(m.linkLines(p, w-2))...)
+	if n := len(m.notes[wt.id]); n > 0 && wt.kind == kindSignOff {
+		mid = append(mid, "", " "+p.fg(p.accent).Render("✎")+" "+p.fg(p.muted).Render(tuiNoteCount(n, "draft")+" · a or c sends them"))
+	}
 	if deps := m.openDeps(); len(deps) > 0 {
 		mid = append(mid, "")
 		for _, l := range tuiWrap("⊘ "+strings.Join(deps, ", "), w-2) {
@@ -88,24 +93,25 @@ func (m *tuiModel) itemParts(p palette, w int) (head, mid, foot []string) {
 		}
 		mid = append(mid, m.legend(p, w)...)
 	}
-	foot = []string{m.itemFoot(p, w)}
-	return head, mid, foot
+	answer = m.answerArea(p, w, bh-len(head)-1)
+	answer = append(answer, m.itemFoot(p, w))
+	return head, mid, answer
 }
 
-func (m *tuiModel) itemRoom(head, foot []string, bh int) int {
-	return max(bh-len(head)-len(foot), 0)
+func (m *tuiModel) itemRoom(head, answer []string, bh int) int {
+	return max(bh-len(head)-len(answer), 0)
 }
 
 func (m *tuiModel) itemMaxScroll() int {
 	p := m.palette()
 	bh := m.bodyHeight(p)
-	head, mid, foot := m.itemParts(p, m.w)
-	return max(len(mid)-m.itemRoom(head, foot, bh), 0)
+	head, mid, answer := m.itemParts(p, m.w, bh)
+	return max(len(mid)-m.itemRoom(head, answer, bh), 0)
 }
 
 func (m *tuiModel) viewItem(p palette, w, bh int) []string {
-	head, mid, foot := m.itemParts(p, w)
-	room := m.itemRoom(head, foot, bh)
+	head, mid, answer := m.itemParts(p, w, bh)
+	room := m.itemRoom(head, answer, bh)
 	if room < 1 {
 		mid = nil
 	} else if len(mid) > room {
@@ -118,10 +124,10 @@ func (m *tuiModel) viewItem(p palette, w, bh int) []string {
 		}
 	}
 	lines := append(head, mid...)
-	for len(lines) < bh-len(foot) {
+	for len(lines) < bh-len(answer) {
 		lines = append(lines, "")
 	}
-	out := append(lines, foot...)
+	out := append(lines, answer...)
 	for i, l := range out {
 		out[i] = ansi.Truncate(l, w, "")
 	}

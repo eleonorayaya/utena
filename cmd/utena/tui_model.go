@@ -24,7 +24,9 @@ type tuiSource struct {
 	list    func(ctx context.Context, q api.WorkQuery) (api.WorkListResponse, error)
 	show    func(ctx context.Context, id string) (api.WorkShowResponse, error)
 	readDoc func(ctx context.Context, path string) ([]byte, error)
+	answer  func(ctx context.Context, id, answer, text string) error
 	open    func(ctx context.Context, url string) error
+	edit    func(ctx context.Context, editor, text string) tea.Cmd
 
 	artifacts    func(ctx context.Context, id string) ([]api.Artifact, error)
 	readArtifact func(ctx context.Context, a api.Artifact) ([]byte, error)
@@ -37,6 +39,7 @@ type tuiOptions struct {
 	noColor bool
 	home    string
 	cwd     string
+	editor  string
 }
 
 type tuiListMsg struct {
@@ -70,6 +73,7 @@ type tuiItem struct {
 	showErr   string
 	docFail   string
 	link      int
+	ans       tuiAnswer
 	artifacts []api.Artifact
 	artErr    string
 }
@@ -122,6 +126,8 @@ type tuiModel struct {
 	item      tuiItem
 	goalItem  tuiItem
 	docFrom   tuiScreen
+	// notes are the margin notes by item id, kept until the answer is sent or the TUI exits.
+	notes map[string][]tuiNote
 	// goalViaItem is set when the Goal page was opened by o from an Item: esc goes back to that Item.
 	goalViaItem bool
 	scroll      int
@@ -150,7 +156,7 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 	return &tuiModel{
 		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
-		expanded: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
+		expanded: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, notes: map[string][]tuiNote{}, after: tea.Tick,
 	}
 }
 
@@ -174,26 +180,40 @@ func (m *tuiModel) matches(area tuiScreen, title, notes string) bool {
 	return strings.Contains(strings.ToLower(title), f) || strings.Contains(strings.ToLower(notes), f)
 }
 
-// visHome is the rows Home shows in its two blocks: To do, Working now.
-func (m *tuiModel) visHome() (todo, working []tuiWait) {
+// visHome is the rows Home shows in its three blocks: To approve, To do, Working now.
+func (m *tuiModel) visHome() (approve, todo, working []tuiWait) {
 	for _, w := range m.data.waits {
 		if !m.matches(screenNow, w.title, "") {
 			continue
 		}
-		todo = append(todo, w)
+		if homeBlock(w.kind) == 0 {
+			approve = append(approve, w)
+		} else {
+			todo = append(todo, w)
+		}
 	}
 	for _, w := range m.data.working {
 		if m.matches(screenNow, w.title, "") {
 			working = append(working, w)
 		}
 	}
-	return todo, working
+	return approve, todo, working
 }
 
 // visWaits is the one flat list the cursor walks, in block order.
 func (m *tuiModel) visWaits() []tuiWait {
-	t, w := m.visHome()
-	return slices.Concat(t, w)
+	a, t, w := m.visHome()
+	return slices.Concat(a, t, w)
+}
+
+func (m *tuiModel) countKind(kind string) int {
+	n := 0
+	for _, w := range m.data.waits {
+		if w.kind == kind {
+			n++
+		}
+	}
+	return n
 }
 
 // openTasks is the task rows shown under g: none while it is collapsed. A task
@@ -423,6 +443,18 @@ func (m *tuiModel) reconcileItem(fromDoc bool) tea.Cmd {
 		m.setWait(w)
 		return nil
 	}
+	if m.item.wait.kind == kindSignOff {
+		switch m.item.ans.mode {
+		case ansText, ansConfirm:
+			return m.checkVanished(false)
+		case ansKeys:
+			if fromDoc {
+				return m.checkVanished(true)
+			}
+		case ansSending, ansChecking, ansDone, ansGone, ansNoAction:
+			return nil
+		}
+	}
 	m.leaveToList()
 	return nil
 }
@@ -451,6 +483,9 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.rerenderCmd()
 	case tuiDocMsg:
 		return m, m.docReply(msg)
+	case tuiEditMsg:
+		m.editReply(msg)
+		return m, nil
 	case tuiOpenMsg:
 		m.openReply(msg)
 		return m, nil
@@ -458,7 +493,16 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.tick(msg)
 	case tuiListMsg:
 		return m, m.listReply(msg)
+	case tuiAnswerMsg:
+		return m, m.answerReply(msg)
+	case tea.PasteMsg:
+		if m.answerTyping() || m.noteTyping() {
+			m.item.ans.add(msg.Content)
+		}
 	case tuiShowMsg:
+		if ok, cmd := m.answerChecked(msg); ok {
+			return m, cmd
+		}
 		it := &m.item
 		switch {
 		case msg.gen != m.showGen:
@@ -486,12 +530,15 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	m.warning, m.notice, m.docErr = "", "", ""
+	m.warning, m.notice, m.docErr, m.item.ans.err = "", "", "", ""
 	if m.filtering {
 		return m.filterKey(k)
 	}
 	if m.screen == screenDoc && m.doc.typing {
 		return m.docTypeKey(k)
+	}
+	if m.answerTyping() || m.noteTyping() {
+		return m.answerTextKey(k)
 	}
 	switch {
 	case key.Matches(k, m.keys.quit):
@@ -511,6 +558,8 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, m.keys.refresh):
 		m.item.docFail = ""
 		return m, m.fetch()
+	case m.answerLocked():
+		return m.answerLockedKey(k)
 	case key.Matches(k, m.keys.toNow):
 		m.goTo(screenNow)
 		return m, nil
@@ -641,6 +690,7 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
 		return m, m.openArtifact(&m.item, int(k.Text[0]-'1'))
+	case m.answerStart(k):
 	case key.Matches(k, m.keys.goal):
 		if g, ok := m.goalByID(m.item.wait.goal.ID); ok {
 			return m, m.enterGoal(g, true)
@@ -654,9 +704,9 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveLink(-1)
 	case key.Matches(k, m.keys.copy):
 		return m, m.copySelected()
-	case key.Matches(k, m.keys.up):
+	case key.Matches(k, m.keys.up) && m.itemWalks():
 		return m, m.openItem(m.itemPos()-1, m.from)
-	case key.Matches(k, m.keys.down):
+	case key.Matches(k, m.keys.down) && m.itemWalks():
 		return m, m.openItem(m.itemPos()+1, m.from)
 	case key.Matches(k, m.keys.pageUp):
 		m.scroll = max(m.scroll-page, 0)
@@ -680,6 +730,10 @@ func (m *tuiModel) enterGoal(g tuiGoal, viaItem bool) tea.Cmd {
 	return m.showCmd(m.goalItem.wait)
 }
 
+func (m *tuiModel) itemWalks() bool {
+	return m.item.ans.mode == ansKeys || m.item.ans.mode == ansNoAction
+}
+
 func (m *tuiModel) openItem(i int, from tuiScreen) tea.Cmd {
 	m.from = from
 	list := m.itemList()
@@ -699,14 +753,4 @@ func (m *tuiModel) openItem(i int, from tuiScreen) tea.Cmd {
 	m.scroll = 0
 	m.item = tuiItem{wait: list[i]}
 	return m.showCmd(list[i])
-}
-
-// leaveToList goes back to the list the open Item came from, with a notice.
-func (m *tuiModel) leaveToList() {
-	m.screen = m.from
-	m.notice = "that item is no longer listed"
-	if m.from == screenNow && homeBlock(m.item.wait.kind) < 1 {
-		m.notice = "that item no longer waits on you"
-	}
-	m.syncCursors()
 }
