@@ -544,7 +544,12 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 	if err := work.ValidateID(id); err != nil {
 		return api.WorkItem{}, work.AppError(err)
 	}
-	if c.IsAgent() {
+	it, err := s.work.Show(ctx, c.Actor, id)
+	if err != nil {
+		return api.WorkItem{}, work.AppError(err)
+	}
+	heldByCaller := it.Type == "task" && it.Assignee == c.Actor && !it.Marked()
+	if c.IsAgent() && !heldByCaller {
 		goals, err := s.List(ctx, c.Workspace)
 		if err != nil {
 			return api.WorkItem{}, err
@@ -553,11 +558,6 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 			return api.WorkItem{}, rule("%s is not in a goal given to workspace %s", id, c.Workspace)
 		}
 	}
-	it, err := s.work.Show(ctx, c.Actor, id)
-	if err != nil {
-		return api.WorkItem{}, work.AppError(err)
-	}
-	heldByCaller := it.Type == "task" && it.Assignee == c.Actor && !it.Marked()
 	if !heldByCaller {
 		reason := it.NotReady()
 		if reason == "" {

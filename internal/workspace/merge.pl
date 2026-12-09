@@ -2,6 +2,7 @@
 # Arguments: the checkout paths. Run as: perl -e "$program" CHECKOUT...
 use strict; use warnings;
 use JSON::PP;
+use Cwd ();
 
 my $c = JSON::PP->new->canonical;
 my (%leaf, @order);
@@ -65,11 +66,52 @@ sub flat {
     elsif (ref $v ne 'ARRAY') { $leaf{join "\x1f", @$path}{$name} = $c->encode([$v]) }
 }
 
-my $out = {};
-for my $dir (sort @ARGV) {
+# A checkout made by "workspace checkout" is a worktree of a bare repo under $HOME/utena/repos, and
+# the sandbox refuses writes to that repo. Its shared dir is derived from the .git file, never from git
+# (the files git would read are agent-writable), and accepted only inside that tree. Returns the
+# sandbox entries, or nothing for a plain folder or clone (no .git file) or a refused one (with a line).
+my $repos;
+sub git_entries {
+    my ($dir) = @_;
+    -f "$dir/.git" or return;
+    my $refuse = sub { warn "utena: $dir: git dir not allowed ($_[0])\n"; return };
+    open my $fh, '<', "$dir/.git" or return $refuse->('cannot read .git');
+    my @lines = <$fh>;
+    close $fh;
+    @lines == 1 && $lines[0] =~ /^gitdir: (.+?)\r?\n?\z/ or return $refuse->('.git is not one gitdir line');
+    my $path = $1;
+    $path = "$dir/$path" unless $path =~ m{^/};
+    unless (defined $repos) {
+        my $home = $ENV{HOME};
+        $repos = defined $home && length $home ? (Cwd::realpath("$home/utena/repos") // '') : '';
+    }
+    length $repos or return $refuse->('HOME has no utena/repos');
+    my $git = Cwd::realpath($path);
+    defined $git or return $refuse->('cannot resolve it');
+    $git =~ m{^\Q$repos\E/([^/]+\.git)/worktrees/[^/]+\z} or return $refuse->("outside $repos");
+    # JSON::PP's encode_json encodes characters to UTF-8, so these byte strings are decoded first (as $abs is).
+    my @entries = ("$repos/$1", $git);
+    utf8::decode($_) for @entries;
+    return @entries;
+}
+
+sub add_entries {
+    my ($x, $common, $git) = @_;
+    $x->{sandbox} = {} unless ref $x->{sandbox} eq 'HASH';
+    my $fs = $x->{sandbox}{filesystem} = ref $x->{sandbox}{filesystem} eq 'HASH' ? $x->{sandbox}{filesystem} : {};
+    my %add = (allowWrite => [$common], denyWrite => ["$common/hooks", "$common/config", "$git/config.worktree"]);
+    for my $kind (sort keys %add) {
+        $fs->{$kind} = [] unless ref $fs->{$kind} eq 'ARRAY';
+        push @{ $fs->{$kind} }, @{ $add{$kind} };
+    }
+}
+
+# A checkout's settings file as a hash, or nothing (with a line when the file is there but unusable).
+sub settings_of {
+    my ($dir) = @_;
     my $file = "$dir/.claude/settings.json";
-    -f $file or next;
-    open my $fh, '<', $file or do { warn "utena: $file is not applied (cannot read it)\n"; next };
+    -f $file or return;
+    open my $fh, '<', $file or do { warn "utena: $file is not applied (cannot read it)\n"; return };
     my $text = do { local $/; <$fh> };
     # Conflicts are judged on the file as written, so a value that is the same template in two repos is no conflict.
     my $written = eval { decode_json($text) };
@@ -80,13 +122,26 @@ for my $dir (sort @ARGV) {
     $q =~ s/^\["|"\]$//g;
     $text =~ s/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR\b/$q/g;
     my $x = eval { decode_json($text) };
-    ref $x eq 'HASH' or do { warn "utena: $file is not applied (not a JSON object)\n"; next };
-    (my $name = $dir) =~ s{.*/}{};
+    ref $x eq 'HASH' or do { warn "utena: $file is not applied (not a JSON object)\n"; return };
+    return ($x, $written);
+}
+
+my $out = {};
+for my $dir (sort @ARGV) {
+    my ($x, $written) = settings_of($dir);
+    my @git = git_entries($dir);
+    next unless $x || @git;
     my $abs = $dir;
     utf8::decode($abs);
-    anchor_paths($x, $abs);
-    push @order, $name;
-    flat($written, [], $name);
+    if ($x) {
+        anchor_paths($x, $abs);
+        (my $name = $dir) =~ s{.*/}{};
+        push @order, $name;
+        flat($written, [], $name);
+    } else {
+        $x = {};
+    }
+    add_entries($x, @git) if @git;
     $out = merge($out, $x);
 }
 
