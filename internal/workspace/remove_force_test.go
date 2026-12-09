@@ -1,6 +1,7 @@
 package workspace_test
 
 import (
+	"context"
 	"os"
 	"slices"
 	"strings"
@@ -83,6 +84,23 @@ func TestServiceRemove_PlainCloneListsEveryFindingAndForceDeletesIt(t *testing.T
 	}
 	if out := git(t, e.home, e.path("repos", "api.git"), "worktree", "list", "--porcelain"); strings.Count(out, "worktree ") != 1 {
 		t.Errorf("registration remains: %s", out)
+	}
+}
+
+func TestServiceRemove_ForceReturnsTheFindingsItDeleted(t *testing.T) {
+	t.Parallel()
+
+	e := newEnv(t)
+	e.newWS("demo", workspace.CheckoutOptions{Repo: e.source("api")})
+	e.commit("demo", "api")
+
+	_, findings, err := e.service.Remove(context.Background(), "", "", "demo", true, &workspace.FakeClaims{})
+
+	if err != nil || !strings.Contains(findings, "api: 1 commits not on any remote") {
+		t.Fatalf("findings %q, err %v", findings, err)
+	}
+	if e.exists("workspaces", "demo") || e.exists(".rm-findings.demo") {
+		t.Error("workspace or findings file remains")
 	}
 }
 
