@@ -89,7 +89,10 @@ sub git_entries {
     my $git = Cwd::realpath($path);
     defined $git or return $refuse->('cannot resolve it');
     $git =~ m{^\Q$repos\E/([^/]+\.git)/worktrees/[^/]+\z} or return $refuse->("outside $repos");
-    return ("$repos/$1", $git);
+    # JSON::PP's encode_json encodes characters to UTF-8, so these byte strings are decoded first (as $abs is).
+    my @entries = ("$repos/$1", $git);
+    utf8::decode($_) for @entries;
+    return @entries;
 }
 
 sub add_entries {

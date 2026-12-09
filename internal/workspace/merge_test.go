@@ -328,6 +328,21 @@ func TestMergeProgram_AWorktreeOfASharedRepoGetsItsGitDirWritableWithHooksAndCon
 	assert.Empty(t, stderr)
 }
 
+func TestMergeProgram_ANonAsciiHomeGivesTheRealPathsNotDoubleEncodedOnes(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	e.home = filepath.Join(e.root, "hömé")
+	bare := e.bareRepo("proj")
+	dir, gitdir := e.worktree(bare, "aa", "")
+
+	got, stderr := e.merge(dir)
+
+	allow, deny := gitEntries(t, got)
+	assert.Equal(t, []string{bare}, allow)
+	assert.Equal(t, []string{bare + "/hooks", bare + "/config", gitdir + "/config.worktree"}, deny)
+	assert.Empty(t, stderr)
+}
+
 func TestMergeProgram_AWorktreeWithNoSettingsFileGetsTheSameEntries(t *testing.T) {
 	t.Parallel()
 	e := newMergeEnv(t)
