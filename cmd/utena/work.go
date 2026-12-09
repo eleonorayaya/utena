@@ -154,7 +154,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 	var project, parent string
 	var after, tags []string
 	cmd := &cobra.Command{
-		Use:   "new TITLE (-p PROJECT | --parent ID [--after ID]... [--tag TAG]...)",
+		Use:   "new TITLE (-p PROJECT [--after ID]... | --parent ID [--after ID]... [--tag TAG]...)",
 		Short: "Make a goal in a project, or a task under a goal (a subtask under a task)",
 		Args:  exactlyOne("TITLE"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -175,8 +175,8 @@ func newWorkNew(e workCtx) *cobra.Command {
 				}
 			}
 			if parent == "" {
-				if len(after) > 0 || len(tags) > 0 {
-					return workUsage(cmd, step, "--after and --tag go with --parent")
+				if len(tags) > 0 {
+					return workUsage(cmd, step, "--tag goes with --parent")
 				}
 				if project == "" {
 					return workUsage(cmd, step, "a goal needs -p PROJECT")
@@ -199,7 +199,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 	addCaller(cmd, &c)
 	cmd.Flags().StringVarP(&project, "project", "p", "", "project of a new goal (or the parent's, as a check)")
 	cmd.Flags().StringVar(&parent, "parent", "", "make a task under this goal, or a subtask under this task")
-	cmd.Flags().StringArrayVar(&after, "after", nil, "the task waits for this item (repeatable)")
+	cmd.Flags().StringArrayVar(&after, "after", nil, "the goal or task waits for this item (repeatable)")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "a tag for the task (repeatable)")
 	return cmd
 }
@@ -684,8 +684,8 @@ func newWorkEdit(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&title, "title", "", "the new title")
-	cmd.Flags().StringArrayVar(&after, "after", nil, "make the task wait for this item (repeatable)")
-	cmd.Flags().StringArrayVar(&noAfter, "no-after", nil, "stop the task waiting for this item (repeatable)")
+	cmd.Flags().StringArrayVar(&after, "after", nil, "make the goal or task wait for this item (repeatable)")
+	cmd.Flags().StringArrayVar(&noAfter, "no-after", nil, "stop the goal or task waiting for this item (repeatable)")
 	return cmd
 }
 

@@ -107,8 +107,8 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 		return "", work.AppError(err)
 	}
 	if req.Parent == "" {
-		if len(req.After) > 0 || len(req.Tags) > 0 {
-			return "", invalid("after and tags go with a parent")
+		if len(req.Tags) > 0 {
+			return "", invalid("tags go with a parent")
 		}
 		if req.Project == "" {
 			return "", invalid("a goal needs a project")
@@ -116,7 +116,7 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 		if _, err := s.projects.Named(ctx, req.Project); err != nil {
 			return "", err
 		}
-		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project)
+		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project, req.After)
 		return id, work.AppError(err)
 	}
 	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, req.After, req.Tags)
@@ -364,7 +364,13 @@ func (s *Service) claimReady(ctx context.Context, actor, id string) error {
 	if err != nil {
 		return work.AppError(err)
 	}
-	if reason := it.NotReady(); reason != "" {
+	reason := it.NotReady()
+	if reason == "" {
+		if reason, err = s.work.GoalWait(ctx, Owner.Actor, it); err != nil {
+			return work.AppError(err)
+		}
+	}
+	if reason != "" {
 		return rule("%s is not ready: %s", id, reason)
 	}
 	return work.AppError(s.work.Claim(ctx, actor, id))
@@ -395,8 +401,16 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 		return api.WorkItem{}, work.AppError(err)
 	}
 	heldByCaller := it.Type == "task" && it.Assignee == c.Actor
-	if reason := it.NotReady(); reason != "" && !heldByCaller {
-		return api.WorkItem{}, rule("%s is not ready: %s", id, reason)
+	if !heldByCaller {
+		reason := it.NotReady()
+		if reason == "" {
+			if reason, err = s.work.GoalWait(ctx, c.Actor, it); err != nil {
+				return api.WorkItem{}, work.AppError(err)
+			}
+		}
+		if reason != "" {
+			return api.WorkItem{}, rule("%s is not ready: %s", id, reason)
+		}
 	}
 	if err := s.work.Claim(ctx, c.Actor, id); err != nil {
 		return api.WorkItem{}, work.AppError(err)
