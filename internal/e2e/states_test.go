@@ -60,7 +60,7 @@ func init() {
 			assert.Equal(t, state, stateOf(t, res.Stdout, id), id)
 		}
 		assert.NotRegexp(t, `(?m)^goal\b`, res.Stdout, "goal is a type, never a state")
-		assert.Equal(t, [][]string{e.BdCall("owner", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, e.BdCalls())
+		assert.Equal(t, [][]string{e.BdCall(osActor(t), "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, e.BdCalls())
 	})
 
 	add("states: a task under a waiting goal and a paused item are waiting", func(t *testing.T, e *env) {
