@@ -21,11 +21,11 @@ You build a signed-off spec, as one draft PR into `next`.
 
 A draft PR into `next`. Its description lists every "Done when" item with the output that proves it, and every choice the spec left open. If you stopped on something unexpected, put that in the description instead.
 
-Close your task with `utena work close ID --reason '<reason>'`. The reason is what the task's notes give: the PR's URL for a build, `DONE` for a fix, `DONE <head commit>` for a simplify. Then you're done.
+Finish your task with `utena work done ID --reason '<reason>'`. The reason is what the task's notes give: the PR's URL for a build, `DONE` for a fix, `DONE <head commit>` for a simplify. Then you're done.
 
 ## Launch and task
 
-The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent new <ws>.implementer --tag implementer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and close it.
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent new <ws>.implementer --tag implementer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and mark it done.
 
 > You are the implementer. Follow docs/roles/implementer.md exactly, in the workspace checkout <repo>, on branch <branch> from origin/next, for the task directory <task dir>.
 > Work only inside <repo>, and read <task dir>, in <artifacts>.

@@ -3,21 +3,20 @@
 Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree; no ID, all filters optional: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` is done and waiting for its approver, which `work ls` shows as state `approval`), `--assignee me` (`--mine --state ready` is what you can take now). It prints at most 100 items: add `-p PROJECT` or `--tag TAG` (the brief names the project) so nothing is cut off. `utena work show ID` shows one item: notes, close reason, tasks.
 
 ## Do your task
-1. `utena work take ID` claims the task you were given (an id in your brief or start message: use it; harmless if it is already yours); it prints `ID<TAB>TITLE`. `utena work ls --assignee me` lists what you hold. A bare `utena work take` works only for an agent started with `--tag`. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" but `utena work show ID` says you hold it: go on.
+1. `utena work take ID` claims the task you were given (an id from your brief: use it; harmless if already yours); it prints `ID<TAB>TITLE`. `utena work ls --assignee me` lists what you hold. A bare `utena work take` works only for an agent started with `--tag`, so when agents share a tag give each its ID. Nothing printed: end your turn. "not in a goal given to workspace WS" but `utena work show ID` says you hold it: go on.
 2. `utena work show ID`: the notes say what to do and where.
-3. Record progress: `utena work note ID 'one line'`. A note is one line: a newline is refused (exit 2). Split text into several notes; quote with `'\''`.
+3. Record progress: `utena work note ID 'one line'` (a newline is refused, exit 2: split into several notes; quote with `'\''`).
 4. Finish: attach the document you made, `utena artifact new ID PATH`, then `utena work done ID --reason 'END LINE'`. The reason is a flag, one line, about 255 characters at most. Detail goes in notes. It is the end line your task's notes ask for (if they name none, a short outcome such as `DONE`); end your turn with the same line. With an approver the task waits (state `approval`): the approver runs `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'` and the task is yours again (`take` it; `work show ID` has the note). Approver `none`: done closes it. Open subtasks block it. A line in your pane is not enough: done is how whoever gave you the task learns you are finished.
 5. Not done: never mark done. `utena work pause ID 'what is missing'`, then end your turn. Marking done releases whatever waits on the task.
 6. Waiting for an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until that id is closed. One line, at most 255 characters. End your turn with one line (the wait id, what you asked): don't poll. A review a person must make is not a wait: attach the document and `work done`; they approve or send back.
 
 ## Create and split
-- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...` (the approver is you unless set, only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`; tasks go under the goal unless your brief says so; `--after` waits for that item; repeatable; change later with `utena work edit ID --after ID`, `utena work edit ID --no-after ID` or `utena work edit ID --title 'TEXT'`). Each prints the new id.
-- Requirements go in notes.
-- `utena work tag ID TAG` adds a tag (`--rm` removes).
+- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...` (the approver is you unless set, only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`; tasks go under the goal unless your brief says so; `--after` waits for that item; repeatable; change later with `utena work edit ID --after ID`, `utena work edit ID --no-after ID` or `utena work edit ID --title 'TEXT'`). Each prints the new id: capture it from stdout only, never with `2>&1`, and stop on a non-zero exit before using it.
+- - `utena work tag ID TAG` adds a tag (`--rm` removes).
 
 ## Hand out work
 1. The goal must be given to a workspace first: `utena work assign GOAL WS.NAME`. Assigning a task of an ungiven goal fails ("ID is inside GOAL; give the goal"); `work take` fails "not in a goal given to workspace WS".
-2. Then give the task to an agent of that workspace: `utena work assign TASK WS.NAME` (the agent must have been started with `utena agent new`; a bare pane is "not in workspace WS on the utena server"). A person: `utena work assign TASK person:NAME` (or `me`).
+2. Then give the task to an agent of that workspace: `utena work assign TASK WS.NAME` (start the agent first with `utena agent new`, then assign; a bare pane is "not in workspace WS on the utena server"). A person: `utena work assign TASK person:NAME` (or `me`).
 3. Refusals: "is not ready: it is a goal, not a task" (goals go to a workspace without NAME); "it waits for ID" (close or wait for that first); "its status is in_progress" (`utena work release ID` gives a task back or a goal back from its workspace).
 4. Tell the agent its task id and where to read: the notes. See the agents skill for the message.
 - Told to get agents to do tasks: start utena agents (`utena agent new`) and assign each its task. A subagent of your own tool (Agent/Task) is not a utena agent: nothing tracks it and a task can't be assigned to it.
@@ -36,7 +35,7 @@ Approver: what waits for you is `utena work ls --approver me --state done`. Read
 ## Finishing a goal
 - `utena work done GOAL` after its tasks are done; its approver approves. A task that is still open or held: `utena work close ID --force --reason 'WHY'` (a person, tasks only) cancels it.
 - A goal stays given to its workspace after it closes: `utena work release GOAL` before the workspace is removed (Clean up in the agents skill).
-- A pull request your task asks for is a draft (`gh pr create --draft`); leave marking it ready to whoever asked.
+- A pull request your task asks for is a draft (`gh pr create --draft`).
 
 ## Move a goal (only when the user asks)
 `utena work move ID -p PROJECT` moves a goal to another project.
