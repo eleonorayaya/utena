@@ -188,10 +188,11 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				defer cancel()
 				warnOpenSignOffs(warnCtx, logger, workClient)
 			}()
-			grants := grant.NewStore(db)
-			projects := project.NewService(project.NewStore(db), hosts, repos, workClient, grants)
-			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people, grants)
-			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue(), grants)
+			grantStore := grant.NewStore(db)
+			projects := project.NewService(project.NewStore(db), hosts, repos, workClient, grantStore)
+			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people, grantStore)
+			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue(), grantStore)
+			grants := grant.NewService(grantStore, rosters, func() time.Time { return time.Now().UTC() })
 			controllers := []server.Controller{
 				health.NewController(health.NewService(health.Database(db), health.Check{Name: "work", Probe: workAPI}, health.Check{Name: "artifacts", Probe: artifacts}), logger),
 				host.NewController(hosts, logger),
@@ -201,6 +202,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				assignment.NewController(assignments, logger),
 				assignment.NewWorkController(assignments, logger),
 				artifact.NewController(artifacts, logger),
+				grant.NewController(grants, assignments.Actor, logger),
 			}
 			var auth server.Authenticator = server.NewTokenAuth(token)
 			if oidcMode {

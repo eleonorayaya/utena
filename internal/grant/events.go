@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	resourceWork      = "work"
 	resourceProjects  = "projects"
 	resourceArtifacts = "artifacts"
 )

@@ -121,6 +121,11 @@ func (s *Service) Caller(ctx context.Context, header string) (Caller, error) {
 	return Caller{Actor: ws + "." + agent, Workspace: ws, Agent: agent, Tags: a.Tags}, nil
 }
 
+func (s *Service) Actor(ctx context.Context, header string) (string, error) {
+	c, err := s.Caller(ctx, header)
+	return c.Actor, err
+}
+
 func items(list []work.Item) []api.WorkItem {
 	out := make([]api.WorkItem, len(list))
 	for i, it := range list {
