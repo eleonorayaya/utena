@@ -346,7 +346,7 @@ func TestTUIModel_FilterAppliesToGoalsAndMatchesTaskNotes(t *testing.T) {
 	viewHas(t, plain(m), "TASKS  1")
 }
 
-func TestTUIModel_ChangedRowsGetAStarUntilTheCursorReachesThem(t *testing.T) {
+func TestTUIModel_ChangedRowsGetNoStar(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture()}
@@ -364,16 +364,9 @@ func TestTUIModel_ChangedRowsGetAStarUntilTheCursorReachesThem(t *testing.T) {
 	changed.WaitingOn = append(changed.WaitingOn, api.WorkItem{ID: "ut-gz", Title: "Waiting for a decision", Type: "gate", Status: "open", AwaitType: api.AwaitPause})
 	f.list = changed
 	settle(m, press(m, "r"))
-	viewHas(t, plain(m), "* ▸ Dashboard")
-	for range 4 {
-		press(m, "down")
+	if strings.Contains(plain(m), "* ▸") {
+		t.Errorf("a changed row gets no * (one needs-you signal, nothing in column 0)\n%s", plain(m))
 	}
-	equal(t, "ut-p5", m.goals.id)
-	view := plain(m)
-	if strings.Contains(view, "* ▸") {
-		t.Errorf("the star stays after the cursor reached the row\n%s", view)
-	}
-	viewHas(t, view, "› ▸ Dashboard")
 }
 
 func TestTUIModel_TheGoalPageGoesBackToGoalsWhenTheGoalVanishes(t *testing.T) {
@@ -463,7 +456,8 @@ func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	press(m, "g")
 	view := plain(m)
-	viewHas(t, view, "9 Tasks open · 3 for you")
+	viewHas(t, view, "Tasks open")
+	assert.NotContains(t, view, "for you", "a goal row carries no count of what is for me")
 	press(m, "space")
 	assert.NotContains(t, plain(m), tuiWaitsLegend)
 	press(m, "enter")
@@ -473,7 +467,7 @@ func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 		"Task ut-l1.1": "",
 		"Task ut-l1.2": "●",
 		"Task ut-l1.3": "●",
-		"Task ut-l1.5": "paused",
+		"Task ut-l1.5": "",
 		"Task ut-l1.6": "to approve",
 		"Task ut-l1.8": "to do",
 		"Task ut-l1.9": "to do",
@@ -492,9 +486,11 @@ func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "working")
 	assert.Contains(t, lookRow(t, view, "Task ut-l1.2"), "agent")
 	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "ws.")
-	assert.Contains(t, lookRow(t, view, "Task ut-l1.3"), "ann")
+	assert.Contains(t, lookRow(t, view, "Task ut-l1.3"), "you")
 	assert.NotContains(t, lookRow(t, view, "Task ut-l1.3"), "person:")
 	assert.Contains(t, lookRow(t, view, "Task ut-l1.5"), "stuck")
+	assert.NotContains(t, lookRow(t, view, "Task ut-l1.5"), "paused", "the PAUSED section says it, the row does not")
+	assert.Greater(t, strings.Index(view, "Task ut-l1.5"), strings.Index(view, "PAUSED"), "a paused task is only in PAUSED, at the bottom")
 	assert.NotContains(t, lookRow(t, view, "Task ut-l1.1"), "agent")
 	waiting := strings.TrimSpace(lookRow(t, view, "Task ut-l1.4"))
 	assert.True(t, strings.HasPrefix(strings.TrimPrefix(waiting, "› "), "⊘ Task ut-l1.4"), waiting)
@@ -614,14 +610,15 @@ func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) 
 	t.Parallel()
 
 	m := newTestModel(&tuiFake{list: homeFixture()}, tuiOptions{}, 120, 35)
-	approve, todo, working, outside := m.visHome()
+	approve, todo, working, outside, paused := m.visHome()
 	equal(t, []string{"ut-l1.6"}, waitIDs(approve))
 	equal(t, []string{"ut-l1.8", "ut-l1.9"}, waitIDs(todo), "oldest first, an owner task with an assignee once")
 	equal(t, []string{"ut-gp"}, waitIDs(outside), "an outside wait is never a To do row")
-	equal(t, []string{"ut-l1.2", "ut-l1.3", "ut-l1.5"}, waitIDs(working))
-	equal(t, []string{"ut-l1.6", "ut-l1.8", "ut-l1.9", "ut-l1.2", "ut-l1.3", "ut-l1.5", "ut-gp"}, waitIDs(m.visWaits()))
+	equal(t, []string{"ut-l1.2", "ut-l1.3"}, waitIDs(working))
+	equal(t, []string{"ut-l1.5"}, waitIDs(paused))
+	equal(t, []string{"ut-l1.6", "ut-l1.8", "ut-l1.9", "ut-l1.2", "ut-l1.3", "ut-gp", "ut-l1.5"}, waitIDs(m.visWaits()))
 	view := plain(m)
-	viewHas(t, view, "TO APPROVE  1", "TO DO  2", "WORKING NOW  3", "WAITING OUTSIDE  1", "⧖ Gate ut-gp", "1 to approve · 2 to do")
+	viewHas(t, view, "TO APPROVE  1", "TO DO  2", "WORKING NOW  2", "WAITING OUTSIDE  1", "PAUSED  1", "⧖ Gate ut-gp", "1 to approve · 2 to do")
 	assert.NotContains(t, view, "wait on you")
 	assert.Equal(t, 1, strings.Count(view, "Task ut-l1.9"))
 	assert.Less(t, strings.Index(view, "TO APPROVE"), strings.Index(view, "TO DO"))
@@ -630,11 +627,13 @@ func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) 
 	assert.Contains(t, agent, "agent")
 	assert.Contains(t, agent, "ws")
 	person := lookRow(t, view, "Task ut-l1.3")
-	assert.Contains(t, person, "ann")
+	assert.Contains(t, person, "you", "the signed-in person is you")
+	assert.NotContains(t, person, "ann")
 	assert.NotContains(t, person, "ws")
 	assert.NotContains(t, person, "paused")
 	stuck := lookRow(t, view, "Task ut-l1.5")
-	assert.Contains(t, stuck, "paused")
+	assert.NotContains(t, stuck, "paused", "the section says it")
+	assert.Greater(t, strings.Index(view, "Task ut-l1.5"), strings.Index(view, "PAUSED"))
 	assert.NotContains(t, lookRow(t, view, "Task ut-l1.2"), "paused")
 	assert.Contains(t, view, "▤")
 }
@@ -934,13 +933,15 @@ func TestTUIModel_TheGoalPageListsDocsAndADigitOpensOneAndEscReturnsToThePage(t 
 
 	docs := []api.Artifact{goalDoc()}
 	m, _ := goalDocsModel(t, &docs, nil, 120, 35)
-	viewHas(t, plain(m), "DOCS", "▤ https://example.com/plan", "1 spec.md@1", "Task ut-d.1")
+	viewHas(t, plain(m), "DOCS", "▤ https://example.com/plan", "1 spec.md", "Task ut-d.1")
+	assert.NotContains(t, plain(m), "spec.md@1", "a file shows by name, no version")
+	assert.NotContains(t, plain(m), "bytes")
 	settle(m, press(m, "1"))
 	require.Equal(t, screenDoc, m.screen)
 	viewHas(t, plain(m), "Goals", "spec.md@1 by writer")
 	settle(m, press(m, "esc"))
 	require.Equal(t, screenGoal, m.screen, "back on the Goal page, not Home or an Item")
-	viewHas(t, plain(m), "DOCS", "1 spec.md@1")
+	viewHas(t, plain(m), "DOCS", "1 spec.md")
 }
 
 func TestTUIModel_TheGoalPageHasNoDocsLineWithoutDocs(t *testing.T) {
@@ -993,7 +994,7 @@ func TestTUIModel_APollThatAddsAnArtifactShowsItOnTheOpenGoalPage(t *testing.T) 
 	assert.NotContains(t, plain(m), "spec.md")
 	docs = append(docs, goalDoc())
 	settle(m, m.tick(tuiTickMsg{gen: m.tickGen}))
-	viewHas(t, plain(m), "1 spec.md@1")
+	viewHas(t, plain(m), "1 spec.md")
 }
 
 func TestTUIModel_ShowRepliesForTheOtherPageAreDropped(t *testing.T) {
