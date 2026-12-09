@@ -79,7 +79,7 @@ func TestWorkspaceRm_CallSequence(t *testing.T) {
 	equal(t, append(slices.Clone(pre), "ls", "--json"), calls[1])
 	equal(t, append(slices.Clone(pre), "run", "-s", stepID, "--wait", "--focus=false", "--", "sh", "-c", scriptOf(t, calls[2]), "sh", "demo"), calls[2])
 	equal(t, append(slices.Clone(pre), "kill", "session:w"), calls[3])
-	equal(t, append(slices.Clone(pre), "run", "-s", stepID, "--wait", "--focus=false", "--", "sh", "-c", scriptOf(t, calls[4]), "sh", "demo"), calls[4])
+	equal(t, append(slices.Clone(pre), "run", "-s", stepID, "--wait", "--focus=false", "--", "sh", "-c", scriptOf(t, calls[4]), "sh", "demo", "0"), calls[4])
 	equal(t, append(slices.Clone(pre), "kill", stepID), calls[5])
 	for _, i := range []int{2, 4} {
 		if strings.Contains(scriptOf(t, calls[i]), "demo") || strings.Contains(scriptOf(t, calls[i]), stepID) {
@@ -153,7 +153,7 @@ func TestWorkspaceRm_PreflightStatuses(t *testing.T) {
 		if !strings.HasPrefix(stderr, "utena: preflight: ") {
 			t.Errorf("status %d stderr %q", tc.status, stderr)
 		}
-		hint := strings.Contains(stderr, "look in ~/utena/workspaces/demo and run git status in each checkout")
+		hint := strings.Contains(stderr, "run with --force to delete it anyway")
 		if want := tc.status == 9 || tc.status == 10; hint != want {
 			t.Errorf("status %d: hint present %v, want %v: %q", tc.status, hint, want, stderr)
 		}
@@ -218,7 +218,7 @@ func TestWorkspaceRm_RemoveFailuresExitFour(t *testing.T) {
 				t.Errorf("status %d: stderr %q lacks %q", status, stderr, want)
 			}
 		}
-		hint := strings.Contains(stderr, "look in ~/utena/workspaces/demo and run git status in each checkout")
+		hint := strings.Contains(stderr, "fix the checkout, then run workspace rm again")
 		if want := status == 11; hint != want {
 			t.Errorf("status %d: hint present %v, want %v: %q", status, hint, want, stderr)
 		}

@@ -80,7 +80,7 @@ var skills = []skillDef{
 		description: "Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent new/send/wait/park/log/answer/rm.",
 		prose:       skillAgents,
 		owns:        []string{"agent", "workspace", "project ls", "repo ls", "host ls"},
-		cap:         10300,
+		cap:         10500,
 	},
 }
 
