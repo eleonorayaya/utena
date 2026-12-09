@@ -234,4 +234,4 @@
 - CI runs on PRs into `next`: `task lint` (which also checks formatting), `task test:sqlite`, `task test:postgres`, `task build` with `CGO_ENABLED=0`, a start-and-health check of the server on each database, and a build-and-health check of the image. Run by hand only what CI can't: checks specific to a task (such as greps), the private-name scan, and anything needing a real Rex, agent or OIDC provider.
 - `task install` builds and installs `utena-server` and `utena`.
 - Dependency versions are pinned. Tools such as golangci-lint are pinned with `go tool` in a separate `tools/go.mod`, so their dependencies stay out of the main module, and are never installed globally.
-- No per-package `CLAUDE.md` files. This doc and the specs are the guidance.
+- No per-package `CLAUDE.md` files. The root `CLAUDE.md` and this doc are the guidance.

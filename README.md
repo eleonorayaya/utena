@@ -13,20 +13,29 @@ Copy `record.db` only with the server stopped: SQLite also keeps `record.db-wal`
 
 ## Teaching agents about utena
 
-utena prints a guide for agents: `utena skill show`. Two small skills point at it, so that an agent knows when to reach for utena. Neither holds the guide, so it always matches the installed `utena`. utena installs nothing itself:
+utena prints its own guides for agents: `utena skill show`, `utena skill show work` and `utena skill show agents`. Three small skills point at them, so that an agent knows when to reach for utena. None of the skills holds a guide, so the guides always match the installed `utena`. utena installs nothing itself:
 
-- **Claude Code:** install the plugin from this repository (a skill, no hooks):
+- **Claude Code:** install the plugin from this repository (skills, no hooks):
 
       claude plugin marketplace add eleonorayaya/utena
       claude plugin install utena@utena
 
-  The skill appears as `/utena:guide`. Plugin updates are separate from `utena`: turn on auto-update for the marketplace, or update the plugin by hand.
-- **OpenCode:** run `utena skill setup`. It writes `~/.config/opencode/skills/utena/SKILL.md` and nothing else; `utena skill remove` takes it away again.
+  The skills appear as `/utena:guide`, `/utena:work` and `/utena:agents`. Plugin updates are separate from `utena`: turn on auto-update for the marketplace, or update the plugin by hand.
+- **OpenCode:** run `utena skill setup`. It writes one skill per guide under `~/.config/opencode/skills/` and nothing else; `utena skill remove` takes them away again.
 
-Whether a model invokes the skill when it should is not measured.
+Whether a model invokes a skill when it should is not measured.
+
+## Splitting work between agents
+
+How a team of agents splits a goal (a lead, implementers, a reviewer, and a designer when a change needs design) is a separate, optional plugin. It names no utena commands, so it doesn't change when the CLI does:
+
+    claude plugin install utena-team@utena
+
+The `utena-team:team` skill gives the overview and the rules every part follows; `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer` each cover one part. Start an agent with a prompt that names its part, such as "Use the utena-team:lead skill. You are the lead for goal ut-abc." It is for Claude Code only.
 
 ## Docs
 
+- [Requirements](docs/requirements.md)
 - [Design](docs/design.md)
 - [Code standards](docs/code-standards.md)
-- [Specs](docs/specs/)
+- [Differences from Rex's CLI](docs/api.md)

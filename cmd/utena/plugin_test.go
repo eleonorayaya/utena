@@ -8,10 +8,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 const (
 	pluginRoot       = "../../plugins/utena"
+	teamRoot         = "../../plugins/utena-team"
 	marketplacePath  = "../../.claude-plugin/marketplace.json"
 	descriptionLimit = 1536
 )
@@ -82,42 +85,74 @@ func loadPlugin(t *testing.T) (marketplace, map[string]json.RawMessage, pluginMa
 	t.Helper()
 	var m marketplace
 	mKeys := readJSON(t, marketplacePath, &m)
-	var p pluginManifest
-	pKeys := readJSON(t, filepath.Join(pluginRoot, ".claude-plugin", "plugin.json"), &p)
+	p, pKeys := loadManifest(t, pluginRoot)
 	return m, mKeys, p, pKeys
 }
+
+func loadManifest(t *testing.T, root string) (pluginManifest, map[string]json.RawMessage) {
+	t.Helper()
+	var p pluginManifest
+	keys := readJSON(t, filepath.Join(root, ".claude-plugin", "plugin.json"), &p)
+	return p, keys
+}
+
+// pluginFiles lists the files under root, relative to it, sorted.
+func pluginFiles(t *testing.T, root string) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(root, path)
+			files = append(files, filepath.ToSlash(rel))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(files)
+	return files
+}
+
+// teamSkills are the skill folders of the utena-team plugin.
+var teamSkills = []string{"designer", "implementer", "lead", "reviewer", "team"}
 
 func TestPlugin_MarketplaceAndManifestAgree(t *testing.T) {
 	t.Parallel()
 
-	m, _, p, _ := loadPlugin(t)
+	m, _, _, _ := loadPlugin(t)
 	if m.Name == "" || m.Owner.Name == "" {
 		t.Errorf("the marketplace needs a name and an owner name: %+v", m)
 	}
-	if len(m.Plugins) != 1 {
-		t.Fatalf("the marketplace lists %d plugins, want 1", len(m.Plugins))
+	if len(m.Plugins) != 2 {
+		t.Fatalf("the marketplace lists %d plugins, want 2", len(m.Plugins))
 	}
-	entry := m.Plugins[0]
-	if entry.Name != p.Name {
-		t.Errorf("the marketplace entry is %q but plugin.json is %q", entry.Name, p.Name)
-	}
-	if entry.Source != "./plugins/utena" || strings.Contains(entry.Source, "..") {
-		t.Errorf("source is %q", entry.Source)
-	}
-	if info, err := os.Stat(filepath.Join("..", "..", entry.Source)); err != nil || !info.IsDir() {
-		t.Errorf("source %q is not a directory: %v", entry.Source, err)
-	}
-	if p.Description == "" {
-		t.Error("plugin.json has no description")
+	for i, root := range []string{pluginRoot, teamRoot} {
+		entry := m.Plugins[i]
+		p, _ := loadManifest(t, root)
+		if entry.Name != p.Name {
+			t.Errorf("the marketplace entry is %q but plugin.json is %q", entry.Name, p.Name)
+		}
+		if entry.Source != "./plugins/"+filepath.Base(root) || strings.Contains(entry.Source, "..") {
+			t.Errorf("source is %q", entry.Source)
+		}
+		if info, err := os.Stat(filepath.Join("..", "..", entry.Source)); err != nil || !info.IsDir() {
+			t.Errorf("source %q is not a directory: %v", entry.Source, err)
+		}
+		if p.Description == "" {
+			t.Errorf("%s: plugin.json has no description", p.Name)
+		}
 	}
 }
 
 func TestPlugin_VersionIsOnlyInPluginJSON(t *testing.T) {
 	t.Parallel()
 
-	_, mKeys, p, _ := loadPlugin(t)
-	if !semver.MatchString(p.Version) {
-		t.Errorf("version %q is not MAJOR.MINOR.PATCH", p.Version)
+	_, mKeys, _, _ := loadPlugin(t)
+	for _, root := range []string{pluginRoot, teamRoot} {
+		if p, _ := loadManifest(t, root); !semver.MatchString(p.Version) {
+			t.Errorf("%s: version %q is not MAJOR.MINOR.PATCH", p.Name, p.Version)
+		}
 	}
 	var entries []map[string]json.RawMessage
 	if err := json.Unmarshal(mKeys["plugins"], &entries); err != nil {
@@ -136,29 +171,59 @@ func TestPlugin_VersionIsOnlyInPluginJSON(t *testing.T) {
 func TestPlugin_ShipsOnlyTheSkillAndNoHook(t *testing.T) {
 	t.Parallel()
 
-	_, mKeys, _, pKeys := loadPlugin(t)
-	if _, err := os.Stat(filepath.Join(pluginRoot, "hooks")); !os.IsNotExist(err) {
-		t.Errorf("the plugin has a hooks directory: %v", err)
-	}
-	if _, ok := pKeys["hooks"]; ok {
-		t.Error("plugin.json has a hooks key")
-	}
+	_, mKeys, _, _ := loadPlugin(t)
 	if strings.Contains(string(mKeys["plugins"]), "hooks") {
 		t.Error("the marketplace entry has hooks")
 	}
-	var files []string
-	err := filepath.WalkDir(pluginRoot, func(path string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			rel, _ := filepath.Rel(pluginRoot, path)
-			files = append(files, filepath.ToSlash(rel))
-		}
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+	team := []string{".claude-plugin/plugin.json"}
+	for _, s := range teamSkills {
+		team = append(team, "skills/"+s+"/SKILL.md")
 	}
-	slices.Sort(files)
-	equal(t, []string{".claude-plugin/plugin.json", "skills/agents/SKILL.md", "skills/guide/SKILL.md", "skills/work/SKILL.md"}, files)
+	for root, want := range map[string][]string{
+		pluginRoot: {".claude-plugin/plugin.json", "skills/agents/SKILL.md", "skills/guide/SKILL.md", "skills/work/SKILL.md"},
+		teamRoot:   team,
+	} {
+		if _, err := os.Stat(filepath.Join(root, "hooks")); !os.IsNotExist(err) {
+			t.Errorf("%s has a hooks directory: %v", root, err)
+		}
+		if _, keys := loadManifest(t, root); keys["hooks"] != nil {
+			t.Errorf("%s: plugin.json has a hooks key", root)
+		}
+		equal(t, want, pluginFiles(t, root))
+	}
+}
+
+func TestTeamPlugin_SkillsNameNoUtenaCommand(t *testing.T) {
+	t.Parallel()
+
+	root := skillRoot()
+	for _, s := range teamSkills {
+		text := readText(t, filepath.Join(teamRoot, "skills", s, "SKILL.md"))
+		front := frontmatter(t, text)
+		equal(t, s, front["name"])
+		if description := front["description"]; description == "" || len(description) > descriptionLimit {
+			t.Errorf("%s: the description is %d characters, the limit is %d", s, len(description), descriptionLimit)
+		}
+		for _, ref := range guideRefs(root, text) {
+			t.Errorf("%s: names the utena command %q; the team skills name none", s, ref.span)
+		}
+		for _, path := range commandPaths(root) {
+			if strings.Contains(text, path) {
+				t.Errorf("%s: names the utena command %q; the team skills name none", s, path)
+			}
+		}
+	}
+}
+
+// commandPaths are the paths of root's commands below their group, such as "work take", without "utena".
+func commandPaths(root *cobra.Command) []string {
+	var paths []string
+	for _, c := range root.Commands() {
+		for _, sub := range c.Commands() {
+			paths = append(paths, c.Name()+" "+sub.Name())
+		}
+	}
+	return paths
 }
 
 func TestPlugin_EachSkillSaysWhenAndPointsOnlyAtItsSkillShow(t *testing.T) {
@@ -193,7 +258,11 @@ func TestPlugin_MatchesTheGolden(t *testing.T) {
 	_, _, p, _ := loadPlugin(t)
 	var b strings.Builder
 	b.WriteString("version: " + p.Version + "\n")
-	for _, rel := range []string{"plugins/utena/.claude-plugin/plugin.json", "plugins/utena/skills/guide/SKILL.md", "plugins/utena/skills/work/SKILL.md", "plugins/utena/skills/agents/SKILL.md", ".claude-plugin/marketplace.json"} {
+	rels := []string{"plugins/utena/.claude-plugin/plugin.json", "plugins/utena/skills/guide/SKILL.md", "plugins/utena/skills/work/SKILL.md", "plugins/utena/skills/agents/SKILL.md", ".claude-plugin/marketplace.json", "plugins/utena-team/.claude-plugin/plugin.json"}
+	for _, s := range teamSkills {
+		rels = append(rels, "plugins/utena-team/skills/"+s+"/SKILL.md")
+	}
+	for _, rel := range rels {
 		b.WriteString("\n=== " + rel + "\n")
 		b.WriteString(readText(t, filepath.Join("..", "..", filepath.FromSlash(rel))))
 	}
