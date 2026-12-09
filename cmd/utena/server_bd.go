@@ -47,6 +47,22 @@ func newServerBD(stderr io.Writer, env environment) *cobra.Command {
 			if err != nil {
 				return fail(exitcode.Usage, "work: %v", err)
 			}
+			if env.sleep == nil {
+				env.sleep = sleepContext
+			}
+			addr := executor.Addr()
+			waited, err := executor.WaitForServer(cmd.Context(), env.sleep, func() {
+				printf(stderr, "utena: server bd: waiting for the work database server at %s\n", addr)
+			})
+			if err != nil {
+				if cmd.Context().Err() != nil {
+					return fail(exitcode.Other, "stopped while waiting for the work database server at %s", addr)
+				}
+				return fail(exitcode.Other, "%v", err)
+			}
+			if waited {
+				printf(stderr, "utena: server bd: the work database server answered at %s\n", addr)
+			}
 			if err := executor.Prepare(context.WithoutCancel(cmd.Context())); err != nil {
 				return fail(exitcode.Other, "%v", err)
 			}
