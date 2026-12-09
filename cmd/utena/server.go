@@ -191,6 +191,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people)
 			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue())
+			grants := grant.NewService(grant.NewStore(db), rosters, func() time.Time { return time.Now().UTC() })
 			controllers := []server.Controller{
 				health.NewController(health.NewService(health.Database(db), health.Check{Name: "work", Probe: workAPI}, health.Check{Name: "artifacts", Probe: artifacts}), logger),
 				host.NewController(hosts, logger),
@@ -200,6 +201,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				assignment.NewController(assignments, logger),
 				assignment.NewWorkController(assignments, logger),
 				artifact.NewController(artifacts, logger),
+				grant.NewController(grants, assignments.Actor, logger),
 			}
 			var auth server.Authenticator = server.NewTokenAuth(token)
 			if oidcMode {

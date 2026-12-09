@@ -380,6 +380,20 @@ Every route below takes the caller header (D5) unless noted, and answers errors 
 
 A is `{"item","name","version","versions"?,"size","content_type","sha256","by","created_at"}`.
 
+## grant
+
+`grant new`, `grant ls` and `grant rm` mirror no `rex` command. A grant is `RESOURCE:SCOPE:ACTION` (`work:alpha.*:create`): the resources are projects, repos, hosts, workspaces, agents, work and artifacts, each with its own actions; the scope is `all`, a name or ID, or `NAME.*` for everything under NAME but not NAME itself. Only grants are checked here: no other route refuses a caller yet.
+
+| # | Command | Notes |
+|---|---|---|
+| G1 | `grant new PRINCIPAL GRANT` | PRINCIPAL is `person:NAME`, `WS.NAME` (an agent that exists) or `me`. The caller must hold a grant of the same resource and action whose scope is equal or wider; the new row is a copy (`source` `delegation`, `granted_by` the caller, `parent` the grant it was copied from). Prints the new id. `POST /grants` `{"principal","grant"}`, 201 `{"grant": G}`. A named approver's own `work:ID:approve` (`source` `event`, scope exactly one item) is not copied; `work:ID.*:approve` is. |
+| G2 | `grant ls [--to P] [--by P] [--json]` | `ID  GRANT  TO  BY  FROM`, oldest first; FROM is the `source`. `GET /grants?to=&by=`, 200 `{"grants": [G]}`. Not checked. |
+| G3 | `grant rm GRANT_ID` | Removes a delegation the caller made, and the copies made from it (the `parent` cascade). `DELETE /grants/{id}`, 204. Any other row (an event or person row, or another's) is refused. |
+| G4 | Exit codes | 0 done; 2 a malformed GRANT (unknown resource, an action the resource lacks, a bad scope, `create` on projects, repos, hosts or workspaces with a scope but `all`) or PRINCIPAL; 3 unknown grant id, or no such agent; 4 the utena server unavailable; **20** refused (below). |
+| G5 | The 403 | A new error category, `forbidden`, HTTP 403: `utena: STEP: WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`, exit 20, in every command that maps the category (a refusal by state stays 409, exit 1). For `grant new` the message is `WHO may not grant GRANT: needs GRANT`, and adds that the grant held is a named approver's when that is all that covers it; for `grant rm` it says the caller must be the one who made the grant. |
+
+G is `{"id","grant","to","by","from"}`. The caller is the one of the work routes: `Utena-Agent` for an agent, else the person.
+
 ## server and config
 
 The wire uses `goal` (item type `goal`, routes under `/goals`, JSON keys `goals`, `goal` and `no_goals`). The old `piece` names are gone, with no alias routes: the server and its clients must be upgraded together, and an older client against a newer server (or the reverse) does not work. The server applies migration `0007_assignments_goal` on start, which renames the `assignments.piece` column to `goal`.
