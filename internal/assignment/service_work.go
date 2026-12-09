@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -64,13 +63,11 @@ func (s *Service) agentIn(ctx context.Context, ws, agent string) (api.Agent, err
 
 const personPrefix = "person:"
 
-var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-
 func personName(ctx context.Context) (string, error) {
 	if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
 		return name, nil
 	}
-	if name := api.Subject(ctx); api.PersonPattern().MatchString(name) && !uuidPattern.MatchString(name) {
+	if name := api.Subject(ctx); api.PersonPattern().MatchString(name) {
 		return name, nil
 	}
 	return "", apperror.New(apperror.Unauthorized, "the login has no usable name")
