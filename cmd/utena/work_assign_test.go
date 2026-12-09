@@ -491,8 +491,8 @@ func TestWorkTake_WithAnIdRefusals(t *testing.T) {
 		msg  string
 		bd   int
 	}{
-		"out of scope":               {"ut-2.1", list(taskWith("ut-2.1", "open", "")), "ut-2.1 is not in a goal given to workspace ws", 0},
-		"a similar looking prefix":   {"ut-10.1", list(taskWith("ut-10.1", "open", "")), "is not in a goal given to workspace ws", 0},
+		"out of scope":               {"ut-2.1", list(taskWith("ut-2.1", "open", "")), "ut-2.1 is not in a goal given to workspace ws", 1},
+		"a similar looking prefix":   {"ut-10.1", list(taskWith("ut-10.1", "open", "")), "is not in a goal given to workspace ws", 1},
 		"blocked by an open task":    {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "ut-1.2 is not ready: it waits for ut-1.1 (open)", 1},
 		"blocked by one in progress": {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "in_progress"))), "it waits for ut-1.1 (in_progress)", 1},
 		"not open":                   {"ut-1.2", list(taskWith("ut-1.2", "closed", "")), "its status is closed", 1},
@@ -516,6 +516,20 @@ func TestWorkTake_WithAnIdRefusals(t *testing.T) {
 			assert.Empty(t, p.writes())
 		})
 	}
+}
+
+func TestWorkTake_TheHolderOfATaskInAnUngivenGoalTakesItAgain(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team("role:impl")
+	p.give("ws", "ut-1", "alpha")
+	p.shim.ReplyFor("show", list(taskWith("ut-2.1", "in_progress", "ws.impl")), "", 0)
+	p.shim.ReplyFor("update", "", "", 0)
+
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "take", "ut-2.1")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "ut-2.1\tT\n", stdout)
 }
 
 func TestWorkTake_ATaskUnderAGoalThatWaitsIsNotReadyUntilTheAwaitedItemCloses(t *testing.T) {

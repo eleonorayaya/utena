@@ -65,7 +65,7 @@ func newLoginWorld(t *testing.T) *loginWorld {
 	dir := filepath.Join(t.TempDir(), "config-dir")
 	return &loginWorld{
 		t: t, p: p, dir: dir, out: &syncBuffer{},
-		store:  session.NewStore(filepath.Join(dir, "oidc.json")),
+		store:  session.NewStore(filepath.Join(dir, "oidc.json"), ""),
 		params: session.Params{Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID, Port: freePort(t)},
 	}
 }
@@ -118,7 +118,7 @@ func TestLogin_TheBrowserReachingTheCallbackCompletesTheLogin(t *testing.T) {
 	assert.NotEmpty(t, auth[0].Get("code_challenge"))
 	assert.Equal(t, audience, auth[0].Get("resource"))
 	assert.NotEmpty(t, auth[0].Get("state"))
-	assert.Equal(t, "openid offline_access", auth[0].Get("scope"))
+	assert.Equal(t, "openid profile offline_access", auth[0].Get("scope"))
 	assert.Equal(t, fmt.Sprintf("http://127.0.0.1:%d/callback", w.params.Port), auth[0].Get("redirect_uri"))
 	exchanges := w.p.Exchanges()
 	require.Len(t, exchanges, 1)
@@ -240,7 +240,9 @@ func TestLogin_ARefusalAtTheCallbackExitsOne(t *testing.T) {
 	t.Parallel()
 	w := newLoginWorld(t)
 
+	opens := 0
 	_, err := w.login(session.Console{Open: func(string) error {
+		opens++
 		return w.follow(fmt.Sprintf("http://127.0.0.1:%d/callback?error=access_denied", w.params.Port))
 	}})
 
@@ -248,6 +250,27 @@ func TestLogin_ARefusalAtTheCallbackExitsOne(t *testing.T) {
 	require.ErrorAs(t, err, &loginErr)
 	assert.Equal(t, 1, loginErr.Code)
 	assert.Contains(t, loginErr.Msg, "access_denied")
+	assert.Equal(t, 1, opens, "only invalid_scope starts a second attempt")
+}
+
+func TestLogin_AProviderRefusingTheProfileScopeGetsASecondRequestWithoutItAndTheLoginSucceeds(t *testing.T) {
+	t.Parallel()
+	w := newLoginWorld(t)
+	w.p.SetRefuseProfile(true)
+
+	sub, err := w.login(session.Console{Open: w.follow})
+
+	require.NoError(t, err)
+	assert.Equal(t, oidc.FakeSubject, sub)
+	auth := w.p.Authorizations()
+	require.Len(t, auth, 2)
+	assert.Equal(t, "openid profile offline_access", auth[0].Get("scope"))
+	assert.Equal(t, "openid offline_access", auth[1].Get("scope"))
+	assert.NotEqual(t, auth[0].Get("state"), auth[1].Get("state"))
+	assert.Contains(t, w.out.String(), "the provider refused the profile scope; logging in without it")
+	_, exists, err := w.store.Read()
+	require.NoError(t, err)
+	assert.True(t, exists)
 }
 
 func TestLogin_AProviderThatIsDownExitsFour(t *testing.T) {
@@ -273,7 +296,7 @@ func newRefreshWorld(t *testing.T, expiresIn time.Duration) *refreshWorld {
 	t.Helper()
 	p := oidc.NewFakeProvider(t, audience)
 	w := &refreshWorld{t: t, p: p, path: filepath.Join(t.TempDir(), "oidc.json"), timeout: testsupport.PatientTimeout}
-	require.NoError(t, session.NewStore(w.path).Write(session.Session{
+	require.NoError(t, session.NewStore(w.path, "").Write(session.Session{
 		Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID,
 		AccessToken: "old-access", AccessExpires: time.Now().Add(expiresIn), RefreshToken: p.IssueRefreshToken(),
 	}))
@@ -281,7 +304,7 @@ func newRefreshWorld(t *testing.T, expiresIn time.Duration) *refreshWorld {
 }
 
 func (w *refreshWorld) refresher() (*session.Refresher, *session.Store) {
-	store := session.NewStore(w.path)
+	store := session.NewStore(w.path, "")
 	return session.NewRefresher(store, w.p.Client(), time.Now, w.timeout), store
 }
 
@@ -399,7 +422,7 @@ func TestRefresher_ALockHeldByAnotherProcessEndsTheCallAtTheTimeout(t *testing.T
 	t.Parallel()
 	w := newRefreshWorld(t, 0)
 	w.timeout = 200 * time.Millisecond
-	holder := session.NewStore(w.path)
+	holder := session.NewStore(w.path, "")
 	unlock, err := holder.Lock(time.Second)
 	require.NoError(t, err)
 	t.Cleanup(unlock)
@@ -414,7 +437,7 @@ func TestRefresher_ALockHeldByAnotherProcessEndsTheCallAtTheTimeout(t *testing.T
 func TestRefresher_InvalidGrantIsAnExpiredSession(t *testing.T) {
 	t.Parallel()
 	w := newRefreshWorld(t, 0)
-	require.NoError(t, session.NewStore(w.path).Write(session.Session{
+	require.NoError(t, session.NewStore(w.path, "").Write(session.Session{
 		Issuer: w.p.URL, Audience: audience, ClientID: oidc.FakeClientID,
 		AccessToken: "old", AccessExpires: time.Now().Add(-time.Minute), RefreshToken: "spent",
 	}))
@@ -435,7 +458,7 @@ func TestStore_ABadFileIsAFileErrorNamingTheFileAndLogin(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "oidc.json")
 			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
-			_, exists, err := session.NewStore(path).Read()
+			_, exists, err := session.NewStore(path, "").Read()
 
 			var fe *session.FileError
 			require.ErrorAs(t, err, &fe)
@@ -448,5 +471,145 @@ func TestStore_ABadFileIsAFileErrorNamingTheFileAndLogin(t *testing.T) {
 
 func TestStore_RemoveIsFineForAMissingFile(t *testing.T) {
 	t.Parallel()
-	assert.NoError(t, session.NewStore(filepath.Join(t.TempDir(), "oidc.json")).Remove())
+	assert.NoError(t, session.NewStore(filepath.Join(t.TempDir(), "oidc.json"), "").Remove())
+}
+
+func TestStore_TheLockIsNextToTheSessionFile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	store := session.NewStore(path, "")
+
+	unlock, err := store.Lock(time.Second)
+	require.NoError(t, err)
+	t.Cleanup(unlock)
+
+	assert.Equal(t, filepath.Dir(path), filepath.Dir(store.LockPath()))
+	assert.FileExists(t, store.LockPath())
+	_, err = session.NewStore(path, "").Lock(100 * time.Millisecond)
+	assert.ErrorIs(t, err, session.ErrLocked)
+}
+
+func legacySession() session.Session {
+	return session.Session{
+		Issuer: "https://idp.example.test", Audience: audience, ClientID: "c",
+		AccessToken: "legacy-access", AccessExpires: time.Now().Add(time.Hour), RefreshToken: "legacy-refresh",
+	}
+}
+
+func TestStore_ASessionOnlyInTheOldPlaceIsReadAndMoved(t *testing.T) {
+	t.Parallel()
+	legacy := filepath.Join(t.TempDir(), "oidc.json")
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	require.NoError(t, session.NewStore(legacy, "").Write(legacySession()))
+
+	sess, exists, err := session.NewStore(path, legacy).Read()
+
+	require.NoError(t, err)
+	assert.True(t, exists)
+	assert.Equal(t, "legacy-access", sess.AccessToken)
+	assert.FileExists(t, path)
+	assert.NoFileExists(t, legacy)
+}
+
+func TestStore_ASessionInAReadOnlyOldDirIsUsedAndTheNewCopyWinsAfterAWrite(t *testing.T) {
+	legacyDir := t.TempDir()
+	legacy := filepath.Join(legacyDir, "oidc.json")
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	require.NoError(t, session.NewStore(legacy, "").Write(legacySession()))
+	readOnlyDir(t, legacyDir)
+	store := session.NewStore(path, legacy)
+
+	sess, exists, err := store.Read()
+	require.NoError(t, err)
+	assert.True(t, exists)
+	assert.Equal(t, "legacy-access", sess.AccessToken)
+	assert.FileExists(t, path)
+	assert.FileExists(t, legacy)
+
+	sess.AccessToken = "new-access"
+	require.NoError(t, store.Write(sess))
+	got, _, err := store.Read()
+	require.NoError(t, err)
+	assert.Equal(t, "new-access", got.AccessToken)
+}
+
+func TestStore_RemoveDeletesTheOldCopyToo(t *testing.T) {
+	t.Parallel()
+	legacy := filepath.Join(t.TempDir(), "oidc.json")
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	require.NoError(t, session.NewStore(legacy, "").Write(legacySession()))
+	require.NoError(t, session.NewStore(path, "").Write(legacySession()))
+	require.NoError(t, os.WriteFile(legacy, []byte("{}"), 0o600))
+
+	require.NoError(t, session.NewStore(path, legacy).Remove())
+
+	assert.NoFileExists(t, path)
+	assert.NoFileExists(t, legacy)
+}
+
+func readOnlyDir(t *testing.T, path string) {
+	t.Helper()
+	require.NoError(t, os.Chmod(path, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
+	if f, err := os.CreateTemp(path, "probe"); err == nil {
+		_ = f.Close()
+		t.Skip("the directory stays writable (running as root?)")
+	}
+}
+
+func TestRefresher_AFreshTokenInAReadOnlySessionDirNeedsNoLockAndNoWrite(t *testing.T) {
+	w := newRefreshWorld(t, time.Hour)
+	readOnlyDir(t, filepath.Dir(w.path))
+	store := session.NewStore(w.path, "")
+	r := session.NewRefresher(store, w.p.Client(), time.Now, w.timeout)
+
+	token, err := r.AccessToken(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "old-access", token)
+	assert.NoFileExists(t, store.LockPath())
+}
+
+func TestRefresher_AnExpiredTokenInAReadOnlySessionDirFailsBeforeUsingTheRefreshToken(t *testing.T) {
+	w := newRefreshWorld(t, 0)
+	store := session.NewStore(w.path, "")
+	unlock, err := store.Lock(time.Second)
+	require.NoError(t, err)
+	unlock()
+	readOnlyDir(t, filepath.Dir(w.path))
+	r := session.NewRefresher(store, w.p.Client(), time.Now, w.timeout)
+
+	_, err = r.AccessToken(context.Background())
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, session.ErrReadOnly)
+	assert.Contains(t, err.Error(), "outside the sandbox")
+	assert.Empty(t, w.p.Refreshes())
+	unlock, lockErr := store.Lock(200 * time.Millisecond)
+	require.NoError(t, lockErr)
+	unlock()
+}
+
+func TestRefresher_AnExpiredSessionInAReadOnlyOldConfigDirRefreshesIntoTheNewPlace(t *testing.T) {
+	p := oidc.NewFakeProvider(t, audience)
+	legacyDir := t.TempDir()
+	legacy := filepath.Join(legacyDir, "oidc.json")
+	path := filepath.Join(t.TempDir(), "utena", "oidc.json")
+	require.NoError(t, session.NewStore(legacy, "").Write(session.Session{
+		Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID,
+		AccessToken: "old-access", AccessExpires: time.Now().Add(-time.Minute), RefreshToken: p.IssueRefreshToken(),
+	}))
+	readOnlyDir(t, legacyDir)
+	store := session.NewStore(path, legacy)
+	r := session.NewRefresher(store, p.Client(), time.Now, testsupport.PatientTimeout)
+
+	token, err := r.AccessToken(context.Background())
+
+	require.NoError(t, err)
+	assert.NotEqual(t, "old-access", token)
+	assert.Len(t, p.Refreshes(), 1)
+	assert.Equal(t, filepath.Dir(path), filepath.Dir(store.LockPath()))
+	got, _, err := session.NewStore(path, "").Read()
+	require.NoError(t, err)
+	assert.Equal(t, token, got.AccessToken)
 }
