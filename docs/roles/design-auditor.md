@@ -29,7 +29,7 @@ Finish your task with `utena work done ID --reason '<verdict> <path>'`, the verd
 
 ## Launch and task
 
-The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent new <ws>.design-auditor --tag design-auditor --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and mark it done.
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent new <ws>.design-auditor --tag design-auditor --model sonnet '<prompt>'`. The prompt is built from `utena skill show agents`: you take your task, read its notes, do it, and mark it done.
 
 > You are the design auditor. Follow docs/roles/design-auditor.md exactly for the task directory <task dir>.
 > Read inside <repo> and <artifacts>. Write only <task dir>/design-audit.md, with <task dir> in <artifacts>.

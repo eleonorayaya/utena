@@ -20,7 +20,7 @@ The launch prompt: take the template from `utena skill show agents` at launch ti
 
 ## The task chain
 
-Each step is a task under the goal `P`, in the order of `docs/rules.md`: review, simplify, then a scoped re-check. Between two role tasks sits a decision task that you hold, tagged `orchestrator` and called D below. A role task waits (`--after`) for the D before it, so a role can't take its task before you have written its notes. D0 you make and take yourself: `utena work new --parent P --tag orchestrator 'TITLE'` prints its id, then `utena work take ID`.
+Each step is a task under the goal `P`, in the order of `docs/rules.md`: review, simplify, then a scoped re-check. Between two role tasks sits a decision task that you hold, tagged `orchestrator` and called D below. A role task waits (`--after`) for the D before it, so a role can't take its task before you have written its notes. D0 you make and take yourself: `utena work new --parent P --tag orchestrator --approver none 'TITLE'` prints its id, then `utena work take ID`.
 
 | Task (tag) | Waits for | Closes with |
 |---|---|---|
@@ -46,13 +46,13 @@ A fix and its re-review are made together, because nothing needs deciding betwee
 ### Deciding, one D at a time
 
 1. Take D: it is ready when the role task before it has closed. `utena work take` prints it. Read what closed before it: `utena work show D` prints the task it waited for as a bare id once that task is closed, and `work show` of that id has the `close reason:`. The close reason is all you read of a role's work.
-2. Make the next role task: `utena work new --parent P --after D --tag TAG 'TITLE'` prints its id. Add its notes with `utena work note ID 'TEXT'`, one call per line, because a note is one line: the artifact path, the verdict format, and what the role file lists under "Launch and task". Then make the next decision task: the same `work new` with `--after ID --tag orchestrator`.
-3. Close D last, in the same turn: `utena work done D --reason '<your decision>'`. Closing is what makes the role task ready. If you forget, the whole chain stalls and nobody is told.
+2. Make the next role task: `utena work new --parent P --after D --tag TAG --approver none 'TITLE'` prints its id. Add its notes with `utena work note ID 'TEXT'`, one call per line, because a note is one line: the artifact path, the verdict format, and what the role file lists under "Launch and task". Then make the next decision task: the same `work new` with `--after ID --tag orchestrator --approver none`.
+3. Close D last, in the same turn: `utena work done D --reason '<your decision>'`. Closing is what makes the role task ready (a task made with `--approver none` closes on `done`). If you forget, the whole chain stalls and nobody is told.
 4. Only now `agent new` the role. Its task is ready, so its `work take` finds it; started before D closes, `take` prints nothing and the agent ends its turn having done nothing. When the next D is ready, wait until `utena agent ls WS` shows the finished role `idle` or `done`, then `utena agent rm WS.NAME`, before you start another agent of that name: a row of that name blocks `agent new`, and `rm` frees any task the agent still holds (a role that closed holds none).
 
 A goal gets at most two rounds per gate, as `docs/rules.md` says. At a second failing review, do what's below for a blocked run: `work note N`, `work tag N blocked`, and no close.
 
-The owner gate exists only after a role closes `WAITING ON OWNER`. Then you make the `owner` task, `utena work new --parent P --after D3 --tag owner 'Approve <artifact>'`, and make D4 `--after` the owner task (the next role task waits for D4). Park the goal as `docs/rules.md` says: the question goes on the owner list, and you go on with your other goals. The owner finds it with `utena work ls --tag owner --state ready` and closes it with `utena work done ID --reason 'APPROVED'` or `CHANGES: <text>`. `CHANGES` gets a designer fix task, like a failed review. A reversible choice is made and logged and never gets an `owner` task.
+The owner gate exists only after a role closes `WAITING ON OWNER`. Then you make the `owner` task, `utena work new --parent P --after D3 --tag owner --approver none 'Approve <artifact>'`, and make D4 `--after` the owner task (the next role task waits for D4). Park the goal as `docs/rules.md` says: the question goes on the owner list, and you go on with your other goals. The owner finds it with `utena work ls --tag owner --state ready` and closes it with `utena work done ID --reason 'APPROVED'` or `CHANGES: <text>`. `CHANGES` gets a designer fix task, like a failed review. A reversible choice is made and logged and never gets an `owner` task.
 
 ## While roles run
 

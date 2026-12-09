@@ -25,7 +25,7 @@ Finish your task with `utena work done ID --reason '<reason>'`. The reason is wh
 
 ## Launch and task
 
-The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent new <ws>.implementer --tag implementer --model sonnet '<prompt>'`. The prompt is the launch prompt in `docs/roles/orchestrator.md`: you take your task, read its notes, do it, and mark it done.
+The orchestrator makes your task, with these notes (one line each, paths filled in), then starts you with `utena agent new <ws>.implementer --tag implementer --model sonnet '<prompt>'`. The prompt is built from `utena skill show agents`: you take your task, read its notes, do it, and mark it done.
 
 > You are the implementer. Follow docs/roles/implementer.md exactly, in the workspace checkout <repo>, on branch <branch> from origin/next, for the task directory <task dir>.
 > Work only inside <repo>, and read <task dir>, in <artifacts>.
