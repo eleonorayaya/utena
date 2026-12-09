@@ -38,6 +38,9 @@ Approver: what waits for you is `utena work ls --approver me --state done`. Read
 - A goal stays given to its workspace after it closes: `utena work release GOAL` before the workspace is removed (Clean up in the agents skill).
 - A pull request your task asks for is a draft (`gh pr create --draft`); leave marking it ready to whoever asked.
 
+## Grants (only when the user asks)
+The server refuses what you hold no grant for: exit 20, `utena: STEP: WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Pass on a copy of a grant you hold with `utena grant new PRINCIPAL GRANT` (PRINCIPAL is `person:NAME`, `WS.NAME` or `me`; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); it prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on.
+
 ## Move a goal (only when the user asks)
 `utena work move ID -p PROJECT` moves a goal to another project.
 

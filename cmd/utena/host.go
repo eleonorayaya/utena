@@ -60,6 +60,9 @@ func newHostNew(stderr io.Writer, client *rex.Client, env environment) *cobra.Co
 				if refusal(err) {
 					code = exitcode.Failure
 				}
+				if forbidden(err) {
+					code = exitcode.Forbidden
+				}
 				return exitWith(stderr, code, "%s", hostError("host new", err))
 			}
 			return nil
@@ -141,6 +144,9 @@ func newHostRm(stderr io.Writer, env environment) *cobra.Command {
 				code := exitcode.Other
 				if refusal(err) {
 					code = exitcode.Failure
+				}
+				if forbidden(err) {
+					code = exitcode.Forbidden
 				}
 				return exitWith(stderr, code, "%s", hostError("host rm", err))
 			}

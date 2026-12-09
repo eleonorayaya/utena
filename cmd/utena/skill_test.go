@@ -321,7 +321,7 @@ func TestSkillGuide_DestructiveAnnotationBackstop(t *testing.T) {
 		}
 	}
 	slices.Sort(marked)
-	equal(t, []string{"agent rm", "agent stop", "artifact rm", "host rm", "project rm", "repo rm", "work move", "workspace rm", "workspace stop"}, marked)
+	equal(t, []string{"agent rm", "agent stop", "artifact rm", "grant rm", "host rm", "project rm", "repo rm", "work move", "workspace rm", "workspace stop"}, marked)
 }
 
 func TestSkillGuide_EveryOwnedLeafIsNamedOrGenerated(t *testing.T) {
@@ -393,7 +393,7 @@ func TestSkillGuide_ExitCodesMatchTheCode(t *testing.T) {
 	equal(t, 7, workspace.ExitFailed)
 	equal(t, 2, workspace.ExitUsage)
 	mention := regexp.MustCompile(`(?i)\bexits? (\d+)`)
-	known := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 97, 128, 255}
+	known := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 20, 97, 128, 255}
 	for _, s := range skills {
 		for _, m := range mention.FindAllStringSubmatch(skillText(s), -1) {
 			if n, _ := strconv.Atoi(m[1]); !slices.Contains(known, n) {
