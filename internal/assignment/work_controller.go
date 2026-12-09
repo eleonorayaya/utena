@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -31,6 +32,8 @@ func (c *WorkController) Routes() chi.Router {
 	r.Post("/work/take", c.TakeNext)
 	r.Get("/work/{id}", c.Show)
 	r.Post("/work/{id}/notes", c.Note)
+	r.Put("/work/{id}/notes/{n}", c.EditNote)
+	r.Delete("/work/{id}/notes/{n}", c.RemoveNote)
 	r.Post("/work/{id}/tags", c.AddTags)
 	r.Delete("/work/{id}/tags/{tag}", c.RemoveTag)
 	r.Post("/work/{id}/title", c.Retitle)
@@ -172,6 +175,31 @@ func (c *WorkController) Note(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.done(w, r, c.service.Note(r.Context(), who, chi.URLParam(r, "id"), req.Text))
+}
+
+func (c *WorkController) changeNote(w http.ResponseWriter, r *http.Request, text *string) {
+	n, err := strconv.Atoi(chi.URLParam(r, "n"))
+	if err != nil {
+		c.fail(w, r, apperror.New(apperror.Invalid, "the note number must be a number"))
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.EditNote(r.Context(), who, chi.URLParam(r, "id"), n, text))
+}
+
+func (c *WorkController) EditNote(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkNoteRequest
+	if !c.decode(w, r, &req, "text") {
+		return
+	}
+	c.changeNote(w, r, &req.Text)
+}
+
+func (c *WorkController) RemoveNote(w http.ResponseWriter, r *http.Request) {
+	c.changeNote(w, r, nil)
 }
 
 func (c *WorkController) AddTags(w http.ResponseWriter, r *http.Request) {

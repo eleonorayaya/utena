@@ -651,6 +651,36 @@ func (c *Client) Note(ctx context.Context, who, id, text string) error {
 	return nil
 }
 
+// EditNote replaces note N (as work show numbers them) with text; a nil text removes it.
+// It reads the notes and writes them all back, so a note added at the same moment can be lost.
+func (c *Client) EditNote(ctx context.Context, who, id string, n int, text *string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	if text != nil {
+		if err := ValidateText("TEXT", *text); err != nil {
+			return err
+		}
+	}
+	it, err := c.Show(ctx, who, id)
+	if err != nil {
+		return err
+	}
+	lines := api.NoteLines(it.Notes)
+	if n < 1 || n > len(lines) {
+		return invalid("%s has %d notes: there is no note %d", id, len(lines), n)
+	}
+	if text == nil {
+		lines = slices.Delete(lines, n-1, n)
+	} else {
+		lines[n-1] = *text
+	}
+	if _, err := c.write(ctx, who, "update", id, "--notes="+strings.Join(lines, "\n")); err != nil {
+		return fmt.Errorf("change note %d of %s: %w", n, id, err)
+	}
+	return nil
+}
+
 func (c *Client) Tag(ctx context.Context, who, id string, tags []string, remove bool) error {
 	if err := ValidateID(id); err != nil {
 		return err

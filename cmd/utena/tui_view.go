@@ -190,6 +190,9 @@ func (m *tuiModel) hintsLine(p palette) string {
 	if m.noteTyping() && !m.help {
 		return m.noteLine(p)
 	}
+	if m.noteEditing() && !m.help {
+		return m.noteEditLine(p)
+	}
 	if m.screen == screenDoc && m.doc.typing && !m.help {
 		return ansi.Truncate(" "+p.fg(p.accent).Render("/")+m.doc.query+p.fg(p.muted).Render("▏  "+m.searchCount()+"  ⏎ keep  esc clear"), m.w, "")
 	}
@@ -214,6 +217,7 @@ func (m *tuiModel) hintsLine(p palette) string {
 			first = append(first, m.openHint())
 		}
 		tries = [][][2]string{
+			core(append(slices.Concat(first, m.linkHints(hint), m.noteEditHints(hint)), hint(m.keys.back))...),
 			core(append(slices.Concat(first, m.linkHints(hint)), hint(m.keys.back))...),
 			core(append(first, hint(m.keys.back))...),
 			core([2]string{"↑↓", "next"}, hint(m.keys.back)),

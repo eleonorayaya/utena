@@ -89,6 +89,8 @@ type tuiFake struct {
 	openErr  error
 	edits    [][2]string
 	editMsg  tuiEditMsg
+	noteOps  []string
+	noteErr  error
 }
 
 func (f *tuiFake) source() tuiSource {
@@ -111,6 +113,14 @@ func (f *tuiFake) source() tuiSource {
 				return f.answerFn(id, answer, text)
 			}
 			return nil
+		},
+		changeNote: func(_ context.Context, id string, n int, text *string) error {
+			op := fmt.Sprintf("%s %d remove", id, n)
+			if text != nil {
+				op = fmt.Sprintf("%s %d edit %s", id, n, *text)
+			}
+			f.noteOps = append(f.noteOps, op)
+			return f.noteErr
 		},
 		edit: func(_ context.Context, editor, text string) tea.Cmd {
 			f.edits = append(f.edits, [2]string{editor, text})
