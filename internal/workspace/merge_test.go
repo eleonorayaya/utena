@@ -18,13 +18,14 @@ import (
 type mergeEnv struct {
 	t    *testing.T
 	root string
+	home string
 }
 
 func newMergeEnv(t *testing.T) *mergeEnv {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require(t, err)
-	return &mergeEnv{t: t, root: root}
+	return &mergeEnv{t: t, root: root, home: filepath.Join(root, "home")}
 }
 
 // writeSettings writes text as dir's .claude/settings.json (none when it is empty).
@@ -48,6 +49,7 @@ func (e *mergeEnv) checkout(name, settings string) string {
 func (e *mergeEnv) merge(dirs ...string) (map[string]any, string) {
 	e.t.Helper()
 	cmd := exec.Command("perl", append([]string{"-e", workspace.MergeProgram}, dirs...)...)
+	cmd.Env = append(os.Environ(), "HOME="+e.home)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -271,4 +273,159 @@ func TestMergeProgram_AListAgainstAStringKeepsTheFirstCheckoutsValue(t *testing.
 
 	got, _ = e.merge(b, a)
 	assert.Equal(t, []string{"docker *"}, listOf(t, at(t, got, "sandbox", "excludedCommands")), "the first in byte order wins, whatever the argument order")
+}
+
+func gitRun(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "protocol.file.allow=always"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
+// bareRepo makes a bare repo with one commit at HOME/utena/repos/NAME.git, as the checkout script does.
+func (e *mergeEnv) bareRepo(name string) string {
+	e.t.Helper()
+	src := filepath.Join(e.root, "src-"+name)
+	require(e.t, os.MkdirAll(src, 0o700))
+	gitRun(e.t, src, "init", "-q")
+	gitRun(e.t, src, "commit", "-q", "--allow-empty", "-m", "first")
+	repos := filepath.Join(e.home, "utena", "repos")
+	require(e.t, os.MkdirAll(repos, 0o700))
+	bare := filepath.Join(repos, name+".git")
+	gitRun(e.t, src, "clone", "-q", "--bare", src, bare)
+	return bare
+}
+
+// worktree makes the checkout dir as a worktree of the bare repo, with settings (none when empty).
+func (e *mergeEnv) worktree(bare, name, settings string) (dir, gitdir string) {
+	e.t.Helper()
+	dir = filepath.Join(e.root, name)
+	gitRun(e.t, bare, "worktree", "add", "-q", "--detach", dir)
+	writeSettings(e.t, dir, settings)
+	return dir, filepath.Join(bare, "worktrees", name)
+}
+
+func gitEntries(t *testing.T, got map[string]any) (allow, deny []string) {
+	t.Helper()
+	return listOf(t, at(t, got, "sandbox", "filesystem", "allowWrite")), listOf(t, at(t, got, "sandbox", "filesystem", "denyWrite"))
+}
+
+func TestMergeProgram_AWorktreeOfASharedRepoGetsItsGitDirWritableWithHooksAndConfigDenied(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	bare := e.bareRepo("proj")
+	dir, gitdir := e.worktree(bare, "aa", `{"sandbox":{"filesystem":{"allowWrite":["./out"],"denyWrite":["./secret"]}}}`)
+
+	got, stderr := e.merge(dir)
+
+	allow, deny := gitEntries(t, got)
+	assert.Equal(t, []string{dir + "/out", bare}, allow)
+	assert.Equal(t, []string{dir + "/secret", bare + "/hooks", bare + "/config", gitdir + "/config.worktree"}, deny)
+	assert.Empty(t, stderr)
+}
+
+func TestMergeProgram_AWorktreeWithNoSettingsFileGetsTheSameEntries(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	bare := e.bareRepo("proj")
+	dir, gitdir := e.worktree(bare, "aa", "")
+
+	got, stderr := e.merge(dir)
+
+	allow, deny := gitEntries(t, got)
+	assert.Equal(t, []string{bare}, allow)
+	assert.Equal(t, []string{bare + "/hooks", bare + "/config", gitdir + "/config.worktree"}, deny)
+	assert.Empty(t, stderr)
+}
+
+func TestMergeProgram_APlainFolderAndAPlainCloneGetNothing(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	folder := e.checkout("aa", `{"model":"m"}`)
+	clone := e.checkout("bb", "")
+	gitRun(t, clone, "init", "-q")
+
+	got, stderr := e.merge(folder, clone)
+
+	assert.Equal(t, map[string]any{"model": "m", "tui": "default"}, got)
+	assert.Empty(t, stderr)
+}
+
+func TestMergeProgram_ATamperedGitFileNeverWidensTheSandboxOutsideTheReposTree(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	bare := e.bareRepo("proj")
+	outside := filepath.Join(e.root, "elsewhere")
+	require(t, os.MkdirAll(filepath.Join(outside, "worktrees", "x"), 0o700))
+
+	t.Run("pointing outside the repos tree", func(t *testing.T) {
+		dir, _ := e.worktree(bare, "aa", "")
+		require(t, os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+e.home+"\n"), 0o600))
+		got, stderr := e.merge(dir)
+		assert.Equal(t, map[string]any{"tui": "default"}, got)
+		assert.Contains(t, stderr, "utena: "+dir+": git dir not allowed (outside ")
+	})
+
+	t.Run("a decoy gitdir whose commondir names another directory", func(t *testing.T) {
+		decoy := filepath.Join(e.root, "decoy")
+		require(t, os.MkdirAll(decoy, 0o700))
+		require(t, os.WriteFile(filepath.Join(decoy, "commondir"), []byte(e.home+"\n"), 0o600))
+		dir, _ := e.worktree(bare, "bb", "")
+		require(t, os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+decoy+"\n"), 0o600))
+		got, stderr := e.merge(dir)
+		assert.Equal(t, map[string]any{"tui": "default"}, got)
+		assert.Contains(t, stderr, "git dir not allowed")
+	})
+
+	t.Run("a symlink under worktrees to outside", func(t *testing.T) {
+		dir, _ := e.worktree(bare, "cc", "")
+		link := filepath.Join(bare, "worktrees", "link")
+		require(t, os.Symlink(filepath.Join(outside, "worktrees", "x"), link))
+		require(t, os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+link+"\n"), 0o600))
+		got, stderr := e.merge(dir)
+		assert.Equal(t, map[string]any{"tui": "default"}, got)
+		assert.Contains(t, stderr, "git dir not allowed")
+	})
+
+	t.Run("a rewritten commondir in the real gitdir changes nothing", func(t *testing.T) {
+		dir, gitdir := e.worktree(bare, "dd", "")
+		require(t, os.WriteFile(filepath.Join(gitdir, "commondir"), []byte(e.home+"\n"), 0o600))
+		got, stderr := e.merge(dir)
+		allow, deny := gitEntries(t, got)
+		assert.Equal(t, []string{bare}, allow)
+		assert.Equal(t, []string{bare + "/hooks", bare + "/config", gitdir + "/config.worktree"}, deny)
+		assert.Empty(t, stderr)
+	})
+
+	t.Run("not one gitdir line, or no HOME tree", func(t *testing.T) {
+		dir, _ := e.worktree(bare, "ee", "")
+		require(t, os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: a\ngitdir: b\n"), 0o600))
+		_, stderr := e.merge(dir)
+		assert.Contains(t, stderr, "git dir not allowed (.git is not one gitdir line)")
+
+		dir2, _ := e.worktree(bare, "ff", "")
+		e.home = filepath.Join(e.root, "nohome")
+		got, stderr := e.merge(dir2)
+		assert.Equal(t, map[string]any{"tui": "default"}, got)
+		assert.Contains(t, stderr, "git dir not allowed (HOME has no utena/repos)")
+	})
+}
+
+func TestMergeProgram_TwoWorktreesOfOneRepoShareOneSetOfEntries(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	bare := e.bareRepo("proj")
+	a, gitA := e.worktree(bare, "aa", "")
+	b, gitB := e.worktree(bare, "bb", "")
+
+	got, stderr := e.merge(a, b)
+
+	allow, deny := gitEntries(t, got)
+	assert.Equal(t, []string{bare}, allow)
+	assert.Equal(t, []string{bare + "/hooks", bare + "/config", gitA + "/config.worktree", gitB + "/config.worktree"}, deny)
+	assert.Empty(t, stderr)
 }
