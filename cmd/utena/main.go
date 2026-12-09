@@ -32,6 +32,7 @@ type environment struct {
 	userHomeDir   func() (string, error)
 	lookPath      func(string) (string, error)
 	dial          func(ctx context.Context, addr string) error
+	sleep         func(ctx context.Context, d time.Duration) error
 	exec          func(dir, path string, argv, env []string) error
 	environ       func() []string
 	stdin         io.Reader
@@ -77,7 +78,7 @@ func (e environment) watchIntervalValue() time.Duration {
 }
 
 func osEnvironment(stdin io.Reader) environment {
-	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, exec: execIn, environ: os.Environ, stdin: stdin, openURL: openBrowser, isTerminal: stdioIsTerminal}
+	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, sleep: sleepContext, exec: execIn, environ: os.Environ, stdin: stdin, openURL: openBrowser, isTerminal: stdioIsTerminal}
 }
 
 func stdioIsTerminal() bool {
@@ -89,6 +90,17 @@ func execIn(dir, path string, argv, env []string) error {
 		return err
 	}
 	return syscall.Exec(path, argv, env)
+}
+
+func sleepContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func dialTCP(ctx context.Context, addr string) error {
