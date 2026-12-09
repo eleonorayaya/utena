@@ -1,6 +1,6 @@
 ---
 name: work
-description: Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take/show/note/close/new/assign/release/wait/watch; close lines and hand-over. Use when a task id is involved.
+description: Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take/show/note/done/approve/send-back/new/assign/release/pause/watch; approvals and hand-over. Use when a task id is involved.
 ---
 
 Run `utena skill show work` and follow the guide it prints. The guide comes from the installed utena CLI, so it describes the commands of that version.

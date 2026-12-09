@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -127,7 +128,7 @@ func TestSkillTable_DescriptionsAreOneStringAndNameNoRole(t *testing.T) {
 }
 
 // descriptionRefs are the "GROUP a/b/c" lists in a description: each name must be a current command of the group.
-var descriptionRefs = regexp.MustCompile(`\b([a-z]+) ([a-z]+(?:/[a-z]+)+)`)
+var descriptionRefs = regexp.MustCompile(`\b([a-z]+) ([a-z-]+(?:/[a-z-]+)+)`)
 
 func TestSkillTable_DescriptionsNameCurrentCommands(t *testing.T) {
 	t.Parallel()
@@ -303,7 +304,7 @@ func TestSkillGuide_DestructiveLeavesOnlyInGuardedSectionsOrTheirLine(t *testing
 }
 
 // destructiveHead is the head of the generated line of destructive commands.
-const destructiveHead = "Owner, destructive"
+const destructiveHead = "For a person, destructive"
 
 func TestSkillGuide_DestructiveAnnotationBackstop(t *testing.T) {
 	t.Parallel()
@@ -367,6 +368,19 @@ func TestSkillGuide_ProseStaysUnderTheCaps(t *testing.T) {
 		}
 		if size > s.cap {
 			t.Errorf("%s is %d bytes, the cap is %d", skillName(s), size, s.cap)
+		}
+	}
+}
+
+func TestSkillGuide_NeverCallsAPersonTheOwner(t *testing.T) {
+	t.Parallel()
+
+	owner := regexp.MustCompile(`(?i)\bowner\b`)
+	for _, s := range skills {
+		text := skillText(s)
+		assert.Falsef(t, owner.MatchString(text), "%s calls a person the owner", skillName(s))
+		for _, gone := range []string{"sign-off", "--answer", "-w WS NAME", "--to "} {
+			assert.NotContainsf(t, text, gone, "%s", skillName(s))
 		}
 	}
 }
@@ -525,7 +539,7 @@ func TestSkillStubs_MatchTheGolden(t *testing.T) {
 	for _, s := range skills {
 		b.WriteString("=== " + s.stub + "\n" + skillStub(s) + "\n")
 		version, marked := stubVersion(skillStub(s))
-		if !marked || version != 2 {
+		if !marked || version != 3 {
 			t.Errorf("%s: the stub's marker reads %d, %v", s.stub, version, marked)
 		}
 	}
@@ -586,7 +600,7 @@ func TestSkillSetup_IsIdempotentAndRewritesOlderStubs(t *testing.T) {
 	equal(t, 0, code, stderr)
 	equal(t, len(skills), strings.Count(stderr, "up to date"))
 
-	older := strings.Replace(skillStub(skills[0]), `utena-stub: "2"`, `utena-stub: "1"`, 1)
+	older := strings.Replace(skillStub(skills[0]), `utena-stub: "3"`, `utena-stub: "2"`, 1)
 	if err := os.WriteFile(stubFile(home, "utena"), []byte(older), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -595,7 +609,7 @@ func TestSkillSetup_IsIdempotentAndRewritesOlderStubs(t *testing.T) {
 	data, _ := os.ReadFile(stubFile(home, "utena"))
 	equal(t, skillStub(skills[0]), string(data))
 
-	newer := strings.Replace(skillStub(skills[1]), `utena-stub: "2"`, `utena-stub: "9"`, 1)
+	newer := strings.Replace(skillStub(skills[1]), `utena-stub: "3"`, `utena-stub: "9"`, 1)
 	if err := os.WriteFile(stubFile(home, "utena-work"), []byte(newer), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -609,7 +623,7 @@ func TestSkillSetup_AfterAnOlderSetupAddsTheAreaStubs(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	old := strings.Replace(skillStub(skills[0]), `utena-stub: "2"`, `utena-stub: "1"`, 1)
+	old := strings.Replace(skillStub(skills[0]), `utena-stub: "3"`, `utena-stub: "2"`, 1)
 	if err := os.MkdirAll(filepath.Dir(stubFile(home, "utena")), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -388,7 +388,7 @@ func (s *Service) RemoveAfter(ctx context.Context, c Caller, id, dep string) err
 
 func (s *Service) Close(ctx context.Context, c Caller, id, reason string, force bool) error {
 	if force && c.IsAgent() {
-		return invalid("--force is for the owner, not for an agent")
+		return invalid("--force is for a person, not for an agent")
 	}
 	return work.AppError(s.work.Close(ctx, c.Actor, id, reason, force))
 }

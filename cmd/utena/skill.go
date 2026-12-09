@@ -60,7 +60,7 @@ var skills = []skillDef{
 	{
 		plugin:      "guide",
 		stub:        "utena",
-		description: "utena runs coding agents in terminal panes and tracks their work as items. Use it when the user mentions utena or a work item id (like ut-abc), when your brief says to take, note, close or wait on a utena task, or when you must start, watch or answer another agent. Not for ordinary coding that involves none of these.",
+		description: "utena runs coding agents in terminal panes and tracks their work as items. Use it when the user mentions utena or a work item id (like ut-abc), when your brief says to take, note, finish or wait on a utena task, or when you must start, watch or answer another agent. Not for ordinary coding that involves none of these.",
 		prose:       skillIndex,
 		cap:         2800,
 	},
@@ -68,10 +68,10 @@ var skills = []skillDef{
 		arg:         "work",
 		plugin:      "work",
 		stub:        "utena-work",
-		description: "Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take/show/note/close/new/assign/release/wait/watch; close lines and hand-over. Use when a task id is involved.",
+		description: "Take, note, finish, create, assign, hand over and watch utena work items (goals, tasks): work take/show/note/done/approve/send-back/new/assign/release/pause/watch; approvals and hand-over. Use when a task id is involved.",
 		prose:       skillWork,
 		owns:        []string{"work", "artifact"},
-		cap:         6000,
+		cap:         6400,
 	},
 	{
 		arg:         "agents",
@@ -396,7 +396,7 @@ func renderGuide(root *cobra.Command, s skillDef) string {
 		b.WriteString("Other commands (`utena COMMAND --help` has the flags): " + strings.Join(other, ", ") + "\n")
 	}
 	if len(owner) > 0 {
-		b.WriteString("Owner, destructive (only when the user asks): " + strings.Join(owner, ", ") + "\n")
+		b.WriteString("For a person, destructive (only when the user asks): " + strings.Join(owner, ", ") + "\n")
 	}
 	return b.String()
 }

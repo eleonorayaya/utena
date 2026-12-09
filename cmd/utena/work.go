@@ -757,7 +757,7 @@ func newWorkClose(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&reason, "reason", "", "why it is closed")
-	cmd.Flags().BoolVar(&force, "force", false, "close a held or blocked task anyway (owner only)")
+	cmd.Flags().BoolVar(&force, "force", false, "close a held or blocked task anyway (a person only)")
 	cmd.Flags().StringVar(&answer, "answer", "", "gone: use work approve or work send-back")
 	hideRenamedFlag(cmd, "answer")
 	return cmd
