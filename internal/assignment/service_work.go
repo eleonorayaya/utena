@@ -153,14 +153,20 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 			return "", err
 		}
 		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project, approver, req.After, req.Links)
-		return id, work.AppError(err)
+		if err != nil {
+			return "", work.AppError(err)
+		}
+		return id, s.created(ctx, c, id, approver)
 	}
 	approver, err := s.approverFor(ctx, c, req.Approver)
 	if err != nil {
 		return "", err
 	}
 	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, approver, req.After, req.Tags, req.Links)
-	return id, work.AppError(err)
+	if err != nil {
+		return "", work.AppError(err)
+	}
+	return id, s.created(ctx, c, id, approver)
 }
 
 // principal checks a person:NAME or WS.NAME; an agent must exist in the roster.
@@ -442,7 +448,10 @@ func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
 		if err := s.assignGoal(ctx, ws, id, it); err != nil {
 			return err
 		}
-		return work.AppError(s.work.SetAssignee(ctx, id, ws+"."+agent))
+		if err := s.work.SetAssignee(ctx, id, ws+"."+agent); err != nil {
+			return work.AppError(err)
+		}
+		return s.setWorker(ctx, id, ws+"."+agent)
 	}
 	if _, err := s.roster.Find(ctx, ws); err != nil {
 		return err
@@ -537,7 +546,10 @@ func (s *Service) claimItem(ctx context.Context, actor, id string, it work.Item)
 	if reason != "" {
 		return rule("%s is not ready: %s", id, reason)
 	}
-	return work.AppError(s.work.Claim(ctx, actor, id))
+	if err := s.work.Claim(ctx, actor, id); err != nil {
+		return work.AppError(err)
+	}
+	return s.setWorker(ctx, id, actor)
 }
 
 func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, error) {
@@ -572,6 +584,9 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 	if err := s.work.Claim(ctx, c.Actor, id); err != nil {
 		return api.WorkItem{}, work.AppError(err)
 	}
+	if err := s.setWorker(ctx, id, c.Actor); err != nil {
+		return api.WorkItem{}, err
+	}
 	return it.API(), nil
 }
 
@@ -599,6 +614,11 @@ func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error
 			return nil, work.AppError(err)
 		}
 		if len(claimed) > 0 {
+			for _, it := range claimed {
+				if err := s.setWorker(ctx, it.ID, c.Actor); err != nil {
+					return nil, err
+				}
+			}
 			return items(claimed), nil
 		}
 	}
@@ -621,7 +641,10 @@ func (s *Service) ReleaseWork(ctx context.Context, c Caller, id string) error {
 		if it.Assignee != "" && it.Assignee != c.Actor {
 			return rule("%s is held by %s, not %s: ask whoever manages it to run work unassign %s", id, it.Assignee, c.Actor, id)
 		}
-		return work.AppError(s.work.Unclaim(ctx, cmp.Or(it.Holder(), c.Actor), id))
+		if err := s.work.Unclaim(ctx, cmp.Or(it.Holder(), c.Actor), id); err != nil {
+			return work.AppError(err)
+		}
+		return s.setWorker(ctx, id, "")
 	case "epic":
 		return s.releaseGoal(ctx, c.Actor, id, it.Assignee != "")
 	}
@@ -656,6 +679,9 @@ func (s *Service) UnassignWork(ctx context.Context, c Caller, id, reason string)
 		if err := s.work.Release(ctx, it); err != nil {
 			return work.AppError(err)
 		}
+		if err := s.setWorker(ctx, id, ""); err != nil {
+			return err
+		}
 	case "epic":
 		if err := s.releaseGoal(ctx, Owner.Actor, id, true); err != nil {
 			return err
@@ -675,7 +701,10 @@ func (s *Service) releaseGoalRow(ctx context.Context, ws, goal string, clear boo
 		return err
 	}
 	if clear {
-		return work.AppError(s.work.SetAssignee(ctx, goal, ""))
+		if err := s.work.SetAssignee(ctx, goal, ""); err != nil {
+			return work.AppError(err)
+		}
+		return s.setWorker(ctx, goal, "")
 	}
 	return nil
 }
@@ -778,6 +807,9 @@ func (s *Service) ReleaseAgent(ctx context.Context, ws, name string) error {
 		if err := s.work.Release(ctx, it); err != nil {
 			return work.AppErrorFull(err)
 		}
+		if err := s.setWorker(ctx, it.ID, ""); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -819,6 +851,9 @@ func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
 			if strings.HasPrefix(it.Assignee, ws+".") {
 				if err := s.work.Release(ctx, it); err != nil {
 					return work.AppErrorFull(err)
+				}
+				if err := s.setWorker(ctx, it.ID, ""); err != nil {
+					return err
 				}
 			}
 		}

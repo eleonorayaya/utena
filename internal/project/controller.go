@@ -1,6 +1,7 @@
 package project
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -17,10 +18,11 @@ const maxBody = 1 << 20
 type Controller struct {
 	service *Service
 	logger  *slog.Logger
+	actor   func(ctx context.Context, header string) (string, error)
 }
 
-func NewController(service *Service, logger *slog.Logger) *Controller {
-	return &Controller{service: service, logger: logger}
+func NewController(service *Service, actor func(ctx context.Context, header string) (string, error), logger *slog.Logger) *Controller {
+	return &Controller{service: service, actor: actor, logger: logger}
 }
 
 func (c *Controller) Routes() chi.Router {
@@ -39,7 +41,12 @@ func (c *Controller) CreateProject(w http.ResponseWriter, r *http.Request) {
 		apperror.Render(r.Context(), c.logger, w, apperror.New(apperror.Invalid, "the body must be a JSON object with name and repos"))
 		return
 	}
-	p, err := c.service.Create(r.Context(), chi.URLParam(r, "host"), req.Name, req.Repos)
+	creator, err := c.actor(r.Context(), r.Header.Get(api.CallerHeader))
+	if err != nil {
+		apperror.Render(r.Context(), c.logger, w, err)
+		return
+	}
+	p, err := c.service.Create(r.Context(), creator, chi.URLParam(r, "host"), req.Name, req.Repos)
 	if err != nil {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return

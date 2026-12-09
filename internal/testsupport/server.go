@@ -112,18 +112,19 @@ func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects 
 	hosts := host.NewService(host.NewStore(db))
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
 	rosters := roster.NewService(roster.NewStore(db), hosts)
-	projects := project.NewService(project.NewStore(db), hosts, repos, wc)
+	grantStore := grant.NewStore(db)
+	projects := project.NewService(project.NewStore(db), hosts, repos, wc, grantStore)
 	people := person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() })
 	wc.WithNames(person.NameLookup(people))
-	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people)
-	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize)
-	grants := grant.NewService(grant.NewStore(db), rosters, func() time.Time { return time.Now().UTC() })
+	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people, grantStore)
+	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize, grantStore)
+	grants := grant.NewService(grantStore, rosters, func() time.Time { return time.Now().UTC() })
 	return []server.Controller{
 		health.NewController(health.NewService(health.Database(db)), logger),
 		host.NewController(hosts, logger),
 		roster.NewController(rosters, logger),
 		repo.NewController(repos, logger),
-		project.NewController(projects, logger),
+		project.NewController(projects, assignments.ActorOf, logger),
 		assignment.NewController(assignments, logger),
 		assignment.NewWorkController(assignments, logger),
 		artifact.NewController(artifacts, logger),

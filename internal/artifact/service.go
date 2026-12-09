@@ -14,6 +14,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/assignment"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/model"
 )
 
@@ -24,10 +25,11 @@ type Service struct {
 	objects     Objects
 	assignments *assignment.Service
 	maxSize     int64
+	grants      *grant.Store
 }
 
-func NewService(store *Store, objects Objects, assignments *assignment.Service, maxSize int64) *Service {
-	return &Service{store: store, objects: objects, assignments: assignments, maxSize: maxSize}
+func NewService(store *Store, objects Objects, assignments *assignment.Service, maxSize int64, grants *grant.Store) *Service {
+	return &Service{store: store, objects: objects, assignments: assignments, maxSize: maxSize, grants: grants}
 }
 
 func invalid(format string, args ...any) error {
@@ -94,6 +96,9 @@ func (s *Service) Add(ctx context.Context, c assignment.Caller, item, name, ctyp
 	})
 	if err != nil {
 		return api.Artifact{}, fmt.Errorf("record artifact %s on %s: %w", name, item, err)
+	}
+	if err := s.grants.ArtifactAttached(ctx, c.Actor, item, name, row.Version); err != nil {
+		return api.Artifact{}, err
 	}
 	return s.toAPI(row), nil
 }
