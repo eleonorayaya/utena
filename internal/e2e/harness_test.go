@@ -73,6 +73,8 @@ type env struct {
 	tmp     string
 	extra   map[string]string
 	noToken bool
+	// rexDir, when set, is put first on the child's PATH, so a case can supply its own rex.
+	rexDir string
 }
 
 // Env adds one variable to the child's environment. Only the names in allowedEnv are accepted.
@@ -112,10 +114,10 @@ func (e *env) RunIn(stdin string, args ...string) Result {
 }
 
 // childEnv is the whole environment of the child. Nothing comes from os.Environ except PATH,
-// which norex has already pointed at stubs for rex and bd.
+// which norex has already pointed at stubs for rex and bd (a case may put its own rex first).
 func (e *env) childEnv() []string {
 	out := []string{
-		"PATH=" + os.Getenv("PATH"),
+		"PATH=" + e.path(),
 		"HOME=" + e.tmp,
 		"XDG_CONFIG_HOME=" + e.tmp,
 		config.EnvConfig + "=" + e.configPath(),
@@ -137,6 +139,14 @@ func (e *env) childEnv() []string {
 		out = append(out, k+"="+vars[k])
 	}
 	return out
+}
+
+// path is the child's PATH: the case's rexDir, if it set one, and then norex's.
+func (e *env) path() string {
+	if e.rexDir == "" {
+		return os.Getenv("PATH")
+	}
+	return e.rexDir + string(os.PathListSeparator) + os.Getenv("PATH")
 }
 
 func (e *env) configPath() string { return filepath.Join(e.tmp, "config.json") }
