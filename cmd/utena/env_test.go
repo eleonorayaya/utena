@@ -24,6 +24,7 @@ func envWithSidecar(t *testing.T, vars map[string]string) (environment, *sidecar
 		all[k] = v
 	}
 	dir := t.TempDir()
+	cache := t.TempDir()
 	return environment{
 		lookup: func(name string) (string, bool) {
 			v, ok := all[name]
@@ -31,6 +32,7 @@ func envWithSidecar(t *testing.T, vars map[string]string) (environment, *sidecar
 		},
 		userConfigDir: func() (string, error) { return dir, nil },
 		userHomeDir:   func() (string, error) { return dir, nil },
+		userCacheDir:  func() (string, error) { return cache, nil },
 	}, side
 }
 
