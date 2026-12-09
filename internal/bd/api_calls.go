@@ -210,13 +210,20 @@ func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 		}
 	}
 	c.has("silent")
+	meta := object{}
+	if raw := c.str("metadata"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &meta); err != nil || meta == nil {
+			return nil, c.refuse()
+		}
+	}
+	meta["creator"] = who
 	if title == "" || kind == "" {
 		return nil, c.refuse()
 	}
 	if err := c.check(0); err != nil {
 		return nil, err
 	}
-	body := object{"title": title, "issue_type": kind, "priority": createPriority, "actor": who, "metadata": object{"creator": who}}
+	body := object{"title": title, "issue_type": kind, "priority": createPriority, "actor": who, "metadata": meta}
 	if len(labels) > 0 {
 		body["labels"] = labels
 	}
@@ -276,13 +283,14 @@ func (a *API) label(ctx context.Context, who string, c *call) ([]byte, error) {
 }
 
 func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
-	title, claim, metadata := c.str("title"), c.has("claim"), c.str("metadata")
+	title, claim, metadata, assign := c.str("title"), c.has("claim"), c.str("metadata"), c.has("assignee")
+	assignee := c.str("assignee")
 	if err := c.check(1); err != nil {
 		return nil, err
 	}
 	id := c.pos[0]
 	chosen := 0
-	for _, set := range []bool{claim, title != "", metadata != ""} {
+	for _, set := range []bool{claim, title != "", metadata != "", assign} {
 		if set {
 			chosen++
 		}
@@ -296,6 +304,8 @@ func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
 		return nil, err
 	case title != "":
 		return nil, a.patch(ctx, who, id, object{"title": title})
+	case assign:
+		return nil, a.patch(ctx, who, id, object{"assignee": assignee})
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(metadata), &fields); err != nil || fields == nil {

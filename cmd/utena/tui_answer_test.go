@@ -607,7 +607,7 @@ func TestTUIItem_TheLastLineNamesMyPartTheGoalTheAgeAndTheIDOnce(t *testing.T) {
 	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-p4.1"), screenNow))
 	require.Equal(t, "ut-p4.1", m.item.wait.id)
 	view := plain(m)
-	assert.Contains(t, view, "Blocked · Retry queue for outbound mail · open 12 m · ut-p4.1")
+	assert.Contains(t, view, "Paused · Retry queue for outbound mail · open 12 m · ut-p4.1")
 	assert.Equal(t, 1, strings.Count(view, "Retry queue for outbound mail"), "the goal is named once")
 	assert.NotContains(t, view, "CONTEXT")
 }

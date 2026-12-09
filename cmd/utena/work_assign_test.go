@@ -363,7 +363,6 @@ func TestWorkAssign_ATaskIsRefusedWithNoClaim(t *testing.T) {
 		"blocked by an open task":       {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"))), "impl", 1, "ut-1.2 is not ready: it waits for ut-1.1 (open)", 1},
 		"blocked by a task in progress": {"ut-1.2", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "in_progress"))), "impl", 1, "it waits for ut-1.1 (in_progress)", 1},
 		"not open":                      {"ut-1.2", list(taskWith("ut-1.2", "in_progress", "ws.other")), "impl", 1, "its status is in_progress", 1},
-		"the goal itself":               {"ut-1", list(goalJSON("ut-1", "project:alpha")), "impl", 1, "it is a goal, not a task", 1},
 		"an agent that is not recorded": {"ut-1.2", list(taskWith("ut-1.2", "open", "")), "ghost", 3, "agent ghost is not in workspace ws on the utena server", 0},
 	}
 	for name, tc := range tests {
@@ -514,6 +513,28 @@ func TestWorkTake_WithAnIdRefusals(t *testing.T) {
 			assert.Len(t, p.args(), tc.bd)
 			assert.Empty(t, p.writes())
 		})
+	}
+}
+
+func TestWorkTake_ATaskUnderAGoalThatWaitsIsNotReadyUntilTheAwaitedItemCloses(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[string]int{"open": 1, "closed": 0} {
+		p := newProjectWorld(t, "host-a")
+		p.team("role:impl")
+		p.give("ws", "ut-1", "alpha")
+		p.shim.ReplyWhen([]string{"show", "ut-1.2"}, list(item("ut-1.2", "T", "task", "open", "", "ut-1", "project:alpha")), "", 0)
+		p.shim.ReplyWhen([]string{"show", "ut-1"}, `[{"id":"ut-1","title":"G","status":"open","issue_type":"epic","dependencies":[{"depends_on_id":"ut-0","type":"blocks","status":"`+status+`"}]}]`, "", 0)
+		p.shim.ReplyFor("update", "", "", 0)
+
+		code, _, stderr := p.runAs("ws", "impl", "work", "take", "ut-1.2")
+
+		assert.Equal(t, want, code, status+": "+stderr)
+		if want == 1 {
+			assert.Contains(t, stderr, "its goal ut-1 waits for ut-0 (open)")
+			assert.Empty(t, p.writes())
+		} else {
+			assert.Len(t, p.writes(), 1)
+		}
 	}
 }
 
@@ -802,7 +823,7 @@ func TestWorkLs_AnAgentCallerReadsTheOpenSetOnceAndKeepsOnlyItemsInScope(t *test
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
-	assert.Equal(t, "STATE  TITLE     HOLDER  WAITS ON  PROJECT  ID\ngoal   Goal one  -       -         alpha    ut-1\nready    A       -       -         alpha    ut-1.1\nready  Deep      -       -         alpha    ut-2.4.1\nready  B         -       -         beta     ut-9.1\n", stdout)
+	assert.Equal(t, "STATE  TITLE     HOLDER  WAITS ON  PROJECT  ID\nready  Goal one  -       -         alpha    ut-1\nready    A       -       -         alpha    ut-1.1\nready  Deep      -       -         alpha    ut-2.4.1\nready  B         -       -         beta     ut-9.1\n", stdout)
 	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 
@@ -849,7 +870,7 @@ func TestWorkLs_AnAgentCallersReadyWithAProjectOnlyAsksItsGoals(t *testing.T) {
 	}, p.args())
 }
 
-func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedTasks(t *testing.T) {
+func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedItems(t *testing.T) {
 	t.Parallel()
 	p := scopeWorld(t)
 	p.shim.ReplyWhen([]string{"blocked", "-l", "project:alpha"}, list(
@@ -863,7 +884,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedTasks(t *te
 	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--state", "blocked", "--tag", "role:x")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.3  task  open    -       alpha    Mine\n", stdout)
+	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.3  task  open    -       alpha    Mine\nut-2    goal  open    -       alpha    A goal\n", stdout)
 	assert.ElementsMatch(t, [][]string{
 		p.call("ws.impl", "blocked", "-l", "project:alpha", "-l", "role:x", "--json", "--readonly"),
 		p.call("ws.impl", "blocked", "-l", "project:beta", "-l", "role:x", "--json", "--readonly"),
@@ -1016,8 +1037,8 @@ func assignedTree(p *projectWorld) {
 func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 	t.Parallel()
 	commands := map[string][]string{
-		"assign a goal":  {"work", "assign", "ut-1", "-w", "ws"},
-		"assign a task":  {"work", "assign", "ut-1.2", "impl", "-w", "ws"},
+		"assign a goal":  {"work", "assign", "ut-1", "ws.impl"},
+		"assign a task":  {"work", "assign", "ut-1.2", "ws.impl"},
 		"take an id":     {"work", "take", "ut-1.2", "-w", "ws", "--as", "impl"},
 		"take":           {"work", "take", "-w", "ws", "--as", "impl"},
 		"release":        {"work", "release", "ut-1.2"},
@@ -1048,8 +1069,8 @@ func TestWork_NewCommandsExitFourWhenBdCannotBeRun(t *testing.T) {
 func TestWork_AUtenaServerFailureFailsClosedWithNoBdWrite(t *testing.T) {
 	t.Parallel()
 	commands := map[string][]string{
-		"assign a goal":  {"work", "assign", "ut-1", "-w", "ws"},
-		"assign a task":  {"work", "assign", "ut-1.2", "impl", "-w", "ws"},
+		"assign a goal":  {"work", "assign", "ut-1", "ws.impl"},
+		"assign a task":  {"work", "assign", "ut-1.2", "ws.impl"},
 		"take an id":     {"work", "take", "ut-1.2", "-w", "ws", "--as", "impl"},
 		"take":           {"work", "take", "-w", "ws", "--as", "impl"},
 		"release a task": {"work", "release", "ut-1.2", "-w", "ws", "--as", "impl"},

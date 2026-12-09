@@ -1,9 +1,11 @@
 package assignment
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -62,11 +64,13 @@ func (s *Service) agentIn(ctx context.Context, ws, agent string) (api.Agent, err
 
 const personPrefix = "person:"
 
+var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
 func personName(ctx context.Context) (string, error) {
 	if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
 		return name, nil
 	}
-	if name := api.Subject(ctx); api.PersonPattern().MatchString(name) {
+	if name := api.Subject(ctx); api.PersonPattern().MatchString(name) && !uuidPattern.MatchString(name) {
 		return name, nil
 	}
 	return "", apperror.New(apperror.Unauthorized, "the login has no usable name")
@@ -75,6 +79,9 @@ func personName(ctx context.Context) (string, error) {
 func (s *Service) Caller(ctx context.Context, header string) (Caller, error) {
 	if header == "" {
 		if api.Subject(ctx) == "" {
+			if name := api.Username(ctx); api.PersonPattern().MatchString(name) {
+				return Caller{Actor: personPrefix + name}, nil
+			}
 			return Owner, nil
 		}
 		name, err := personName(ctx)
@@ -107,8 +114,8 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 		return "", work.AppError(err)
 	}
 	if req.Parent == "" {
-		if len(req.After) > 0 || len(req.Tags) > 0 {
-			return "", invalid("after and tags go with a parent")
+		if len(req.Tags) > 0 {
+			return "", invalid("tags go with a parent")
 		}
 		if req.Project == "" {
 			return "", invalid("a goal needs a project")
@@ -116,11 +123,74 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 		if _, err := s.projects.Named(ctx, req.Project); err != nil {
 			return "", err
 		}
-		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project)
+		approver, err := s.approverFor(ctx, c, req.Approver)
+		if err != nil {
+			return "", err
+		}
+		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project, approver, req.After, req.Links)
 		return id, work.AppError(err)
 	}
-	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, req.After, req.Tags)
+	approver, err := s.approverFor(ctx, c, req.Approver)
+	if err != nil {
+		return "", err
+	}
+	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, approver, req.After, req.Tags, req.Links)
 	return id, work.AppError(err)
+}
+
+// principal checks a person:NAME or WS.NAME; an agent must exist in the roster.
+func (s *Service) principal(ctx context.Context, p string) error {
+	if name, ok := strings.CutPrefix(p, personPrefix); ok {
+		if !api.PersonPattern().MatchString(name) {
+			return invalid("person %q must match %s", name, api.PersonPattern())
+		}
+		return nil
+	}
+	ws, agent, ok := strings.Cut(p, ".")
+	if !ok || !api.CallerPattern().MatchString(ws) || !api.CallerPattern().MatchString(agent) {
+		return invalid("%q must be me, person:NAME or WORKSPACE.AGENT", p)
+	}
+	_, err := s.agentIn(ctx, ws, agent)
+	return err
+}
+
+func (s *Service) approverFor(ctx context.Context, c Caller, approver string) (string, error) {
+	switch approver {
+	case "", "me":
+		return c.Actor, nil
+	case api.ApproverNone:
+		return approver, nil
+	}
+	return approver, s.principal(ctx, approver)
+}
+
+// filterActor resolves me and checks the shape of a list filter; it does not look anyone up.
+func filterActor(c Caller, what, p string) (string, error) {
+	switch p {
+	case "":
+		return "", nil
+	case "me":
+		return c.Actor, nil
+	}
+	if name, ok := strings.CutPrefix(p, personPrefix); ok && api.PersonPattern().MatchString(name) {
+		return p, nil
+	}
+	if ws, agent, ok := strings.Cut(p, "."); ok && api.CallerPattern().MatchString(ws) && api.CallerPattern().MatchString(agent) {
+		return p, nil
+	}
+	return "", invalid("%s %q must be me, person:NAME or WORKSPACE.AGENT", what, p)
+}
+
+func (s *Service) Done(ctx context.Context, c Caller, id, reason string) error {
+	return work.AppError(s.work.Done(ctx, c.Actor, id, reason))
+}
+
+func (s *Service) Approve(ctx context.Context, c Caller, id, reason string) error {
+	return work.AppError(s.work.Approve(ctx, c.Actor, id, reason))
+}
+
+func (s *Service) SendBack(ctx context.Context, c Caller, id, reason string) error {
+	return work.AppError(s.work.SendBack(ctx, c.Actor, id, reason))
 }
 
 func (s *Service) Wait(ctx context.Context, c Caller, id string, req api.WorkWaitRequest) (string, error) {
@@ -129,6 +199,31 @@ func (s *Service) Wait(ctx context.Context, c Caller, id string, req api.WorkWai
 }
 
 func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.WorkListResponse, error) {
+	creator, err := filterActor(c, "creator", q.Creator)
+	if err != nil {
+		return api.WorkListResponse{}, err
+	}
+	out, err := s.listWork(ctx, c, q)
+	if err != nil || creator == "" {
+		return out, err
+	}
+	out.Items = slices.DeleteFunc(out.Items, func(it api.WorkItem) bool { return it.Creator != creator })
+	return out, nil
+}
+
+func (s *Service) listWork(ctx context.Context, c Caller, q api.WorkQuery) (api.WorkListResponse, error) {
+	assignee, err := filterActor(c, "assignee", q.Assignee)
+	if err != nil {
+		return api.WorkListResponse{}, err
+	}
+	approver, err := filterActor(c, "approver", q.Approver)
+	if err != nil {
+		return api.WorkListResponse{}, err
+	}
+	filtered := assignee != "" || approver != "" || q.Done
+	if filtered && (q.Ready || q.Blocked || q.Mine) {
+		return api.WorkListResponse{}, invalid("assignee, approver and done do not go with ready, blocked or mine")
+	}
 	kind := work.ListOpen
 	switch {
 	case q.Ready && q.Mine:
@@ -144,8 +239,8 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 	case q.Mine:
 		kind = work.ListMine
 	}
-	oneProcess := kind == work.ListOpen && !q.All
-	if c.IsAgent() && kind != work.ListMine {
+	oneProcess := kind == work.ListOpen && !q.All && !filtered
+	if c.IsAgent() && kind != work.ListMine && assignee == "" {
 		goals, err := s.List(ctx, c.Workspace)
 		if err != nil {
 			return api.WorkListResponse{}, err
@@ -153,7 +248,7 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 		if len(goals) == 0 {
 			return api.WorkListResponse{Items: []api.WorkItem{}, NoGoals: true, WaitingOn: []api.WorkItem{}}, nil
 		}
-		scoped := work.ScopedOptions{Goals: goals, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All}
+		scoped := work.ScopedOptions{Goals: goals, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All, Approver: approver, Done: q.Done}
 		if oneProcess {
 			return listedOpen(s.work.ListOpenScoped(ctx, c.Actor, scoped))
 		}
@@ -163,7 +258,7 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 	if oneProcess {
 		return listedOpen(s.work.ListOpen(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags}))
 	}
-	list, err := s.work.List(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All})
+	list, err := s.work.List(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All, Assignee: assignee, Approver: approver, Done: q.Done})
 	return s.listed(ctx, c, kind, list, err)
 }
 
@@ -309,7 +404,20 @@ func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
 		if err := checkName("agent", agent); err != nil {
 			return err
 		}
-		return s.assignTask(ctx, id, ws, agent)
+		if _, err := s.agentIn(ctx, ws, agent); err != nil {
+			return err
+		}
+		it, err := s.work.Show(ctx, Owner.Actor, id)
+		if err != nil {
+			return work.AppError(err)
+		}
+		if it.Type != "epic" {
+			return s.claimItem(ctx, ws+"."+agent, id, it)
+		}
+		if err := s.assignGoal(ctx, ws, id, it); err != nil {
+			return err
+		}
+		return work.AppError(s.work.SetAssignee(ctx, id, ws+"."+agent))
 	}
 	if _, err := s.roster.Find(ctx, ws); err != nil {
 		return err
@@ -318,6 +426,10 @@ func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
 	if err != nil {
 		return work.AppError(err)
 	}
+	return s.assignGoal(ctx, ws, id, it)
+}
+
+func (s *Service) assignGoal(ctx context.Context, ws, id string, it work.Item) error {
 	projects := it.Projects()
 	switch {
 	case it.Type != "epic":
@@ -343,7 +455,7 @@ func (s *Service) AssignPerson(ctx context.Context, who Caller, id, person strin
 	case "me":
 		actor = who.Actor
 	case "owner":
-		actor = Owner.Actor
+		actor = cmp.Or(s.work.OwnerAlias(), Owner.Actor)
 	default:
 		if !api.PersonPattern().MatchString(person) {
 			return invalid("person %q must be me, owner or match %s", person, api.PersonPattern())
@@ -358,17 +470,21 @@ func (s *Service) claimReady(ctx context.Context, actor, id string) error {
 	if err != nil {
 		return work.AppError(err)
 	}
-	if reason := it.NotReady(); reason != "" {
+	return s.claimItem(ctx, actor, id, it)
+}
+
+func (s *Service) claimItem(ctx context.Context, actor, id string, it work.Item) error {
+	reason := it.NotReady()
+	if reason == "" {
+		var err error
+		if reason, err = s.work.GoalWait(ctx, Owner.Actor, it); err != nil {
+			return work.AppError(err)
+		}
+	}
+	if reason != "" {
 		return rule("%s is not ready: %s", id, reason)
 	}
 	return work.AppError(s.work.Claim(ctx, actor, id))
-}
-
-func (s *Service) assignTask(ctx context.Context, id, ws, agent string) error {
-	if _, err := s.agentIn(ctx, ws, agent); err != nil {
-		return err
-	}
-	return s.claimReady(ctx, ws+"."+agent, id)
 }
 
 func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, error) {
@@ -388,9 +504,17 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 	if err != nil {
 		return api.WorkItem{}, work.AppError(err)
 	}
-	heldByCaller := it.Type == "task" && it.Assignee == c.Actor
-	if reason := it.NotReady(); reason != "" && !heldByCaller {
-		return api.WorkItem{}, rule("%s is not ready: %s", id, reason)
+	heldByCaller := it.Type == "task" && it.Assignee == c.Actor && !it.Marked()
+	if !heldByCaller {
+		reason := it.NotReady()
+		if reason == "" {
+			if reason, err = s.work.GoalWait(ctx, c.Actor, it); err != nil {
+				return api.WorkItem{}, work.AppError(err)
+			}
+		}
+		if reason != "" {
+			return api.WorkItem{}, rule("%s is not ready: %s", id, reason)
+		}
 	}
 	if err := s.work.Claim(ctx, c.Actor, id); err != nil {
 		return api.WorkItem{}, work.AppError(err)
@@ -438,14 +562,28 @@ func (s *Service) ReleaseWork(ctx context.Context, c Caller, id string) error {
 	}
 	switch it.Type {
 	case "task":
+		if it.Marked() {
+			return work.AppError(work.MarkedRelease(id))
+		}
 		return work.AppError(s.work.Unclaim(ctx, c.Actor, id))
 	case "epic":
-		return s.releaseGoal(ctx, c.Actor, id)
+		return s.releaseGoal(ctx, c.Actor, id, it.Assignee != "")
 	}
 	return rule("%s is a %s; only tasks and goals can be released", id, it.Type)
 }
 
-func (s *Service) releaseGoal(ctx context.Context, who, goal string) error {
+// releaseGoalRow gives the goal back and clears the holder bd keeps for it.
+func (s *Service) releaseGoalRow(ctx context.Context, ws, goal string, clear bool) error {
+	if err := s.Release(ctx, ws, goal); err != nil {
+		return err
+	}
+	if clear {
+		return work.AppError(s.work.SetAssignee(ctx, goal, ""))
+	}
+	return nil
+}
+
+func (s *Service) releaseGoal(ctx context.Context, who, goal string, clear bool) error {
 	a, err := s.store.ByGoal(ctx, goal)
 	if errors.Is(err, ErrNotFound) {
 		return rule("%s is not given to a workspace", goal)
@@ -479,7 +617,7 @@ func (s *Service) releaseGoal(ctx context.Context, who, goal string) error {
 			return rule("task %s is held by %s; release it first", it.ID, holder)
 		}
 	}
-	return s.Release(ctx, w.Name, goal)
+	return s.releaseGoalRow(ctx, w.Name, goal, clear)
 }
 
 func byID(list []work.Item) {
@@ -536,9 +674,22 @@ func (s *Service) ReleaseAgent(ctx context.Context, ws, name string) error {
 		return work.AppErrorFull(err)
 	}
 	byID(held)
+	if err := refuseMarked(held); err != nil {
+		return err
+	}
 	for _, it := range held {
 		if err := s.work.Release(ctx, it); err != nil {
 			return work.AppErrorFull(err)
+		}
+	}
+	return nil
+}
+
+// refuseMarked stops a release before it frees anything when a task awaits approval.
+func refuseMarked(held []work.Item) error {
+	for _, it := range held {
+		if it.Marked() {
+			return work.AppError(work.MarkedRelease(it.ID))
 		}
 	}
 	return nil
@@ -563,6 +714,10 @@ func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
 			return work.AppErrorFull(err)
 		}
 		byID(all)
+		mine := slices.DeleteFunc(slices.Clone(all), func(it work.Item) bool { return !strings.HasPrefix(it.Assignee, ws+".") })
+		if err := refuseMarked(mine); err != nil {
+			return err
+		}
 		for _, it := range all {
 			if strings.HasPrefix(it.Assignee, ws+".") {
 				if err := s.work.Release(ctx, it); err != nil {
@@ -573,7 +728,11 @@ func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
 	}
 	slices.SortFunc(goals, func(a, b api.Goal) int { return strings.Compare(a.ID, b.ID) })
 	for _, p := range goals {
-		if err := s.Release(ctx, ws, p.ID); err != nil {
+		it, err := s.work.Show(ctx, Owner.Actor, p.ID)
+		if err != nil {
+			return fmt.Errorf("give back %s: %w", p.ID, work.AppError(err))
+		}
+		if err := s.releaseGoalRow(ctx, ws, p.ID, it.Assignee != ""); err != nil {
 			return fmt.Errorf("give back %s: %w", p.ID, err)
 		}
 	}

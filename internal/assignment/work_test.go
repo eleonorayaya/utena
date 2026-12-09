@@ -140,7 +140,7 @@ func TestWorkEdit_RoutesMapRefusalsToTheirStatuses(t *testing.T) {
 	require.ErrorAs(t, w.c.AddWorkAfter(ctx, "ut-1.1", []string{"ut-2"}), &apiErr)
 	assert.Equal(t, http.StatusConflict, apiErr.Status)
 
-	shim.ReplyFor("show", items(workItem("ut-1", "epic", "", "project:alpha")), "", 0)
+	shim.ReplyFor("show", items(workItem("ut-1", "gate", "", "project:alpha")), "", 0)
 	require.ErrorAs(t, w.c.AddWorkAfter(ctx, "ut-1", []string{"ut-2"}), &apiErr)
 	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
 
@@ -260,6 +260,7 @@ func TestWorkRelease_AgentAndWorkspaceHandBackAndStuckMarking(t *testing.T) {
 	shim := w.utena.Work.Shim
 	shim.ReplyWhen([]string{"list", "--status", "in_progress", "--assignee", "ws-a.a1"}, items(workItem("ut-pj.1", "task", "ws-a.a1", "stuck"), workItem("ut-pj.2", "task", "ws-a.a1")), "", 0)
 	shim.ReplyWhen([]string{"list", "--status", "in_progress"}, items(workItem("ut-pj.1", "task", "ws-a.a1"), workItem("ut-9.1", "task", "ws-b.a1")), "", 0)
+	shim.ReplyWhen([]string{"show", "ut-pj"}, items(workItem("ut-pj", "epic", "", "project:alpha")), "", 0)
 
 	tagged, err := w.c.MarkStuck(ctx, "ws-a", "a1", "needs help")
 	require.NoError(t, err)
@@ -496,4 +497,24 @@ func TestWorkClose_AnAnswerFieldIsRefusedWith400AndMakesNoBdCall(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	assert.Empty(t, w.utena.Work.Shim.Calls())
+}
+
+func TestWorkCaller_AHandedOverServerReadsTheOwnerAsThePersonAndAssignsToThem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.utena.Work.Client.WithOwnerAlias("person:ann")
+	w.utena.Work.Shim.Reply(items(workItem("ut-1.2", "task", "")), "", 0)
+	ctx := context.Background()
+
+	require.NoError(t, w.c.AssignWorkToPerson(ctx, "ut-1.2", "owner"))
+	require.NoError(t, w.c.AsUser("ann").AssignWorkToPerson(ctx, "ut-1.2", "me"))
+	require.NoError(t, w.c.AsUser("").AssignWorkToPerson(ctx, "ut-1.2", "bob"))
+
+	var claims []string
+	for _, c := range w.utena.Work.Shim.Calls() {
+		if len(c.Args) > 4 && c.Args[4] == "update" {
+			claims = append(claims, c.Args[1])
+		}
+	}
+	assert.Equal(t, []string{"person:ann", "person:ann", "person:bob"}, claims)
 }

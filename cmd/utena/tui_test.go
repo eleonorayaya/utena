@@ -40,9 +40,9 @@ func tuiFixture() api.WorkListResponse {
 	after := func(ids ...string) func(*api.WorkItem) { return func(it *api.WorkItem) { it.After = ids } }
 	active := func(it *api.WorkItem) { it.Status, it.Assignee = "in_progress", "ws.agent" }
 	blocked := func(it *api.WorkItem) {
-		it.Tags = []string{"blocked"}
+		it.After = []string{"ut-gz"}
 		it.CreatedAt = ago(12 * time.Minute)
-		it.Notes = "Blocked on a decision: keep the 30 s limit or raise it?"
+		it.Notes = "Paused on a decision: keep the 30 s limit or raise it?"
 	}
 	gate := func(id, title, link string, age time.Duration) api.WorkItem {
 		return api.WorkItem{ID: id, Title: title, Type: "gate", Status: "open", AwaitType: "human", AwaitID: link, Tags: []string{"sign-off"}, CreatedAt: ago(age)}
@@ -64,6 +64,7 @@ func tuiFixture() api.WorkListResponse {
 			gate("ut-g1", "Move work storage to one shared server?", "docs/storage-design.md", 2*time.Hour),
 			gate("ut-g2", "Make approvals a first-class answer?", "docs/sign-off-plan.md", 3*time.Hour),
 			gate("ut-g3", "Find the login server from the server address?", "docs/login-plan.md", 5*time.Hour),
+			{ID: "ut-gz", Title: "Waiting for the limit decision", Type: "gate", Status: "open", AwaitType: api.AwaitPause, CreatedAt: ago(12 * time.Minute)},
 		},
 	}
 }

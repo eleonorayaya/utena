@@ -471,6 +471,23 @@ func (s shape) withoutCreator() shape {
 	return s
 }
 
+func TestContract_ATaskOfAGoalThatWaitsIsBlockedNotReadyUntilTheAwaitedItemCloses(t *testing.T) {
+	r := newRig(t)
+	first := r.newID(r.cliRun, "owner", "create", "--title=First", "-t", "epic", "-l", "project:demo")
+	second := r.newID(r.cliRun, "owner", "create", "--title=Second", "-t", "epic", "-l", "project:demo", "--deps", first)
+	child := r.newID(r.cliRun, "owner", "create", "--title=Child", "-t", "task", "--parent", second, "-l", "project:demo")
+	ready := []string{"ready", "--parent", second, "-t", "task", "--json"}
+
+	assert.NotContains(t, idsOf(t, r.must(r.apiRun, "owner", ready...)), child)
+	blocked := idsOf(t, r.must(r.apiRun, "owner", "blocked", "--json"))
+	assert.Contains(t, blocked, child)
+	assert.Contains(t, blocked, second)
+
+	r.must(r.cliRun, "owner", "close", first)
+
+	assert.Contains(t, idsOf(t, r.must(r.apiRun, "owner", ready...)), child)
+}
+
 func TestContract_TheScopedClaimTakesTheNextReadyTaskAndNothingWhenNoneIsLeft(t *testing.T) {
 	r := newRig(t)
 	goal := r.newID(r.cliRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:demo")

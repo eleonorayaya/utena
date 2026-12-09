@@ -13,6 +13,7 @@ import (
 
 const (
 	CallerHeader  = "Utena-Agent"
+	UserHeader    = "Utena-User"
 	WorkListLimit = 100
 )
 
@@ -48,6 +49,11 @@ type WorkItem struct {
 	ClosedAt    *time.Time `json:"closed_at,omitempty"`
 	AwaitType   string     `json:"await_type,omitempty"`
 	AwaitID     string     `json:"await_id,omitempty"`
+	// Approver is the effective approver: the label, "none", or for an old item its creator (ApproverDefault).
+	Approver        string   `json:"approver,omitempty"`
+	ApproverDefault bool     `json:"approver_default,omitempty"`
+	Done            bool     `json:"done,omitempty"`
+	Links           []string `json:"links,omitempty"`
 }
 
 func ValidateFeedback(what, text string) error {
@@ -66,6 +72,9 @@ type NewWorkRequest struct {
 	Parent  string   `json:"parent,omitempty"`
 	After   []string `json:"after,omitempty"`
 	Tags    []string `json:"tags,omitempty"`
+	// Approver is "" (the caller), none, me, person:NAME or WS.NAME.
+	Approver string   `json:"approver,omitempty"`
+	Links    []string `json:"links,omitempty"`
 }
 
 type WorkWaitRequest struct {
@@ -84,6 +93,15 @@ type WorkQuery struct {
 	Blocked bool
 	Mine    bool
 	All     bool
+	// Assignee, Approver and Creator are me, person:NAME or WS.NAME; the server resolves me.
+	Assignee string
+	Approver string
+	Creator  string
+	Done     bool
+}
+
+type WorkFeedbackRequest struct {
+	Reason string `json:"reason,omitempty"`
 }
 
 type WorkListResponse struct {
@@ -179,6 +197,14 @@ func (c *Client) ListWork(ctx context.Context, q WorkQuery) (WorkListResponse, e
 			v.Set(name, "true")
 		}
 	}
+	for name, val := range map[string]string{"assignee": q.Assignee, "approver": q.Approver, "creator": q.Creator} {
+		if val != "" {
+			v.Set(name, val)
+		}
+	}
+	if q.Done {
+		v.Set("done", "1")
+	}
 	path := "/work"
 	if len(v) > 0 {
 		path += "?" + v.Encode()
@@ -220,6 +246,18 @@ func (c *Client) RemoveWorkAfter(ctx context.Context, id, dep string) error {
 
 func (c *Client) CloseWork(ctx context.Context, id, reason string, force bool) error {
 	return c.do(ctx, http.MethodPost, workItemPath(id)+"/close", WorkCloseRequest{Reason: reason, Force: force}, nil)
+}
+
+func (c *Client) DoneWork(ctx context.Context, id, reason string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/done", WorkFeedbackRequest{Reason: reason}, nil)
+}
+
+func (c *Client) ApproveWork(ctx context.Context, id, reason string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/approve", WorkFeedbackRequest{Reason: reason}, nil)
+}
+
+func (c *Client) SendBackWork(ctx context.Context, id, reason string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/send-back", WorkFeedbackRequest{Reason: reason}, nil)
 }
 
 func (c *Client) MoveWork(ctx context.Context, id, project string) error {

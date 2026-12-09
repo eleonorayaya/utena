@@ -171,7 +171,7 @@ func TestAddress_WorkCommandsIgnoreTheSessionsOwnIdentityFlagsWithAWarning(t *te
 	p.withAgent("ws", "impl")
 	p.shim.Reply("[]", "", 0)
 
-	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "-w", "ws", "--as", "impl")
+	code, _, stderr := p.runAs("ws", "impl", "work", "ls", "--assignee", "me", "-w", "ws", "--as", "impl")
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "utena: -w and --as are no longer needed: you act as ws.impl from UTENA_WORKSPACE and UTENA_AGENT\n", stderr)

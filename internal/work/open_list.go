@@ -78,6 +78,11 @@ func (c *Client) withWaiting(ctx context.Context, who string, list []Item) (Open
 	return OpenList{Items: list, WaitingOn: waiting}, nil
 }
 
+func dropMarked(l OpenList) OpenList {
+	l.Items = slices.DeleteFunc(l.Items, Item.Marked)
+	return l
+}
+
 func (c *Client) openList(ctx context.Context, who string, fallback func() ([]Item, error), pick func(set []Item) []Item) (OpenList, error) {
 	set, whole, err := c.openSet(ctx, who)
 	if err != nil {
@@ -88,10 +93,11 @@ func (c *Client) openList(ctx context.Context, who string, fallback func() ([]It
 		if err != nil {
 			return OpenList{}, err
 		}
-		return c.withWaiting(ctx, who, list)
+		l, err := c.withWaiting(ctx, who, list)
+		return dropMarked(l), err
 	}
 	list := pick(set)
-	return OpenList{Items: list, WaitingOn: waitingIn(set, list)}, nil
+	return dropMarked(OpenList{Items: list, WaitingOn: waitingIn(set, list)}), nil
 }
 
 func (c *Client) ListOpen(ctx context.Context, who string, o ListOptions) (OpenList, error) {

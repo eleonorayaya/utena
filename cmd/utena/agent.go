@@ -158,7 +158,7 @@ func printRestartHint(cmd *cobra.Command, ws string, entries []workspace.AgentEn
 	if len(names) == 1 {
 		verb, recovery = "reports", workspace.RecoveryCommand(ws, names[0])
 	}
-	printf(cmd.ErrOrStderr(), "utena: agent ls: %s %s no status; if Rex restarted, run: %s\n", strings.Join(names, ", "), verb, recovery)
+	printf(cmd.ErrOrStderr(), "utena: agent ls: %s %s no status (a parked agent has none and wakes by itself); if Rex restarted, run: %s (this loses a parked agent's wake prompt)\n", strings.Join(names, ", "), verb, recovery)
 }
 
 func newAgentNamed(use, short string, act func(*workspace.Service, context.Context, string, string, string) (string, error), service *workspace.Service, lookup hostLookup) *cobra.Command {

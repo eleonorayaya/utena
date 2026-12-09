@@ -70,12 +70,14 @@ const (
 type tuiItem struct {
 	wait      tuiWait
 	notes     string
+	links     []string
 	showErr   string
 	docFail   string
 	link      int
 	ans       tuiAnswer
 	artifacts []api.Artifact
 	artErr    string
+	waitsFor  []api.WorkItem
 }
 
 type tuiCursor struct {
@@ -519,6 +521,8 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		it.showErr = ""
 		it.notes = msg.resp.Item.Notes
+		it.waitsFor = msg.resp.WaitingOn
+		it.links = msg.resp.Item.Links
 		it.artifacts, it.artErr = msg.artifacts, ""
 		if msg.artErr != nil {
 			it.artErr = fmt.Sprintf("could not list the artifacts: %v", msg.artErr)
@@ -725,7 +729,7 @@ func (m *tuiModel) enterGoal(g tuiGoal, viaItem bool) tea.Cmd {
 	m.screen, m.filter, m.scroll, m.tasks = screenGoal, "", 0, tuiCursor{}
 	m.goals = tuiCursor{id: g.item.ID}
 	m.goalViaItem = viaItem
-	m.goalItem = tuiItem{wait: tuiWait{id: g.item.ID, title: g.item.Title, kind: kindTask}, notes: g.item.Notes}
+	m.goalItem = tuiItem{wait: tuiWait{id: g.item.ID, title: g.item.Title, kind: kindTask}, notes: g.item.Notes, links: g.item.Links}
 	m.syncCursors()
 	return m.showCmd(m.goalItem.wait)
 }

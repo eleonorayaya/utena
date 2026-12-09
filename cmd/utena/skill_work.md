@@ -1,13 +1,13 @@
 # utena work: take, note, finish, create, assign, hand over
 
-Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree; no ID, all filters optional: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|closed|all` (default `open`), `--mine` (`--mine --state ready` is what you can take now). It prints at most 100 items (stderr: "showing the first 100 items"): add `-p PROJECT` or `--tag TAG` (the brief names the project) so nothing you need is cut off. `utena work show ID` shows one item: notes, close reason, tasks.
+Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree; no ID, all filters optional: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|closed|all` (default `open`), `--assignee me` (`--mine --state ready` is what you can take now). It prints at most 100 items (stderr: "showing the first 100 items"): add `-p PROJECT` or `--tag TAG` (the brief names the project) so nothing you need is cut off. `utena work show ID` shows one item: notes, close reason, tasks.
 
 ## Do your task
-1. `utena work take ID` claims the task you were given (an id in your brief or start message: use it; harmless if it is already yours); it prints `ID<TAB>TITLE`. `utena work ls --mine` lists what you hold. A bare `utena work take` works only for an agent started with `--tag`. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" but `utena work show ID` says you hold it: go on.
+1. `utena work take ID` claims the task you were given (an id in your brief or start message: use it; harmless if it is already yours); it prints `ID<TAB>TITLE`. `utena work ls --assignee me` lists what you hold. A bare `utena work take` works only for an agent started with `--tag`. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" but `utena work show ID` says you hold it: go on.
 2. `utena work show ID`: the notes say what to do and where.
 3. Record progress: `utena work note ID 'one line'`. A note is one line: a newline is refused (exit 2). Split text into several notes; quote with `'\''`.
 4. Done: `utena work close ID --reason 'END LINE'`. The reason is a flag, one line, about 255 characters at most: longer is refused. Put detail in notes. The reason is the end line your task's notes ask for (if they name none, a short outcome such as `DONE`); end your turn with the same line. Close and note print nothing: check with `utena work show ID`. A line in your pane is not enough: the close is how whoever gave you the task learns you are done.
-5. Not done: never close. `utena work note ID 'what is missing'`, then `utena work tag ID blocked`, then end your turn. Closing releases whatever waits on the task.
+5. Not done: never close. `utena work pause ID 'what is missing'`, then end your turn. Closing releases whatever waits on the task.
 6. A task with open subtasks can't be closed: close them first.
 7. Waiting for a person or an outside event: `utena work wait ID 'QUESTION' [--link LINK]` prints a wait id; the task stays blocked until that id is closed. QUESTION is one line, at most 255 characters. Then end your turn with one line (the wait id, what you asked): don't watch or poll for the answer; whoever answers resumes you.
 
@@ -17,8 +17,8 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 - `utena work tag ID TAG` adds a tag (`--rm` removes).
 
 ## Hand out work
-1. The goal must be given to a workspace first: `utena work assign GOAL -w WS`. Assigning a task of an ungiven goal fails ("ID is inside GOAL; give the goal"); `work take` fails "not in a goal given to workspace WS".
-2. Then give the task to an agent of that workspace: `utena work assign TASK -w WS NAME` (the agent must have been started with `utena agent new`; a bare pane is "not in workspace WS on the utena server"). A person: `utena work assign TASK --to PERSON` (name, `me` or `owner`).
+1. The goal must be given to a workspace first: `utena work assign GOAL WS.NAME`. Assigning a task of an ungiven goal fails ("ID is inside GOAL; give the goal"); `work take` fails "not in a goal given to workspace WS".
+2. Then give the task to an agent of that workspace: `utena work assign TASK WS.NAME` (the agent must have been started with `utena agent new`; a bare pane is "not in workspace WS on the utena server"). A person: `utena work assign TASK person:NAME` (or `me`).
 3. Refusals: "is not ready: it is a goal, not a task" (goals go to a workspace without NAME); "it waits for ID" (close or wait for that first); "its status is in_progress" (`utena work release ID` gives a task back or a goal back from its workspace).
 4. Tell the agent its task id and where to read: the notes. See the agents skill for the message.
 - Told to get agents to do tasks: start utena agents (`utena agent new`) and assign each its task. A subagent of your own tool (Agent/Task) is not a utena agent: nothing tracks it and a task can't be assigned to it.

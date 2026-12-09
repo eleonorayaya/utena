@@ -19,7 +19,7 @@ func (c *Client) listBrief(ctx context.Context, what string, args ...string) ([]
 	if err != nil {
 		return nil, fmt.Errorf("list %s: %w", what, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("list %s: %w", what, err)
 	}
@@ -34,7 +34,26 @@ func (c *Client) HeldBy(ctx context.Context, assignee string) ([]Item, error) {
 	if assignee == "" || strings.HasPrefix(assignee, "-") || strings.ContainsAny(assignee, " \t\r\n") {
 		return nil, invalid("the assignee %q is not a valid actor", assignee)
 	}
-	return c.listBrief(ctx, "the tasks held by "+assignee, "--status", "in_progress", "--assignee", assignee)
+	items, err := c.listBrief(ctx, "the tasks held by "+assignee, "--status", "in_progress", "--assignee", assignee)
+	if err != nil || assignee != c.alias || c.alias == "" {
+		return items, err
+	}
+	stored, err := c.listBrief(ctx, "the tasks held by "+actor, "--status", "in_progress", "--assignee", actor)
+	return mergeByID(items, stored), err
+}
+
+// mergeByID is first followed by the items of more that first does not have.
+func mergeByID(first, more []Item) []Item {
+	seen := make(map[string]bool, len(first))
+	for _, it := range first {
+		seen[it.ID] = true
+	}
+	for _, it := range more {
+		if !seen[it.ID] {
+			first = append(first, it)
+		}
+	}
+	return first
 }
 
 func (c *Client) ReadyToMerge(ctx context.Context) ([]Item, error) {
@@ -51,6 +70,9 @@ func (c *Client) MarkStuck(ctx context.Context, id, text string) error {
 func (c *Client) Release(ctx context.Context, it Item) error {
 	if it.Assignee == "" {
 		return invalid("%s is not held by anyone", it.ID)
+	}
+	if it.Marked() {
+		return MarkedRelease(it.ID)
 	}
 	if err := c.Unclaim(ctx, it.Assignee, it.ID); err != nil {
 		return err
