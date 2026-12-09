@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -43,7 +44,9 @@ func (m *tuiModel) noteEditing() bool {
 	return m.screen == screenItem && m.item.ne.mode != noteEditOff
 }
 
-func (m *tuiModel) noteCount() int { return len(api.NoteLines(m.item.notes)) }
+func (m *tuiModel) noteLines() []string { return api.NoteLines(tuiSafeLines(m.item.notes)) }
+
+func (m *tuiModel) noteCount() int { return len(m.noteLines()) }
 
 func (m *tuiModel) noteEditStart(k tea.KeyPressMsg) bool {
 	if !m.itemWalks() {
@@ -72,7 +75,7 @@ func (m *tuiModel) noteEditPicked(n int) {
 		ne.mode = noteEditConfirm
 		return
 	}
-	ne.mode, ne.text = noteEditText, api.NoteLines(tuiSafeLines(m.item.notes))[n-1]
+	ne.mode, ne.text = noteEditText, m.noteLines()[n-1]
 }
 
 func (m *tuiModel) noteEditKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -119,7 +122,7 @@ func (m *tuiModel) noteEditKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 // noteOneLine is s cleaned for a note: a note is one line.
 func noteOneLine(s string) string {
-	return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(tuiSafeLines(s))
+	return strings.ReplaceAll(tuiSafeLines(s), "\n", " ")
 }
 
 func (m *tuiModel) sendNoteEdit() tea.Cmd {
@@ -163,11 +166,11 @@ func (m *tuiModel) noteEditLine(p palette) string {
 	var body, post string
 	switch ne.mode {
 	case noteEditPick:
-		body, post = "", "which one? 1-"+string(rune('0'+min(m.noteCount(), noteEditMax)))+"  esc cancel"
+		body, post = "", "which one? 1-"+strconv.Itoa(min(m.noteCount(), noteEditMax))+"  esc cancel"
 	case noteEditText:
 		body, post = ne.text, "▏  ⏎ save  esc cancel"
 	case noteEditConfirm:
-		body, post = "", "remove note "+string(rune('0'+ne.n))+"?  y remove  esc cancel"
+		body, post = "", "remove note "+strconv.Itoa(ne.n)+"?  y remove  esc cancel"
 	case noteEditSending:
 		body, post = "", "saving…"
 	}
