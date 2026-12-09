@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/bd"
@@ -501,6 +502,33 @@ func (c *Client) NewWait(ctx context.Context, who, id, text, link string) (strin
 		return "", errors.New("bd printed output that is not a gate")
 	}
 	return made.ID, nil
+}
+
+// approve and send-back (work done, approve, send-back) close with the reason this builds.
+const answerReasonMax = 255
+
+const answerNoteSuffix = " (full text in the notes)"
+
+func answerReason(answer, text string) (reason string, full bool) {
+	if text == "" {
+		return answer, false
+	}
+	reason = answer + ": " + text
+	if !strings.ContainsAny(text, "\n\t") && utf8.RuneCountInString(reason) <= answerReasonMax {
+		return reason, false
+	}
+	first := ""
+	for _, line := range strings.Split(text, "\n") {
+		if first = strings.Join(strings.Fields(line), " "); first != "" {
+			break
+		}
+	}
+	prefix := answer + ": "
+	room := answerReasonMax - utf8.RuneCountInString(prefix) - utf8.RuneCountInString(answerNoteSuffix)
+	if runes := []rune(first); len(runes) > room {
+		first = strings.TrimRight(string(runes[:room-1]), " ") + "…"
+	}
+	return prefix + first + answerNoteSuffix, true
 }
 
 func (c *Client) Note(ctx context.Context, who, id, text string) error {
