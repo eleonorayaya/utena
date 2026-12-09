@@ -494,6 +494,7 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 	printf(out, "type: %s\n", it.Type)
 	printf(out, "project: %s\n", joinOrDash(it.Projects))
 	printf(out, "status: %s\n", it.Status)
+	printf(out, "state: %s\n", showState(shown))
 	if it.CloseReason != "" {
 		lines := strings.Split(it.CloseReason, "\n")
 		if len(lines) == 1 {

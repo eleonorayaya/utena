@@ -18,7 +18,7 @@ func TestBuildWorkTree_GroupsTasksUnderTheirGoalInAfterOrder(t *testing.T) {
 	tree := buildWorkTree(list)
 	equal(t, 1, len(tree.goals))
 	equal(t, "ut-a", tree.goals[0].goal.item.ID)
-	equal(t, "goal", tree.goals[0].goal.state)
+	equal(t, "active", tree.goals[0].goal.state)
 	equal(t, false, tree.goals[0].goal.task)
 	equal(t, 2, len(tree.goals[0].tasks))
 	first, second := tree.goals[0].tasks[0], tree.goals[0].tasks[1]

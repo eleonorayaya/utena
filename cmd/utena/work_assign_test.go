@@ -802,7 +802,7 @@ func TestWorkLs_AnAgentCallerReadsTheOpenSetOnceAndKeepsOnlyItemsInScope(t *test
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
-	assert.Equal(t, "STATE  TITLE     HOLDER  WAITS ON  PROJECT  ID\ngoal   Goal one  -       -         alpha    ut-1\nready    A       -       -         alpha    ut-1.1\nready  Deep      -       -         alpha    ut-2.4.1\nready  B         -       -         beta     ut-9.1\n", stdout)
+	assert.Equal(t, "STATE  TITLE     HOLDER  WAITS ON  PROJECT  ID\nready  Goal one  -       -         alpha    ut-1\nready    A       -       -         alpha    ut-1.1\nready  Deep      -       -         alpha    ut-2.4.1\nready  B         -       -         beta     ut-9.1\n", stdout)
 	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
 

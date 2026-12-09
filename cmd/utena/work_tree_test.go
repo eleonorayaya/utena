@@ -33,7 +33,7 @@ func TestPrintWorkTree_NestsTasksUnderGoalsInAfterOrderWithAStateEach(t *testing
 
 	printWorkTree(&out, list)
 
-	assert.Equal(t, "STATE    TITLE             HOLDER     WAITS ON                         PROJECT  ID\ngoal     Readable work ls  -          -                                utena    ut-efl\ndone       Plan            ws.design  -                                utena    ut-efl.1\nactive     Build           ws.impl    -                                utena    ut-efl.2\nwaiting    Merge           -          Build (ut-efl.2); Review (ut-w)  utena    ut-efl.3\nready      Docs            -          -                                utena    ut-efl.4\ngoal     Nothing yet       -          -                                utena    ut-empty\nwaiting  Stray task        -          Plan elsewhere (ut-x.1)          utena    ut-x.2\n", out.String())
+	assert.Equal(t, "STATE    TITLE             HOLDER     WAITS ON                         PROJECT  ID\nactive   Readable work ls  -          -                                utena    ut-efl\ndone       Plan            ws.design  -                                utena    ut-efl.1\nactive     Build           ws.impl    -                                utena    ut-efl.2\nwaiting    Merge           -          Build (ut-efl.2); Review (ut-w)  utena    ut-efl.3\nready      Docs            -          -                                utena    ut-efl.4\nempty    Nothing yet       -          -                                utena    ut-empty\nwaiting  Stray task        -          Plan elsewhere (ut-x.1)          utena    ut-x.2\n", out.String())
 }
 
 func TestPrintWorkTree_ATaskWaitsOnlyOnWhatIsNotClosed(t *testing.T) {
