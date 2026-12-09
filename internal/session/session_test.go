@@ -118,7 +118,7 @@ func TestLogin_TheBrowserReachingTheCallbackCompletesTheLogin(t *testing.T) {
 	assert.NotEmpty(t, auth[0].Get("code_challenge"))
 	assert.Equal(t, audience, auth[0].Get("resource"))
 	assert.NotEmpty(t, auth[0].Get("state"))
-	assert.Equal(t, "openid offline_access", auth[0].Get("scope"))
+	assert.Equal(t, "openid profile offline_access", auth[0].Get("scope"))
 	assert.Equal(t, fmt.Sprintf("http://127.0.0.1:%d/callback", w.params.Port), auth[0].Get("redirect_uri"))
 	exchanges := w.p.Exchanges()
 	require.Len(t, exchanges, 1)
@@ -240,7 +240,9 @@ func TestLogin_ARefusalAtTheCallbackExitsOne(t *testing.T) {
 	t.Parallel()
 	w := newLoginWorld(t)
 
+	opens := 0
 	_, err := w.login(session.Console{Open: func(string) error {
+		opens++
 		return w.follow(fmt.Sprintf("http://127.0.0.1:%d/callback?error=access_denied", w.params.Port))
 	}})
 
@@ -248,6 +250,27 @@ func TestLogin_ARefusalAtTheCallbackExitsOne(t *testing.T) {
 	require.ErrorAs(t, err, &loginErr)
 	assert.Equal(t, 1, loginErr.Code)
 	assert.Contains(t, loginErr.Msg, "access_denied")
+	assert.Equal(t, 1, opens, "only invalid_scope starts a second attempt")
+}
+
+func TestLogin_AProviderRefusingTheProfileScopeGetsASecondRequestWithoutItAndTheLoginSucceeds(t *testing.T) {
+	t.Parallel()
+	w := newLoginWorld(t)
+	w.p.SetRefuseProfile(true)
+
+	sub, err := w.login(session.Console{Open: w.follow})
+
+	require.NoError(t, err)
+	assert.Equal(t, oidc.FakeSubject, sub)
+	auth := w.p.Authorizations()
+	require.Len(t, auth, 2)
+	assert.Equal(t, "openid profile offline_access", auth[0].Get("scope"))
+	assert.Equal(t, "openid offline_access", auth[1].Get("scope"))
+	assert.NotEqual(t, auth[0].Get("state"), auth[1].Get("state"))
+	assert.Contains(t, w.out.String(), "the provider refused the profile scope; logging in without it")
+	_, exists, err := w.store.Read()
+	require.NoError(t, err)
+	assert.True(t, exists)
 }
 
 func TestLogin_AProviderThatIsDownExitsFour(t *testing.T) {
