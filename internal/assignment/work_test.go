@@ -482,3 +482,18 @@ func TestWorkShow_AChildrenErrorWinsOverTheDependencyReadError(t *testing.T) {
 	assert.Contains(t, err.Error(), "children broke")
 	assert.NotContains(t, err.Error(), "dependency read broke")
 }
+
+func TestWorkClose_AnAnswerFieldIsRefusedWith400AndMakesNoBdCall(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	req, err := http.NewRequest(http.MethodPost, w.utena.URL+"/work/ut-1.1/close", strings.NewReader(`{"reason":"x","answer":"approved"}`))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(api.CallerHeader, "owner")
+	resp, err := w.utena.HTTP.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Empty(t, w.utena.Work.Shim.Calls())
+}
