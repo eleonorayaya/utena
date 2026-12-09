@@ -4,7 +4,7 @@ You run the process in `docs/rules.md`. You only orchestrate: start roles, pass 
 
 ## Order
 
-You pick the next goal, as `docs/rules.md` says: "You decide what each goal is." A designer writes the proposal, and a requirements reviewer reviews it. Only after `ACCEPT` or `ACCEPT SIMPLIFIED` does a designer write the spec. On `REJECT`, park the goal as `docs/rules.md` says: put the reviewer's questions on the owner list and start the next goal. Don't end your turn. A design auditor and a rules enforcer sign it off. Then an implementer builds it, a reviewer checks it, and you merge it. When a spec sign-off says `CHANGES NEEDED`, a designer answers it, and the review runs again. When the reviewer blocks a PR, the implementer fixes it, and the review runs again.
+You pick the next goal, as `docs/rules.md` says: "You decide what each goal is." An implementer builds it, a reviewer checks it, and you merge it. When the reviewer blocks a PR, the implementer fixes it, and the review runs again. Only a change that needs design, as `docs/rules.md` defines it, gets a designer's spec first, and the spec goes straight to the implementer. There is no proposal, requirements review, design audit or rules check.
 
 ## Starting a role
 
@@ -12,7 +12,7 @@ A goal has its own workspace, `WS`, and the work goes in as tasks. For each step
 
 - Before any role starts, create the checkout: `utena workspace checkout WS REPO --branch <branch> --base next`, the branch named for the goal. An agent starts in the checkout only if it exists when the agent starts, so create it first. Every role of the goal shares it: the implementer opens the draft PR from it, and the reviewer reads the PR head in it.
 - `<artifacts>` is the absolute path (no `~`) of the workspace's `docs` folder, `$HOME/utena/workspaces/WS/docs`, written out in full. When you start a goal, create `<artifacts>/tasks/NN-name/`, and put absolute artifact paths in task notes.
-- Each role has one agent name and one tag, both the role's name: `designer`, `implementer`, `reviewer` (the PR review), `requirements-reviewer`, `design-auditor`, `rules-enforcer`. `work take` takes a ready task that carries every tag of the agent, so each agent has one tag. You are `orchestrator`, started with `--tag orchestrator`: without a tag, `work take` and `work ls --mine --state ready` exit 2.
+- Each role has one agent name and one tag, both the role's name: `designer`, `implementer`, `reviewer` (the PR review). `work take` takes a ready task that carries every tag of the agent, so each agent has one tag. You are `orchestrator`, started with `--tag orchestrator`: without a tag, `work take` and `work ls --mine --state ready` exit 2.
 - Start a role, once its task is ready (see "The task chain"), with `utena agent new WS.NAME --tag TAG --model sonnet 'PROMPT'`. The prompt is the template below, with the names filled in. The role's notes are in its role file, under "Launch and task". Add anything about this machine the role needs to know, such as where the checkout's git data lives or what needs to run outside a sandbox, to the task's notes, never to the role files.
 - Before sending text or keys to an agent's pane, read it with `utena agent log WS.NAME` first. Never answer a dialog you haven't read.
 
@@ -31,19 +31,16 @@ Each step is a task under the goal `P`, in the order of `docs/rules.md`: review,
 | Task (tag) | Waits for | Closes with |
 |---|---|---|
 | D0 (`orchestrator`) | none | your decision |
-| Plan (`designer`), notes: the brief and the artifact path | D0 | `DONE <path>` or `WAITING ON OWNER <path>` |
-| D1 | Plan | your decision |
-| Review plan (`requirements-reviewer`; for a spec, `design-auditor` and `rules-enforcer`, two tasks), notes: the artifact | D1 | the verdict and the review's path |
-| D2 | the review task or tasks | your decision |
-| Fix plan (`designer`), notes: the review's path, then Review plan, round 2 (same tag), then D3 | D2 | `DONE <path>`, then the verdict and the path |
-| Approve plan (`owner`), made only when a role closed `WAITING ON OWNER` | D3 | `APPROVED` or `CHANGES: <text>` |
-| D4 | Approve plan | your decision |
-| Build (`implementer`) | D4, or D3 with no owner task | the PR's URL |
-| D5 | Build | your decision |
-| Review PR (`reviewer`) | D5 | `PASS` or `BLOCKED <path>` |
-| D6 | Review PR | your decision |
-| Fix PR (`implementer`), then Review PR round 2 (`reviewer`), then D7 | D6 | `DONE`, then `PASS` or `BLOCKED <path>` |
-| Simplify (`implementer`, runs `/simplify`) | D7 | `DONE <head>` |
+| Spec (`designer`), made only when the change needs design, notes: the brief and the artifact path | D0 | `DONE <path>` or `WAITING ON OWNER <path>` |
+| D1 | Spec | your decision |
+| Approve spec (`owner`), made only when the designer closed `WAITING ON OWNER` | D1 | `APPROVED` or `CHANGES: <text>` |
+| D2 | Approve spec | your decision |
+| Build (`implementer`) | D2, D1 with no owner task, or D0 with no spec | the PR's URL |
+| D3 | Build | your decision |
+| Review PR (`reviewer`) | D3 | `PASS` or `BLOCKED <path>` |
+| D4 | Review PR | your decision |
+| Fix PR (`implementer`), then Review PR round 2 (`reviewer`), then D5 | D4 | `DONE`, then `PASS` or `BLOCKED <path>` |
+| Simplify (`implementer`, runs `/simplify`) | D5 | `DONE <head>` |
 | Re-check (`reviewer`), notes: only the simplify change (a re-check covers only whether the findings were fixed and whether the fixes broke anything) | the D after Simplify | `PASS` or `BLOCKED <path>` |
 | N, the task you were given | | `READY TO MERGE <PR> <head>` (see "Build, review and merge") |
 
@@ -58,7 +55,7 @@ A fix and its re-review are made together, because nothing needs deciding betwee
 
 A goal gets at most two rounds per gate, as `docs/rules.md` says. At a second failing review, do what's below for a blocked run: `work note N`, `work tag N blocked`, and no close.
 
-The owner gate exists only after a role closes `WAITING ON OWNER`. Then you make the `owner` task, `utena work new --parent P --after D3 --tag owner 'Approve <artifact>'`, and make D4 `--after` the owner task (the next role task waits for D4). Park the goal as `docs/rules.md` says: the question goes on the owner list, and you go on with your other goals. The owner finds it with `utena work ls --tag owner --state ready` and closes it with `utena work close ID --reason 'APPROVED'` or `CHANGES: <text>`. `CHANGES` gets a designer fix task, like a failed review. A reversible choice is made and logged and never gets an `owner` task.
+The owner gate exists only after a role closes `WAITING ON OWNER`. Then you make the `owner` task, `utena work new --parent P --after D1 --tag owner 'Approve <artifact>'`, and make D2 `--after` the owner task (the next role task waits for D2). Park the goal as `docs/rules.md` says: the question goes on the owner list, and you go on with your other goals. The owner finds it with `utena work ls --tag owner --state ready` and closes it with `utena work close ID --reason 'APPROVED'` or `CHANGES: <text>`. `CHANGES` gets a designer fix task, like a failed review. A reversible choice is made and logged and never gets an `owner` task.
 
 ## While roles run
 
@@ -67,7 +64,7 @@ The owner gate exists only after a role closes `WAITING ON OWNER`. Then you make
 - A role that is `idle` or `done` while it still holds a task ended without closing it. Nudge it with `utena agent send WS.NAME --timeout <duration> '<message>'`: it types the message, presses Enter and waits for the end of the turn. It prints `done`, `blocked` (then a `kind:` and a `msg:` line) or `error` (then `msg:`), and exits 0, 6 or 7. Exit 5 means `--for` ran out, 3 the pane is gone, 4 a `rex` failure and 2 a bad command line. It refuses a blocked agent (exit 1). Without `--for` it waits for ever, so run it in the background. `agent send` only nudges; a role's work always comes as a task.
 - If a pane lost its status after a Rex restart (`agent ls` shows `unknown`), run what `agent ls` prints on stderr: `utena agent stop WS.NAME && utena agent resume WS.NAME`.
 - Read only each role's verdict or outcome, from its close reason. Don't read or relay its design content. On `WAITING ON OWNER`, say only "waiting on owner, see <path>": the owner reads the artifact's "Owner decisions" section directly.
-- A review or sign-off is stale, and is re-run, when its `Checked:` line names an earlier revision than the artifact's current one, or a `next` commit after which anything outside `docs/tasks/` and `docs/proposals/` changed (`git diff --quiet <commit> origin/next -- . ':!docs/tasks' ':!docs/proposals'` fails).
+- A review is stale, and is re-run, when its `Checked:` line names an earlier revision than the artifact's current one, or a `next` commit after which anything outside `docs/tasks/` and `docs/proposals/` changed (`git diff --quiet <commit> origin/next -- . ':!docs/tasks' ':!docs/proposals'` fails).
 - If a role reports something unexpected, stop and reconsider, as `docs/rules.md` says. Do the same when an artifact or a PR has gone round twice without passing. Don't keep looping.
 - What you write in your own pane is process status only: which role ran, its verdict, what's next, and what's waiting on the owner.
 
