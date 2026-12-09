@@ -18,6 +18,11 @@ const (
 	DefaultOIDCTimeout = "5s"
 )
 
+const (
+	PermissionsLog     = "log"
+	PermissionsEnforce = "enforce"
+)
+
 const MinDatabaseConnections = 2
 
 type Server struct {
@@ -34,6 +39,7 @@ type Server struct {
 	DatabaseTimeout        string `json:"database_timeout,omitempty"`
 	DatabaseMaxConnections string `json:"database_max_connections,omitempty"`
 	ShutdownTimeout        string `json:"shutdown_timeout,omitempty"`
+	Permissions            string `json:"permissions,omitempty"`
 }
 
 type setting struct {
@@ -59,6 +65,7 @@ func (s *Server) settings() []setting {
 		{"server.database_timeout", "UTENA_DATABASE_TIMEOUT", "database-timeout", "database timeout, a positive Go duration", &s.DatabaseTimeout},
 		{"server.database_max_connections", "UTENA_DATABASE_MAX_CONNECTIONS", "database-max-connections", "most open database connections, an integer of at least 2", &s.DatabaseMaxConnections},
 		{"server.shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", "shutdown timeout, a positive Go duration", &s.ShutdownTimeout},
+		{"server.permissions", "UTENA_PERMISSIONS", "permissions", "what a missing grant does: log (only log it) or enforce (refuse it)", &s.Permissions},
 	}
 }
 
@@ -72,6 +79,7 @@ func (s *Server) Defaults() {
 	s.DatabaseTimeout = "5s"
 	s.DatabaseMaxConnections = "4"
 	s.ShutdownTimeout = "10s"
+	s.Permissions = PermissionsLog
 }
 
 func registerFlags(fs *pflag.FlagSet, settings []setting) {
@@ -183,6 +191,10 @@ func (s *Server) Validate() error {
 		case "server.database_max_connections":
 			if n, err := strconv.Atoi(*st.value); err != nil || n < MinDatabaseConnections {
 				problem = fmt.Sprintf("must be an integer of at least %d, got %q", MinDatabaseConnections, *st.value)
+			}
+		case "server.permissions":
+			if *st.value != PermissionsLog && *st.value != PermissionsEnforce {
+				problem = fmt.Sprintf("must be log or enforce, got %q", *st.value)
 			}
 		case "server.log_level", "server.database_log_level":
 			if _, err := ParseLevel(*st.value); err != nil {

@@ -148,7 +148,7 @@ func TestWorkspaceRm_ADirtyCheckoutRefusesAtThePreflightWithNoBdWriteAndGoalsKep
 	assert.Equal(t, 1, code, stderr)
 	assert.Empty(t, c.writes())
 	assert.Equal(t, []string{"ut-pj"}, c.goalsLeft())
-	assert.Equal(t, []string{"preflight bd=2 goals=1", "kill session:step bd=2 goals=1"}, trace.log)
+	assert.Equal(t, []string{"preflight bd=2 goals=1", "preflight bd=2 goals=1", "kill session:step bd=2 goals=1"}, trace.log)
 }
 
 func TestWorkspaceRm_AFailureOnTheSecondUnclaimKeepsEverythingAndARerunFinishes(t *testing.T) {

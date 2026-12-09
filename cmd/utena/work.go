@@ -45,7 +45,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkEdit(e), newWorkClose(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkUntag(e), newWorkEdit(e), newWorkClose(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
 	return group
 }
 
@@ -672,6 +672,21 @@ func newWorkTag(e workCtx) *cobra.Command {
 	addCaller(cmd, &c)
 	cmd.Flags().BoolVar(&remove, "rm", false, "remove the tags instead of adding them")
 	return cmd
+}
+
+func newWorkUntag(e workCtx) *cobra.Command {
+	c := newWorkTag(e)
+	c.Use = "untag ID TAG..."
+	c.Short = "Remove tags from an item (same as tag --rm)"
+	c.Hidden = true
+	run := c.RunE
+	c.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := cmd.Flags().Set("rm", "true"); err != nil {
+			return err
+		}
+		return run(cmd, args)
+	}
+	return c
 }
 
 func newWorkEdit(e workCtx) *cobra.Command {

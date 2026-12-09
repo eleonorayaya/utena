@@ -12,11 +12,17 @@ import (
 )
 
 func (s *Service) Pause(ctx context.Context, c Caller, id, text string) (string, error) {
+	if err := s.PermitWork(ctx, c, "pause", id); err != nil {
+		return "", err
+	}
 	gate, err := s.work.Pause(ctx, c.Actor, id, text)
 	return gate, work.AppError(err)
 }
 
 func (s *Service) Resume(ctx context.Context, c Caller, id, reason string) error {
+	if err := s.PermitWork(ctx, c, "resume", id); err != nil {
+		return err
+	}
 	return work.AppError(s.work.Resume(ctx, c.Actor, id, reason))
 }
 

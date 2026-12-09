@@ -110,18 +110,18 @@ func TestSkillTable_EveryLeafHasOneOwner(t *testing.T) {
 func TestSkillTable_DescriptionsAreOneStringAndNameNoRole(t *testing.T) {
 	t.Parallel()
 
-	roles, err := filepath.Glob(filepath.Join("..", "..", "docs", "roles", "*.md"))
-	if err != nil || len(roles) == 0 {
-		t.Fatalf("no role docs found: %v", err)
+	overview := readText(t, filepath.Join("..", "..", "plugins", "utena-team", "skills", "team", "SKILL.md"))
+	roles := regexp.MustCompile(`(?m)^- \*\*([A-Za-z]+)\*\*:`).FindAllStringSubmatch(overview, -1)
+	if len(roles) == 0 {
+		t.Fatal("no roles found in the team skill's Who does what")
 	}
 	for _, s := range skills {
 		if s.description == "" || len(s.description) > 1024 {
 			t.Errorf("%s: the description is %d bytes; OpenCode allows 1024", skillName(s), len(s.description))
 		}
 		for _, role := range roles {
-			stem := strings.TrimSuffix(filepath.Base(role), ".md")
-			if strings.Contains(strings.ToLower(s.description), stem) {
-				t.Errorf("%s: the description names the role %q", skillName(s), stem)
+			if name := strings.ToLower(role[1]); strings.Contains(strings.ToLower(s.description), name) {
+				t.Errorf("%s: the description names the role %q", skillName(s), name)
 			}
 		}
 	}
@@ -321,7 +321,7 @@ func TestSkillGuide_DestructiveAnnotationBackstop(t *testing.T) {
 		}
 	}
 	slices.Sort(marked)
-	equal(t, []string{"agent rm", "agent stop", "artifact rm", "host rm", "project rm", "repo rm", "work move", "workspace rm", "workspace stop"}, marked)
+	equal(t, []string{"agent rm", "agent stop", "artifact rm", "grant rm", "host rm", "project rm", "repo rm", "work move", "workspace rm", "workspace stop"}, marked)
 }
 
 func TestSkillGuide_EveryOwnedLeafIsNamedOrGenerated(t *testing.T) {
@@ -372,6 +372,19 @@ func TestSkillGuide_ProseStaysUnderTheCaps(t *testing.T) {
 	}
 }
 
+func TestSkillGuide_NoBulletJoinedMidLine(t *testing.T) {
+	t.Parallel()
+
+	joined := regexp.MustCompile("[.`)]- [A-Z`]")
+	for _, s := range skills {
+		for i, line := range strings.Split(skillText(s), "\n") {
+			if loc := joined.FindStringIndex(line); loc != nil && strings.HasPrefix(line, "- ") {
+				t.Errorf("%s line %d has a bullet joined mid-line near %q: put it on its own line", skillName(s), i+1, line[loc[0]:min(loc[1]+20, len(line))])
+			}
+		}
+	}
+}
+
 func TestSkillGuide_NeverCallsAPersonTheOwner(t *testing.T) {
 	t.Parallel()
 
@@ -393,7 +406,7 @@ func TestSkillGuide_ExitCodesMatchTheCode(t *testing.T) {
 	equal(t, 7, workspace.ExitFailed)
 	equal(t, 2, workspace.ExitUsage)
 	mention := regexp.MustCompile(`(?i)\bexits? (\d+)`)
-	known := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 97, 128, 255}
+	known := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 20, 97, 128, 255}
 	for _, s := range skills {
 		for _, m := range mention.FindAllStringSubmatch(skillText(s), -1) {
 			if n, _ := strconv.Atoi(m[1]); !slices.Contains(known, n) {

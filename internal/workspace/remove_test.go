@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/osfiles"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -60,21 +61,31 @@ func newEnv(t *testing.T) *env {
 			return []byte(`{"sessions":[]}`), nil
 		case slices.Contains(args, "kill"):
 			return nil, nil
+		case slices.Contains(args, "cp"):
+			// rex cp -r -- :SRC DEST/ with SRC relative to the home directory.
+			n := len(args)
+			src := filepath.Join(home, strings.TrimPrefix(args[n-2], ":"))
+			out, err := exec.Command("cp", "-r", src, args[n-1]).CombinedOutput()
+			if err != nil {
+				return nil, errors.New(string(out))
+			}
+			return out, nil
 		}
 		i := slices.Index(args, "--")
 		if i < 0 || len(args) < i+5 || args[i+1] != "sh" || args[i+2] != "-c" {
 			return nil, errors.New("unexpected call")
 		}
+		// Real rex run --wait gives back only the script's exit status: its output stays in the pane.
 		cmd := exec.Command("sh", append([]string{"-c", args[i+3], "sh"}, args[i+5:]...)...)
 		cmd.Env = gitEnv(home)
-		out, err := cmd.CombinedOutput()
+		_, err := cmd.Output()
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			return nil, &rex.ExitError{Status: exitErr.ExitCode(), Stderr: string(out)}
+			return nil, &rex.ExitError{Status: exitErr.ExitCode()}
 		}
-		return out, err
+		return nil, err
 	}
-	return &env{t: t, home: home, utena: utena, service: workspace.NewService(rex.NewClient(runner), &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), testsupport.PatientTimeout, api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout, testsupport.PatientTimeout), workspace.Local{})}
+	return &env{t: t, home: home, utena: utena, service: workspace.NewService(rex.NewClient(runner), osfiles.OS{}, workspace.FixedSuffix("t0"), testsupport.PatientTimeout, api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout, testsupport.PatientTimeout), workspace.Local{})}
 }
 
 func (e *env) source(name string) string {
@@ -124,7 +135,12 @@ func (e *env) branches(repo string) []string {
 
 func (e *env) rm(name string) (int, string) {
 	e.t.Helper()
-	_, err := e.service.Remove(context.Background(), "", "", name, &workspace.FakeClaims{})
+	return e.rmForce(name, false)
+}
+
+func (e *env) rmForce(name string, force bool) (int, string) {
+	e.t.Helper()
+	_, _, err := e.service.Remove(context.Background(), "", "", name, force, &workspace.FakeClaims{})
 	if err == nil {
 		return 0, ""
 	}
@@ -188,7 +204,7 @@ func TestServiceRemove_DirtyWorktreeIsRefused(t *testing.T) {
 
 		code, msg := e.rm("demo")
 
-		if code != 1 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") {
+		if code != 1 || !strings.Contains(msg, "run with --force to delete it anyway") {
 			t.Errorf("%s: exit %d: %s", name, code, msg)
 		}
 		if !e.exists("workspaces", "demo", "api", "f") || !slices.Contains(e.branches("api"), "demo") {
@@ -217,7 +233,7 @@ func TestServiceRemove_RefDeleteFailureKeepsWorkspaceAndRerunFinishes(t *testing
 
 	code, msg := e.rm("demo")
 
-	if code != 4 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") || !strings.Contains(msg, "workspace directory was kept") {
+	if code != 4 || !strings.Contains(msg, "workspace directory was kept") || !strings.Contains(msg, "fix the checkout, then run workspace rm again") {
 		t.Fatalf("exit %d: %s", code, msg)
 	}
 	if !e.exists("workspaces", "demo", "docs") || !e.exists("workspaces", "demo", "api") {
@@ -270,7 +286,7 @@ func TestServiceRemove_BrokenWorktreeFailsPreflight(t *testing.T) {
 
 	code, msg := e.rm("demo")
 
-	if code != 4 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") || !strings.HasPrefix(msg, "preflight: ") {
+	if code != 4 || !strings.Contains(msg, "run with --force to delete it anyway") || !strings.HasPrefix(msg, "preflight: ") {
 		t.Fatalf("exit %d: %s", code, msg)
 	}
 	if !e.exists("workspaces", "demo", "web", "f") || !slices.Contains(e.branches("web"), "demo") {

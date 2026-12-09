@@ -13,7 +13,7 @@ import (
 
 func TestCaller_TokenModeWithAUsernameIsThatPerson(t *testing.T) {
 	t.Parallel()
-	s := assignment.NewService(nil, nil, nil, nil, nil, nil)
+	s := assignment.NewService(nil, nil, nil, nil, nil, nil, nil, nil)
 
 	c, err := s.Caller(api.WithUsername(context.Background(), "ann"), "")
 
@@ -23,7 +23,7 @@ func TestCaller_TokenModeWithAUsernameIsThatPerson(t *testing.T) {
 
 func TestCaller_NoHeaderAndNoNameIsTheOwnerAsBefore(t *testing.T) {
 	t.Parallel()
-	s := assignment.NewService(nil, nil, nil, nil, nil, nil)
+	s := assignment.NewService(nil, nil, nil, nil, nil, nil, nil, nil)
 
 	c, err := s.Caller(context.Background(), "")
 
@@ -33,7 +33,7 @@ func TestCaller_NoHeaderAndNoNameIsTheOwnerAsBefore(t *testing.T) {
 
 func TestCaller_AnOIDCSubjectWinsOverAUsernameThatIsNotItsOwn(t *testing.T) {
 	t.Parallel()
-	s := assignment.NewService(nil, nil, nil, nil, nil, nil)
+	s := assignment.NewService(nil, nil, nil, nil, nil, nil, nil, nil)
 	ctx := api.WithUsername(api.WithSubject(context.Background(), "sub-1"), "alice")
 
 	c, err := s.Caller(ctx, "")
@@ -44,7 +44,7 @@ func TestCaller_AnOIDCSubjectWinsOverAUsernameThatIsNotItsOwn(t *testing.T) {
 
 func TestCaller_AnAgentHeaderIsCheckedBeforeAnyUsername(t *testing.T) {
 	t.Parallel()
-	s := assignment.NewService(nil, nil, nil, nil, nil, nil)
+	s := assignment.NewService(nil, nil, nil, nil, nil, nil, nil, nil)
 
 	_, err := s.Caller(api.WithUsername(context.Background(), "ann"), "not a header")
 

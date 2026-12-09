@@ -1,8 +1,6 @@
 # utena: design
 
-utena drives coding agents on top of Rex. Every goal starts as a proposal (in the artifacts directory while in progress, in `docs/proposals/` once settled), and only what's accepted there is built.
-
-Rules are in `docs/rules.md`, and product requirements are in `docs/requirements.md`.
+utena drives coding agents on top of Rex. Product requirements are in `docs/requirements.md`, and how to work on the repo is in `CLAUDE.md`.
 
 ## Utena server database
 

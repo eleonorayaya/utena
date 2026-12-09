@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 type environment struct {
 	lookup        func(string) (string, bool)
 	userConfigDir func() (string, error)
+	userCacheDir  func() (string, error)
 	userHomeDir   func() (string, error)
 	lookPath      func(string) (string, error)
 	dial          func(ctx context.Context, addr string) error
@@ -78,7 +80,7 @@ func (e environment) watchIntervalValue() time.Duration {
 }
 
 func osEnvironment(stdin io.Reader) environment {
-	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, sleep: sleepContext, exec: execIn, environ: os.Environ, stdin: stdin, openURL: openBrowser, isTerminal: stdioIsTerminal}
+	return environment{lookup: os.LookupEnv, userConfigDir: os.UserConfigDir, userCacheDir: os.UserCacheDir, userHomeDir: os.UserHomeDir, lookPath: exec.LookPath, dial: dialTCP, sleep: sleepContext, exec: execIn, environ: os.Environ, stdin: stdin, openURL: openBrowser, isTerminal: stdioIsTerminal}
 }
 
 func stdioIsTerminal() bool {
@@ -209,6 +211,7 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 		Use:           "utena",
 		Short:         "Drive coding agents that run in Rex panes",
 		Long:          rootLong,
+		Version:       buildVersion(),
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
@@ -216,8 +219,9 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	root.SetErr(stderr)
 	lookup := hostLookup{stderr: stderr, env: env}
 	claims := &claimHook{utena: svc.utena}
-	root.AddCommand(newWorkspace(stderr, svc.workspace, lookup, claims), newHost(stderr, svc.rex, env), newRepo(stderr, svc.utena), newProject(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newWork(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newArtifact(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, svc.utena, lookup, claims), newPane(stderr), newSkill(stderr, env), newTUI(stderr, svc.utena, env))
+	root.AddCommand(newWorkspace(stderr, svc.workspace, lookup, claims), newHost(stderr, svc.rex, env), newRepo(stderr, svc.utena), newGrant(stderr, svc.utena, env), newProject(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newWork(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newArtifact(stderr, svc.utena, hostLookup{stderr: stderr, env: env}), newServer(stderr, env), newConfig(stderr, env), newLogin(stderr, env), newLogout(stderr, env), newAgent(stderr, svc.workspace, svc.utena, lookup, claims), newPane(stderr), newSkill(stderr, env), newTUI(stderr, svc.utena, env))
 	groupOnly(root, stderr)
+	root.InitDefaultVersionFlag()
 	root.SetHelpCommand(newHelp(root))
 	root.InitDefaultCompletionCmd()
 	if completion, _, err := root.Find([]string{"completion"}); err == nil && completion != root {
@@ -225,6 +229,13 @@ func newRoot(stdout, stderr io.Writer, svc services, env environment) *cobra.Com
 	}
 	registerCompletions(root, completions(newCompleter(svc, env)))
 	return root
+}
+
+func buildVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
 }
 
 func newHelp(root *cobra.Command) *cobra.Command {
