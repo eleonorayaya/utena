@@ -129,7 +129,6 @@ func (p *FakeProvider) SetFailJWKS(v bool) { p.Set(func(p *FakeProvider) { p.fai
 
 func (p *FakeProvider) SetFailDiscovery(v bool) { p.Set(func(p *FakeProvider) { p.failDiscovery = v }) }
 
-// SetRefuseProfile makes authorize answer a request for the profile scope with an invalid_scope redirect.
 func (p *FakeProvider) SetRefuseProfile(v bool) { p.Set(func(p *FakeProvider) { p.refuseProfile = v }) }
 
 func (p *FakeProvider) SetHang(v bool) { p.Set(func(p *FakeProvider) { p.hang = v }) }

@@ -123,13 +123,11 @@ func (l *Login) Run(ctx context.Context, p Params) (string, error) {
 	return l.complete(ctx, meta, p, redirect, at.verifier, at.got.code)
 }
 
-// attempted is one authorize round: the secrets it made and what came back.
 type attempted struct {
 	state, verifier string
 	got             callback
 }
 
-// attempt prints the authorization address for scope, opens it, and waits for the answer.
 func (l *Login) attempt(ctx context.Context, meta oidc.Metadata, p Params, redirect, scope string, results <-chan callback) (attempted, error) {
 	state, err := randomString(16)
 	if err != nil {
