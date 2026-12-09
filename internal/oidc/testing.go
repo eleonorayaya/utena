@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -63,6 +64,7 @@ type FakeProvider struct {
 	failJWKS        bool
 	failDiscovery   bool
 	hang            bool
+	refuseProfile   bool
 	omitRefresh     bool
 	omitRefreshNext bool
 	expiresIn       int
@@ -126,6 +128,9 @@ func (p *FakeProvider) Set(f func(p *FakeProvider)) {
 func (p *FakeProvider) SetFailJWKS(v bool) { p.Set(func(p *FakeProvider) { p.failJWKS = v }) }
 
 func (p *FakeProvider) SetFailDiscovery(v bool) { p.Set(func(p *FakeProvider) { p.failDiscovery = v }) }
+
+// SetRefuseProfile makes authorize answer a request for the profile scope with an invalid_scope redirect.
+func (p *FakeProvider) SetRefuseProfile(v bool) { p.Set(func(p *FakeProvider) { p.refuseProfile = v }) }
 
 func (p *FakeProvider) SetHang(v bool) { p.Set(func(p *FakeProvider) { p.hang = v }) }
 
@@ -355,6 +360,15 @@ func (p *FakeProvider) authorize(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		p.badRequests++
 		http.Error(w, "invalid authorization request", http.StatusBadRequest)
+		return
+	}
+	if p.refuseProfile && slices.Contains(strings.Fields(q.Get("scope")), "profile") {
+		target := *redirect
+		rq := target.Query()
+		rq.Set("error", "invalid_scope")
+		rq.Set("state", q.Get("state"))
+		target.RawQuery = rq.Encode()
+		http.Redirect(w, r, target.String(), http.StatusFound)
 		return
 	}
 	p.counter++

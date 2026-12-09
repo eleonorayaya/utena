@@ -95,62 +95,82 @@ func (l *Login) Run(ctx context.Context, p Params) (string, error) {
 		return "", fail(exitcode.Failure, "port %d is not free for the login redirect; choose another with --port: %v", p.Port, err)
 	}
 	redirect := fmt.Sprintf("http://127.0.0.1:%d/callback", p.Port)
+	results := make(chan callback, 2)
+	srv := &http.Server{Handler: callbackHandler(results), ReadHeaderTimeout: l.timeout}
+	go func() { _ = srv.Serve(ln) }()
+	defer func() { _ = srv.Close() }()
+	if l.console.In != nil {
+		go l.readPasted(results)
+	}
+
+	const withProfile, withoutProfile = "openid profile offline_access", "openid offline_access"
+	at, err := l.attempt(ctx, meta, p, redirect, withProfile, results)
+	if err != nil {
+		return "", err
+	}
+	if at.got.denied == "invalid_scope" {
+		l.printf("the provider refused the profile scope; logging in without it, so the server may show your uuid instead of your username\n")
+		if at, err = l.attempt(ctx, meta, p, redirect, withoutProfile, results); err != nil {
+			return "", err
+		}
+	}
+	if at.got.denied != "" {
+		return "", fail(exitcode.Failure, "the provider refused the login: %s", at.got.denied)
+	}
+	if at.got.state != at.state {
+		return "", fail(exitcode.Failure, "the state in the redirect does not match this login")
+	}
+	return l.complete(ctx, meta, p, redirect, at.verifier, at.got.code)
+}
+
+// attempted is one authorize round: the secrets it made and what came back.
+type attempted struct {
+	state, verifier string
+	got             callback
+}
+
+// attempt prints the authorization address for scope, opens it, and waits for the answer.
+func (l *Login) attempt(ctx context.Context, meta oidc.Metadata, p Params, redirect, scope string, results <-chan callback) (attempted, error) {
 	state, err := randomString(16)
 	if err != nil {
-		return "", fail(exitcode.Failure, "%v", err)
+		return attempted{}, fail(exitcode.Failure, "%v", err)
 	}
 	verifier, err := randomString(32)
 	if err != nil {
-		return "", fail(exitcode.Failure, "%v", err)
+		return attempted{}, fail(exitcode.Failure, "%v", err)
 	}
 	challenge := sha256.Sum256([]byte(verifier))
 	authURL, err := url.Parse(meta.AuthorizationEndpoint)
 	if err != nil {
-		_ = ln.Close()
-		return "", fail(exitcode.Other, "authorization_endpoint: %v", err)
+		return attempted{}, fail(exitcode.Other, "authorization_endpoint: %v", err)
 	}
 	q := authURL.Query()
 	q.Set("response_type", "code")
 	q.Set("client_id", p.ClientID)
 	q.Set("redirect_uri", redirect)
-	q.Set("scope", "openid offline_access")
+	q.Set("scope", scope)
 	q.Set("resource", p.Audience)
 	q.Set("state", state)
 	q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:]))
 	q.Set("code_challenge_method", "S256")
 	authURL.RawQuery = q.Encode()
 
-	results := make(chan callback, 2)
-	srv := &http.Server{Handler: callbackHandler(results), ReadHeaderTimeout: l.timeout}
-	go func() { _ = srv.Serve(ln) }()
-	defer func() { _ = srv.Close() }()
-
 	l.printf("Open this address in a browser to log in:\n%s\n", authURL.String())
 	l.printf("If the browser is on another machine, it will end on a page that fails to load; paste that page's address here and press Enter (or forward the port: ssh -L %d:127.0.0.1:%d HOST).\n", p.Port, p.Port)
 	if l.console.Open != nil {
 		_ = l.console.Open(authURL.String())
 	}
-	if l.console.In != nil {
-		go l.readPasted(results)
-	}
 
-	var got callback
 	timer := time.NewTimer(l.console.Wait)
 	defer timer.Stop()
 	select {
-	case got = <-results:
+	case got := <-results:
+		return attempted{state: state, verifier: verifier, got: got}, nil
 	case <-timer.C:
-		return "", fail(exitcode.Failure, "no login completed within %s", l.console.Wait)
+		return attempted{}, fail(exitcode.Failure, "no login completed within %s", l.console.Wait)
 	case <-ctx.Done():
-		return "", fail(exitcode.Failure, "login cancelled")
+		return attempted{}, fail(exitcode.Failure, "login cancelled")
 	}
-	if got.denied != "" {
-		return "", fail(exitcode.Failure, "the provider refused the login: %s", got.denied)
-	}
-	if got.state != state {
-		return "", fail(exitcode.Failure, "the state in the redirect does not match this login")
-	}
-	return l.complete(ctx, meta, p, redirect, verifier, got.code)
 }
 
 func (l *Login) complete(ctx context.Context, meta oidc.Metadata, p Params, redirect, verifier, code string) (string, error) {
