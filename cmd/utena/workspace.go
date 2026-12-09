@@ -24,7 +24,7 @@ func newWorkspace(stderr io.Writer, service *workspace.Service, lookup hostLooku
 func newAgent(stderr io.Writer, service *workspace.Service, client *api.Client, lookup hostLookup, claims *claimHook) *cobra.Command {
 	group := &cobra.Command{Use: "agent", Short: "Start coding agents in a workspace"}
 	groupOnly(group, stderr)
-	group.AddCommand(newAgentNew(service, lookup), renamedCommand(func() *cobra.Command { return newAgentNew(service, lookup) }, "run", "agent run", "agent new"), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentLog(service, lookup), newAgentAnswer(service, lookup), newAgentRm(service, lookup, claims), newAgentPark(service, client, lookup), newAgentResume(service, lookup))
+	group.AddCommand(newAgentNew(service, lookup, claims), renamedCommand(func() *cobra.Command { return newAgentNew(service, lookup, claims) }, "run", "agent run", "agent new"), newAgentSend(service, lookup, claims), newAgentWait(service, lookup, claims), newAgentLs(service, lookup, claims), newAgentStop(service, lookup), newAgentLog(service, lookup), newAgentAnswer(service, lookup), newAgentRm(service, lookup, claims), newAgentPark(service, client, lookup), newAgentResume(service, lookup))
 	return group
 }
 
@@ -213,9 +213,10 @@ func newWorkspaceStop(service *workspace.Service, lookup hostLookup) *cobra.Comm
 
 func newWorkspaceRm(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
 	var lt legacyTarget
+	var force bool
 	cmd := &cobra.Command{
-		Use:   "rm WS",
-		Short: "Stop a workspace and delete it, its worktrees and their branches",
+		Use:   "rm WS [--force]",
+		Short: "Stop a workspace and delete it, its worktrees and their branches; refuses on uncommitted changes, commits not on any remote or unknown clones unless --force",
 		Args:  exactlyOne("WS"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			server, err := lookup.serverOf(cmd, args[0], &lt)
@@ -223,10 +224,11 @@ func newWorkspaceRm(service *workspace.Service, lookup hostLookup, claims worksp
 				return err
 			}
 			here := lookup.ownEndpoint(cmd.Context())
-			name, err := service.Remove(cmd.Context(), server, here, args[0], claims)
+			name, err := service.Remove(cmd.Context(), server, here, args[0], force, claims)
 			return finish(cmd, name, err)
 		},
 	}
+	cmd.Flags().BoolVar(&force, "force", false, "delete the workspace even with uncommitted changes, commits not on any remote, stashes or unknown clones (that work is lost)")
 	addLegacyServer(cmd, &lt)
 	return markDestructive(cmd)
 }

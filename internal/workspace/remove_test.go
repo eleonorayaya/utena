@@ -124,7 +124,12 @@ func (e *env) branches(repo string) []string {
 
 func (e *env) rm(name string) (int, string) {
 	e.t.Helper()
-	_, err := e.service.Remove(context.Background(), "", "", name, &workspace.FakeClaims{})
+	return e.rmForce(name, false)
+}
+
+func (e *env) rmForce(name string, force bool) (int, string) {
+	e.t.Helper()
+	_, err := e.service.Remove(context.Background(), "", "", name, force, &workspace.FakeClaims{})
 	if err == nil {
 		return 0, ""
 	}
@@ -188,7 +193,7 @@ func TestServiceRemove_DirtyWorktreeIsRefused(t *testing.T) {
 
 		code, msg := e.rm("demo")
 
-		if code != 1 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") {
+		if code != 1 || !strings.Contains(msg, "run with --force to delete it anyway") {
 			t.Errorf("%s: exit %d: %s", name, code, msg)
 		}
 		if !e.exists("workspaces", "demo", "api", "f") || !slices.Contains(e.branches("api"), "demo") {
@@ -217,7 +222,7 @@ func TestServiceRemove_RefDeleteFailureKeepsWorkspaceAndRerunFinishes(t *testing
 
 	code, msg := e.rm("demo")
 
-	if code != 4 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") || !strings.Contains(msg, "workspace directory was kept") {
+	if code != 4 || !strings.Contains(msg, "api: update-ref failed") || !strings.Contains(msg, "workspace directory was kept") || !strings.Contains(msg, "fix the checkout, then run workspace rm again") {
 		t.Fatalf("exit %d: %s", code, msg)
 	}
 	if !e.exists("workspaces", "demo", "docs") || !e.exists("workspaces", "demo", "api") {
@@ -270,7 +275,7 @@ func TestServiceRemove_BrokenWorktreeFailsPreflight(t *testing.T) {
 
 	code, msg := e.rm("demo")
 
-	if code != 4 || !strings.Contains(msg, "look in ~/utena/workspaces/demo and run git status in each checkout") || !strings.HasPrefix(msg, "preflight: ") {
+	if code != 4 || !strings.Contains(msg, "run with --force to delete it anyway") || !strings.HasPrefix(msg, "preflight: ") {
 		t.Fatalf("exit %d: %s", code, msg)
 	}
 	if !e.exists("workspaces", "demo", "web", "f") || !slices.Contains(e.branches("web"), "demo") {
