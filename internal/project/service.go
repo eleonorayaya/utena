@@ -23,13 +23,8 @@ type Service struct {
 	grants *grant.Store
 }
 
-func (s *Service) WithGrants(g *grant.Store) *Service {
-	s.grants = g
-	return s
-}
-
-func NewService(store *Store, hosts *host.Service, repos *repo.Service, work *work.Client) *Service {
-	return &Service{store: store, hosts: hosts, repos: repos, work: work}
+func NewService(store *Store, hosts *host.Service, repos *repo.Service, work *work.Client, grants *grant.Store) *Service {
+	return &Service{store: store, hosts: hosts, repos: repos, work: work, grants: grants}
 }
 
 func (s *Service) Create(ctx context.Context, creator, hostName, name string, repoNames []string) (api.Project, error) {
@@ -68,10 +63,8 @@ func (s *Service) Create(ctx context.Context, creator, hostName, name string, re
 		}
 		return api.Project{}, err
 	}
-	if s.grants != nil {
-		if err := s.grants.ProjectCreated(ctx, creator, name); err != nil {
-			return api.Project{}, err
-		}
+	if err := s.grants.ProjectCreated(ctx, creator, name); err != nil {
+		return api.Project{}, err
 	}
 	return api.Project{Name: name, Host: hostName, Repos: names}, nil
 }

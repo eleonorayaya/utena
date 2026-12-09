@@ -28,8 +28,8 @@ type Service struct {
 	grants   *grant.Store
 }
 
-func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service) *Service {
-	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people}
+func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store) *Service {
+	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants}
 }
 
 func checkGoal(id string) error {
