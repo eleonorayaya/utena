@@ -13,6 +13,7 @@ import (
 
 const (
 	CallerHeader  = "Utena-Agent"
+	UserHeader    = "Utena-User"
 	WorkListLimit = 100
 )
 
@@ -50,9 +51,10 @@ type WorkItem struct {
 	AwaitID     string      `json:"await_id,omitempty"`
 	Answer      *WorkAnswer `json:"answer,omitempty"`
 	// Approver is the effective approver: the label, "none", or for an old item its creator (ApproverDefault).
-	Approver        string `json:"approver,omitempty"`
-	ApproverDefault bool   `json:"approver_default,omitempty"`
-	Done            bool   `json:"done,omitempty"`
+	Approver        string   `json:"approver,omitempty"`
+	ApproverDefault bool     `json:"approver_default,omitempty"`
+	Done            bool     `json:"done,omitempty"`
+	Links           []string `json:"links,omitempty"`
 }
 
 const (
@@ -103,7 +105,8 @@ type NewWorkRequest struct {
 	After   []string `json:"after,omitempty"`
 	Tags    []string `json:"tags,omitempty"`
 	// Approver is "" (the caller), none, me, person:NAME or WS.NAME.
-	Approver string `json:"approver,omitempty"`
+	Approver string   `json:"approver,omitempty"`
+	Links    []string `json:"links,omitempty"`
 }
 
 type WorkWaitRequest struct {

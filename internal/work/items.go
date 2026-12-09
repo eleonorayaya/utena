@@ -109,6 +109,7 @@ type Item struct {
 	AwaitType    string
 	AwaitID      string
 	SignOff      *api.WorkAnswer
+	Links        []string
 	Dependencies []Dependency
 }
 
@@ -182,6 +183,7 @@ func (i Item) API() api.WorkItem {
 	}
 	out.Approver, out.ApproverDefault = i.Approver()
 	out.Done = i.Marked()
+	out.Links = i.Links
 	if out.Projects == nil {
 		out.Projects = []string{}
 	}
@@ -234,6 +236,7 @@ type itemMetadata struct {
 	AwaitType string
 	AwaitID   string
 	SignOff   *api.WorkAnswer
+	Links     []string
 }
 
 func (m *itemMetadata) UnmarshalJSON(data []byte) error {
@@ -244,6 +247,7 @@ func (m *itemMetadata) UnmarshalJSON(data []byte) error {
 	m.Creator, _ = fields["creator"].(string)
 	m.AwaitType, _ = fields["await_type"].(string)
 	m.AwaitID, _ = fields["await_id"].(string)
+	m.Links = linksOf(fields["links"])
 	var signOff struct {
 		SignOff *api.WorkAnswer `json:"signoff"`
 	}
@@ -256,6 +260,7 @@ func (m *itemMetadata) UnmarshalJSON(data []byte) error {
 func (r rawItem) item() Item {
 	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: cmp.Or(r.CreatedBy, r.Metadata.Creator), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: cmp.Or(r.AwaitType, r.Metadata.AwaitType), AwaitID: cmp.Or(r.AwaitID, r.Metadata.AwaitID)}
 	it.SignOff = r.Metadata.SignOff
+	it.Links = r.Metadata.Links
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
 		if other == "" {
@@ -296,7 +301,7 @@ func (c *Client) Show(ctx context.Context, who, id string) (Item, error) {
 	if err != nil {
 		return Item{}, fmt.Errorf("show %s: %w", id, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return Item{}, fmt.Errorf("show %s: %w", id, err)
 	}
@@ -334,7 +339,7 @@ func (c *Client) Children(ctx context.Context, who, id string) ([]Item, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the children of %s: %w", id, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("list the children of %s: %w", id, err)
 	}
@@ -401,6 +406,36 @@ func listLabels(o ListOptions) ([]string, error) {
 }
 
 func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, error) {
+	items, err := c.list(ctx, who, o)
+	// After a hand-over the person's own list (mine, or filtered to the person) also holds what is stored as owner.
+	asked := o.Assignee
+	if o.Kind == ListMine {
+		asked = who
+	}
+	if err != nil || c.alias == "" || asked != c.alias || (o.Kind != ListMine && o.Kind != ListOpen) {
+		return items, err
+	}
+	stored, err := c.listStored(ctx, who, o)
+	if err != nil {
+		return nil, err
+	}
+	items = mergeByID(items, stored)
+	if len(items) > ListLimit {
+		items = items[:ListLimit]
+	}
+	return items, nil
+}
+
+// listStored is the same list for the actor the hand-over replaced: what bd holds as owner.
+func (c *Client) listStored(ctx context.Context, who string, o ListOptions) ([]Item, error) {
+	if o.Kind == ListMine {
+		return c.list(ctx, actor, o)
+	}
+	o.Assignee = actor
+	return c.list(ctx, who, o)
+}
+
+func (c *Client) list(ctx context.Context, who string, o ListOptions) ([]Item, error) {
 	labels, err := listLabels(o)
 	if err != nil {
 		return nil, err
@@ -430,7 +465,7 @@ func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, e
 	if err != nil {
 		return nil, fmt.Errorf("list work: %w", err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("list work: %w", err)
 	}
@@ -442,7 +477,7 @@ func (c *Client) List(ctx context.Context, who string, o ListOptions) ([]Item, e
 	if o.Kind == ListBlocked {
 		tasks := items[:0]
 		for _, it := range items {
-			if it.Type == taskType {
+			if it.Type == taskType || it.Type == goalType {
 				tasks = append(tasks, it)
 			}
 		}
@@ -462,7 +497,7 @@ func createdID(out []byte) (string, error) {
 	return id, nil
 }
 
-func (c *Client) NewGoal(ctx context.Context, who, title, project, approver string) (string, error) {
+func (c *Client) NewGoal(ctx context.Context, who, title, project, approver string, after, links []string) (string, error) {
 	if err := ValidateText("TITLE", title); err != nil {
 		return "", err
 	}
@@ -474,14 +509,25 @@ func (c *Client) NewGoal(ctx context.Context, who, title, project, approver stri
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	out, err := c.write(ctx, who, "create", "--title="+title, "-t", "epic", "-l", l+","+al, "--silent")
+	if err := validateIDs(after); err != nil {
+		return "", err
+	}
+	args := []string{"create", "--title=" + title, "-t", goalType}
+	if len(after) > 0 {
+		args = append(args, "--deps", strings.Join(after, ","))
+	}
+	extra, err := createLinkArgs(links)
+	if err != nil {
+		return "", err
+	}
+	out, err := c.write(ctx, who, append(append(args, "-l", l+","+al, "--silent"), extra...)...)
 	if err != nil {
 		return "", fmt.Errorf("create the goal: %w", err)
 	}
 	return createdID(out)
 }
 
-func (c *Client) NewTask(ctx context.Context, who, title, parent, project, approver string, after, tags []string) (string, error) {
+func (c *Client) NewTask(ctx context.Context, who, title, parent, project, approver string, after, tags, links []string) (string, error) {
 	if err := ValidateText("TITLE", title); err != nil {
 		return "", err
 	}
@@ -524,7 +570,11 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project, appro
 		args = append(args, "--deps", strings.Join(after, ","))
 	}
 	args = append(args, "-l", labels, "--silent")
-	out, err := c.write(ctx, who, args...)
+	extra, err := createLinkArgs(links)
+	if err != nil {
+		return "", err
+	}
+	out, err := c.write(ctx, who, append(args, extra...)...)
 	if err != nil {
 		return "", fmt.Errorf("create the task: %w", err)
 	}
@@ -708,8 +758,11 @@ func (c *Client) AddAfter(ctx context.Context, who, id string, deps []string) er
 	if err != nil {
 		return err
 	}
-	if it.Type != taskType {
-		return invalid("after goes with a task, and %s is a %s", id, TypeName(it))
+	if it.Type != taskType && it.Type != goalType {
+		return invalid("after goes with a task or a goal, and %s is a %s", id, TypeName(it))
+	}
+	if err := refuseOwnTree(it, deps); err != nil {
+		return err
 	}
 	for _, dep := range deps {
 		if _, err := c.write(ctx, who, "dep", "add", id, dep); err != nil {
@@ -805,7 +858,7 @@ func (c *Client) ClaimReady(ctx context.Context, who, goal string, tags []string
 	if err != nil {
 		return nil, fmt.Errorf("claim a ready task of %s: %w", goal, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("claim a ready task of %s: %w", goal, err)
 	}
@@ -826,7 +879,7 @@ func (c *Client) InProgress(ctx context.Context, who, project string) ([]Item, e
 	if err != nil {
 		return nil, fmt.Errorf("list the tasks in progress of %s: %w", project, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("list the tasks in progress of %s: %w", project, err)
 	}
@@ -906,7 +959,7 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 			return nil, err
 		}
 		for _, items := range results {
-			add(items, func(it Item) bool { return it.Type == taskType && inScope(it) })
+			add(items, func(it Item) bool { return (it.Type == taskType || it.Type == goalType) && inScope(it) })
 		}
 		return out, nil
 	}
@@ -956,7 +1009,7 @@ func (c *Client) readItems(ctx context.Context, who, what string, args []string)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
-	items, err := parseItems(out)
+	items, err := c.parseItems(out)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}

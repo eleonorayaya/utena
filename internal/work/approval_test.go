@@ -37,13 +37,13 @@ func TestApprover_LabelsAreWrittenAtCreate(t *testing.T) {
 	f.shim.ReplyFor("show", array(approvalItem("ut-1", "epic", "open", "", "owner", "project:alpha")), "", 0)
 	ctx := context.Background()
 
-	_, err := f.client.NewGoal(ctx, "owner", "G", "alpha", "person:ann")
+	_, err := f.client.NewGoal(ctx, "owner", "G", "alpha", "person:ann", nil, nil)
 	require.NoError(t, err)
-	_, err = f.client.NewTask(ctx, "owner", "T", "ut-1", "", "none", []string{"ut-0"}, []string{"role:x"})
+	_, err = f.client.NewTask(ctx, "owner", "T", "ut-1", "", "none", []string{"ut-0"}, []string{"role:x"}, nil)
 	require.NoError(t, err)
-	_, err = f.client.NewGoal(ctx, "owner", "G", "alpha", "ws.impl")
+	_, err = f.client.NewGoal(ctx, "owner", "G", "alpha", "ws.impl", nil, nil)
 	require.NoError(t, err)
-	_, err = f.client.NewGoal(ctx, "owner", "G", "alpha", "a,b")
+	_, err = f.client.NewGoal(ctx, "owner", "G", "alpha", "a,b", nil, nil)
 	require.ErrorIs(t, err, work.ErrInvalid)
 
 	assert.Equal(t, [][]string{

@@ -11,6 +11,9 @@ import (
 type sidecar struct {
 	fake  *bd.FakeServe
 	ready atomic.Int32
+	// issues, when set, is the reply to a list of issues; issuesStatus replaces its status when set.
+	issues       atomic.Pointer[string]
+	issuesStatus atomic.Int32
 }
 
 func newSidecar(t *testing.T) *sidecar {
@@ -20,6 +23,14 @@ func newSidecar(t *testing.T) *sidecar {
 	s.fake = bd.NewFakeServe(t, func(r bd.Seen) bd.Reply {
 		if r.Path == "/ready" {
 			return bd.Reply{Status: int(s.ready.Load()), Body: `{"items":[]}`}
+		}
+		if r.Path == "/issues" {
+			if status := int(s.issuesStatus.Load()); status != 0 {
+				return bd.Reply{Status: status, Body: `{"error":"down"}`}
+			}
+			if body := s.issues.Load(); body != nil {
+				return bd.Reply{Status: http.StatusOK, Body: *body}
+			}
 		}
 		return bd.Reply{Status: http.StatusOK, Body: `{"items":[]}`}
 	})

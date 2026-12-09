@@ -14,6 +14,7 @@ import (
 const (
 	actor      = "owner"
 	taskType   = "task"
+	goalType   = "epic"
 	statusDone = "closed"
 	statusOpen = "open"
 
@@ -27,6 +28,33 @@ type Runner interface {
 type Client struct {
 	bd      Runner
 	timeout time.Duration
+	alias   string
+}
+
+// WithOwnerAlias makes the client read the stored actor "owner" (an assignee or a creator) as
+// actor, the person the one-time hand-over named. What bd holds is not rewritten.
+func (c *Client) WithOwnerAlias(actor string) *Client {
+	c.alias = actor
+	return c
+}
+
+// OwnerAlias is the actor that "owner" reads as, or "" when no hand-over has run.
+func (c *Client) OwnerAlias() string { return c.alias }
+
+func (c *Client) parseItems(out []byte) ([]Item, error) {
+	items, err := parseItems(out)
+	if err != nil || c.alias == "" {
+		return items, err
+	}
+	for i := range items {
+		if items[i].Assignee == actor {
+			items[i].Assignee = c.alias
+		}
+		if items[i].Creator == actor {
+			items[i].Creator = c.alias
+		}
+	}
+	return items, nil
 }
 
 func NewClient(r Runner, timeout time.Duration) *Client {

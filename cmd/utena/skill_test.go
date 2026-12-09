@@ -23,7 +23,7 @@ import (
 // otherAllowed are the owned commands each skill may leave to its generated "Other commands" line. A new
 // command is not in it, so it has to be taught in the prose or put here by a person who decided that.
 var otherAllowed = map[string][]string{
-	"work":   {"artifact get", "artifact new", "artifact rm", "artifact show", "work release", "work tag", "work done", "work approve", "work send-back"},
+	"work":   {"artifact get", "artifact new", "artifact rm", "artifact show", "work release", "work resume", "work tag", "work done", "work approve", "work send-back"},
 	"agents": {"agent resume", "agent stop", "workspace ls"},
 }
 
