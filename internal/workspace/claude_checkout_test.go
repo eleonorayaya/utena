@@ -49,6 +49,8 @@ func checkoutOpts() workspace.LaunchOptions {
 type launched struct {
 	settings map[string]any
 	dirs     []string
+	strict   bool
+	mcp      []string
 	rest     []string
 }
 
@@ -68,6 +70,11 @@ func (e *wrapperEnv) launched(n int) launched {
 			i++
 		case args[i] == "--add-dir" && i+1 < len(args):
 			out.dirs = append(out.dirs, args[i+1])
+			i++
+		case args[i] == "--strict-mcp-config":
+			out.strict = true
+		case args[i] == "--mcp-config" && i+1 < len(args):
+			out.mcp = append(out.mcp, args[i+1])
 			i++
 		default:
 			out.rest = append(out.rest, args[i])
@@ -89,6 +96,22 @@ func scriptFor(kind string) (string, []string, []string) {
 	}
 	script, args := workspace.Claude{}.Resume("demo", "impl", "conv-1", checkoutOpts())
 	return script, args, []string{"--model", "m", "--x", "--resume", "conv-1"}
+}
+
+func worktreeSettings(home string, dirs []string) map[string]any {
+	settings := map[string]any{"tui": "default"}
+	if len(dirs) == 0 {
+		return settings
+	}
+	var allow, deny []any
+	for _, dir := range dirs {
+		name := filepath.Base(dir)
+		common := filepath.Join(home, "utena", "repos", name+".git")
+		allow = append(allow, common)
+		deny = append(deny, common+"/hooks", common+"/config", common+"/worktrees/"+name+"/config.worktree")
+	}
+	settings["sandbox"] = map[string]any{"filesystem": map[string]any{"allowWrite": allow, "denyWrite": deny}}
+	return settings
 }
 
 func TestClaudeScripts_StartInTheRootWithOneSettingsAndOneAddDirPerCheckout(t *testing.T) {
@@ -125,9 +148,11 @@ func TestClaudeScripts_StartInTheRootWithOneSettingsAndOneAddDirPerCheckout(t *t
 				assert.Equal(t, 0, e.run(script, args))
 
 				got := e.launched(1)
-				assert.Equal(t, map[string]any{"tui": "default"}, got.settings)
+				assert.Equal(t, worktreeSettings(e.home, want), got.settings)
 				assert.Equal(t, want, got.dirs)
 				assert.Equal(t, rest, got.rest)
+				assert.True(t, got.strict)
+				assert.Equal(t, []string{`{"mcpServers":{}}`}, got.mcp)
 				assert.Equal(t, []string{e.ws}, e.cwds())
 			})
 		}
@@ -161,7 +186,7 @@ func TestClaudeScripts_TheCheckoutsAreReadAgainAtTheFallbackAndAtAWake(t *testin
 	for n := 1; n <= 2; n++ {
 		got := e.launched(n)
 		assert.Equal(t, []string{api}, got.dirs, "call %d", n)
-		assert.Equal(t, map[string]any{"tui": "default"}, got.settings, "call %d", n)
+		assert.Equal(t, worktreeSettings(e.home, []string{api}), got.settings, "call %d", n)
 	}
 	assert.Contains(t, e.claudeArgs(1), "--resume")
 	assert.Contains(t, e.claudeArgs(2), "--session-id")
@@ -207,7 +232,7 @@ func TestClaudeWrapper_AParkRequestIsFoundInTheRootAndTheWakeStartsThereToo(t *t
 			assert.Equal(t, []string{e.ws, e.ws}, e.cwds())
 			assert.NoFileExists(t, e.request())
 			second := e.claudeArgs(2)
-			assert.Equal(t, []string{"--add-dir", api}, second[2:4])
+			assert.Equal(t, []string{"--add-dir", api}, second[5:7], "after --settings V --strict-mcp-config --mcp-config V")
 			assert.Equal(t, []string{"--resume", "conv-1", "--", "wake it"}, second[len(second)-4:])
 		})
 	}
