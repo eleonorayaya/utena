@@ -162,8 +162,6 @@ func handBack(ctx context.Context, name string, hasRow bool, claims Claims, stat
 	return nil
 }
 
-// isForced reports whether a failed preflight is only findings or unreadable checkouts,
-// which --force goes past. A missing workspace and every other failure still stop it.
 func isForced(err error) bool {
 	var exitErr *rex.ExitError
 	return errors.As(err, &exitErr) && (exitErr.Status == exitScriptDirty || exitErr.Status == exitScriptUnreadable)

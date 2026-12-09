@@ -9,7 +9,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-// plainClone puts a git clone utena doesn't know into workspace ws, with a stash and an unpushed commit.
 func (e *env) plainClone(ws, name string) {
 	e.t.Helper()
 	dir := e.path("workspaces", ws, name)
