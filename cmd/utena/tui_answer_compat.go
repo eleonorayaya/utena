@@ -12,8 +12,6 @@ import (
 const (
 	tuiAnswerApproved = "approved"
 	tuiAnswerChanges  = "changes"
-	tuiAnswerRejected = "rejected"
-	tuiSignOffTag     = "sign-off"
 )
 
 type tuiAnswerRecord struct{ Answer, Text, By string }
@@ -23,7 +21,7 @@ type tuiAnswerRecord struct{ Answer, Text, By string }
 func tuiAnswerOf(it api.WorkItem) *tuiAnswerRecord {
 	word, text, _ := strings.Cut(it.CloseReason, ": ")
 	switch word {
-	case tuiAnswerApproved, tuiAnswerChanges, tuiAnswerRejected:
+	case tuiAnswerApproved, tuiAnswerChanges:
 		return &tuiAnswerRecord{Answer: word, Text: text}
 	}
 	return nil

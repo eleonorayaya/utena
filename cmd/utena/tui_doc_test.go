@@ -81,7 +81,7 @@ func TestTUIDoc_TheItemSaysWhatWillHappenForEveryLinkState(t *testing.T) {
 		var all strings.Builder
 		for _, st := range states {
 			f := &tuiFake{list: tuiFixture(), docs: map[string][]byte{}, docErrs: map[string]error{}}
-			f.list.WaitingOn[2].AwaitID = st.link
+			taskLink(&f.list, st.link)
 			if path, _ := tuiDocPath(st.link, "/home/user", "/work"); path != "" && st.err != nil {
 				f.docErrs[path] = st.err
 			}
@@ -135,7 +135,7 @@ func TestTUIDoc_ALinkThatIsNotAReadableMarkdownPathNeverCallsReadDoc(t *testing.
 		"file://host/plan.md":           "Shown as given: not a local file path.",
 	} {
 		f := &tuiFake{list: tuiFixture()}
-		f.list.WaitingOn[2].AwaitID = link
+		taskLink(&f.list, link)
 		m := newTestModel(f, tuiOptions{}, 120, 35)
 		settle(m, press(m, "enter"))
 		viewHas(t, plain(m), reason)
@@ -154,7 +154,7 @@ func TestTUIDoc_EnterOnAnItemWithNoLinkSaysNothingAndReadsNothing(t *testing.T) 
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture()}
-	f.list.WaitingOn[2].AwaitID = ""
+	taskLink(&f.list, "")
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	settle(m, press(m, "enter"))
 	settle(m, press(m, "enter"))
@@ -480,7 +480,7 @@ func TestTUIDoc_EscAndBackspaceGoBackToTheItemWithItsScroll(t *testing.T) {
 		settle(m, press(m, back))
 		assert.Equal(t, screenItem, m.screen)
 		assert.Equal(t, scroll, m.scroll)
-		assert.Equal(t, "ut-g3", m.item.wait.id)
+		assert.Equal(t, "ut-p3.1", m.item.wait.id)
 	}
 }
 
@@ -542,7 +542,7 @@ func TestTUIDoc_TheViewerStaysOnItsDocumentWhenTheWaitDisappears(t *testing.T) {
 	m := openViewer(t, f, tuiOptions{}, 120, 35)
 	before := plain(m)
 	gone := tuiFixture()
-	gone.WaitingOn = gone.WaitingOn[:2]
+	dropTask(&gone, "ut-p3.1")
 	f.list = gone
 	tick(m)
 	assert.Equal(t, screenDoc, m.screen)
@@ -559,7 +559,7 @@ func TestTUIDoc_TheViewerKeepsTheWaitCurrentWhileItStaysOpen(t *testing.T) {
 	f := docFake(tuiDocSample)
 	m := openViewer(t, f, tuiOptions{}, 120, 35)
 	changed := tuiFixture()
-	changed.WaitingOn[2].Title = "A new title for the same wait"
+	editTask(&changed, "ut-p3.1", func(it *api.WorkItem) { it.Title = "A new title for the same wait" })
 	f.list = changed
 	tick(m)
 	assert.Equal(t, screenDoc, m.screen)
@@ -636,7 +636,7 @@ func TestTUIDoc_TheItemListsTheReadKeyOnlyForAnOpenableLink(t *testing.T) {
 	press(m, "esc")
 
 	f := docFake(tuiDocSample)
-	f.list.WaitingOn[2].AwaitID = "https://example.invalid/plan.md"
+	setTaskLink(f, "https://example.invalid/plan.md")
 	m = newTestModel(f, tuiOptions{}, 120, 35)
 	settle(m, press(m, "enter"))
 	assert.NotContains(t, plain(m), "⏎ read")
@@ -726,8 +726,8 @@ func TestTUIReader_MThenTextAddsANoteMarkedOnItsLineAndItSurvivesEscAndBack(t *t
 	press(m, "down")
 	addNote(m, "why two")
 	require.Equal(t, ansKeys, m.item.ans.mode)
-	require.Len(t, m.notes["ut-g3"], 1)
-	n := m.notes["ut-g3"][0]
+	require.Len(t, m.notes["ut-p3.1"], 1)
+	n := m.notes["ut-p3.1"][0]
 	assert.Equal(t, "why two", n.text)
 	assert.Contains(t, n.quote, "line ")
 	assert.Equal(t, n.quote, m.noteQuote(n.line))
@@ -753,8 +753,8 @@ func TestTUIReader_TheQuoteIsCutToSixtyCharacters(t *testing.T) {
 	long := strings.Repeat("abcdefghij ", 12)
 	m := openViewer(t, docFake(long), tuiOptions{}, 200, 30)
 	addNote(m, "short")
-	require.Len(t, m.notes["ut-g3"], 1)
-	assert.Len(t, []rune(m.notes["ut-g3"][0].quote), 60)
+	require.Len(t, m.notes["ut-p3.1"], 1)
+	assert.Len(t, []rune(m.notes["ut-p3.1"][0].quote), 60)
 }
 
 func TestTUIReader_NotesGoIntoTheAnswerTextAndYSendsExactlyThat(t *testing.T) {
@@ -769,7 +769,7 @@ func TestTUIReader_NotesGoIntoTheAnswerTextAndYSendsExactlyThat(t *testing.T) {
 		press(m, "down")
 	}
 	addNote(m, "second")
-	notes := m.notes["ut-g3"]
+	notes := m.notes["ut-p3.1"]
 	require.Len(t, notes, 2)
 	assert.Equal(t, "first", notes[0].text)
 	assert.Equal(t, "second", notes[1].text)
@@ -784,11 +784,11 @@ func TestTUIReader_NotesGoIntoTheAnswerTextAndYSendsExactlyThat(t *testing.T) {
 	assert.Contains(t, plain(m), "> ")
 	press(m, "enter")
 	require.Equal(t, ansConfirm, m.item.ans.mode)
-	assert.Contains(t, plain(m), "utena work close ut-g3 --answer changes --reason")
+	assert.Contains(t, plain(m), "utena work send-back ut-p3.1 --reason")
 	assert.Empty(t, f.answers)
 	drive(m, press(m, "y"))
-	assert.Equal(t, [][3]string{{"ut-g3", "changes", want}}, f.answers)
-	assert.Empty(t, m.notes["ut-g3"], "the notes are cleared after the send")
+	assert.Equal(t, [][3]string{{"ut-p3.1", "changes", want}}, f.answers)
+	assert.Empty(t, m.notes["ut-p3.1"], "the notes are cleared after the send")
 }
 
 func TestTUIReader_AApproveOpensThePromptHoldingTheNotesToo(t *testing.T) {
@@ -814,8 +814,8 @@ func TestTUIReader_TheNotesAreKeptAfterAFailedSend(t *testing.T) {
 	press(m, "enter")
 	drive(m, press(m, "y"))
 	require.Len(t, f.answers, 1)
-	require.Len(t, m.notes["ut-g3"], 1)
-	assert.Equal(t, "keep me", m.notes["ut-g3"][0].text)
+	require.Len(t, m.notes["ut-p3.1"], 1)
+	assert.Equal(t, "keep me", m.notes["ut-p3.1"][0].text)
 }
 
 func TestTUIReader_MWorksWithEditorUnsetAndEscCancelsAndAnEmptyNoteIsRefused(t *testing.T) {
@@ -833,7 +833,7 @@ func TestTUIReader_MWorksWithEditorUnsetAndEscCancelsAndAnEmptyNoteIsRefused(t *
 	assert.Equal(t, "q ?", m.item.ans.text, "q and ? are letters in the prompt")
 	press(m, "esc")
 	assert.Equal(t, ansKeys, m.item.ans.mode)
-	assert.Empty(t, m.notes["ut-g3"])
+	assert.Empty(t, m.notes["ut-p3.1"])
 	assert.Equal(t, screenDoc, m.screen)
 }
 
@@ -847,9 +847,9 @@ func TestTUIReader_TheEditorWritesTheNoteWhenSet(t *testing.T) {
 	assert.Contains(t, plain(m), "ctrl+e editor")
 	settle(m, press(m, "ctrl+e"))
 	press(m, "enter")
-	require.Len(t, m.notes["ut-g3"], 1)
-	assert.NotContains(t, m.notes["ut-g3"][0].text, "\x1b")
-	assert.Contains(t, m.notes["ut-g3"][0].text, "from the editor")
+	require.Len(t, m.notes["ut-p3.1"], 1)
+	assert.NotContains(t, m.notes["ut-p3.1"][0].text, "\x1b")
+	assert.Contains(t, m.notes["ut-p3.1"][0].text, "from the editor")
 }
 
 func TestTUIReader_APasteIsCleanedAsAnAnswerIs(t *testing.T) {
@@ -859,10 +859,10 @@ func TestTUIReader_APasteIsCleanedAsAnAnswerIs(t *testing.T) {
 	press(m, "m")
 	m.Update(tea.PasteMsg{Content: "a\x1b[31mb\x07c\xe2\x80\xaed"})
 	press(m, "enter")
-	require.Len(t, m.notes["ut-g3"], 1)
-	assert.Equal(t, tuiCleanText("a\x1b[31mb\x07c\xe2\x80\xaed"), m.notes["ut-g3"][0].text)
-	assert.NotContains(t, m.notes["ut-g3"][0].text, "\x1b")
-	assert.NotContains(t, m.notes["ut-g3"][0].text, "\x07")
+	require.Len(t, m.notes["ut-p3.1"], 1)
+	assert.Equal(t, tuiCleanText("a\x1b[31mb\x07c\xe2\x80\xaed"), m.notes["ut-p3.1"][0].text)
+	assert.NotContains(t, m.notes["ut-p3.1"][0].text, "\x1b")
+	assert.NotContains(t, m.notes["ut-p3.1"][0].text, "\x07")
 }
 
 func TestTUIReader_MDoesNothingOnANonSignOffItemOrFromTheGoalPage(t *testing.T) {
@@ -870,6 +870,9 @@ func TestTUIReader_MDoesNothingOnANonSignOffItemOrFromTheGoalPage(t *testing.T) 
 
 	f := docFake(tuiDocSample)
 	f.list.Items[0].Notes = ""
+	for _, id := range []string{"ut-p1.1", "ut-p2.1", "ut-p3.1"} {
+		editTask(&f.list, id, func(it *api.WorkItem) { it.Done = false })
+	}
 	m := newTestModel(f, tuiOptions{}, 100, 30)
 	press(m, "g")
 	press(m, "enter")
@@ -877,7 +880,7 @@ func TestTUIReader_MDoesNothingOnANonSignOffItemOrFromTheGoalPage(t *testing.T) 
 	press(m, "down")
 	settle(m, press(m, "enter"))
 	require.Equal(t, screenItem, m.screen)
-	require.NotEqual(t, kindSignOff, m.item.wait.kind)
+	require.NotEqual(t, kindApproval, m.item.wait.kind)
 	m.item.wait.link = tuiDocLink
 	settle(m, press(m, "enter"))
 	if m.screen == screenDoc {
@@ -922,7 +925,7 @@ func TestTUIReader_ANoteFollowsItsLineWhenTheDocIsRenderedAgain(t *testing.T) {
 	addNote(m, "stays")
 	m.Update(tea.WindowSizeMsg{Width: 70, Height: 20})
 	settle(m, m.rerenderCmd())
-	n := m.notes["ut-g3"][0]
+	n := m.notes["ut-p3.1"][0]
 	assert.Equal(t, want, m.noteQuote(n.line))
 }
 
@@ -950,7 +953,7 @@ func TestTUIReader_ANoteStaysOnItsParagraphWhenWrappedParagraphsAreRenderedAtAno
 	for _, w := range []int{50, 160, 120} {
 		m.Update(tea.WindowSizeMsg{Width: w, Height: 12})
 		settle(m, m.rerenderCmd())
-		n := m.notes["ut-g3"][0]
+		n := m.notes["ut-p3.1"][0]
 		assert.True(t, strings.HasPrefix(m.noteQuote(n.line), "para4 word4"), "width %d: note on %q", w, m.noteQuote(n.line))
 	}
 }

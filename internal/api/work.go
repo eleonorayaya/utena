@@ -108,6 +108,8 @@ type WorkListResponse struct {
 	Items     []WorkItem `json:"items"`
 	NoGoals   bool       `json:"no_goals,omitempty"`
 	WaitingOn []WorkItem `json:"waiting_on"`
+	// ToApprove is filled by a client, not the server: the items marked done that name the caller approver.
+	ToApprove []WorkItem `json:"-"`
 }
 
 type WorkShowResponse struct {

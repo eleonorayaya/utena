@@ -38,7 +38,7 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	if err := repoConfigured(cmd, client); err != nil {
 		return nil, err
 	}
-	list, err := client.ListWork(cmd.Context(), api.WorkQuery{})
+	list, err := tuiListWork(client)(cmd.Context(), api.WorkQuery{})
 	if err != nil {
 		return nil, repoFail(cmd, "tui", err)
 	}
@@ -53,7 +53,7 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	}
 	opts.cwd, _ = os.Getwd()
 	opts.editor = strings.TrimSpace(env.lookupValue("EDITOR"))
-	src := tuiSource{list: client.ListWork, show: client.ShowWork, readDoc: readLocalDoc, answer: tuiAnswerPending, open: func(_ context.Context, u string) error {
+	src := tuiSource{list: tuiListWork(client), show: client.ShowWork, readDoc: readLocalDoc, answer: tuiAnswerWith(client), open: func(_ context.Context, u string) error {
 		if env.openURL == nil {
 			return errors.New("no way to open a link here")
 		}
@@ -64,10 +64,30 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	return model, nil
 }
 
-// tuiAnswerPending stands in for the answer call until the approval verbs (work approve, work
-// send-back) land with the work model: the sign-off answer API is gone.
-func tuiAnswerPending(context.Context, string, string, string) error {
-	return errors.New("answering from the TUI follows the approval model: use utena work approve ID or utena work send-back ID --reason TEXT")
+// tuiListWork is the list the TUI draws: the default list plus the tasks waiting on my approval.
+func tuiListWork(client *api.Client) func(context.Context, api.WorkQuery) (api.WorkListResponse, error) {
+	return func(ctx context.Context, q api.WorkQuery) (api.WorkListResponse, error) {
+		list, err := client.ListWork(ctx, q)
+		if err != nil {
+			return list, err
+		}
+		mine, err := client.ListWork(ctx, api.WorkQuery{Approver: "me", Done: true})
+		if err != nil {
+			return list, err
+		}
+		list.ToApprove = mine.Items
+		return list, nil
+	}
+}
+
+// tuiAnswerWith sends an approval (approve -> work approve) or a request for changes (work send-back).
+func tuiAnswerWith(client *api.Client) func(context.Context, string, string, string) error {
+	return func(ctx context.Context, id, answer, text string) error {
+		if answer == tuiAnswerApproved {
+			return client.ApproveWork(ctx, id, text)
+		}
+		return client.SendBackWork(ctx, id, text)
+	}
 }
 
 func editInEditor(_ context.Context, editor, text string) tea.Cmd {

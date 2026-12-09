@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -12,6 +13,37 @@ import (
 )
 
 const tuiPRNote = "Review and merge: https://github.com/example/repo/pull/7."
+
+// setTaskLink gives the task ut-p3.1, a task awaiting approval in the fixture, the one link.
+func setTaskLink(f *tuiFake, link string) { taskLink(&f.list, link) }
+
+// editTask applies mod to the task id wherever the list holds it.
+func editTask(list *api.WorkListResponse, id string, mod func(*api.WorkItem)) {
+	for _, items := range [][]api.WorkItem{list.Items, list.ToApprove} {
+		for i := range items {
+			if items[i].ID == id {
+				mod(&items[i])
+			}
+		}
+	}
+}
+
+// dropTask removes the task id from the list.
+func dropTask(list *api.WorkListResponse, id string) {
+	gone := func(it api.WorkItem) bool { return it.ID == id }
+	list.Items = slices.DeleteFunc(slices.Clone(list.Items), gone)
+	list.ToApprove = slices.DeleteFunc(slices.Clone(list.ToApprove), gone)
+}
+
+func taskLink(list *api.WorkListResponse, link string) {
+	for _, items := range [][]api.WorkItem{list.Items, list.ToApprove} {
+		for i := range items {
+			if items[i].ID == "ut-p3.1" {
+				items[i].Links = []string{link}
+			}
+		}
+	}
+}
 
 func linkFake(notes string) *tuiFake {
 	f := docFake(tuiDocSample)
@@ -83,7 +115,7 @@ func TestTUILinks_TheGateLinkAndTheNoteURLsAreAllListedAndTabPicksOne(t *testing
 	t.Parallel()
 
 	f := linkFake("Plan is at https://example.com/plan and the PR is https://example.com/pr/9")
-	f.list.WaitingOn[2].AwaitID = tuiDocLink
+	taskLink(&f.list, tuiDocLink)
 	m := openSignOff(t, f, 120, 35)
 	settle(m, m.showCmd(m.item.wait))
 	assert.Equal(t, []string{tuiDocLink, "https://example.com/plan", "https://example.com/pr/9"}, m.itemLinks(&m.item))
@@ -139,7 +171,7 @@ func TestTUILinks_ALinkThatLooksLikeAnOptionIsShownButNeverOpened(t *testing.T) 
 	t.Parallel()
 
 	f := linkFake("")
-	f.list.WaitingOn[2].AwaitID = "--help"
+	setTaskLink(f, "--help")
 	m := openSignOff(t, f, 100, 30)
 	assert.Nil(t, press(m, "enter"))
 	assert.Empty(t, f.opens)

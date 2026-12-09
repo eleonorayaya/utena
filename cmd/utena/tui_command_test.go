@@ -152,9 +152,10 @@ func TestTUISetup_IsTheOwnerWhateverTheCallerVariablesSay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	equal(t, int64(1), hits.Load())
-	equal(t, 1, len(headers))
+	equal(t, int64(2), hits.Load())
+	equal(t, 2, len(headers))
 	equal(t, "", headers[0].Get(api.CallerHeader))
+	equal(t, "", headers[1].Get(api.CallerHeader))
 	equal(t, 0, len(m.data.waits))
 	equal(t, 1, len(m.data.working))
 	equal(t, kindPaused, m.data.working[0].kind)

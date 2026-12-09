@@ -42,7 +42,6 @@ type tuiKeys struct {
 	approve   key.Binding
 	goal      key.Binding
 	changes   key.Binding
-	reject    key.Binding
 	yes       key.Binding
 }
 
@@ -87,7 +86,6 @@ func newTuiKeys() tuiKeys {
 		approve:   key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
 		goal:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open the goal")),
 		changes:   key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "request changes")),
-		reject:    key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "reject")),
 		yes:       key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "send, at the confirm")),
 	}
 }
@@ -109,7 +107,7 @@ func (k tuiKeys) itemHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) answerHelp() []key.Binding {
-	return []key.Binding{k.approve, k.changes, k.reject, k.editor, k.yes}
+	return []key.Binding{k.approve, k.changes, k.editor, k.yes}
 }
 
 func (k tuiKeys) docHelp() [][]key.Binding {

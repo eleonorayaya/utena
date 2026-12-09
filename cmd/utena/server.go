@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -177,6 +179,11 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			if handedOver != "" {
 				workClient.WithOwnerAlias(handedOver)
 			}
+			go func() {
+				warnCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				warnOpenSignOffs(warnCtx, logger, workClient)
+			}()
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient)
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient)
 			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue())
@@ -211,7 +218,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	flagArtifacts.RegisterFlags(cmd.Flags())
 	bd := newServerBD(stderr, env)
 	bd.Hidden = true
-	cmd.AddCommand(bd, newServerHandOver(stderr, env))
+	cmd.AddCommand(bd, newServerHandOver(stderr, env), newServerMigrateSignOffs(stderr, env))
 	return cmd
 }
 
