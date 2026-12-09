@@ -18,7 +18,7 @@ const (
 const removePreflightScript = `[ -n "$1" ] || exit 2
 D="$HOME/utena/workspaces/$1"
 [ -d "$D/docs" ] || exit 8
-bad=0; dirty=0
+bad=0; found=0
 for d in "$D"/*/; do
   d=${d%/}; c=${d##*/}
   [ "$c" = docs ] && continue
@@ -27,10 +27,20 @@ for d in "$D"/*/; do
   git -C "$d" symbolic-ref -q --short HEAD >/dev/null 2>&1
   [ $? -le 1 ] || { echo "$c: branch unreadable" >&2; bad=1; continue; }
   git -C "$d" rev-parse --git-common-dir >/dev/null 2>&1 || { echo "$c: repo unreadable" >&2; bad=1; continue; }
-  [ -z "$out" ] || { echo "$c: has uncommitted changes" >&2; dirty=1; }
+  [ -z "$out" ] || { echo "$c: has uncommitted changes" >&2; found=1; }
+  if n=$(git -C "$d" rev-list --count HEAD --not --remotes 2>/dev/null); then
+    [ "$n" = 0 ] || { echo "$c: $n commits not on any remote" >&2; found=1; }
+  else
+    echo "$c: unpushed commits unreadable" >&2; bad=1
+  fi
+  if [ -d "$d/.git" ]; then
+    echo "$c: unknown clone, not a utena worktree" >&2; found=1
+    s=$(git -C "$d" stash list 2>/dev/null) || { echo "$c: stashes unreadable" >&2; bad=1; }
+    [ -z "$s" ] || echo "$c: $(printf '%s\n' "$s" | wc -l | tr -d ' ') stashes" >&2
+  fi
 done
 [ $bad = 0 ] || exit 10
-[ $dirty = 0 ] || exit 9`
+[ $found = 0 ] || exit 9`
 
 const removeScript = `[ -n "$1" ] || exit 2
 D="$HOME/utena/workspaces/$1"
@@ -39,9 +49,10 @@ for d in "$D"/*/; do
   d=${d%/}; c=${d##*/}
   [ "$c" = docs ] && continue
   [ -e "$d/.git" ] || continue
+  [ -d "$d/.git" ] && continue
   b=$(git -C "$d" symbolic-ref -q --short HEAD 2>/dev/null); rc=$?
-  [ $rc -le 1 ] || { echo "$c: read branch failed" >&2; fail=1; continue; }
-  g=$(cd "$d" && cd "$(git rev-parse --git-common-dir)" && pwd) || { echo "$c: read repo failed" >&2; fail=1; continue; }
+  [ $rc -le 1 ] || { [ "$2" = 1 ] || { echo "$c: read branch failed" >&2; fail=1; }; continue; }
+  g=$(cd "$d" && cd "$(git rev-parse --git-common-dir)" && pwd) || { [ "$2" = 1 ] || { echo "$c: read repo failed" >&2; fail=1; }; continue; }
   repos="$repos$g
 "
   if [ -n "$b" ]; then
@@ -59,7 +70,7 @@ done
 [ $fail = 0 ] || exit 11
 rm -rf "$D"`
 
-func (s *Service) Remove(ctx context.Context, server, here, name string, claims Claims) (string, error) {
+func (s *Service) Remove(ctx context.Context, server, here, name string, force bool, claims Claims) (string, error) {
 	if !namePattern.MatchString(name) {
 		return "", usageError("WS %q must match %s", name, namePattern)
 	}
@@ -78,7 +89,7 @@ func (s *Service) Remove(ctx context.Context, server, here, name string, claims 
 	}
 	cleanupOnly := hasRow && here != "" && row.Endpoint == here
 	err = s.withSession(ctx, server, func(id string) error {
-		return s.remove(ctx, rex.Target{Session: id, Server: server}, name, cleanupOnly && hasRow, hasRow, claims)
+		return s.remove(ctx, rex.Target{Session: id, Server: server}, name, cleanupOnly && hasRow, hasRow, force, claims)
 	})
 	if err != nil {
 		return "", err
@@ -92,8 +103,12 @@ func (s *Service) Remove(ctx context.Context, server, here, name string, claims 
 	return name, nil
 }
 
-func (s *Service) remove(ctx context.Context, target rex.Target, name string, cleanupOnly, hasRow bool, claims Claims) error {
+func (s *Service) remove(ctx context.Context, target rex.Target, name string, cleanupOnly, hasRow, force bool, claims Claims) error {
 	server := rex.Target{Server: target.Server}
+	forceArg := "0"
+	if force {
+		forceArg = "1"
+	}
 	sessions, err := s.client.ListSessions(ctx, server)
 	if err != nil {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("list: %w", err)}
@@ -110,7 +125,9 @@ func (s *Service) remove(ctx context.Context, target rex.Target, name string, cl
 		if cleanupOnly && errors.As(err, &exitErr) && exitErr.Status == exitScriptRemoveNoWorkspace {
 			return handBack(ctx, name, hasRow, claims, "the sessions were not touched and nothing was removed")
 		}
-		return classifyPreflight(name, err)
+		if !force || !isForced(err) {
+			return classifyPreflight(name, err)
+		}
 	}
 
 	for _, id := range ids {
@@ -123,7 +140,7 @@ func (s *Service) remove(ctx context.Context, target rex.Target, name string, cl
 		return err
 	}
 
-	if err := s.client.RunScript(ctx, target, removeScript, []string{name}); err != nil {
+	if err := s.client.RunScript(ctx, target, removeScript, []string{name, forceArg}); err != nil {
 		return classifyRemove(name, err)
 	}
 	return nil
@@ -139,6 +156,11 @@ func handBack(ctx context.Context, name string, hasRow bool, claims Claims, stat
 	return nil
 }
 
+func isForced(err error) bool {
+	var exitErr *rex.ExitError
+	return errors.As(err, &exitErr) && (exitErr.Status == exitScriptDirty || exitErr.Status == exitScriptUnreadable)
+}
+
 func classifyPreflight(name string, err error) error {
 	var exitErr *rex.ExitError
 	if errors.As(err, &exitErr) {
@@ -146,23 +168,18 @@ func classifyPreflight(name string, err error) error {
 		case exitScriptRemoveNoWorkspace:
 			return &Error{Code: ExitNoHost, Err: fmt.Errorf("preflight: workspace %s not found", name)}
 		case exitScriptDirty:
-			return &Error{Code: ExitExists, Err: fmt.Errorf("preflight: workspace %s has uncommitted or untracked changes; %s: %w", name, lookHint(name), err)}
+			return &Error{Code: ExitExists, Err: fmt.Errorf("preflight: workspace %s was not removed; it has:\n%w\nrun with --force to delete it anyway", name, err)}
 		case exitScriptUnreadable:
-			return &Error{Code: ExitRex, Err: fmt.Errorf("preflight: a worktree of %s can't be read; %s: %w", name, lookHint(name), err)}
+			return &Error{Code: ExitRex, Err: fmt.Errorf("preflight: workspace %s was not removed; a checkout can't be read:\n%w\nrun with --force to delete it anyway; that deletes the directory but leaves the checkout's branch in its repo", name, err)}
 		}
 	}
 	return &Error{Code: ExitRex, Err: fmt.Errorf("preflight: %w", err)}
 }
 
-func lookHint(name string) string {
-	return "look in ~/" + root + "/" + name + " and run git status in each checkout"
-}
-
 func classifyRemove(name string, err error) error {
-	const kept = "the sessions are stopped and the workspace directory was kept"
 	var exitErr *rex.ExitError
 	if errors.As(err, &exitErr) && exitErr.Status == exitScriptRemoveFailed {
-		return &Error{Code: ExitRex, Err: fmt.Errorf("remove: one or more checkouts failed; %s; %s: %w", kept, lookHint(name), err)}
+		return &Error{Code: ExitRex, Err: fmt.Errorf("remove: one or more checkouts failed (see above); the sessions are stopped and the workspace directory was kept; fix the checkout, then run workspace rm again:\n%w", err)}
 	}
-	return &Error{Code: ExitRex, Err: fmt.Errorf("remove: %w; %s", err, kept)}
+	return &Error{Code: ExitRex, Err: fmt.Errorf("remove: %w; the sessions are stopped and the workspace directory was kept", err)}
 }
