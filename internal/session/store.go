@@ -2,6 +2,8 @@ package session
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +22,9 @@ var (
 	ErrExpired = errors.New("session expired or rejected; run utena login")
 	ErrLocked  = errors.New("session file is locked by another utena process")
 )
+
+// ErrReadOnly is wrapped by the error of a refresh that cannot save the new tokens.
+var ErrReadOnly = errors.New("session directory is not writable")
 
 type Session struct {
 	Issuer        string    `json:"issuer"`
@@ -42,10 +47,40 @@ func (e *FileError) Error() string {
 func (e *FileError) Unwrap() error { return e.Err }
 
 type Store struct {
-	path string
+	path     string
+	lockPath string
 }
 
-func NewStore(path string) *Store { return &Store{path: path} }
+// NewStore returns the store of the session file at path. The lock file lives in lockDir, which must
+// be one stable directory for every utena process, and writable from an agent sandbox (the user
+// cache directory); "" puts it next to the session file.
+func NewStore(path, lockDir string) *Store {
+	if lockDir == "" {
+		return &Store{path: path, lockPath: path + ".lock"}
+	}
+	sum := sha256.Sum256([]byte(path))
+	name := filepath.Base(path) + "-" + hex.EncodeToString(sum[:4]) + ".lock"
+	return &Store{path: path, lockPath: filepath.Join(lockDir, name)}
+}
+
+func (s *Store) LockPath() string { return s.lockPath }
+
+// CheckWritable fails with ErrReadOnly unless a temp file can be created next to the session file,
+// which is what Write needs. A refresh calls it before spending a refresh token it could not save.
+func (s *Store) CheckWritable() error {
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("%w: %v", ErrReadOnly, err)
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(s.path)+"-probe-*.tmp")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrReadOnly, err)
+	}
+	name := f.Name()
+	_ = f.Close()
+	_ = os.Remove(name)
+	return nil
+}
 
 func (s *Store) Path() string { return s.path }
 
@@ -88,10 +123,10 @@ func (s *Store) Remove() error {
 }
 
 func (s *Store) Lock(wait time.Duration) (func(), error) {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.lockPath), 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(s.lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}

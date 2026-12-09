@@ -53,6 +53,9 @@ func (r *Refresher) AccessToken(ctx context.Context) (string, error) {
 }
 
 func (r *Refresher) refresh(ctx context.Context, s Session) (string, error) {
+	if err := r.store.CheckWritable(); err != nil {
+		return "", fmt.Errorf("the access token has expired and the new one could not be saved to %s: %w; run utena from outside the sandbox once to refresh it", r.store.Path(), err)
+	}
 	discoverCtx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	meta, err := oidc.Discover(discoverCtx, r.provider, s.Issuer)

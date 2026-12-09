@@ -1,6 +1,8 @@
 package config_test
 
 import (
+	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -103,4 +105,12 @@ func TestOrigin_ComparesSchemeHostAndPortWithDefaults(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, tt.same, a == b, "%s %s", tt.a, tt.b)
 	}
+}
+
+func TestSessionLockDir(t *testing.T) {
+	t.Parallel()
+	cache := func() (string, error) { return "/cache", nil }
+	assert.Equal(t, filepath.Join("/cache", "utena"), config.SessionLockDir(cache))
+	assert.Empty(t, config.SessionLockDir(nil))
+	assert.Empty(t, config.SessionLockDir(func() (string, error) { return "", errors.New("no cache dir") }))
 }

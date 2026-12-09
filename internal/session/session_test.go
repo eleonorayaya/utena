@@ -65,7 +65,7 @@ func newLoginWorld(t *testing.T) *loginWorld {
 	dir := filepath.Join(t.TempDir(), "config-dir")
 	return &loginWorld{
 		t: t, p: p, dir: dir, out: &syncBuffer{},
-		store:  session.NewStore(filepath.Join(dir, "oidc.json")),
+		store:  session.NewStore(filepath.Join(dir, "oidc.json"), ""),
 		params: session.Params{Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID, Port: freePort(t)},
 	}
 }
@@ -273,7 +273,7 @@ func newRefreshWorld(t *testing.T, expiresIn time.Duration) *refreshWorld {
 	t.Helper()
 	p := oidc.NewFakeProvider(t, audience)
 	w := &refreshWorld{t: t, p: p, path: filepath.Join(t.TempDir(), "oidc.json"), timeout: testsupport.PatientTimeout}
-	require.NoError(t, session.NewStore(w.path).Write(session.Session{
+	require.NoError(t, session.NewStore(w.path, "").Write(session.Session{
 		Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID,
 		AccessToken: "old-access", AccessExpires: time.Now().Add(expiresIn), RefreshToken: p.IssueRefreshToken(),
 	}))
@@ -281,7 +281,7 @@ func newRefreshWorld(t *testing.T, expiresIn time.Duration) *refreshWorld {
 }
 
 func (w *refreshWorld) refresher() (*session.Refresher, *session.Store) {
-	store := session.NewStore(w.path)
+	store := session.NewStore(w.path, "")
 	return session.NewRefresher(store, w.p.Client(), time.Now, w.timeout), store
 }
 
@@ -399,7 +399,7 @@ func TestRefresher_ALockHeldByAnotherProcessEndsTheCallAtTheTimeout(t *testing.T
 	t.Parallel()
 	w := newRefreshWorld(t, 0)
 	w.timeout = 200 * time.Millisecond
-	holder := session.NewStore(w.path)
+	holder := session.NewStore(w.path, "")
 	unlock, err := holder.Lock(time.Second)
 	require.NoError(t, err)
 	t.Cleanup(unlock)
@@ -414,7 +414,7 @@ func TestRefresher_ALockHeldByAnotherProcessEndsTheCallAtTheTimeout(t *testing.T
 func TestRefresher_InvalidGrantIsAnExpiredSession(t *testing.T) {
 	t.Parallel()
 	w := newRefreshWorld(t, 0)
-	require.NoError(t, session.NewStore(w.path).Write(session.Session{
+	require.NoError(t, session.NewStore(w.path, "").Write(session.Session{
 		Issuer: w.p.URL, Audience: audience, ClientID: oidc.FakeClientID,
 		AccessToken: "old", AccessExpires: time.Now().Add(-time.Minute), RefreshToken: "spent",
 	}))
@@ -435,7 +435,7 @@ func TestStore_ABadFileIsAFileErrorNamingTheFileAndLogin(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "oidc.json")
 			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
-			_, exists, err := session.NewStore(path).Read()
+			_, exists, err := session.NewStore(path, "").Read()
 
 			var fe *session.FileError
 			require.ErrorAs(t, err, &fe)
@@ -448,5 +448,66 @@ func TestStore_ABadFileIsAFileErrorNamingTheFileAndLogin(t *testing.T) {
 
 func TestStore_RemoveIsFineForAMissingFile(t *testing.T) {
 	t.Parallel()
-	assert.NoError(t, session.NewStore(filepath.Join(t.TempDir(), "oidc.json")).Remove())
+	assert.NoError(t, session.NewStore(filepath.Join(t.TempDir(), "oidc.json"), "").Remove())
+}
+
+func TestStore_TheLockLivesInTheLockDirNotNextToTheSessionFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	lockDir := filepath.Join(t.TempDir(), "cache", "utena")
+	store := session.NewStore(filepath.Join(dir, "oidc.json"), lockDir)
+
+	unlock, err := store.Lock(time.Second)
+	require.NoError(t, err)
+	t.Cleanup(unlock)
+
+	assert.Equal(t, lockDir, filepath.Dir(store.LockPath()))
+	assert.FileExists(t, store.LockPath())
+	assert.NoFileExists(t, filepath.Join(dir, "oidc.json.lock"))
+	other := session.NewStore(filepath.Join(dir, "oidc.json"), lockDir)
+	_, err = other.Lock(100 * time.Millisecond)
+	assert.ErrorIs(t, err, session.ErrLocked)
+	different := session.NewStore(filepath.Join(t.TempDir(), "oidc.json"), lockDir)
+	assert.NotEqual(t, store.LockPath(), different.LockPath())
+}
+
+func readOnlyDir(t *testing.T, path string) {
+	t.Helper()
+	require.NoError(t, os.Chmod(path, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
+	if f, err := os.CreateTemp(path, "probe"); err == nil {
+		_ = f.Close()
+		t.Skip("the directory stays writable (running as root?)")
+	}
+}
+
+func TestRefresher_AFreshTokenInAReadOnlySessionDirNeedsNoLockAndNoWrite(t *testing.T) {
+	w := newRefreshWorld(t, time.Hour)
+	readOnlyDir(t, filepath.Dir(w.path))
+	lockDir := filepath.Join(t.TempDir(), "utena")
+	store := session.NewStore(w.path, lockDir)
+	r := session.NewRefresher(store, w.p.Client(), time.Now, w.timeout)
+
+	token, err := r.AccessToken(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "old-access", token)
+	assert.NoFileExists(t, store.LockPath())
+}
+
+func TestRefresher_AnExpiredTokenInAReadOnlySessionDirFailsBeforeUsingTheRefreshToken(t *testing.T) {
+	w := newRefreshWorld(t, 0)
+	readOnlyDir(t, filepath.Dir(w.path))
+	store := session.NewStore(w.path, filepath.Join(t.TempDir(), "utena"))
+	r := session.NewRefresher(store, w.p.Client(), time.Now, w.timeout)
+
+	_, err := r.AccessToken(context.Background())
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, session.ErrReadOnly)
+	assert.Contains(t, err.Error(), "outside the sandbox")
+	assert.Empty(t, w.p.Refreshes())
+	unlock, lockErr := store.Lock(200 * time.Millisecond)
+	require.NoError(t, lockErr)
+	unlock()
 }

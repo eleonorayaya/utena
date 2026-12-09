@@ -118,7 +118,7 @@ func newLogin(stderr io.Writer, env environment) *cobra.Command {
 			if err != nil {
 				return printCoded(stderr, "login", err)
 			}
-			login := session.NewLogin(session.NewStore(config.SessionPath(path)), env.providerClient(), cfg.TimeoutValue(), session.Console{
+			login := session.NewLogin(session.NewStore(config.SessionPath(path), config.SessionLockDir(env.userCacheDir)), env.providerClient(), cfg.TimeoutValue(), session.Console{
 				In:   env.stdin,
 				Out:  stderr,
 				Open: env.openURL,
@@ -149,7 +149,7 @@ func newLogout(stderr io.Writer, env environment) *cobra.Command {
 			if err != nil {
 				return printCoded(stderr, "logout", err)
 			}
-			store := session.NewStore(config.SessionPath(path))
+			store := session.NewStore(config.SessionPath(path), config.SessionLockDir(env.userCacheDir))
 			unlock, err := store.Lock(cfg.TimeoutValue())
 			if err != nil {
 				return exitWith(stderr, exitcode.Other, "logout: %v", err)

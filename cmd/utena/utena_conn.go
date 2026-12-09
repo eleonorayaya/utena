@@ -48,7 +48,7 @@ func buildUtenaClient(env environment, path string, cfg config.Client) (*api.Cli
 	if err := api.CheckServerURL(cfg.Server); err != nil {
 		return nil, err
 	}
-	store := session.NewStore(config.SessionPath(path))
+	store := session.NewStore(config.SessionPath(path), config.SessionLockDir(env.userCacheDir))
 	sess, hasSession, err := store.Read()
 	if err != nil {
 		return nil, &codedError{code: exitcode.Other, msg: err.Error()}

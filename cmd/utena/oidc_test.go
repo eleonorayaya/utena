@@ -52,12 +52,18 @@ func newOIDCCase(t *testing.T, status int, vars map[string]string) *oidcCase {
 	}
 	env, dir := clientEnv(t, srv.URL, all)
 	env.provider = p.Client()
+	cache := t.TempDir()
+	env.userCacheDir = func() (string, error) { return cache, nil }
 	return &oidcCase{t: t, p: p, srv: srv, env: env, dir: dir, path: filepath.Join(dir, "oidc.json")}
+}
+
+func (c *oidcCase) store() *session.Store {
+	return session.NewStore(c.path, config.SessionLockDir(c.env.userCacheDir))
 }
 
 func (c *oidcCase) writeSession(access string, expires time.Duration, refresh string) {
 	c.t.Helper()
-	require.NoError(c.t, session.NewStore(c.path).Write(session.Session{
+	require.NoError(c.t, c.store().Write(session.Session{
 		Issuer: c.p.URL, Audience: c.p.Audience, ClientID: oidc.FakeClientID,
 		AccessToken: access, AccessExpires: time.Now().Add(expires), RefreshToken: refresh,
 	}))
@@ -114,7 +120,7 @@ func TestClient_ASessionForAnotherServerWithNoTokenExitsTwoWithTheLoginHint(t *t
 func TestClient_APlainHTTPServerToARemoteHostIsStillRefusedWithASession(t *testing.T) {
 	t.Parallel()
 	env, dir := clientEnv(t, "http://record.example.test:7400", map[string]string{"UTENA_TOKEN": testsupportToken})
-	require.NoError(t, session.NewStore(filepath.Join(dir, "oidc.json")).Write(session.Session{
+	require.NoError(t, session.NewStore(filepath.Join(dir, "oidc.json"), "").Write(session.Session{
 		Issuer: "https://idp.example.test", Audience: "http://record.example.test:7400/api", ClientID: "c",
 		AccessToken: "a", AccessExpires: time.Now().Add(time.Hour), RefreshToken: "r",
 	}))
@@ -205,7 +211,7 @@ func TestClient_AProviderThatHangsEndsTheCallAtTheClientTimeoutWithExitFour(t *t
 
 	assert.Equal(t, 4, code)
 	assert.Less(t, time.Since(start), 5*time.Second)
-	unlock, err := session.NewStore(c.path).Lock(200 * time.Millisecond)
+	unlock, err := c.store().Lock(200 * time.Millisecond)
 	require.NoError(t, err)
 	unlock()
 }
@@ -214,7 +220,7 @@ func TestClient_ALockHeldByAnotherProcessEndsTheCallAtTheClientTimeoutWithExitFo
 	t.Parallel()
 	c := newOIDCCase(t, 200, map[string]string{"UTENA_TIMEOUT": "300ms"})
 	c.writeSession("session-access", -time.Minute, c.p.IssueRefreshToken())
-	unlock, err := session.NewStore(c.path).Lock(time.Second)
+	unlock, err := c.store().Lock(time.Second)
 	require.NoError(t, err)
 	t.Cleanup(unlock)
 
@@ -255,7 +261,7 @@ func TestLogout_TakesTheLockAndExitsFourWhenItIsHeld(t *testing.T) {
 	t.Parallel()
 	c := newOIDCCase(t, 200, map[string]string{"UTENA_TIMEOUT": "200ms"})
 	c.writeSession("session-access", time.Hour, "r")
-	unlock, err := session.NewStore(c.path).Lock(time.Second)
+	unlock, err := c.store().Lock(time.Second)
 	require.NoError(t, err)
 	t.Cleanup(unlock)
 
@@ -374,7 +380,7 @@ func TestLogin_WithOnlyTheServerSetLearnsTheProviderAndWritesTheSessionSendingNo
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
 	assert.Contains(t, stderr, "logged in as "+oidc.FakeSubject)
-	sess, exists, err := session.NewStore(w.sessionPath()).Read()
+	sess, exists, err := session.NewStore(w.sessionPath(), "").Read()
 	require.NoError(t, err)
 	assert.True(t, exists)
 	assert.Equal(t, w.p.URL, sess.Issuer)
@@ -632,7 +638,7 @@ func TestClient_AnExistingSessionStillRefreshesAndWorksWhileTheLoginInformationI
 		rw.Header().Set("Content-Type", "application/json")
 		_, _ = rw.Write([]byte(`{"repos":[],"hosts":[]}`))
 	}))
-	require.NoError(t, session.NewStore(w.sessionPath()).Write(session.Session{
+	require.NoError(t, session.NewStore(w.sessionPath(), "").Write(session.Session{
 		Issuer: w.p.URL, Audience: w.p.Audience, ClientID: oidc.FakeClientID,
 		AccessToken: "old", AccessExpires: time.Now().Add(-time.Minute), RefreshToken: w.p.IssueRefreshToken(),
 	}))
@@ -643,7 +649,7 @@ func TestClient_AnExistingSessionStillRefreshesAndWorksWhileTheLoginInformationI
 	assert.Len(t, w.p.Refreshes(), 1)
 	code, _, _ = w.login()
 	assert.Equal(t, 4, code)
-	_, exists, err := session.NewStore(w.sessionPath()).Read()
+	_, exists, err := session.NewStore(w.sessionPath(), "").Read()
 	require.NoError(t, err)
 	assert.True(t, exists)
 }

@@ -18,6 +18,20 @@ func SessionPath(configPath string) string {
 	return filepath.Join(filepath.Dir(configPath), SessionFileName)
 }
 
+// SessionLockDir is the directory of the session lock: utena under the user cache directory, one
+// path for every utena process (a per-process TMPDIR would not exclude anything) and writable from
+// an agent sandbox. "" when there is none, which puts the lock next to the session file.
+func SessionLockDir(userCacheDir func() (string, error)) string {
+	if userCacheDir == nil {
+		return ""
+	}
+	dir, err := userCacheDir()
+	if err != nil || dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "utena")
+}
+
 func ValidateIssuer(raw string) error {
 	if raw == "" {
 		return errors.New("is required when server.auth is oidc")
