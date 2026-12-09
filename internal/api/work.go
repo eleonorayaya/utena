@@ -154,6 +154,10 @@ type WorkCloseRequest struct {
 	Force  bool   `json:"force,omitempty"`
 }
 
+type WorkCancelRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
 type WorkMoveRequest struct {
 	Project string `json:"project"`
 }
@@ -276,6 +280,10 @@ func (c *Client) RemoveWorkAfter(ctx context.Context, id, dep string) error {
 
 func (c *Client) CloseWork(ctx context.Context, id, reason string, force bool) error {
 	return c.do(ctx, http.MethodPost, workItemPath(id)+"/close", WorkCloseRequest{Reason: reason, Force: force}, nil)
+}
+
+func (c *Client) CancelWork(ctx context.Context, id, reason string) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/cancel", WorkCancelRequest{Reason: reason}, nil)
 }
 
 func (c *Client) DoneWork(ctx context.Context, id, reason string) error {

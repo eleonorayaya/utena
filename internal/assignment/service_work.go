@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/work"
 )
 
@@ -152,6 +153,9 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 		if err != nil {
 			return "", err
 		}
+		if err := s.checker.Require(ctx, c.Actor, "create", "goal in project", req.Project, grant.WorkCreateNeed(req.Project)); err != nil {
+			return "", err
+		}
 		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project, approver, req.After, req.Links)
 		if err != nil {
 			return "", work.AppError(err)
@@ -160,6 +164,9 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 	}
 	approver, err := s.approverFor(ctx, c, req.Approver)
 	if err != nil {
+		return "", err
+	}
+	if err := s.permit(ctx, c, "create", req.Parent, createUnder(req.Parent)); err != nil {
 		return "", err
 	}
 	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, approver, req.After, req.Tags, req.Links)
@@ -425,14 +432,23 @@ func (s *Service) Tag(ctx context.Context, c Caller, id string, tags []string, r
 }
 
 func (s *Service) Retitle(ctx context.Context, c Caller, id, title string) error {
+	if err := s.permit(ctx, c, "edit", id, workNeed("manage", id)); err != nil {
+		return err
+	}
 	return work.AppError(s.work.Retitle(ctx, c.Actor, id, title))
 }
 
 func (s *Service) AddAfter(ctx context.Context, c Caller, id string, deps []string) error {
+	if err := s.permit(ctx, c, "edit", id, workNeed("manage", id)); err != nil {
+		return err
+	}
 	return work.AppError(s.work.AddAfter(ctx, c.Actor, id, deps))
 }
 
 func (s *Service) RemoveAfter(ctx context.Context, c Caller, id, dep string) error {
+	if err := s.permit(ctx, c, "edit", id, workNeed("manage", id)); err != nil {
+		return err
+	}
 	return work.AppError(s.work.RemoveAfter(ctx, c.Actor, id, dep))
 }
 
@@ -446,6 +462,14 @@ func (s *Service) Close(ctx context.Context, c Caller, id, reason string, force 
 	return work.AppError(s.work.Close(ctx, c.Actor, id, reason, force))
 }
 
+// Cancel closes a task that is held or blocked, as close --force does, for whoever manages it.
+func (s *Service) Cancel(ctx context.Context, c Caller, id, reason string) error {
+	if err := s.permit(ctx, c, "cancel", id, workNeed("manage", id)); err != nil {
+		return err
+	}
+	return work.AppError(s.work.Close(ctx, c.Actor, id, reason, true))
+}
+
 func (s *Service) Move(ctx context.Context, c Caller, id, projectName string) error {
 	ctx = context.WithoutCancel(ctx)
 	if err := work.ValidateID(id); err != nil {
@@ -453,6 +477,11 @@ func (s *Service) Move(ctx context.Context, c Caller, id, projectName string) er
 	}
 	p, err := s.projects.Named(ctx, projectName)
 	if err != nil {
+		return err
+	}
+	if err := s.permit(ctx, c, "move", id, func(projects []string) []grant.Need {
+		return []grant.Need{grant.WorkNeed("manage", id, projects...), grant.WorkCreateNeed(projectName)}
+	}); err != nil {
 		return err
 	}
 	var recordErr error
@@ -466,7 +495,7 @@ func (s *Service) Move(ctx context.Context, c Caller, id, projectName string) er
 	return work.AppError(err)
 }
 
-func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
+func (s *Service) AssignWork(ctx context.Context, c Caller, id, ws, agent string) error {
 	if err := work.ValidateID(id); err != nil {
 		return work.AppError(err)
 	}
@@ -478,6 +507,9 @@ func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
 			return err
 		}
 		if _, err := s.agentIn(ctx, ws, agent); err != nil {
+			return err
+		}
+		if err := s.permit(ctx, c, "assign", id, workNeed("manage", id)); err != nil {
 			return err
 		}
 		it, err := s.work.Show(ctx, Owner.Actor, id)
@@ -496,6 +528,9 @@ func (s *Service) AssignWork(ctx context.Context, id, ws, agent string) error {
 		return s.setWorker(ctx, id, ws+"."+agent)
 	}
 	if _, err := s.roster.Find(ctx, ws); err != nil {
+		return err
+	}
+	if err := s.permit(ctx, c, "assign", id, workNeed("manage", id)); err != nil {
 		return err
 	}
 	it, err := s.work.Show(ctx, Owner.Actor, id)
@@ -526,6 +561,12 @@ func (s *Service) AssignPerson(ctx context.Context, who Caller, id, person strin
 	if err := work.ValidateID(id); err != nil {
 		return work.AppError(err)
 	}
+	if person != "me" && person != "owner" && !api.PersonPattern().MatchString(person) {
+		return invalid("person %q must be me, owner or match %s", person, api.PersonPattern())
+	}
+	if err := s.permit(ctx, who, "assign", id, workNeed("manage", id)); err != nil {
+		return err
+	}
 	var actor string
 	switch person {
 	case "me":
@@ -533,9 +574,6 @@ func (s *Service) AssignPerson(ctx context.Context, who Caller, id, person strin
 	case "owner":
 		actor = cmp.Or(s.work.OwnerAlias(), Owner.Actor)
 	default:
-		if !api.PersonPattern().MatchString(person) {
-			return invalid("person %q must be me, owner or match %s", person, api.PersonPattern())
-		}
 		if err := s.requirePerson(ctx, person); err != nil {
 			return err
 		}
@@ -676,8 +714,8 @@ func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error
 }
 
 func (s *Service) ReleaseWork(ctx context.Context, c Caller, id string) error {
-	if err := work.ValidateID(id); err != nil {
-		return work.AppError(err)
+	if err := s.permit(ctx, c, "release", id, workNeed("manage", id)); err != nil {
+		return err
 	}
 	it, err := s.work.Show(ctx, c.Actor, id)
 	if err != nil {
@@ -710,6 +748,9 @@ func (s *Service) UnassignWork(ctx context.Context, c Caller, id, reason string)
 		if err := work.ValidateText("REASON", reason); err != nil {
 			return work.AppError(err)
 		}
+	}
+	if err := s.permit(ctx, c, "unassign", id, workNeed("manage", id)); err != nil {
+		return err
 	}
 	if c.IsAgent() {
 		return rule("an agent cannot unassign; use work release for your own task")
