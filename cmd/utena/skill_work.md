@@ -31,6 +31,7 @@ Don't poll. `utena work watch` (`--assignee me`, `--state ready`, `-p PROJECT`, 
     sh -c 'utena work watch --once --assignee me & w=$!; (sleep 600; kill $w 2>/dev/null) & s=$!; wait $w; r=$?; kill $s 2>/dev/null; exit $r'
 
 Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop.
+
 ## Finishing a goal
 - `utena work done GOAL` once its tasks are done; its approver approves. To cancel an open or held task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
 - A closed goal stays given to its workspace: `utena work release GOAL` before removing the workspace.

@@ -328,6 +328,24 @@ func TestWorkWatch_AssigneeFirstPollMatchesAreEvents(t *testing.T) {
 	}
 }
 
+func TestWorkWatch_AssigneeLeavesOutATaskMarkedDoneAndWakesForANewTaskOrASendBack(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	mine := append(append([]string{}, plainList...), "--assignee", "owner")
+	marked := item("ut-1.1", "Tut-1.1", "task", "in_progress", "", "ut-1", "project:alpha", "utena:done")
+	p.shim.ReplyWhen(mine, list(marked), "", 0)
+	w := p.watch("--assignee", "me")
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyWhen(mine, list(marked, task("ut-1.2", "in_progress")), "", 0)
+	w.waitOut(taskCells("ut-1.2", "in_progress"))
+
+	p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress"), task("ut-1.2", "in_progress")), "", 0)
+	w.waitOut(taskCells("ut-1.2", "in_progress") + taskCells("ut-1.1", "in_progress"))
+	assert.Equal(t, 5, w.stop())
+}
+
 func TestWorkWatch_AssigneeWithStateDoneFirstPollOnlyRecordsABaseline(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
