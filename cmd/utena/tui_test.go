@@ -125,6 +125,10 @@ func (f *tuiFake) source() tuiSource {
 			f.noteOps = append(f.noteOps, op)
 			return f.noteErr
 		},
+		addNote: func(_ context.Context, id, text string) error {
+			f.noteOps = append(f.noteOps, fmt.Sprintf("%s add %s", id, text))
+			return f.noteErr
+		},
 		edit: func(_ context.Context, editor, text string) tea.Cmd {
 			f.edits = append(f.edits, [2]string{editor, text})
 			return func() tea.Msg { return f.editMsg }

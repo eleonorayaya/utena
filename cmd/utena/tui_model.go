@@ -27,8 +27,10 @@ type tuiSource struct {
 	answer  func(ctx context.Context, id, answer, text string) error
 	// changeNote replaces note n of an item with text, or removes it when text is nil.
 	changeNote func(ctx context.Context, id string, n int, text *string) error
-	open       func(ctx context.Context, url string) error
-	edit       func(ctx context.Context, editor, text string) tea.Cmd
+	// addNote appends a note to an item.
+	addNote func(ctx context.Context, id, text string) error
+	open    func(ctx context.Context, url string) error
+	edit    func(ctx context.Context, editor, text string) tea.Cmd
 
 	artifacts    func(ctx context.Context, id string) ([]api.Artifact, error)
 	readArtifact func(ctx context.Context, a api.Artifact) ([]byte, error)
@@ -145,7 +147,14 @@ type tuiModel struct {
 	from     tuiScreen
 	item     tuiItem
 	goalItem tuiItem
-	docFrom  tuiScreen
+	// goalOnNotes is true while the Goal page's cursor is in NOTES; goalNote is the selected note (0-based).
+	goalOnNotes bool
+	goalNote    int
+	// goalStart is the first body line the Goal page shows (below its header); goalFresh is set until
+	// the page has been drawn once after opening.
+	goalStart int
+	goalFresh bool
+	docFrom   tuiScreen
 	// notes are the margin notes by item id, kept until the answer is sent or the TUI exits.
 	notes map[string][]tuiNote
 	// goalViaItem is set when the Goal page was opened by o from an Item: esc goes back to that Item.
@@ -569,6 +578,9 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tuiDocMsg:
 		return m, m.docReply(msg)
 	case tuiEditMsg:
+		if cmd, ok := m.noteEditorReply(msg); ok {
+			return m, cmd
+		}
 		m.editReply(msg)
 		return m, nil
 	case tuiOpenMsg:
@@ -591,8 +603,8 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.answerTyping() || m.noteTyping() {
 			m.item.ans.add(msg.Content)
 		}
-		if m.noteEditing() && m.item.ne.mode == noteEditText {
-			m.item.ne.text += noteOneLine(msg.Content)
+		if m.noteEditing() && m.noteTarget().ne.mode == noteEditText {
+			m.noteTarget().ne.text += noteOneLine(msg.Content)
 		}
 	case tuiShowMsg:
 		if ok, cmd := m.answerChecked(msg); ok {
@@ -660,7 +672,7 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.fetch()
 	case m.answerLocked():
 		return m.answerLockedKey(k)
-	case key.Matches(k, m.keys.toNow):
+	case key.Matches(k, m.keys.toNow) && m.screen != screenGoal:
 		m.goTo(screenNow)
 		return m, nil
 	case key.Matches(k, m.keys.toGoals):
@@ -758,15 +770,67 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // homeHalfPage is how many Home rows (two lines each) half a screen holds.
 func (m *tuiModel) homeHalfPage() int { return max(1, (m.h-4)/4) }
 
+// noteKeyOnItem is true when k is e or x on an Item that can take it.
+func (m *tuiModel) noteKeyOnItem(k tea.KeyPressMsg) bool {
+	return m.itemWalks() && (key.Matches(k, m.keys.removeNote) || key.Matches(k, m.keys.editNote))
+}
+
+// goalNoteCount is how many notes the Goal page shows.
+func (m *tuiModel) goalNoteCount() int { return len(api.NoteLines(tuiSafeLines(m.goalItem.notes))) }
+
+// inNotes is true when the Goal page's cursor is on a note.
+func (m *tuiModel) inNotes() bool { return m.goalOnNotes && m.goalNoteCount() > 0 }
+
 func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	ids := taskIDs(m.visTasks())
+	notes := m.goalNoteCount()
 	switch {
+	case key.Matches(k, m.keys.noteAdd):
+		return m, m.noteAddStart()
+	case key.Matches(k, m.keys.pause):
+		if m.inNotes() || len(ids) == 0 {
+			m.notice = "select a task to pause"
+			return m, nil
+		}
+		cmd := m.openItem(m.tasks.idx, screenGoal)
+		m.answerStart(k)
+		return m, cmd
+	case key.Matches(k, m.keys.editNote), key.Matches(k, m.keys.removeNote):
+		if notes == 0 {
+			m.notice = "this goal has no notes"
+		} else if !m.inNotes() {
+			m.notice = "select a note with j/k first"
+		} else {
+			return m, m.noteEditSelected(min(m.goalNote, notes-1)+1, key.Matches(k, m.keys.removeNote))
+		}
+	case key.Matches(k, m.keys.linkNext), key.Matches(k, m.keys.linkPrev):
+		if notes > 0 && len(ids) > 0 {
+			m.goalOnNotes = !m.inNotes()
+		}
 	case key.Matches(k, m.keys.up):
-		m.tasks.moveTo(m.tasks.idx-1, ids)
-		m.touch()
+		switch {
+		case m.inNotes():
+			m.goalNote = max(min(m.goalNote, notes-1)-1, 0)
+		case m.tasks.idx <= 0 && notes > 0:
+			m.goalOnNotes, m.goalNote = true, notes-1
+		default:
+			m.tasks.moveTo(m.tasks.idx-1, ids)
+			m.touch()
+		}
 	case key.Matches(k, m.keys.down):
-		m.tasks.moveTo(m.tasks.idx+1, ids)
-		m.touch()
+		switch {
+		case m.inNotes() && min(m.goalNote, notes-1) < notes-1:
+			m.goalNote = min(m.goalNote, notes-1) + 1
+		case m.inNotes():
+			if len(ids) > 0 {
+				m.goalOnNotes = false
+				m.tasks.moveTo(0, ids)
+				m.touch()
+			}
+		default:
+			m.tasks.moveTo(m.tasks.idx+1, ids)
+			m.touch()
+		}
 	case key.Matches(k, m.keys.filter):
 		m.filtering = true
 	case key.Matches(k, m.keys.toggle):
@@ -788,6 +852,9 @@ func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
 		return m, m.openArtifact(&m.goalItem, int(k.Text[0]-'1'))
 	case key.Matches(k, m.keys.open):
+		if m.inNotes() {
+			return m, nil
+		}
 		return m, m.openItem(m.tasks.idx, screenGoal)
 	}
 	return m, nil
@@ -806,7 +873,9 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
 		return m, m.openArtifact(&m.item, int(k.Text[0]-'1'))
 	case m.answerStart(k):
-	case m.noteEditStart(k):
+	case m.noteKeyOnItem(k):
+		cmd, _ := m.noteEditStart(k)
+		return m, cmd
 	case key.Matches(k, m.keys.goal):
 		if g, ok := m.goalByID(m.item.wait.goal.ID); ok {
 			return m, m.enterGoal(g, true)
@@ -842,6 +911,8 @@ func (m *tuiModel) enterGoal(g tuiGoal, viaItem bool) tea.Cmd {
 	m.goals = tuiCursor{id: g.item.ID}
 	m.goalViaItem = viaItem
 	m.goalItem = tuiItem{wait: tuiWait{id: g.item.ID, title: g.item.Title, kind: kindTask}, notes: g.item.Notes, links: g.item.Links}
+	m.goalNote, m.goalStart, m.goalFresh = 0, 0, true
+	m.goalOnNotes = len(g.tasks)+len(g.pausedTasks) == 0
 	m.syncCursors()
 	return m.showCmd(m.goalItem.wait)
 }

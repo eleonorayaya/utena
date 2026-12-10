@@ -54,8 +54,11 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 		opts.home, _ = env.userHomeDir()
 	}
 	opts.cwd, _ = os.Getwd()
-	opts.editor = strings.TrimSpace(env.lookupValue("EDITOR"))
-	src := tuiSource{list: tuiListWork(client), show: client.ShowWork, readDoc: readLocalDoc, answer: tuiAnswerWith(client), changeNote: tuiChangeNote(client), open: func(_ context.Context, u string) error {
+	opts.editor = strings.TrimSpace(env.lookupValue("VISUAL"))
+	if opts.editor == "" {
+		opts.editor = strings.TrimSpace(env.lookupValue("EDITOR"))
+	}
+	src := tuiSource{list: tuiListWork(client), show: client.ShowWork, readDoc: readLocalDoc, answer: tuiAnswerWith(client), changeNote: tuiChangeNote(client), addNote: client.AddWorkNote, open: func(_ context.Context, u string) error {
 		if env.openURL == nil {
 			return errors.New("no way to open a link here")
 		}

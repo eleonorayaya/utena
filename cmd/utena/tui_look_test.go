@@ -68,7 +68,7 @@ func TestTUILook_PausedIsItsOwnSectionOnHomeGoalsAndGoal(t *testing.T) {
 	assert.NotContains(t, goal, "blocked", "no goal-level blocked marker")
 	assert.Greater(t, strings.Index(goal, "Paused task"), strings.Index(goal, "PAUSED"))
 	assert.Less(t, strings.Index(goal, "Plain task"), strings.Index(goal, "PAUSED"))
-	assert.Contains(t, goal, "TASKS  1", "the paused task is not counted")
+	assert.NotContains(t, goal, "TASKS  ", "no count on the page")
 	golden(t, "tui_look_goal_paused_100x30", goal)
 }
 
