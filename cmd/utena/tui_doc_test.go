@@ -502,22 +502,12 @@ func TestTUIDoc_TheHeaderAndHintsFollowTheViewer(t *testing.T) {
 	t.Parallel()
 
 	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 80, 24)
-	viewHas(t, plain(m), "Home › Item › login-plan.md", "↑↓ scroll • ←→ sideways • / search • m note • esc back • ? help • q quit")
+	viewHas(t, plain(m), "demo › Login discovery › ", "› login-plan.md", "↑↓ scroll • ←→ sideways • / search • m note • esc back • ? help • q quit")
 	press(m, "/")
 	typeText(m, "rules")
 	viewHas(t, plain(m), "/rules", "1 of 1 matches", "⏎ keep", "esc clear")
 	press(m, "enter")
 	viewHas(t, plain(m), "n N match", "esc clear")
-}
-
-func TestTUIDoc_ATaskFromTheGoalPageGetsTheLongerCrumb(t *testing.T) {
-	t.Parallel()
-
-	m := newTestModel(docFake(tuiDocSample), tuiOptions{}, 120, 35)
-	m.from = screenGoal
-	m.screen = screenDoc
-	m.doc = tuiDoc{path: tuiDocLink}
-	viewHas(t, plain(m), "Goals › Goal › Item › login-plan.md")
 }
 
 func TestTUIDoc_ThePollStopsReadingTheItemInTheViewerAndResumesOnEsc(t *testing.T) {
@@ -735,7 +725,7 @@ func TestTUIReader_MThenTextAddsANoteMarkedOnItsLineAndItSurvivesEscAndBack(t *t
 	view := plain(m)
 	assert.Contains(t, view, "esc back (1 note kept)")
 	lines := strings.Split(view, "\n")
-	assert.Contains(t, lines[2+n.line-m.doc.y], "✎ 1")
+	assert.Contains(t, lines[3+n.line-m.doc.y], "✎ 1")
 
 	settle(m, press(m, "esc"))
 	require.Equal(t, screenItem, m.screen)

@@ -12,6 +12,8 @@ import (
 const (
 	tuiAnswerApproved = "approved"
 	tuiAnswerChanges  = "changes"
+	tuiAnswerDone     = "done"
+	tuiAnswerPause    = "pause"
 )
 
 type tuiAnswerRecord struct{ Answer, Text, By string }

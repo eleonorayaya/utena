@@ -76,24 +76,30 @@ func (m *tuiModel) subtaskLine(p palette, t tuiTask) string {
 	return line
 }
 
-// itemFoot is the last line: what my part is, the goal, the age and the id.
+// itemWord is my state word on the Item: the one needs-you signal, empty when it is not mine.
+func (m *tuiModel) itemWord() string {
+	switch m.item.wait.kind {
+	case kindApproval:
+		return wordToApprove
+	case kindAsk:
+		return wordToDo
+	case kindPaused:
+		return wordPaused
+	}
+	return ""
+}
+
+// itemFoot is the dim last line: the age and the id.
 func (m *tuiModel) itemFoot(p palette, w int) string {
 	wt := m.item.wait
 	var parts []string
-	switch wt.kind {
-	case kindApproval:
-		parts = append(parts, "You approve this")
-	case kindAsk:
-		parts = append(parts, "You do this")
-	case kindOutside:
-		parts = append(parts, "Waiting outside")
-	case kindPaused:
-		parts = append(parts, "Paused")
+	if wt.created != nil {
+		parts = append(parts, strings.TrimSuffix(age(m.clock().Sub(*wt.created)), " ago"))
 	}
-	if wt.goal.Title != "" {
-		parts = append(parts, tuiSafeText(wt.goal.Title))
+	if wt.created == nil {
+		parts = append(parts, "seen "+wt.seen.Format("15:04"))
 	}
-	parts = append(parts, waitSince(wt, m.clock()), wt.id)
+	parts = append(parts, wt.id)
 	return ansi.Truncate(" "+p.fg(p.muted).Render(strings.Join(parts, " · ")), w, "")
 }
 
@@ -107,8 +113,20 @@ func tuiSafeLines(s string) string {
 
 func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) {
 	wt := m.item.wait
-	for _, l := range tuiWrap(wt.title, w-2) {
-		head = append(head, " "+p.bold().Render(l))
+	word := m.itemWord()
+	tw := w - 2
+	if word != "" {
+		tw -= ansi.StringWidth(word) + 2
+	}
+	for i, l := range tuiWrap(wt.title, tw) {
+		if i == 0 && wt.kind == kindOutside {
+			l = "⧖ " + l
+		}
+		line := " " + p.bold().Render(l)
+		if i == 0 && word != "" {
+			line += strings.Repeat(" ", max(w-1-ansi.StringWidth(l)-ansi.StringWidth(word)-1, 1)) + p.fg(p.goalColor(word)).Render(word)
+		}
+		head = append(head, line)
 	}
 	head = append(head, "")
 	if wt.kind == kindPaused && wt.reason != "" {
@@ -118,8 +136,8 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 	}
 	if notes := tuiSafeLines(m.item.notes); strings.TrimSpace(notes) != "" {
 		title := "NOTES"
-		if wt.kind == kindApproval {
-			title = "WHAT IS ASKED"
+		if wt.kind == kindApproval || wt.kind == kindAsk {
+			title = "ASK"
 		}
 		mid = append(mid, tuiRuled(p, title, w))
 		for i, line := range api.NoteLines(tuiNames(notes)) {
@@ -137,9 +155,6 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 			mid = append(mid, ansi.Truncate(" "+strings.Repeat("  ", s.depth)+m.subtaskLine(p, s), w, "…"))
 		}
 	}
-	if n := len(m.notes[wt.id]); n > 0 && wt.kind == kindApproval {
-		mid = append(mid, "", " "+p.fg(p.accent).Render("✎")+" "+p.fg(p.muted).Render(tuiNoteCount(n, "draft")+" · a or c sends them"))
-	}
 	if deps := m.openDeps(); len(deps) > 0 {
 		mid = append(mid, "")
 		for _, d := range deps {
@@ -147,6 +162,9 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 				mid = append(mid, " "+p.fg(p.muted).Render(l))
 			}
 		}
+	}
+	if n := len(m.notes[wt.id]); n > 0 && wt.kind == kindApproval {
+		mid = append(mid, "", " "+p.fg(p.accent).Render("✎")+" "+p.fg(p.muted).Render(tuiNoteCount(n, "draft")+" · a or c sends them"))
 	}
 	answer = m.answerArea(p, w, bh-len(head)-1)
 	answer = append(answer, m.itemFoot(p, w))

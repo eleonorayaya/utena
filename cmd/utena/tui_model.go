@@ -382,15 +382,6 @@ func (m *tuiModel) itemCursor() *tuiCursor {
 	return &m.now
 }
 
-// itemPos is where the open Item sits in itemList. On Goals the cursor indexes
-// goal and task rows, so it is found by id.
-func (m *tuiModel) itemPos() int {
-	if m.from == screenGoals {
-		return slices.Index(waitIDs(m.itemList()), m.item.wait.id)
-	}
-	return m.itemCursor().idx
-}
-
 func waitIDs(ws []tuiWait) []string {
 	ids := make([]string, len(ws))
 	for i, w := range ws {
@@ -802,10 +793,10 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveLink(-1)
 	case key.Matches(k, m.keys.copy):
 		return m, m.copySelected()
-	case key.Matches(k, m.keys.up) && m.itemWalks():
-		return m, m.openItem(m.itemPos()-1, m.from)
-	case key.Matches(k, m.keys.down) && m.itemWalks():
-		return m, m.openItem(m.itemPos()+1, m.from)
+	case key.Matches(k, m.keys.up):
+		m.scroll = max(m.scroll-1, 0)
+	case key.Matches(k, m.keys.down):
+		m.scroll = min(m.scroll+1, m.itemMaxScroll())
 	case key.Matches(k, m.keys.pageUp):
 		m.scroll = max(m.scroll-page, 0)
 	case key.Matches(k, m.keys.pageDn):

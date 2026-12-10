@@ -75,7 +75,7 @@ func TestTUIPause_TheItemPageShowsTheReasonAndNoAnswerKeys(t *testing.T) {
 	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-a.1"), screenNow))
 	view := plain(m)
 
-	viewHas(t, view, "PAUSED", "Waiting for the vendor", "Paused · Goal A")
+	viewHas(t, view, "PAUSED", "Waiting for the vendor", "demo › Goal A › Paused task")
 	assert.NotContains(t, view, "approve")
 	assert.NotContains(t, view, "reject")
 }
