@@ -263,4 +263,62 @@ func init() {
 		assert.Contains(t, lines[0], "item=ut-1.1")
 		assert.Contains(t, lines[0], "use work assign")
 	})
+
+	addModes("bare take: an agent with a tag runs work take with no ID while a ready tagged task is unassigned; enforce refuses it, log claims with one line; take ID of its assigned task succeeds", func(t *testing.T, e *env, enforce bool) {
+		who := handedOver(t, e)
+		seedTagged(t, e, "i", "implementer")
+		e.Shim.ReplyFor("create", "ut-1\n", "", 0)
+		res := e.Run("work", "new", "G", "-p", "alpha")
+		require.Equal(t, 0, res.Code, res.Stderr)
+		giveLead(t, e, who)
+		e.Shim.ReplyFor("update", "", "", 0)
+		e.Shim.ReplyFor("children", "[]", "", 0)
+		e.Shim.ReplyFor("list", leadGoalJSON("ws.lead", who), "", 0)
+		e.Shim.ReplyFor("ready", approvalTask("ut-1.1", "ws.i", "utena:approver:ws.lead", "implementer"), "", 0)
+
+		claims := func() int {
+			n := 0
+			for _, c := range e.BdCalls() {
+				for _, a := range c {
+					if a == "--claim" {
+						n++
+					}
+				}
+			}
+			return n
+		}
+		asAgentNamed(e, "i")
+		before, claimed := countRefused(e), claims()
+		res = e.Run("work", "take")
+		if enforce {
+			assert.Equal(t, 20, res.Code, res.Stderr)
+			assert.Equal(t, "utena: work take: ws.i may not take work: use work assign\n", res.Stderr)
+			assert.Empty(t, res.Stdout)
+			assert.Equal(t, claimed, claims(), "a refused take claims nothing")
+			assert.Equal(t, before, countRefused(e), "enforce logs no would-be line")
+		} else {
+			require.Equal(t, 0, res.Code, res.Stderr)
+			assert.Contains(t, res.Stdout, "ut-1.1")
+			assert.Equal(t, claimed+1, claims(), "log claims as before")
+			assert.Equal(t, before+1, countRefused(e))
+			lines := refusedLines(e, "take")
+			require.Len(t, lines, 1)
+			assert.Contains(t, lines[0], "who=ws.i")
+			assert.Contains(t, lines[0], "use work assign")
+		}
+
+		// The person assigns ut-1.2 to the agent; the agent takes it by ID with no check refusing or logging.
+		asPerson(e)
+		e.Shim.ReplyWhen([]string{"show", "ut-1.2"}, openTask("ut-1.2", "ut-1", "ws.lead", "", "utena:approver:ws.lead", "implementer"), "", 0)
+		res = e.Run("work", "assign", "ut-1.2", "ws.i")
+		require.Equal(t, 0, res.Code, res.Stderr)
+		e.Shim.ReplyWhen([]string{"show", "ut-1.2"}, approvalTask("ut-1.2", "ws.i", "utena:approver:ws.lead", "implementer"), "", 0)
+		asAgentNamed(e, "i")
+		before = countRefused(e)
+		res = e.Run("work", "take", "ut-1.2")
+		require.Equal(t, 0, res.Code, res.Stderr)
+		calls := e.BdCalls()
+		assert.Equal(t, e.BdCall("ws.i", "update", "ut-1.2", "--claim"), calls[len(calls)-1])
+		assert.Equal(t, before, countRefused(e))
+	})
 }
