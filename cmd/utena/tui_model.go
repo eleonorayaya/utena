@@ -32,6 +32,8 @@ type tuiSource struct {
 
 	artifacts    func(ctx context.Context, id string) ([]api.Artifact, error)
 	readArtifact func(ctx context.Context, a api.Artifact) ([]byte, error)
+	// agentStates is what agent ls reads for one workspace: each agent's state by its WS.NAME.
+	agentStates func(ctx context.Context, ws string) (map[string]string, error)
 }
 
 type tuiOptions struct {
@@ -48,6 +50,12 @@ type tuiListMsg struct {
 	gen  int
 	list api.WorkListResponse
 	err  error
+}
+
+// tuiAgentsMsg is the agent states of the workspaces Working now names.
+type tuiAgentsMsg struct {
+	gen    int
+	states map[string]string
 }
 
 type tuiShowMsg struct {
@@ -109,15 +117,18 @@ func (c *tuiCursor) moveTo(i int, ids []string) {
 }
 
 type tuiModel struct {
-	src       tuiSource
-	ctx       context.Context
-	clock     func() time.Time
-	opts      tuiOptions
-	keys      tuiKeys
-	w, h      int
-	termDark  bool
-	list      api.WorkListResponse
-	data      tuiData
+	src      tuiSource
+	ctx      context.Context
+	clock    func() time.Time
+	opts     tuiOptions
+	keys     tuiKeys
+	w, h     int
+	termDark bool
+	list     api.WorkListResponse
+	data     tuiData
+	// agents is each agent's state by WS.NAME, as agent ls reports it; Home shows blocked from it.
+	agents    map[string]string
+	agentsGen int
 	started   bool
 	rowKeys   map[string]string
 	changed   map[string]bool
@@ -169,7 +180,9 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 }
 
-func (m *tuiModel) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.tickCmd()) }
+func (m *tuiModel) Init() tea.Cmd {
+	return tea.Batch(tea.RequestBackgroundColor, m.tickCmd(), m.agentsCmd())
+}
 
 func (m *tuiModel) filtersArea(area tuiScreen) bool {
 	switch area {
@@ -192,7 +205,7 @@ func (m *tuiModel) matches(area tuiScreen, title, notes string) bool {
 // visHome is the rows Home shows in its three blocks: To approve, To do, Working now.
 func (m *tuiModel) visHome() (approve, todo, working, outside, paused []tuiWait) {
 	for _, w := range m.data.waits {
-		if !m.matches(screenNow, w.title, "") {
+		if !m.matches(screenNow, w.title, homeHay(w)) {
 			continue
 		}
 		if homeBlock(w.kind) == 0 {
@@ -202,17 +215,17 @@ func (m *tuiModel) visHome() (approve, todo, working, outside, paused []tuiWait)
 		}
 	}
 	for _, w := range m.data.working {
-		if m.matches(screenNow, w.title, "") {
+		if m.matches(screenNow, w.title, homeHay(w)) {
 			working = append(working, w)
 		}
 	}
 	for _, w := range m.data.outside {
-		if m.matches(screenNow, w.title, "") {
+		if m.matches(screenNow, w.title, homeHay(w)) {
 			outside = append(outside, w)
 		}
 	}
 	for _, w := range m.data.paused {
-		if m.matches(screenNow, w.title, "") {
+		if m.matches(screenNow, w.title, homeHay(w)) {
 			paused = append(paused, w)
 		}
 	}
@@ -565,6 +578,11 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.tick(msg)
 	case tuiListMsg:
 		return m, m.listReply(msg)
+	case tuiAgentsMsg:
+		if msg.gen == m.agentsGen {
+			m.agents = msg.states
+		}
+		return m, nil
 	case tuiAnswerMsg:
 		return m, m.answerReply(msg)
 	case tuiNoteMsg:
@@ -700,6 +718,12 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(k, m.keys.down):
 		cur.moveTo(cur.idx+1, ids)
 		m.touch()
+	case key.Matches(k, m.keys.docHalfDn) && m.screen == screenNow:
+		cur.moveTo(cur.idx+m.homeHalfPage(), ids)
+		m.touch()
+	case key.Matches(k, m.keys.docHalfUp) && m.screen == screenNow:
+		cur.moveTo(cur.idx-m.homeHalfPage(), ids)
+		m.touch()
 	case key.Matches(k, m.keys.filter):
 		m.filtering = true
 	case key.Matches(k, m.keys.back):
@@ -730,6 +754,9 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+// homeHalfPage is how many Home rows (two lines each) half a screen holds.
+func (m *tuiModel) homeHalfPage() int { return max(1, (m.h-4)/4) }
 
 func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	ids := taskIDs(m.visTasks())

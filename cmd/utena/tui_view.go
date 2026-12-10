@@ -309,40 +309,126 @@ func flatten(blocks [][]string) []string {
 	return out
 }
 
+// homeKind is the Home block a row is drawn as.
+type homeKind int
+
+const (
+	homeApprove homeKind = iota
+	homeTodo
+	homeWorking
+	homeOutside
+	homePaused
+)
+
 // homeSection is one block of Home: its heading and rows.
 type homeSection struct {
 	title string
 	rows  []tuiWait
-	two   bool
+	kind  homeKind
 }
 
-func (m *tuiModel) homeRow(p palette, w int, wt tuiWait, sel, two bool) []string {
+// homeRow is one Home row: two lines, the title (with its state word at the end when it applies),
+// then a dim context line. An ask names its project and goal and its docs; an agent row names the
+// agent, the workspace and the goal. Never an id.
+func (m *tuiModel) homeRow(p palette, w int, wt tuiWait, sel bool, sec homeKind) []string {
 	mark := tuiSeg{m.mark(sel, "w:"+wt.id), p.accent, true}
-	if wt.kind == kindOutside {
+	switch sec {
+	case homeOutside:
 		block := []string{tuiLine(p, sel, w, "", mark, tuiSeg{"⧖ " + tuiSafeText(wt.title), p.muted, false})}
 		if wt.link != "" {
 			block = append(block, tuiLine(p, false, w, "", tuiSeg{"    ▤ " + tuiShowName(tuiSafeText(wt.link)), p.faint, false}))
 		}
 		return block
+	case homeApprove, homeTodo:
+		word := wordToDo
+		if sec == homeApprove {
+			word = wordToApprove
+		}
+		right := p.fg(p.goalColor(word)).Render(word + " ")
+		block := []string{tuiLine(p, sel, w, right, mark, tuiSeg{tuiSafeText(wt.title), nil, true})}
+		ctx := homeContext(wt)
+		if docs := m.homeDocs(wt); docs != "" {
+			if ctx != "" {
+				ctx += "  "
+			}
+			ctx += "▤ " + docs
+		}
+		return append(block, tuiLine(p, false, w, p.fg(p.faint).Render(waitSince(wt, m.clock())+" "), tuiSeg{"    " + ctx, p.muted, false}))
 	}
-	if !two {
-		return []string{m.workingLine(p, w, wt, sel, mark)}
+	// An agent row: Working now, or Paused (dim).
+	title := tuiSeg{tuiSafeText(wt.title), nil, false}
+	right := ""
+	if sec == homePaused {
+		title.fg = p.muted
+	} else if m.blocked(wt) {
+		right = p.fg(p.blocked).Render("blocked ")
 	}
-	word := wordToDo
-	if wt.kind == kindApproval {
-		word = wordToApprove
-	}
-	right := p.fg(p.goalColor(word)).Render(word + " ")
-	block := []string{tuiLine(p, sel, w, right, mark, tuiSeg{wt.title, nil, true})}
-	ctx := waitSince(wt, m.clock())
-	if wt.link != "" {
-		ctx += " · ▤ " + tuiShowName(tuiSafeText(wt.link))
-	}
-	return append(block, tuiLine(p, false, w, "", tuiSeg{"    " + ctx, p.muted, false}))
+	block := []string{tuiLine(p, sel, w, right, mark, title)}
+	return append(block, tuiLine(p, false, w, "", tuiSeg{"    " + m.agentContext(wt), p.faint, false}))
 }
 
-// workingLine is one dim line: the title, then who and the workspace on the
-// right, and `paused` in the warm colour when the task has an open pause.
+// homeContext is "project › goal" for an ask; a goal's own ask names the project only.
+func homeContext(wt tuiWait) string {
+	var parts []string
+	if wt.project != "" {
+		parts = append(parts, wt.project)
+	}
+	if wt.goal.Title != "" && wt.goal.ID != wt.id {
+		parts = append(parts, wt.goal.Title)
+	}
+	return tuiSafeText(strings.Join(parts, " › "))
+}
+
+// homeDocs is the file names of the docs an ask carries.
+func (m *tuiModel) homeDocs(wt tuiWait) string {
+	it := wt.task
+	if it.ID == "" {
+		it = wt.goal
+	}
+	links := it.Links
+	if len(links) == 0 && wt.link != "" {
+		links = []string{wt.link}
+	}
+	var names []string
+	for _, l := range links {
+		names = append(names, tuiShowName(tuiSafeText(l)))
+	}
+	return strings.Join(names, " ")
+}
+
+// agentContext is "agent · workspace · goal or task" for a row an agent works.
+func (m *tuiModel) agentContext(wt tuiWait) string {
+	var parts []string
+	if who := m.you(whoName(wt.task.Assignee)); who != "" {
+		parts = append(parts, who)
+	}
+	if ws, _, ok := strings.Cut(wt.task.Assignee, "."); ok && !strings.HasPrefix(wt.task.Assignee, "person:") {
+		parts = append(parts, ws)
+	}
+	if wt.goal.Title != "" {
+		parts = append(parts, wt.goal.Title)
+	} else if wt.task.Parent != "" {
+		for _, it := range m.list.Items {
+			if it.ID == wt.task.Parent {
+				parts = append(parts, it.Title)
+			}
+		}
+	}
+	return tuiSafeText(strings.Join(parts, " · "))
+}
+
+// blocked is true when the agent holding wt's task waits on a prompt: the state agent ls reports.
+func (m *tuiModel) blocked(wt tuiWait) bool {
+	return wt.task.Assignee != "" && m.agents[wt.task.Assignee] == "blocked"
+}
+
+// homeHay is what the Home filter also searches besides the title: the agent, the workspace and the goal.
+func homeHay(wt tuiWait) string {
+	return wt.task.Assignee + " " + wt.goal.Title
+}
+
+// workingLine is one dim line (Goals and Goal pages): the title, then who and the workspace on the
+// right.
 func (m *tuiModel) workingLine(p palette, w int, wt tuiWait, sel bool, mark tuiSeg) string {
 	right := ""
 	if who := m.you(whoName(wt.task.Assignee)); who != "" {
@@ -439,7 +525,7 @@ func (m *tuiModel) taskLine(p palette, sel bool, w int, t tuiTask, indent string
 
 func (m *tuiModel) viewNow(p palette, w, bh int) []string {
 	approve, todo, working, outside, paused := m.visHome()
-	sections := []homeSection{{"TO APPROVE", approve, true}, {"TO DO", todo, true}, {"WORKING NOW", working, false}, {"WAITING OUTSIDE", outside, false}, {"PAUSED", paused, false}}
+	sections := []homeSection{{"TO APPROVE", approve, homeApprove}, {"TO DO", todo, homeTodo}, {"WORKING NOW", working, homeWorking}, {"WAITING OUTSIDE", outside, homeOutside}, {"PAUSED", paused, homePaused}}
 	var lines []string
 	var starts, ends []int // the first line and the end of each row in lines
 	idx := 0
@@ -453,13 +539,13 @@ func (m *tuiModel) viewNow(p palette, w, bh int) []string {
 		lines = append(lines, tuiRuled(p, s.title+"  "+strconv.Itoa(len(s.rows)), w))
 		for _, wt := range s.rows {
 			starts = append(starts, len(lines))
-			lines = append(lines, m.homeRow(p, w, wt, idx == m.now.idx, s.two)...)
+			lines = append(lines, m.homeRow(p, w, wt, idx == m.now.idx, s.kind)...)
 			ends = append(ends, len(lines))
 			idx++
 		}
 	}
 	if len(starts) == 0 {
-		none := "Nothing needs you and nothing is running."
+		none := "Nothing waits on you."
 		if m.filter != "" {
 			none = "No match."
 		}

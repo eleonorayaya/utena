@@ -14,9 +14,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
+	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-func newTUI(stderr io.Writer, client *api.Client, env environment) *cobra.Command {
+func newTUI(stderr io.Writer, client *api.Client, env environment, service *workspace.Service) *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
 		Short: "Open an interactive terminal view of the work",
@@ -26,6 +27,7 @@ func newTUI(stderr io.Writer, client *api.Client, env environment) *cobra.Comman
 			if err != nil {
 				return err
 			}
+			model.src.agentStates = tuiAgentStates(cmd, service, hostLookup{stderr: io.Discard, env: env})
 			return runTUI(cmd, stderr, model)
 		},
 	}
@@ -62,6 +64,26 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
 	return model, nil
+}
+
+// tuiAgentStates is what agent ls reads for a workspace: the host that holds it, then its agents' states.
+// The lookup writes nothing: the TUI owns the screen.
+func tuiAgentStates(cmd *cobra.Command, service *workspace.Service, lookup hostLookup) func(context.Context, string) (map[string]string, error) {
+	return func(ctx context.Context, ws string) (map[string]string, error) {
+		server, err := lookup.serverOf(cmd, ws, &legacyTarget{})
+		if err != nil {
+			return nil, err
+		}
+		entries, err := service.ListAgents(ctx, server, ws)
+		if err != nil {
+			return nil, err
+		}
+		states := map[string]string{}
+		for _, e := range entries {
+			states[ws+"."+e.Name] = e.State
+		}
+		return states, nil
+	}
 }
 
 // tuiChangeNote edits a note, or removes it when text is nil.
