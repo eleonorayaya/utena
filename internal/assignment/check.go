@@ -60,6 +60,13 @@ func (s *Service) GrantCheck(ctx context.Context) (api.GrantCheckResponse, error
 			add(approver, need("approve"), "approver of "+it.ID)
 		}
 		add(it.Creator, need("manage"), "creator of "+it.ID)
+		if it.Type == "epic" && it.Assignee != "" {
+			add(it.Assignee, grant.WorkUnderNeed("create", it.ID, projects...), "lead of "+it.ID+": creates its tasks")
+			add(it.Assignee, grant.WorkUnderNeed("work", it.ID, projects...), "lead of "+it.ID+": writes its tasks' notes")
+		}
+		if it.Parent != "" {
+			add(it.Creator, grant.WorkCreateUnderNeed(it.Parent, projects...), "created "+it.ID+" under "+it.Parent)
+		}
 	}
 	handedOver, err := s.grants.HandedOver(ctx)
 	if err != nil {
@@ -93,9 +100,10 @@ func (s *Service) GrantCheck(ctx context.Context) (api.GrantCheckResponse, error
 	return out, nil
 }
 
-// grantFor is the grant to give for n: a create need is given as P.*, the form the hand-over writes.
+// grantFor is the grant to give for n: a create need is given as P.*, the form the hand-over writes;
+// a scope that is already X.* is kept.
 func grantFor(n grant.Need) string {
-	if n.Action == "create" {
+	if n.Action == "create" && !strings.HasSuffix(n.Scope, ".*") {
 		return n.Resource + ":" + n.Scope + ".*:" + n.Action
 	}
 	return n.String()
