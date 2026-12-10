@@ -168,9 +168,6 @@ func (m *tuiModel) hintsLine(p palette) string {
 	if m.filtering {
 		return ansi.Truncate(" "+p.fg(p.accent).Render("/")+m.filter+p.fg(p.muted).Render("▏  ⏎ keep  esc clear"), m.w, "")
 	}
-	if m.noteTyping() && !m.help {
-		return m.noteLine(p)
-	}
 	if m.noteEditing() && !m.help {
 		return m.noteEditLine(p)
 	}
@@ -273,9 +270,10 @@ func (m *tuiModel) viewHelp(p palette, w, bh int) []string {
 		groups = m.keys.goalHelp()
 	case screenDoc:
 		groups = m.keys.docHelp()
-		if m.noteAllowed() {
-			groups = append(groups, []key.Binding{m.keys.note})
-		}
+	}
+	keyW := 8
+	if m.screen == screenDoc {
+		keyW = 14
 	}
 	var lines []string
 	for gi, group := range groups {
@@ -283,7 +281,7 @@ func (m *tuiModel) viewHelp(p palette, w, bh int) []string {
 			lines = append(lines, "")
 		}
 		for _, b := range group {
-			lines = append(lines, p.fg(p.accent).Render(tuiFit(b.Help().Key, 8))+" "+b.Help().Desc)
+			lines = append(lines, p.fg(p.accent).Render(tuiFit(b.Help().Key, keyW))+" "+b.Help().Desc)
 		}
 	}
 	bw := min(w-4, 64)

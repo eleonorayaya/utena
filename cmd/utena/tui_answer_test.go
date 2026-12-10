@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -50,7 +51,19 @@ func typeLine(m *tuiModel, s string) {
 	}
 }
 
+// editWith makes the editor save text, as if the person wrote it there.
+func editWith(m *tuiModel, text string) {
+	m.src.edit = func(context.Context, string, string) tea.Cmd {
+		return func() tea.Msg { return tuiEditMsg{text: text} }
+	}
+}
+
 func toConfirm(m *tuiModel, choice, text string) {
+	if choice == "a" || choice == "c" {
+		editWith(m, text)
+		drive(m, press(m, choice))
+		return
+	}
 	press(m, choice)
 	if text != "" {
 		typeLine(m, text)
@@ -109,41 +122,29 @@ func TestTUIAnswer_EachKeyPathMakesTheExactCall(t *testing.T) {
 	}
 }
 
-func TestTUIAnswer_ABlankLineIsRefusedForCWithNoCall(t *testing.T) {
+func TestTUIAnswer_ABlankSendBackIsRefusedWithNoCall(t *testing.T) {
 	t.Parallel()
 
-	for _, choice := range []string{"c"} {
-		f := &tuiFake{list: tuiFixture()}
-		m := openSignOff(t, f, 120, 35)
-		press(m, choice)
-		press(m, "enter")
-		assert.Equal(t, ansText, m.item.ans.mode)
-		viewHas(t, plain(m), "Write a line first")
-		typeLine(m, "   ")
-		press(m, "enter")
-		assert.Equal(t, ansText, m.item.ans.mode)
-		viewHas(t, plain(m), "Write a line first")
-		assert.Empty(t, f.answers)
-	}
+	f := &tuiFake{list: tuiFixture()}
+	m := openSignOff(t, f, 120, 35)
+	toConfirm(m, "c", "   \n")
+	assert.Equal(t, ansKeys, m.item.ans.mode)
+	viewHas(t, plain(m), "The editor left nothing: write why to send it back")
+	assert.Empty(t, f.answers)
 }
 
-func TestTUIAnswer_APastedLineBreakIsKeptOtherControlCharactersAreDroppedAndThereIsNoCap(t *testing.T) {
+func TestTUIAnswer_ALineBreakFromTheEditorIsKeptOtherControlCharactersAreDroppedAndThereIsNoCap(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture(), showFn: func(id string) (api.WorkShowResponse, error) { return closedGate(id, "changes", "x", "owner"), nil }}
 	m := openSignOff(t, f, 120, 35)
-	press(m, "c")
-	m.Update(tea.PasteMsg{Content: "one\r\ntwo\nthree\rfour\x1b[2J\x07\xe2\x80\xae end"})
-	assert.Equal(t, "one\ntwo\nthree\nfour[2J end", m.item.ans.text)
 	long := strings.Repeat("é", 2000)
-	m.Update(tea.PasteMsg{Content: "\n" + long})
-	assert.Equal(t, 2000, utf8.RuneCountInString(strings.TrimPrefix(m.item.ans.text, "one\ntwo\nthree\nfour[2J end\n")), "no length limit")
-	typeLine(m, "more")
-	assert.True(t, strings.HasSuffix(m.item.ans.text, long+"more"))
-	press(m, "enter")
+	toConfirm(m, "c", "one\r\ntwo\nthree\rfour\x1b[2J\x07\xe2\x80\xae end\n"+long+"more\n")
+	require.Equal(t, ansConfirm, m.item.ans.mode)
 	drive(m, press(m, "y"))
 	require.Len(t, f.answers, 1)
 	assert.Equal(t, "one\ntwo\nthree\nfour[2J end\n"+long+"more", f.answers[0][2], "sent whole, with its line breaks")
+	assert.Equal(t, 2000, utf8.RuneCountInString(strings.TrimPrefix(f.answers[0][2], "one\ntwo\nthree\nfour[2J end\n"))-4, "no length limit")
 	assert.NotContains(t, f.answers[0][2], "\r")
 	assert.NotContains(t, f.answers[0][2], "\x1b")
 }
@@ -153,12 +154,8 @@ func TestTUIAnswer_AMultiLineTextShowsOnItsLinesInTheConfirmAndTheRunsLineIsRunn
 
 	f := &tuiFake{list: tuiFixture()}
 	m := openSignOff(t, f, 120, 35)
-	press(m, "c")
-	m.Update(tea.PasteMsg{Content: "Fix the intro.\nCut section 3."})
+	toConfirm(m, "c", "Fix the intro.\nCut section 3.")
 	view := plain(m)
-	viewHas(t, view, "Fix the intro.↵Cut section 3.")
-	press(m, "enter")
-	view = plain(m)
 	checkShape(t, view, 120, 35)
 	viewHas(t, view, "Text   Fix the intro.", "Cut section 3.", "--reason $'Fix the intro.\\nCut section 3.'")
 }
@@ -188,32 +185,25 @@ func TestTUIAnswer_TheRunsLineQuotesTheText(t *testing.T) {
 	}
 }
 
-func TestTUIAnswer_EscAtThePromptAndAtTheConfirmSendsNothing(t *testing.T) {
+func TestTUIAnswer_EscAtTheConfirmSendsNothingAndGoesBackToTheKeys(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture()}
 	m := openSignOff(t, f, 120, 35)
-	press(m, "c")
-	typeLine(m, "abc")
-	press(m, "esc")
-	assert.Equal(t, ansKeys, m.item.ans.mode)
-	assert.Equal(t, screenItem, m.screen)
 	toConfirm(m, "c", "abc")
 	assert.Equal(t, ansConfirm, m.item.ans.mode)
 	press(m, "esc")
-	assert.Equal(t, ansText, m.item.ans.mode)
-	assert.Equal(t, "abc", m.item.ans.text)
-	press(m, "enter")
-	press(m, "esc")
-	press(m, "esc")
-	assert.Equal(t, ansKeys, m.item.ans.mode)
+	assert.Equal(t, ansKeys, m.item.ans.mode, "a and c write the text in the editor, so there is no prompt to go back to")
+	assert.Equal(t, screenItem, m.screen)
 	toConfirm(m, "a", "")
 	assert.Equal(t, ansConfirm, m.item.ans.mode)
 	press(m, "esc")
-	assert.Equal(t, ansText, m.item.ans.mode)
-	press(m, "esc")
 	assert.Equal(t, ansKeys, m.item.ans.mode)
 	assert.Empty(t, f.answers)
+	press(m, "p")
+	typeLine(m, "abc")
+	press(m, "esc")
+	assert.Equal(t, ansKeys, m.item.ans.mode, "esc leaves the pause prompt")
 	press(m, "esc")
 	assert.Equal(t, screenNow, m.screen)
 }
@@ -225,12 +215,7 @@ func TestTUIAnswer_OneYMakesOneCallAndYElsewhereDoesNothing(t *testing.T) {
 	m := openSignOff(t, f, 120, 35)
 	press(m, "y")
 	assert.Empty(t, f.answers)
-	press(m, "c")
-	press(m, "y")
-	assert.Equal(t, "y", m.item.ans.text)
-	press(m, "backspace")
-	typeLine(m, "ok")
-	press(m, "enter")
+	toConfirm(m, "c", "ok")
 	first := press(m, "y")
 	require.NotNil(t, first)
 	assert.Equal(t, ansSending, m.item.ans.mode)
@@ -248,7 +233,7 @@ func TestTUIAnswer_EveryKeyTypesAtThePromptExceptEnterEscAndCtrlC(t *testing.T) 
 	t.Parallel()
 
 	m := openSignOff(t, &tuiFake{list: tuiFixture()}, 120, 35)
-	press(m, "c")
+	press(m, "p")
 	for _, k := range []string{"q", "?", "r", "n", "g", "a", "o", "x", "y", "j", "k", "/"} {
 		press(m, k)
 	}
@@ -319,7 +304,7 @@ func TestTUIAnswer_TheErrorTableRowByRow(t *testing.T) {
 			name: "400 goes back to the text",
 			err:  &api.Error{Status: 400, Message: "text must be a single line"},
 			show: func(id string) (api.WorkShowResponse, error) { return openGate(id), nil },
-			mode: ansText, status: "text must be a single line", view: []string{"Send back: write what to change"},
+			mode: ansKeys, status: "text must be a single line",
 		},
 		{
 			name: "404 says it no longer exists",
@@ -471,7 +456,7 @@ func TestTUIAnswer_ThePollKeepsRunningAtTheKeysThePromptAndTheConfirm(t *testing
 
 	f := &tuiFake{list: tuiFixture()}
 	m := openSignOff(t, f, 120, 35)
-	for _, step := range []func(){func() {}, func() { press(m, "c") }, func() { typeLine(m, "x"); press(m, "enter") }} {
+	for _, step := range []func(){func() {}, func() { press(m, "p") }, func() { typeLine(m, "x"); press(m, "enter") }} {
 		step()
 		shows := len(f.shows)
 		tick(m)
@@ -491,10 +476,10 @@ func TestTUIAnswer_TheItemLeavingUnderThePromptOrTheConfirmSendsNothing(t *testi
 				return api.WorkShowResponse{Item: api.WorkItem{ID: id, Status: "open", Type: "gate"}}, nil
 			}}
 			m := openSignOff(t, f, 120, 35)
-			press(m, "c")
 			if step == "confirm" {
-				typeLine(m, "abc")
-				press(m, "enter")
+				toConfirm(m, "c", "abc")
+			} else {
+				press(m, "p")
 			}
 			withoutGate(f, "ut-p3.1")
 			drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
@@ -502,7 +487,11 @@ func TestTUIAnswer_TheItemLeavingUnderThePromptOrTheConfirmSendsNothing(t *testi
 			assert.Equal(t, screenItem, m.screen, step)
 			if answered {
 				assert.Equal(t, ansDone, m.item.ans.mode)
-				viewHas(t, plain(m), "approved", "ok")
+				if step == "prompt" {
+					viewHas(t, plain(m), "paused")
+				} else {
+					viewHas(t, plain(m), "approved", "ok")
+				}
 			} else {
 				assert.Equal(t, ansGone, m.item.ans.mode)
 				viewHas(t, plain(m), "This no longer waits on you.")
@@ -537,7 +526,7 @@ func TestTUIAnswer_ASignOffClosedWithoutAnAnswerSaysSo(t *testing.T) {
 		return r, nil
 	}}
 	m := openSignOff(t, f, 80, 24)
-	press(m, "c")
+	toConfirm(m, "c", "abc")
 	withoutGate(f, "ut-p3.1")
 	drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
 	view := plain(m)
@@ -621,9 +610,7 @@ func TestTUIAnswer_EnterAtThePromptGoesOnAndNeverReads(t *testing.T) {
 	f := docFake(tuiDocSample)
 	taskLink(&f.list, tuiDocLink)
 	m := openSignOff(t, f, 120, 35)
-	press(m, "a")
-	typeLine(m, "fine")
-	drive(m, press(m, "enter"))
+	toConfirm(m, "a", "fine")
 	assert.Equal(t, ansConfirm, m.item.ans.mode)
 	assert.Equal(t, screenItem, m.screen)
 	drive(m, press(m, "enter"))
@@ -741,9 +728,7 @@ func TestTUIAnswer_TheConfirmFitsEverySizeEvenWithAFiveHundredCharacterText(t *t
 		w, h := size[0], size[1]
 		f := &tuiFake{list: tuiFixture()}
 		m := openSignOff(t, f, w, h)
-		press(m, "c")
-		m.Update(tea.PasteMsg{Content: long})
-		press(m, "enter")
+		toConfirm(m, "c", long)
 		view := plain(m)
 		checkShape(t, view, w, h)
 		viewHas(t, view, "Send this answer?", "Approving closes the task", "y send   esc back", "y send the answer • esc back")
@@ -758,7 +743,7 @@ func TestTUIAnswer_GoldensForEveryStateAtThreeSizes(t *testing.T) {
 		w, h := size[0], size[1]
 		states := map[string]func(m *tuiModel, f *tuiFake){
 			"keys":   func(*tuiModel, *tuiFake) {},
-			"prompt": func(m *tuiModel, _ *tuiFake) { press(m, "c"); typeLine(m, "merge the bypass lists") },
+			"prompt": func(m *tuiModel, _ *tuiFake) { press(m, "p"); typeLine(m, "merge the bypass lists") },
 			"confirm": func(m *tuiModel, _ *tuiFake) {
 				toConfirm(m, "c", "merge the bypass lists")
 			},
@@ -779,7 +764,6 @@ func TestTUIAnswer_GoldensForEveryStateAtThreeSizes(t *testing.T) {
 				drive(m, press(m, "y"))
 			},
 			"gone": func(m *tuiModel, f *tuiFake) {
-				press(m, "c")
 				f.showFn = func(id string) (api.WorkShowResponse, error) { return openGate(id), nil }
 				withoutGate(f, "ut-p3.1")
 				drive(m, func() tea.Msg { return tuiTickMsg{gen: m.tickGen} })
@@ -894,17 +878,14 @@ func TestTUIAnswer_ApproveTakesAnOptionalNoteAfterA(t *testing.T) {
 	t.Parallel()
 
 	m := openSignOff(t, &tuiFake{list: tuiFixture()}, 120, 35)
-	press(m, "a")
-	require.Equal(t, ansText, m.item.ans.mode)
-	press(m, "enter")
-	require.Equal(t, ansConfirm, m.item.ans.mode)
+	toConfirm(m, "a", "")
+	require.Equal(t, ansConfirm, m.item.ans.mode, "an approval saved with no text is sent with none")
 	view := plain(m)
 	viewHas(t, view, "utena work approve ut-p3.1")
 	assert.NotContains(t, view, "--reason")
 	press(m, "esc")
-	require.Equal(t, ansText, m.item.ans.mode)
-	typeLine(m, "fine")
-	press(m, "enter")
+	require.Equal(t, ansKeys, m.item.ans.mode)
+	toConfirm(m, "a", "fine")
 	require.Equal(t, ansConfirm, m.item.ans.mode)
 	viewHas(t, plain(m), "utena work approve ut-p3.1 --reason 'fine'")
 }

@@ -117,7 +117,8 @@ func TestTUICrumbs_ADocEndsTheLocationWithItsFileName(t *testing.T) {
 	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 140, 24)
 	line := crumbLineOf(m)
 	assert.True(t, strings.HasPrefix(line, "demo › Login discovery › "), line)
-	assert.True(t, strings.HasSuffix(line, "› login-plan.md"), line)
+	assert.Contains(t, line, "› login-plan.md")
+	assert.Regexp(t, `\d+-\d+ of \d+$`, strings.TrimRight(line, " "), "the range is at the right")
 	assert.NotContains(t, plain(m), "Home › Item")
 }
 

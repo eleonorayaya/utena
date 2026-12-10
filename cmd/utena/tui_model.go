@@ -155,8 +155,8 @@ type tuiModel struct {
 	goalStart int
 	goalFresh bool
 	docFrom   tuiScreen
-	// notes are the margin notes by item id, kept until the answer is sent or the TUI exits.
-	notes map[string][]tuiNote
+	// notes are the line notes of every doc, kept until an approve or send-back carries them.
+	notes []tuiNote
 	// goalViaItem is set when the Goal page was opened by o from an Item: esc goes back to that Item.
 	goalViaItem bool
 	scroll      int
@@ -185,7 +185,7 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 	return &tuiModel{
 		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
-		expanded: map[string]bool{}, collapsed: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, notes: map[string][]tuiNote{}, after: tea.Tick,
+		expanded: map[string]bool{}, collapsed: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
 	}
 }
 
@@ -581,6 +581,9 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd, ok := m.noteEditorReply(msg); ok {
 			return m, cmd
 		}
+		if m.docEditReply(msg) {
+			return m, nil
+		}
 		m.editReply(msg)
 		return m, nil
 	case tuiOpenMsg:
@@ -600,7 +603,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tuiNoteMsg:
 		return m, m.noteEditReply(msg)
 	case tea.PasteMsg:
-		if m.answerTyping() || m.noteTyping() {
+		if m.answerTyping() {
 			m.item.ans.add(msg.Content)
 		}
 		if m.noteEditing() && m.noteTarget().ne.mode == noteEditText {
@@ -649,7 +652,7 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.noteEditing() {
 		return m.noteEditKey(k)
 	}
-	if m.answerTyping() || m.noteTyping() {
+	if m.answerTyping() {
 		return m.answerTextKey(k)
 	}
 	switch {
@@ -873,6 +876,7 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case len(k.Text) == 1 && k.Text >= "1" && k.Text <= "9":
 		return m, m.openArtifact(&m.item, int(k.Text[0]-'1'))
 	case m.answerStart(k):
+		return m, m.answerEditCmd()
 	case m.noteKeyOnItem(k):
 		cmd, _ := m.noteEditStart(k)
 		return m, cmd

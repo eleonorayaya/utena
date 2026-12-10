@@ -48,6 +48,9 @@ type tuiKeys struct {
 	editNote   key.Binding
 	removeNote key.Binding
 	noteAdd    key.Binding
+	visual     key.Binding
+	noteNext   key.Binding
+	notePrev   key.Binding
 }
 
 func newTuiKeys() tuiKeys {
@@ -87,7 +90,7 @@ func newTuiKeys() tuiKeys {
 		docs:       key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"), key.WithHelp("1-9", "read")),
 		copy:       key.NewBinding(key.WithKeys("Y"), key.WithHelp("Y", "copy")),
 		editor:     key.NewBinding(key.WithKeys("ctrl+e"), key.WithHelp("ctrl+e", "editor")),
-		note:       key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "note")),
+		note:       key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "note on this line")),
 		approve:    key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
 		done:       key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "done")),
 		pause:      key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pause")),
@@ -97,6 +100,9 @@ func newTuiKeys() tuiKeys {
 		editNote:   key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit a note")),
 		removeNote: key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "remove a note")),
 		noteAdd:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "add a note")),
+		visual:     key.NewBinding(key.WithKeys("V"), key.WithHelp("V", "mark a range, then m")),
+		noteNext:   key.NewBinding(key.WithKeys("]"), key.WithHelp("]n", "next note")),
+		notePrev:   key.NewBinding(key.WithKeys("["), key.WithHelp("[n", "previous note")),
 	}
 }
 
@@ -120,6 +126,24 @@ func (k tuiKeys) answerHelp() []key.Binding {
 	return []key.Binding{k.approve, k.changes, k.done, k.pause, k.editor, k.yes}
 }
 
+// docHelp is the Reader's keys, a pair on a line so the box fits a small screen.
 func (k tuiKeys) docHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.docPageUp, k.docPageDn, k.docHalfUp, k.docHalfDn, k.docTop, k.docBottom, k.left, k.right}, {k.filter, k.next, k.prev, k.back}, {k.refresh, k.redraw, k.help, k.quit}}
+	help := func(keys, desc string) key.Binding { return key.NewBinding(key.WithHelp(keys, desc)) }
+	return [][]key.Binding{
+		{
+			help("j k ↓ ↑", "move the cursor line"),
+			help("ctrl+f ctrl+b", "page down, up (also space b pgdn pgup)"),
+			help("ctrl+d ctrl+u", "half page down, up"),
+			help("g G", "top, bottom (also home end)"),
+			help("h l", "sideways (also ← →)"),
+		},
+		{help("/", "search; n N the next, previous match")},
+		{
+			help("m", "note on the cursor line, written in $EDITOR"),
+			help("V", "mark a range, then m notes it"),
+			help("]n [n", "next, previous note"),
+			help("esc", "back; the notes are kept"),
+		},
+		{k.refresh, k.redraw, k.help, k.quit},
+	}
 }
