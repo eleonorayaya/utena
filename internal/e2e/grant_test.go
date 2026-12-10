@@ -15,7 +15,7 @@ import (
 
 type nothingHeld struct{}
 
-func (nothingHeld) InProgressAll(context.Context) ([]work.Item, error) { return nil, nil }
+func (nothingHeld) OpenFull(context.Context) ([]work.Item, error) { return nil, nil }
 
 func asPerson(e *env) {
 	delete(e.extra, "UTENA_WORKSPACE")

@@ -1,6 +1,7 @@
 package grant
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -20,9 +21,9 @@ const (
 	StoredOwner = "owner"
 )
 
-// Held lists the items that are in progress, with their assignees.
+// Held lists the items that are not closed, with their types, assignees and creators.
 type Held interface {
-	InProgressAll(ctx context.Context) ([]work.Item, error)
+	OpenFull(ctx context.Context) ([]work.Item, error)
 }
 
 type Result struct {
@@ -40,11 +41,12 @@ func Person(arg string) (string, error) {
 	return PersonPrefix + name, nil
 }
 
-// HandOver gives today's projects, repos, hosts, workspaces, agents and in-progress work to person
-// (person:NAME) in one transaction. It can be run again: it adds only what is missing. Naming a
+// HandOver gives today's projects, repos, hosts, workspaces, agents and held work to person
+// (person:NAME) in one transaction. Each assignee of an item that is not closed gets what assigning it gives
+// (workerRows): a goal's lead its three rows. It can be run again: it adds only what is missing. Naming a
 // different person after one was handed over is refused (a Conflict) and writes nothing.
 func (s *Store) HandOver(ctx context.Context, person string, held Held) (Result, error) {
-	items, err := held.InProgressAll(ctx)
+	items, err := held.OpenFull(ctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -144,7 +146,7 @@ func rowsFor(tx *gorm.DB, person string, items []work.Item) ([]model.Grant, erro
 	for _, a := range agents {
 		event("agents", a.Workspace+"."+a.Name, "manage", "delete")
 	}
-	holders := map[string][]string{}
+	var held []Worker
 	for _, it := range items {
 		who := it.Assignee
 		if who == StoredOwner {
@@ -153,23 +155,17 @@ func rowsFor(tx *gorm.DB, person string, items []work.Item) ([]model.Grant, erro
 		if !strings.HasPrefix(who, PersonPrefix) && !strings.Contains(who, ".") {
 			continue
 		}
-		holders[who] = append(holders[who], it.ID)
+		held = append(held, Worker{ID: it.ID, Assignee: who, Creator: it.Creator, Goal: it.Type == "epic"})
 	}
-	for _, who := range sortedKeys(holders) {
-		ids := holders[who]
-		slices.Sort(ids)
-		for _, id := range ids {
-			add(model.GrantEvent, who, "work", id, "work")
+	slices.SortFunc(held, func(a, b Worker) int {
+		return cmp.Or(strings.Compare(a.Assignee, b.Assignee), strings.Compare(a.ID, b.ID))
+	})
+	for _, w := range held {
+		for _, g := range workerRows(w) {
+			by := person
+			g.GrantedBy = &by
+			rows = append(rows, g)
 		}
 	}
 	return rows, nil
-}
-
-func sortedKeys(m map[string][]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

@@ -81,10 +81,12 @@ func NewWorkWith(t testing.TB, o WorkOptions) *Work {
 }
 
 type UtenaServer struct {
-	URL  string
-	DB   *database.DB
-	HTTP *http.Client
-	Work *Work
+	URL string
+	// DatabaseURL is the database's URL (Postgres) or path (SQLite), for a command run against it.
+	DatabaseURL string
+	DB          *database.DB
+	HTTP        *http.Client
+	Work        *Work
 
 	srv *httptest.Server
 }
@@ -101,7 +103,9 @@ func NewUtenaServerWith(t testing.TB, s Settings) *UtenaServer {
 
 func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
 	t.Helper()
-	db := NewMigratedDBWith(t, s)
+	dbURL := NewDatabaseURL(t)
+	db := OpenURL(t, dbURL, s)
+	require.NoError(t, db.Migrate(context.Background(), Logger()))
 	logger := Logger()
 	if s.Log != nil {
 		logger = slog.New(slog.NewTextHandler(s.Log, nil))
@@ -112,7 +116,7 @@ func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
 	}
 	srv := httptest.NewServer(server.NewHandler(logger, Token, ControllersWith(db, logger, w.Client, artifact.NewFakeObjects(), mode)...))
 	t.Cleanup(srv.Close)
-	return &UtenaServer{URL: srv.URL, DB: db, HTTP: HTTPClient(srv.URL), Work: w, srv: srv}
+	return &UtenaServer{URL: srv.URL, DatabaseURL: dbURL, DB: db, HTTP: HTTPClient(srv.URL), Work: w, srv: srv}
 }
 
 func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects) []server.Controller {
