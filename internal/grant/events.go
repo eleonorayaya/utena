@@ -77,22 +77,52 @@ func (s *Store) WorkCreated(ctx context.Context, creator, id, approver string) e
 	return s.write(ctx, r)
 }
 
-// SetWorker makes assignee, and no one else, the holder of the right to work on item id. An empty
-// assignee clears it. Rows written by hand (delegations) are left alone.
-func (s *Store) SetWorker(ctx context.Context, id, assignee string) error {
+// Worker is an item and who is now assigned it. Goal says the item is a goal, whose assignee is its
+// lead; Creator is who created it, whose create under it stays when the lead changes.
+type Worker struct {
+	ID, Assignee, Creator string
+	Goal                  bool
+}
+
+// workerRows are the rows w's assignee holds while assigned: work on the item and, on a goal, create and
+// work under it. Rows are source=event with no granted_by.
+func workerRows(w Worker) []model.Grant {
+	r := &rights{}
+	r.add(w.Assignee, resourceWork, w.ID, "work")
+	if w.Goal {
+		r.add(w.Assignee, resourceWork, w.ID+".*", "create", "work")
+	}
+	return r.rows
+}
+
+// SetWorker makes w's assignee, and no one else, the holder of the rows assignment gives (workerRows). An
+// empty assignee clears them. The creator's create under a goal and rows written by hand (delegations) are
+// left alone.
+func (s *Store) SetWorker(ctx context.Context, w Worker) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	return s.db.Gorm().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		drop := tx.Where("resource = ? AND scope = ? AND action = ? AND source = ?", resourceWork, id, "work", model.GrantEvent)
-		if grantable(assignee) {
-			drop = drop.Where("principal <> ?", assignee)
+		drop := func(scope, action string, keep ...string) error {
+			q := tx.Where("resource = ? AND scope = ? AND action = ? AND source = ?", resourceWork, scope, action, model.GrantEvent)
+			for _, k := range keep {
+				if grantable(k) {
+					q = q.Where("principal <> ?", k)
+				}
+			}
+			return q.Delete(&model.Grant{}).Error
 		}
-		if err := drop.Delete(&model.Grant{}).Error; err != nil {
+		if err := drop(w.ID, "work", w.Assignee); err != nil {
 			return err
 		}
-		r := &rights{}
-		r.add(assignee, resourceWork, id, "work")
-		for _, g := range r.rows {
+		if w.Goal {
+			if err := drop(w.ID+".*", "work", w.Assignee); err != nil {
+				return err
+			}
+			if err := drop(w.ID+".*", "create", w.Assignee, w.Creator); err != nil {
+				return err
+			}
+		}
+		for _, g := range workerRows(w) {
 			if _, err := addRoot(tx, g); err != nil {
 				return err
 			}
