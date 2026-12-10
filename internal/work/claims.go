@@ -48,6 +48,20 @@ func (c *Client) OpenFull(ctx context.Context) ([]Item, error) {
 	return items, nil
 }
 
+// ReadyTasks lists the tasks bd counts as ready (open, nothing they wait for still open), as work ls
+// --state ready reads them: bd list --json gives a dependency without its status.
+func (c *Client) ReadyTasks(ctx context.Context) ([]Item, error) {
+	out, err := c.read(ctx, actor, "ready", "-t", taskType, "--json", "--limit", "0", "--brief")
+	if err != nil {
+		return nil, fmt.Errorf("list the ready tasks: %w", err)
+	}
+	items, err := c.parseItems(out)
+	if err != nil {
+		return nil, fmt.Errorf("list the ready tasks: %w", err)
+	}
+	return items, nil
+}
+
 // ReplaceLabel swaps one label of an item for another, adding the new one first so that no
 // moment leaves the item without it.
 func (c *Client) ReplaceLabel(ctx context.Context, id, from, to string) error {
