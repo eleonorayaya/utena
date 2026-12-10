@@ -14,9 +14,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
+	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-func newTUI(stderr io.Writer, client *api.Client, env environment) *cobra.Command {
+func newTUI(stderr io.Writer, client *api.Client, env environment, service *workspace.Service) *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
 		Short: "Open an interactive terminal view of the work",
@@ -26,6 +27,7 @@ func newTUI(stderr io.Writer, client *api.Client, env environment) *cobra.Comman
 			if err != nil {
 				return err
 			}
+			model.src.agentStates = tuiAgentStates(cmd, service, hostLookup{stderr: io.Discard, env: env})
 			return runTUI(cmd, stderr, model)
 		},
 	}
@@ -52,8 +54,11 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 		opts.home, _ = env.userHomeDir()
 	}
 	opts.cwd, _ = os.Getwd()
-	opts.editor = strings.TrimSpace(env.lookupValue("EDITOR"))
-	src := tuiSource{list: tuiListWork(client), show: client.ShowWork, readDoc: readLocalDoc, answer: tuiAnswerWith(client), changeNote: tuiChangeNote(client), open: func(_ context.Context, u string) error {
+	opts.editor = strings.TrimSpace(env.lookupValue("VISUAL"))
+	if opts.editor == "" {
+		opts.editor = strings.TrimSpace(env.lookupValue("EDITOR"))
+	}
+	src := tuiSource{list: tuiListWork(client), show: client.ShowWork, readDoc: readLocalDoc, answer: tuiAnswerWith(client), changeNote: tuiChangeNote(client), addNote: client.AddWorkNote, open: func(_ context.Context, u string) error {
 		if env.openURL == nil {
 			return errors.New("no way to open a link here")
 		}
@@ -62,6 +67,26 @@ func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env envi
 	model := newTUIModel(src, env.clock(), opts)
 	model.load(list)
 	return model, nil
+}
+
+// tuiAgentStates is what agent ls reads for a workspace: the host that holds it, then its agents' states.
+// The lookup writes nothing: the TUI owns the screen.
+func tuiAgentStates(cmd *cobra.Command, service *workspace.Service, lookup hostLookup) func(context.Context, string) (map[string]string, error) {
+	return func(ctx context.Context, ws string) (map[string]string, error) {
+		server, err := lookup.serverOf(cmd, ws, &legacyTarget{})
+		if err != nil {
+			return nil, err
+		}
+		entries, err := service.ListAgents(ctx, server, ws)
+		if err != nil {
+			return nil, err
+		}
+		states := map[string]string{}
+		for _, e := range entries {
+			states[ws+"."+e.Name] = e.State
+		}
+		return states, nil
+	}
 }
 
 // tuiChangeNote edits a note, or removes it when text is nil.

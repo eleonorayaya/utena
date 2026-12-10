@@ -31,7 +31,7 @@ func TestTUIModel_TheGoalPageShowsTheGoalsNotesAboveItsTasks(t *testing.T) {
 	assert.Contains(t, view, "Move work storage to one shared server?")
 }
 
-func TestTUIModel_ALongGoalNoteIsCutAndTheTasksStillShow(t *testing.T) {
+func TestTUIModel_ALongGoalNotesPageScrollsAndTabReachesTheTasks(t *testing.T) {
 	t.Parallel()
 
 	list := tuiFixture()
@@ -41,9 +41,16 @@ func TestTUIModel_ALongGoalNoteIsCutAndTheTasksStillShow(t *testing.T) {
 	press(m, "enter")
 	view := plain(m)
 	checkShape(t, view, 60, 14)
-	assert.Contains(t, view, "…")
+	assert.Contains(t, view, "NOTES", "the page opens at the top")
+	assert.Contains(t, view, "more")
+	assert.True(t, m.inNotes(), "the cursor is in view, on the first note")
+	press(m, "tab")
+	view = plain(m)
+	checkShape(t, view, 60, 14)
 	assert.Contains(t, view, "TASKS")
 	assert.Contains(t, view, "Move work storage to one shared server?")
+	press(m, "tab")
+	assert.True(t, m.inNotes())
 }
 
 func noteItemModel(t *testing.T, f *tuiFake) *tuiModel {

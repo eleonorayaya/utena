@@ -273,8 +273,8 @@ func TestTUIModel_NowGoalsAndTabsMoveBetweenTheScreens(t *testing.T) {
 	equal(t, screenNow, m.screen)
 	press(m, "g")
 	press(m, "enter")
-	press(m, "n")
-	equal(t, screenNow, m.screen)
+	press(m, "g")
+	equal(t, screenGoals, m.screen)
 }
 
 func TestTUIModel_FilterIsCaseInsensitiveOverTheLoadedTitlesAndEscClearsIt(t *testing.T) {
@@ -341,9 +341,10 @@ func TestTUIModel_FilterAppliesToGoalsAndMatchesTaskNotes(t *testing.T) {
 	press(m, "enter")
 	press(m, "/")
 	typeText(m, "no such task")
-	viewHas(t, plain(m), "TASKS  0", "No match.")
+	viewHas(t, plain(m), "No match.")
+	assert.NotContains(t, plain(m), "TASKS")
 	press(m, "esc")
-	viewHas(t, plain(m), "TASKS  1")
+	viewHas(t, plain(m), "TASKS")
 }
 
 func TestTUIModel_ChangedRowsGetNoStar(t *testing.T) {
@@ -447,6 +448,19 @@ func lookRow(t *testing.T, view, title string) string {
 	}
 	t.Fatalf("no row %q in\n%s", title, view)
 	return ""
+}
+
+// lookRows is the row of view that holds title and the line under it: a Home row is two lines.
+func lookRows(t *testing.T, view, title string) (first, second string) {
+	t.Helper()
+	lines := strings.Split(view, "\n")
+	for i, l := range lines {
+		if strings.Contains(l, title) && i+1 < len(lines) {
+			return l, lines[i+1]
+		}
+	}
+	t.Fatalf("no row %q in\n%s", title, view)
+	return "", ""
 }
 
 func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
@@ -623,11 +637,11 @@ func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) 
 	assert.Equal(t, 1, strings.Count(view, "Task ut-l1.9"))
 	assert.Less(t, strings.Index(view, "TO APPROVE"), strings.Index(view, "TO DO"))
 	assert.Less(t, strings.Index(view, "TO DO"), strings.Index(view, "WORKING NOW"))
-	agent := lookRow(t, view, "Task ut-l1.2")
-	assert.Contains(t, agent, "agent")
-	assert.Contains(t, agent, "ws")
-	person := lookRow(t, view, "Task ut-l1.3")
-	assert.Contains(t, person, "you", "the signed-in person is you")
+	title, agent := lookRows(t, view, "Task ut-l1.2")
+	assert.NotContains(t, title, "agent", "who and where are on the context line")
+	assert.Contains(t, agent, "agent · ws · Look goal")
+	_, person := lookRows(t, view, "Task ut-l1.3")
+	assert.Contains(t, person, "you · Look goal", "the signed-in person is you")
 	assert.NotContains(t, person, "ann")
 	assert.NotContains(t, person, "ws")
 	assert.NotContains(t, person, "paused")
@@ -652,7 +666,7 @@ func TestTUIModel_HomeDrawsNoEmptyBlockAndSaysSoWhenAllAreEmpty(t *testing.T) {
 	}
 	m.load(api.WorkListResponse{})
 	view = plain(m)
-	viewHas(t, view, "Nothing needs you and nothing is running.")
+	viewHas(t, view, "Nothing waits on you.")
 	for _, gone := range []string{"TO APPROVE", "TO DO", "WORKING NOW", "to approve", "to do"} {
 		assert.NotContains(t, view, gone)
 	}
@@ -928,7 +942,8 @@ func TestTUIModel_TheGoalPageListsDocsAndADigitOpensOneAndEscReturnsToThePage(t 
 
 	docs := []api.Artifact{goalDoc()}
 	m, _ := goalDocsModel(t, &docs, nil, 120, 35)
-	viewHas(t, plain(m), "DOCS", "▤ https://example.com/plan", "1 spec.md", "Task ut-d.1")
+	viewHas(t, plain(m), "ATTACHMENTS", "1 ▤ spec.md", "Task ut-d.1")
+	assert.NotContains(t, plain(m), "▤ https://example.com/plan", "a link in a note stays in the note")
 	assert.NotContains(t, plain(m), "spec.md@1", "a file shows by name, no version")
 	assert.NotContains(t, plain(m), "bytes")
 	settle(m, press(m, "1"))
@@ -936,7 +951,7 @@ func TestTUIModel_TheGoalPageListsDocsAndADigitOpensOneAndEscReturnsToThePage(t 
 	viewHas(t, plain(m), "Goals", "spec.md@1 by writer")
 	settle(m, press(m, "esc"))
 	require.Equal(t, screenGoal, m.screen, "back on the Goal page, not Home or an Item")
-	viewHas(t, plain(m), "DOCS", "1 spec.md")
+	viewHas(t, plain(m), "ATTACHMENTS", "1 ▤ spec.md")
 }
 
 func TestTUIModel_TheGoalPageHasNoDocsLineWithoutDocs(t *testing.T) {
@@ -945,7 +960,7 @@ func TestTUIModel_TheGoalPageHasNoDocsLineWithoutDocs(t *testing.T) {
 	m, f := goalDocsModel(t, &[]api.Artifact{}, nil, 120, 35)
 	f.list.Items[0].Notes = "no links"
 	settle(m, press(m, "r"))
-	assert.NotContains(t, plain(m), "DOCS")
+	assert.NotContains(t, plain(m), "ATTACHMENTS")
 	viewHas(t, plain(m), "Task ut-d.1")
 }
 
@@ -989,7 +1004,7 @@ func TestTUIModel_APollThatAddsAnArtifactShowsItOnTheOpenGoalPage(t *testing.T) 
 	assert.NotContains(t, plain(m), "spec.md")
 	docs = append(docs, goalDoc())
 	settle(m, m.tick(tuiTickMsg{gen: m.tickGen}))
-	viewHas(t, plain(m), "1 spec.md")
+	viewHas(t, plain(m), "1 ▤ spec.md")
 }
 
 func TestTUIModel_ShowRepliesForTheOtherPageAreDropped(t *testing.T) {

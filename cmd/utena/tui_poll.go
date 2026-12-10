@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,6 +57,41 @@ func (m *tuiModel) listCmd(gen int) tea.Cmd {
 	}
 }
 
+// agentsCmd reads the agent states of each workspace Working now names, one call per workspace, the
+// way agent ls does. A workspace that cannot be read adds nothing: its rows just show no blocked word.
+func (m *tuiModel) agentsCmd() tea.Cmd {
+	if m.src.agentStates == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var wss []string
+	for _, w := range m.data.working {
+		if ws, _, ok := strings.Cut(w.task.Assignee, "."); ok && !strings.HasPrefix(w.task.Assignee, "person:") && !seen[ws] {
+			seen[ws] = true
+			wss = append(wss, ws)
+		}
+	}
+	m.agentsGen++
+	gen, src, ctx := m.agentsGen, m.src, m.ctx
+	return func() tea.Msg {
+		results := make([]map[string]string, len(wss))
+		var wg sync.WaitGroup
+		for i, ws := range wss {
+			wg.Go(func() {
+				if states, err := src.agentStates(ctx, ws); err == nil {
+					results[i] = states
+				}
+			})
+		}
+		wg.Wait()
+		all := map[string]string{}
+		for _, r := range results {
+			maps.Copy(all, r)
+		}
+		return tuiAgentsMsg{gen: gen, states: all}
+	}
+}
+
 func (m *tuiModel) showCmd(w tuiWait) tea.Cmd {
 	m.showGen++
 	src, ctx, gen, id := m.src, m.ctx, m.showGen, w.id
@@ -99,7 +136,7 @@ func (m *tuiModel) listReply(msg tuiListMsg) tea.Cmd {
 		m.failures = 0
 		m.stale = time.Time{}
 		check := m.load(msg.list)
-		return tea.Batch(m.tickCmd(), check)
+		return tea.Batch(m.tickCmd(), check, m.agentsCmd())
 	}
 	m.failures++
 	if m.stale.IsZero() {

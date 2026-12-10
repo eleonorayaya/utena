@@ -91,6 +91,9 @@ type tuiFake struct {
 	editMsg  tuiEditMsg
 	noteOps  []string
 	noteErr  error
+	// agents is the state of each agent by workspace, as agent ls reads it; agentCalls is the workspaces asked.
+	agents     map[string]map[string]string
+	agentCalls []string
 }
 
 func (f *tuiFake) source() tuiSource {
@@ -122,6 +125,10 @@ func (f *tuiFake) source() tuiSource {
 			f.noteOps = append(f.noteOps, op)
 			return f.noteErr
 		},
+		addNote: func(_ context.Context, id, text string) error {
+			f.noteOps = append(f.noteOps, fmt.Sprintf("%s add %s", id, text))
+			return f.noteErr
+		},
 		edit: func(_ context.Context, editor, text string) tea.Cmd {
 			f.edits = append(f.edits, [2]string{editor, text})
 			return func() tea.Msg { return f.editMsg }
@@ -129,6 +136,14 @@ func (f *tuiFake) source() tuiSource {
 		open: func(_ context.Context, url string) error {
 			f.opens = append(f.opens, url)
 			return f.openErr
+		},
+		agentStates: func(_ context.Context, ws string) (map[string]string, error) {
+			f.agentCalls = append(f.agentCalls, ws)
+			out := map[string]string{}
+			for name, state := range f.agents[ws] {
+				out[ws+"."+name] = state
+			}
+			return out, nil
 		},
 		readDoc: func(_ context.Context, path string) ([]byte, error) {
 			f.reads = append(f.reads, path)

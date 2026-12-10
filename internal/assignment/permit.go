@@ -94,6 +94,50 @@ func (s *Service) PermitWork(ctx context.Context, c Caller, verb, id string) err
 	return s.permit(ctx, c, verb, id, workNeed("work", id))
 }
 
+// PermitAttach is the check of artifact new: the item's work, or its approve, so that an approver may
+// attach its review to the item it approves.
+func (s *Service) PermitAttach(ctx context.Context, c Caller, id string) error {
+	if err := work.ValidateID(id); err != nil {
+		return work.AppError(err)
+	}
+	both := func(projects []string) []grant.Need {
+		return []grant.Need{grant.WorkNeed("work", id, projects...), grant.WorkNeed("approve", id, projects...)}
+	}
+	held, err := s.holdsEither(ctx, c, both(nil))
+	if err == nil && held {
+		return nil
+	}
+	if s.Enforcing() || s.projectMatters(ctx, c, both(nil)) {
+		_, projects, err := s.resolve(ctx, id)
+		if err != nil {
+			return s.lookupFailed(ctx, c, "artifact new", id, err)
+		}
+		if held, err = s.holdsEither(ctx, c, both(projects)); err == nil && held {
+			return nil
+		}
+	}
+	if err != nil {
+		if s.Enforcing() {
+			return err
+		}
+		s.logger.WarnContext(ctx, "permission check failed", "who", c.Actor, "verb", "artifact new", "item", id, "error", err)
+		return nil
+	}
+	n := both(nil)
+	return s.checker.Refuse(ctx, c.Actor, "artifact new", "work", id, "needs "+n[0].String()+" or "+n[1].String())
+}
+
+// holdsEither says whether c holds any one of needs.
+func (s *Service) holdsEither(ctx context.Context, c Caller, needs []grant.Need) (bool, error) {
+	for _, n := range needs {
+		ok, err := s.checker.Holds(ctx, c.Actor, n)
+		if err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
 func (s *Service) permitClose(ctx context.Context, c Caller, id string, force bool) error {
 	if force {
 		return s.permit(ctx, c, "close --force", id, workNeed("manage", id))

@@ -11,10 +11,10 @@ One workspace per goal, named after it:
 3. `utena workspace start WS` (exit 1: already running; exit 3: no row yet, run `workspace new`).
 4. Start each agent (Claude Code by default; add `--kind opencode` only when the user wants OpenCode): `utena agent new WS.NAME ['PROMPT'] [--model MODEL] [--tag TAG]... [--task ID]`. `--task ID` assigns it before PROMPT; a refusal exits non-zero, agent stays up. Work reaches an agent only by `work assign`; a tag only filters `work watch --mine`. PROMPT is optional, can't start with `-`; build it from the template below as `utena skill show` prints it now, never from a saved copy, and don't restate command spellings in it (after a CLI rename, refresh the briefs of running agents); `new` does not wait for a turn, so to start work and learn when it ends use `new WS.NAME` then `agent send`.
 5. Wait ~20 s; `utena agent ls WS` (STATE idle, working, done, blocked, error, stopped, unknown) and `utena agent log WS.NAME` for each: first-run dialogs show here (see Unblock).
-6. Give the work, after step 4: `utena work assign GOAL WS.NAME`, then tasks (work skill).
+6. Give the work, after step 4: `utena work assign GOAL WS.NAME`, then each task (`utena work assign TASK WS.NAME`, or `--task` in step 4) before any message about it.
 
 ## Give a task and wait without blocking
-- What the agent must do, and every change to it, goes in the task's notes. A message only names the item: "ID is assigned to you", "ID has new notes", never what changed. Message an agent only with `utena agent send`, which waits for its turn to end. Text typed mid-turn sits in the input box and blocks a later permission dialog ("Send or clear your message to answer"). When the turn ends, read what the task produced (the file the notes name) and `utena work show ID` before reporting done; if you are its approver, `work approve ID` or `work send-back ID --reason ...`. Create tasks with `--approver` (default you; a person: `person:NAME`). Template:
+- What the agent must do, and every change to it, goes in the task's notes. A message only names the item: "ID is assigned to you", "ID has new notes", never what changed. Text typed mid-turn sits in the input box and blocks a later permission dialog ("Send or clear your message to answer"). When the turn ends, read what the task produced (the file the notes name) and `utena work show ID` before reporting done; if you are its approver, `work approve ID` or `work send-back ID --reason ...`. Template:
 
     You are NAME, an agent of workspace WS. Your task is ID: utena work show ID (the notes say what to do and where).
     Done: attach what you made (utena artifact new ID PATH), run utena work done ID --reason 'END LINE', end your turn with that line.
@@ -44,7 +44,7 @@ Checkouts are git worktrees; their git directory is outside the agent sandbox. `
 - `work assign` says "agent NAME is not in workspace WS on the utena server": it was not made with `agent new`.
 
 ## Clean up and restart (ends things for good: only when the user or your brief says so)
-Restart: `utena agent stop WS.NAME && utena agent resume WS.NAME`. Fresh: `utena agent rm WS.NAME` (frees its tasks; exit 3 if gone: harmless), then `utena agent new WS.NAME [--tag TAG]...`.
+Restart: `utena agent stop WS.NAME && utena agent resume WS.NAME`. Fresh: `utena agent rm WS.NAME` (frees its tasks; exit 3 if gone: harmless), then `utena agent new WS.NAME [--tag TAG]... [--task ID]` and assign its other tasks again.
 
 For good:
 1. Keep what matters: plans and docs live in the workspace's docs folder and go with it. `utena workspace cp WS: DST:` copies docs between workspaces (both sides `WS:PATH`, PATH inside docs, never `WS:docs` or `WS:.`). Check it with `ls ~/utena/workspaces/WS/docs`.
