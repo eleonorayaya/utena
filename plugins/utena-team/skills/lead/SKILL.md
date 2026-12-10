@@ -7,6 +7,7 @@ description: How the lead of a team of agents splits a goal into tasks, runs the
 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
+- Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
 - Run independent tasks in parallel. A task that touches the same files as another waits for it.
 - Watch every agent you start, and answer its prompts yourself.
 - Tell the person only what needs them: a decision, a review, a blocked task.

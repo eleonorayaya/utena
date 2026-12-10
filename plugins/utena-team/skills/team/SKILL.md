@@ -9,7 +9,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 ## Who does what
 
-- **Lead**: holds the goal. Splits it into tasks, starts the agents, gives each its task, answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
+- **Lead**: holds the goal. Splits it into tasks, starts the agents, gives each its task by assigning it to that agent before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task, as its approver: approves it, or sends it back with what to change.
 - **Designer**: writes a short spec, only for a change that needs design.

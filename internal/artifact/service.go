@@ -82,7 +82,7 @@ func (s *Service) Add(ctx context.Context, c assignment.Caller, item, name, ctyp
 	if _, err := s.assignments.Item(ctx, c, item); err != nil {
 		return api.Artifact{}, err
 	}
-	if err := s.assignments.PermitWork(ctx, c, "artifact new", item); err != nil {
+	if err := s.assignments.PermitAttach(ctx, c, item); err != nil {
 		return api.Artifact{}, err
 	}
 	key := model.NewID()
