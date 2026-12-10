@@ -3,7 +3,7 @@
 Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts.
 
 ## Do your task
-1. `utena work take ID` claims the task in your brief or start message (harmless if already yours) and prints `ID<TAB>TITLE`. A bare `utena work take` works only for an agent started with `--tag`. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" while `work show` says you hold it: go on.
+1. `utena work take ID` claims the task in your brief or start message (harmless if already yours) and prints `ID<TAB>TITLE`. Tasks come by `work assign`; a bare `utena work take` is refused. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" while `work show` says you hold it: go on.
 2. `utena work show ID`: the notes say what to do and where.
 3. Progress: `utena work note ID 'one line'`. A newline is refused (exit 2): split into several notes; quote with `'\''`. `work show` numbers the notes: fix one with `utena work note ID --edit N 'new line'`, drop it with `--rm N` (later numbers move up; a number with no note is exit 2).
 4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'END LINE'` (one line, at most about 255 characters; detail in notes). Use the end line the notes ask for (else a short outcome such as `DONE`) and end your turn with it. With an approver the task waits as `approval` until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Approver `none`: done closes it. Open subtasks block it. Done is how whoever gave you the task learns you finished: a line in your pane is not.
@@ -18,9 +18,9 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 
 ## Hand out work
 1. Give the goal to a workspace first: `utena work assign GOAL WS.NAME`. Otherwise assigning its task fails ("ID is inside GOAL; give the goal").
-2. Then the task: `utena work assign TASK WS.NAME`, to an agent started with `utena agent new` (a bare pane is "not in workspace WS on the utena server"), or `person:NAME` or `me`. A subagent of your own tool (Agent/Task) is not a utena agent: nothing tracks it.
+2. Then the task: `utena work assign TASK WS.NAME`, to an agent started with `utena agent new`, or `person:NAME` or `me`. A subagent of your own tool (Agent/Task) is not a utena agent: nothing tracks it.
 3. Refusals: "it is a goal, not a task" (a goal goes to a workspace, no NAME); "it waits for ID" (close that first); "its status is in_progress" (`utena work release ID` gives a task, or a goal from its workspace, back).
-4. Message the agent its task id only (agents skill). An agent sees only the goals given to its workspace.
+4. Then message the agent its task id (agents skill): it can take only what is assigned to it, and sees only its workspace's goals.
 
 ## Review
 What waits for you as approver: `utena work ls --approver me --state done`. Read the notes and artifacts (`utena artifact get ID NAME`), then `work approve ID` or `work send-back` as above. A decision for a person is a task with `--approver person:NAME`.
@@ -38,13 +38,13 @@ Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: th
 - A pull request your task asks for is a draft (`gh pr create --draft`); whoever asked marks it ready.
 
 ## Grants (only when the user asks)
-The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Copy a held grant with `utena grant new PRINCIPAL GRANT` (PRINCIPAL as above; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on. `utena grant check` (or `--json`) lists the grants today's items need (the assignee's `work`, approver's `approve`, creator's `manage`, a goal lead's `create` and `work` under it) as `ok` or `WOULD REFUSE` (with the `grant new` that fixes it), exit 1 if any would. Creating needs `create` on the project or parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `move`, `cancel`, and `release` of another's need `work:ID:manage` (`move` also `create` on the target); `release` of yours needs `work`; `edit --after B` needs nothing on B. Under `--permissions log` (the default) a missing grant is only logged.
+The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Copy a held grant with `utena grant new PRINCIPAL GRANT` (PRINCIPAL as above; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on. `utena grant check` (or `--json`) lists the grants today's items need (the assignee's `work`, approver's `approve`, creator's `manage`, a goal lead's `create` and `work` under it) and ready tagged tasks no one is assigned, as `ok` or `WOULD REFUSE` (with the command that fixes it), exit 1 if any would. Creating needs `create` on the project or parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `move`, `cancel`, and `release` of another's need `work:ID:manage` (`move` also `create` on the target); `release` of yours needs `work`; `edit --after B` needs nothing on B. Under `--permissions log` (the default) a missing grant is only logged.
 
 ## Cancel a task or move a goal (only when the user asks)
 - `utena work cancel ID --reason 'WHY'` closes an open or held task without approval; needs `manage` on it. `utena work close ID --force` is the older spelling.
 - `utena work move ID -p PROJECT` moves a goal to another project.
 
 ## Failure modes
-- `utena work done ID 'text'`: `exactly one ID is required`; use `--reason 'text'`. `work approve` exit 1: not marked done, or not your approval. `work close ID` is the older spelling of done.
+- `utena work done ID 'text'`: `exactly one ID is required`; use `--reason 'text'`. `work approve` exit 1: not marked done, or not your approval.
 - Exit 4 `context deadline exceeded`: retry once, then outside the sandbox. `rejected the token`: tell the user (`utena login` or `utena config set token`).
 - Exit 3 on `work show`: wrong id (tasks are ut-abc.N, subtasks ut-abc.N.M).

@@ -97,6 +97,94 @@ func (s *Service) GrantCheck(ctx context.Context) (api.GrantCheckResponse, error
 		}
 		out.Lines = append(out.Lines, line)
 	}
+	tagged, err := s.takeByTag(ctx, items)
+	if err != nil {
+		return api.GrantCheckResponse{}, err
+	}
+	out.Lines = append(out.Lines, tagged...)
+	out.Refuse += len(tagged)
+	return out, nil
+}
+
+// takeByTag is a line for each ready task with a tag and no assignee in a goal given to a workspace: an
+// agent tagged for it would try to take it, which take refuses whatever it holds. items are in ID order.
+func (s *Service) takeByTag(ctx context.Context, items []work.Item) ([]api.GrantCheckLine, error) {
+	var tasks []work.Item
+	for _, it := range items {
+		// bd list gives no dependency's status, so what it waits for is read from bd ready below.
+		bare := it
+		bare.Dependencies = nil
+		if it.Type == "task" && it.Assignee == "" && bare.NotReady() == "" && len(it.Tags()) > 0 {
+			tasks = append(tasks, it)
+		}
+	}
+	if len(tasks) == 0 {
+		return nil, nil
+	}
+	ready, err := s.work.ReadyTasks(ctx)
+	if err != nil {
+		return nil, work.AppError(err)
+	}
+	isReady := map[string]bool{}
+	for _, it := range ready {
+		isReady[it.ID] = true
+	}
+	tasks = slices.DeleteFunc(tasks, func(it work.Item) bool { return !isReady[it.ID] })
+	if len(tasks) == 0 {
+		return nil, nil
+	}
+	type agent struct {
+		principal string
+		goals     []api.Goal
+		tags      []string
+	}
+	workspaces, err := s.roster.ListWorkspaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var given []api.Goal
+	var agents []agent
+	for _, w := range workspaces {
+		goals, err := s.List(ctx, w.Name)
+		if err != nil {
+			return nil, err
+		}
+		if len(goals) == 0 {
+			continue
+		}
+		given = append(given, goals...)
+		list, err := s.roster.ListAgents(ctx, w.Name)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range list {
+			agents = append(agents, agent{principal: w.Name + "." + a.Name, goals: goals, tags: a.Tags})
+		}
+	}
+	var out []api.GrantCheckLine
+	for _, it := range tasks {
+		if !work.InScope(it.ID, given) {
+			continue
+		}
+		tags := it.Tags()
+		var matched []string
+		for _, a := range agents {
+			if work.InScope(it.ID, a.goals) && slices.ContainsFunc(tags, func(t string) bool { return slices.Contains(a.tags, t) }) {
+				matched = append(matched, a.principal)
+			}
+		}
+		principal, target := "tag:"+tags[0], "WS.NAME"
+		if len(matched) == 1 {
+			principal, target = matched[0], matched[0]
+		}
+		out = append(out, api.GrantCheckLine{
+			Principal: principal,
+			Grant:     "take by tag",
+			Why:       fmt.Sprintf("%s has tag %s and no assignee", it.ID, strings.Join(tags, ",")),
+			Status:    api.GrantCheckRefuse,
+			Fix:       fmt.Sprintf("utena work assign %s %s", it.ID, target),
+		})
+	}
 	return out, nil
 }
 

@@ -61,7 +61,7 @@ If `utena` is not found, or `utena skill show agents` fails, utena is missing or
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -105,6 +105,7 @@ description: How the lead of a team of agents splits a goal into tasks, runs the
 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
+- Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
 - Run independent tasks in parallel. A task that touches the same files as another waits for it.
 - Watch every agent you start, and answer its prompts yourself.
 - Tell the person only what needs them: a decision, a review, a blocked task.
@@ -137,7 +138,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 ## Who does what
 
-- **Lead**: holds the goal. Splits it into tasks, starts the agents, gives each its task, answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
+- **Lead**: holds the goal. Splits it into tasks, starts the agents, gives each its task by assigning it to that agent before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task, as its approver: approves it, or sends it back with what to change.
 - **Designer**: writes a short spec, only for a change that needs design.
