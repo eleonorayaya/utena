@@ -713,13 +713,22 @@ func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error
 	return []api.WorkItem{}, nil
 }
 
+// ReleaseWork gives an item back. Its assignee gives back its own with work:ID:work, the inverse of
+// being assigned; anyone else needs work:ID:manage.
 func (s *Service) ReleaseWork(ctx context.Context, c Caller, id string) error {
-	if err := s.permit(ctx, c, "release", id, workNeed("manage", id)); err != nil {
-		return err
+	if err := work.ValidateID(id); err != nil {
+		return work.AppError(err)
 	}
 	it, err := s.work.Show(ctx, c.Actor, id)
 	if err != nil {
 		return work.AppError(err)
+	}
+	action := "manage"
+	if it.Assignee != "" && it.Assignee == c.Actor {
+		action = "work"
+	}
+	if err := s.permit(ctx, c, "release", id, workNeed(action, id)); err != nil {
+		return err
 	}
 	switch it.Type {
 	case "task":
