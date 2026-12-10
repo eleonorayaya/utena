@@ -74,6 +74,10 @@ func (m *tuiModel) crumbs() []string {
 		if m.docFrom == screenGoal {
 			return append(m.goalTrail(m.goalItem.wait.id, m.goalItem.wait.title), name)
 		}
+		// A file attached to the goal hangs under the goal, however it was opened.
+		if g := m.item.wait.goal; m.doc.art != nil && g.ID != "" && m.doc.art.Item == g.ID {
+			return append(m.goalTrail(g.ID, g.Title), name)
+		}
 		return append(m.itemTrail(), name)
 	}
 	return nil

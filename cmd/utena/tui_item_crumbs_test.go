@@ -197,3 +197,26 @@ func TestTUIItem_DMarksAToDoDoneAndPPausesWithAReason(t *testing.T) {
 	drive(m2, press(m2, "y"))
 	assert.Equal(t, [][3]string{{"ut-l1.2", "pause", "waiting for the vendor"}}, f2.answers)
 }
+
+func TestTUICrumbs_AFileAttachedToTheGoalHangsUnderTheGoalAndOneOnTheItemUnderTheItem(t *testing.T) {
+	t.Parallel()
+	build := func(gate, goal string) []api.Artifact {
+		return []api.Artifact{
+			{Item: gate, Name: "plan.md", Version: 1, ContentType: "text/markdown", Size: 10},
+			{Item: goal, Name: "goal-notes.md", Version: 1, ContentType: "text/markdown", Size: 10},
+		}
+	}
+	m, _ := artifactModel(t, build, map[string]string{"plan.md@1": "# plan", "goal-notes.md@1": "# notes"})
+	itemTrail := strings.Join(m.itemTrail(), tuiCrumbSep)
+	settle(m, press(m, "1"))
+	require.Equal(t, screenDoc, m.screen)
+	assert.Equal(t, strings.Join(m.crumbs(), tuiCrumbSep), itemTrail+tuiCrumbSep+"plan.md")
+	settle(m, press(m, "esc"))
+	settle(m, press(m, "2"))
+	require.Equal(t, screenDoc, m.screen)
+	got := m.crumbs()
+	require.GreaterOrEqual(t, len(got), 2)
+	assert.Equal(t, "goal-notes.md", got[len(got)-1])
+	assert.Equal(t, m.item.wait.goal.Title, got[len(got)-2], "project › goal › file: the item is not in it")
+	assert.NotContains(t, got, m.item.wait.title)
+}
