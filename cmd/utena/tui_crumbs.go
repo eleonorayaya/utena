@@ -130,7 +130,11 @@ func tuiMiddle(s string, w int) string {
 }
 
 func (m *tuiModel) crumbLine(p palette, w int) string {
-	segs := tuiCutCrumbs(m.crumbs(), w)
+	right := ""
+	if m.screen == screenDoc {
+		right = m.docRange()
+	}
+	segs := tuiCutCrumbs(m.crumbs(), w-ansi.StringWidth(right)-1)
 	var b strings.Builder
 	b.WriteString(" ")
 	for i, s := range segs {
@@ -141,5 +145,9 @@ func (m *tuiModel) crumbLine(p palette, w int) string {
 			b.WriteString(p.fg(p.muted).Render(s + tuiCrumbSep))
 		}
 	}
-	return ansi.Truncate(b.String(), w, "")
+	if right == "" {
+		return ansi.Truncate(b.String(), w, "")
+	}
+	left := ansi.Truncate(b.String(), max(w-ansi.StringWidth(right)-1, 0), "")
+	return left + strings.Repeat(" ", max(w-ansi.StringWidth(left)-ansi.StringWidth(right)-1, 1)) + p.fg(p.muted).Render(right)
 }

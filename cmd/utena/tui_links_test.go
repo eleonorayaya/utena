@@ -143,7 +143,7 @@ func TestTUILinks_TabOnASignOffWithOneLinkDoesNothingAndItsAnswerKeysStillWork(t
 	assert.Equal(t, screenItem, m.screen)
 	assert.Equal(t, ansKeys, m.item.ans.mode)
 	press(m, "a")
-	assert.Equal(t, ansText, m.item.ans.mode)
+	assert.Equal(t, ansEditing, m.item.ans.mode, "a opens the editor")
 }
 
 func TestTUILinks_YCopiesTheSelectedLinkWithOSC52(t *testing.T) {

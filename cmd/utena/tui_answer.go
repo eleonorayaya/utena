@@ -26,8 +26,8 @@ const (
 	ansDone
 	ansGone
 	ansNoAction
-	// ansNote is the one-line prompt of a margin note in the viewer; it types into the answer text.
-	ansNote
+	// ansEditing waits for $VISUAL or $EDITOR to return the text of an approve or send-back.
+	ansEditing
 )
 
 type ansAfter int
@@ -74,6 +74,26 @@ func (a *tuiAnswer) start(choice string, withText bool) {
 	if withText {
 		a.mode = ansText
 	}
+}
+
+// startEditor is a or c: the text of the answer is written in the editor.
+func (a *tuiAnswer) startEditor(choice string) {
+	a.choice, a.withText, a.text, a.err = choice, false, "", ""
+	a.noteOptional = choice == tuiAnswerApproved
+	a.mode = ansEditing
+}
+
+// answerEditCmd opens the editor on the draft notes when a or c waits for it.
+func (m *tuiModel) answerEditCmd() tea.Cmd {
+	a := &m.item.ans
+	if a.mode != ansEditing {
+		return nil
+	}
+	if m.src.edit == nil {
+		a.mode, a.err = ansKeys, "No editor to write the answer in"
+		return nil
+	}
+	return m.src.edit(m.ctx, m.editorName(), m.notesText())
 }
 
 func (a *tuiAnswer) add(s string) {
@@ -137,7 +157,7 @@ func (m *tuiModel) answerTyping() bool {
 }
 
 func (m *tuiModel) answerLocked() bool {
-	return m.screen == screenItem && slices.Contains([]ansMode{ansConfirm, ansSending, ansChecking}, m.item.ans.mode)
+	return m.screen == screenItem && slices.Contains([]ansMode{ansConfirm, ansSending, ansChecking, ansEditing}, m.item.ans.mode)
 }
 
 func (m *tuiModel) answerStart(k tea.KeyPressMsg) bool {
@@ -148,11 +168,9 @@ func (m *tuiModel) answerStart(k tea.KeyPressMsg) bool {
 	kind := m.item.wait.kind
 	switch {
 	case key.Matches(k, m.keys.approve) && kind == kindApproval:
-		a.start(tuiAnswerApproved, true)
-		a.text = m.notesText(m.item.wait.id)
+		a.startEditor(tuiAnswerApproved)
 	case key.Matches(k, m.keys.changes) && kind == kindApproval:
-		a.start(tuiAnswerChanges, true)
-		a.text = m.notesText(m.item.wait.id)
+		a.startEditor(tuiAnswerChanges)
 	case key.Matches(k, m.keys.done) && kind == kindAsk:
 		a.start(tuiAnswerDone, true)
 	case key.Matches(k, m.keys.pause):
@@ -170,14 +188,6 @@ func (m *tuiModel) answerTextKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case key.Matches(k, m.keys.confirm):
 		a.text = strings.TrimSpace(a.text)
-		if a.mode == ansNote {
-			if a.text == "" {
-				m.docErr = "Write a line first"
-			} else {
-				m.addNote()
-			}
-			return m, nil
-		}
 		if a.text == "" && !a.noteOptional {
 			a.err = "Write a line first"
 			return m, nil
@@ -207,10 +217,22 @@ func (m *tuiModel) editAnswer() tea.Cmd {
 
 func (m *tuiModel) editReply(msg tuiEditMsg) {
 	a := &m.item.ans
-	if (m.screen != screenItem || a.mode != ansText) && !m.noteTyping() {
+	if m.screen != screenItem || (a.mode != ansText && a.mode != ansEditing) {
 		return
 	}
 	text := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(strings.ToValidUTF8(msg.text, ""), "\r\n", "\n"), "\r", "\n"))
+	if a.mode == ansEditing {
+		// a and c: what was saved is the answer; the confirm shows the command it runs.
+		switch {
+		case msg.err != nil:
+			a.mode, a.err = ansKeys, "The editor failed: "+tuiSafeText(msg.err.Error())
+		case text == "" && !a.noteOptional:
+			a.mode, a.err = ansKeys, "The editor left nothing: write why to send it back"
+		default:
+			a.text, a.mode = tuiCleanText(text), ansConfirm
+		}
+		return
+	}
 	switch {
 	case msg.err != nil:
 		a.err = "The editor failed: " + tuiSafeText(msg.err.Error())
@@ -249,8 +271,8 @@ func (m *tuiModel) sendAnswer() tea.Cmd {
 
 func (m *tuiModel) answerReply(msg tuiAnswerMsg) tea.Cmd {
 	a := &m.item.ans
-	if msg.err == nil {
-		delete(m.notes, msg.id)
+	if msg.err == nil && (a.choice == tuiAnswerApproved || a.choice == tuiAnswerChanges) {
+		m.notes = nil
 	}
 	if m.screen != screenItem || msg.id != m.item.wait.id || a.mode != ansSending {
 		return nil
@@ -325,7 +347,10 @@ func (m *tuiModel) answerChecked(msg tuiShowMsg) (bool, tea.Cmd) {
 			a.mode = ansNoAction
 		}
 	case afterBad:
-		a.mode = ansText
+		a.mode = ansKeys
+		if a.withText {
+			a.mode = ansText
+		}
 	case afterMissing:
 		a.mode = ansGone
 	default:
@@ -369,7 +394,7 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 		return [][][2]string{{{"⏎", "review the answer"}, {"esc", "back"}}, {{"⏎", "review"}, {"esc", "back"}}}
 	case ansConfirm:
 		return [][][2]string{{{"y", "send the answer"}, {"esc", "back"}}}
-	case ansSending, ansChecking:
+	case ansSending, ansChecking, ansEditing:
 		return [][][2]string{{hint(m.keys.quit)}}
 	case ansDone:
 		var first [][2]string

@@ -1,24 +1,24 @@
  utena  Home  Goals                                         3 to approve  14:33 
- demo › Login discovery › Find the login ser…he server address? › login-plan.md
-/work/docs/login-plan.md ──────────────────────────────── lines 1-20 of 27 · 74%
-
-   Login discovery plan
-
-  The client finds the login server from the server address, so a user types
-  one value instead of two.
-
-  ## Rules
-
-  • The server address is the only required setting.
-  • A path in the address is kept; the login server is looked up from its host.
-  • The stricter of the two bypass lists wins.
-
-  ## Settings
-
-   Name   │ Meaning                   │ Defau… │ Notes
-  ────────┼───────────────────────────┼────────┼──────────────────────────────
-   server │ the address a user types  │ requir │ a host, or a host and a
-          │                           │ ed     │ path, long enough to run
-          │                           │        │ past an 80-column screen
-   bypass │ hosts that skip the       │ none   │ the stricter list wins
- ↑↓ scroll • ←→ sideways • / search • m note • esc back • ? help • q quit
+ demo › Login discovery › Find the logi…ver address? › login-plan.md 1-21 of 28
+›  
+      Login discovery plan
+   
+     The client finds the login server from the server address, so a user
+     types one value instead of two.
+   
+     ## Rules
+   
+     • The server address is the only required setting.
+     • A path in the address is kept; the login server is looked up from its
+     host.
+     • The stricter of the two bypass lists wins.
+   
+     ## Settings
+   
+      Name   │ Meaning                   │ Defau… │ Notes
+     ────────┼───────────────────────────┼────────┼───────────────────────────
+      server │ the address a user types  │ requir │ a host, or a host and a
+             │                           │ ed     │ path, long enough to run
+             │                           │        │ past an 80-column screen
+      bypass │ hosts that skip the       │ none   │ the stricter list wins
+ j/k line • ctrl-f/b page • / n/N search • m note • esc back • ? help • q quit
