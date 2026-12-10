@@ -26,12 +26,11 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 What waits for you as approver: `utena work ls --approver me --state done`. Read the notes and artifacts (`utena artifact get ID NAME`), then `work approve ID` or `work send-back` as above. A decision for a person is a task with `--approver person:NAME`.
 
 ## Waiting for work
-Don't poll. `utena work watch` (`--state ready`, `-p PROJECT`, `--tag TAG`) prints items as they appear or change and never ends; `--once` exits 0 after the first event. Run it in the background with a time limit and act when it exits:
+Don't poll. `utena work watch` (`--assignee me`, `--state ready`, `-p PROJECT`, `--tag TAG`) prints items as they appear or change and never ends; `--once` exits 0 after the first event. Run it in the background with a time limit and act when it exits:
 
-    sh -c 'utena work watch --once --mine --state ready & w=$!; (sleep 600; kill $w 2>/dev/null) & s=$!; wait $w; r=$?; kill $s 2>/dev/null; exit $r'
+    sh -c 'utena work watch --once --assignee me & w=$!; (sleep 600; kill $w 2>/dev/null) & s=$!; wait $w; r=$?; kill $s 2>/dev/null; exit $r'
 
-Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop. Exit 2 repeats forever ("this agent has no tags": leave out `--mine`).
-
+Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop.
 ## Finishing a goal
 - `utena work done GOAL` once its tasks are done; its approver approves. To cancel an open or held task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
 - A closed goal stays given to its workspace: `utena work release GOAL` before removing the workspace.

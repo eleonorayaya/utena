@@ -28,6 +28,7 @@ func init() {
 		assert.Equal(t, [][]string{e.BdCall(osActor(t), "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`)}, e.BdCalls())
 	})
 
+	// Log: the create metadata shape; work new --link under enforce runs in daily_flows_test.go.
 	addLog("links: work new of a task puts the links in the create metadata", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", `[{"id":"ut-1","title":"G","status":"open","issue_type":"epic","labels":["project:alpha"]}]`, "", 0)
 		e.Shim.ReplyFor("create", "ut-1.1\n", "", 0)
@@ -40,6 +41,7 @@ func init() {
 		assert.Equal(t, e.BdCall(osActor(t), "create", "--title=T", "-t", "task", "--parent", "ut-1", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent", "--metadata", `{"links":["https://a.example/1"]}`), calls[1])
 	})
 
+	// Log: the one-update rule; work edit --link under enforce runs in daily_flows_test.go.
 	addLog("links: work edit removes then adds and writes the whole array in one update", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", linkedTaskJSON, "", 0)
 
@@ -53,6 +55,7 @@ func init() {
 		}, e.BdCalls())
 	})
 
+	// Log: the duplicate and absent link rule.
 	addLog("links: a duplicate link is ignored and removing an absent one is not an error", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", linkedTaskJSON, "", 0)
 

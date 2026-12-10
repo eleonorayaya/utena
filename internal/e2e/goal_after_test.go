@@ -39,6 +39,7 @@ func init() {
 		}, e.BdCalls())
 	})
 
+	// Log: the wait-for-itself refusals.
 	addLog("goal after: a goal cannot wait for itself or its own tasks (exit 1) or a gate given an after (exit 2)", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", goalTwo, "", 0)
 		for _, own := range []string{"ut-2", "ut-2.1", "ut-2.1.4"} {
@@ -59,6 +60,7 @@ func init() {
 		}
 	})
 
+	// Log: a bare take's order rule (enforce refuses a bare take by rule).
 	addLog("goal after: a task of a waiting goal is not taken until the awaited goal closes", func(t *testing.T, e *env) {
 		e.Shim.ReplyWhen([]string{"show", "ut-2.1"}, taskOne, "", 0)
 		e.Shim.ReplyWhen([]string{"show", "ut-2"}, goalTwo, "", 0)

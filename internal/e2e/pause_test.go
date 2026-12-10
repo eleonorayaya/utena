@@ -17,6 +17,7 @@ const (
 )
 
 func init() {
+	// Log: the gate shape; pausing a task under enforce runs in daily_flows_test.go.
 	addLog("pause: a task is paused with one pause gate that blocks it", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", openTaskJSON, "", 0)
 		e.Shim.ReplyFor("gate", `{"id":"ut-g5"}`, "", 0)
@@ -31,6 +32,7 @@ func init() {
 		}, e.BdCalls())
 	})
 
+	// Log: the gate shape; pausing a goal under enforce runs in daily_flows_test.go.
 	addLog("pause: a goal is paused the same way", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", goalOnlyJSON, "", 0)
 		e.Shim.ReplyFor("gate", `{"id":"ut-g6"}`, "", 0)
@@ -57,6 +59,7 @@ func init() {
 		assert.Empty(t, e.BdCalls())
 	})
 
+	// Log: the one-pause rule.
 	addLog("pause: a paused item is paused once and a human wait does not count", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", pausedTaskJSON, "", 0)
 		e.Shim.ReplyWhen([]string{"show", "ut-g5"}, pauseGateJSON, "", 0)
@@ -79,6 +82,7 @@ func init() {
 		assert.Equal(t, "ut-g7\n", res.Stdout)
 	})
 
+	// Log: the closed and unknown item refusals.
 	addLog("pause: a closed item and an unknown item are refused", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", closedTaskJSON, "", 0)
 
@@ -133,6 +137,7 @@ func init() {
 		assert.Equal(t, e.BdCall(osActor(t), "blocked", "--json", "--readonly"), calls[0])
 	})
 
+	// Log: the gate close; resume of a task and a goal under enforce runs in daily_flows_test.go.
 	addLog("pause: resume closes the open pause gate with the reason", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", pausedTaskJSON, "", 0)
 		e.Shim.ReplyWhen([]string{"show", "ut-g5"}, pauseGateJSON, "", 0)
@@ -145,6 +150,7 @@ func init() {
 		assert.Equal(t, e.BdCall(osActor(t), "close", "ut-g5", "--reason=the vendor answered"), calls[len(calls)-1])
 	})
 
+	// Log: the not-paused refusal.
 	addLog("pause: resume of an item that is not paused exits 1 and closes nothing", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", openTaskJSON, "", 0)
 

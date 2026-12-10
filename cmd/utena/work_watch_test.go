@@ -307,18 +307,34 @@ func TestWorkWatch_UsageErrors(t *testing.T) {
 	}
 }
 
-func TestWorkWatch_MineFirstPollOnlyRecordsABaseline(t *testing.T) {
+func TestWorkWatch_AssigneeFirstPollMatchesAreEvents(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"--mine"}, {"--assignee", "me"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Parallel()
+			p := newProjectWorld(t, "host-a")
+			mine := append(append([]string{}, plainList...), "--assignee", "owner")
+			p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress")), "", 0)
+			w := p.watch(args...)
+			w.waitOut(taskCells("ut-1.1", "in_progress"))
+			w.afterMorePolls()
+			w.waitOut(taskCells("ut-1.1", "in_progress"))
+
+			p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress"), task("ut-1.2", "in_progress")), "", 0)
+
+			w.waitOut(taskCells("ut-1.1", "in_progress") + taskCells("ut-1.2", "in_progress"))
+			assert.Equal(t, 5, w.stop())
+		})
+	}
+}
+
+func TestWorkWatch_AssigneeWithStateDoneFirstPollOnlyRecordsABaseline(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
-	mine := append(append([]string{}, plainList...), "--assignee", "owner")
-	p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress")), "", 0)
-	w := p.watch("--mine")
+	p.shim.ReplyFor("list", list(task("ut-1.1", "in_progress")), "", 0)
+	w := p.watch("--assignee", "me", "--state", "done")
 	w.afterMorePolls()
 	w.waitOut("")
-
-	p.shim.ReplyWhen(mine, list(task("ut-1.1", "in_progress"), task("ut-1.2", "in_progress")), "", 0)
-
-	w.waitOut(taskCells("ut-1.2", "in_progress"))
 	assert.Equal(t, 5, w.stop())
 }
 

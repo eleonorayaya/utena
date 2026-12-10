@@ -28,6 +28,7 @@ func init() {
 		assert.Empty(t, e.BdCalls(), "a refused flag reaches no store")
 	})
 
+	// Log: the attach, mark and close writes; the same under enforce runs in daily_flows_test.go.
 	addLog("signoff removal: a doc attached to a task as an artifact, the task marked done, shows in to approve, and approve closes it", func(t *testing.T, e *env) {
 		who := osActor(t)
 		doc := filepath.Join(e.tmp, "plan.md")

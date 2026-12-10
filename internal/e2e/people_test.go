@@ -35,6 +35,7 @@ func callsOf(e *env, verb string) [][]string {
 }
 
 func init() {
+	// Log: the unknown person refusal.
 	addLog("people: assign refuses a person the server does not know, with no bd call", func(t *testing.T, e *env) {
 		for _, args := range [][]string{
 			{"work", "assign", "ut-1.2", "person:nobody"},
@@ -48,6 +49,7 @@ func init() {
 		assert.Empty(t, e.BdCalls())
 	})
 
+	// Log: the agent-as-person refusal.
 	addLog("people: assign refuses an agent as a person and still gives it work by its own name", func(t *testing.T, e *env) {
 		seedAgent(t, e, "ws", "impl")
 		for _, args := range [][]string{
@@ -68,6 +70,7 @@ func init() {
 		assert.Equal(t, [][]string{{"ws.impl", "ut-1.2", "--claim"}}, callsOf(e, "update"))
 	})
 
+	// Log: the claim as the person; assign to a known person under enforce runs in daily_flows_test.go.
 	addLog("people: assign to a known person claims the task as them", func(t *testing.T, e *env) {
 		know(t, e, "ann", "")
 		e.Shim.ReplyFor("show", unheldTaskJSON, "", 0)
@@ -94,6 +97,7 @@ func init() {
 		assert.NotContains(t, after.Stdout, uuid)
 	})
 
+	// Log: the unassign writes; its manage need is in manage_checks_test.go.
 	addLog("people: unassign clears a wrong holder as the stored holder, notes why and closes nothing", func(t *testing.T, e *env) {
 		who := osActor(t)
 		e.Shim.ReplyFor("show", strings.Replace(heldTaskJSON("person:ann"), `"labels":[`, `"labels":["stuck",`, 1), "", 0)
@@ -111,6 +115,7 @@ func init() {
 		assert.Empty(t, callsOf(e, "close"))
 	})
 
+	// Log: nothing held is exit 1.
 	addLog("people: unassign of an item nobody holds exits 1", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", unheldTaskJSON, "", 0)
 
@@ -121,6 +126,7 @@ func init() {
 		assert.Empty(t, callsOf(e, "unclaim"))
 	})
 
+	// Log: the agent-cannot-unassign rule.
 	addLog("people: an agent cannot unassign", func(t *testing.T, e *env) {
 		asImpl(t, e)
 		e.Shim.ReplyFor("show", heldTaskJSON("person:ann"), "", 0)
@@ -132,6 +138,7 @@ func init() {
 		assert.Empty(t, callsOf(e, "unclaim"))
 	})
 
+	// Log: the not-holder release refusal.
 	addLog("people: release by someone who is not the holder names the holder and unclaims nothing", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", heldTaskJSON("person:ann"), "", 0)
 

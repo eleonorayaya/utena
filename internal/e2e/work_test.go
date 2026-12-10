@@ -35,6 +35,7 @@ func init() {
 		assert.Contains(t, res.Stdout, `"id":"ut-1"`)
 	})
 
+	// Log: the note numbering; --edit and --rm under enforce run in daily_flows_test.go.
 	addLog("work note edits and removes a note by its number in work show", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", `[{"id":"ut-1.1","title":"T","issue_type":"task","status":"open","notes":"first\nsecond\nthird"}]`, "", 0)
 

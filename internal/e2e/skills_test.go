@@ -27,6 +27,7 @@ func init() {
 		assert.Empty(t, e.BdCalls())
 	})
 
+	// Log: the flow's bd writes; the same flow under enforce, with the spec's grants, runs in daily_flows_test.go.
 	addLog("skills: the finish-and-approve flow the work guide teaches runs", func(t *testing.T, e *env) {
 		who := osActor(t)
 		doc := filepath.Join(e.tmp, "result.md")
