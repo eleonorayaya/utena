@@ -47,6 +47,7 @@ type tuiKeys struct {
 	yes        key.Binding
 	editNote   key.Binding
 	removeNote key.Binding
+	noteAdd    key.Binding
 }
 
 func newTuiKeys() tuiKeys {
@@ -95,6 +96,7 @@ func newTuiKeys() tuiKeys {
 		yes:        key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "send, at the confirm")),
 		editNote:   key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit a note")),
 		removeNote: key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "remove a note")),
+		noteAdd:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "add a note")),
 	}
 }
 
@@ -107,7 +109,7 @@ func (k tuiKeys) goalsHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) goalHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.docs, k.filter}, {k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.docs, k.filter}, {k.noteAdd, k.editNote, k.removeNote, k.linkNext}, {k.back, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) itemHelp() [][]key.Binding {

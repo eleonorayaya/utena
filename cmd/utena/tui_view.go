@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -8,6 +9,8 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/eleonorayaya/utena/internal/api"
 )
 
 const tuiWideWidth = 100
@@ -202,10 +205,27 @@ func (m *tuiModel) hintsLine(p palette) string {
 		}
 	case m.screen == screenGoal:
 		move, docs := [2]string{"↑↓", "move"}, hint(m.keys.docs)
+		if m.goalNoteCount() > 0 {
+			sec := [2]string{"tab", "tasks"}
+			if !m.inNotes() {
+				sec[1] = "notes"
+			}
+			notes := []([2]string){hint(m.keys.noteAdd)}
+			if m.inNotes() {
+				notes = append(notes, hint(m.keys.editNote), hint(m.keys.removeNote))
+			}
+			tries = [][][2]string{
+				core(slices.Concat([][2]string{move}, notes, [][2]string{sec, hint(m.keys.open), hint(m.keys.toggle), docs, hint(m.keys.back)})...),
+				core(slices.Concat([][2]string{move}, notes, [][2]string{sec, hint(m.keys.back)})...),
+				core(slices.Concat([][2]string{move}, notes, [][2]string{hint(m.keys.back)})...),
+				core(move, hint(m.keys.noteAdd), hint(m.keys.back)),
+			}
+			break
+		}
 		tries = [][][2]string{
-			core(move, hint(m.keys.open), hint(m.keys.toggle), docs, hint(m.keys.filter), hint(m.keys.back)),
-			core(move, hint(m.keys.open), hint(m.keys.toggle), docs, hint(m.keys.back)),
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), docs, hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), docs, hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), hint(m.keys.back)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.back)),
 			core(move, hint(m.keys.open), hint(m.keys.back)),
 		}
@@ -617,38 +637,6 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 	return out
 }
 
-const tuiGoalNotesMax = 8
-
-// goalDocs is the goal's docs: the URLs in its notes and its artifacts, one ▤ row each,
-// cut with … so the Tasks stay visible. A goal with none has no docs line.
-func (m *tuiModel) goalDocs(p palette, w, bh int) []string {
-	var rows []string
-	for _, u := range m.itemLinks(&m.goalItem) {
-		rows = append(rows, "▤ "+tuiShowName(tuiSafeText(u)))
-	}
-	rows = append(rows, m.artifactRows(p, w-2, &m.goalItem)...)
-	if len(rows) == 0 {
-		return nil
-	}
-	if limit := max(bh/3, 3); len(rows) > limit {
-		rows = append(rows[:limit-1], p.fg(p.muted).Render("…"))
-	}
-	return append(append([]string{tuiRuled(p, "DOCS", w)}, tuiIndent(rows)...), "")
-}
-
-func (m *tuiModel) goalNotes(p palette, g tuiGoal, w, bh int) []string {
-	notes := tuiNames(tuiSafeLines(g.item.Notes))
-	if strings.TrimSpace(notes) == "" {
-		return nil
-	}
-	lines := tuiIndent(tuiWrap(notes, w-4))
-	limit := min(tuiGoalNotesMax, max(bh-8, 1))
-	if len(lines) > limit {
-		lines = append(lines[:limit-1], p.fg(p.muted).Render("  …"))
-	}
-	return append(append([]string{tuiRuled(p, "NOTES", w)}, lines...), "")
-}
-
 // goalWaits is one line per open item the goal waits for, up to three, then +N.
 func (m *tuiModel) goalWaits(p palette, w int) []string {
 	var out []string
@@ -663,46 +651,153 @@ func (m *tuiModel) goalWaits(p palette, w int) []string {
 	return out
 }
 
+// goalAttachments is the goal's artifacts by file name, side by side, wrapped to the width.
+func (m *tuiModel) goalAttachments(p palette, w int) []string {
+	var names []string
+	for i, a := range m.goalItem.artifacts {
+		name := "▤ " + tuiSafeText(a.Name)
+		if i < 9 {
+			name = strconv.Itoa(i+1) + " " + name
+		}
+		if !markdownArtifact(a) {
+			name += fmt.Sprintf(" · %s", a.ContentType)
+		}
+		names = append(names, name)
+	}
+	var out []string
+	if len(names) > 0 || m.goalItem.artErr != "" {
+		out = []string{tuiRuled(p, "ATTACHMENTS", w)}
+	}
+	if m.goalItem.artErr != "" {
+		out = append(out, "   "+p.fg(p.muted).Render(tuiSafeText(m.goalItem.artErr)))
+	}
+	if len(names) == 0 {
+		return out
+	}
+	line := ""
+	for _, n := range names {
+		if line != "" && ansi.StringWidth(line)+3+ansi.StringWidth(n) > w-3 {
+			out = append(out, "   "+line)
+			line = ""
+		}
+		if line != "" {
+			line += "   "
+		}
+		line += n
+	}
+	return append(out, "   "+line)
+}
+
+// goalOwner is "owner <name or you> · runs in <workspace>": the goal's approver and its holder's
+// workspace. A part with no value is left out.
+func (m *tuiModel) goalOwner(g tuiGoal) string {
+	var parts []string
+	if ap := g.item.Approver; ap != "" && ap != "none" {
+		if who := m.you(whoName(ap)); who != "" {
+			parts = append(parts, "owner "+who)
+		}
+	}
+	if ws, _, ok := strings.Cut(g.item.Assignee, "."); ok && !strings.HasPrefix(g.item.Assignee, "person:") {
+		parts = append(parts, "runs in "+ws)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// goalNoteBlocks is each note as its own block of wrapped lines; the selected one has the mark.
+func (m *tuiModel) goalNoteBlocks(p palette, w int) [][]string {
+	var blocks [][]string
+	sel := min(m.goalNote, max(m.goalNoteCount()-1, 0))
+	for i, n := range api.NoteLines(tuiSafeLines(m.goalItem.notes)) {
+		on := m.inNotes() && i == sel
+		var lines []string
+		for j, l := range tuiWrap(tuiNames(n), w-4) {
+			lead := "   "
+			if j == 0 && on {
+				lead = p.fg(p.accent).Bold(true).Render("›") + "  "
+			}
+			if on {
+				l = p.fg(p.accent).Bold(true).Render(l)
+			}
+			lines = append(lines, lead+l)
+		}
+		blocks = append(blocks, lines)
+	}
+	return blocks
+}
+
 func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	g, ok := m.goalByID(m.goals.id)
 	if !ok {
 		return nil
 	}
-	head := " " + p.bold().Render(g.item.Title)
-	if g.open > 0 {
-		head += p.fg(p.muted).Render("  " + strconv.Itoa(g.open) + " open")
-	}
 	all := m.visTasks()
 	tasks := all[:len(all)-len(m.visPaused(g))]
 	paused := all[len(tasks):]
-	out := []string{ansi.Truncate(head, w, "…")}
-	out = append(out, m.goalWaits(p, w)...)
-	out = append(out, "")
-	out = append(out, m.goalNotes(p, g, w, bh)...)
-	out = append(out, m.goalDocs(p, w, bh)...)
-	out = append(out, tuiRuled(p, "TASKS  "+strconv.Itoa(len(tasks)), w))
-	if len(tasks) == 0 && len(paused) == 0 {
-		none := "No Tasks."
-		if m.filter != "" {
-			none = "No match."
+	var lines []string
+	selStart, selEnd := 0, 0
+	mark := func(sel bool, from int) {
+		if sel {
+			selStart, selEnd = from, len(lines)
 		}
-		return append(out, p.fg(p.muted).Render("  "+none))
 	}
-	blocks := make([][]string, len(tasks))
-	for i, t := range tasks {
-		blocks[i] = []string{m.taskLine(p, i == m.tasks.idx, w, t, "", !m.collapsed[t.item.ID])}
+	lines = append(lines, ansi.Truncate(" "+p.bold().Render(g.item.Title), w, "…"))
+	if o := m.goalOwner(g); o != "" {
+		lines = append(lines, ansi.Truncate(p.fg(p.muted).Render(" "+o), w, "…"))
 	}
-	sel := m.tasks.idx
+	lines = append(lines, m.goalWaits(p, w)...)
+	pinned := len(lines)
+	if notes := m.goalNoteBlocks(p, w); len(notes) > 0 {
+		lines = append(lines, "", tuiRuled(p, "NOTES", w))
+		sel := min(m.goalNote, len(notes)-1)
+		for i, b := range notes {
+			from := len(lines)
+			lines = append(lines, b...)
+			mark(m.inNotes() && i == sel, from)
+		}
+	}
+	if att := m.goalAttachments(p, w); len(att) > 0 {
+		lines = append(lines, "")
+		lines = append(lines, att...)
+	}
+	if len(tasks) == 0 && len(paused) == 0 && m.filter != "" {
+		lines = append(lines, "", p.fg(p.muted).Render("  No match."))
+	}
+	if len(tasks) > 0 {
+		lines = append(lines, "", tuiRuled(p, "TASKS", w))
+		for i, t := range tasks {
+			from := len(lines)
+			lines = append(lines, m.taskLine(p, !m.inNotes() && i == m.tasks.idx, w, t, "", !m.collapsed[t.item.ID]))
+			mark(!m.inNotes() && i == m.tasks.idx, from)
+		}
+	}
 	if len(paused) > 0 {
-		blocks = append(blocks, []string{tuiRuled(p, "PAUSED  "+strconv.Itoa(len(paused)), w)})
-		if sel >= len(tasks) {
-			sel++
-		}
+		lines = append(lines, "", tuiRuled(p, "PAUSED", w))
 		for j, t := range paused {
-			on := len(tasks)+j == m.tasks.idx
-			blocks = append(blocks, []string{m.workingLine(p, w, t.wait, on, tuiSeg{m.mark(on, ""), p.accent, true})})
+			on := !m.inNotes() && len(tasks)+j == m.tasks.idx
+			from := len(lines)
+			lines = append(lines, m.workingLine(p, w, t.wait, on, tuiSeg{m.mark(on, ""), p.accent, true}))
+			mark(on, from)
 		}
 	}
-	out = append(out, windowed(p, blocks, sel, 1, bh-len(out))...)
-	return out
+	if len(lines) <= bh {
+		return lines
+	}
+	// The header stays; the rest scrolls so the selected row (note or task) is in view.
+	head, body, room := lines[:pinned], lines[pinned:], bh-pinned
+	selStart, selEnd = selStart-pinned, selEnd-pinned
+	// Open at the bottom of the page, and move up only as far as the selected row needs.
+	start := max(len(body)-room, 0)
+	if selStart < start {
+		start = selStart
+	}
+	end := start + room
+	if end >= len(body) {
+		return append(slices.Clone(head), body[start:]...)
+	}
+	end--
+	if selEnd > end {
+		start += selEnd - end
+		end = selEnd
+	}
+	return append(append(slices.Clone(head), body[start:end]...), tuiMore(p, len(body)-end))
 }
