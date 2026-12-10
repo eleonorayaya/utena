@@ -22,6 +22,9 @@ const (
 
 type tuiMatch struct{ line, col, w int }
 
+// tuiGutter is the cells left of every doc line: the cursor, the note mark and a space.
+const tuiGutter = 3
+
 type tuiDoc struct {
 	path    string
 	art     *api.Artifact
@@ -36,6 +39,17 @@ type tuiDoc struct {
 	plain   []string
 	matches []tuiMatch
 	cur     int
+	// c is the cursor line; with visual set, the lines from anchor to c are the range.
+	c      int
+	visual bool
+	anchor int
+	// chord is the first key of ]n or [n while its second is awaited.
+	chord string
+	// edit is the note the editor is writing now.
+	edit *tuiNote
+	// extra is the rows of note text under each line, h the rows and tw the columns the text has.
+	extra map[int]int
+	h, tw int
 }
 
 type tuiDocMsg struct {
@@ -59,12 +73,77 @@ func (d *tuiDoc) set(md string, lines []string, width int, dark bool) {
 	}
 }
 
-func (d *tuiDoc) clamp(h, w int) {
-	d.y = max(0, min(d.y, len(d.lines)-h))
-	d.x = max(0, min(d.x, d.longest-w))
+func (d *tuiDoc) rows(i int) int { return 1 + d.extra[i] }
+
+// span is how many doc lines fit whole in the screen from line y, note text under them included.
+func (d *tuiDoc) span(y int) int {
+	n, rows := 0, 0
+	for i := y; i < len(d.lines); i++ {
+		r := d.rows(i)
+		if rows+r > d.h && n > 0 {
+			break
+		}
+		rows += r
+		n++
+	}
+	return max(n, 1)
 }
 
-func (d *tuiDoc) search(query string, h, w int) {
+// lastTop is the first line of the last full screen.
+func (d *tuiDoc) lastTop() int {
+	rows, y := 0, len(d.lines)
+	for y > 0 && rows+d.rows(y-1) <= d.h {
+		rows += d.rows(y - 1)
+		y--
+	}
+	return y
+}
+
+// forward is the line n rows below line y, at least one line on.
+func (d *tuiDoc) forward(y, n int) int {
+	rows, i := 0, y
+	for i < len(d.lines) && rows+d.rows(i) <= n {
+		rows += d.rows(i)
+		i++
+	}
+	return max(i, y+1)
+}
+
+// backward is the line n rows above line y, at least one line up.
+func (d *tuiDoc) backward(y, n int) int {
+	rows, i := 0, y
+	for i > 0 && rows+d.rows(i-1) <= n {
+		rows += d.rows(i - 1)
+		i--
+	}
+	return min(i, y-1)
+}
+
+func (d *tuiDoc) clamp() {
+	d.y = max(0, min(d.y, d.lastTop()))
+	d.c = max(0, min(d.c, len(d.lines)-1))
+	d.x = max(0, min(d.x, d.longest-d.tw))
+}
+
+// follow scrolls so the cursor line shows.
+func (d *tuiDoc) follow() {
+	d.clamp()
+	if d.c < d.y {
+		d.y = d.c
+	}
+	for d.y < d.c && d.c >= d.y+d.span(d.y) {
+		d.y++
+	}
+	d.clamp()
+}
+
+// onScreen moves the cursor to the nearest line the screen shows.
+func (d *tuiDoc) onScreen() {
+	d.clamp()
+	d.c = max(d.y, min(d.c, d.y+d.span(d.y)-1))
+}
+
+func (d *tuiDoc) search(query string) {
 	d.query = query
 	d.matches, d.cur = nil, 0
 	if query == "" {
@@ -90,38 +169,60 @@ func (d *tuiDoc) search(query string, h, w int) {
 		}
 	}
 	for i, mt := range d.matches {
-		if mt.line >= d.y {
+		if mt.line >= d.c {
 			d.cur = i
 			break
 		}
 	}
-	d.reveal(h, w)
+	d.reveal()
 }
 
-func (d *tuiDoc) step(by, h, w int) {
+func (d *tuiDoc) step(by int) {
 	if len(d.matches) == 0 {
 		return
 	}
 	d.cur = (d.cur + by + len(d.matches)) % len(d.matches)
-	d.reveal(h, w)
+	d.reveal()
 }
 
-func (d *tuiDoc) reveal(h, w int) {
+// reveal puts the cursor on the current match and scrolls to it.
+func (d *tuiDoc) reveal() {
 	if len(d.matches) == 0 {
 		return
 	}
 	mt := d.matches[d.cur]
-	if mt.line < d.y || mt.line >= d.y+h {
-		d.y = mt.line - h/2
+	d.c = mt.line
+	d.clamp()
+	if mt.line < d.y || mt.line >= d.y+d.span(d.y) {
+		d.y = d.backward(mt.line, d.h/2)
+		if mt.line == 0 {
+			d.y = 0
+		}
 	}
-	if mt.col < d.x || mt.col+mt.w > d.x+w {
-		d.x = mt.col - w/3
+	if mt.col < d.x || mt.col+mt.w > d.x+d.tw {
+		d.x = mt.col - d.tw/3
 	}
-	d.clamp(h, w)
+	d.follow()
 }
 
 func (m *tuiModel) docHeight() int {
-	return max(m.bodyHeight(m.palette())-1, 1)
+	return max(m.bodyHeight(m.palette()), 1)
+}
+
+// docTextW is the columns the doc text has: the screen less the gutter.
+func (m *tuiModel) docTextW() int { return max(m.w-tuiGutter, 1) }
+
+// layoutDoc tells the open doc the screen it is shown on and the rows its notes take.
+func (m *tuiModel) layoutDoc() {
+	d := &m.doc
+	d.h, d.tw = m.docHeight(), m.docTextW()
+	d.extra = map[int]int{}
+	p := m.palette()
+	for line, notes := range m.noteMap() {
+		for _, n := range notes {
+			d.extra[line] += len(m.noteRows(p, n))
+		}
+	}
 }
 
 func (m *tuiModel) readDocCmd(path string, art *api.Artifact, reload bool) tea.Cmd {
@@ -129,7 +230,7 @@ func (m *tuiModel) readDocCmd(path string, art *api.Artifact, reload bool) tea.C
 	if !reload {
 		m.docFrom = m.screen
 	}
-	src, ctx, gen, w, p, dark := m.src, m.ctx, m.docGen, m.w, m.palette(), m.isDark()
+	src, ctx, gen, w, p, dark := m.src, m.ctx, m.docGen, m.docTextW(), m.palette(), m.isDark()
 	return func() tea.Msg {
 		var data []byte
 		var err error
@@ -151,11 +252,11 @@ func (m *tuiModel) readDocCmd(path string, art *api.Artifact, reload bool) tea.C
 }
 
 func (m *tuiModel) rerenderCmd() tea.Cmd {
-	if m.screen != screenDoc || m.w == m.doc.width && m.isDark() == m.doc.dark {
+	if m.screen != screenDoc || m.docTextW() == m.doc.width && m.isDark() == m.doc.dark {
 		return nil
 	}
 	m.docGen++
-	gen, w, p, dark, path, md, art := m.docGen, m.w, m.palette(), m.isDark(), m.doc.path, m.doc.md, m.doc.art
+	gen, w, p, dark, path, md, art := m.docGen, m.docTextW(), m.palette(), m.isDark(), m.doc.path, m.doc.md, m.doc.art
 	return func() tea.Msg {
 		lines, err := renderFor(md, w, p, art)
 		return tuiDocMsg{gen: gen, path: path, art: art, md: md, lines: lines, width: w, dark: dark, err: err, reload: true, again: true}
@@ -179,22 +280,28 @@ func (m *tuiModel) docReply(msg tuiDocMsg) tea.Cmd {
 		return nil
 	}
 	m.renders++
-	h, w := m.docHeight(), m.w
 	if !msg.reload {
 		m.screen = screenDoc
 		m.doc = tuiDoc{path: msg.path, art: msg.art}
 	}
 	d := &m.doc
 	oldTotal := len(d.lines)
+	cursorQuote, cursor := m.noteQuote(d.c), d.c
 	d.set(msg.md, msg.lines, msg.width, msg.dark)
 	m.relocateNotes(oldTotal)
-	if msg.again && oldTotal > 0 {
-		d.y = d.y * len(d.lines) / oldTotal
+	if oldTotal > 0 && len(d.lines) > 0 {
+		// The cursor stays on the same text; a blank line keeps its place in the doc.
+		d.c = m.relocateLine(cursor, cursorQuote, oldTotal)
+		d.anchor = max(0, min(d.anchor*len(d.lines)/oldTotal, len(d.lines)-1))
+		if msg.again {
+			d.y = d.y * len(d.lines) / oldTotal
+		}
 	}
-	d.clamp(h, w)
+	m.layoutDoc()
 	if d.query != "" {
-		d.search(d.query, h, w)
+		d.search(d.query)
 	}
+	d.follow()
 	return m.rerenderCmd()
 }
 
@@ -217,52 +324,74 @@ func (m *tuiModel) leaveDoc() tea.Cmd {
 
 func (m *tuiModel) docKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &m.doc
-	h, w := m.docHeight(), m.w
+	m.layoutDoc()
+	h := d.h
+	chord := d.chord
+	d.chord = ""
+	if chord != "" && k.String() == "n" {
+		m.jumpNote(chord == "]")
+		return m, nil
+	}
 	switch {
 	case key.Matches(k, m.keys.back):
 		if d.query != "" {
-			d.search("", h, w)
+			d.search("")
+			return m, nil
+		}
+		if d.visual {
+			d.visual = false
 			return m, nil
 		}
 		return m, m.leaveDoc()
+	case k.String() == "]" || k.String() == "[":
+		d.chord = k.String()
 	case key.Matches(k, m.keys.up):
-		d.y--
+		d.c--
+		d.follow()
 	case key.Matches(k, m.keys.down):
-		d.y++
+		d.c++
+		d.follow()
 	case key.Matches(k, m.keys.docPageUp):
-		d.y -= h
+		d.y = d.backward(d.y, h)
+		d.onScreen()
 	case key.Matches(k, m.keys.docPageDn):
-		d.y += h
+		d.y = d.forward(d.y, h)
+		d.onScreen()
 	case key.Matches(k, m.keys.docHalfUp):
-		d.y -= max(h/2, 1)
+		d.y = d.backward(d.y, max(h/2, 1))
+		d.onScreen()
 	case key.Matches(k, m.keys.docHalfDn):
-		d.y += max(h/2, 1)
+		d.y = d.forward(d.y, max(h/2, 1))
+		d.onScreen()
 	case key.Matches(k, m.keys.docTop):
-		d.y = 0
+		d.y, d.c = 0, 0
 	case key.Matches(k, m.keys.docBottom):
-		d.y = len(d.lines)
+		d.y, d.c = len(d.lines), len(d.lines)-1
 	case key.Matches(k, m.keys.left):
 		d.x -= tuiSideStep
 	case key.Matches(k, m.keys.right):
 		d.x += tuiSideStep
-	case key.Matches(k, m.keys.note) && m.noteAllowed():
-		a := &m.item.ans
-		a.mode, a.text, a.err, a.noteOptional = ansNote, "", "", false
+	case key.Matches(k, m.keys.visual):
+		d.visual, d.anchor = !d.visual, d.c
+	case key.Matches(k, m.keys.note):
+		d.clamp()
+		return m, m.noteStart()
 	case key.Matches(k, m.keys.filter):
 		d.typing = true
 	case key.Matches(k, m.keys.next):
-		d.step(1, h, w)
+		d.step(1)
 	case key.Matches(k, m.keys.prev):
-		d.step(-1, h, w)
+		d.step(-1)
 	case key.Matches(k, m.keys.refresh):
 		return m, m.readDocCmd(d.path, d.art, true)
 	}
-	d.clamp(h, w)
+	d.clamp()
 	return m, nil
 }
 
 func (m *tuiModel) docTypeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &m.doc
+	m.layoutDoc()
 	q := d.query
 	switch {
 	case k.String() == "ctrl+c":
@@ -282,19 +411,22 @@ func (m *tuiModel) docTypeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case k.Text != "":
 		q += k.Text
 	}
-	d.search(q, m.docHeight(), m.w)
+	d.search(q)
 	return m, nil
 }
 
 func (m *tuiModel) docLines(p palette, w, h int) []string {
 	d := &m.doc
+	m.layoutDoc()
+	tw := d.tw
 	out := make([]string, 0, h)
 	byLine := map[int][]lipgloss.Range{}
+	end := d.y + d.span(d.y)
 	if !p.plain && len(d.matches) > 0 {
 		hl := lipgloss.NewStyle().Underline(true).Foreground(p.wait)
 		cur := lipgloss.NewStyle().Bold(true).Background(p.wait).Foreground(p.onAccent)
 		for i, mt := range d.matches {
-			if mt.line < d.y || mt.line >= d.y+h {
+			if mt.line < d.y || mt.line >= end {
 				continue
 			}
 			st := hl
@@ -304,55 +436,59 @@ func (m *tuiModel) docLines(p palette, w, h int) []string {
 			byLine[mt.line] = append(byLine[mt.line], lipgloss.NewRange(mt.col, mt.col+mt.w, st))
 		}
 	}
-	marks := map[int]int{}
+	starts := m.noteMap()
+	covered := map[int]bool{}
 	for _, n := range m.docNotes() {
-		marks[n.line]++
+		for l := n.line + 1; l <= n.end; l++ {
+			covered[l] = true
+		}
 	}
-	for i := d.y; i < min(d.y+h, len(d.lines)); i++ {
+	lo, hi := d.c, d.c
+	if d.visual {
+		lo, hi = min(d.anchor, d.c), max(d.anchor, d.c)
+	}
+	accent := p.fg(p.accent)
+	for i := d.y; i < min(end, len(d.lines)); i++ {
 		l := d.lines[i]
+		on := i == d.c || d.visual && i >= lo && i <= hi
 		if rs := byLine[i]; rs != nil {
 			l = lipgloss.StyleRanges(l, rs...)
+		} else if on && !p.plain {
+			l = accent.Bold(true).Render(ansi.Strip(l))
 		}
-		if d.x > 0 {
-			l = ansi.Cut(l, d.x, d.x+w)
+		l = ansi.Cut(l, d.x, d.x+tw)
+		cursor, mark := " ", " "
+		if on {
+			cursor = "›"
 		}
-		if n := marks[i]; n > 0 {
-			tag := fmt.Sprintf("✎ %d", n)
-			l = ansi.Truncate(l, max(w-ansi.StringWidth(tag)-1, 0), "")
-			l += "\x1b[0m" + strings.Repeat(" ", max(w-ansi.StringWidth(l)-ansi.StringWidth(tag), 0)) + p.fg(p.accent).Render(tag)
+		switch {
+		case len(starts[i]) > 0:
+			mark = "✎"
+		case covered[i]:
+			mark = "│"
 		}
-		out = append(out, l)
+		out = append(out, accent.Render(cursor+mark)+" "+l)
+		for _, n := range starts[i] {
+			out = append(out, m.noteRows(p, n)...)
+		}
 	}
 	return out
 }
 
-func (m *tuiModel) docRule(p palette, w, h int) string {
+// docRange is "43-63 of 480": the doc lines on the screen and all of them.
+func (m *tuiModel) docRange() string {
 	d := &m.doc
+	m.layoutDoc()
 	total := len(d.lines)
-	first, end := min(d.y+1, total), min(d.y+h, total)
-	pct := 100
-	if total > 0 {
-		pct = (end*100 + total/2) / total
+	out := fmt.Sprintf("%d-%d of %d", min(d.y+1, total), min(d.y+d.span(d.y), total), total)
+	if d.longest > d.tw {
+		out += fmt.Sprintf(" · columns %d-%d of %d", d.x+1, min(d.x+d.tw, d.longest), d.longest)
 	}
-	lines := fmt.Sprintf("lines %d-%d of %d", first, end, total)
-	cols := ""
-	if d.longest > w {
-		cols = fmt.Sprintf(" · columns %d-%d of %d", d.x+1, min(d.x+w, d.longest), d.longest)
-	}
-	rights := []string{lines + fmt.Sprintf(" · %d%%", pct) + cols, lines + cols}
-	for _, left := range []string{d.path, filepath.Base(d.path)} {
-		for _, right := range rights {
-			if dashes := w - ansi.StringWidth(left) - ansi.StringWidth(right) - 2; dashes >= 3 {
-				return p.fg(p.muted).Render(left) + " " + p.fg(p.faint).Render(strings.Repeat("─", dashes)) + " " + p.fg(p.muted).Render(right)
-			}
-		}
-	}
-	return ansi.Truncate(p.fg(p.muted).Render(filepath.Base(d.path)+" "+lines+cols), w, "")
+	return out
 }
 
 func (m *tuiModel) viewDoc(p palette, w, bh int) []string {
-	h := max(bh-1, 1)
-	return append([]string{m.docRule(p, w, h)}, m.docLines(p, w, h)...)
+	return m.docLines(p, w, max(bh, 1))
 }
 
 func (m *tuiModel) searchCount() string {
@@ -376,30 +512,24 @@ func (m *tuiModel) docHints(hint func(key.Binding) [2]string) [][][2]string {
 		back[1] = fmt.Sprintf("back (%s kept)", tuiNoteCount(n, ""))
 	}
 	tail := [][2]string{back, hint(m.keys.help), hint(m.keys.quit)}
-	scroll, side, page, search := [2]string{"↑↓", "scroll"}, [2]string{"←→", "sideways"}, [2]string{"space", "page"}, [2]string{"/", "search"}
+	line, page, half := [2]string{"j/k", "line"}, [2]string{"ctrl-f/b", "page"}, [2]string{"ctrl-d/u", "half"}
+	ends, search := [2]string{"g/G", "ends"}, [2]string{"/ n/N", "search"}
+	note, notes, rng := [2]string{"m", "note"}, [2]string{"]n [n", "notes"}, [2]string{"V", "range"}
 	if m.doc.query != "" {
-		return [][][2]string{{scroll, {"n N", "match"}, {"esc", "clear"}, hint(m.keys.help), hint(m.keys.quit)}}
+		return [][][2]string{{line, {"n N", "match"}, {"esc", "clear"}, hint(m.keys.help), hint(m.keys.quit)}}
 	}
-	var note [][2]string
-	if m.noteAllowed() {
-		note = [][2]string{hint(m.keys.note)}
-	}
-	with := func(first ...[2]string) [][2]string {
-		return slices.Concat(first, note, tail)
-	}
-	return [][][2]string{
-		with(scroll, side, page, search),
-		with(scroll, side, search),
-		with(scroll, search),
-		with(scroll),
-		tail,
-	}
+	sel := [][2]string{line, page, half, ends, search, note, notes}
+	// the keys of the open doc are never dropped; they only lose their words
+	short := [][2]string{{"j/k", ""}, {"ctrl-f/b", ""}, {"ctrl-d/u", ""}, {"g/G", ""}, {"/ n/N", ""}, {"m", ""}, {"]n [n", ""}}
+	general := [][][2]string{slices.Concat([][2]string{rng}, tail), tail, tail[1:], tail[1:2]}
+	return tuiFooterTries(nil, sel, short, general, 2)
 }
 
 type tuiNote struct {
-	line  int
-	quote string
-	text  string
+	doc, name   string
+	line, end   int
+	quote, end2 string
+	text        string
 }
 
 // tuiNoteCount is "N notes" (or "N draft notes"), singular for one.
@@ -414,22 +544,67 @@ func tuiNoteCount(n int, kind string) string {
 	return fmt.Sprintf("%d %s", n, word)
 }
 
-// noteAllowed is true in a doc opened from a sign-off Item that can still be answered.
-func (m *tuiModel) noteAllowed() bool {
-	return m.screen == screenDoc && m.docFrom == screenItem && m.item.wait.kind == kindApproval &&
-		(m.item.ans.mode == ansKeys || m.item.ans.mode == ansNote)
+// docID is what tells the open doc from another: an artifact by item and name, a file by its path.
+func (m *tuiModel) docID() string {
+	if a := m.doc.art; a != nil {
+		return "artifact:" + a.Item + "/" + a.Name
+	}
+	return "file:" + m.doc.path
 }
 
-func (m *tuiModel) noteTyping() bool {
-	return m.screen == screenDoc && m.item.ans.mode == ansNote
+// docName is the file name the notes of the open doc are grouped under.
+func (m *tuiModel) docName() string {
+	if a := m.doc.art; a != nil {
+		return tuiSafeText(a.Name)
+	}
+	return tuiSafeText(filepath.Base(m.doc.path))
 }
 
-// docNotes is the notes of the open doc: only a doc that notes are allowed on has any.
+// docNotes is the notes of the open doc.
 func (m *tuiModel) docNotes() []tuiNote {
-	if m.screen != screenDoc || m.docFrom != screenItem || m.item.wait.kind != kindApproval {
+	if m.screen != screenDoc {
 		return nil
 	}
-	return m.notes[m.item.wait.id]
+	id := m.docID()
+	var out []tuiNote
+	for _, n := range m.notes {
+		if n.doc == id {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// noteMap is the notes of the open doc by the line they start on.
+func (m *tuiModel) noteMap() map[int][]tuiNote {
+	out := map[int][]tuiNote{}
+	for _, n := range m.docNotes() {
+		out[n.line] = append(out[n.line], n)
+	}
+	return out
+}
+
+const tuiNoteRowsMax = 3
+
+// noteRows is the note text shown dim under its line: not part of the doc.
+func (m *tuiModel) noteRows(p palette, n tuiNote) []string {
+	room := max(m.w-tuiGutter-4, 4)
+	var rows []string
+	for _, l := range strings.Split(n.text, "\n") {
+		rows = append(rows, tuiWrap(l, room)...)
+	}
+	if len(rows) > tuiNoteRowsMax {
+		rows = append(rows[:tuiNoteRowsMax-1], ansi.Truncate(rows[tuiNoteRowsMax-1], room-1, "")+"…")
+	}
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		lead := "  "
+		if i == 0 {
+			lead = "✎ "
+		}
+		out[i] = strings.Repeat(" ", tuiGutter) + p.fg(p.muted).Render(lead+r)
+	}
+	return out
 }
 
 // noteQuote is the cleaned text of doc line i, cut to 60 characters.
@@ -441,55 +616,179 @@ func (m *tuiModel) noteQuote(i int) string {
 	return string(r[:min(len(r), tuiNoteQuote)])
 }
 
-func (m *tuiModel) addNote() {
-	a := &m.item.ans
-	id := m.item.wait.id
-	line := m.doc.y
-	for line < len(m.doc.lines)-1 && m.noteQuote(line) == "" {
-		line++
+// noteStart is m: the editor opens on the quoted line (or the first and last of the range V marked)
+// and what is written under it is the note.
+func (m *tuiModel) noteStart() tea.Cmd {
+	d := &m.doc
+	lo, hi := d.c, d.c
+	if d.visual {
+		lo, hi = min(d.anchor, d.c), max(d.anchor, d.c)
 	}
-	m.notes[id] = append(m.notes[id], tuiNote{line: line, quote: m.noteQuote(line), text: a.text})
-	a.mode, a.text = ansKeys, ""
+	if !d.visual {
+		// A blank line is noted on the next line with text.
+		for lo < len(d.lines) && m.noteQuote(lo) == "" {
+			lo++
+		}
+		hi = lo
+	}
+	for lo <= hi && m.noteQuote(lo) == "" {
+		lo++
+	}
+	for hi >= lo && m.noteQuote(hi) == "" {
+		hi--
+	}
+	if lo > hi {
+		m.docErr = "Move to a line with text to note it"
+		return nil
+	}
+	if m.src.edit == nil {
+		m.docErr = "No editor to write the note in"
+		return nil
+	}
+	n := tuiNote{doc: m.docID(), name: m.docName(), line: lo, end: hi, quote: m.noteQuote(lo), end2: m.noteQuote(hi)}
+	d.edit, d.visual = &n, false
+	return m.src.edit(m.ctx, m.editorName(), n.block()+"\n\n")
 }
 
-// notesText is the answer text the notes make: each as "> QUOTED LINE" then its text.
-func (m *tuiModel) notesText(id string) string {
-	parts := make([]string, 0, len(m.notes[id]))
-	for _, n := range m.notes[id] {
-		parts = append(parts, "> "+n.quote+"\n"+n.text)
+// editorName is $VISUAL, else $EDITOR, else vi.
+func (m *tuiModel) editorName() string {
+	if m.opts.editor != "" {
+		return m.opts.editor
 	}
-	return strings.Join(parts, "\n\n")
+	return "vi"
 }
 
-// relocateNotes keeps each note on the line it was written on after the doc is rendered again:
-// a note whose line no longer reads as its quote moves to the nearest line that does.
-func (m *tuiModel) relocateNotes(oldTotal int) {
-	notes := m.docNotes()
-	for i := range notes {
-		n := &notes[i]
-		if m.noteQuote(n.line) == n.quote {
+// block is the quoted line, or the first and last of a range, as "> LINE".
+func (n tuiNote) block() string {
+	out := "> " + n.quote
+	if n.end > n.line {
+		if n.end-n.line > 1 {
+			out += "\n> …"
+		}
+		out += "\n> " + n.end2
+	}
+	return out
+}
+
+// noteTextOf is what was written in the editor under the quote.
+func noteTextOf(saved string) string {
+	text := strings.ReplaceAll(strings.ReplaceAll(strings.ToValidUTF8(saved, ""), "\r\n", "\n"), "\r", "\n")
+	lines := strings.Split(text, "\n")
+	for len(lines) > 0 && (strings.HasPrefix(lines[0], ">") || strings.TrimSpace(lines[0]) == "") {
+		lines = lines[1:]
+	}
+	return tuiCleanText(strings.TrimSpace(strings.Join(lines, "\n")))
+}
+
+// docEditReply takes what the editor saved for a note; false when no note waits for it.
+func (m *tuiModel) docEditReply(msg tuiEditMsg) bool {
+	d := &m.doc
+	if m.screen != screenDoc || d.edit == nil {
+		return false
+	}
+	n := *d.edit
+	d.edit = nil
+	text := noteTextOf(msg.text)
+	switch {
+	case msg.err != nil:
+		m.docErr = "The editor failed: " + tuiSafeText(msg.err.Error())
+	case text == "":
+		m.docErr = "The editor left nothing: no note saved"
+	default:
+		n.text = text
+		m.notes = append(m.notes, n)
+		m.layoutDoc()
+	}
+	return true
+}
+
+// jumpNote is ]n or [n: the cursor goes to the next or previous noted line.
+func (m *tuiModel) jumpNote(forward bool) {
+	d := &m.doc
+	best := -1
+	for _, n := range m.docNotes() {
+		switch {
+		case forward && n.line > d.c && (best < 0 || n.line < best):
+			best = n.line
+		case !forward && n.line < d.c && n.line > best:
+			best = n.line
+		}
+	}
+	if best < 0 {
+		m.notice = "no more notes that way"
+		return
+	}
+	d.c = best
+	d.follow()
+}
+
+// notesText is the answer text the notes make: each doc's notes under its file name, each note as
+// "> QUOTED LINE" then its text.
+func (m *tuiModel) notesText() string {
+	var names []string
+	for _, n := range m.notes {
+		if !slices.Contains(names, n.name) {
+			names = append(names, n.name)
+		}
+	}
+	var groups []string
+	for _, name := range names {
+		parts := []string{"## " + name}
+		for _, n := range m.notes {
+			if n.name == name {
+				parts = append(parts, n.block()+"\n"+n.text)
+			}
+		}
+		groups = append(groups, strings.Join(parts, "\n\n"))
+	}
+	return strings.Join(groups, "\n\n")
+}
+
+// relocateLine is the line that reads as quote after the doc is rendered again; line when quote is
+// blank or nothing matches.
+func (m *tuiModel) relocateLine(line int, quote string, oldTotal int) int {
+	want := line
+	if oldTotal > 0 {
+		want = line * len(m.doc.lines) / oldTotal
+	}
+	want = max(0, min(want, len(m.doc.lines)-1))
+	if quote == "" || m.noteQuote(line) == quote {
+		if quote == "" {
+			return want
+		}
+		return line
+	}
+	// A wrapped paragraph starts with a shorter or longer line at another width, so
+	// a line also reads as the quote when one is the start of the other.
+	best, bestExact := -1, false
+	for j := range m.doc.lines {
+		q := m.noteQuote(j)
+		exact := q == quote
+		if q == "" || (!exact && !strings.HasPrefix(quote, q) && !strings.HasPrefix(q, quote)) {
 			continue
 		}
-		want := n.line
-		if oldTotal > 0 {
-			want = n.line * len(m.doc.lines) / oldTotal
+		if best < 0 || (exact && !bestExact) || (exact == bestExact && abs(j-want) < abs(best-want)) {
+			best, bestExact = j, exact
 		}
-		// A wrapped paragraph starts with a shorter or longer line at another width, so
-		// a line also reads as the quote when one is the start of the other.
-		best, bestExact := -1, false
-		for j := range m.doc.lines {
-			q := m.noteQuote(j)
-			exact := q == n.quote
-			if q == "" || (!exact && !strings.HasPrefix(n.quote, q) && !strings.HasPrefix(q, n.quote)) {
-				continue
-			}
-			if best < 0 || (exact && !bestExact) || (exact == bestExact && abs(j-want) < abs(best-want)) {
-				best, bestExact = j, exact
-			}
+	}
+	if best < 0 {
+		return want
+	}
+	return best
+}
+
+// relocateNotes keeps each note of the open doc on the line it was written on after the doc is
+// rendered again: a note whose line no longer reads as its quote moves to the nearest line that does.
+func (m *tuiModel) relocateNotes(oldTotal int) {
+	id := m.docID()
+	for i := range m.notes {
+		n := &m.notes[i]
+		if n.doc != id {
+			continue
 		}
-		if best >= 0 {
-			n.line = best
-		}
+		span := n.end - n.line
+		n.line = m.relocateLine(n.line, n.quote, oldTotal)
+		n.end = min(n.line+span, len(m.doc.lines)-1)
 	}
 }
 
@@ -498,18 +797,4 @@ func abs(n int) int {
 		return -n
 	}
 	return n
-}
-
-// noteLine is the hints line while a note is typed.
-func (m *tuiModel) noteLine(p palette) string {
-	pre := " " + p.fg(p.accent).Render("✎ note: ")
-	post := "  ⏎ add  esc cancel"
-	if m.opts.editor != "" && m.w >= 60 {
-		post += "  ctrl+e editor"
-	}
-	text := strings.ReplaceAll(m.item.ans.text, "\n", "↵")
-	if avail := m.w - ansi.StringWidth(pre) - ansi.StringWidth(post) - 1; ansi.StringWidth(text) > avail {
-		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-max(avail-1, 0), "…")
-	}
-	return ansi.Truncate(pre+text+p.fg(p.muted).Render("▏"+post), m.w, "")
 }

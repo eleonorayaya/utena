@@ -163,8 +163,12 @@ func (m *tuiModel) itemParts(p palette, w, bh int) (head, mid, answer []string) 
 			}
 		}
 	}
-	if n := len(m.notes[wt.id]); n > 0 && wt.kind == kindApproval {
-		mid = append(mid, "", " "+p.fg(p.accent).Render("✎")+" "+p.fg(p.muted).Render(tuiNoteCount(n, "draft")+" · a or c sends them"))
+	if n := len(m.notes); n > 0 {
+		sent := "kept for the next a or c"
+		if wt.kind == kindApproval {
+			sent = "a or c sends them"
+		}
+		mid = append(mid, "", " "+p.fg(p.accent).Render("✎")+" "+p.fg(p.muted).Render(tuiNoteCount(n, "draft")+" · "+sent))
 	}
 	answer = m.answerArea(p, w, bh-len(head)-1)
 	answer = append(answer, m.itemFoot(p, w))

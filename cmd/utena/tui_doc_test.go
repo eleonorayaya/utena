@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -108,7 +109,8 @@ func TestTUIDoc_ARelativeLinkShowsTheFileItWillReadBeforeAndAfter(t *testing.T) 
 	assert.Empty(t, f.reads)
 	settle(m, press(m, "enter"))
 	assert.Equal(t, []string{tuiDocLink}, f.reads)
-	viewHas(t, plain(m), tuiDocLink+" ──")
+	viewHas(t, plain(m), "› login-plan.md")
+	assert.NotContains(t, plain(m), tuiDocLink)
 }
 
 func TestTUIDoc_ANarrowScreenCutsTheDirectoriesNotTheFileName(t *testing.T) {
@@ -121,7 +123,7 @@ func TestTUIDoc_ANarrowScreenCutsTheDirectoriesNotTheFileName(t *testing.T) {
 	viewHas(t, plain(m), "⏎ read /work/a/very/long…arrow/screen/docs/login-plan.md")
 	settle(m, press(m, "enter"))
 	view := plain(m)
-	viewHas(t, view, "login-plan.md ──")
+	viewHas(t, view, "› login-plan.md")
 	assert.NotContains(t, view, "/work/a/very")
 }
 
@@ -300,27 +302,28 @@ func TestTUIDoc_ScrollPageHomeAndEndClamp(t *testing.T) {
 	assert.Equal(t, 0, m.doc.y)
 	press(m, "down")
 	press(m, "j")
-	assert.Equal(t, 2, m.doc.y)
+	assert.Equal(t, 2, m.doc.c, "j moves the cursor, not the view")
+	assert.Equal(t, 0, m.doc.y)
 	press(m, "k")
-	assert.Equal(t, 1, m.doc.y)
+	assert.Equal(t, 1, m.doc.c)
 	press(m, "space")
-	assert.Equal(t, 1+h, m.doc.y)
+	assert.Equal(t, h, m.doc.y)
 	press(m, "b")
-	assert.Equal(t, 1, m.doc.y)
+	assert.Equal(t, 0, m.doc.y)
 	press(m, "pgdown")
 	press(m, "pgup")
-	assert.Equal(t, 1, m.doc.y)
+	assert.Equal(t, 0, m.doc.y)
 	press(m, "end")
 	assert.Equal(t, total-h, m.doc.y)
 	press(m, "down")
 	press(m, "space")
 	assert.Equal(t, total-h, m.doc.y)
-	viewHas(t, plain(m), fmt.Sprintf("lines %d-%d of %d · 100%%", total-h+1, total, total))
+	viewHas(t, plain(m), fmt.Sprintf("%d-%d of %d", total-h+1, total, total))
 	press(m, "home")
 	assert.Equal(t, 0, m.doc.y)
 	press(m, "b")
 	assert.Equal(t, 0, m.doc.y)
-	viewHas(t, plain(m), fmt.Sprintf("lines 1-%d of %d", h, total))
+	viewHas(t, plain(m), fmt.Sprintf("1-%d of %d", h, total))
 }
 
 func TestTUIDoc_RReloadsAndKeepsTheClampedOffset(t *testing.T) {
@@ -351,12 +354,12 @@ func TestTUIDoc_SidewaysKeysMoveTheColumnWindowByEightAndClamp(t *testing.T) {
 	m := openViewer(t, docFake("# x\n"), tuiOptions{}, 80, 24)
 	m.doc.set(m.doc.md, []string{"", strings.Repeat("0123456789", 12), "short"}, m.doc.width, m.doc.dark)
 	assert.Equal(t, 120, m.doc.longest)
-	viewHas(t, plain(m), "lines 1-3 of 3 · 100% · columns 1-80 of 120")
+	viewHas(t, plain(m), "1-3 of 3 · columns 1-77 of 120")
 	press(m, "left")
 	assert.Equal(t, 0, m.doc.x)
 	press(m, "right")
 	assert.Equal(t, 8, m.doc.x)
-	viewHas(t, plain(m), "columns 9-88 of 120", "89012345")
+	viewHas(t, plain(m), "columns 9-85 of 120", "89012345")
 	press(m, "l")
 	assert.Equal(t, 16, m.doc.x)
 	press(m, "h")
@@ -366,8 +369,8 @@ func TestTUIDoc_SidewaysKeysMoveTheColumnWindowByEightAndClamp(t *testing.T) {
 	for range 10 {
 		press(m, "right")
 	}
-	assert.Equal(t, 40, m.doc.x)
-	viewHas(t, plain(m), "columns 41-120 of 120")
+	assert.Equal(t, 43, m.doc.x)
+	viewHas(t, plain(m), "columns 44-120 of 120")
 	checkShape(t, plain(m), 80, 24)
 }
 
@@ -489,7 +492,7 @@ func TestTUIDoc_HelpAndQuitWorkInTheViewer(t *testing.T) {
 
 	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 120, 35)
 	press(m, "?")
-	viewHas(t, plain(m), "Keys", "next match", "previous match", "page down")
+	viewHas(t, plain(m), "Keys", "the next, previous match", "page down")
 	press(m, "esc")
 	assert.Equal(t, screenDoc, m.screen)
 	cmd := press(m, "q")
@@ -502,7 +505,7 @@ func TestTUIDoc_TheHeaderAndHintsFollowTheViewer(t *testing.T) {
 	t.Parallel()
 
 	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 80, 24)
-	viewHas(t, plain(m), "demo › Login discovery › ", "› login-plan.md", "↑↓ scroll • ←→ sideways • / search • m note • esc back • ? help • q quit")
+	viewHas(t, plain(m), "demo › Login discovery › ", "› login-plan.md", "j/k", "ctrl-d/u", "g/G", "]n [n", "? help • q quit")
 	press(m, "/")
 	typeText(m, "rules")
 	viewHas(t, plain(m), "/rules", "1 of 1 matches", "⏎ keep", "esc clear")
@@ -571,10 +574,10 @@ func TestTUIDoc_AResizeRendersOnceAndAHeightChangeNotAtAll(t *testing.T) {
 	require.NotNil(t, cmd)
 	settle(m, cmd)
 	assert.Equal(t, 2, m.renders)
-	assert.Equal(t, 70, m.doc.width)
+	assert.Equal(t, 70-tuiGutter, m.doc.width, "the doc is rendered for the screen less the gutter")
 	assert.NotEqual(t, wide, strings.Join(m.doc.lines, "\n"))
 	for _, l := range m.doc.lines {
-		assert.LessOrEqual(t, ansi.StringWidth(l), 70)
+		assert.LessOrEqual(t, ansi.StringWidth(l), 70-tuiGutter)
 	}
 	_, cmd = m.Update(tea.WindowSizeMsg{Width: 70, Height: 40})
 	assert.Nil(t, cmd)
@@ -588,7 +591,7 @@ func TestTUIDoc_AStaleRenderIsIgnored(t *testing.T) {
 	_, second := m.Update(tea.WindowSizeMsg{Width: 70, Height: 35})
 	settle(m, second)
 	settle(m, first)
-	assert.Equal(t, 70, m.doc.width)
+	assert.Equal(t, 70-tuiGutter, m.doc.width)
 	assert.Equal(t, 2, m.renders)
 }
 
@@ -698,225 +701,449 @@ func TestTUIDoc_TheHelpListsTheVimKeys(t *testing.T) {
 	m := openViewer(t, docFake(longDoc(200)), tuiOptions{}, 100, 40)
 	press(m, "?")
 	view := plain(m)
-	viewHas(t, view, "ctrl+f", "ctrl+d", "ctrl+u", "g home", "G end")
+	viewHas(t, view, "ctrl+f", "ctrl+d", "ctrl+u", "g G", "top, bottom")
 }
 
-func addNote(m *tuiModel, text string) {
-	press(m, "m")
-	typeLine(m, text)
-	press(m, "enter")
+// addNote writes a note on the cursor line the way the editor does: under the quote it opens on.
+func addNote(m *tuiModel, f *tuiFake, text string) {
+	f.editMsg = tuiEditMsg{text: "> quoted\n\n" + text + "\n"}
+	settle(m, press(m, "m"))
 }
 
-func TestTUIReader_MThenTextAddsANoteMarkedOnItsLineAndItSurvivesEscAndBack(t *testing.T) {
+func cursorRow(m *tuiModel) string {
+	for _, l := range strings.Split(plain(m), "\n") {
+		if strings.HasPrefix(l, "›") || strings.HasPrefix(l, " ›") {
+			return l
+		}
+	}
+	return ""
+}
+
+// lineOf is the index of the doc line that reads as text.
+func lineOf(t *testing.T, m *tuiModel, text string) int {
+	t.Helper()
+	for i := range m.doc.lines {
+		if m.noteQuote(i) == text {
+			return i
+		}
+	}
+	t.Fatalf("no line %q", text)
+	return -1
+}
+
+// goTo puts the cursor on the doc line that reads as text.
+func goTo(t *testing.T, m *tuiModel, text string) {
+	t.Helper()
+	m.layoutDoc()
+	m.doc.c = lineOf(t, m, text)
+	m.doc.follow()
+}
+
+// cursorIs checks that the cursor row of the screen shows the doc line the cursor is on.
+func cursorIs(t *testing.T, m *tuiModel) {
+	t.Helper()
+	row := cursorRow(m)
+	require.NotEmpty(t, row, plain(m))
+	got := strings.TrimSpace(string([]rune(row)[tuiGutter:]))
+	want := strings.TrimSpace(ansi.Strip(m.doc.lines[m.doc.c]))
+	assert.Equal(t, want, got)
+}
+
+func TestTUIReader_JAndKMoveTheCursorLineAndItShowsInTheGutter(t *testing.T) {
 	t.Parallel()
 
 	m := openViewer(t, docFake(longDoc(40)), tuiOptions{}, 100, 20)
-	assert.Contains(t, plain(m), "m note")
+	assert.Zero(t, m.doc.c)
+	cursorIs(t, m)
+	press(m, "j")
+	press(m, "j")
+	assert.Equal(t, 2, m.doc.c)
+	cursorIs(t, m)
+	press(m, "k")
+	assert.Equal(t, 1, m.doc.c)
 	press(m, "down")
-	press(m, "down")
-	addNote(m, "why two")
-	require.Equal(t, ansKeys, m.item.ans.mode)
-	require.Len(t, m.notes["ut-p3.1"], 1)
-	n := m.notes["ut-p3.1"][0]
-	assert.Equal(t, "why two", n.text)
-	assert.Contains(t, n.quote, "line ")
-	assert.Equal(t, n.quote, m.noteQuote(n.line))
-	assert.LessOrEqual(t, n.line-m.doc.y, 2, "the note is on the first line with text from the top of the screen")
-	view := plain(m)
-	assert.Contains(t, view, "esc back (1 note kept)")
-	lines := strings.Split(view, "\n")
-	assert.Contains(t, lines[3+n.line-m.doc.y], "✎ 1")
-
-	settle(m, press(m, "esc"))
-	require.Equal(t, screenItem, m.screen)
-	assert.Contains(t, plain(m), "✎ 1 draft note")
-	settle(m, press(m, "enter"))
-	require.Equal(t, screenDoc, m.screen)
-	press(m, "down")
-	press(m, "down")
-	assert.Contains(t, plain(m), "✎ 1")
-}
-
-func TestTUIReader_TheQuoteIsCutToSixtyCharacters(t *testing.T) {
-	t.Parallel()
-
-	long := strings.Repeat("abcdefghij ", 12)
-	m := openViewer(t, docFake(long), tuiOptions{}, 200, 30)
-	addNote(m, "short")
-	require.Len(t, m.notes["ut-p3.1"], 1)
-	assert.Len(t, []rune(m.notes["ut-p3.1"][0].quote), 60)
-}
-
-func TestTUIReader_NotesGoIntoTheAnswerTextAndYSendsExactlyThat(t *testing.T) {
-	t.Parallel()
-
-	f := docFake(tuiDocSample)
-	f.showFn = func(id string) (api.WorkShowResponse, error) { return closedGate(id, "changes", "x", "owner"), nil }
-	f.docs[tuiDocLink] = []byte(longDoc(40))
-	m := openViewer(t, f, tuiOptions{}, 100, 20)
-	addNote(m, "first")
-	for range 4 {
-		press(m, "down")
+	assert.Equal(t, 2, m.doc.c)
+	for range 40 {
+		press(m, "j")
 	}
-	addNote(m, "second")
-	notes := m.notes["ut-p3.1"]
-	require.Len(t, notes, 2)
-	assert.Equal(t, "first", notes[0].text)
-	assert.Equal(t, "second", notes[1].text)
-	q1, q2 := notes[0].quote, notes[1].quote
-	assert.NotEqual(t, q1, q2)
-
-	settle(m, press(m, "esc"))
-	press(m, "c")
-	want := "> " + q1 + "\nfirst\n\n> " + q2 + "\nsecond"
-	require.Equal(t, ansText, m.item.ans.mode)
-	assert.Equal(t, want, m.item.ans.text)
-	assert.Contains(t, plain(m), "> ")
-	press(m, "enter")
-	require.Equal(t, ansConfirm, m.item.ans.mode)
-	assert.Contains(t, plain(m), "utena work send-back ut-p3.1 --reason")
-	assert.Empty(t, f.answers)
-	drive(m, press(m, "y"))
-	assert.Equal(t, [][3]string{{"ut-p3.1", "changes", want}}, f.answers)
-	assert.Empty(t, m.notes["ut-p3.1"], "the notes are cleared after the send")
-}
-
-func TestTUIReader_AApproveOpensThePromptHoldingTheNotesToo(t *testing.T) {
-	t.Parallel()
-
-	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 100, 30)
-	addNote(m, "one")
-	settle(m, press(m, "esc"))
-	press(m, "a")
-	assert.Equal(t, ansText, m.item.ans.mode)
-	assert.True(t, strings.HasSuffix(m.item.ans.text, "\none"), m.item.ans.text)
-}
-
-func TestTUIReader_TheNotesAreKeptAfterAFailedSend(t *testing.T) {
-	t.Parallel()
-
-	f := docFake(tuiDocSample)
-	f.answerFn = func(string, string, string) error { return errors.New("boom") }
-	m := openViewer(t, f, tuiOptions{}, 100, 30)
-	addNote(m, "keep me")
-	settle(m, press(m, "esc"))
-	press(m, "a")
-	press(m, "enter")
-	drive(m, press(m, "y"))
-	require.Len(t, f.answers, 1)
-	require.Len(t, m.notes["ut-p3.1"], 1)
-	assert.Equal(t, "keep me", m.notes["ut-p3.1"][0].text)
-}
-
-func TestTUIReader_MWorksWithEditorUnsetAndEscCancelsAndAnEmptyNoteIsRefused(t *testing.T) {
-	t.Parallel()
-
-	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 100, 30)
-	press(m, "m")
-	assert.NotContains(t, plain(m), "ctrl+e")
-	press(m, "ctrl+e")
-	assert.Equal(t, ansNote, m.item.ans.mode)
-	press(m, "enter")
-	assert.Equal(t, ansNote, m.item.ans.mode, "an empty note is not added")
-	assert.Equal(t, "Write a line first", m.docErr)
-	typeLine(m, "q ?")
-	assert.Equal(t, "q ?", m.item.ans.text, "q and ? are letters in the prompt")
-	press(m, "esc")
-	assert.Equal(t, ansKeys, m.item.ans.mode)
-	assert.Empty(t, m.notes["ut-p3.1"])
-	assert.Equal(t, screenDoc, m.screen)
-}
-
-func TestTUIReader_TheEditorWritesTheNoteWhenSet(t *testing.T) {
-	t.Parallel()
-
-	f := docFake(tuiDocSample)
-	f.editMsg = tuiEditMsg{text: "from the editor\x1b[31m"}
-	m := openViewer(t, f, tuiOptions{editor: "vi"}, 100, 30)
-	press(m, "m")
-	assert.Contains(t, plain(m), "ctrl+e editor")
-	settle(m, press(m, "ctrl+e"))
-	press(m, "enter")
-	require.Len(t, m.notes["ut-p3.1"], 1)
-	assert.NotContains(t, m.notes["ut-p3.1"][0].text, "\x1b")
-	assert.Contains(t, m.notes["ut-p3.1"][0].text, "from the editor")
-}
-
-func TestTUIReader_APasteIsCleanedAsAnAnswerIs(t *testing.T) {
-	t.Parallel()
-
-	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 100, 30)
-	press(m, "m")
-	m.Update(tea.PasteMsg{Content: "a\x1b[31mb\x07c\xe2\x80\xaed"})
-	press(m, "enter")
-	require.Len(t, m.notes["ut-p3.1"], 1)
-	assert.Equal(t, tuiCleanText("a\x1b[31mb\x07c\xe2\x80\xaed"), m.notes["ut-p3.1"][0].text)
-	assert.NotContains(t, m.notes["ut-p3.1"][0].text, "\x1b")
-	assert.NotContains(t, m.notes["ut-p3.1"][0].text, "\x07")
-}
-
-func TestTUIReader_MDoesNothingOnANonSignOffItemOrFromTheGoalPage(t *testing.T) {
-	t.Parallel()
-
-	f := docFake(tuiDocSample)
-	f.list.Items[0].Notes = ""
-	for _, id := range []string{"ut-p1.1", "ut-p2.1", "ut-p3.1"} {
-		editTask(&f.list, id, func(it *api.WorkItem) { it.Done = false })
+	assert.Equal(t, 42, m.doc.c, "the cursor reaches a line below the first screen and the view follows it")
+	assert.LessOrEqual(t, m.doc.c, m.doc.y+m.docHeight()-1)
+	assert.GreaterOrEqual(t, m.doc.c, m.doc.y)
+	cursorIs(t, m)
+	for range 200 {
+		press(m, "k")
 	}
-	m := newTestModel(f, tuiOptions{}, 100, 30)
+	assert.Zero(t, m.doc.c)
+}
+
+func TestTUIReader_PagingMovesTheViewAndPutsTheCursorOnTheNearestVisibleLine(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		key  string
+		view func(m *tuiModel) int
+	}{
+		{"ctrl+f", func(m *tuiModel) int { return m.docHeight() }},
+		{"pgdown", func(m *tuiModel) int { return m.docHeight() }},
+		{"space", func(m *tuiModel) int { return m.docHeight() }},
+		{"ctrl+d", func(m *tuiModel) int { return m.docHeight() / 2 }},
+	} {
+		m := openViewer(t, docFake(longDoc(80)), tuiOptions{}, 100, 20)
+		press(m, tc.key)
+		assert.Equal(t, tc.view(m), m.doc.y, tc.key)
+		assert.Equal(t, m.doc.y, m.doc.c, "%s: the cursor was above the screen, so it goes to its first line", tc.key)
+		cursorIs(t, m)
+	}
+	m := openViewer(t, docFake(longDoc(80)), tuiOptions{}, 100, 20)
+	for range 5 {
+		press(m, "ctrl+f")
+	}
+	back := m.doc.y
+	m.doc.c = back + 3
+	press(m, "ctrl+b")
+	assert.Equal(t, back-m.docHeight(), m.doc.y)
+	assert.Equal(t, m.doc.y+m.doc.span(m.doc.y)-1, m.doc.c, "the cursor was below the screen, so it goes to its last line")
+	press(m, "b")
+	assert.Equal(t, back-2*m.docHeight(), m.doc.y)
+	press(m, "ctrl+u")
+	assert.Equal(t, back-2*m.docHeight()-m.docHeight()/2, m.doc.y)
+	assert.GreaterOrEqual(t, m.doc.c, m.doc.y)
+	press(m, "pgup")
+	assert.GreaterOrEqual(t, m.doc.c, m.doc.y)
+}
+
+func TestTUIReader_GAndGoToTheEndsWithTheCursor(t *testing.T) {
+	t.Parallel()
+
+	m := openViewer(t, docFake(longDoc(80)), tuiOptions{}, 100, 20)
+	press(m, "G")
+	assert.Equal(t, len(m.doc.lines)-1, m.doc.c)
+	assert.Equal(t, len(m.doc.lines)-m.docHeight(), m.doc.y)
+	cursorIs(t, m)
 	press(m, "g")
+	assert.Zero(t, m.doc.c)
+	assert.Zero(t, m.doc.y)
+	press(m, "end")
+	assert.Equal(t, len(m.doc.lines)-1, m.doc.c)
+	press(m, "home")
+	assert.Zero(t, m.doc.c)
+}
+
+func TestTUIReader_SearchAndNPutTheCursorOnTheMatch(t *testing.T) {
+	t.Parallel()
+
+	m := openViewer(t, docFake(longDoc(80)), tuiOptions{}, 100, 20)
+	press(m, "/")
+	typeLine(m, "line 55")
 	press(m, "enter")
-	require.Equal(t, screenGoal, m.screen)
-	press(m, "down")
-	settle(m, press(m, "enter"))
-	require.Equal(t, screenItem, m.screen)
-	require.NotEqual(t, kindApproval, m.item.wait.kind)
-	m.item.wait.link = tuiDocLink
-	settle(m, press(m, "enter"))
-	if m.screen == screenDoc {
-		press(m, "m")
-		assert.Equal(t, ansKeys, m.item.ans.mode)
-		assert.NotContains(t, plain(m), "m note")
+	require.NotEmpty(t, m.doc.matches)
+	assert.Equal(t, m.doc.matches[0].line, m.doc.c)
+	assert.Equal(t, "line 55", m.noteQuote(m.doc.c))
+	assert.Contains(t, cursorRow(m), "line 55")
+	press(m, "esc")
+	press(m, "/")
+	typeLine(m, "line 6")
+	press(m, "enter")
+	require.Greater(t, len(m.doc.matches), 2)
+	first := m.doc.c
+	press(m, "n")
+	assert.Equal(t, m.doc.matches[m.doc.cur].line, m.doc.c)
+	assert.Greater(t, m.doc.c, first)
+	cursorIs(t, m)
+	press(m, "N")
+	assert.Equal(t, first, m.doc.c)
+}
+
+func TestTUIReader_TheHeaderIsOneLineWithTheCrumbsAndTheRangeAtTheRight(t *testing.T) {
+	t.Parallel()
+
+	m := openViewer(t, docFake(longDoc(80)), tuiOptions{}, 100, 20)
+	lines := strings.Split(plain(m), "\n")
+	crumb := lines[1]
+	assert.Contains(t, crumb, "login-plan.md")
+	assert.True(t, strings.HasSuffix(strings.TrimRight(crumb, " "), "of 160"), crumb)
+	assert.Regexp(t, `1-\d+ of 160$`, strings.TrimRight(crumb, " "))
+	assert.Contains(t, lines[2], "›", "the doc starts on the line under the header, the cursor on its first line")
+	assert.Contains(t, lines[3], "line 1")
+	assert.NotContains(t, plain(m), "lines 1-")
+	assert.NotContains(t, plain(m), "person:")
+	assert.NotContains(t, plain(m), " by ")
+	press(m, "ctrl+f")
+	assert.Regexp(t, fmt.Sprintf(`%d-%d of 160$`, m.docHeight()+1, 2*m.docHeight()), strings.TrimRight(strings.Split(plain(m), "\n")[1], " "))
+}
+
+func TestTUIReader_MOpensTheEditorOnTheQuotedLineAndTheNoteIsWhatIsWrittenUnderIt(t *testing.T) {
+	t.Parallel()
+
+	f := docFake(longDoc(40))
+	m := openViewer(t, f, tuiOptions{editor: "nvim -u NONE"}, 100, 20)
+	press(m, "j")
+	press(m, "j")
+	press(m, "j")
+	f.editMsg = tuiEditMsg{text: "> line 2\n\nthe note\nsecond row\n"}
+	settle(m, press(m, "m"))
+	require.Len(t, f.edits, 1)
+	assert.Equal(t, "nvim -u NONE", f.edits[0][0])
+	assert.Equal(t, "> line 2\n\n", f.edits[0][1], "the editor opens on the quoted cursor line")
+	require.Len(t, m.notes, 1)
+	n := m.notes[0]
+	assert.Equal(t, "the note\nsecond row", n.text, "the quote is not part of the note")
+	assert.Equal(t, 3, n.line)
+	assert.Equal(t, "line 2", n.quote)
+	assert.Empty(t, m.item.ans.text, "no one-line prompt is involved")
+	assert.Equal(t, ansKeys, m.item.ans.mode)
+}
+
+func TestTUIReader_TheEditorIsVimWhenNoneIsSetAndAnEmptyOrFailedEditorSavesNothing(t *testing.T) {
+	t.Parallel()
+
+	f := docFake(longDoc(10))
+	m := openViewer(t, f, tuiOptions{}, 100, 20)
+	f.editMsg = tuiEditMsg{text: "> line 1\n\n  \n"}
+	settle(m, press(m, "m"))
+	assert.Equal(t, "vi", f.edits[0][0])
+	assert.Empty(t, m.notes)
+	assert.Equal(t, "The editor left nothing: no note saved", m.docErr)
+	f.editMsg = tuiEditMsg{err: errors.New("boom")}
+	settle(m, press(m, "m"))
+	assert.Empty(t, m.notes)
+	assert.Contains(t, m.docErr, "The editor failed: boom")
+	m.Update(tea.PasteMsg{Content: "x"})
+	assert.Equal(t, ansKeys, m.item.ans.mode, "there is no one-line note prompt")
+}
+
+func TestTUIReader_ANotedLineHasAPencilAndItsNoteTextDimUnderItAndIsNotPartOfTheDoc(t *testing.T) {
+	t.Parallel()
+
+	f := docFake(longDoc(40))
+	m := openViewer(t, f, tuiOptions{}, 100, 20)
+	goTo(t, m, "line 2")
+	total := len(m.doc.lines)
+	before := m.docRange()
+	addNote(m, f, "check this carefully")
+	lines := strings.Split(plain(m), "\n")
+	at := -1
+	for i, l := range lines {
+		if strings.Contains(l, "✎") && strings.Contains(l, "line 2") {
+			at = i
+		}
 	}
+	require.NotEqual(t, -1, at, plain(m))
+	assert.Contains(t, []rune(lines[at])[:3], '✎', "the pencil is in the gutter")
+	assert.Contains(t, lines[at+1], "✎ check this carefully", "the note text is the row under the line")
+	assert.Equal(t, total, len(m.doc.lines))
+	assert.Contains(t, m.docRange(), fmt.Sprintf("of %d", total), "the note is not a line of the doc")
+	assert.NotEqual(t, before, m.docRange(), "the note takes a row, so one doc line less shows")
+	press(m, "/")
+	typeLine(m, "carefully")
+	assert.Empty(t, m.doc.matches, "the note text is not searched")
+	press(m, "esc")
+	assert.Equal(t, "line 2", m.noteQuote(m.notes[0].line))
+	assert.NotContains(t, strings.Join(m.doc.lines, "\n"), "carefully")
+	assert.Contains(t, plain(m), "esc back (1 note kept)")
+}
+
+func TestTUIReader_VThenMNotesARangeAndEscLeavesTheMark(t *testing.T) {
+	t.Parallel()
+
+	f := docFake(longDoc(40))
+	m := openViewer(t, f, tuiOptions{}, 100, 20)
+	goTo(t, m, "line 1")
+	press(m, "V")
+	for range 4 {
+		press(m, "j")
+	}
+	assert.True(t, m.doc.visual)
+	press(m, "esc")
+	assert.False(t, m.doc.visual, "esc leaves the range and stays in the doc")
+	assert.Equal(t, screenDoc, m.screen)
+	goTo(t, m, "line 1")
+	press(m, "V")
+	for range 4 {
+		press(m, "j")
+	}
+	f.editMsg = tuiEditMsg{text: "> x\n\nwhole section\n"}
+	settle(m, press(m, "m"))
+	assert.Equal(t, "> line 1\n> …\n> line 3\n\n", f.edits[0][1], "the editor opens on the first and last line of the range")
+	require.Len(t, m.notes, 1)
+	n := m.notes[0]
+	assert.Equal(t, lineOf(t, m, "line 1"), n.line)
+	assert.Equal(t, lineOf(t, m, "line 3"), n.end)
+	assert.Equal(t, "whole section", n.text)
+	assert.False(t, m.doc.visual)
+	assert.Contains(t, m.notesText(), "> line 1\n> …\n> line 3\nwhole section")
+}
+
+func TestTUIReader_NextAndPreviousNoteJumpBetweenNotes(t *testing.T) {
+	t.Parallel()
+
+	f := docFake(longDoc(60))
+	m := openViewer(t, f, tuiOptions{}, 100, 20)
+	var at []int
+	for _, text := range []string{"line 3", "line 15", "line 45"} {
+		goTo(t, m, text)
+		at = append(at, m.doc.c)
+		addNote(m, f, "at "+text)
+	}
+	m.doc.c, m.doc.y = 0, 0
+	chord := func(first string) {
+		press(m, first)
+		press(m, "n")
+	}
+	chord("]")
+	assert.Equal(t, at[0], m.doc.c)
+	chord("]")
+	assert.Equal(t, at[1], m.doc.c)
+	assert.GreaterOrEqual(t, m.doc.c, m.doc.y, "the view follows")
+	assert.Less(t, m.doc.c, m.doc.y+m.doc.span(m.doc.y))
+	chord("]")
+	assert.Equal(t, at[2], m.doc.c)
+	chord("]")
+	assert.Equal(t, at[2], m.doc.c, "no more notes below")
+	assert.Equal(t, "no more notes that way", m.notice)
+	chord("[")
+	assert.Equal(t, at[1], m.doc.c)
+	chord("[")
+	chord("[")
+	assert.Equal(t, at[0], m.doc.c)
+	chord("[")
+	assert.Equal(t, at[0], m.doc.c)
+	press(m, "[")
+	press(m, "j")
+	assert.Equal(t, at[0]+1, m.doc.c, "a key that is not n after [ is read as itself")
+}
+
+func TestTUIReader_NotesWorkInADocOpenedFromTheGoalPageAndOnAnItemThatAsksNothing(t *testing.T) {
+	t.Parallel()
+
+	f := docFake(tuiDocSample)
+	m := openViewer(t, f, tuiOptions{}, 100, 30)
+	m.docFrom = screenGoal
+	addNote(m, f, "from the goal")
+	require.Len(t, m.notes, 1)
+	assert.Contains(t, plain(m), " m • ]n [n")
 
 	m = openViewer(t, docFake(tuiDocSample), tuiOptions{}, 100, 30)
-	m.docFrom = screenGoal
-	press(m, "m")
-	assert.Equal(t, ansKeys, m.item.ans.mode)
-	assert.NotContains(t, plain(m), "m note")
+	m.item.wait.kind = kindTask
+	f = docFake(tuiDocSample)
+	m.src = f.source()
+	addNote(m, f, "no ask here")
+	require.Len(t, m.notes, 1)
+	settle(m, press(m, "esc"))
+	assert.Contains(t, plain(m), "1 draft note")
 }
 
-func TestTUIReader_PagingAndSearchAreUnchanged(t *testing.T) {
+func TestTUIReader_ADraftIsKeptPerDocAndOnlyTheOpenDocShowsItsNotes(t *testing.T) {
 	t.Parallel()
 
-	m := openViewer(t, docFake(longDoc(80)), tuiOptions{}, 100, 30)
-	press(m, "G")
-	assert.Positive(t, m.doc.y)
-	press(m, "g")
-	assert.Zero(t, m.doc.y)
-	press(m, "ctrl+f")
-	assert.Equal(t, m.docHeight(), m.doc.y)
-	press(m, "/")
-	typeLine(m, "line 7")
-	press(m, "enter")
-	assert.NotEmpty(t, m.doc.matches)
-	assert.Equal(t, ansKeys, m.item.ans.mode)
+	f := docFake(longDoc(20))
+	m := openViewer(t, f, tuiOptions{}, 100, 20)
+	addNote(m, f, "mine")
+	m.notes = append(m.notes, tuiNote{doc: "file:/elsewhere/other.md", name: "other.md", line: 1, end: 1, quote: "q", text: "theirs"})
+	assert.Len(t, m.docNotes(), 1)
+	assert.NotContains(t, plain(m), "theirs")
+	assert.Equal(t, "## login-plan.md\n\n> line 1\nmine\n\n## other.md\n\n> q\ntheirs", m.notesText())
 }
 
-func TestTUIReader_ANoteFollowsItsLineWhenTheDocIsRenderedAgain(t *testing.T) {
-	t.Parallel()
-
-	m := openViewer(t, docFake(longDoc(40)), tuiOptions{}, 100, 20)
-	for range 7 {
-		press(m, "down")
+func openedAnswer(t *testing.T, f *tuiFake) *tuiModel {
+	t.Helper()
+	m := openViewer(t, f, tuiOptions{editor: "vi"}, 100, 30)
+	f.editMsg = tuiEditMsg{text: "> x\n\nfirst\n"}
+	settle(m, press(m, "m"))
+	for range 4 {
+		press(m, "j")
 	}
-	want := m.noteQuote(m.doc.y)
-	require.NotEmpty(t, want)
-	addNote(m, "stays")
-	m.Update(tea.WindowSizeMsg{Width: 70, Height: 20})
-	settle(m, m.rerenderCmd())
-	n := m.notes["ut-p3.1"][0]
-	assert.Equal(t, want, m.noteQuote(n.line))
+	f.editMsg = tuiEditMsg{text: "> x\n\nsecond\n"}
+	settle(m, press(m, "m"))
+	require.Len(t, m.notes, 2)
+	settle(m, press(m, "esc"))
+	require.Equal(t, screenItem, m.screen)
+	return m
+}
+
+func TestTUIReader_AAndCOpenTheEditorOnTheWholeDraftAndTheSavedTextIsWhatIsSent(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ key, answer, cmd string }{
+		{"a", "approved", "utena work approve ut-p3.1 --reason"},
+		{"c", "changes", "utena work send-back ut-p3.1 --reason"},
+	} {
+		f := docFake(longDoc(40))
+		f.showFn = func(id string) (api.WorkShowResponse, error) { return closedGate(id, "changes", "x", "owner"), nil }
+		m := openedAnswer(t, f)
+		q1, q2 := m.notes[0].quote, m.notes[1].quote
+		draft := "## login-plan.md\n\n> " + q1 + "\nfirst\n\n> " + q2 + "\nsecond"
+		saved := draft + "\n\nand overall: fine\n"
+		f.edits = nil
+		f.editMsg = tuiEditMsg{text: saved}
+		settle(m, press(m, tc.key))
+		require.Len(t, f.edits, 1, tc.key)
+		assert.Equal(t, [2]string{"vi", draft}, f.edits[0], "%s opens the editor on the whole draft", tc.key)
+		require.Equal(t, ansConfirm, m.item.ans.mode)
+		assert.Empty(t, f.answers, "nothing is sent before the confirm")
+		view := plain(m)
+		assert.Contains(t, view, tc.cmd)
+		assert.Contains(t, view, "and overall: fine")
+		drive(m, press(m, "y"))
+		want := strings.TrimSpace(saved)
+		require.Len(t, f.answers, 1)
+		assert.Equal(t, "ut-p3.1", f.answers[0][0])
+		assert.Equal(t, want, f.answers[0][2], "the saved text is sent as it is")
+		assert.Empty(t, m.notes, "the notes are sent with the answer")
+	}
+}
+
+func TestTUIReader_EscKeepsTheDraftNotesAtTheConfirmAndAfterAFailedSendAndAnEmptySendBackIsRefused(t *testing.T) {
+	t.Parallel()
+
+	f := docFake(longDoc(40))
+	f.answerFn = func(string, string, string) error { return errors.New("boom") }
+	m := openedAnswer(t, f)
+	f.editMsg = tuiEditMsg{text: "kept text"}
+	settle(m, press(m, "a"))
+	require.Equal(t, ansConfirm, m.item.ans.mode)
+	press(m, "esc")
+	assert.Equal(t, ansKeys, m.item.ans.mode)
+	assert.Len(t, m.notes, 2, "esc keeps the notes")
+	settle(m, press(m, "a"))
+	drive(m, press(m, "y"))
+	require.Len(t, f.answers, 1)
+	assert.Len(t, m.notes, 2, "a failed send keeps the notes")
+
+	m = openedAnswer(t, docFake(longDoc(40)))
+	m.src.edit = func(context.Context, string, string) tea.Cmd {
+		return func() tea.Msg { return tuiEditMsg{text: "  \n"} }
+	}
+	settle(m, press(m, "c"))
+	assert.Equal(t, ansKeys, m.item.ans.mode)
+	assert.Equal(t, "The editor left nothing: write why to send it back", m.item.ans.err)
+	assert.Len(t, m.notes, 2)
+	settle(m, press(m, "a"))
+	assert.Equal(t, ansConfirm, m.item.ans.mode, "a plain approval needs no text")
+}
+
+func TestTUIReader_ARenderAtAnotherWidthKeepsTheCursorOnTheSameTextAndTheNoteOnItsLine(t *testing.T) {
+	t.Parallel()
+
+	f := docFake(wrappingDoc(12))
+	m := openViewer(t, f, tuiOptions{}, 120, 14)
+	for i := range m.doc.lines {
+		if strings.HasPrefix(m.noteQuote(i), "para4") {
+			m.doc.c = i
+			m.doc.follow()
+			break
+		}
+	}
+	require.True(t, strings.HasPrefix(m.noteQuote(m.doc.c), "para4"))
+	addNote(m, f, "stays")
+	for _, w := range []int{50, 160, 120} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 14})
+		settle(m, m.rerenderCmd())
+		assert.True(t, strings.HasPrefix(m.noteQuote(m.doc.c), "para4 word4"), "width %d: the cursor is on %q", w, m.noteQuote(m.doc.c))
+		assert.True(t, strings.HasPrefix(m.noteQuote(m.notes[0].line), "para4 word4"), "width %d: the note is on %q", w, m.noteQuote(m.notes[0].line))
+		assert.GreaterOrEqual(t, m.doc.c, m.doc.y)
+		assert.Less(t, m.doc.c, m.doc.y+m.doc.span(m.doc.y))
+	}
 }
 
 func wrappingDoc(n int) string {
@@ -927,51 +1154,37 @@ func wrappingDoc(n int) string {
 	return b.String()
 }
 
-func TestTUIReader_ANoteStaysOnItsParagraphWhenWrappedParagraphsAreRenderedAtAnotherWidth(t *testing.T) {
+func TestTUIReader_TheFooterAndHelpListTheKeys(t *testing.T) {
 	t.Parallel()
 
-	m := openViewer(t, docFake(wrappingDoc(12)), tuiOptions{}, 120, 12)
-	for i := range m.doc.lines {
-		if strings.HasPrefix(m.noteQuote(i), "para4") {
-			m.doc.y = i
-			break
-		}
-	}
-	require.True(t, strings.HasPrefix(m.noteQuote(m.doc.y), "para4"), m.noteQuote(m.doc.y))
-	addNote(m, "stays")
-
-	for _, w := range []int{50, 160, 120} {
-		m.Update(tea.WindowSizeMsg{Width: w, Height: 12})
-		settle(m, m.rerenderCmd())
-		n := m.notes["ut-p3.1"][0]
-		assert.True(t, strings.HasPrefix(m.noteQuote(n.line), "para4 word4"), "width %d: note on %q", w, m.noteQuote(n.line))
-	}
+	m := openViewer(t, docFake(longDoc(40)), tuiOptions{}, 140, 40)
+	footer := strings.Split(plain(m), "\n")
+	last := footer[len(footer)-1]
+	viewHas(t, last, "j/k", "ctrl-f/b", "ctrl-d/u", "g/G", "n/N", "m note", "]n [n", "back")
+	press(m, "?")
+	viewHas(t, plain(m), "note on the cursor line", "mark a range", "next, previous note", "ctrl+f ctrl+b", "ctrl+d ctrl+u", "g G")
+	assert.NotContains(t, plain(m), "…", "no key is cut")
 }
 
-func TestTUIReader_ViewerWithANoteAndItemWithDraftNotesMatchTheGoldens(t *testing.T) {
+func TestTUIReader_ViewerWithNotesAndItemWithDraftNotesMatchTheGoldens(t *testing.T) {
 	t.Parallel()
 
 	for _, size := range [][2]int{{120, 35}, {80, 24}, {60, 14}} {
 		w, h := size[0], size[1]
-		m := openViewer(t, docFake(longDoc(30)), tuiOptions{}, w, h)
+		f := docFake(longDoc(30))
+		m := openViewer(t, f, tuiOptions{}, w, h)
 		for range 4 {
-			press(m, "down")
+			press(m, "j")
 		}
-		addNote(m, "why only one")
+		addNote(m, f, "why only one")
 		for range 4 {
-			press(m, "down")
+			press(m, "j")
 		}
-		addNote(m, "and this")
+		addNote(m, f, "and this\nover two rows")
+		press(m, "k")
 		view := plain(m)
 		checkShape(t, view, w, h)
 		golden(t, fmt.Sprintf("tui_doc_note_%dx%d", w, h), view)
-
-		press(m, "m")
-		typeLine(m, "half typed")
-		typing := plain(m)
-		checkShape(t, typing, w, h)
-		golden(t, fmt.Sprintf("tui_doc_noting_%dx%d", w, h), typing)
-		press(m, "esc")
 
 		settle(m, press(m, "esc"))
 		item := plain(m)

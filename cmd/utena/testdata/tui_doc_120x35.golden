@@ -1,35 +1,35 @@
  utena  Home  Goals                                                                                 3 to approve  14:33 
- demo › Login discovery › Find the login server from the server address? › login-plan.md
-/work/docs/login-plan.md ─────────────────────────────────────────────────────────────────────── lines 1-24 of 24 · 100%
-
-   Login discovery plan
-
-  The client finds the login server from the server address, so a user types one value instead of two.
-
-  ## Rules
-
-  • The server address is the only required setting.
-  • A path in the address is kept; the login server is looked up from its host.
-  • The stricter of the two bypass lists wins.
-
-  ## Settings
-
-   Name   │ Meaning                    │ Default  │ Notes
-  ────────┼────────────────────────────┼──────────┼───────────────────────────────────────────────────────────────────
-   server │ the address a user types   │ required │ a host, or a host and a path, long enough to run past an 80-
-          │                            │          │ column screen
-   bypass │ hosts that skip the lookup │ none     │ the stricter list wins
-
-  ## Lookup
-
-    host := hostOf(address)
-
-  See the notes https://example.invalid/notes.
-
+ demo › Login discovery › Find the login server from the server address? › login-plan.md                     1-24 of 24
+›  
+      Login discovery plan
+   
+     The client finds the login server from the server address, so a user types one value instead of two.
+   
+     ## Rules
+   
+     • The server address is the only required setting.
+     • A path in the address is kept; the login server is looked up from its host.
+     • The stricter of the two bypass lists wins.
+   
+     ## Settings
+   
+      Name   │ Meaning                    │ Default  │ Notes
+     ────────┼────────────────────────────┼──────────┼────────────────────────────────────────────────────────────────
+      server │ the address a user types   │ required │ a host, or a host and a path, long enough to run past an 80-
+             │                            │          │ column screen
+      bypass │ hosts that skip the lookup │ none     │ the stricter list wins
+   
+     ## Lookup
+   
+       host := hostOf(address)
+   
+     See the notes https://example.invalid/notes.
 
 
 
 
 
 
- ↑↓ scroll • ←→ sideways • space page • / search • m note • esc back • ? help • q quit
+
+
+ j/k line • ctrl-f/b page • ctrl-d/u half • g/G ends • / n/N search • m note • ]n [n notes • esc back • ? help • q quit
