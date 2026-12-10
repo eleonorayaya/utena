@@ -41,15 +41,16 @@ func TestTUIModel_ALongGoalNotesPageScrollsAndTabReachesTheTasks(t *testing.T) {
 	press(m, "enter")
 	view := plain(m)
 	checkShape(t, view, 60, 14)
-	assert.Contains(t, view, "TASKS", "the cursor is on the first task and it is in view")
-	assert.Contains(t, view, "Move work storage to one shared server?")
-	assert.Contains(t, view, "line of the notes")
+	assert.Contains(t, view, "NOTES", "the page opens at the top")
+	assert.Contains(t, view, "more")
+	assert.True(t, m.inNotes(), "the cursor is in view, on the first note")
 	press(m, "tab")
 	view = plain(m)
 	checkShape(t, view, 60, 14)
-	assert.Contains(t, view, "› ", "the cursor is on a note")
+	assert.Contains(t, view, "TASKS")
+	assert.Contains(t, view, "Move work storage to one shared server?")
 	press(m, "tab")
-	assert.Contains(t, plain(m), "Move work storage to one shared server?")
+	assert.True(t, m.inNotes())
 }
 
 func noteItemModel(t *testing.T, f *tuiFake) *tuiModel {

@@ -150,7 +150,11 @@ type tuiModel struct {
 	// goalOnNotes is true while the Goal page's cursor is in NOTES; goalNote is the selected note (0-based).
 	goalOnNotes bool
 	goalNote    int
-	docFrom     tuiScreen
+	// goalStart is the first body line the Goal page shows (below its header); goalFresh is set until
+	// the page has been drawn once after opening.
+	goalStart int
+	goalFresh bool
+	docFrom   tuiScreen
 	// notes are the margin notes by item id, kept until the answer is sent or the TUI exits.
 	notes map[string][]tuiNote
 	// goalViaItem is set when the Goal page was opened by o from an Item: esc goes back to that Item.
@@ -783,6 +787,14 @@ func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(k, m.keys.noteAdd):
 		return m, m.noteAddStart()
+	case key.Matches(k, m.keys.pause):
+		if m.inNotes() || len(ids) == 0 {
+			m.notice = "select a task to pause"
+			return m, nil
+		}
+		cmd := m.openItem(m.tasks.idx, screenGoal)
+		m.answerStart(k)
+		return m, cmd
 	case key.Matches(k, m.keys.editNote), key.Matches(k, m.keys.removeNote):
 		if notes == 0 {
 			m.notice = "this goal has no notes"
@@ -899,7 +911,7 @@ func (m *tuiModel) enterGoal(g tuiGoal, viaItem bool) tea.Cmd {
 	m.goals = tuiCursor{id: g.item.ID}
 	m.goalViaItem = viaItem
 	m.goalItem = tuiItem{wait: tuiWait{id: g.item.ID, title: g.item.Title, kind: kindTask}, notes: g.item.Notes, links: g.item.Links}
-	m.goalNote = 0
+	m.goalNote, m.goalStart, m.goalFresh = 0, 0, true
 	m.goalOnNotes = len(g.tasks)+len(g.pausedTasks) == 0
 	m.syncCursors()
 	return m.showCmd(m.goalItem.wait)

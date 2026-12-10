@@ -213,6 +213,8 @@ func (m *tuiModel) hintsLine(p palette) string {
 			notes := []([2]string){hint(m.keys.noteAdd)}
 			if m.inNotes() {
 				notes = append(notes, hint(m.keys.editNote), hint(m.keys.removeNote))
+			} else {
+				notes = append(notes, hint(m.keys.pause))
 			}
 			tries = [][][2]string{
 				core(slices.Concat([][2]string{move}, notes, [][2]string{sec, hint(m.keys.open), hint(m.keys.toggle), docs, hint(m.keys.back)})...),
@@ -223,7 +225,8 @@ func (m *tuiModel) hintsLine(p palette) string {
 			break
 		}
 		tries = [][][2]string{
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), docs, hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), hint(m.keys.pause), docs, hint(m.keys.filter), hint(m.keys.back)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), hint(m.keys.pause), docs, hint(m.keys.back)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), docs, hint(m.keys.back)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), hint(m.keys.back)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.back)),
@@ -785,13 +788,22 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 	// The header stays; the rest scrolls so the selected row (note or task) is in view.
 	head, body, room := lines[:pinned], lines[pinned:], bh-pinned
 	selStart, selEnd = selStart-pinned, selEnd-pinned
-	// Open at the bottom of the page, and move up only as far as the selected row needs.
-	start := max(len(body)-room, 0)
+	// The page opens at the top and scrolls only when the selected row would leave the view. A task
+	// below the first screen at opening hands the cursor to NOTES, so the cursor is always in view.
+	if m.goalFresh {
+		m.goalFresh = false
+		if !m.inNotes() && m.goalNoteCount() > 0 && selEnd > room-2 {
+			m.goalOnNotes = true
+			return m.viewGoal(p, w, bh)
+		}
+	}
+	start := min(max(m.goalStart, 0), max(len(body)-room, 0))
 	if selStart < start {
 		start = selStart
 	}
 	end := start + room
 	if end >= len(body) {
+		m.goalStart = start
 		return append(slices.Clone(head), body[start:]...)
 	}
 	end--
@@ -799,5 +811,6 @@ func (m *tuiModel) viewGoal(p palette, w, bh int) []string {
 		start += selEnd - end
 		end = selEnd
 	}
+	m.goalStart = start
 	return append(append(slices.Clone(head), body[start:end]...), tuiMore(p, len(body)-end))
 }

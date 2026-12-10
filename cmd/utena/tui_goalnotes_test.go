@@ -249,3 +249,81 @@ func TestTUIGoal_ASmallScreenKeepsTheHeaderAndTheSelectedNote(t *testing.T) {
 	assert.Contains(t, view, "› ")
 	assert.NotContains(t, view, "+-")
 }
+
+func TestTUIGoal_OpensAtTheTopOn24Rows(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{}
+	f.list = tuiFixture()
+	var all []string
+	for i := range 30 {
+		all = append(all, fmt.Sprintf("note number %d", i+1))
+	}
+	f.list.Items[0].Notes = strings.Join(all, "\n")
+	f.list.Items[0].Approver = "person:ada"
+	f.list.Items[0].Assignee = "ws-one.boss"
+	f.showFn = func(id string) (api.WorkShowResponse, error) {
+		return api.WorkShowResponse{Item: api.WorkItem{ID: id, Notes: f.list.Items[0].Notes}}, nil
+	}
+	m := newTestModel(f, tuiOptions{}, 100, 24)
+	press(m, "g")
+	settle(m, press(m, "enter"))
+	view := plain(m)
+	checkShape(t, view, 100, 24)
+	assert.Contains(t, view, "owner ada · runs in ws-one")
+	assert.Contains(t, view, "NOTES")
+	assert.Contains(t, view, "note number 1\n", "the first note is in view")
+	assert.Contains(t, view, "more")
+	assert.True(t, m.inNotes(), "the cursor is in view, on the first note")
+	assert.Equal(t, 0, m.goalNote)
+	for range 30 {
+		press(m, "j")
+	}
+	assert.Contains(t, plain(m), "Move work storage to one shared server?", "the view scrolls when the cursor leaves it")
+	for range 3 {
+		press(m, "j")
+	}
+	assert.Contains(t, plain(m), "Move work storage", "moving within the tasks keeps them in view")
+}
+
+func TestTUIGoal_ShortNotesOn24RowsKeepTheCursorOnTheFirstTask(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{}
+	m := goalNotesModel(t, f, tuiOptions{})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	view := plain(m)
+	assert.False(t, m.inNotes())
+	assert.Contains(t, view, "NOTES")
+	assert.Contains(t, view, "first note")
+	assert.Contains(t, view, "Move work storage to one shared server?")
+}
+
+func TestTUIGoal_PPausesTheSelectedTaskThroughTheItemsPath(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{}
+	m := goalNotesModel(t, f, tuiOptions{})
+	press(m, "p")
+	require.Equal(t, screenItem, m.screen)
+	require.Equal(t, "ut-p1.1", m.item.wait.id)
+	require.Equal(t, ansText, m.item.ans.mode, "the Item's pause prompt")
+	typeLine(m, "waiting for the vendor")
+	press(m, "enter")
+	require.Equal(t, ansConfirm, m.item.ans.mode)
+	assert.Contains(t, plain(m), "utena work pause ut-p1.1 'waiting for the vendor'")
+	assert.Empty(t, f.answers, "nothing is sent before the confirm")
+	drive(m, press(m, "y"))
+	assert.Equal(t, [][3]string{{"ut-p1.1", "pause", "waiting for the vendor"}}, f.answers)
+}
+
+func TestTUIGoal_PNeedsATaskRow(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{}
+	m := goalNotesModel(t, f, tuiOptions{})
+	press(m, "tab")
+	press(m, "p")
+	assert.Equal(t, screenGoal, m.screen)
+	assert.Contains(t, plain(m), "select a task to pause")
+}

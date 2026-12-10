@@ -109,7 +109,7 @@ func (k tuiKeys) goalsHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) goalHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.docs, k.filter}, {k.noteAdd, k.editNote, k.removeNote, k.linkNext}, {k.back, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.docs, k.filter}, {k.noteAdd, k.editNote, k.removeNote, k.linkNext, k.pause}, {k.back, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) itemHelp() [][]key.Binding {
