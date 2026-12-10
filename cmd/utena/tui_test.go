@@ -375,18 +375,17 @@ func TestTUIModel_AStaleShowReplyIsIgnored(t *testing.T) {
 	equal(t, "mine", m.item.notes)
 }
 
-func TestTUIModel_UpAndDownMoveBetweenWaitsOnTheItem(t *testing.T) {
+func TestTUIModel_UpAndDownNeverSwitchTheItem(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture()}
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	settle(m, press(m, "enter"))
-	settle(m, press(m, "down"))
-	equal(t, "ut-p2.1", m.item.wait.id)
-	settle(m, press(m, "up"))
-	settle(m, press(m, "up"))
-	equal(t, "ut-p3.1", m.item.wait.id)
-	equal(t, []string{"ut-p3.1", "ut-p2.1", "ut-p3.1"}, f.shows)
+	for _, k := range []string{"down", "j", "up", "k", "up"} {
+		settle(m, press(m, k))
+		equal(t, "ut-p3.1", m.item.wait.id)
+	}
+	equal(t, []string{"ut-p3.1"}, f.shows)
 	press(m, "esc")
 	equal(t, screenNow, m.screen)
 	equal(t, "ut-p3.1", m.now.id)

@@ -93,8 +93,14 @@ func tuiListWork(client *api.Client) func(context.Context, api.WorkQuery) (api.W
 // tuiAnswerWith sends an approval (approve -> work approve) or a request for changes (work send-back).
 func tuiAnswerWith(client *api.Client) func(context.Context, string, string, string) error {
 	return func(ctx context.Context, id, answer, text string) error {
-		if answer == tuiAnswerApproved {
+		switch answer {
+		case tuiAnswerApproved:
 			return client.ApproveWork(ctx, id, text)
+		case tuiAnswerDone:
+			return client.DoneWork(ctx, id, text)
+		case tuiAnswerPause:
+			_, err := client.PauseWork(ctx, id, text)
+			return err
 		}
 		return client.SendBackWork(ctx, id, text)
 	}

@@ -40,6 +40,8 @@ type tuiKeys struct {
 	editor     key.Binding
 	note       key.Binding
 	approve    key.Binding
+	done       key.Binding
+	pause      key.Binding
 	goal       key.Binding
 	changes    key.Binding
 	yes        key.Binding
@@ -86,8 +88,10 @@ func newTuiKeys() tuiKeys {
 		editor:     key.NewBinding(key.WithKeys("ctrl+e"), key.WithHelp("ctrl+e", "editor")),
 		note:       key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "note")),
 		approve:    key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "approve")),
+		done:       key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "done")),
+		pause:      key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pause")),
 		goal:       key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open the goal")),
-		changes:    key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "request changes")),
+		changes:    key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "send back")),
 		yes:        key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "send, at the confirm")),
 		editNote:   key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "edit a note")),
 		removeNote: key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "remove a note")),
@@ -111,7 +115,7 @@ func (k tuiKeys) itemHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) answerHelp() []key.Binding {
-	return []key.Binding{k.approve, k.changes, k.editor, k.yes}
+	return []key.Binding{k.approve, k.changes, k.done, k.pause, k.editor, k.yes}
 }
 
 func (k tuiKeys) docHelp() [][]key.Binding {

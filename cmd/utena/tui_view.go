@@ -1,7 +1,6 @@
 package main
 
 import (
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +28,11 @@ func (m *tuiModel) render() string {
 	if status != "" {
 		bh--
 	}
+	crumbs := 0
+	if m.crumbsOn() {
+		crumbs = 1
+	}
+	bh -= crumbs
 	var body []string
 	switch {
 	case m.help:
@@ -43,6 +47,10 @@ func (m *tuiModel) render() string {
 		body = m.viewGoal(p, m.w, bh)
 	default:
 		body = m.viewNow(p, m.w, bh)
+	}
+	if crumbs > 0 {
+		body = append([]string{m.crumbLine(p, m.w)}, body...)
+		bh += crumbs
 	}
 	if !m.stale.IsZero() && !m.help && m.screen != screenDoc {
 		for i, l := range body {
@@ -65,10 +73,14 @@ func (m *tuiModel) render() string {
 }
 
 func (m *tuiModel) bodyHeight(p palette) int {
+	h := m.h - 2
 	if m.statusLine(p) != "" {
-		return m.h - 3
+		h--
 	}
-	return m.h - 2
+	if m.crumbsOn() {
+		h--
+	}
+	return h
 }
 
 func (m *tuiModel) tooSmall() string {
@@ -126,42 +138,8 @@ func (m *tuiModel) header(p palette) string {
 		}
 		return p.onBar(p.muted, false).Render(" " + name + " ")
 	}
-	crumb := func(names ...string) string {
-		var parts []string
-		for i, n := range names {
-			parts = append(parts, tab(n, i == len(names)-1))
-		}
-		return strings.Join(parts, p.onBar(p.muted, false).Render("›"))
-	}
-	var tabs string
-	switch {
-	case m.screen == screenDoc && !m.help:
-		names := []string{"Home", "Item"}
-		switch {
-		case m.docFrom == screenGoal:
-			names = []string{"Goals", "Goal"}
-		case m.from == screenGoal:
-			names = []string{"Goals", "Goal", "Item"}
-		case m.from == screenGoals:
-			names = []string{"Goals", "Item"}
-		}
-		tabs = crumb(append(names, filepath.Base(m.doc.path))...)
-	case m.help || m.screen == screenNow:
-		tabs = tab("Home", m.screen == screenNow) + tab("Goals", false)
-		if m.help {
-			tabs = tab("Home", false) + tab("Goals", false)
-		}
-	case m.screen == screenGoals:
-		tabs = tab("Home", false) + tab("Goals", true)
-	case m.screen == screenGoal:
-		tabs = crumb("Goals", "Goal")
-	case m.from == screenGoal:
-		tabs = crumb("Goals", "Goal", "Item")
-	case m.from == screenGoals:
-		tabs = crumb("Goals", "Item")
-	default:
-		tabs = crumb("Home", "Item")
-	}
+	// The tabs name the two top pages; the breadcrumb line under them says where the page lives.
+	tabs := tab("Home", m.screen == screenNow && !m.help) + tab("Goals", m.screen == screenGoals && !m.help)
 	var counts []string
 	if n := m.countKind(kindApproval); n > 0 {
 		counts = append(counts, strconv.Itoa(n)+" to approve")
@@ -209,7 +187,7 @@ func (m *tuiModel) hintsLine(p palette) string {
 	case m.screen == screenItem && m.answerKeysOn() && m.item.ans.mode != ansNoAction:
 		tries = m.answerHints(hint)
 	case m.screen == screenItem:
-		first := [][2]string{{"↑↓", "next"}}
+		first := [][2]string{{"↑↓", "scroll"}}
 		if g := m.goalHint(); g != ([2]string{}) {
 			first = append(first, g)
 		}
@@ -220,7 +198,7 @@ func (m *tuiModel) hintsLine(p palette) string {
 			core(append(slices.Concat(first, m.linkHints(hint), m.noteEditHints(hint)), hint(m.keys.back))...),
 			core(append(slices.Concat(first, m.linkHints(hint)), hint(m.keys.back))...),
 			core(append(first, hint(m.keys.back))...),
-			core([2]string{"↑↓", "next"}, hint(m.keys.back)),
+			core([2]string{"↑↓", "scroll"}, hint(m.keys.back)),
 		}
 	case m.screen == screenGoal:
 		move, docs := [2]string{"↑↓", "move"}, hint(m.keys.docs)

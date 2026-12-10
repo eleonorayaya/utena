@@ -1,4 +1,5 @@
- utena  Goals › Goal › Item                                                                                       14:33 
+ utena  Home  Goals                                                                                               14:33 
+ demo › Bug goal › Build the pages
  Build the pages
 
 
@@ -29,7 +30,6 @@
 
 
 
-
-
- Bug goal · open 2 h · ut-b.2
- ↑↓ next • o goal • esc back • r refresh • ? help • q quit
+  p pause   o goal
+ 2 h · ut-b.2
+ p pause • o goal • ↑↓ scroll • esc back

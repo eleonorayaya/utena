@@ -144,7 +144,7 @@ func TestTUIModel_ATasksItemShowsItsNotesFromTheShow(t *testing.T) {
 	require.Equal(t, screenItem, m.screen)
 	assert.Equal(t, []string{"ut-p1.1"}, f.shows)
 	view := plain(m)
-	assert.Contains(t, view, "WHAT IS ASKED")
+	assert.Contains(t, view, "ASK")
 	assert.Contains(t, view, "Open PR: https://example.com/pr/7")
 	assert.Contains(t, view, "second line")
 }

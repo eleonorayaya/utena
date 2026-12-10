@@ -81,7 +81,7 @@ func TestTUIBugs_AnOutsideWaitIsAQuietRowAndNotAnAsk(t *testing.T) {
 	require.Equal(t, screenItem, m.screen)
 	item := plain(m)
 	golden(t, "tui_bugs_item_outside_wait", item)
-	viewHas(t, item, "CI run on PR 281", "▤ "+bugPRLink, "Waiting outside")
+	viewHas(t, item, "CI run on PR 281", "▤ "+bugPRLink, "⧖ CI run on PR 281")
 	assert.NotContains(t, item, "You do this")
 	assert.NotContains(t, plain(newTestModel(bugFake(), tuiOptions{}, 120, 35)), "1 to do")
 }
