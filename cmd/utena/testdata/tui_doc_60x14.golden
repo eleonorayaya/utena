@@ -11,4 +11,4 @@
      • The server address is the only required setting.
      • A path in the address is kept; the login server is
      looked up from its host.
- j/k line • m note • esc back • ? help • q quit
+ j/k • ctrl-f/b • ctrl-d/u • g/G • / n/N • m • ]n [n • ? hel

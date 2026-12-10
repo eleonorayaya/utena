@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -159,15 +160,40 @@ func tuiBox(p palette, title, info string, lines []string, w, h int, titleColor 
 func tuiHints(p palette, w int, pairs [][2]string) string {
 	hs := make([]string, 0, len(pairs))
 	for _, kv := range pairs {
-		hs = append(hs, p.fg(p.accent).Render(kv[0])+" "+p.fg(p.muted).Render(kv[1]))
+		h := p.fg(p.accent).Render(kv[0])
+		if kv[1] != "" {
+			h += " " + p.fg(p.muted).Render(kv[1])
+		}
+		hs = append(hs, h)
 	}
 	return ansi.Truncate(" "+strings.Join(hs, p.fg(p.faint).Render(" • ")), w, "")
+}
+
+// tuiFooterTries is the footer, widest first, for every page. lead is always
+// shown, then sel: the keys of what is selected or open (never dropped, only
+// shortened to selShort when the width calls for it). Only the general tiers,
+// longest first, give way; the last one should hold ? help.
+// The first rich general tiers hold esc back: they are tried with both forms of
+// sel before esc back goes, so a long sel is shortened rather than lose it.
+func tuiFooterTries(lead, sel, selShort [][2]string, general [][][2]string, rich int) [][][2]string {
+	var tries [][][2]string
+	for _, part := range [][][][2]string{general[:rich], general[rich:]} {
+		for _, s := range [][][2]string{sel, selShort} {
+			for _, g := range part {
+				tries = append(tries, slices.Concat(lead, s, g))
+			}
+		}
+	}
+	return tries
 }
 
 func tuiHintsWidth(pairs [][2]string) int {
 	n := 1
 	for i, kv := range pairs {
-		n += ansi.StringWidth(kv[0]) + 1 + ansi.StringWidth(kv[1])
+		n += ansi.StringWidth(kv[0])
+		if kv[1] != "" {
+			n += 1 + ansi.StringWidth(kv[1])
+		}
 		if i > 0 {
 			n += 3
 		}

@@ -194,44 +194,56 @@ func (m *tuiModel) hintsLine(p palette) string {
 		if m.linkOpenable() {
 			first = append(first, m.openHint())
 		}
-		tries = [][][2]string{
-			core(append(slices.Concat(first, m.linkHints(hint), m.noteEditHints(hint)), hint(m.keys.back))...),
-			core(append(slices.Concat(first, m.linkHints(hint)), hint(m.keys.back))...),
-			core(append(first, hint(m.keys.back))...),
-			core([2]string{"↑↓", "scroll"}, hint(m.keys.back)),
-		}
+		sel := slices.Concat(m.linkHints(hint), m.noteEditHints(hint))
+		tries = tuiFooterTries(first, sel, sel, [][][2]string{
+			core(hint(m.keys.back)),
+			{hint(m.keys.back), hint(m.keys.help), hint(m.keys.quit)},
+			{hint(m.keys.help), hint(m.keys.quit)},
+		}, 2)
 	case m.screen == screenGoal:
 		move, docs := [2]string{"↑↓", "move"}, hint(m.keys.docs)
-		if m.goalNoteCount() > 0 {
-			sec := [2]string{"tab", "tasks"}
-			if !m.inNotes() {
-				sec[1] = "notes"
+		back, help, quit := hint(m.keys.back), hint(m.keys.help), hint(m.keys.quit)
+		var sel, short []([2]string)
+		var general [][][2]string
+		sec := [2]string{"tab", "notes"}
+		if m.inNotes() {
+			sec[1] = "tasks"
+		}
+		if m.inNotes() {
+			sel = [][2]string{hint(m.keys.noteAdd), hint(m.keys.editNote), hint(m.keys.removeNote)}
+			short = [][2]string{{"n", "add"}, {"e", "edit"}, {"x", "remove"}}
+			general = [][][2]string{
+				core(sec, hint(m.keys.open), hint(m.keys.toggle), docs, back),
+				core(sec, back),
+				core(back),
+				{back, help, quit},
+				{help, quit},
 			}
-			notes := []([2]string){hint(m.keys.noteAdd)}
-			if m.inNotes() {
-				notes = append(notes, hint(m.keys.editNote), hint(m.keys.removeNote))
+		} else {
+			sel = [][2]string{hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.pause)}
+			short = sel
+			add := hint(m.keys.noteAdd)
+			var tier [][2]string
+			if m.goalNoteCount() > 0 {
+				tier = [][2]string{add, sec}
 			} else {
-				notes = append(notes, hint(m.keys.pause))
+				tier = [][2]string{add}
 			}
-			tries = [][][2]string{
-				core(slices.Concat([][2]string{move}, notes, [][2]string{sec, hint(m.keys.open), hint(m.keys.toggle), docs, hint(m.keys.back)})...),
-				core(slices.Concat([][2]string{move}, notes, [][2]string{sec, hint(m.keys.back)})...),
-				core(slices.Concat([][2]string{move}, notes, [][2]string{hint(m.keys.back)})...),
-				core(move, hint(m.keys.noteAdd), hint(m.keys.back)),
+			general = [][][2]string{
+				core(slices.Concat(tier, [][2]string{docs, hint(m.keys.filter), back})...),
+				core(slices.Concat(tier, [][2]string{docs, back})...),
+				core(slices.Concat(tier, [][2]string{back})...),
+				core(back),
+				{back, help, quit},
+				{help, quit},
 			}
-			break
+			if len(m.goalItem.artifacts) == 0 {
+				for i := range general[:2] {
+					general[i] = slices.DeleteFunc(general[i], func(p [2]string) bool { return p == docs })
+				}
+			}
 		}
-		tries = [][][2]string{
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), hint(m.keys.pause), docs, hint(m.keys.filter), hint(m.keys.back)),
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), hint(m.keys.pause), docs, hint(m.keys.back)),
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), docs, hint(m.keys.back)),
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.noteAdd), hint(m.keys.back)),
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.back)),
-			core(move, hint(m.keys.open), hint(m.keys.back)),
-		}
-		if len(m.goalItem.artifacts) == 0 {
-			tries = slices.Delete(tries, 0, 2)
-		}
+		tries = tuiFooterTries([][2]string{move}, sel, short, general, len(general)-1)
 	case m.screen == screenGoals:
 		move, other := [2]string{"↑↓", "move"}, [2]string{"n", "Home"}
 		tries = [][][2]string{
