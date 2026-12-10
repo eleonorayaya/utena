@@ -449,6 +449,19 @@ func lookRow(t *testing.T, view, title string) string {
 	return ""
 }
 
+// lookRows is the row of view that holds title and the line under it: a Home row is two lines.
+func lookRows(t *testing.T, view, title string) (first, second string) {
+	t.Helper()
+	lines := strings.Split(view, "\n")
+	for i, l := range lines {
+		if strings.Contains(l, title) && i+1 < len(lines) {
+			return l, lines[i+1]
+		}
+	}
+	t.Fatalf("no row %q in\n%s", title, view)
+	return "", ""
+}
+
 func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 	t.Parallel()
 
@@ -623,11 +636,11 @@ func TestTUIModel_HomeHasThreeBlocksAndEachKindLandsInTheRightOne(t *testing.T) 
 	assert.Equal(t, 1, strings.Count(view, "Task ut-l1.9"))
 	assert.Less(t, strings.Index(view, "TO APPROVE"), strings.Index(view, "TO DO"))
 	assert.Less(t, strings.Index(view, "TO DO"), strings.Index(view, "WORKING NOW"))
-	agent := lookRow(t, view, "Task ut-l1.2")
-	assert.Contains(t, agent, "agent")
-	assert.Contains(t, agent, "ws")
-	person := lookRow(t, view, "Task ut-l1.3")
-	assert.Contains(t, person, "you", "the signed-in person is you")
+	title, agent := lookRows(t, view, "Task ut-l1.2")
+	assert.NotContains(t, title, "agent", "who and where are on the context line")
+	assert.Contains(t, agent, "agent · ws · Look goal")
+	_, person := lookRows(t, view, "Task ut-l1.3")
+	assert.Contains(t, person, "you · Look goal", "the signed-in person is you")
 	assert.NotContains(t, person, "ann")
 	assert.NotContains(t, person, "ws")
 	assert.NotContains(t, person, "paused")
@@ -652,7 +665,7 @@ func TestTUIModel_HomeDrawsNoEmptyBlockAndSaysSoWhenAllAreEmpty(t *testing.T) {
 	}
 	m.load(api.WorkListResponse{})
 	view = plain(m)
-	viewHas(t, view, "Nothing needs you and nothing is running.")
+	viewHas(t, view, "Nothing waits on you.")
 	for _, gone := range []string{"TO APPROVE", "TO DO", "WORKING NOW", "to approve", "to do"} {
 		assert.NotContains(t, view, gone)
 	}

@@ -99,7 +99,7 @@ func newTuiKeys() tuiKeys {
 }
 
 func (k tuiKeys) nowHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.open, k.filter}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.docHalfUp, k.docHalfDn, k.open, k.filter}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) goalsHelp() [][]key.Binding {
