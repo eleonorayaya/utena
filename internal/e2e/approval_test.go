@@ -55,7 +55,7 @@ func asImpl(t *testing.T, e *env) {
 }
 
 func init() {
-	add("approval: a task made with no approver names its creator, and none and a person are labels too", func(t *testing.T, e *env) {
+	addLog("approval: a task made with no approver names its creator, and none and a person are labels too", func(t *testing.T, e *env) {
 		who := osActor(t)
 		e.Shim.ReplyFor("show", `[{"id":"ut-1","title":"G","status":"open","issue_type":"epic","labels":["project:alpha"]}]`, "", 0)
 		e.Shim.ReplyFor("create", "ut-1.1\n", "", 0)
@@ -92,7 +92,7 @@ func init() {
 		assert.Empty(t, e.BdCalls())
 	})
 
-	add("approval: the assignee marks a task done and it waits for the approver, not closed", func(t *testing.T, e *env) {
+	addLog("approval: the assignee marks a task done and it waits for the approver, not closed", func(t *testing.T, e *env) {
 		who := osActor(t)
 		asImpl(t, e)
 		e.Shim.ReplyFor("show", approvalTask("ut-1.1", "ws.impl", "utena:approver:"+who), "", 0)
@@ -150,7 +150,7 @@ func init() {
 		assert.Contains(t, res.Stdout, "status: in_progress\n")
 	})
 
-	add("approval: approve closes the task with the reason", func(t *testing.T, e *env) {
+	addLog("approval: approve closes the task with the reason", func(t *testing.T, e *env) {
 		who := osActor(t)
 		e.Shim.ReplyFor("show", approvalTask("ut-1.1", "ws.impl", "utena:approver:"+who, "utena:done"), "", 0)
 
@@ -161,7 +161,7 @@ func init() {
 		assert.Equal(t, e.BdCall(who, "close", "ut-1.1", "--force", "--reason=approved by "+who+": good"), calls[len(calls)-1])
 	})
 
-	add("approval: send-back keeps a long reason whole and reopens the task for its assignee", func(t *testing.T, e *env) {
+	addLog("approval: send-back keeps a long reason whole and reopens the task for its assignee", func(t *testing.T, e *env) {
 		who := osActor(t)
 		e.Shim.ReplyFor("show", approvalTask("ut-1.1", "ws.impl", "utena:approver:"+who, "utena:done"), "", 0)
 		reason := strings.Repeat("the tests for the retry path are missing; ", 12) + "end"
@@ -182,7 +182,7 @@ func init() {
 		assert.Greater(t, len(reason), 400)
 	})
 
-	add("approval: the assignee cannot approve its own task (exit 1) and nothing is written", func(t *testing.T, e *env) {
+	addLog("approval: the assignee cannot approve its own task (exit 1) and nothing is written", func(t *testing.T, e *env) {
 		who := osActor(t)
 		asImpl(t, e)
 		e.Shim.ReplyFor("show", approvalTask("ut-1.1", "ws.impl", "utena:approver:"+who, "utena:done"), "", 0)
@@ -197,7 +197,7 @@ func init() {
 		}
 	})
 
-	add("approval: with no approver done closes the task at once", func(t *testing.T, e *env) {
+	addLog("approval: with no approver done closes the task at once", func(t *testing.T, e *env) {
 		asImpl(t, e)
 		e.Shim.ReplyFor("show", approvalTask("ut-1.1", "ws.impl", "utena:approver:none"), "", 0)
 		e.Shim.ReplyFor("children", "[]", "", 0)
@@ -209,7 +209,7 @@ func init() {
 		assert.Equal(t, e.BdCall("ws.impl", "close", "ut-1.1", "--reason=done by ws.impl: shipped"), calls[len(calls)-1])
 	})
 
-	add("approval: done by someone who does not hold the task, and approve of an unmarked task, exit 1", func(t *testing.T, e *env) {
+	addLog("approval: done by someone who does not hold the task, and approve of an unmarked task, exit 1", func(t *testing.T, e *env) {
 		who := osActor(t)
 		e.Shim.ReplyFor("children", "[]", "", 0)
 		e.Shim.ReplyFor("show", approvalTask("ut-1.1", "ws.impl", "utena:approver:"+who), "", 0)
@@ -240,7 +240,7 @@ func init() {
 		assert.Equal(t, [][]string{e.BdCall(who, "list", "--json", "--limit", "100", "--assignee", who, "--readonly")}, e.BdCalls())
 	})
 
-	add("approval: work assign gives a task to WS.NAME with one claim as that agent", func(t *testing.T, e *env) {
+	addLog("approval: work assign gives a task to WS.NAME with one claim as that agent", func(t *testing.T, e *env) {
 		seedAgent(t, e, "ws", "impl")
 		e.Shim.ReplyFor("show", `[{"id":"ut-1.2","title":"T","status":"open","issue_type":"task","parent":"ut-1","labels":["project:alpha"]}]`, "", 0)
 		e.Shim.ReplyFor("update", "", "", 0)

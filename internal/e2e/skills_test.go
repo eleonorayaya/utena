@@ -27,7 +27,7 @@ func init() {
 		assert.Empty(t, e.BdCalls())
 	})
 
-	add("skills: the finish-and-approve flow the work guide teaches runs", func(t *testing.T, e *env) {
+	addLog("skills: the finish-and-approve flow the work guide teaches runs", func(t *testing.T, e *env) {
 		who := osActor(t)
 		doc := filepath.Join(e.tmp, "result.md")
 		require.NoError(t, os.WriteFile(doc, []byte("# Result\n"), 0o600))

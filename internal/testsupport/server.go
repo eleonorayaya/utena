@@ -108,7 +108,7 @@ func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
 	}
 	mode := grant.Mode(s.Permissions)
 	if mode == "" {
-		mode = grant.ModeLog
+		mode = defaultMode()
 	}
 	srv := httptest.NewServer(server.NewHandler(logger, Token, ControllersWith(db, logger, w.Client, artifact.NewFakeObjects(), mode)...))
 	t.Cleanup(srv.Close)
@@ -116,7 +116,14 @@ func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
 }
 
 func Controllers(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects) []server.Controller {
-	return ControllersWith(db, logger, wc, objects, grant.ModeLog)
+	return ControllersWith(db, logger, wc, objects, defaultMode())
+}
+
+// defaultMode is the server's own default for server.permissions.
+func defaultMode() grant.Mode {
+	var s config.Server
+	s.Defaults()
+	return grant.Mode(s.Permissions)
 }
 
 func ControllersWith(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects, mode grant.Mode) []server.Controller {

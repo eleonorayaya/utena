@@ -58,6 +58,14 @@ func add(name string, run func(t *testing.T, e *env)) {
 	cases = append(cases, testCase{name: name, run: run})
 }
 
+// addLog registers a case that runs in log mode: its callers act on items without the grants
+// enforce, the default, would need, and what it tests is a state rule, not a check.
+func addLog(name string, run func(t *testing.T, e *env)) {
+	casesMu.Lock()
+	defer casesMu.Unlock()
+	cases = append(cases, testCase{name: name, settings: testsupport.Settings{Permissions: "log"}, run: run})
+}
+
 // addModes registers a case twice, once for a server in log mode and once in enforce mode.
 func addModes(name string, run func(t *testing.T, e *env, enforce bool)) {
 	for _, mode := range []string{"log", "enforce"} {

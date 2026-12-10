@@ -28,7 +28,7 @@ func init() {
 		assert.Equal(t, [][]string{e.BdCall(osActor(t), "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`)}, e.BdCalls())
 	})
 
-	add("links: work new of a task puts the links in the create metadata", func(t *testing.T, e *env) {
+	addLog("links: work new of a task puts the links in the create metadata", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", `[{"id":"ut-1","title":"G","status":"open","issue_type":"epic","labels":["project:alpha"]}]`, "", 0)
 		e.Shim.ReplyFor("create", "ut-1.1\n", "", 0)
 
@@ -40,7 +40,7 @@ func init() {
 		assert.Equal(t, e.BdCall(osActor(t), "create", "--title=T", "-t", "task", "--parent", "ut-1", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent", "--metadata", `{"links":["https://a.example/1"]}`), calls[1])
 	})
 
-	add("links: work edit removes then adds and writes the whole array in one update", func(t *testing.T, e *env) {
+	addLog("links: work edit removes then adds and writes the whole array in one update", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", linkedTaskJSON, "", 0)
 
 		res := e.Run("work", "edit", "ut-1.2", "--no-link", linkA, "--link", linkC)
@@ -53,7 +53,7 @@ func init() {
 		}, e.BdCalls())
 	})
 
-	add("links: a duplicate link is ignored and removing an absent one is not an error", func(t *testing.T, e *env) {
+	addLog("links: a duplicate link is ignored and removing an absent one is not an error", func(t *testing.T, e *env) {
 		e.Shim.ReplyFor("show", linkedTaskJSON, "", 0)
 
 		res := e.Run("work", "edit", "ut-1.2", "--link", linkA, "--no-link", "https://a.example/absent")
