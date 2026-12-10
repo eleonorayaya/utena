@@ -788,9 +788,11 @@ func TestServer_AProviderThatFailsAtStartupExitsOne(t *testing.T) {
 }
 
 func TestServer_OIDCModeAcceptsAProviderTokenAndRefusesTheSharedTokenAndLogsTheSubject(t *testing.T) {
-	addr := freeAddr(t)
 	p := oidc.NewFakeProvider(t, "https://record.example.test/api")
 	db := testsupport.SettingFor(t, testsupport.NewDatabaseURL(t))
+	// freeAddr releases its port: take it after the provider's TLS server holds its own,
+	// or that server can be given the same port and answer the health checks.
+	addr := freeAddr(t)
 	env := envWith(t, map[string]string{
 		db.Env:                   db.Value,
 		"UTENA_LISTEN":           addr,

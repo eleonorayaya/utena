@@ -230,9 +230,11 @@ func init() {
 		assert.True(t, strings.HasPrefix(held, "ok"), res.Stdout)
 		assert.True(t, strings.HasPrefix(created, "WOULD REFUSE"), res.Stdout)
 		assert.Contains(t, created, "utena grant new ws.other 'work:ut-1.2:manage'")
-		assert.Equal(t, "1 would refuse", strings.Split(out[len(out)-1], ", ")[1])
+		assert.Equal(t, "2 would refuse", strings.Split(out[len(out)-1], ", ")[1], "and ws.other's create under ut-1")
 
 		res = e.Run("grant", "new", "ws.other", "work:ut-1.2:manage")
+		require.Equal(t, 0, res.Code, res.Stderr)
+		res = e.Run("grant", "new", "ws.other", "work:ut-1.*:create")
 		require.Equal(t, 0, res.Code, res.Stderr)
 		res = e.Run("grant", "check")
 		assert.Equal(t, 0, res.Code, res.Stdout+res.Stderr)

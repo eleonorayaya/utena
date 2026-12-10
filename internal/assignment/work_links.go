@@ -11,6 +11,9 @@ import (
 )
 
 func (s *Service) EditLinks(ctx context.Context, c Caller, id string, req api.WorkLinksRequest) error {
+	if err := s.permit(ctx, c, "edit", id, workNeed("manage", id)); err != nil {
+		return err
+	}
 	return work.AppError(s.work.EditLinks(ctx, c.Actor, id, req.Add, req.Remove))
 }
 

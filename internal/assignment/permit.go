@@ -83,6 +83,12 @@ func workNeed(action, id string) func([]string) []grant.Need {
 	return func(projects []string) []grant.Need { return []grant.Need{grant.WorkNeed(action, id, projects...)} }
 }
 
+func createUnder(parent string) func([]string) []grant.Need {
+	return func(projects []string) []grant.Need {
+		return []grant.Need{grant.WorkCreateUnderNeed(parent, projects...)}
+	}
+}
+
 // PermitWork is the check of the verbs that need to have the item to work on it.
 func (s *Service) PermitWork(ctx context.Context, c Caller, verb, id string) error {
 	return s.permit(ctx, c, verb, id, workNeed("work", id))

@@ -321,7 +321,7 @@ func TestSkillGuide_DestructiveAnnotationBackstop(t *testing.T) {
 		}
 	}
 	slices.Sort(marked)
-	equal(t, []string{"agent rm", "agent stop", "artifact rm", "grant rm", "host rm", "project rm", "repo rm", "work move", "workspace rm", "workspace stop"}, marked)
+	equal(t, []string{"agent rm", "agent stop", "artifact rm", "grant rm", "host rm", "project rm", "repo rm", "work cancel", "work move", "workspace rm", "workspace stop"}, marked)
 }
 
 func TestSkillGuide_EveryOwnedLeafIsNamedOrGenerated(t *testing.T) {

@@ -60,6 +60,7 @@ func (c *completer) coreRows() []completion {
 		{command: "work tag", args: []cobra.CompletionFunc{openIDs}},
 		{command: "work edit", args: []cobra.CompletionFunc{openIDs}, flags: map[string]cobra.CompletionFunc{"after": openIDs, "no-after": openIDs}},
 		{command: "work close", args: []cobra.CompletionFunc{openOrGateIDs}},
+		{command: "work cancel", args: []cobra.CompletionFunc{openIDs}},
 		{command: "work move", args: []cobra.CompletionFunc{c.WorkIDs(api.WorkQuery{}, []string{"goal"}, false, false)}, flags: map[string]cobra.CompletionFunc{"project": c.Projects()}},
 		{command: "work assign", args: []cobra.CompletionFunc{openIDs}},
 		{command: "work take", args: []cobra.CompletionFunc{c.WorkIDs(api.WorkQuery{Ready: true}, nil, false, true)}},
