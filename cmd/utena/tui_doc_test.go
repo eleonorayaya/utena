@@ -505,7 +505,7 @@ func TestTUIDoc_TheHeaderAndHintsFollowTheViewer(t *testing.T) {
 	t.Parallel()
 
 	m := openViewer(t, docFake(tuiDocSample), tuiOptions{}, 80, 24)
-	viewHas(t, plain(m), "demo › Login discovery › ", "› login-plan.md", "j/k line", "m note", "esc back • ? help • q quit")
+	viewHas(t, plain(m), "demo › Login discovery › ", "› login-plan.md", "j/k", "ctrl-d/u", "g/G", "]n [n", "? help • q quit")
 	press(m, "/")
 	typeText(m, "rules")
 	viewHas(t, plain(m), "/rules", "1 of 1 matches", "⏎ keep", "esc clear")
@@ -1021,7 +1021,7 @@ func TestTUIReader_NotesWorkInADocOpenedFromTheGoalPageAndOnAnItemThatAsksNothin
 	m.docFrom = screenGoal
 	addNote(m, f, "from the goal")
 	require.Len(t, m.notes, 1)
-	assert.Contains(t, plain(m), "m note")
+	assert.Contains(t, plain(m), " m • ]n [n")
 
 	m = openViewer(t, docFake(tuiDocSample), tuiOptions{}, 100, 30)
 	m.item.wait.kind = kindTask

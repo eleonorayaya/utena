@@ -21,4 +21,4 @@
              │                           │ ed     │ path, long enough to run
              │                           │        │ past an 80-column screen
       bypass │ hosts that skip the       │ none   │ the stricter list wins
- j/k line • ctrl-f/b page • / n/N search • m note • esc back • ? help • q quit
+ j/k • ctrl-f/b • ctrl-d/u • g/G • / n/N • m • ]n [n • ? help • q quit

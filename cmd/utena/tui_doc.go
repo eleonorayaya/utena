@@ -518,16 +518,11 @@ func (m *tuiModel) docHints(hint func(key.Binding) [2]string) [][][2]string {
 	if m.doc.query != "" {
 		return [][][2]string{{line, {"n N", "match"}, {"esc", "clear"}, hint(m.keys.help), hint(m.keys.quit)}}
 	}
-	with := func(first ...[2]string) [][2]string { return slices.Concat(first, tail) }
-	return [][][2]string{
-		with(line, page, half, ends, search, note, rng, notes),
-		with(line, page, half, ends, search, note, notes),
-		with(line, page, ends, search, note, notes),
-		with(line, page, search, note),
-		with(line, search, note),
-		with(line, note),
-		tail,
-	}
+	sel := [][2]string{line, page, half, ends, search, note, notes}
+	// the keys of the open doc are never dropped; they only lose their words
+	short := [][2]string{{"j/k", ""}, {"ctrl-f/b", ""}, {"ctrl-d/u", ""}, {"g/G", ""}, {"/ n/N", ""}, {"m", ""}, {"]n [n", ""}}
+	general := [][][2]string{slices.Concat([][2]string{rng}, tail), tail, tail[1:], tail[1:2]}
+	return tuiFooterTries(nil, sel, short, general, 2)
 }
 
 type tuiNote struct {
