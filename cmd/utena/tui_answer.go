@@ -388,7 +388,7 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 	muted := func(s string) string { return p.fg(p.muted).Render(s) }
 	rule := tuiRuled(p, "YOUR ANSWER", w)
 	if !m.answerKeysOn() {
-		return m.keysRow(p)
+		return nil
 	}
 	if a.mode == ansNoAction {
 		return []string{rule, muted("  No answer action for this one in v1")}
@@ -403,7 +403,7 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 	case ansGone:
 		return []string{rule, muted("  This no longer waits on you."), muted("  esc goes back to the list.")}
 	}
-	return m.keysRow(p)
+	return nil
 }
 
 // partKeys are the keys for my part of the open Item: a and c to approve, d to do, p to pause;
@@ -422,25 +422,13 @@ func (m *tuiModel) partKeys() [][2]string {
 	return pairs
 }
 
-// keysRowText is the plain text of the keys row.
-func (m *tuiModel) keysRowText() string {
-	return ansi.Strip(strings.Join(m.keysRow(m.palette()), " "))
-}
-
-// keysRow is the one line of keys under the Item: my part, then o for the goal.
-func (m *tuiModel) keysRow(p palette) []string {
-	pairs := m.partKeys()
-	if g := m.goalHint(); g != ([2]string{}) {
-		pairs = append(pairs, [2]string{"o", "goal"})
-	}
-	if len(pairs) == 0 {
-		return nil
-	}
+// partKeysText is the keys for my part as plain text.
+func (m *tuiModel) partKeysText() string {
 	var parts []string
-	for _, kv := range pairs {
-		parts = append(parts, p.fg(p.accent).Render(kv[0])+" "+kv[1])
+	for _, kv := range m.partKeys() {
+		parts = append(parts, kv[0]+" "+kv[1])
 	}
-	return []string{"  " + strings.Join(parts, "   ")}
+	return strings.Join(parts, " ")
 }
 
 func (m *tuiModel) answerPrompt(p palette, w int) []string {

@@ -20,7 +20,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === a relative path
@@ -45,7 +45,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === a home path
@@ -70,7 +70,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === not a path
@@ -95,7 +95,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  a approve • c send back • p pause • o goal • ⏎ open • ↑↓ scroll • esc back
 === not a .md file
@@ -120,7 +120,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  a approve • c send back • p pause • o goal • Y copy • ↑↓ scroll • esc back
 === missing
@@ -144,7 +144,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  Shown as given: file not found: /work/docs/missing.md
  a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
@@ -169,7 +169,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  Shown as given: cannot read it (permission denied).
  a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
@@ -194,7 +194,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  Shown as given: not a regular file.
  a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
@@ -219,7 +219,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  Shown as given: the link points to a file that is not .md.
  a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
@@ -244,7 +244,7 @@ LINKS ────────────────────────�
 
 
 
-  a approve   c send back   p pause   o goal
+
  5 h · ut-p3.1
  Shown as given: too large to open (2000000 bytes, limit 1 MiB).
  a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back

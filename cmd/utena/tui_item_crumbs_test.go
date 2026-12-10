@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,8 +19,41 @@ func crumbLineOf(m *tuiModel) string {
 func TestTUICrumbs_TheItemIsLocatedByProjectGoalAndItemWhateverTheRoute(t *testing.T) {
 	t.Parallel()
 
-	want := "demo › Bug goal › Design the pages › Throwaway task"
-	// From Goals, from the Goal page and from Home the line is the same.
+	const id = "ut-l1.2"
+	want := "demo › Look goal › Task ut-l1.2"
+	newModel := func() *tuiModel { return newTestModel(&tuiFake{list: lookFixture()}, tuiOptions{}, 120, 35) }
+
+	home := newModel()
+	i := slicesIndexWait(home.visWaits(), id)
+	require.GreaterOrEqual(t, i, 0, "the task is on Home")
+	settle(home, home.openItem(i, screenNow))
+	require.Equal(t, screenItem, home.screen)
+	require.Equal(t, id, home.item.wait.id)
+	assert.Equal(t, want, crumbLineOf(home), "from Home")
+
+	goals := newModel()
+	goals.expanded["ut-l1"] = true
+	i = slicesIndexWait(goals.goalTaskWaits(), id)
+	require.GreaterOrEqual(t, i, 0, "the task is on Goals")
+	settle(goals, goals.openItem(i, screenGoals))
+	require.Equal(t, id, goals.item.wait.id)
+	assert.Equal(t, want, crumbLineOf(goals), "from Goals")
+
+	goal := newModel()
+	g, ok := goal.goalByID("ut-l1")
+	require.True(t, ok)
+	settle(goal, goal.enterGoal(g, false))
+	var ids []string
+	for _, tk := range goal.visTasks() {
+		ids = append(ids, tk.item.ID)
+	}
+	i = slices.Index(ids, id)
+	require.GreaterOrEqual(t, i, 0, "the task is on the Goal page")
+	settle(goal, goal.openItem(i, screenGoal))
+	require.Equal(t, id, goal.item.wait.id)
+	assert.Equal(t, want, crumbLineOf(goal), "from the Goal page")
+
+	// A subtask adds its parent.
 	m := newTestModel(bugFake(), tuiOptions{}, 120, 35)
 	press(m, "g")
 	press(m, "space")
@@ -28,14 +62,8 @@ func TestTUICrumbs_TheItemIsLocatedByProjectGoalAndItemWhateverTheRoute(t *testi
 	press(m, "down")
 	settle(m, press(m, "enter"))
 	require.Equal(t, "ut-b.1.5", m.item.wait.id)
-	assert.Equal(t, want, crumbLineOf(m), "from Goals: a subtask adds its parent")
+	assert.Equal(t, "demo › Bug goal › Design the pages › Throwaway task", crumbLineOf(m))
 	assert.NotContains(t, plain(m), "Goals › Item")
-
-	m2 := newTestModel(bugFake(), tuiOptions{}, 120, 35)
-	settle(m2, m2.openItem(slicesIndexWait(m2.visWaits(), "ut-b.1.5"), screenNow))
-	if m2.screen == screenItem {
-		assert.Equal(t, want, crumbLineOf(m2), "from Home")
-	}
 }
 
 func TestTUICrumbs_GoalAndHomeAndGoalsCarryTheRightLines(t *testing.T) {
@@ -163,7 +191,7 @@ func TestTUIItem_KeysFollowMyPart(t *testing.T) {
 		m := newTestModel(&tuiFake{list: lookFixture()}, tuiOptions{}, 120, 35)
 		settle(m, m.openItem(slicesIndexWait(m.visWaits(), tc.id), screenNow))
 		require.Equal(t, tc.id, m.item.wait.id)
-		keys := strings.Join(strings.Fields(strings.Join(strings.Fields(m.keysRowText()), " ")), " ")
+		keys := m.partKeysText()
 		for _, w := range tc.want {
 			assert.Contains(t, keys, w, tc.id)
 		}
