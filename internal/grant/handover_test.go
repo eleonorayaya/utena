@@ -19,11 +19,11 @@ import (
 
 type held []work.Item
 
-func (h held) InProgressAll(context.Context) ([]work.Item, error) { return h, nil }
+func (h held) OpenFull(context.Context) ([]work.Item, error) { return h, nil }
 
 type failing struct{}
 
-func (failing) InProgressAll(context.Context) ([]work.Item, error) {
+func (failing) OpenFull(context.Context) ([]work.Item, error) {
 	return nil, fmt.Errorf("bd is down")
 }
 
