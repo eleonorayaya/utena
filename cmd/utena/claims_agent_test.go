@@ -61,7 +61,7 @@ func TestAgentRm_ReleasesATaskOutsideTheWorkspacesGoals(t *testing.T) {
 	code, _, stderr := c.run(plainRunner(), "agent", "rm", "demo.a1")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{c.heldByCall("demo.a1"), c.unclaim("demo.a1", "ut-zz.1")}, c.args())
+	assert.Equal(t, [][]string{c.heldByCall("demo.a1"), c.unclaim("demo.a1", "ut-zz.1"), c.openCall()}, c.args())
 	assert.Empty(t, c.agentNamesIn("demo"))
 }
 
@@ -99,18 +99,19 @@ func TestAgentRm_ClosesThePaneThenReleasesEachTaskThenForgetsTheRow(t *testing.T
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "a1\n", stdout)
 	assert.Equal(t, []int{0}, atClose, "the pane is closed before any bd call")
-	assert.Equal(t, []int{4}, atForget, "the row is forgotten after the last release")
+	assert.Equal(t, []int{5}, atForget, "the row is forgotten after the last release")
 	assert.Equal(t, []string{"close:block:a1", "script:delete"}, w.operations())
 	assert.Equal(t, [][]string{
 		c.heldByCall("demo.a1"),
 		c.unclaim("demo.a1", "ut-1.1"),
 		c.unclaim("demo.a1", "ut-1.2"),
 		c.call("owner", "label", "remove", "ut-1.2", "stuck"),
+		c.openCall(),
 	}, c.args())
 	assert.Equal(t, []string{"a2"}, c.agentNamesIn("demo"))
 }
 
-func TestAgentRm_WithNothingHeldOnlyTheListIsCalled(t *testing.T) {
+func TestAgentRm_WithNothingHeldOnlyTheListsAreCalled(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
 	c.agents("a1")
 	c.shim.ReplyFor("list", "[]", "", 0)
@@ -118,7 +119,7 @@ func TestAgentRm_WithNothingHeldOnlyTheListIsCalled(t *testing.T) {
 	code, _, stderr := c.run(plainRunner(), "agent", "rm", "demo.a1")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, [][]string{c.heldByCall("demo.a1")}, c.args())
+	assert.Equal(t, [][]string{c.heldByCall("demo.a1"), c.openCall()}, c.args())
 	assert.Empty(t, c.agentNamesIn("demo"))
 }
 

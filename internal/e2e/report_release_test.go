@@ -43,8 +43,8 @@ func init() {
 		require.Equal(t, 0, res.Code, res.Stderr)
 		giveLead(t, e, who)
 
-		// The lead creates T under G with a grant for it only, as delegation alone would not leave a report line.
-		holdWork(t, e, "ws.lead", "ut-1.*", "create")
+		// The lead creates T under G with the rows its assignment wrote, which are then taken away, so that the
+		// report has lead lines to show.
 		asAgentNamed(e, "lead")
 		e.Shim.ReplyFor("create", "ut-1.1\n", "", 0)
 		e.Shim.ReplyFor("show", leadGoalJSON("ws.lead", who), "", 0)
@@ -106,7 +106,6 @@ func init() {
 	addModes("lead and release: the lead creates and notes under its goal, the holder releases with work, anyone else needs manage", func(t *testing.T, e *env, enforce bool) {
 		who := handedOver(t, e)
 		giveLead(t, e, who)
-		holdWork(t, e, "ws.lead", "ut-1.*", "create", "work")
 		for _, v := range []string{"update", "close", "label", "note", "unclaim"} {
 			e.Shim.ReplyFor(v, "", "", 0)
 		}

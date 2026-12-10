@@ -83,6 +83,11 @@ func (c *claimsWorld) heldByCall(who string) []string {
 	return c.listCall("--status", "in_progress", "--assignee", who)
 }
 
+// openCall is the full list of the items that are not closed, which agent rm reads for the goals it leads.
+func (c *claimsWorld) openCall() []string {
+	return append(c.pre("owner"), "list", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--json", "--limit", "0", "--readonly")
+}
+
 func (c *claimsWorld) unclaim(who, id string) []string { return c.call(who, "unclaim", id) }
 
 func (c *claimsWorld) agentNamesIn(ws string) []string {

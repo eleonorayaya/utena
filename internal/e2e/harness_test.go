@@ -40,6 +40,9 @@ const (
 // allowedEnv are the only UTENA_ names a case may add with Env.
 var allowedEnv = []string{"UTENA_WORKSPACE", "UTENA_AGENT", "UTENA_TIMEOUT"}
 
+// serverEnv are the only names a case may give one run of a server command with RunServer.
+var serverEnv = []string{"UTENA_SQLITE", "UTENA_DATABASE_URL", "UTENA_WORK_DIR", "UTENA_WORK_SERVE_ADDR"}
+
 type testCase struct {
 	name     string
 	settings testsupport.Settings
@@ -110,6 +113,22 @@ func (e *env) Env(key, value string) {
 
 // Run runs the binary with no input.
 func (e *env) Run(args ...string) Result { return e.RunIn("", args...) }
+
+// RunServer runs a command that the owner runs on the server's host, with vars (names from serverEnv)
+// added to the child's environment for this run only.
+func (e *env) RunServer(vars map[string]string, args ...string) Result {
+	e.t.Helper()
+	for k, v := range vars {
+		require.Contains(e.t, serverEnv, k, "the harness does not pass %s to a server command", k)
+		e.extra[k] = v
+	}
+	defer func() {
+		for k := range vars {
+			delete(e.extra, k)
+		}
+	}()
+	return e.RunIn("", args...)
+}
 
 // RunIn runs the binary with stdin.
 func (e *env) RunIn(stdin string, args ...string) Result {

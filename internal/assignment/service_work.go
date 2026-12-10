@@ -525,7 +525,7 @@ func (s *Service) AssignWork(ctx context.Context, c Caller, id, ws, agent string
 		if err := s.work.SetAssignee(ctx, id, ws+"."+agent); err != nil {
 			return work.AppError(err)
 		}
-		return s.setWorker(ctx, id, ws+"."+agent)
+		return s.setWorker(ctx, it, ws+"."+agent)
 	}
 	if _, err := s.roster.Find(ctx, ws); err != nil {
 		return err
@@ -629,7 +629,7 @@ func (s *Service) claimItem(ctx context.Context, actor, id string, it work.Item)
 	if err := s.work.Claim(ctx, actor, id); err != nil {
 		return work.AppError(err)
 	}
-	return s.setWorker(ctx, id, actor)
+	return s.setWorker(ctx, it, actor)
 }
 
 func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, error) {
@@ -669,7 +669,7 @@ func (s *Service) Take(ctx context.Context, c Caller, id string) (api.WorkItem, 
 	if err := s.work.Claim(ctx, c.Actor, id); err != nil {
 		return api.WorkItem{}, work.AppError(err)
 	}
-	if err := s.setWorker(ctx, id, c.Actor); err != nil {
+	if err := s.setWorker(ctx, it, c.Actor); err != nil {
 		return api.WorkItem{}, err
 	}
 	return it.API(), nil
@@ -703,7 +703,7 @@ func (s *Service) TakeNext(ctx context.Context, c Caller) ([]api.WorkItem, error
 		}
 		if len(claimed) > 0 {
 			for _, it := range claimed {
-				if err := s.setWorker(ctx, it.ID, c.Actor); err != nil {
+				if err := s.setWorker(ctx, it, c.Actor); err != nil {
 					return nil, err
 				}
 			}
@@ -741,9 +741,9 @@ func (s *Service) ReleaseWork(ctx context.Context, c Caller, id string) error {
 		if err := s.work.Unclaim(ctx, cmp.Or(it.Holder(), c.Actor), id); err != nil {
 			return work.AppError(err)
 		}
-		return s.setWorker(ctx, id, "")
+		return s.setWorker(ctx, it, "")
 	case "epic":
-		return s.releaseGoal(ctx, c.Actor, id, it.Assignee != "")
+		return s.releaseGoal(ctx, c.Actor, it, it.Assignee != "")
 	}
 	return rule("%s is a %s; only tasks and goals can be released", id, it.Type)
 }
@@ -779,11 +779,11 @@ func (s *Service) UnassignWork(ctx context.Context, c Caller, id, reason string)
 		if err := s.work.Release(ctx, it); err != nil {
 			return work.AppError(err)
 		}
-		if err := s.setWorker(ctx, id, ""); err != nil {
+		if err := s.setWorker(ctx, it, ""); err != nil {
 			return err
 		}
 	case "epic":
-		if err := s.releaseGoal(ctx, Owner.Actor, id, true); err != nil {
+		if err := s.releaseGoal(ctx, Owner.Actor, it, true); err != nil {
 			return err
 		}
 	default:
@@ -796,20 +796,26 @@ func (s *Service) UnassignWork(ctx context.Context, c Caller, id, reason string)
 }
 
 // releaseGoalRow gives the goal back and clears the holder bd keeps for it.
-func (s *Service) releaseGoalRow(ctx context.Context, ws, goal string, clear bool) error {
-	if err := s.Release(ctx, ws, goal); err != nil {
+func (s *Service) releaseGoalRow(ctx context.Context, ws string, goal work.Item, clear bool) error {
+	if err := s.Release(ctx, ws, goal.ID); err != nil {
 		return err
 	}
 	if clear {
-		if err := s.work.SetAssignee(ctx, goal, ""); err != nil {
-			return work.AppError(err)
-		}
-		return s.setWorker(ctx, goal, "")
+		return s.clearLead(ctx, goal)
 	}
 	return nil
 }
 
-func (s *Service) releaseGoal(ctx context.Context, who, goal string, clear bool) error {
+// clearLead clears the holder bd keeps for goal and its lead's grants.
+func (s *Service) clearLead(ctx context.Context, goal work.Item) error {
+	if err := s.work.SetAssignee(ctx, goal.ID, ""); err != nil {
+		return work.AppError(err)
+	}
+	return s.setWorker(ctx, goal, "")
+}
+
+func (s *Service) releaseGoal(ctx context.Context, who string, it work.Item, clear bool) error {
+	goal := it.ID
 	a, err := s.store.ByGoal(ctx, goal)
 	if errors.Is(err, ErrNotFound) {
 		return rule("%s is not given to a workspace", goal)
@@ -843,7 +849,7 @@ func (s *Service) releaseGoal(ctx context.Context, who, goal string, clear bool)
 			return rule("task %s is held by %s; release it first", it.ID, holder)
 		}
 	}
-	return s.releaseGoalRow(ctx, w.Name, goal, clear)
+	return s.releaseGoalRow(ctx, w.Name, it, clear)
 }
 
 func byID(list []work.Item) {
@@ -907,8 +913,22 @@ func (s *Service) ReleaseAgent(ctx context.Context, ws, name string) error {
 		if err := s.work.Release(ctx, it); err != nil {
 			return work.AppErrorFull(err)
 		}
-		if err := s.setWorker(ctx, it.ID, ""); err != nil {
+		if err := s.setWorker(ctx, it, ""); err != nil {
 			return err
+		}
+	}
+	// A goal it leads is open, so HeldBy does not list it: its lead is cleared and the goal stays given to
+	// the workspace.
+	open, err := s.work.OpenFull(ctx)
+	if err != nil {
+		return work.AppErrorFull(err)
+	}
+	byID(open)
+	for _, it := range open {
+		if it.Type == "epic" && it.Assignee == ws+"."+name {
+			if err := s.clearLead(ctx, it); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -952,7 +972,7 @@ func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
 				if err := s.work.Release(ctx, it); err != nil {
 					return work.AppErrorFull(err)
 				}
-				if err := s.setWorker(ctx, it.ID, ""); err != nil {
+				if err := s.setWorker(ctx, it, ""); err != nil {
 					return err
 				}
 			}
@@ -964,7 +984,7 @@ func (s *Service) ReleaseWorkspace(ctx context.Context, ws string) error {
 		if err != nil {
 			return fmt.Errorf("give back %s: %w", p.ID, work.AppError(err))
 		}
-		if err := s.releaseGoalRow(ctx, ws, p.ID, it.Assignee != ""); err != nil {
+		if err := s.releaseGoalRow(ctx, ws, it, it.Assignee != ""); err != nil {
 			return fmt.Errorf("give back %s: %w", p.ID, err)
 		}
 	}
