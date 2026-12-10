@@ -1,6 +1,7 @@
 === a path that is its own text
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ login-plan.md
@@ -19,13 +20,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
- a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
+
+ 5 h · ut-p3.1
+ a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === a relative path
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ login-plan.md
@@ -44,13 +45,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
- a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
+
+ 5 h · ut-p3.1
+ a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === a home path
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ plan.md
@@ -69,13 +70,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
- a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
+
+ 5 h · ut-p3.1
+ a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === not a path
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ https://example.invalid/plan.md
@@ -94,13 +95,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
- a approve • c changes • o goal • ⏎ open • Y copy • ↑↓ next • esc back
+
+ 5 h · ut-p3.1
+ a approve • c send back • p pause • o goal • ⏎ open • ↑↓ scroll • esc back
 === not a .md file
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ login-plan.txt
@@ -119,13 +120,13 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
- a approve • c changes • o goal • Y copy • ↑↓ next • esc back
+
+ 5 h · ut-p3.1
+ a approve • c send back • p pause • o goal • Y copy • ↑↓ scroll • esc back
 === missing
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ missing.md
@@ -143,14 +144,14 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
+
+ 5 h · ut-p3.1
  Shown as given: file not found: /work/docs/missing.md
- a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === not readable
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ login-plan.md
@@ -168,14 +169,14 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
+
+ 5 h · ut-p3.1
  Shown as given: cannot read it (permission denied).
- a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === not a regular file
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ login-plan.md
@@ -193,14 +194,14 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
+
+ 5 h · ut-p3.1
  Shown as given: not a regular file.
- a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === a link to a file that is not .md
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ login-plan.md
@@ -218,14 +219,14 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
+
+ 5 h · ut-p3.1
  Shown as given: the link points to a file that is not .md.
- a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back
 === over the cap
- utena  Home › Item                                         3 to approve  14:33 
- Find the login server from the server address?
+ utena  Home  Goals                                         3 to approve  14:33 
+ demo › Login discovery › Find the login server from the server address?
+ Find the login server from the server address?                      to approve
 
 LINKS ──────────────────────────────────────────────────────────────────────────
   ▤ login-plan.md
@@ -243,8 +244,7 @@ LINKS ────────────────────────�
 
 
 
-YOUR ANSWER ────────────────────────────────────────────────────────────────────
-  a approve   c request changes
- You approve this · Login discovery · waiting 5 h · ut-p3.1
+
+ 5 h · ut-p3.1
  Shown as given: too large to open (2000000 bytes, limit 1 MiB).
- a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back
+ a approve • c send back • p pause • o goal • ⏎ read • ↑↓ scroll • esc back

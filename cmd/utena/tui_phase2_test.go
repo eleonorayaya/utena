@@ -249,12 +249,12 @@ func TestTUIModel_TheGoalPageListsTasksInAfterOrderAndOpensAnItem(t *testing.T) 
 	viewHas(t, plain(m), "Second", "ut-o.2")
 
 	settle(m, press(m, "down"))
-	equal(t, []string{"ut-o.2", "ut-o.1"}, f.shows)
-	viewHas(t, plain(m), "Third")
+	equal(t, []string{"ut-o.2"}, f.shows)
+	viewHas(t, plain(m), "Second")
 
 	press(m, "esc")
 	equal(t, screenGoal, m.screen)
-	equal(t, "ut-o.1", m.tasks.id)
+	equal(t, "ut-o.2", m.tasks.id)
 	press(m, "esc")
 	equal(t, screenGoals, m.screen)
 }
@@ -671,15 +671,19 @@ func TestTUIModel_HomeOpensEachKindAndDownWalksTheBlocksInOrder(t *testing.T) {
 		settle(m, m.openItem(i, screenNow))
 		equal(t, screenItem, m.screen)
 		equal(t, tc.id, m.item.wait.id)
-		equal(t, tc.keys, m.answerKeysOn(), tc.id)
+		hasA := false
+		for _, kv := range m.partKeys() {
+			hasA = hasA || kv[0] == "a"
+		}
+		equal(t, tc.keys, hasA, tc.id)
 	}
 	m.screen = screenNow
 	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-l1.9"), screenNow))
 	settle(m, press(m, "down"))
-	equal(t, "ut-l1.2", m.item.wait.id, "from To do into Working now")
+	equal(t, "ut-l1.9", m.item.wait.id, "down scrolls the page and never switches the item")
 	press(m, "esc")
 	equal(t, screenNow, m.screen)
-	equal(t, "ut-l1.2", m.now.id)
+	equal(t, "ut-l1.9", m.now.id)
 }
 
 func TestTUIModel_HomeKeepsTheCursorOnTheSameIDWhenARowIsAddedAbove(t *testing.T) {
@@ -833,7 +837,7 @@ func TestTUIModel_TheCursorWalksGoalAndTaskRowsInOrderAndRightAndLDoNothing(t *t
 	assert.Equal(t, []string{"ut-ta", "ut-ta.1", "ut-ta.2", "ut-tb"}, m.goalRowIDs())
 }
 
-func TestGoalsItemWalksByID(t *testing.T) {
+func TestGoalsItemNeverWalks(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: treeFixture()}
@@ -849,24 +853,15 @@ func TestGoalsItemWalksByID(t *testing.T) {
 	settle(m, press(m, "enter"))
 	assert.Equal(t, "ut-ta.2", m.item.wait.id)
 
-	settle(m, press(m, "down"))
-	assert.Equal(t, "ut-tb.1", m.item.wait.id, "the goal row between is skipped")
-	assert.Equal(t, "ut-tb.1", m.goals.id)
-	assert.Equal(t, 4, m.goals.idx, "the cursor is on the row in the visible list, goal rows included")
-	settle(m, press(m, "down"))
-	assert.Equal(t, "ut-tb.1", m.item.wait.id, "no task below")
-	settle(m, press(m, "up"))
-	assert.Equal(t, "ut-ta.2", m.item.wait.id)
-	settle(m, press(m, "up"))
-	assert.Equal(t, "ut-ta.1", m.item.wait.id)
-	settle(m, press(m, "down"))
-	settle(m, press(m, "down"))
-	assert.Equal(t, []string{"ut-ta.2", "ut-tb.1", "ut-ta.2", "ut-ta.1", "ut-ta.2", "ut-tb.1"}, f.shows)
+	for _, k := range []string{"down", "j", "up", "k"} {
+		settle(m, press(m, k))
+		assert.Equal(t, "ut-ta.2", m.item.wait.id, "%s never switches to another item", k)
+	}
+	assert.Equal(t, []string{"ut-ta.2"}, f.shows, "no other item is read")
 
 	press(m, "esc")
 	assert.Equal(t, screenGoals, m.screen)
-	assert.Equal(t, "ut-tb.1", m.goals.id, "esc lands on the row the walk left it on")
-	assert.Contains(t, lookRow(t, plain(m), "Task ut-tb.1"), "› ")
+	assert.Equal(t, "ut-ta.2", m.goals.id, "esc lands on the row the Item was opened from")
 }
 
 func TestGoalsFilterSkipsCollapsedTasks(t *testing.T) {
