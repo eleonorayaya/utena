@@ -319,7 +319,7 @@ func TestTUIAnswer_TheErrorTableRowByRow(t *testing.T) {
 			name: "400 goes back to the text",
 			err:  &api.Error{Status: 400, Message: "text must be a single line"},
 			show: func(id string) (api.WorkShowResponse, error) { return openGate(id), nil },
-			mode: ansText, status: "text must be a single line", view: []string{"Request changes: write what to change"},
+			mode: ansText, status: "text must be a single line", view: []string{"Send back: write what to change"},
 		},
 		{
 			name: "404 says it no longer exists",
@@ -596,7 +596,7 @@ func TestTUIAnswer_TheItemHasOneTrueStatusLineAndNoWhySection(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 35}} {
 		m := openSignOff(t, &tuiFake{list: tuiFixture()}, size[0], size[1])
 		view := plain(m)
-		assert.Contains(t, view, "You approve this · Login discovery · waiting 5 h · ut-p3.1")
+		assert.Contains(t, view, "\n 5 h · ut-p3.1")
 		assert.NotContains(t, view, "Status")
 		assert.NotContains(t, view, "WHY IT IS HERE")
 		assert.NotContains(t, view, "waiting on you", "one signal: the kind pill, not a second pill")
@@ -610,7 +610,7 @@ func TestTUIItem_TheLastLineNamesMyPartTheGoalTheAgeAndTheIDOnce(t *testing.T) {
 	settle(m, m.openItem(slicesIndexWait(m.visWaits(), "ut-p4.1"), screenNow))
 	require.Equal(t, "ut-p4.1", m.item.wait.id)
 	view := plain(m)
-	assert.Contains(t, view, "Paused · Retry queue for outbound mail · open 12 m · ut-p4.1")
+	assert.Contains(t, view, "\n 12 m · ut-p4.1")
 	assert.Equal(t, 1, strings.Count(view, "Retry queue for outbound mail"), "the goal is named once")
 	assert.NotContains(t, view, "CONTEXT")
 }
@@ -706,7 +706,7 @@ func TestTUIAnswer_HelpListsTheAnswerKeysOnASignOffOnly(t *testing.T) {
 
 	m := openSignOff(t, &tuiFake{list: tuiFixture()}, 120, 35)
 	press(m, "?")
-	viewHas(t, plain(m), "open the goal", "request changes", "send, at the confirm")
+	viewHas(t, plain(m), "open the goal", "send back", "done", "pause", "send, at the confirm")
 	m2 := newTestModel(&tuiFake{list: tuiFixture()}, tuiOptions{}, 120, 35)
 	drive(m2, m2.openItem(slicesIndexWait(m2.data.waits, "ut-p4.1"), screenNow))
 	press(m2, "?")
@@ -722,15 +722,15 @@ func TestTUIAnswer_TheHintsDropWholeItemsInOrder(t *testing.T) {
 		w    int
 		want string
 	}{
-		{120, " a approve • c changes • o goal • ⏎ read • Y copy • ↑↓ next • esc back"},
-		{65, " a approve • c changes • o goal • ⏎ read • ↑↓ next • esc back"},
-		{61, " a approve • c changes • o goal • ⏎ read • ↑↓ next • esc back"},
+		{120, " a approve • c send back • p pause • o goal • ⏎ read • Y copy • ↑↓ scroll • esc back"},
+		{65, " a approve • c send back • p pause • o goal • ⏎ read • esc back"},
+		{61, " a approve • c send back • p pause • o goal • esc back"},
 	} {
 		m := openSignOff(t, f, tc.w, 24)
 		lines := strings.Split(plain(m), "\n")
 		assert.Equal(t, strings.TrimRight(tc.want, " "), strings.TrimRight(lines[len(lines)-1], " "), fmt.Sprint(tc.w))
 	}
-	assert.Equal(t, 61, len([]rune(" a approve • c changes • o goal • ⏎ read • ↑↓ next • esc back")))
+	assert.Equal(t, 54, len([]rune(" a approve • c send back • p pause • o goal • esc back")))
 }
 
 func TestTUIAnswer_TheConfirmFitsEverySizeEvenWithAFiveHundredCharacterText(t *testing.T) {

@@ -69,7 +69,7 @@ type tuiAnswerMsg struct {
 
 func (a *tuiAnswer) start(choice string, withText bool) {
 	a.choice, a.withText, a.text, a.err = choice, withText, "", ""
-	a.noteOptional = choice == tuiAnswerApproved
+	a.noteOptional = choice == tuiAnswerApproved || choice == tuiAnswerDone
 	a.mode = ansConfirm
 	if withText {
 		a.mode = ansText
@@ -85,8 +85,13 @@ func tuiCleanText(s string) string {
 }
 
 func tuiAnswerWords(answer string) string {
-	if answer == tuiAnswerChanges {
+	switch answer {
+	case tuiAnswerChanges:
 		return "changes requested"
+	case tuiAnswerDone:
+		return "marked done"
+	case tuiAnswerPause:
+		return "paused"
 	}
 	return answer
 }
@@ -99,6 +104,16 @@ func tuiShellQuote(s string) string {
 }
 
 func tuiAnswerCommand(id, answer, text string) string {
+	switch answer {
+	case tuiAnswerDone:
+		cmd := "utena work done " + id
+		if text != "" {
+			cmd += " --reason " + tuiShellQuote(text)
+		}
+		return cmd
+	case tuiAnswerPause:
+		return "utena work pause " + id + " " + tuiShellQuote(text)
+	}
 	if answer == tuiAnswerApproved {
 		cmd := "utena work approve " + id
 		if text != "" {
@@ -114,7 +129,7 @@ func (m *tuiModel) canAnswer() bool {
 }
 
 func (m *tuiModel) answerKeysOn() bool {
-	return m.screen == screenItem && m.item.wait.kind == kindApproval
+	return m.screen == screenItem && (m.item.wait.kind == kindApproval || m.item.wait.kind == kindAsk || m.item.wait.kind == kindTask)
 }
 
 func (m *tuiModel) answerTyping() bool {
@@ -130,13 +145,18 @@ func (m *tuiModel) answerStart(k tea.KeyPressMsg) bool {
 		return false
 	}
 	a := &m.item.ans
+	kind := m.item.wait.kind
 	switch {
-	case key.Matches(k, m.keys.approve):
+	case key.Matches(k, m.keys.approve) && kind == kindApproval:
 		a.start(tuiAnswerApproved, true)
 		a.text = m.notesText(m.item.wait.id)
-	case key.Matches(k, m.keys.changes):
+	case key.Matches(k, m.keys.changes) && kind == kindApproval:
 		a.start(tuiAnswerChanges, true)
 		a.text = m.notesText(m.item.wait.id)
+	case key.Matches(k, m.keys.done) && kind == kindAsk:
+		a.start(tuiAnswerDone, true)
+	case key.Matches(k, m.keys.pause):
+		a.start(tuiAnswerPause, true)
 	default:
 		return false
 	}
@@ -275,7 +295,8 @@ func (m *tuiModel) answerChecked(msg tuiShowMsg) (bool, tea.Cmd) {
 		return false, nil
 	}
 	it := msg.resp.Item
-	if msg.err == nil && (it.Status == "closed" || ((a.after == afterSent || a.after == afterFailed) && !it.Done && a.choice == tuiAnswerChanges)) {
+	if msg.err == nil && (it.Status == "closed" || ((a.after == afterSent || a.after == afterFailed) && !it.Done && a.choice == tuiAnswerChanges) ||
+		a.after == afterSent && (a.choice == tuiAnswerDone || a.choice == tuiAnswerPause)) {
 		a.closed, a.mode, a.err = &it, ansDone, ""
 		if a.after == afterConflict {
 			a.err = a.line
@@ -327,7 +348,7 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 	back := hint(m.keys.back)
 	switch a.mode {
 	case ansKeys:
-		pairs := [][2]string{{"a", "approve"}, {"c", "changes"}}
+		pairs := m.partKeys()
 		if g := m.goalHint(); g != ([2]string{}) {
 			pairs = append(pairs, g)
 		}
@@ -336,8 +357,8 @@ func (m *tuiModel) answerHints(hint func(key.Binding) [2]string) [][][2]string {
 			withRead = append(withRead, m.openHint())
 		}
 		return [][][2]string{
-			append(slices.Concat(withRead, m.linkHints(hint)), [2]string{"↑↓", "next"}, back),
-			append(slices.Clone(withRead), [2]string{"↑↓", "next"}, back),
+			append(slices.Concat(withRead, m.linkHints(hint)), [2]string{"↑↓", "scroll"}, back),
+			append(slices.Clone(withRead), [2]string{"↑↓", "scroll"}, back),
 			append(slices.Clone(withRead), back),
 			append(slices.Clone(pairs), back),
 		}
@@ -366,7 +387,7 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 	a := &m.item.ans
 	muted := func(s string) string { return p.fg(p.muted).Render(s) }
 	rule := tuiRuled(p, "YOUR ANSWER", w)
-	if m.item.wait.kind != kindApproval {
+	if !m.answerKeysOn() {
 		return nil
 	}
 	if a.mode == ansNoAction {
@@ -382,14 +403,32 @@ func (m *tuiModel) answerArea(p palette, w, budget int) []string {
 	case ansGone:
 		return []string{rule, muted("  This no longer waits on you."), muted("  esc goes back to the list.")}
 	}
-	keyed := func(k, label string) string { return p.fg(p.accent).Render(k) + " " + label }
-	if w >= tuiWideWidth {
-		return []string{rule, "  " + strings.Join([]string{keyed("a", "approve"), keyed("c", "request changes")}, "    ")}
+	return nil
+}
+
+// partKeys are the keys for my part of the open Item: a and c to approve, d to do, p to pause;
+// anything else is read-only.
+func (m *tuiModel) partKeys() [][2]string {
+	var pairs [][2]string
+	switch m.item.wait.kind {
+	case kindApproval:
+		pairs = append(pairs, [2]string{"a", "approve"}, [2]string{"c", "send back"})
+	case kindAsk:
+		pairs = append(pairs, [2]string{"d", "done"})
 	}
-	return []string{
-		rule,
-		"  " + keyed("a", "approve") + "   " + keyed("c", "request changes"),
+	if m.answerKeysOn() {
+		pairs = append(pairs, [2]string{"p", "pause"})
 	}
+	return pairs
+}
+
+// partKeysText is the keys for my part as plain text.
+func (m *tuiModel) partKeysText() string {
+	var parts []string
+	for _, kv := range m.partKeys() {
+		parts = append(parts, kv[0]+" "+kv[1])
+	}
+	return strings.Join(parts, " ")
 }
 
 func (m *tuiModel) answerPrompt(p palette, w int) []string {
@@ -397,7 +436,11 @@ func (m *tuiModel) answerPrompt(p palette, w int) []string {
 	title := "Approve"
 	switch a.choice {
 	case tuiAnswerChanges:
-		title = "Request changes"
+		title = "Send back"
+	case tuiAnswerDone:
+		title = "Done"
+	case tuiAnswerPause:
+		title = "Pause"
 	}
 	var out []string
 	prompt := title + ": write what to change, then ⏎"
@@ -432,6 +475,13 @@ func tuiField(p palette, name, value string, labelW, wrapW int) []string {
 
 func (m *tuiModel) answeredLines(p palette, w int) []string {
 	it := m.item.ans.closed
+	if c := m.item.ans.choice; c == tuiAnswerDone || c == tuiAnswerPause {
+		out := tuiIndent(tuiField(p, "Answered", tuiAnswerWords(c), 11, w-2-11))
+		if t := m.item.ans.text; t != "" {
+			out = append(out, tuiIndent(tuiField(p, "Text", tuiSafeLines(t), 11, w-2-11))...)
+		}
+		return out
+	}
 	field := func(name, value string) []string {
 		return tuiIndent(tuiField(p, name, value, 11, w-2-11))
 	}
@@ -485,7 +535,14 @@ func (m *tuiModel) confirmBox(p palette, w, budget int) []string {
 	}
 	runs = field("Runs", tuiSafeLines(tuiAnswerCommand(m.item.wait.id, a.choice, a.text)))
 	var warn []string
-	for _, l := range tuiWrap(tuiAnswerWarning, inner) {
+	warning := tuiAnswerWarning
+	switch a.choice {
+	case tuiAnswerDone:
+		warning = "Done sends it to its approver."
+	case tuiAnswerPause:
+		warning = "A paused task waits until someone resumes it."
+	}
+	for _, l := range tuiWrap(warning, inner) {
 		warn = append(warn, p.fg(p.wait).Render(l))
 	}
 	last := p.fg(p.accent).Render("y") + " send   " + p.fg(p.accent).Render("esc") + " back"
