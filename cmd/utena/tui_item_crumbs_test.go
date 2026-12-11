@@ -31,14 +31,6 @@ func TestTUICrumbs_TheItemIsLocatedByProjectGoalAndItemWhateverTheRoute(t *testi
 	require.Equal(t, id, home.item.wait.id)
 	assert.Equal(t, want, crumbLineOf(home), "from Home")
 
-	goals := newModel()
-	goals.expanded["ut-l1"] = true
-	i = slicesIndexWait(goals.goalTaskWaits(), id)
-	require.GreaterOrEqual(t, i, 0, "the task is on Goals")
-	settle(goals, goals.openItem(i, screenGoals))
-	require.Equal(t, id, goals.item.wait.id)
-	assert.Equal(t, want, crumbLineOf(goals), "from Goals")
-
 	goal := newModel()
 	g, ok := goal.goalByID("ut-l1")
 	require.True(t, ok)
@@ -56,9 +48,7 @@ func TestTUICrumbs_TheItemIsLocatedByProjectGoalAndItemWhateverTheRoute(t *testi
 	// A subtask adds its parent.
 	m := newTestModel(bugFake(), tuiOptions{}, 120, 35)
 	press(m, "g")
-	press(m, "space")
-	press(m, "down")
-	press(m, "space")
+	press(m, "enter")
 	press(m, "down")
 	settle(m, press(m, "enter"))
 	require.Equal(t, "ut-b.1.5", m.item.wait.id)

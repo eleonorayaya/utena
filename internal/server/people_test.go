@@ -17,6 +17,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/artifact"
 	"github.com/eleonorayaya/utena/internal/database"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/oidc"
 	"github.com/eleonorayaya/utena/internal/server"
@@ -43,7 +44,8 @@ func newPeopleWorld(t *testing.T) *peopleWorld {
 	require.NoError(t, err)
 	w := testsupport.NewWork(t)
 	db := testsupport.NewMigratedDB(t)
-	controllers := testsupport.Controllers(db, logger, w.Client, artifact.NewFakeObjects())
+	// The items here are made without the event grants a real create writes, so this pins log mode: the checks themselves are tested in internal/e2e, in both modes.
+	controllers := testsupport.ControllersWith(db, logger, w.Client, artifact.NewFakeObjects(), grant.ModeLog)
 	return &peopleWorld{p: p, v: v, handler: server.NewAuthHandler(logger, v, controllers...), work: w, db: db, logs: logs}
 }
 

@@ -40,7 +40,7 @@ const (
 type Settings struct {
 	MaxConnections int
 	Timeout        time.Duration
-	// Permissions is the server's mode, "log" (the default) or "enforce".
+	// Permissions is the server's mode, "log" or "enforce"; empty is the server's default (enforce).
 	Permissions string
 	// Log, when set, receives the server's log.
 	Log io.Writer

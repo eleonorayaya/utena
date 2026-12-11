@@ -56,7 +56,7 @@ func TestServer_EachLayerWinsOverTheOneBefore(t *testing.T) {
 		{"database_max_connections", "UTENA_DATABASE_MAX_CONNECTIONS", "database-max-connections", [4]string{"2", "3", "5", ""}, func(s config.Server) string { return s.DatabaseMaxConnections }, "4"},
 		{"sqlite", "UTENA_SQLITE", "sqlite", [4]string{"/a/one.db", "/a/two.db", "/a/three.db", ""}, func(s config.Server) string { return s.SQLite }, ""},
 		{"shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.ShutdownTimeout }, "10s"},
-		{"permissions", "UTENA_PERMISSIONS", "permissions", [4]string{"enforce", "log", "enforce", ""}, func(s config.Server) string { return s.Permissions }, "log"},
+		{"permissions", "UTENA_PERMISSIONS", "permissions", [4]string{"log", "enforce", "log", ""}, func(s config.Server) string { return s.Permissions }, "enforce"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {

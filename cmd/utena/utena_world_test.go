@@ -45,7 +45,8 @@ func newUtenaWorld(t *testing.T, ownHost string, workspaces ...string) *utenaWor
 
 func newUtenaWorldWork(t *testing.T, ownHost string, wo testsupport.WorkOptions, workspaces ...string) *utenaWorld {
 	t.Helper()
-	utena := testsupport.NewUtenaServerOn(t, testsupport.Settings{}, testsupport.NewWorkWith(t, wo))
+	// The items here are made without the event grants a real create writes, so this pins log mode: the checks themselves are tested in internal/e2e, in both modes.
+	utena := testsupport.NewUtenaServerOn(t, testsupport.Settings{Permissions: "log"}, testsupport.NewWorkWith(t, wo))
 	client := newTestClient(utena.URL, testsupport.PatientTimeout)
 	ctx := context.Background()
 	for _, h := range seededHosts {

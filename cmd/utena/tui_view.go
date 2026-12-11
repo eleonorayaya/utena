@@ -40,6 +40,8 @@ func (m *tuiModel) render() string {
 	switch {
 	case m.help:
 		body = m.viewHelp(p, m.w, bh)
+	case m.creating() && m.create.mode >= createConfirm:
+		body = m.viewCreateConfirm(p, m.w, bh)
 	case m.screen == screenDoc:
 		body = m.viewDoc(p, m.w, bh)
 	case m.screen == screenItem:
@@ -106,6 +108,9 @@ func (m *tuiModel) statusLine(p palette) string {
 	if m.goalItem.showErr != "" && m.screen == screenGoal {
 		parts = append(parts, p.fg(p.err).Render(m.goalItem.showErr))
 	}
+	if m.creating() && m.create.err != "" && m.create.mode == createConfirm {
+		parts = append(parts, p.fg(p.err).Render(tuiSafeText(m.create.err)))
+	}
 	if m.docErr != "" {
 		parts = append(parts, p.fg(p.err).Render(m.docErr))
 	}
@@ -168,6 +173,19 @@ func (m *tuiModel) hintsLine(p palette) string {
 	if m.filtering {
 		return ansi.Truncate(" "+p.fg(p.accent).Render("/")+m.filter+p.fg(p.muted).Render("▏  ⏎ keep  esc clear"), m.w, "")
 	}
+	if m.creating() && !m.help {
+		if m.create.mode == createConfirm {
+			verb := "make it"
+			if m.create.edit {
+				verb = "send it"
+			}
+			if m.create.cancel {
+				verb = "cancel it"
+			}
+			return tuiHints(p, m.w, [][2]string{{"y", verb}, {"esc", "back"}})
+		}
+		return m.createLine(p)
+	}
 	if m.noteEditing() && !m.help {
 		return m.noteEditLine(p)
 	}
@@ -220,7 +238,7 @@ func (m *tuiModel) hintsLine(p palette) string {
 				{help, quit},
 			}
 		} else {
-			sel = [][2]string{hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.pause)}
+			sel = [][2]string{hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.pause), hint(m.keys.newTask), hint(m.keys.editTitle)}
 			short = sel
 			add := hint(m.keys.noteAdd)
 			var tier [][2]string
@@ -247,14 +265,18 @@ func (m *tuiModel) hintsLine(p palette) string {
 	case m.screen == screenGoals:
 		move, other := [2]string{"↑↓", "move"}, [2]string{"n", "Home"}
 		tries = [][][2]string{
-			core(move, hint(m.keys.open), hint(m.keys.toggle), other, hint(m.keys.filter)),
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.filter)),
-			core(move, hint(m.keys.open), hint(m.keys.toggle)),
-			{move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.help), hint(m.keys.quit)},
+			core(move, hint(m.keys.open), hint(m.keys.newTask), hint(m.keys.newGoal), hint(m.keys.editTitle), hint(m.keys.cancel), other, hint(m.keys.filter)),
+			core(move, hint(m.keys.open), hint(m.keys.newTask), hint(m.keys.newGoal), hint(m.keys.editTitle), hint(m.keys.cancel), hint(m.keys.filter)),
+			core(move, hint(m.keys.open), hint(m.keys.newTask), hint(m.keys.editTitle), other, hint(m.keys.filter)),
+			core(move, hint(m.keys.open), hint(m.keys.filter)),
+			core(move, hint(m.keys.open)),
+			{move, hint(m.keys.open), hint(m.keys.help), hint(m.keys.quit)},
 		}
 	default:
 		other := hint(m.keys.toGoals)
 		tries = [][][2]string{
+			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.newTask), hint(m.keys.newGoal), other, hint(m.keys.filter)),
+			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.newTask), other, hint(m.keys.filter)),
 			core([2]string{"↑↓", "move"}, hint(m.keys.open), other, hint(m.keys.filter)),
 			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.filter)),
 			core([2]string{"↑↓", "move"}, hint(m.keys.open)),
@@ -489,7 +511,7 @@ func (m *tuiModel) you(who string) string {
 }
 
 // goalLine is one goal row. The grid of every list: a 2-cell gutter, a 2-cell disclosure cell
-// (▸ collapsed, ▾ open, · no tasks), then the title; a task sits 2 cells deeper, a subtask 2 more.
+// (blank on Goals), then the title; a task sits 2 cells deeper, a subtask 2 more.
 func (m *tuiModel) goalLine(p palette, w int, long bool, g tuiGoal) string {
 	var counts []string
 	if g.open > 0 {
@@ -506,22 +528,18 @@ func (m *tuiModel) goalLine(p palette, w int, long bool, g tuiGoal) string {
 		counts = append(counts, strconv.Itoa(len(g.pausedTasks))+" paused")
 	}
 	count := strings.Join(counts, " · ")
+	// The state is a word, so it shows without colour; the count stays dim beside it.
+	right := p.fg(p.goalColor(g.state)).Render(g.state)
 	if count != "" {
-		count += " "
+		right += p.fg(p.muted).Render(" · " + count)
 	}
+	right += " "
 	sel := g.item.ID == m.goals.id
-	fold := "· "
-	if len(g.tasks) > 0 {
-		fold = "▸ "
-		if m.expanded[g.item.ID] {
-			fold = "▾ "
-		}
-	}
-	parts := []tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}, {fold, p.muted, false}, {g.item.Title, nil, true}}
+	parts := []tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}, {"  ", p.muted, false}, {g.item.Title, nil, true}}
 	if dim && !sel {
 		parts[2] = tuiSeg{g.item.Title, p.muted, false}
 	}
-	return tuiLine(p, sel, w, p.fg(p.muted).Render(count), parts...)
+	return tuiLine(p, sel, w, right, parts...)
 }
 
 // taskLine is one task row on the same grid as goalLine; indent is the space before it when it
@@ -622,12 +640,6 @@ func (m *tuiModel) viewGoals(p palette, w, bh int) []string {
 			sel = len(blocks)
 		}
 		blocks = append(blocks, []string{m.goalLine(p, w, w >= tuiWideWidth, g)})
-		for _, t := range m.openTasks(g) {
-			if t.item.ID == m.goals.id {
-				sel = len(blocks)
-			}
-			blocks = append(blocks, []string{m.taskLine(p, t.item.ID == m.goals.id, w, t, "  ", m.expanded[t.item.ID])})
-		}
 	}
 	pausedGoals := m.pausedGoals()
 	if paused := m.goalsPaused(); len(paused)+len(pausedGoals) > 0 {

@@ -136,6 +136,18 @@ func init() {
 		}
 	})
 
+	add("checks: with no permissions setting the server enforces: a grantless agent's note exits 20 and writes nothing", func(t *testing.T, e *env) {
+		handedOver(t, e)
+		asAgentNamed(e, "other")
+		e.Shim.ReplyFor("show", approvalTask("ut-1.1", "ws.impl", "utena:approver:ws.impl"), "", 0)
+		res := e.Run("work", "note", "ut-1.1", "hello")
+		assert.Equal(t, 20, res.Code, res.Stderr)
+		assert.Contains(t, res.Stderr, "ws.other may not note")
+		assert.Contains(t, res.Stderr, "work:ut-1.1:work")
+		assert.Empty(t, bdWrites(e), "a refused call writes nothing")
+		assert.Zero(t, countRefused(e), "enforce logs no would-be line")
+	})
+
 	addEnforce("checks: in enforce the holders succeed, grants rather than the approver label decide approval, and artifacts go by version", func(t *testing.T, e *env) {
 		who := handedOver(t, e)
 		plan := planFile(t, e)
