@@ -143,7 +143,6 @@ type tuiModel struct {
 	firstSeen map[string]time.Time
 	now       tuiCursor
 	goals     tuiCursor
-	expanded  map[string]bool
 	// collapsed are the tasks the Goal page folds; it opens every task with subtasks.
 	collapsed map[string]bool
 	// me is how the signed-in person is named on a row (the approver of the items I approve).
@@ -193,7 +192,7 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 	return &tuiModel{
 		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
-		expanded: map[string]bool{}, collapsed: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
+		collapsed: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
 	}
 }
 
@@ -265,27 +264,11 @@ func (m *tuiModel) countKind(kind string) int {
 	return n
 }
 
-// openTasks is the task rows shown under g: none while it is collapsed. A task
-// inside a collapsed goal is not searched by the filter.
-func (m *tuiModel) openTasks(g tuiGoal) []tuiTask {
-	if !m.expanded[g.item.ID] {
-		return nil
-	}
-	whole := m.matches(screenGoals, g.item.Title, g.item.Notes)
-	var out []tuiTask
-	for _, t := range flatTasks(g.tasks, 0, func(t tuiTask) bool { return m.expanded[t.item.ID] }) {
-		if whole || m.matches(screenGoals, t.item.Title, t.item.Notes) {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-// visGoals is the goal rows: one that matches the filter, or has a visible task that does.
+// visGoals is the goal rows that match the filter: Goals lists goals only, their tasks are on the Goal page.
 func (m *tuiModel) visGoals() []tuiGoal {
 	var out []tuiGoal
 	for _, g := range m.data.goals {
-		if !g.paused && (m.matches(screenGoals, g.item.Title, g.item.Notes) || len(m.openTasks(g)) > 0) {
+		if !g.paused && m.matches(screenGoals, g.item.Title, g.item.Notes) {
 			out = append(out, g)
 		}
 	}
@@ -303,13 +286,12 @@ func (m *tuiModel) pausedGoals() []tuiGoal {
 	return out
 }
 
-// goalRowIDs is the ids of the rows Goals shows, top to bottom: each goal, then
-// its tasks when it is expanded. The cursor m.goals walks it.
+// goalRowIDs is the ids of the rows Goals shows, top to bottom: each goal, then the paused ones.
+// The cursor m.goals walks it.
 func (m *tuiModel) goalRowIDs() []string {
 	var ids []string
 	for _, g := range m.visGoals() {
 		ids = append(ids, g.item.ID)
-		ids = append(ids, taskIDs(m.openTasks(g))...)
 	}
 	for _, g := range m.pausedGoals() {
 		ids = append(ids, g.item.ID)
@@ -317,14 +299,9 @@ func (m *tuiModel) goalRowIDs() []string {
 	return append(ids, taskIDs(m.goalsPaused())...)
 }
 
-// goalTaskWaits is the tasks Goals shows, as the items an Item can open (no goal rows).
+// goalTaskWaits is the tasks Goals shows (the paused ones), as the items an Item can open (no goal rows).
 func (m *tuiModel) goalTaskWaits() []tuiWait {
 	var out []tuiWait
-	for _, g := range m.visGoals() {
-		for _, t := range m.openTasks(g) {
-			out = append(out, t.wait)
-		}
-	}
 	for _, t := range m.goalsPaused() {
 		out = append(out, t.wait)
 	}
@@ -772,12 +749,6 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.goTo(screenGoals)
 		} else {
 			m.goTo(screenNow)
-		}
-	case key.Matches(k, m.keys.toggle) && m.screen == screenGoals:
-		_, isGoal := m.goalByID(m.goals.id)
-		if t, ok := m.taskByID(m.goals.id); isGoal || ok && len(t.subs) > 0 {
-			m.expanded[m.goals.id] = !m.expanded[m.goals.id]
-			m.syncCursors()
 		}
 	case key.Matches(k, m.keys.open):
 		if m.screen == screenGoals {

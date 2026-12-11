@@ -329,10 +329,15 @@ func (m *tuiModel) focusCreated() {
 	m.create.focus = ""
 	switch m.screen {
 	case screenGoals:
-		if g, ok := m.goalOfRow(id); ok {
-			m.expanded[g.item.ID] = true
+		ids := m.goalRowIDs()
+		i := slices.Index(ids, id)
+		if g, ok := m.goalOfRow(id); i < 0 && ok {
+			// Goals lists goals only: a new task puts the cursor on its goal.
+			i = slices.Index(ids, g.item.ID)
 		}
-		m.goals.moveTo(slices.Index(m.goalRowIDs(), id), m.goalRowIDs())
+		if i >= 0 {
+			m.goals.moveTo(i, ids)
+		}
 	case screenGoal:
 		ids := taskIDs(m.visTasks())
 		if i := slices.Index(ids, id); i >= 0 {

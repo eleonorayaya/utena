@@ -36,7 +36,7 @@ func TestTUICreate_TaskUnderTheGoalOnTheGoalPage(t *testing.T) {
 	assert.False(t, m.creating())
 }
 
-func TestTUICreate_TaskFromAGoalRowOnGoalsExpandsAndFocuses(t *testing.T) {
+func TestTUICreate_TaskFromAGoalRowOnGoalsPutsTheCursorOnItsGoal(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: tuiFixture(), createID: "ut-p2.9"}
@@ -51,7 +51,7 @@ func TestTUICreate_TaskFromAGoalRowOnGoalsExpandsAndFocuses(t *testing.T) {
 	_, reread := m.Update(press(m, "y")())
 	settle(m, reread)
 	assert.Equal(t, "ut-p2", f.creates[0].Parent)
-	assert.Equal(t, "ut-p2.9", m.goals.id)
+	assert.Equal(t, "ut-p2", m.goals.id, "Goals lists goals only: the cursor stays on the goal")
 }
 
 func TestTUICreate_GoalInTheProjectOfTheRow(t *testing.T) {

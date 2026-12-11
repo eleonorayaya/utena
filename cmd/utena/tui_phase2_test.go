@@ -472,7 +472,6 @@ func TestTUIModel_TaskRowsShowOnlyTheWordsOfTheTable(t *testing.T) {
 	view := plain(m)
 	viewHas(t, view, "Tasks open")
 	assert.NotContains(t, view, "for you", "a goal row carries no count of what is for me")
-	press(m, "space")
 	assert.NotContains(t, plain(m), tuiWaitsLegend)
 	press(m, "enter")
 	view = plain(m)
@@ -599,7 +598,7 @@ func TestTUIModel_PlainModeShowsTheSelectionAsTheGutterMarkOnly(t *testing.T) {
 	press(m, "g")
 	raw := m.View().Content
 	assert.NotContains(t, raw, "\x1b[")
-	assert.Contains(t, raw, "› ▸ Look goal")
+	assert.Contains(t, raw, "›   Look goal")
 	golden(t, "tui_goals_plain_80x24", raw)
 }
 
@@ -742,160 +741,38 @@ func treeFixture() api.WorkListResponse {
 	}}
 }
 
-func TestTUIModel_GoalsExpandedMatchTheGoldens(t *testing.T) {
-	t.Parallel()
-
-	for _, size := range [][2]int{{120, 35}, {80, 24}, {60, 14}} {
-		w, h := size[0], size[1]
-		m := newTestModel(&tuiFake{list: lookFixture()}, tuiOptions{}, w, h)
-		press(m, "g")
-		press(m, "space")
-		view := plain(m)
-		checkShape(t, view, w, h)
-		golden(t, fmt.Sprintf("tui_goals_open_%dx%d", w, h), view)
-	}
-}
-
-func TestTUIModel_SpaceExpandsAGoalAndCollapsesItAgain(t *testing.T) {
+func TestTUIModel_GoalsListsGoalsOnlyAndSpaceAndRightDoNothing(t *testing.T) {
 	t.Parallel()
 
 	m := newTestModel(&tuiFake{list: treeFixture()}, tuiOptions{}, 120, 35)
 	press(m, "g")
-	assert.Equal(t, []string{"ut-ta", "ut-tb"}, m.goalRowIDs())
-	assert.NotContains(t, plain(m), "Task ut-ta.1")
-	press(m, "space")
-	assert.Equal(t, []string{"ut-ta", "ut-ta.1", "ut-ta.2", "ut-tb"}, m.goalRowIDs())
-	viewHas(t, plain(m), "▾ Goal A", "Task ut-ta.1", "Task ut-ta.2", "▸ Goal B")
-	assert.Equal(t, "ut-ta", m.goals.id)
-	press(m, "space")
-	assert.Equal(t, []string{"ut-ta", "ut-tb"}, m.goalRowIDs())
-	assert.NotContains(t, plain(m), "Task ut-ta.1")
-}
-
-func TestTUIModel_SpaceDoesNothingOnATaskRowOrOnHome(t *testing.T) {
-	t.Parallel()
-
-	m := newTestModel(&tuiFake{list: treeFixture()}, tuiOptions{}, 120, 35)
-	press(m, "space")
-	assert.Empty(t, m.expanded)
-	press(m, "g")
-	press(m, "space")
-	press(m, "down")
-	assert.Equal(t, "ut-ta.1", m.goals.id)
-	press(m, "space")
-	assert.Equal(t, []string{"ut-ta", "ut-ta.1", "ut-ta.2", "ut-tb"}, m.goalRowIDs())
-}
-
-func TestTUIModel_EnterOpensTheGoalPageOnAGoalAndTheItemOnATask(t *testing.T) {
-	t.Parallel()
-
-	f := &tuiFake{list: treeFixture()}
-	m := newTestModel(f, tuiOptions{}, 120, 35)
-	press(m, "g")
-	press(m, "space")
-	press(m, "enter")
-	assert.Equal(t, screenGoal, m.screen)
-	press(m, "esc")
-	assert.Equal(t, screenGoals, m.screen)
-	assert.Equal(t, "ut-ta", m.goals.id)
-	assert.True(t, m.expanded["ut-ta"], "the goal stays expanded after the page")
-	press(m, "down")
-	settle(m, press(m, "enter"))
-	assert.Equal(t, screenItem, m.screen)
-	assert.Equal(t, []string{"ut-ta.1"}, f.shows)
-	viewHas(t, plain(m), "Task ut-ta.1")
-	press(m, "esc")
-	assert.Equal(t, screenGoals, m.screen)
-	assert.Equal(t, "ut-ta.1", m.goals.id)
-}
-
-func TestTUIModel_TheExpandedSetAndCursorSurviveAPoll(t *testing.T) {
-	t.Parallel()
-
-	f := &tuiFake{list: treeFixture()}
-	m := newTestModel(f, tuiOptions{}, 120, 35)
-	press(m, "g")
-	press(m, "space")
-	press(m, "down")
-	press(m, "down")
-	assert.Equal(t, "ut-ta.2", m.goals.id)
-	for range 3 {
-		settle(m, press(m, "r"))
-	}
-	assert.True(t, m.expanded["ut-ta"])
-	assert.Equal(t, "ut-ta.2", m.goals.id)
-	assert.Equal(t, 2, m.goals.idx)
-	viewHas(t, plain(m), "Task ut-ta.1", "› ", "Task ut-ta.2")
-}
-
-func TestTUIModel_TheCursorWalksGoalAndTaskRowsInOrderAndRightAndLDoNothing(t *testing.T) {
-	t.Parallel()
-
-	m := newTestModel(&tuiFake{list: treeFixture()}, tuiOptions{}, 120, 35)
-	press(m, "g")
-	press(m, "space")
-	var seen []string
-	for range 4 {
-		seen = append(seen, m.goals.id)
-		press(m, "down")
-	}
-	assert.Equal(t, []string{"ut-ta", "ut-ta.1", "ut-ta.2", "ut-tb"}, seen)
-	assert.Equal(t, "ut-tb", m.goals.id, "down stops at the last row")
-	press(m, "up")
-	assert.Equal(t, "ut-ta.2", m.goals.id)
 	before := plain(m)
-	press(m, "right")
-	press(m, "l")
-	assert.Equal(t, screenGoals, m.screen)
-	assert.Equal(t, before, plain(m))
-	assert.Equal(t, []string{"ut-ta", "ut-ta.1", "ut-ta.2", "ut-tb"}, m.goalRowIDs())
+	for _, k := range []string{"space", "right", "l"} {
+		press(m, k)
+		assert.Equal(t, screenGoals, m.screen)
+		assert.Equal(t, before, plain(m), k)
+	}
+	assert.Equal(t, []string{"ut-ta", "ut-tb"}, m.goalRowIDs())
+	assert.NotContains(t, before, "Task ut-ta.1")
+	assert.NotContains(t, before, "▸")
+	assert.NotContains(t, before, "space")
 }
 
-func TestGoalsItemNeverWalks(t *testing.T) {
+func TestTUIModel_EnterOpensTheGoalPageAndEscComesBackToTheRow(t *testing.T) {
 	t.Parallel()
 
 	f := &tuiFake{list: treeFixture()}
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	press(m, "g")
-	press(m, "space") // Goal A: rows A, a.1, a.2, then B
 	press(m, "down")
-	press(m, "down")
-	press(m, "down") // Goal B
-	press(m, "space")
-	assert.Equal(t, []string{"ut-ta", "ut-ta.1", "ut-ta.2", "ut-tb", "ut-tb.1"}, m.goalRowIDs())
-	press(m, "up") // ut-ta.2, with the goal row B between it and ut-tb.1
 	settle(m, press(m, "enter"))
-	assert.Equal(t, "ut-ta.2", m.item.wait.id)
-
-	for _, k := range []string{"down", "j", "up", "k"} {
-		settle(m, press(m, k))
-		assert.Equal(t, "ut-ta.2", m.item.wait.id, "%s never switches to another item", k)
-	}
-	assert.Equal(t, []string{"ut-ta.2"}, f.shows, "no other item is read")
-
+	assert.Equal(t, screenGoal, m.screen)
+	viewHas(t, plain(m), "Task ut-tb.1")
 	press(m, "esc")
 	assert.Equal(t, screenGoals, m.screen)
-	assert.Equal(t, "ut-ta.2", m.goals.id, "esc lands on the row the Item was opened from")
-}
-
-func TestGoalsFilterSkipsCollapsedTasks(t *testing.T) {
-	t.Parallel()
-
-	m := newTestModel(&tuiFake{list: treeFixture()}, tuiOptions{}, 120, 35)
-	press(m, "g")
-	press(m, "space") // only Goal A is open
-	press(m, "/")
-	typeText(m, "ut-ta.2")
-	view := plain(m)
-	viewHas(t, view, "GOALS  1", "Goal A", "Task ut-ta.2")
-	assert.NotContains(t, view, "Task ut-ta.1")
-	press(m, "esc")
-	press(m, "/")
-	typeText(m, "ut-tb.1")
-	view = plain(m)
-	viewHas(t, view, "GOALS  0", "No match.")
-	assert.NotContains(t, view, "Task ut-tb.1")
-	assert.False(t, m.expanded["ut-tb"], "the filter does not expand a collapsed goal")
+	assert.Equal(t, "ut-tb", m.goals.id)
+	press(m, "down")
+	assert.Equal(t, "ut-tb", m.goals.id, "down stops at the last row")
 }
 
 // goalDocsModel is the Goal page of ut-d (notes with a URL, two tasks) with its artifacts read from docs.
@@ -963,27 +840,6 @@ func TestTUIModel_TheGoalPageHasNoDocsLineWithoutDocs(t *testing.T) {
 	settle(m, press(m, "r"))
 	assert.NotContains(t, plain(m), "ATTACHMENTS")
 	viewHas(t, plain(m), "Task ut-d.1")
-}
-
-func TestTUIModel_TheGoalPageTaskRowsAreTheGoalsTreeRows(t *testing.T) {
-	t.Parallel()
-
-	docs := []api.Artifact{goalDoc()}
-	m, _ := goalDocsModel(t, &docs, nil, 120, 35)
-	rows := func() []string {
-		var out []string
-		for _, l := range strings.Split(plain(m), "\n") {
-			if strings.Contains(l, "Task ut-d.") {
-				out = append(out, strings.Join(strings.Fields(strings.TrimLeft(l, " ›*")), " "))
-			}
-		}
-		return out
-	}
-	page := rows()
-	require.Len(t, page, 2)
-	press(m, "esc")
-	press(m, "space")
-	assert.Equal(t, page, rows())
 }
 
 func TestTUIModel_AFailingArtifactListIsOneLineAndTheTasksStillShow(t *testing.T) {
