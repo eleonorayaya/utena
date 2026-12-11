@@ -17,9 +17,9 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 ## How a change runs
 
-1. The lead writes the task's notes: what is new to this task (where to build, what done looks like) and the end line. Requirements are written once, on the item that owns them (the goal's notes). The spec and the person's answers go on the spec task, the answers as a note when the spec is approved. A task does not copy them: whoever takes it reads the task with its linked items, which include the goal, its parents and what it comes after.
+1. The lead creates each task with both fields set: its description (what it is and what it needs: where to build, the end line) and its acceptance (what done looks like). Requirements are written once, in the description and acceptance of the item that owns them (the goal). The spec and the person's answers go on the spec task, the answers as a note when the spec is approved. A task does not copy them: whoever takes it reads the task with its linked items, which include the goal, its parents and what it comes after.
 2. If the change needs design, a designer's spec comes first and is attached to the task. The person approves it, or the reviewer does when the person has delegated that on the goal. Then it goes to the implementer.
-3. The implementer's task has the reviewer as its approver. The implementer builds, attaches what it made and marks the task done. The reviewer approves it or sends it back.
+3. The implementer's task has the reviewer as its approver. The implementer builds, attaches what it made and marks the task done. The reviewer checks the work against the task's acceptance and approves it, or sends it back quoting the unmet part.
 4. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.
 5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
@@ -37,7 +37,7 @@ Whoever starts another agent must then wait for it in the background, so it keep
 
 - One task per discrete piece of work, one per PR. Its steps (spec, build, review, each fix round) are subtasks, ordered one after another.
 - Handoff is marking the task done, with an approver.
-- Notes hold requirements and decisions only. They are not a progress log, and there is no READY TO MERGE note.
+- Whoever creates a task sets both its description (what it is, what it needs) and its acceptance (what done looks like). Notes hold decisions and feedback that come later, never requirements or done criteria. They are not a progress log, and there is no READY TO MERGE note.
 
 ## Decisions
 
