@@ -41,6 +41,8 @@ type Turn struct {
 	Typed string
 	// Queued is set for a busy send whose earlier turn did not end: the text is typed and waits behind it.
 	Queued bool
+	// Reply is the final message of the agent in a turn that ended done or idle; empty when unknown.
+	Reply string
 }
 
 func (t Turn) ExitCode() int {
@@ -74,6 +76,9 @@ func (t Turn) Lines() []string {
 	}
 	if t.Typed != "" && (t.State == "timeout" || t.State == "stuck" || t.State == "blocked" || t.State == "sent") {
 		lines = append(lines, "typed: "+t.Typed)
+	}
+	if t.Reply != "" {
+		lines = append(lines, "reply:", t.Reply)
 	}
 	return lines
 }
@@ -165,6 +170,11 @@ func (f *follower) fail(during string, err error) (Turn, error) {
 }
 
 func (s *Service) followAgent(parent context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
+	turn, err := s.followAgentTurn(parent, server, ws, name, prompt, opts)
+	return s.withReply(parent, server, ws, name, turn, err)
+}
+
+func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
 	const step = "send"
 	opts.Stuck = s.stuckAfter()
 	if !namePattern.MatchString(ws) {

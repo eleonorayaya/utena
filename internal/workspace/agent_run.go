@@ -128,7 +128,7 @@ func (s *Service) followNew(parent context.Context, started time.Time, ws, name 
 		turn, err = f.followNewClaude()
 	}
 	turn.Typed = ""
-	return turn, err
+	return s.withReply(parent, pane.target.Server, ws, name, turn, err)
 }
 
 func (f *follower) followNewClaude() (Turn, error) {

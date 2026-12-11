@@ -71,6 +71,9 @@ func (c *Client) Ready(ctx context.Context, port int) error {
 type Session struct {
 	ID       string `json:"id"`
 	ParentID string `json:"parentID"`
+	Time     struct {
+		Updated int64 `json:"updated"`
+	} `json:"time"`
 }
 
 type Ask struct {
