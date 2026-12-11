@@ -33,6 +33,8 @@ const (
 	goalWorking = "working"
 	goalReady   = "ready"
 	goalNoTasks = "no tasks"
+	// goalAllDone is a goal that has tasks, all of them closed.
+	goalAllDone = "all done"
 )
 
 type tuiWait struct {
@@ -243,9 +245,13 @@ func deriveTuiData(list api.WorkListResponse) tuiData {
 			subs[r.item.Parent] = append(subs[r.item.Parent], r)
 		}
 	}
+	closedUnder := map[string]bool{}
+	for _, it := range list.ClosedTasks {
+		closedUnder[it.Parent] = true
+	}
 	var goalRows []tuiGoal
 	for _, g := range tree.goals {
-		row := tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID]), paused: g.goal.blocked}
+		row := tuiGoal{item: g.goal.item, state: goalState(g, waitingGoals[g.goal.item.ID], closedUnder[g.goal.item.ID]), paused: g.goal.blocked}
 		var all []tuiTask
 		for _, r := range g.tasks {
 			all = append(all, withSubtasks(r, subs, gateWaits, pauses, waitFor))
@@ -372,12 +378,14 @@ func firstOf(list []string) string {
 	return list[0]
 }
 
-func goalState(g treeGoal, waiting bool) string {
+func goalState(g treeGoal, waiting, closedTasks bool) string {
 	switch {
 	case waiting:
 		return goalWaiting
 	case g.goal.blocked:
 		return goalBlocked
+	case len(g.tasks) == 0 && closedTasks:
+		return goalAllDone
 	case len(g.tasks) == 0:
 		return goalNoTasks
 	}
