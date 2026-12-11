@@ -23,6 +23,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/identity"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/person"
 	"github.com/eleonorayaya/utena/internal/project"
@@ -114,7 +115,7 @@ func NewUtenaServerOn(t testing.TB, s Settings, w *Work) *UtenaServer {
 	if mode == "" {
 		mode = defaultMode()
 	}
-	srv := httptest.NewServer(server.NewHandler(logger, Token, ControllersWith(db, logger, w.Client, artifact.NewFakeObjects(), mode)...))
+	srv := httptest.NewServer(server.NewHandler(logger, Token, ControllersFor(db, logger, w.Client, artifact.NewFakeObjects(), mode, identity.Mode(s.AgentTokens))...))
 	t.Cleanup(srv.Close)
 	return &UtenaServer{URL: srv.URL, DatabaseURL: dbURL, DB: db, HTTP: HTTPClient(srv.URL), Work: w, srv: srv}
 }
@@ -130,15 +131,23 @@ func defaultMode() grant.Mode {
 	return grant.Mode(s.Permissions)
 }
 
+// IdentityKey is the key that signs agent tokens in a test server.
+var IdentityKey = strings.Repeat("i", 32)
+
 func ControllersWith(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects, mode grant.Mode) []server.Controller {
+	return ControllersFor(db, logger, wc, objects, mode, identity.Log)
+}
+
+// ControllersFor is ControllersWith with the mode of agent tokens.
+func ControllersFor(db *database.DB, logger *slog.Logger, wc *work.Client, objects artifact.Objects, mode grant.Mode, tokens identity.Mode) []server.Controller {
 	hosts := host.NewService(host.NewStore(db))
 	repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
-	rosters := roster.NewService(roster.NewStore(db), hosts)
+	rosters := roster.NewService(roster.NewStore(db), hosts).WithIdentity(identity.NewSigner(IdentityKey))
 	grantStore := grant.NewStore(db)
 	projects := project.NewService(project.NewStore(db), hosts, repos, wc, grantStore)
 	people := person.NewService(person.NewStore(db), func() time.Time { return time.Now().UTC() })
 	wc.WithNames(person.NameLookup(people))
-	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people, grantStore, grant.NewChecker(grantStore, mode, logger)).WithLogger(logger)
+	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people, grantStore, grant.NewChecker(grantStore, mode, logger)).WithLogger(logger).WithAgentTokens(tokens)
 	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize, grantStore)
 	grants := grant.NewService(grantStore, rosters, func() time.Time { return time.Now().UTC() }).WithProjects(assignments.ProjectsOf)
 	return []server.Controller{

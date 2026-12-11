@@ -24,6 +24,14 @@ func recordOf(kind string) string {
 	return ocRec
 }
 
+// otherRecordOf is recordOf for a second agent: the server keeps one claude session id per agent.
+func otherRecordOf(kind string) string {
+	if kind == "claude" {
+		return claudeRec("1a2b3c4d-0000-4000-8000-000000000009")
+	}
+	return ocRec
+}
+
 // recordFiles serves records the way the staged copy of .utena/agents would.
 func recordFiles(records map[string]string) *workspace.FakeFiles {
 	files := &workspace.FakeFiles{Contents: map[string]string{}}
@@ -101,7 +109,7 @@ func TestAgentLs_ListsRecordsSortedWithStates(t *testing.T) {
 	w.statuses["block:u1"] = statusReply(recordJSON("child", "error", "", ""))
 	w.statuses["block:e1"] = statusReply(recordJSON("", "blocked", "permission", "x"))
 	w.statuses["block:x1"] = statusReply(recordJSON("", "error", "", ""))
-	files := recordFiles(map[string]string{"k2": ocRec, "u1": claudeRec(claudeID), "c1": claudeRec(claudeID), "k1": ocRec, "c2": claudeRec(claudeID), "e1": ocRec})
+	files := recordFiles(map[string]string{"k2": ocRec, "u1": claudeRec(claudeID), "c1": claudeRec("1a2b3c4d-0000-4000-8000-000000000001"), "k1": ocRec, "c2": claudeRec("1a2b3c4d-0000-4000-8000-000000000002"), "e1": ocRec})
 	code, stdout, stderr, runner := runLifecycleRemote(t, w, files, "agent", "ls", "demo")
 	equal(t, 0, code, stderr)
 	equal(t, "utena: agent ls: u1 reports no status (a parked agent has none and wakes by itself); if Rex restarted, run: utena agent stop demo.u1 && utena agent resume demo.u1 (this loses a parked agent's wake prompt)\n", stderr, "only the Claude agent with no root record is named, not the OpenCode agent that is also unknown")
@@ -182,7 +190,7 @@ func TestAgentStop_ClosesThePaneByBlockIDAndKeepsTheRow(t *testing.T) {
 	for _, kind := range agentKinds {
 		w := newWorld()
 		w.blocks = blocksOf("shell", "block:sh", "a1", "block:a1", "a10", "block:a10")
-		files := recordFiles(map[string]string{"a1": recordOf(kind), "a10": recordOf(kind)})
+		files := recordFiles(map[string]string{"a1": recordOf(kind), "a10": otherRecordOf(kind)})
 		rw := newUtenaWorld(t, "", "demo")
 		rw.seedFrom("demo", files)
 		before := rw.agentRows()
@@ -246,7 +254,7 @@ func TestAgentRm_ClosesThenDeletesTheOpenCodeDataThenTheRow(t *testing.T) {
 	for _, kind := range agentKinds {
 		w := newWorld()
 		w.blocks = blocksOf("a1", "block:a1")
-		files := recordFiles(map[string]string{"a1": recordOf(kind), "a2": recordOf(kind)})
+		files := recordFiles(map[string]string{"a1": recordOf(kind), "a2": otherRecordOf(kind)})
 		rw := newUtenaWorld(t, "", "demo")
 		rw.seedFrom("demo", files)
 		runner := w.runner()
@@ -707,7 +715,7 @@ func TestWorkspaceStart_AResumedClaudeAtTheTrustDialogFailsWithoutKeys(t *testin
 func TestWorkspaceStart_AFailingTrustStepFailsEveryClaudeAndNotOpenCode(t *testing.T) {
 	t.Parallel()
 
-	w, files := startWorld(map[string]string{"c1": claudeRec(claudeID), "c2": claudeRec(claudeID), "k1": ocRec})
+	w, files := startWorld(map[string]string{"c1": claudeRec(claudeID), "c2": claudeRec("1a2b3c4d-0000-4000-8000-000000000002"), "k1": ocRec})
 	w.trustExit = 21
 	runner := w.runner()
 	code, _, stderr := runWith(t, runner, files, longLimit, "workspace", "start", "demo")

@@ -139,7 +139,7 @@ func TestClaudeWrapper_WithNoRequestItRunsClaudeOnceAndExitsWithItsCode(t *testi
 
 			assert.Equal(t, 0, code)
 			assert.Equal(t, 1, strings.Count(e.log(), "claude "))
-			assert.NotContains(t, e.log(), "utena ")
+			assert.NotContains(t, strings.ReplaceAll(e.log(), "utena hook session-start", ""), "utena ", "no utena call but the hook claude is given")
 		})
 	}
 }
@@ -200,7 +200,7 @@ func TestClaudeWrapper_AWatchThatExitsFourOrFiveIsRetriedAfterAPause(t *testing.
 
 	assert.Equal(t, 0, code)
 	log := e.log()
-	assert.Equal(t, 3, strings.Count(log, "utena "))
+	assert.Equal(t, 3, utenaCalls(log))
 	assert.Equal(t, 2, strings.Count(log, "sleep 30"))
 	assert.Contains(t, log, "[wake it]")
 	assert.NotContains(t, log, "park: work watch exited")
@@ -251,7 +251,7 @@ func TestClaudeWrapper_AStaleRequestIsRemovedAtStart(t *testing.T) {
 
 			assert.Equal(t, 0, code)
 			assert.Equal(t, 1, strings.Count(e.log(), "claude "))
-			assert.NotContains(t, e.log(), "utena ")
+			assert.NotContains(t, strings.ReplaceAll(e.log(), "utena hook session-start", ""), "utena ", "no utena call but the hook claude is given")
 			assert.NoFileExists(t, e.request())
 		})
 	}
@@ -266,7 +266,7 @@ func TestClaudeWrapper_AParkedAgentCanParkAgainAfterTheWake(t *testing.T) {
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, 3, strings.Count(e.log(), "claude "))
-	assert.Equal(t, 2, strings.Count(e.log(), "utena "))
+	assert.Equal(t, 2, utenaCalls(e.log()))
 }
 
 func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDTheProgramsThenOptions(t *testing.T) {
@@ -277,4 +277,9 @@ func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDTheProgramsThenOptions(t 
 
 	assert.Equal(t, []string{"demo", "impl", "start", "conv-1", workspace.MergeProgram, workspace.MoveProgram, "--model", "m", "--verbose"}, launch)
 	assert.Equal(t, []string{"demo", "impl", "conv-1", workspace.MergeProgram, workspace.MoveProgram, "--model", "m", "--verbose"}, resume)
+}
+
+// utenaCalls counts the calls of the utena stub in a log, not the hook that is one of claude's arguments.
+func utenaCalls(log string) int {
+	return strings.Count(strings.ReplaceAll(log, "utena hook session-start", ""), "utena ")
 }

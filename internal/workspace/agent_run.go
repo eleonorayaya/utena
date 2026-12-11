@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 
@@ -93,6 +94,11 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 	if err := kind.Ready(waitCtx, s.client, pane); err != nil {
 		return "", nil, readyError(ctx, waitCtx, name, id, err)
 	}
+	var wait time.Duration
+	if prompt != "" {
+		wait = sessionWait
+	}
+	s.recordSession(ctx, kind, ws, name, wait)
 	if follow == nil || refused != nil {
 		return name, nil, refused
 	}

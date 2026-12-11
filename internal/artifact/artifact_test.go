@@ -184,7 +184,7 @@ func TestArtifact_RemoveIsRefusedToAnAgentAndFinishesWhenRunAgain(t *testing.T) 
 	ctx := context.Background()
 	r.add("plan.md", "a")
 
-	err := r.c.As("ws-a", "impl").RemoveArtifact(ctx, "ut-1", "plan.md", 0)
+	err := r.c.As("ws-a", "impl", "").RemoveArtifact(ctx, "ut-1", "plan.md", 0)
 	assert.Equal(t, apperror.Invalid, category(t, err))
 
 	r.objects.FailDelete(errors.New("bucket down"))
@@ -203,7 +203,7 @@ func TestArtifact_AnAgentAddsUnderItsOwnName(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	body := "evidence"
-	a, err := r.c.As("ws-a", "impl").AddArtifact(context.Background(), "ut-1", "evidence.txt", "text/plain", int64(len(body)), strings.NewReader(body))
+	a, err := r.c.As("ws-a", "impl", "").AddArtifact(context.Background(), "ut-1", "evidence.txt", "text/plain", int64(len(body)), strings.NewReader(body))
 	require.NoError(t, err)
 	assert.Equal(t, "ws-a.impl", a.By)
 }
