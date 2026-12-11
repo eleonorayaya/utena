@@ -26,7 +26,8 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	utena := testsupport.NewUtenaServer(t)
+	// The items here are made without the event grants a real create writes, so this pins log mode: the checks themselves are tested in internal/e2e, in both modes.
+	utena := testsupport.NewUtenaServerWith(t, testsupport.Settings{Permissions: "log"})
 	w := &world{t: t, utena: utena, c: api.NewClient(utena.URL, utena.HTTP, testsupport.PatientTimeout, testsupport.PatientTimeout)}
 	ctx := context.Background()
 	for _, h := range [][2]string{{"box", "unix:///box"}, {"other", "unix:///other"}} {

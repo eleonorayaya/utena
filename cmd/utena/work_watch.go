@@ -51,6 +51,10 @@ func watchKey(it api.WorkItem) string {
 	return strings.Join([]string{it.ID, it.Status, it.Assignee, strings.Join(tags, ",")}, "\x00")
 }
 
+// held is a watch of what one principal holds (--assignee P, and --mine alone, which is --assignee me):
+// like --state ready, its first poll's matches are events, so a task already held wakes it at once.
+func (f workFilter) held() bool { return f.assignee != "" && !f.done && !f.closed }
+
 func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.WorkItem) ([]api.WorkItem, error) {
 	current := make(map[string]string, len(items))
 	var order []string
@@ -77,7 +81,7 @@ func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.W
 				}
 			}
 		}
-	case w.started || w.filter.ready:
+	case w.started || w.filter.ready || w.filter.held():
 		for _, it := range items {
 			if before, ok := w.seen[it.ID]; !ok || before != current[it.ID] {
 				events = append(events, it)
