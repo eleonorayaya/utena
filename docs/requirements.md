@@ -11,6 +11,7 @@ What utena has to do. The design and the specs follow from this file.
 - Change the title of a goal or task from `utena tui`, as `utena work edit ID --title` does: a key opens a one-line prompt holding the current title, then a confirm that shows the equivalent command; the list is read again after it is sent, and an empty or unchanged title is refused (`docs/api.md` T20).
 - Cancel a goal or task from `utena tui`, as `utena work cancel ID [--reason]` does: a key asks for an optional reason, then a confirm that shows the equivalent command and says that cancelling closes the item without approval; the server decides what may be cancelled and its refusal is shown (`docs/api.md` T21).
 - Show the owner the goals in the `utena tui` Goals list, one row each; a goal's tasks are on its Goal page, so the list has no expand or collapse (`docs/api.md` T11).
+- Show each goal's state as a word on the `utena tui` Goals list (waiting on you, blocked, working, ready, no tasks), the same states `utena work ls` prints, so the owner sees which goals are in progress and which are blocked, with or without colour (`docs/api.md` T11).
 - Work for agents on any host Rex can reach, through Rex's own `-S` and `REX_SERVER`.
 - Support a team of agents splitting a goal into tasks.
 
