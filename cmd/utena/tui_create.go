@@ -34,9 +34,11 @@ type tuiCreate struct {
 	title       string
 	// edit is true when the title of item id (now old) is being changed, not a new item made.
 	edit bool
-	id   string
-	old  string
-	err  string
+	// cancel is true when item id (title old) is being cancelled; title holds the optional reason.
+	cancel bool
+	id     string
+	old    string
+	err    string
 	// focus is the id of what was just made: the next list read puts the cursor on it.
 	focus string
 }
@@ -147,6 +149,20 @@ func (m *tuiModel) editStart() {
 	m.create = tuiCreate{mode: createTitle, edit: true, id: id, old: title, title: title}
 }
 
+// cancelStart is X: ask why, then cancel the item here (on the Goal page, the selected task).
+func (m *tuiModel) cancelStart() {
+	id, title, ok := m.editTarget()
+	if m.screen == screenGoal {
+		t, found := m.taskByID(m.tasks.id)
+		id, title, ok = t.item.ID, t.item.Title, found && !m.inNotes()
+	}
+	if !ok {
+		m.notice = "select a goal or a task to cancel"
+		return
+	}
+	m.create = tuiCreate{mode: createTitle, cancel: true, id: id, old: title}
+}
+
 func (m *tuiModel) createKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	c := &m.create
 	c.err = ""
@@ -162,6 +178,10 @@ func (m *tuiModel) createKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		switch {
 		case key.Matches(k, m.keys.confirm):
 			*text = strings.TrimSpace(*text)
+			if *text == "" && c.cancel {
+				c.mode = createConfirm
+				return m, nil
+			}
 			if *text == "" {
 				c.err = "Write a line first"
 				return m, nil
@@ -219,6 +239,12 @@ func (m *tuiModel) sendCreate() tea.Cmd {
 	c := &m.create
 	c.mode, c.err = createSending, ""
 	src, ctx, req := m.src, m.ctx, m.createRequest()
+	if c.cancel {
+		id, reason := c.id, c.title
+		return func() tea.Msg {
+			return tuiCreateMsg{id: id, err: src.cancel(ctx, id, reason)}
+		}
+	}
 	if c.edit {
 		id, title := c.id, c.title
 		return func() tea.Msg {
@@ -243,6 +269,13 @@ func (m *tuiModel) createRequest() api.NewWorkRequest {
 // createCommand is the command that does what the confirm says.
 func (m *tuiModel) createCommand() string {
 	c := m.create
+	if c.cancel {
+		cmd := "utena work cancel " + c.id
+		if c.title != "" {
+			cmd += " --reason " + tuiShellQuote(c.title)
+		}
+		return cmd
+	}
 	if c.edit {
 		return "utena work edit " + c.id + " --title " + tuiShellQuote(c.title)
 	}
@@ -262,7 +295,19 @@ func (m *tuiModel) createReply(msg tuiCreateMsg) tea.Cmd {
 		if c.edit {
 			c.err = "Not changed: " + tuiSafeText(msg.err.Error())
 		}
+		if c.cancel {
+			c.err = "Not cancelled: " + tuiSafeText(msg.err.Error())
+		}
 		return nil
+	}
+	if c.cancel {
+		*c = tuiCreate{}
+		m.notice = "cancelled " + msg.id
+		if m.screen == screenItem {
+			m.screen = m.from
+			m.syncCursors()
+		}
+		return m.fetch()
 	}
 	if c.edit {
 		*c = tuiCreate{}
@@ -303,12 +348,25 @@ func (m *tuiModel) focusCreated() {
 	m.touch()
 }
 
+func createBoxTitle(c tuiCreate) string {
+	switch {
+	case c.cancel:
+		return "Cancel it?"
+	case c.edit:
+		return "Change the title?"
+	}
+	return "Make it?"
+}
+
 // createLine is the hints line while the title or the project is typed.
 func (m *tuiModel) createLine(p palette) string {
 	c := m.create
 	what := "new task under " + c.parent + ": "
 	if c.edit {
 		what = "title of " + c.id + ": "
+	}
+	if c.cancel {
+		what = "why cancel " + c.id + "? (optional) "
 	}
 	body, post := c.title, "▏  ⏎ review  esc cancel"
 	if c.goal && !c.edit {
@@ -341,7 +399,13 @@ func (m *tuiModel) viewCreateConfirm(p palette, w, bh int) []string {
 	add := func(s string) {
 		lines = append(lines, tuiWrap(s, bw-4)...)
 	}
-	if c.edit {
+	if c.cancel {
+		add("Cancel " + c.id + " (" + c.old + ")?")
+		if c.title != "" {
+			lines = append(lines, "")
+			add("Because: " + c.title)
+		}
+	} else if c.edit {
 		add("Change the title of " + c.id + " from:")
 		add(c.old)
 		lines = append(lines, "")
@@ -361,6 +425,8 @@ func (m *tuiModel) viewCreateConfirm(p palette, w, bh int) []string {
 	switch {
 	case c.mode == createSending:
 		add("Sending…")
+	case c.cancel:
+		add("Cancelling closes it without approval; the work that waits on it goes on. The server refuses an item that is not open or held, or that has open work under it. y cancels it, esc goes back.")
 	case c.edit:
 		add("y sends it, esc goes back.")
 	default:
@@ -369,7 +435,7 @@ func (m *tuiModel) viewCreateConfirm(p palette, w, bh int) []string {
 	if c.err != "" {
 		lines = append(lines, "", p.fg(p.err).Render(c.err))
 	}
-	box := tuiBox(p, map[bool]string{true: "Change the title?", false: "Make it?"}[c.edit], "", lines, bw, len(lines)+2, p.accent)
+	box := tuiBox(p, createBoxTitle(c), "", lines, bw, len(lines)+2, p.accent)
 	out := make([]string, 0, bh)
 	for range max((bh-len(box))/2, 0) {
 		out = append(out, "")

@@ -54,6 +54,7 @@ type tuiKeys struct {
 	newTask    key.Binding
 	newGoal    key.Binding
 	editTitle  key.Binding
+	cancel     key.Binding
 }
 
 func newTuiKeys() tuiKeys {
@@ -109,6 +110,7 @@ func newTuiKeys() tuiKeys {
 		newTask:    key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "new task")),
 		newGoal:    key.NewBinding(key.WithKeys("G"), key.WithHelp("G", "new goal")),
 		editTitle:  key.NewBinding(key.WithKeys("E"), key.WithHelp("E", "edit title")),
+		cancel:     key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "cancel")),
 	}
 }
 
@@ -117,15 +119,15 @@ func (k tuiKeys) nowHelp() [][]key.Binding {
 }
 
 func (k tuiKeys) goalsHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.filter}, {k.newTask, k.newGoal, k.editTitle}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.filter}, {k.newTask, k.newGoal, k.editTitle, k.cancel}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) goalHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.docs, k.filter}, {k.newTask, k.newGoal, k.editTitle}, {k.noteAdd, k.editNote, k.removeNote, k.linkNext, k.pause}, {k.back, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.docs, k.filter}, {k.newTask, k.newGoal, k.editTitle, k.cancel}, {k.noteAdd, k.editNote, k.removeNote, k.linkNext, k.pause}, {k.back, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) itemHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.read, k.linkNext, k.copy, k.goal, k.editTitle, k.editNote, k.removeNote, k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.pageUp, k.pageDn, k.top, k.bottom}, {k.read, k.linkNext, k.copy, k.goal, k.editTitle, k.cancel, k.editNote, k.removeNote, k.back, k.toNow, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) answerHelp() []key.Binding {

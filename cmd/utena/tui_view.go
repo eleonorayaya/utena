@@ -179,6 +179,9 @@ func (m *tuiModel) hintsLine(p palette) string {
 			if m.create.edit {
 				verb = "send it"
 			}
+			if m.create.cancel {
+				verb = "cancel it"
+			}
 			return tuiHints(p, m.w, [][2]string{{"y", verb}, {"esc", "back"}})
 		}
 		return m.createLine(p)
@@ -262,7 +265,7 @@ func (m *tuiModel) hintsLine(p palette) string {
 	case m.screen == screenGoals:
 		move, other := [2]string{"↑↓", "move"}, [2]string{"n", "Home"}
 		tries = [][][2]string{
-			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.newTask), hint(m.keys.newGoal), hint(m.keys.editTitle), other, hint(m.keys.filter)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.newTask), hint(m.keys.newGoal), hint(m.keys.editTitle), hint(m.keys.cancel), other, hint(m.keys.filter)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.newTask), hint(m.keys.editTitle), other, hint(m.keys.filter)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.filter)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle)),
