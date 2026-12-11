@@ -22,6 +22,8 @@ func printBrief(out io.Writer, brief api.WorkBriefResponse) {
 			continue
 		}
 		printf(out, "  %s %s (%s): %s\n", l.Relation, it.ID, it.Status, oneLine(it.Title))
+		printBody(out, "    ", "description", it.Description)
+		printBody(out, "    ", "acceptance", it.Acceptance)
 		if it.CloseReason != "" {
 			printf(out, "    close reason:\n")
 			for _, line := range strings.Split(it.CloseReason, "\n") {

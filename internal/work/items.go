@@ -102,6 +102,8 @@ type Item struct {
 	StoredAssignee string
 	Labels         []string
 	Parent         string
+	Description    string
+	Acceptance     string
 	Notes          string
 	CloseReason    string
 	Creator        string
@@ -182,7 +184,7 @@ func TypeName(it Item) string {
 }
 
 func (i Item) API() api.WorkItem {
-	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Notes: i.Notes, CloseReason: i.CloseReason, Creator: i.Creator, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, AwaitType: i.AwaitType, AwaitID: i.AwaitID, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
+	out := api.WorkItem{ID: i.ID, Title: i.Title, Type: TypeName(i), Status: i.Status, Assignee: i.Assignee, Parent: i.Parent, Description: i.Description, Acceptance: i.Acceptance, Notes: i.Notes, CloseReason: i.CloseReason, Creator: i.Creator, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, AwaitType: i.AwaitType, AwaitID: i.AwaitID, Projects: i.Projects(), Tags: i.Tags(), After: i.After()}
 	out.Approver, out.ApproverDefault = i.Approver()
 	out.Done = i.Marked()
 	out.Links = i.Links
@@ -215,6 +217,8 @@ type rawItem struct {
 	Assignee     string       `json:"assignee"`
 	Labels       []string     `json:"labels"`
 	Parent       string       `json:"parent"`
+	Description  string       `json:"description"`
+	Acceptance   string       `json:"acceptance_criteria"`
 	Notes        string       `json:"notes"`
 	CloseReason  string       `json:"close_reason"`
 	CreatedBy    string       `json:"created_by"`
@@ -253,7 +257,7 @@ func (m *itemMetadata) UnmarshalJSON(data []byte) error {
 }
 
 func (r rawItem) item() Item {
-	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Notes: r.Notes, CloseReason: r.CloseReason, Creator: cmp.Or(r.CreatedBy, r.Metadata.Creator), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: cmp.Or(r.AwaitType, r.Metadata.AwaitType), AwaitID: cmp.Or(r.AwaitID, r.Metadata.AwaitID)}
+	it := Item{ID: r.ID, Title: r.Title, Type: r.Type, Status: r.Status, Assignee: r.Assignee, Labels: r.Labels, Parent: r.Parent, Description: r.Description, Acceptance: r.Acceptance, Notes: r.Notes, CloseReason: r.CloseReason, Creator: cmp.Or(r.CreatedBy, r.Metadata.Creator), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ClosedAt: r.ClosedAt, AwaitType: cmp.Or(r.AwaitType, r.Metadata.AwaitType), AwaitID: cmp.Or(r.AwaitID, r.Metadata.AwaitID)}
 	it.Links = r.Metadata.Links
 	for _, d := range r.Dependencies {
 		other, kind := d.DependsOnID, d.Type
@@ -491,7 +495,82 @@ func createdID(out []byte) (string, error) {
 	return id, nil
 }
 
-func (c *Client) NewGoal(ctx context.Context, who, title, project, approver string, after, links []string) (string, error) {
+// Text is the optional description and acceptance text of a new item.
+type Text struct{ Description, Acceptance string }
+
+func (t Text) validate() error {
+	if t.Description != "" {
+		if err := ValidateBody("DESCRIPTION", t.Description); err != nil {
+			return err
+		}
+	}
+	if t.Acceptance != "" {
+		if err := ValidateBody("ACCEPTANCE", t.Acceptance); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t Text) args() []string {
+	var out []string
+	if t.Description != "" {
+		out = append(out, "--description="+t.Description)
+	}
+	if t.Acceptance != "" {
+		out = append(out, "--acceptance="+t.Acceptance)
+	}
+	return out
+}
+
+func textOf(text []Text) Text {
+	if len(text) == 0 {
+		return Text{}
+	}
+	return text[0]
+}
+
+func ValidateBody(what, text string) error {
+	if err := api.ValidateBody(what, text); err != nil {
+		return invalid("%v", err)
+	}
+	return nil
+}
+
+// SetText replaces the description and the acceptance text of an item that are not nil.
+func (c *Client) SetText(ctx context.Context, who, id string, description, acceptance *string) error {
+	if err := ValidateID(id); err != nil {
+		return err
+	}
+	var t Text
+	if description != nil {
+		t.Description = *description
+		if t.Description == "" {
+			return invalid("DESCRIPTION must not be empty, and its first line must not be empty")
+		}
+	}
+	if acceptance != nil {
+		t.Acceptance = *acceptance
+		if t.Acceptance == "" {
+			return invalid("ACCEPTANCE must not be empty, and its first line must not be empty")
+		}
+	}
+	if description == nil && acceptance == nil {
+		return invalid("a description or an acceptance text is required")
+	}
+	if err := t.validate(); err != nil {
+		return err
+	}
+	if _, err := c.write(ctx, who, append([]string{"update", id}, t.args()...)...); err != nil {
+		return fmt.Errorf("set the text of %s: %w", id, err)
+	}
+	return nil
+}
+
+func (c *Client) NewGoal(ctx context.Context, who, title, project, approver string, after, links []string, text ...Text) (string, error) {
+	if err := textOf(text).validate(); err != nil {
+		return "", err
+	}
 	if err := ValidateText("TITLE", title); err != nil {
 		return "", err
 	}
@@ -514,14 +593,18 @@ func (c *Client) NewGoal(ctx context.Context, who, title, project, approver stri
 	if err != nil {
 		return "", err
 	}
-	out, err := c.write(ctx, who, append(append(args, "-l", l+","+al, "--silent"), extra...)...)
+	args = append(append(args, "-l", l+","+al, "--silent"), textOf(text).args()...)
+	out, err := c.write(ctx, who, append(args, extra...)...)
 	if err != nil {
 		return "", fmt.Errorf("create the goal: %w", err)
 	}
 	return createdID(out)
 }
 
-func (c *Client) NewTask(ctx context.Context, who, title, parent, project, approver string, after, tags, links []string) (string, error) {
+func (c *Client) NewTask(ctx context.Context, who, title, parent, project, approver string, after, tags, links []string, text ...Text) (string, error) {
+	if err := textOf(text).validate(); err != nil {
+		return "", err
+	}
 	if err := ValidateText("TITLE", title); err != nil {
 		return "", err
 	}
@@ -564,6 +647,7 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project, appro
 		args = append(args, "--deps", strings.Join(after, ","))
 	}
 	args = append(args, "-l", labels, "--silent")
+	args = append(args, textOf(text).args()...)
 	extra, err := createLinkArgs(links)
 	if err != nil {
 		return "", err

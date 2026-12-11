@@ -156,7 +156,7 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 		if err := s.checker.Require(ctx, c.Actor, "create", "goal in project", req.Project, grant.WorkCreateNeed(req.Project)); err != nil {
 			return "", err
 		}
-		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project, approver, req.After, req.Links)
+		id, err := s.work.NewGoal(ctx, c.Actor, req.Title, req.Project, approver, req.After, req.Links, work.Text{Description: req.Description, Acceptance: req.Acceptance})
 		if err != nil {
 			return "", work.AppError(err)
 		}
@@ -169,7 +169,7 @@ func (s *Service) New(ctx context.Context, c Caller, req api.NewWorkRequest) (st
 	if err := s.permit(ctx, c, "create", req.Parent, createUnder(req.Parent)); err != nil {
 		return "", err
 	}
-	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, approver, req.After, req.Tags, req.Links)
+	id, err := s.work.NewTask(ctx, c.Actor, req.Title, req.Parent, req.Project, approver, req.After, req.Tags, req.Links, work.Text{Description: req.Description, Acceptance: req.Acceptance})
 	if err != nil {
 		return "", work.AppError(err)
 	}
@@ -436,6 +436,13 @@ func (s *Service) Retitle(ctx context.Context, c Caller, id, title string) error
 		return err
 	}
 	return work.AppError(s.work.Retitle(ctx, c.Actor, id, title))
+}
+
+func (s *Service) SetText(ctx context.Context, c Caller, id string, req api.WorkTextRequest) error {
+	if err := s.permit(ctx, c, "edit", id, workNeed("manage", id)); err != nil {
+		return err
+	}
+	return work.AppError(s.work.SetText(ctx, c.Actor, id, req.Description, req.Acceptance))
 }
 
 func (s *Service) AddAfter(ctx context.Context, c Caller, id string, deps []string) error {

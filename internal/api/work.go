@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -28,6 +29,25 @@ func ValidateText(what, text string) error {
 	}
 	if strings.ContainsAny(text, "\r\n") {
 		return fmt.Errorf("%s must be a single line", what)
+	}
+	return nil
+}
+
+// MaxBodyBytes is the longest description or acceptance text.
+const MaxBodyBytes = 8000
+
+// ValidateBody checks a description or acceptance text: several lines, up to MaxBodyBytes, a first line
+// that is not empty, and no control character other than a line break or a tab.
+func ValidateBody(what, text string) error {
+	first, _, _ := strings.Cut(text, "\n")
+	if strings.TrimSpace(first) == "" {
+		return fmt.Errorf("%s must not be empty, and its first line must not be empty", what)
+	}
+	if len(text) > MaxBodyBytes {
+		return fmt.Errorf("%s must be at most %d bytes", what, MaxBodyBytes)
+	}
+	if !utf8.ValidString(text) || strings.IndexFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) >= 0 {
+		return fmt.Errorf("%s must be text with no control character other than a line break or a tab", what)
 	}
 	return nil
 }
@@ -52,6 +72,8 @@ type WorkItem struct {
 	Tags        []string   `json:"tags"`
 	Parent      string     `json:"parent,omitempty"`
 	After       []string   `json:"after"`
+	Description string     `json:"description,omitempty"`
+	Acceptance  string     `json:"acceptance,omitempty"`
 	Notes       string     `json:"notes,omitempty"`
 	CloseReason string     `json:"close_reason,omitempty"`
 	Creator     string     `json:"creator,omitempty"`
@@ -86,6 +108,15 @@ type NewWorkRequest struct {
 	// Approver is "" (the caller), none, me, person:NAME or WS.NAME.
 	Approver string   `json:"approver,omitempty"`
 	Links    []string `json:"links,omitempty"`
+	// Description and Acceptance are optional texts of several lines, see ValidateBody.
+	Description string `json:"description,omitempty"`
+	Acceptance  string `json:"acceptance,omitempty"`
+}
+
+// WorkTextRequest is POST /work/ID/text: each field that is set replaces that text.
+type WorkTextRequest struct {
+	Description *string `json:"description,omitempty"`
+	Acceptance  *string `json:"acceptance,omitempty"`
 }
 
 type WorkWaitRequest struct {
@@ -300,6 +331,10 @@ func (c *Client) RemoveWorkTag(ctx context.Context, id, tag string) error {
 
 func (c *Client) RetitleWork(ctx context.Context, id, title string) error {
 	return c.do(ctx, http.MethodPost, workItemPath(id)+"/title", WorkTitleRequest{Title: title}, nil)
+}
+
+func (c *Client) SetWorkText(ctx context.Context, id string, req WorkTextRequest) error {
+	return c.do(ctx, http.MethodPost, workItemPath(id)+"/text", req, nil)
 }
 
 func (c *Client) AddWorkAfter(ctx context.Context, id string, deps []string) error {
