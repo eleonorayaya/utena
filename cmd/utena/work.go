@@ -45,7 +45,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkUntag(e), newWorkEdit(e), newWorkClose(e), newWorkCancel(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkBrief(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkUntag(e), newWorkEdit(e), newWorkClose(e), newWorkCancel(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
 	return group
 }
 
@@ -587,6 +587,42 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		printTable(out, []string{"ID", "STATUS", "HOLDER", "TITLE"}, rows)
 	}
 	return nil
+}
+
+func newWorkBrief(e workCtx) *cobra.Command {
+	var c caller
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "brief ID",
+		Short: "Show an item with the items it follows: its goal, parents and after items, in full",
+		Args:  exactlyOne("ID"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const step = "brief"
+			if err := validateIDs(cmd, step, args[0]); err != nil {
+				return err
+			}
+			id, err := e.identify(cmd, step, c)
+			if err != nil {
+				return err
+			}
+			brief, err := id.client.BriefWork(cmd.Context(), args[0])
+			if err != nil {
+				return repoFail(cmd, "work "+step, err)
+			}
+			if asJSON {
+				if brief.Linked == nil {
+					brief.Linked = []api.LinkedItem{}
+				}
+				printJSON(cmd.OutOrStdout(), brief)
+				return nil
+			}
+			printBrief(cmd.OutOrStdout(), brief)
+			return nil
+		},
+	}
+	addCaller(cmd, &c)
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of text")
+	return cmd
 }
 
 func newWorkWait(e workCtx) *cobra.Command {

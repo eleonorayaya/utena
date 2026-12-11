@@ -1,9 +1,9 @@
-version: 1.2.0
+version: 1.2.1
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -46,7 +46,7 @@ description: Take, note, finish, create, assign, hand over and watch utena work 
 
 # utena work: take, note, finish, create, assign, hand over
 
-Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts.
+Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts. `utena work brief ID` adds its goal, parents and what it follows. Notes say only what is new.
 
 ## First: who you are
 - `UTENA_WORKSPACE` and `UTENA_AGENT` set: utena started you; WS is `$UTENA_WORKSPACE`, you are `$UTENA_AGENT` and `work` commands act as you; your agent is `$UTENA_WORKSPACE.$UTENA_AGENT`. One variable alone: exit 2. `UTENA_AGENT_TOKEN` proves it to the server: your harness sets it, so leave it alone.
@@ -61,7 +61,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 
 ## Do your task
 1. `utena work take ID` claims the task in your brief or start message (harmless if already yours) and prints `ID<TAB>TITLE`. Tasks come by `work assign`; a bare `utena work take` is refused. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" while `work show` says you hold it: go on.
-2. `utena work show ID`: the notes say what to do and where.
+2. `utena work brief ID`: the notes say what is new; the goal and spec follow.
 3. Progress: `utena work note ID 'one line'`. A newline is refused (exit 2): split into several notes; quote with `'\''`. `work show` numbers the notes: fix one with `utena work note ID --edit N 'new line'`, drop it with `--rm N` (later numbers move up; a number with no note is exit 2).
 4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'END LINE'` (one line, at most about 255 characters; detail in notes). Use the end line the notes ask for (else a short outcome such as `DONE`) and end your turn with it. With an approver the task waits as `approval` until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Approver `none`: done closes it. Open subtasks block it. Done is how whoever gave you the task learns you finished: a line in your pane is not.
 5. Not done: never mark done; done releases whatever waits on the task. `utena work pause ID 'what is missing'`, then end your turn.
@@ -205,7 +205,7 @@ If `utena` is not found, it is not installed: tell the user, and stop.
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -249,7 +249,7 @@ description: How an implementer in a team of agents builds one task from its spe
 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
-- Build exactly what the spec, or without one the notes, say. Work only in your own checkout.
+- Read your task with its linked items (the goal, the parents, the spec and the answers on the task it comes after); the task's own notes say only what is new to it. Build exactly what the spec, or without one the notes, say. Work only in your own checkout.
 - When something unexpected comes up, stop and note it on the task rather than work around it.
 - On a send-back, fix what it lists and nothing else.
 - The PR description lists each "done when" item with the output that proves it, and every choice that was left open.
@@ -306,7 +306,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 ## How a change runs
 
-1. The lead writes the task's notes: what to build, where, what done looks like, and the end line.
+1. The lead writes the task's notes: what is new to this task (where to build, what done looks like) and the end line. Requirements are written once, on the item that owns them (the goal's notes). The spec and the person's answers go on the spec task, the answers as a note when the spec is approved. A task does not copy them: whoever takes it reads the task with its linked items, which include the goal, its parents and what it comes after.
 2. If the change needs design, a designer's spec comes first and is attached to the task. The person approves it, or the reviewer does when the person has delegated that on the goal. Then it goes to the implementer.
 3. The implementer's task has the reviewer as its approver. The implementer builds, attaches what it made and marks the task done. The reviewer approves it or sends it back.
 4. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.

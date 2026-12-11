@@ -133,6 +133,32 @@ type WorkShowResponse struct {
 	WaitingOn []WorkItem `json:"waiting_on"`
 }
 
+// Link relations of a LinkedItem.
+const (
+	LinkGoal   = "goal"
+	LinkParent = "parent"
+	LinkAfter  = "after"
+)
+
+// MaxLinked is how many linked items work brief carries; the rest come back as LinkedMore ids.
+const MaxLinked = 12
+
+// LinkedItem is an item that work brief follows: an ancestor of the item or one of its after items.
+// Unreadable is set when the item could not be read; then only Item.ID is set.
+type LinkedItem struct {
+	Relation   string     `json:"relation"`
+	Item       WorkItem   `json:"item"`
+	Artifacts  []Artifact `json:"artifacts"`
+	Unreadable bool       `json:"unreadable,omitempty"`
+}
+
+// WorkBriefResponse is GET /work/ID/brief.
+type WorkBriefResponse struct {
+	Item       WorkItem     `json:"item"`
+	Linked     []LinkedItem `json:"linked"`
+	LinkedMore []string     `json:"linked_more,omitempty"`
+}
+
 type WorkUnassignRequest struct {
 	Reason string `json:"reason,omitempty"`
 }
@@ -244,6 +270,12 @@ func (c *Client) ListWork(ctx context.Context, q WorkQuery) (WorkListResponse, e
 func (c *Client) ShowWork(ctx context.Context, id string) (WorkShowResponse, error) {
 	var out WorkShowResponse
 	err := c.do(ctx, http.MethodGet, workItemPath(id), nil, &out)
+	return out, err
+}
+
+func (c *Client) BriefWork(ctx context.Context, id string) (WorkBriefResponse, error) {
+	var out WorkBriefResponse
+	err := c.do(ctx, http.MethodGet, workItemPath(id)+"/brief", nil, &out)
 	return out, err
 }
 

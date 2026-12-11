@@ -55,6 +55,7 @@ func (c *completer) coreRows() []completion {
 		{command: "work ls", flags: map[string]cobra.CompletionFunc{"project": c.Projects(), "state": workStateNames(true)}},
 		{command: "work watch", flags: map[string]cobra.CompletionFunc{"project": c.Projects(), "state": workStateNames(false)}},
 		{command: "work show", args: []cobra.CompletionFunc{openOrGateIDs}},
+		{command: "work brief", args: []cobra.CompletionFunc{openOrGateIDs}},
 		{command: "work note", args: []cobra.CompletionFunc{openOrGateIDs}},
 		{command: "work wait", args: []cobra.CompletionFunc{c.WorkIDs(api.WorkQuery{}, []string{"task"}, false, false)}},
 		{command: "work tag", args: []cobra.CompletionFunc{openIDs}},

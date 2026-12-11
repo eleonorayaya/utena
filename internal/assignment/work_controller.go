@@ -31,6 +31,7 @@ func (c *WorkController) Routes() chi.Router {
 	r.Get("/work", c.List)
 	r.Post("/work/take", c.TakeNext)
 	r.Get("/work/{id}", c.Show)
+	r.Get("/work/{id}/brief", c.Brief)
 	r.Post("/work/{id}/notes", c.Note)
 	r.Put("/work/{id}/notes/{n}", c.EditNote)
 	r.Delete("/work/{id}/notes/{n}", c.RemoveNote)
@@ -127,6 +128,19 @@ func (c *WorkController) Show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := c.service.Show(r.Context(), who, chi.URLParam(r, "id"))
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, out)
+}
+
+func (c *WorkController) Brief(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	out, err := c.service.Brief(r.Context(), who, chi.URLParam(r, "id"))
 	if err != nil {
 		c.fail(w, r, err)
 		return

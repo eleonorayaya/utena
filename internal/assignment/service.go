@@ -31,6 +31,18 @@ type Service struct {
 	checker  *grant.Checker
 	logger   *slog.Logger
 	tokens   identity.Mode
+	// artifacts lists an item's artifacts for work show's linked items; nil leaves them out.
+	artifacts ArtifactLister
+}
+
+// ArtifactLister is what the artifact service gives the work show reply.
+type ArtifactLister interface {
+	List(ctx context.Context, item string) ([]api.Artifact, error)
+}
+
+func (s *Service) WithArtifacts(a ArtifactLister) *Service {
+	s.artifacts = a
+	return s
 }
 
 func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {

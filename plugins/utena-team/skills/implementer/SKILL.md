@@ -7,7 +7,7 @@ description: How an implementer in a team of agents builds one task from its spe
 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
-- Build exactly what the spec, or without one the notes, say. Work only in your own checkout.
+- Read your task with its linked items (the goal, the parents, the spec and the answers on the task it comes after); the task's own notes say only what is new to it. Build exactly what the spec, or without one the notes, say. Work only in your own checkout.
 - When something unexpected comes up, stop and note it on the task rather than work around it.
 - On a send-back, fix what it lists and nothing else.
 - The PR description lists each "done when" item with the output that proves it, and every choice that was left open.
