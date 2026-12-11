@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -111,8 +112,41 @@ func tuiListWork(client *api.Client) func(context.Context, api.WorkQuery) (api.W
 			return list, err
 		}
 		list.ToApprove = mine.Items
+		list.ClosedTasks = closedTasksOfEmptyGoals(ctx, client, list)
 		return list, nil
 	}
+}
+
+// closedTasksOfEmptyGoals reads the closed tasks of the goals that list no open task, with one more call
+// that is made only when such a goal exists. A failed call, or a goal whose closed tasks fall past the
+// server's limit (W4), leaves that goal as "no tasks": the answer is a word on a row, not worth a failed poll.
+func closedTasksOfEmptyGoals(ctx context.Context, client *api.Client, list api.WorkListResponse) []api.WorkItem {
+	hasTask := map[string]bool{}
+	var empty []string
+	for _, it := range list.Items {
+		if it.Parent != "" {
+			hasTask[it.Parent] = true
+		}
+	}
+	for _, it := range list.Items {
+		if it.Type == "goal" && !hasTask[it.ID] {
+			empty = append(empty, it.ID)
+		}
+	}
+	if len(empty) == 0 {
+		return nil
+	}
+	all, err := client.ListWork(ctx, api.WorkQuery{All: true})
+	if err != nil {
+		return nil
+	}
+	var out []api.WorkItem
+	for _, it := range all.Items {
+		if it.Status == "closed" && slices.Contains(empty, it.Parent) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // tuiAnswerWith sends an approval (approve -> work approve) or a request for changes (work send-back).
