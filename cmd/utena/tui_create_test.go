@@ -135,5 +135,5 @@ func TestTUICreate_HomeNeedsAGoalRowAndHintsShowTheKeys(t *testing.T) {
 	assert.NotEmpty(t, m.create.parent)
 	press(m, "esc")
 	press(m, "g")
-	viewHas(t, plain(m), "t new task", "E edit title")
+	viewHas(t, plain(m), "t new task", "G new goal", "E edit title")
 }

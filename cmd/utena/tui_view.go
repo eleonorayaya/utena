@@ -263,6 +263,7 @@ func (m *tuiModel) hintsLine(p palette) string {
 		move, other := [2]string{"↑↓", "move"}, [2]string{"n", "Home"}
 		tries = [][][2]string{
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.newTask), hint(m.keys.newGoal), hint(m.keys.editTitle), other, hint(m.keys.filter)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.newTask), hint(m.keys.newGoal), hint(m.keys.editTitle), hint(m.keys.filter)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.newTask), hint(m.keys.editTitle), other, hint(m.keys.filter)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.filter)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle)),
