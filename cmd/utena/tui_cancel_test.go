@@ -60,8 +60,14 @@ func TestTUICancel_ARefusalIsShownAndKeepsThePrompt(t *testing.T) {
 	_, _ = m.Update(press(m, "y")())
 	viewHas(t, plain(m), "Not cancelled:", "has open subtasks", "why")
 	assert.Equal(t, createTitle, m.create.mode)
+
 	f2 := &tuiFake{list: tuiFixture(), cancelErr: errors.New("boom")}
-	_ = f2
+	m2 := newTestModel(f2, tuiOptions{}, 100, 30)
+	press(m2, "g")
+	press(m2, "X")
+	press(m2, "enter")
+	_, _ = m2.Update(press(m2, "y")())
+	assert.Contains(t, plain(m2), "Not cancelled: boom", "an error that is not the server's shows too")
 }
 
 func TestTUICancel_OnAnItemGoesBackToTheList(t *testing.T) {
