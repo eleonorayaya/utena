@@ -18,7 +18,7 @@ func newPane(stderr io.Writer) *cobra.Command {
 		DisableFlagParsing: true,
 		Run:                func(*cobra.Command, []string) {},
 		RunE: func(*cobra.Command, []string) error {
-			return exitWith(stderr, exitcode.Usage, "pane was removed; read an agent's screen with agent log WS.NAME and answer a blocked agent with agent answer WS.NAME TEXT")
+			return exitWith(stderr, exitcode.Usage, "pane was removed; read an agent's screen with agent log WS.NAME and answer a blocked agent with agent send WS.NAME TEXT")
 		},
 	}
 }

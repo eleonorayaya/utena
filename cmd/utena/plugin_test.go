@@ -115,7 +115,7 @@ func pluginFiles(t *testing.T, root string) []string {
 }
 
 // teamSkills are the skill folders of the utena-team plugin.
-var teamSkills = []string{"designer", "implementer", "lead", "reviewer", "team"}
+var teamSkills = []string{"designer", "facilitator", "implementer", "lead", "reviewer", "team"}
 
 func TestPlugin_MarketplaceAndManifestAgree(t *testing.T) {
 	t.Parallel()
@@ -226,28 +226,14 @@ func commandPaths(root *cobra.Command) []string {
 	return paths
 }
 
-func TestPlugin_EachSkillSaysWhenAndPointsOnlyAtItsSkillShow(t *testing.T) {
+func TestPlugin_EachSkillHasADescriptionWithinTheLimit(t *testing.T) {
 	t.Parallel()
 
 	for _, s := range skills {
-		text := readText(t, filepath.Join(pluginRoot, "skills", s.plugin, "SKILL.md"))
-		equal(t, pluginSkill(s), text, "the plugin file and the table must agree: "+s.plugin)
-		front := frontmatter(t, text)
-		equal(t, s.plugin, front["name"])
-		description := front["description"]
-		if description == "" || len(description) > descriptionLimit {
-			t.Errorf("%s: the description is %d characters, the limit is %d", s.plugin, len(description), descriptionLimit)
-		}
-		equal(t, frontmatter(t, skillStub(s))["description"], description, "the plugin's description and the stub's must be one string")
-
-		refs := guideRefs(skillRoot(), text)
-		if len(refs) == 0 {
-			t.Fatalf("%s: the skill names no utena command", s.plugin)
-		}
-		for _, ref := range refs {
-			if ref.span != s.command() || ref.cmd == nil || ref.cmd.CommandPath() != "utena skill show" {
-				t.Errorf("%s: %q is not exactly %s", s.plugin, ref.span, s.command())
-			}
+		front := frontmatter(t, readText(t, filepath.Join(pluginRoot, "skills", s.dir, "SKILL.md")))
+		equal(t, s.dir, front["name"])
+		if description := front["description"]; description == "" || len(description) > descriptionLimit {
+			t.Errorf("%s: the description is %d characters, the limit is %d", s.dir, len(description), descriptionLimit)
 		}
 	}
 }

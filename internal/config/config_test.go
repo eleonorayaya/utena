@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/pflag"
@@ -57,6 +58,8 @@ func TestServer_EachLayerWinsOverTheOneBefore(t *testing.T) {
 		{"sqlite", "UTENA_SQLITE", "sqlite", [4]string{"/a/one.db", "/a/two.db", "/a/three.db", ""}, func(s config.Server) string { return s.SQLite }, ""},
 		{"shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", [4]string{"1s", "2s", "3s", ""}, func(s config.Server) string { return s.ShutdownTimeout }, "10s"},
 		{"permissions", "UTENA_PERMISSIONS", "permissions", [4]string{"log", "enforce", "log", ""}, func(s config.Server) string { return s.Permissions }, "enforce"},
+		{"agent_tokens", "UTENA_AGENT_TOKENS", "agent-tokens", [4]string{"enforce", "log", "enforce", ""}, func(s config.Server) string { return s.AgentTokens }, "log"},
+		{"identity_key", "UTENA_IDENTITY_KEY", "identity-key", [4]string{strings.Repeat("a", 32), strings.Repeat("b", 32), strings.Repeat("c", 32), ""}, func(s config.Server) string { return s.IdentityKey }, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {
@@ -114,6 +117,10 @@ func TestServer_ValidateNamesTheBadSetting(t *testing.T) {
 		{"negative duration", func(s *config.Server) { s.ShutdownTimeout = "-1s" }, "server.shutdown_timeout"},
 		{"bad permissions", func(s *config.Server) { s.Permissions = "bogus" }, "server.permissions"},
 		{"empty permissions", func(s *config.Server) { s.Permissions = "" }, "server.permissions"},
+		{"bad agent tokens", func(s *config.Server) { s.AgentTokens = "bogus" }, "server.agent_tokens"},
+		{"empty agent tokens", func(s *config.Server) { s.AgentTokens = "" }, "server.agent_tokens"},
+		{"short identity key", func(s *config.Server) { s.IdentityKey = "short" }, "server.identity_key"},
+		{"enforce without an identity key", func(s *config.Server) { s.AgentTokens = "enforce" }, "server.identity_key"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

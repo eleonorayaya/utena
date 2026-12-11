@@ -13,7 +13,7 @@ Copy `record.db` only with the server stopped: SQLite also keeps `record.db-wal`
 
 ## Teaching agents about utena
 
-utena prints its own guides for agents: `utena skill show`, `utena skill show work` and `utena skill show agents`. Three small skills point at them, so that an agent knows when to reach for utena. None of the skills holds a guide, so the guides always match the installed `utena`. utena installs nothing itself:
+The utena plugin holds three skills with the full instructions for agents: `guide` (when to use utena), `work` and `agents`. They are in context when an agent needs them, so there is no call to make first. A test fails when a skill names a command or flag that `utena` does not have, so a change to a command updates its skill in the same PR. utena installs nothing itself:
 
 - **Claude Code:** install the plugin from this repository (skills, no hooks):
 
@@ -21,7 +21,14 @@ utena prints its own guides for agents: `utena skill show`, `utena skill show wo
       claude plugin install utena@utena
 
   The skills appear as `/utena:guide`, `/utena:work` and `/utena:agents`. Plugin updates are separate from `utena`: turn on auto-update for the marketplace, or update the plugin by hand.
-- **OpenCode:** run `utena skill setup`. It writes one skill per guide under `~/.config/opencode/skills/` and nothing else; `utena skill remove` takes them away again.
+- **OpenCode:** point OpenCode at the skills folder of a checkout of this repository, in `opencode.json`:
+
+      {
+        "$schema": "https://opencode.ai/config.json",
+        "skills": ["/PATH/TO/utena/plugins/utena/skills"]
+      }
+
+  OpenCode takes a skill's id from its folder name and adds no prefix, so the skills are listed as `guide`, `work` and `agents`. Pull the checkout to update them.
 
 Whether a model invokes a skill when it should is not measured.
 

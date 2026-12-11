@@ -29,8 +29,14 @@ type tuiSource struct {
 	changeNote func(ctx context.Context, id string, n int, text *string) error
 	// addNote appends a note to an item.
 	addNote func(ctx context.Context, id, text string) error
-	open    func(ctx context.Context, url string) error
-	edit    func(ctx context.Context, editor, text string) tea.Cmd
+	// create is work new: it returns the id of what it made.
+	create func(ctx context.Context, req api.NewWorkRequest) (string, error)
+	// retitle is work edit --title.
+	retitle func(ctx context.Context, id, title string) error
+	// cancel is work cancel; reason may be empty.
+	cancel func(ctx context.Context, id, reason string) error
+	open   func(ctx context.Context, url string) error
+	edit   func(ctx context.Context, editor, text string) tea.Cmd
 
 	artifacts    func(ctx context.Context, id string) ([]api.Artifact, error)
 	readArtifact func(ctx context.Context, a api.Artifact) ([]byte, error)
@@ -137,7 +143,6 @@ type tuiModel struct {
 	firstSeen map[string]time.Time
 	now       tuiCursor
 	goals     tuiCursor
-	expanded  map[string]bool
 	// collapsed are the tasks the Goal page folds; it opens every task with subtasks.
 	collapsed map[string]bool
 	// me is how the signed-in person is named on a row (the approver of the items I approve).
@@ -147,6 +152,8 @@ type tuiModel struct {
 	from     tuiScreen
 	item     tuiItem
 	goalItem tuiItem
+	// create is the goal or task being made (t and G).
+	create tuiCreate
 	// goalOnNotes is true while the Goal page's cursor is in NOTES; goalNote is the selected note (0-based).
 	goalOnNotes bool
 	goalNote    int
@@ -185,7 +192,7 @@ func newTUIModel(src tuiSource, clock func() time.Time, opts tuiOptions) *tuiMod
 	}
 	return &tuiModel{
 		src: src, ctx: ctx, clock: clock, opts: opts, keys: newTuiKeys(), w: 80, h: 24, termDark: true, warning: opts.warning,
-		expanded: map[string]bool{}, collapsed: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
+		collapsed: map[string]bool{}, rowKeys: map[string]string{}, changed: map[string]bool{}, firstSeen: map[string]time.Time{}, after: tea.Tick,
 	}
 }
 
@@ -257,27 +264,11 @@ func (m *tuiModel) countKind(kind string) int {
 	return n
 }
 
-// openTasks is the task rows shown under g: none while it is collapsed. A task
-// inside a collapsed goal is not searched by the filter.
-func (m *tuiModel) openTasks(g tuiGoal) []tuiTask {
-	if !m.expanded[g.item.ID] {
-		return nil
-	}
-	whole := m.matches(screenGoals, g.item.Title, g.item.Notes)
-	var out []tuiTask
-	for _, t := range flatTasks(g.tasks, 0, func(t tuiTask) bool { return m.expanded[t.item.ID] }) {
-		if whole || m.matches(screenGoals, t.item.Title, t.item.Notes) {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-// visGoals is the goal rows: one that matches the filter, or has a visible task that does.
+// visGoals is the goal rows that match the filter: Goals lists goals only, their tasks are on the Goal page.
 func (m *tuiModel) visGoals() []tuiGoal {
 	var out []tuiGoal
 	for _, g := range m.data.goals {
-		if !g.paused && (m.matches(screenGoals, g.item.Title, g.item.Notes) || len(m.openTasks(g)) > 0) {
+		if !g.paused && m.matches(screenGoals, g.item.Title, g.item.Notes) {
 			out = append(out, g)
 		}
 	}
@@ -295,13 +286,12 @@ func (m *tuiModel) pausedGoals() []tuiGoal {
 	return out
 }
 
-// goalRowIDs is the ids of the rows Goals shows, top to bottom: each goal, then
-// its tasks when it is expanded. The cursor m.goals walks it.
+// goalRowIDs is the ids of the rows Goals shows, top to bottom: each goal, then the paused ones.
+// The cursor m.goals walks it.
 func (m *tuiModel) goalRowIDs() []string {
 	var ids []string
 	for _, g := range m.visGoals() {
 		ids = append(ids, g.item.ID)
-		ids = append(ids, taskIDs(m.openTasks(g))...)
 	}
 	for _, g := range m.pausedGoals() {
 		ids = append(ids, g.item.ID)
@@ -309,14 +299,9 @@ func (m *tuiModel) goalRowIDs() []string {
 	return append(ids, taskIDs(m.goalsPaused())...)
 }
 
-// goalTaskWaits is the tasks Goals shows, as the items an Item can open (no goal rows).
+// goalTaskWaits is the tasks Goals shows (the paused ones), as the items an Item can open (no goal rows).
 func (m *tuiModel) goalTaskWaits() []tuiWait {
 	var out []tuiWait
-	for _, g := range m.visGoals() {
-		for _, t := range m.openTasks(g) {
-			out = append(out, t.wait)
-		}
-	}
 	for _, t := range m.goalsPaused() {
 		out = append(out, t.wait)
 	}
@@ -476,6 +461,7 @@ func (m *tuiModel) load(list api.WorkListResponse) tea.Cmd {
 	m.rowKeys, m.started = keys, true
 	m.loadErr = ""
 	m.syncCursors()
+	m.focusCreated()
 	var check tea.Cmd
 	switch m.screen {
 	case screenItem:
@@ -602,7 +588,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.answerReply(msg)
 	case tuiNoteMsg:
 		return m, m.noteEditReply(msg)
+	case tuiCreateMsg:
+		return m, m.createReply(msg)
 	case tea.PasteMsg:
+		m.createPaste(msg.Content)
 		if m.answerTyping() {
 			m.item.ans.add(msg.Content)
 		}
@@ -645,6 +634,9 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.warning, m.notice, m.docErr, m.item.ans.err = "", "", "", ""
 	if m.filtering {
 		return m.filterKey(k)
+	}
+	if m.creating() {
+		return m.createKey(k)
 	}
 	if m.screen == screenDoc && m.doc.typing {
 		return m.docTypeKey(k)
@@ -727,6 +719,14 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		cur, ids = &m.goals, m.goalRowIDs()
 	}
 	switch {
+	case key.Matches(k, m.keys.newTask):
+		m.createStart(false)
+	case key.Matches(k, m.keys.newGoal):
+		m.createStart(true)
+	case key.Matches(k, m.keys.editTitle) && m.screen == screenGoals:
+		m.editStart()
+	case key.Matches(k, m.keys.cancel) && m.screen == screenGoals:
+		m.cancelStart()
 	case key.Matches(k, m.keys.up):
 		cur.moveTo(cur.idx-1, ids)
 		m.touch()
@@ -749,12 +749,6 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.goTo(screenGoals)
 		} else {
 			m.goTo(screenNow)
-		}
-	case key.Matches(k, m.keys.toggle) && m.screen == screenGoals:
-		_, isGoal := m.goalByID(m.goals.id)
-		if t, ok := m.taskByID(m.goals.id); isGoal || ok && len(t.subs) > 0 {
-			m.expanded[m.goals.id] = !m.expanded[m.goals.id]
-			m.syncCursors()
 		}
 	case key.Matches(k, m.keys.open):
 		if m.screen == screenGoals {
@@ -788,6 +782,14 @@ func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	ids := taskIDs(m.visTasks())
 	notes := m.goalNoteCount()
 	switch {
+	case key.Matches(k, m.keys.newTask):
+		m.createStart(false)
+	case key.Matches(k, m.keys.newGoal):
+		m.createStart(true)
+	case key.Matches(k, m.keys.editTitle):
+		m.editStart()
+	case key.Matches(k, m.keys.cancel):
+		m.cancelStart()
 	case key.Matches(k, m.keys.noteAdd):
 		return m, m.noteAddStart()
 	case key.Matches(k, m.keys.pause):
@@ -877,6 +879,10 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.openArtifact(&m.item, int(k.Text[0]-'1'))
 	case m.answerStart(k):
 		return m, m.answerEditCmd()
+	case key.Matches(k, m.keys.editTitle):
+		m.editStart()
+	case key.Matches(k, m.keys.cancel):
+		m.cancelStart()
 	case m.noteKeyOnItem(k):
 		cmd, _ := m.noteEditStart(k)
 		return m, cmd

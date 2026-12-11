@@ -132,7 +132,7 @@ func TestWorkspaces_DeletingOneDeletesItsAgentsAndNoOthers(t *testing.T) {
 	for _, ws := range []string{"one", "two"} {
 		_, err := c.AddWorkspace(ctx, ws, "box")
 		require.NoError(t, err)
-		_, err = c.AddAgent(ctx, ws, api.CreateAgentRequest{Name: "impl", Kind: "claude", ConversationID: ptr("c")})
+		_, err = c.AddAgent(ctx, ws, api.CreateAgentRequest{Name: "impl", Kind: "claude", ConversationID: ptr("c-" + ws)})
 		require.NoError(t, err)
 	}
 
@@ -187,12 +187,13 @@ func TestAgents_ADuplicateNameInOneWorkspaceIsAConflictButAnotherWorkspaceIsFine
 		_, err := c.AddWorkspace(ctx, ws, "box")
 		require.NoError(t, err)
 	}
-	req := api.CreateAgentRequest{Name: "impl", Kind: "claude", ConversationID: ptr("c")}
+	req := api.CreateAgentRequest{Name: "impl", Kind: "claude", ConversationID: ptr("c-one")}
 	_, err := c.AddAgent(ctx, "one", req)
 	require.NoError(t, err)
 
 	_, err = c.AddAgent(ctx, "one", req)
 	assert.Equal(t, apperror.Conflict, category(t, err))
+	req.ConversationID = ptr("c-two")
 	_, err = c.AddAgent(ctx, "two", req)
 	assert.NoError(t, err)
 }
@@ -236,7 +237,7 @@ func TestAgents_LaunchIsStoredAsOpaqueJSONAndKeepsUnknownKeys(t *testing.T) {
 		"omitted": nil,
 		"null":    json.RawMessage("null"),
 	} {
-		_, err := c.AddAgent(ctx, "demo", api.CreateAgentRequest{Name: name, Kind: "claude", ConversationID: ptr("c"), Launch: launch})
+		_, err := c.AddAgent(ctx, "demo", api.CreateAgentRequest{Name: name, Kind: "claude", ConversationID: ptr("c-" + name), Launch: launch})
 		require.NoError(t, err, name)
 	}
 

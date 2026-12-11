@@ -42,6 +42,8 @@ type Settings struct {
 	Timeout        time.Duration
 	// Permissions is the server's mode, "log" or "enforce"; empty is the server's default (enforce).
 	Permissions string
+	// AgentTokens is the server's mode for agent tokens, "log" or "enforce"; empty is log.
+	AgentTokens string
 	// Log, when set, receives the server's log.
 	Log io.Writer
 }

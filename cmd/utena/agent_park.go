@@ -64,7 +64,7 @@ func newAgentPark(service *workspace.Service, client *api.Client, lookup hostLoo
 			if err != nil {
 				return err
 			}
-			if satisfied, err := w.poll(cmd, identity{client: client.As(ws, name), ws: ws, agent: name}); err != nil {
+			if satisfied, err := w.poll(cmd, identity{client: client.As(ws, name, lookup.env.agentToken(ws, name)), ws: ws, agent: name}); err != nil {
 				return err
 			} else if satisfied {
 				return &exitCodeError{code: exitAlreadySatisfied}

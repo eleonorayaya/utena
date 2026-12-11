@@ -124,7 +124,7 @@ func TestServerHandOver_IsListedUnderServerHelpButNotInTheGuide(t *testing.T) {
 
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, stdout, "hand-over")
-	code, guide, stderr := runWithEnv(t, envWith(t, nil), "skill", "show")
-	require.Equal(t, 0, code, stderr)
-	assert.NotContains(t, guide, "hand-over")
+	for _, s := range skills {
+		assert.NotContains(t, skillText(s), "hand-over", s.dir)
+	}
 }

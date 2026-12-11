@@ -367,7 +367,7 @@ func TestAgentRunOpenCode_ReadyWithoutPromptSendsNothing(t *testing.T) {
 	equal(t, 0, code, stderr)
 	equal(t, "agent1\n", stdout)
 	equal(t, []string{"capture"}, w.log)
-	equal(t, []string{"/session/status"}, w.opencode().paths())
+	equal(t, []string{"/session/status", "/session"}, w.opencode().paths(), "one look for the session, no wait without a prompt")
 }
 
 func TestAgentRunOpenCode_PromptIsSentOnceThenEnterAndDoesNotWaitForTheTurn(t *testing.T) {
@@ -412,7 +412,10 @@ func TestAgentRunOpenCode_WaitsForTheServerToAnswerAndThenForTheScreen(t *testin
 	t.Parallel()
 
 	w := newWorld()
-	w.ocSetup = func(o *fakeOpenCode) { o.notReady = 3 }
+	w.ocSetup = func(o *fakeOpenCode) {
+		o.notReady = 3
+		o.sessions = `[{"id":"ses_1","time":{"updated":1}}]`
+	}
 	w.screen = ocNoModelScreen
 	runner := w.runner()
 	runner.OnRun = func(args []string) ([]byte, error) {
@@ -428,7 +431,7 @@ func TestAgentRunOpenCode_WaitsForTheServerToAnswerAndThenForTheScreen(t *testin
 	}
 	code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "demo.agent1", "reply")
 	equal(t, 0, code, stderr)
-	equal(t, 4, len(w.opencode().paths()))
+	equal(t, 5, len(w.opencode().paths()), "four calls for ready, one for the session")
 	equal(t, []string{"send:reply", "key:enter"}, w.sent())
 }
 
@@ -461,7 +464,7 @@ func TestAgentRunOpenCode_RefusesStatusAndWorkspaceFlagsItOwns(t *testing.T) {
 	for _, extra := range [][]string{{"--port", "1"}, {"--port=1"}, {"--hostname", "0.0.0.0"}, {"--hostname=0.0.0.0"}, {"-y", "--port=9"}} {
 		rw := newUtenaWorld(t, "", "demo")
 		runner := newWorld().runner()
-		args := append([]string{"agent", "new", "--kind", "opencode", "demo.agent1", "--"}, extra...)
+		args := append([]string{"agent", "new", "--no-wait", "--kind", "opencode", "demo.agent1", "--"}, extra...)
 		code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, args...)
 		equal(t, 2, code, extra)
 		equal(t, "", stdout)
@@ -477,7 +480,7 @@ func TestAgentRunOpenCode_ARemoteWorkspaceIsRefusedWithoutCallingRexOrWritingARo
 	rw := newUtenaWorld(t, "h", "demo")
 	rw.placeOn("demo", "sock")
 	runner := newWorld().runner()
-	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--kind", "opencode", "demo.agent1")
+	code, stdout, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--kind", "opencode", "demo.agent1")
 	equal(t, 2, code)
 	equal(t, "", stdout)
 	require.Contains(t, stderr, "kind opencode runs on this machine only")

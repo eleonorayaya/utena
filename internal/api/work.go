@@ -16,6 +16,7 @@ import (
 const (
 	CallerHeader  = "Utena-Agent"
 	UserHeader    = "Utena-User"
+	TokenHeader   = "Utena-Agent-Token"
 	WorkListLimit = 100
 )
 
@@ -152,6 +153,9 @@ type WorkListResponse struct {
 	WaitingOn []WorkItem `json:"waiting_on"`
 	// ToApprove is filled by a client, not the server: the items marked done that name the caller approver.
 	ToApprove []WorkItem `json:"-"`
+	// ClosedTasks is filled by a client, not the server: the closed tasks of goals that list no open task, so a
+	// goal whose tasks are all closed can be told from one with no tasks.
+	ClosedTasks []WorkItem `json:"-"`
 }
 
 type WorkShowResponse struct {
@@ -242,9 +246,11 @@ type StuckResponse struct {
 	Tagged []string `json:"tagged"`
 }
 
-func (c *Client) As(workspace, agent string) *Client {
+// As is a copy of the client that acts as the agent. A token that is not empty goes with it.
+func (c *Client) As(workspace, agent, token string) *Client {
 	cp := *c
 	cp.caller = workspace + "." + agent
+	cp.callerToken = token
 	return &cp
 }
 

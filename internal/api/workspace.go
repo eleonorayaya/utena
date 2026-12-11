@@ -37,6 +37,20 @@ type CreateAgentRequest struct {
 	Tags           []string        `json:"tags,omitempty"`
 }
 
+// AgentTokenRequest asks for the token of the agent that holds a session id.
+type AgentTokenRequest struct {
+	SessionID string `json:"session_id"`
+}
+
+type AgentTokenResponse struct {
+	Token string `json:"token"`
+	Agent string `json:"agent"`
+}
+
+type RecordSessionRequest struct {
+	SessionID string `json:"session_id"`
+}
+
 type AgentResponse struct {
 	Agent Agent `json:"agent"`
 }

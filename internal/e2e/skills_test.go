@@ -12,16 +12,17 @@ import (
 )
 
 func init() {
-	add("skills: the shipped guides never call a person the owner or teach a removed command", func(t *testing.T, e *env) {
+	add("skills: the plugin skills never call a person the owner or teach a removed command", func(t *testing.T, e *env) {
 		owner := regexp.MustCompile(`(?i)\bowner\b`)
-		for _, args := range [][]string{{"skill", "show"}, {"skill", "show", "work"}, {"skill", "show", "agents"}} {
-			res := e.Run(args...)
+		for _, name := range []string{"guide", "work", "agents"} {
+			data, err := os.ReadFile(filepath.Join("..", "..", "plugins", "utena", "skills", name, "SKILL.md"))
+			require.NoError(t, err)
+			text := string(data)
 
-			require.Equal(t, 0, res.Code, "%v: %s", args, res.Stderr)
-			assert.NotEmpty(t, res.Stdout, "%v", args)
-			assert.False(t, owner.MatchString(res.Stdout), "%v calls a person the owner", args)
+			assert.NotEmpty(t, text, "%s", name)
+			assert.False(t, owner.MatchString(text), "%s calls a person the owner", name)
 			for _, gone := range []string{"sign-off", "--answer"} {
-				assert.NotContains(t, res.Stdout, gone, "%v", args)
+				assert.NotContains(t, text, gone, "%s", name)
 			}
 		}
 		assert.Empty(t, e.BdCalls())

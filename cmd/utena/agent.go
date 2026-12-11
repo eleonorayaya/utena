@@ -20,13 +20,14 @@ func positionalCount(cmd *cobra.Command, args []string) int {
 	return len(args)
 }
 
-func newAgentNew(service *workspace.Service, lookup hostLookup, claims workspace.Claims) *cobra.Command {
+func newAgentNew(service *workspace.Service, lookup hostLookup, claims *claimHook) *cobra.Command {
 	var lt legacyTarget
+	var follow followFlags
 	var kind, model, task string
 	var tags []string
 	c := &cobra.Command{
-		Use:   "new [--kind claude|opencode] [--model MODEL] [--tag TAG]... [--task ID] WS.NAME [PROMPT] [-- ARG...]",
-		Short: "Start a coding agent in a running workspace",
+		Use:   "new [--kind claude|opencode] [--model MODEL] [--tag TAG]... [--task ID] [--no-wait] WS.NAME [PROMPT] [-- ARG...]",
+		Short: "Start a coding agent in a running workspace; with a PROMPT, wait until its turn ends, it is blocked or stuck",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if n := positionalCount(cmd, args); n < 1 || n > 2 {
 				return errors.New("WS.NAME and at most one PROMPT are required")
@@ -48,6 +49,7 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims workspace
 				return fmt.Errorf("--task: %w", err)
 			}
 		}
+		opts := follow.options()
 		n := positionalCount(c, args)
 		extra := args[n:]
 		args = args[:n]
@@ -67,12 +69,19 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims workspace
 		if len(rest) == 1 {
 			prompt = rest[0]
 		}
-		name, err = service.RunAgent(c.Context(), server, ws, name, prompt, task, k, workspace.LaunchOptions{Model: model, Args: extra}, tags, claims)
+		var wait *workspace.FollowOptions
+		if prompt != "" && !opts.NoWait {
+			wait = &opts
+		}
+		name, turn, err := service.RunAgent(c.Context(), server, ws, name, prompt, task, k, workspace.LaunchOptions{Model: model, Args: extra}, tags, claims, wait)
 		var refused *workspace.AssignRefused
 		if errors.As(err, &refused) {
 			// The agent is running: say so, then fail the way work assign does.
 			printf(c.OutOrStdout(), "%s\n", name)
 			return repoFail(c, "work assign", refused.Err)
+		}
+		if err == nil && turn != nil {
+			return finishTurn(c, *turn, nil, claims, ws, name, "agent new")
 		}
 		return finish(c, name, err)
 	}
@@ -80,6 +89,7 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims workspace
 	c.Flags().StringVar(&kind, "kind", "claude", "agent kind: claude or opencode")
 	c.Flags().StringVar(&model, "model", "", "model for the agent (claude: --model, opencode: -m)")
 	c.Flags().StringArrayVar(&tags, "tag", nil, "a tag the agent takes work by (repeatable)")
+	follow.register(c)
 	c.Flags().StringVar(&task, "task", "", "assign this task to the agent as it starts (the work assign step); a refusal fails the command but leaves the agent running")
 	return c
 }
@@ -216,36 +226,6 @@ func newAgentLog(service *workspace.Service, lookup hostLookup) *cobra.Command {
 				return report(cmd, err)
 			}
 			printf(cmd.OutOrStdout(), "%s", screen)
-			return nil
-		},
-	}
-	addLegacyServer(cmd, &lt)
-	return cmd
-}
-
-func newAgentAnswer(service *workspace.Service, lookup hostLookup) *cobra.Command {
-	var lt legacyTarget
-	cmd := &cobra.Command{
-		Use:   "answer WS.NAME TEXT",
-		Short: "Type TEXT, exactly as given, into the dialog a blocked agent shows",
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) != 2 {
-				return errors.New("WS.NAME and TEXT are required")
-			}
-			return nil
-		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			ws, name, rest, err := splitAgent(cmd, "answer", &lt, args)
-			if err != nil {
-				return err
-			}
-			server, err := lookup.serverOf(cmd, ws, &lt)
-			if err != nil {
-				return err
-			}
-			if err := service.AnswerAgent(cmd.Context(), server, ws, name, rest[0]); err != nil {
-				return report(cmd, err)
-			}
 			return nil
 		},
 	}

@@ -122,9 +122,9 @@ func TestClient_AsSendsTheCallerHeaderOnEveryRequestAndTheOriginalSendsNone(t *t
 	t.Cleanup(srv.Close)
 	base := api.NewClient(srv.URL, srv.Client(), time.Second, time.Second)
 
-	_, err := base.As("ws", "impl").ListWork(context.Background(), api.WorkQuery{})
+	_, err := base.As("ws", "impl", "").ListWork(context.Background(), api.WorkQuery{})
 	require.NoError(t, err)
-	_, err = base.As("ws", "impl").ListWork(context.Background(), api.WorkQuery{Ready: true})
+	_, err = base.As("ws", "impl", "").ListWork(context.Background(), api.WorkQuery{Ready: true})
 	require.NoError(t, err)
 	_, err = base.ListWork(context.Background(), api.WorkQuery{})
 	require.NoError(t, err)

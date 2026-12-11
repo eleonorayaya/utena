@@ -37,8 +37,8 @@ const (
 	hostName         = "host-a"
 )
 
-// allowedEnv are the only UTENA_ names a case may add with Env.
-var allowedEnv = []string{"UTENA_WORKSPACE", "UTENA_AGENT", "UTENA_TIMEOUT"}
+// allowedEnv are the only names a case may add with Env (CLAUDE_ENV_FILE is the one a Claude Code hook is given).
+var allowedEnv = []string{"UTENA_WORKSPACE", "UTENA_AGENT", "UTENA_AGENT_TOKEN", "UTENA_TIMEOUT", "CLAUDE_ENV_FILE"}
 
 // serverEnv are the only names a case may give one run of a server command with RunServer.
 var serverEnv = []string{"UTENA_SQLITE", "UTENA_DATABASE_URL", "UTENA_WORK_DIR", "UTENA_WORK_SERVE_ADDR"}
@@ -99,6 +99,7 @@ type env struct {
 	Log     *testsupport.LogBuffer
 	tmp     string
 	extra   map[string]string
+	hooks   int
 	noToken bool
 	// rexDir, when set, is put first on the child's PATH, so a case can supply its own rex.
 	rexDir string
