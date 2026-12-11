@@ -8,11 +8,24 @@ import (
 	"github.com/eleonorayaya/utena/internal/work"
 )
 
+// Brief is work brief: the item with the items it follows.
+func (s *Service) Brief(ctx context.Context, c Caller, id string) (api.WorkBriefResponse, error) {
+	it, err := s.work.Show(ctx, c.Actor, id)
+	if err != nil {
+		return api.WorkBriefResponse{}, work.AppError(err)
+	}
+	shown := it.API()
+	linked, more, err := s.Linked(ctx, c, shown)
+	if err != nil {
+		return api.WorkBriefResponse{}, err
+	}
+	return api.WorkBriefResponse{Item: shown, Linked: linked, LinkedMore: more}, nil
+}
+
 // Linked follows the links of shown, one level: its ancestors (the goal first) and its after items, each once,
 // a gate not at all. At most api.MaxLinked are returned in full; the ids of the rest are the second result.
 // An item that cannot be read comes back as its bare id.
-func (s *Service) Linked(ctx context.Context, c Caller, shown api.WorkItem, mode string) ([]api.LinkedItem, []string, error) {
-	brief := mode == api.LinkedBrief
+func (s *Service) Linked(ctx context.Context, c Caller, shown api.WorkItem) ([]api.LinkedItem, []string, error) {
 	seen := map[string]bool{shown.ID: true}
 	type ref struct {
 		relation string
@@ -81,11 +94,6 @@ func (s *Service) Linked(ctx context.Context, c Caller, shown api.WorkItem, mode
 			continue
 		}
 		li.Item = r.item.API()
-		if brief {
-			li.NoteCount = len(api.NoteLines(li.Item.Notes))
-			li.Item.Notes = ""
-			li.Item.Links = nil
-		}
 		if s.artifacts != nil {
 			list, err := s.artifacts.List(ctx, r.id)
 			if err != nil {

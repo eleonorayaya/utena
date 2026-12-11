@@ -45,7 +45,7 @@ func newWork(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Com
 	group := &cobra.Command{Use: "work", Short: "Create and follow the work of the projects"}
 	groupOnly(group, stderr)
 	e := workCtx{client: client, lookup: lookup}
-	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkUntag(e), newWorkEdit(e), newWorkClose(e), newWorkCancel(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
+	group.AddCommand(newWorkNew(e), newWorkLs(e), newWorkShow(e), newWorkBrief(e), newWorkWatch(e), newWorkNote(e), newWorkWait(e), newWorkPause(e), newWorkResume(e), newWorkTag(e), newWorkUntag(e), newWorkEdit(e), newWorkClose(e), newWorkCancel(e), newWorkDone(e), newWorkApprove(e), newWorkSendBack(e), newWorkMove(e), newWorkAssign(e), newWorkTake(e), newWorkRelease(e), newWorkUnassign(e))
 	return group
 }
 
@@ -454,10 +454,10 @@ func newWorkLs(e workCtx) *cobra.Command {
 
 func newWorkShow(e workCtx) *cobra.Command {
 	var c caller
-	var asJSON, brief bool
+	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "show ID [--brief]",
-		Short: "Show one item with its tasks and the items it follows (its goal, parents and after items)",
+		Use:   "show ID",
+		Short: "Show one item with its tasks",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "show"
@@ -468,16 +468,15 @@ func newWorkShow(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return showItem(cmd, id.client, e.lookup.env.clock(), args[0], asJSON, brief)
+			return showItem(cmd, id.client, e.lookup.env.clock(), args[0], asJSON)
 		},
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of text")
-	cmd.Flags().BoolVar(&brief, "brief", false, "cut each linked item to a header line, its close reason, the number of its notes and its artifact names")
 	return cmd
 }
 
-func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id string, asJSON, brief bool) error {
+func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id string, asJSON bool) error {
 	var artifacts []api.Artifact
 	var listErr error
 	listed := make(chan struct{})
@@ -485,11 +484,7 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		defer close(listed)
 		artifacts, listErr = client.ListArtifacts(cmd.Context(), id)
 	}()
-	mode := api.LinkedFull
-	if brief {
-		mode = api.LinkedBrief
-	}
-	shown, err := client.ShowWorkLinked(cmd.Context(), id, mode)
+	shown, err := client.ShowWork(cmd.Context(), id)
 	<-listed
 	if err == nil {
 		err = listErr
@@ -508,17 +503,10 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		if artifacts == nil {
 			artifacts = []api.Artifact{}
 		}
-		if shown.Linked == nil {
-			shown.Linked = []api.LinkedItem{}
-		}
 		printJSON(out, struct {
-			Item      api.WorkItem     `json:"item"`
-			Tasks     []api.WorkItem   `json:"tasks"`
-			WaitingOn []api.WorkItem   `json:"waiting_on"`
-			Linked    []api.LinkedItem `json:"linked"`
-			More      []string         `json:"linked_more,omitempty"`
-			Artifacts []api.Artifact   `json:"artifacts"`
-		}{shown.Item, shown.Tasks, shown.WaitingOn, shown.Linked, shown.LinkedMore, artifacts})
+			api.WorkShowResponse
+			Artifacts []api.Artifact `json:"artifacts"`
+		}{shown, artifacts})
 		return nil
 	}
 	it := shown.Item
@@ -588,8 +576,43 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		}
 		printTable(out, []string{"ID", "STATUS", "HOLDER", "TITLE"}, rows)
 	}
-	printLinked(out, shown, brief)
 	return nil
+}
+
+func newWorkBrief(e workCtx) *cobra.Command {
+	var c caller
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "brief ID",
+		Short: "Show an item with the items it follows: its goal, parents and after items, in full",
+		Args:  exactlyOne("ID"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			const step = "brief"
+			if err := validateIDs(cmd, step, args[0]); err != nil {
+				return err
+			}
+			id, err := e.identify(cmd, step, c)
+			if err != nil {
+				return err
+			}
+			brief, err := id.client.BriefWork(cmd.Context(), args[0])
+			if err != nil {
+				return repoFail(cmd, "work "+step, err)
+			}
+			if asJSON {
+				if brief.Linked == nil {
+					brief.Linked = []api.LinkedItem{}
+				}
+				printJSON(cmd.OutOrStdout(), brief)
+				return nil
+			}
+			printBrief(cmd.OutOrStdout(), brief)
+			return nil
+		},
+	}
+	addCaller(cmd, &c)
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of text")
+	return cmd
 }
 
 func newWorkWait(e workCtx) *cobra.Command {

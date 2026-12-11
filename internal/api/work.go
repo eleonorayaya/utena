@@ -127,9 +127,6 @@ type WorkShowResponse struct {
 	Item      WorkItem   `json:"item"`
 	Tasks     []WorkItem `json:"tasks"`
 	WaitingOn []WorkItem `json:"waiting_on"`
-	// Linked and LinkedMore are filled only when the request carried linked=full or linked=brief.
-	Linked     []LinkedItem `json:"linked,omitempty"`
-	LinkedMore []string     `json:"linked_more,omitempty"`
 }
 
 // Link relations of a LinkedItem.
@@ -139,25 +136,24 @@ const (
 	LinkAfter  = "after"
 )
 
-// Linked modes of GET /work/ID?linked=.
-const (
-	LinkedFull  = "full"
-	LinkedBrief = "brief"
-)
+// MaxLinked is how many linked items work brief carries; the rest come back as LinkedMore ids.
+const MaxLinked = 12
 
-// LinkedItem is an item that work show follows: an ancestor of the shown item or one of its after items.
-// In the brief form Item has no notes or links, and NoteCount says how many notes it has.
+// LinkedItem is an item that work brief follows: an ancestor of the item or one of its after items.
 // Unreadable is set when the item could not be read; then only Item.ID is set.
 type LinkedItem struct {
 	Relation   string     `json:"relation"`
 	Item       WorkItem   `json:"item"`
-	NoteCount  int        `json:"notes,omitempty"`
 	Artifacts  []Artifact `json:"artifacts"`
 	Unreadable bool       `json:"unreadable,omitempty"`
 }
 
-// MaxLinked is how many linked items one work show carries; the rest come back as LinkedMore ids.
-const MaxLinked = 12
+// WorkBriefResponse is GET /work/ID/brief.
+type WorkBriefResponse struct {
+	Item       WorkItem     `json:"item"`
+	Linked     []LinkedItem `json:"linked"`
+	LinkedMore []string     `json:"linked_more,omitempty"`
+}
 
 type WorkUnassignRequest struct {
 	Reason string `json:"reason,omitempty"`
@@ -271,10 +267,9 @@ func (c *Client) ShowWork(ctx context.Context, id string) (WorkShowResponse, err
 	return out, err
 }
 
-// ShowWorkLinked is ShowWork with the items it follows; mode is LinkedFull or LinkedBrief.
-func (c *Client) ShowWorkLinked(ctx context.Context, id, mode string) (WorkShowResponse, error) {
-	var out WorkShowResponse
-	err := c.do(ctx, http.MethodGet, workItemPath(id)+"?linked="+url.QueryEscape(mode), nil, &out)
+func (c *Client) BriefWork(ctx context.Context, id string) (WorkBriefResponse, error) {
+	var out WorkBriefResponse
+	err := c.do(ctx, http.MethodGet, workItemPath(id)+"/brief", nil, &out)
 	return out, err
 }
 
