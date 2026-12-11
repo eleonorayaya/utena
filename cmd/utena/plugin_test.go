@@ -115,7 +115,7 @@ func pluginFiles(t *testing.T, root string) []string {
 }
 
 // teamSkills are the skill folders of the utena-team plugin.
-var teamSkills = []string{"designer", "implementer", "lead", "reviewer", "team"}
+var teamSkills = []string{"designer", "facilitator", "implementer", "lead", "reviewer", "team"}
 
 func TestPlugin_MarketplaceAndManifestAgree(t *testing.T) {
 	t.Parallel()

@@ -26,8 +26,8 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims *claimHoo
 	var kind, model, task string
 	var tags []string
 	c := &cobra.Command{
-		Use:   "new [--kind claude|opencode] [--model MODEL] [--tag TAG]... [--task ID] [--timeout DURATION] [--no-wait] WS.NAME [PROMPT] [-- ARG...]",
-		Short: "Start a coding agent in a running workspace; with a PROMPT, wait until its turn ends, it is blocked or stuck, or time runs out",
+		Use:   "new [--kind claude|opencode] [--model MODEL] [--tag TAG]... [--task ID] [--no-wait] WS.NAME [PROMPT] [-- ARG...]",
+		Short: "Start a coding agent in a running workspace; with a PROMPT, wait until its turn ends, it is blocked or stuck",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if n := positionalCount(cmd, args); n < 1 || n > 2 {
 				return errors.New("WS.NAME and at most one PROMPT are required")
@@ -49,10 +49,7 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims *claimHoo
 				return fmt.Errorf("--task: %w", err)
 			}
 		}
-		opts, err := follow.options(c)
-		if err != nil {
-			return err
-		}
+		opts := follow.options()
 		n := positionalCount(c, args)
 		extra := args[n:]
 		args = args[:n]
@@ -75,8 +72,6 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims *claimHoo
 		var wait *workspace.FollowOptions
 		if prompt != "" && !opts.NoWait {
 			wait = &opts
-		} else if c.Flags().Changed("timeout") {
-			return errors.New("--timeout needs a PROMPT to wait for")
 		}
 		name, turn, err := service.RunAgent(c.Context(), server, ws, name, prompt, task, k, workspace.LaunchOptions{Model: model, Args: extra}, tags, claims, wait)
 		var refused *workspace.AssignRefused
@@ -94,7 +89,7 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims *claimHoo
 	c.Flags().StringVar(&kind, "kind", "claude", "agent kind: claude or opencode")
 	c.Flags().StringVar(&model, "model", "", "model for the agent (claude: --model, opencode: -m)")
 	c.Flags().StringArrayVar(&tags, "tag", nil, "a tag the agent takes work by (repeatable)")
-	follow.register(c, false)
+	follow.register(c)
 	c.Flags().StringVar(&task, "task", "", "assign this task to the agent as it starts (the work assign step); a refusal fails the command but leaves the agent running")
 	return c
 }

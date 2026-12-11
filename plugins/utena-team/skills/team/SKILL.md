@@ -5,10 +5,11 @@ description: How a team of agents splits a goal into work - a lead, implementers
 
 # Working as a team of agents
 
-This skill says who does what. It names no utena commands: use the `utena:work` skill for items and the `utena:agents` skill for starting and driving agents. Each part has its own skill too: `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer`.
+This skill says who does what. It names no utena commands: use the `utena:work` skill for items and the `utena:agents` skill for starting and driving agents. Each part has its own skill too: `utena-team:facilitator`, `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer`.
 
 ## Who does what
 
+- **Facilitator**: starts the leads, one per goal, and waits on them. It does not do the work itself.
 - **Lead**: holds the goal. Splits it into tasks, starts the agents, gives each its task by assigning it to that agent before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task, as its approver: approves it, or sends it back with what to change.
@@ -23,6 +24,16 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
 A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open what done means. Anything else goes straight to an implementer.
+
+## Waiting on agents
+
+Whoever starts another agent must then wait for it in the background, so it keeps working meanwhile. The wait ends when the agent's turn ends, it is stuck or it is blocked. Then answer it, or end your own turn so whoever waits on you sees it. Never watch an agent by polling, reading its pane, or a convention of notes on an item.
+
+## Shaping work
+
+- One task per discrete piece of work, one per PR. Its steps (spec, build, review, each fix round) are subtasks, ordered one after another.
+- Handoff is marking the task done, with an approver.
+- Notes hold requirements and decisions only. They are not a progress log, and there is no READY TO MERGE note.
 
 ## Decisions
 

@@ -42,11 +42,11 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 What waits for you as approver: `utena work ls --approver me --state done`. Read the notes and artifacts (`utena artifact get ID NAME`), then `work approve ID` or `work send-back` as above. A decision for a person is a task with `--approver person:NAME`.
 
 ## Waiting for work
-Don't poll. `utena work watch` (`--state ready`, `-p PROJECT`, `--tag TAG`) prints items as they appear or change and never ends; `--once` exits 0 after the first event. Run it in the background with a time limit and act when it exits:
+Don't poll. `utena work watch` (`--assignee me`, `--state ready`, `-p PROJECT`, `--tag TAG`) prints items as they appear or change and never ends; `--once` exits 0 after the first event. Run it in the background with a time limit and act when it exits:
 
     sh -c 'utena work watch --once --mine --state ready & w=$!; (sleep 600; kill $w 2>/dev/null) & s=$!; wait $w; r=$?; kill $s 2>/dev/null; exit $r'
 
-Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop. Exit 2 repeats forever ("this agent has no tags": leave out `--mine`).
+Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop.
 
 ## Finishing a goal
 - `utena work done GOAL` once its tasks are done; its approver approves. To cancel an open or held task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
@@ -54,7 +54,7 @@ Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: th
 - A pull request your task asks for is a draft (`gh pr create --draft`); whoever asked marks it ready.
 
 ## Grants (only when the user asks)
-The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Copy a held grant with `utena grant new PRINCIPAL GRANT` (PRINCIPAL as above; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on. `utena grant check` (or `--json`) lists the grants today's items need (the assignee's `work`, approver's `approve`, creator's `manage`, a goal lead's `create` and `work` under it) and ready tagged tasks no one is assigned, as `ok` or `WOULD REFUSE` (with the command that fixes it), exit 1 if any would. Creating needs `create` on the project or parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `move`, `cancel`, and `release` of another's need `work:ID:manage` (`move` also `create` on the target); `release` of yours needs `work`; `edit --after B` needs nothing on B. Under `--permissions log` (the default) a missing grant is only logged.
+The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Copy a held grant with `utena grant new PRINCIPAL GRANT` (PRINCIPAL as above; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on. `utena grant check` (or `--json`) lists the grants today's items need (the assignee's `work`, approver's `approve`, creator's `manage`, a goal lead's `create` and `work` under it) and ready tagged tasks no one is assigned, as `ok` or `WOULD REFUSE` (with the command that fixes it), exit 1 if any would. Creating needs `create` on the project or parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `move`, `cancel`, and `release` of another's need `work:ID:manage` (`move` also `create` on the target); `release` of yours needs `work`; `edit --after B` needs nothing on B. Under `--permissions log` a missing grant is only logged.
 
 ## Cancel a task or move a goal (only when the user asks)
 - `utena work cancel ID --reason 'WHY'` closes an open or held task without approval; needs `manage` on it. `utena work close ID --force` is the older spelling.

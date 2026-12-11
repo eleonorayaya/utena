@@ -161,6 +161,33 @@ func TestAgentPark_AnAlreadySatisfiedWaitPrintsTheItemsAndExitsTenWithoutParking
 	assert.Empty(t, runner.Calls())
 }
 
+func TestAgentPark_OnItsAssigneeATaskMarkedDoneDoesNotCountAsHeld(t *testing.T) {
+	t.Parallel()
+	held := []string{"list", "--json", "--limit", "100", "--assignee", "ws.c1"}
+	t.Run("marked done: it parks", func(t *testing.T) {
+		t.Parallel()
+		pw := newParkWorld(t)
+		pw.shim.ReplyWhen(held, list(item("ut-1.1", "A", "task", "in_progress", "ws.c1", "ut-1", "project:alpha", "utena:done")), "", 0)
+
+		code, stdout, stderr, runner := pw.run("agent", "park", "ws.c1", "go", "--", "--assignee", "ws.c1", "--once")
+
+		assert.NotEqual(t, 10, code, stderr)
+		assert.Empty(t, stdout)
+		assert.NotEmpty(t, scriptRuns(runner), "the park script ran")
+	})
+	t.Run("not marked: exit 10", func(t *testing.T) {
+		t.Parallel()
+		pw := newParkWorld(t)
+		pw.shim.ReplyWhen(held, list(item("ut-1.1", "A", "task", "in_progress", "ws.c1", "ut-1", "project:alpha")), "", 0)
+
+		code, stdout, stderr, runner := pw.run("agent", "park", "ws.c1", "go", "--", "--assignee", "ws.c1", "--once")
+
+		assert.Equal(t, 10, code, stderr)
+		assert.Contains(t, stdout, "ut-1.1")
+		assert.Empty(t, runner.Calls())
+	})
+}
+
 func TestAgentPark_AParkedAgentHasNoRootRecordSoItIsRefusedByTheRequestFileCheckWithExitOne(t *testing.T) {
 	t.Parallel()
 	pw := newParkWorld(t)

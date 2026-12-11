@@ -83,11 +83,11 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 What waits for you as approver: `utena work ls --approver me --state done`. Read the notes and artifacts (`utena artifact get ID NAME`), then `work approve ID` or `work send-back` as above. A decision for a person is a task with `--approver person:NAME`.
 
 ## Waiting for work
-Don't poll. `utena work watch` (`--state ready`, `-p PROJECT`, `--tag TAG`) prints items as they appear or change and never ends; `--once` exits 0 after the first event. Run it in the background with a time limit and act when it exits:
+Don't poll. `utena work watch` (`--assignee me`, `--state ready`, `-p PROJECT`, `--tag TAG`) prints items as they appear or change and never ends; `--once` exits 0 after the first event. Run it in the background with a time limit and act when it exits:
 
     sh -c 'utena work watch --once --mine --state ready & w=$!; (sleep 600; kill $w 2>/dev/null) & s=$!; wait $w; r=$?; kill $s 2>/dev/null; exit $r'
 
-Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop. Exit 2 repeats forever ("this agent has no tags": leave out `--mine`).
+Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: the server: say so, don't loop.
 
 ## Finishing a goal
 - `utena work done GOAL` once its tasks are done; its approver approves. To cancel an open or held task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
@@ -95,7 +95,7 @@ Exit 0: an event. Exit 5: nothing matched or your kill: run it again. Exit 4: th
 - A pull request your task asks for is a draft (`gh pr create --draft`); whoever asked marks it ready.
 
 ## Grants (only when the user asks)
-The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Copy a held grant with `utena grant new PRINCIPAL GRANT` (PRINCIPAL as above; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on. `utena grant check` (or `--json`) lists the grants today's items need (the assignee's `work`, approver's `approve`, creator's `manage`, a goal lead's `create` and `work` under it) and ready tagged tasks no one is assigned, as `ok` or `WOULD REFUSE` (with the command that fixes it), exit 1 if any would. Creating needs `create` on the project or parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `move`, `cancel`, and `release` of another's need `work:ID:manage` (`move` also `create` on the target); `release` of yours needs `work`; `edit --after B` needs nothing on B. Under `--permissions log` (the default) a missing grant is only logged.
+The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Copy a held grant with `utena grant new PRINCIPAL GRANT` (PRINCIPAL as above; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named approver's own `work:ID:approve` is not passed on. `utena grant check` (or `--json`) lists the grants today's items need (the assignee's `work`, approver's `approve`, creator's `manage`, a goal lead's `create` and `work` under it) and ready tagged tasks no one is assigned, as `ok` or `WOULD REFUSE` (with the command that fixes it), exit 1 if any would. Creating needs `create` on the project or parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `move`, `cancel`, and `release` of another's need `work:ID:manage` (`move` also `create` on the target); `release` of yours needs `work`; `edit --after B` needs nothing on B. Under `--permissions log` a missing grant is only logged.
 
 ## Cancel a task or move a goal (only when the user asks)
 - `utena work cancel ID --reason 'WHY'` closes an open or held task without approval; needs `manage` on it. `utena work close ID --force` is the older spelling.
@@ -152,9 +152,9 @@ One workspace per goal, named after it:
 
 - `utena agent send WS.NAME 'MESSAGE' [--timeout 20m] [--no-wait]` waits for a running turn, types the message, waits for the new turn to end. To a blocked agent it types MESSAGE into the dialog exactly (no Enter unless it ends in a newline), then waits as usual. `--no-wait` returns (`sent`) once the turn has started. Run it in the background; it wakes you on exit. Never pipe it (the exit status is lost): use `; echo "exit=$?"`.
 - Output: first line the state, then `kind:`, `msg:`, `typed: yes|unconfirmed|no`. Exit: 0 turn ended: read the reply (`utena agent log WS.NAME`) and `utena work show ID`. 1 can't follow it (no status, ambiguous name). 2 bad command line. 3 workspace not running, no such pane, or it closed. 4 Rex or server failure, or typed but no turn started within 30 s (`typed: unconfirmed`): read `agent log WS.NAME` before sending again. 5 timeout or stuck (the first line says which; stuck is built in: 12 minutes without progress, 20 times that while a background process, subagent or running tool is registered): `typed: yes` means it is delivered, **never resend**. Read `utena agent log WS.NAME`, then stop waiting or start a new background `utena agent send WS.NAME 'continue'`. 6 blocked (Unblock): answer with `utena agent send WS.NAME TEXT`; the message is already typed, never resend it. 7 error ("weekly limit": stop and report).
-- Several agents: one background call of your tool per send, written out in full; never a shell loop, `set --` or `&`, and don't retry exit 1 or 2 (zsh doesn't split `set -- $x`; jobs die with the call). Act on whichever returns. Never poll `agent log`/`ls` in loops.
-- Wait for a task, not a pane: `utena work watch --once --state ready` in the background (work skill). An agent with nothing to do until a task is ready: `utena agent park WS.NAME 'PROMPT' -- --mine --state ready --once` types /exit into its pane until the watch matches, then resumes it with PROMPT (exit 4: run the stop/resume command it prints; exit 10: already true).
-- Long run: on a timeout, `agent log WS.NAME`: new output, stop waiting or send `continue`; a prompt, answer it; stuck: interrupt with `"${UTENA_REX:-rex}" send-key -s WS -b NAME esc` (`esc`; the name `escape` does nothing) and redirect with a new send.
+- Several agents: one background call of your tool per send, written out in full; never a shell loop, `set --` or `&`, and don't retry exit 1 or 2 (zsh doesn't split `set -- $x`; jobs die with the call). Act on whichever returns. Never poll `agent log`/`ls`.
+- Wait for a task, not a pane: `utena work watch --once --state ready` in the background (work skill). An agent with nothing to do until a task is assigned to it: `utena agent park WS.NAME 'PROMPT' -- --assignee WS.NAME --once` types /exit into its pane until the watch matches, then resumes it with PROMPT (exit 4: run the stop/resume command it prints; exit 10: it holds an unfinished task).
+- Long run: on a timeout, `agent log WS.NAME`: new output, stop waiting or send `continue`; a prompt, answer it; stuck: interrupt with `"${UTENA_REX:-rex}" send-key -s WS -b NAME esc` (`esc`, not `escape`) and redirect with a new send.
 
 ## Unblock (agents only; read the screen first, then answer)
 `agent ls` STATE blocked and new/send exit 6 (`kind: permission`, `msg: allow network: HOST` or `approve Bash: ...`). Run `utena agent log WS.NAME | tail -40`. `utena agent send WS.NAME TEXT` to a blocked agent types TEXT exactly (no Enter unless it ends in a newline), then waits for the turn as usual (run it in the background); TEXT is usually an option number. It can't press Esc, Ctrl-C, Enter or arrows: keys go through `"${UTENA_REX:-rex}" send-key -s WS -b NAME KEY` (KEY enter, esc, down, ctrl+c). If the box holds a message, `send-key ... enter` submits it; clear it before answering.
@@ -205,7 +205,7 @@ If `utena` is not found, it is not installed: tell the user, and stop.
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -223,6 +223,21 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Extend the pattern the code already has. Name it by path, and justify each new file, type or option against it.
 - Every claim about how something behaves rests on something you checked in this run. Say what is unchecked.
 - For something new that is worth talking through before it is built, write a short proposal first: the need, what's proposed, the alternatives (doing nothing among them), and why this one. It is a judgement call, not a gate.
+
+=== plugins/utena-team/skills/facilitator/SKILL.md
+---
+name: facilitator
+description: How the facilitator starts the leads of a team of agents, one per goal, and waits on them in the background. Use when your brief or launch prompt makes you the facilitator, or asks you to start leads.
+---
+
+# Facilitator
+
+Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
+
+- Start one lead per goal and give it the goal. Do not do the goal's work yourself.
+- Wait on every lead you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the lead, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
+- Shape the work as the team skill says: a goal for each piece the person asked for, a task per PR under it, steps as ordered subtasks, handoff by done with an approver, notes only requirements and decisions. No READY TO MERGE notes.
+- Tell the person only what needs them: a decision, a review, a blocked task.
 
 === plugins/utena-team/skills/implementer/SKILL.md
 ---
@@ -251,7 +266,8 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 
 - Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
 - Run independent tasks in parallel. A task that touches the same files as another waits for it.
-- Watch every agent you start, and answer its prompts yourself.
+- Wait on every agent you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the agent, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
+- Shape the work as the team skill says: a task per PR, its steps as ordered subtasks, handoff by done with an approver, notes only requirements and decisions. No READY TO MERGE notes.
 - Tell the person only what needs them: a decision, a review, a blocked task.
 - When the goal is done, clean up after it: its agents, its workspace and its branches.
 
@@ -266,7 +282,7 @@ description: How a reviewer in a team of agents checks an implementer's task as 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
 - You didn't write it, and your job is to find what's wrong with it. Check that every "done when" item is really proven, that the repo's rules for code are kept, and, for each test, whether it would still pass with the behaviour broken. A second mechanism beside an existing one is a finding.
-- Only a finding with evidence sends the task back: a failing command, a counterexample, a quoted line. Anything else is a note.
+- Only a finding with evidence sends the task back: a failing command, a counterexample, a quoted line. Anything else goes in the reason you approve with, or in a task of its own: as approver you may not add notes to the task.
 - A re-review checks only that the findings were fixed and that the fix broke nothing.
 - Read only: don't edit, commit, push or comment on the PR.
 
@@ -278,10 +294,11 @@ description: How a team of agents splits a goal into work - a lead, implementers
 
 # Working as a team of agents
 
-This skill says who does what. It names no utena commands: use the `utena:work` skill for items and the `utena:agents` skill for starting and driving agents. Each part has its own skill too: `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer`.
+This skill says who does what. It names no utena commands: use the `utena:work` skill for items and the `utena:agents` skill for starting and driving agents. Each part has its own skill too: `utena-team:facilitator`, `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer`.
 
 ## Who does what
 
+- **Facilitator**: starts the leads, one per goal, and waits on them. It does not do the work itself.
 - **Lead**: holds the goal. Splits it into tasks, starts the agents, gives each its task by assigning it to that agent before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task, as its approver: approves it, or sends it back with what to change.
@@ -296,6 +313,16 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
 A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open what done means. Anything else goes straight to an implementer.
+
+## Waiting on agents
+
+Whoever starts another agent must then wait for it in the background, so it keeps working meanwhile. The wait ends when the agent's turn ends, it is stuck or it is blocked. Then answer it, or end your own turn so whoever waits on you sees it. Never watch an agent by polling, reading its pane, or a convention of notes on an item.
+
+## Shaping work
+
+- One task per discrete piece of work, one per PR. Its steps (spec, build, review, each fix round) are subtasks, ordered one after another.
+- Handoff is marking the task done, with an approver.
+- Notes hold requirements and decisions only. They are not a progress log, and there is no READY TO MERGE note.
 
 ## Decisions
 
