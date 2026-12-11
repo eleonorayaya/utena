@@ -25,6 +25,10 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open what done means. Anything else goes straight to an implementer.
 
+## Changing a repo
+
+Every change to a repo goes through a utena workspace, for every role, including a small change the facilitator or a lead makes itself: use a workspace that has the repo checked out, or add a checkout to one. Never use `git worktree add`, a scratch clone, or edit a clone someone else works in. If the repo is not one utena knows, ask the person to add it.
+
 ## Waiting on agents
 
 Whoever starts another agent must then wait for it in the background, so it keeps working meanwhile. The wait ends when the agent's turn ends, it is stuck or it is blocked. Then answer it, or end your own turn so whoever waits on you sees it. Never watch an agent by polling, reading its pane, or a convention of notes on an item.
