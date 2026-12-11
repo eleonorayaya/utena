@@ -127,7 +127,37 @@ type WorkShowResponse struct {
 	Item      WorkItem   `json:"item"`
 	Tasks     []WorkItem `json:"tasks"`
 	WaitingOn []WorkItem `json:"waiting_on"`
+	// Linked and LinkedMore are filled only when the request carried linked=full or linked=brief.
+	Linked     []LinkedItem `json:"linked,omitempty"`
+	LinkedMore []string     `json:"linked_more,omitempty"`
 }
+
+// Link relations of a LinkedItem.
+const (
+	LinkGoal   = "goal"
+	LinkParent = "parent"
+	LinkAfter  = "after"
+)
+
+// Linked modes of GET /work/ID?linked=.
+const (
+	LinkedFull  = "full"
+	LinkedBrief = "brief"
+)
+
+// LinkedItem is an item that work show follows: an ancestor of the shown item or one of its after items.
+// In the brief form Item has no notes or links, and NoteCount says how many notes it has.
+// Unreadable is set when the item could not be read; then only Item.ID is set.
+type LinkedItem struct {
+	Relation   string     `json:"relation"`
+	Item       WorkItem   `json:"item"`
+	NoteCount  int        `json:"notes,omitempty"`
+	Artifacts  []Artifact `json:"artifacts"`
+	Unreadable bool       `json:"unreadable,omitempty"`
+}
+
+// MaxLinked is how many linked items one work show carries; the rest come back as LinkedMore ids.
+const MaxLinked = 12
 
 type WorkUnassignRequest struct {
 	Reason string `json:"reason,omitempty"`
@@ -238,6 +268,13 @@ func (c *Client) ListWork(ctx context.Context, q WorkQuery) (WorkListResponse, e
 func (c *Client) ShowWork(ctx context.Context, id string) (WorkShowResponse, error) {
 	var out WorkShowResponse
 	err := c.do(ctx, http.MethodGet, workItemPath(id), nil, &out)
+	return out, err
+}
+
+// ShowWorkLinked is ShowWork with the items it follows; mode is LinkedFull or LinkedBrief.
+func (c *Client) ShowWorkLinked(ctx context.Context, id, mode string) (WorkShowResponse, error) {
+	var out WorkShowResponse
+	err := c.do(ctx, http.MethodGet, workItemPath(id)+"?linked="+url.QueryEscape(mode), nil, &out)
 	return out, err
 }
 

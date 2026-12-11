@@ -454,10 +454,10 @@ func newWorkLs(e workCtx) *cobra.Command {
 
 func newWorkShow(e workCtx) *cobra.Command {
 	var c caller
-	var asJSON bool
+	var asJSON, brief bool
 	cmd := &cobra.Command{
-		Use:   "show ID",
-		Short: "Show one item with its tasks",
+		Use:   "show ID [--brief]",
+		Short: "Show one item with its tasks and the items it follows (its goal, parents and after items)",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "show"
@@ -468,15 +468,16 @@ func newWorkShow(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return showItem(cmd, id.client, e.lookup.env.clock(), args[0], asJSON)
+			return showItem(cmd, id.client, e.lookup.env.clock(), args[0], asJSON, brief)
 		},
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of text")
+	cmd.Flags().BoolVar(&brief, "brief", false, "cut each linked item to a header line, its close reason, the number of its notes and its artifact names")
 	return cmd
 }
 
-func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id string, asJSON bool) error {
+func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id string, asJSON, brief bool) error {
 	var artifacts []api.Artifact
 	var listErr error
 	listed := make(chan struct{})
@@ -484,7 +485,11 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		defer close(listed)
 		artifacts, listErr = client.ListArtifacts(cmd.Context(), id)
 	}()
-	shown, err := client.ShowWork(cmd.Context(), id)
+	mode := api.LinkedFull
+	if brief {
+		mode = api.LinkedBrief
+	}
+	shown, err := client.ShowWorkLinked(cmd.Context(), id, mode)
 	<-listed
 	if err == nil {
 		err = listErr
@@ -503,10 +508,17 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		if artifacts == nil {
 			artifacts = []api.Artifact{}
 		}
+		if shown.Linked == nil {
+			shown.Linked = []api.LinkedItem{}
+		}
 		printJSON(out, struct {
-			api.WorkShowResponse
-			Artifacts []api.Artifact `json:"artifacts"`
-		}{shown, artifacts})
+			Item      api.WorkItem     `json:"item"`
+			Tasks     []api.WorkItem   `json:"tasks"`
+			WaitingOn []api.WorkItem   `json:"waiting_on"`
+			Linked    []api.LinkedItem `json:"linked"`
+			More      []string         `json:"linked_more,omitempty"`
+			Artifacts []api.Artifact   `json:"artifacts"`
+		}{shown.Item, shown.Tasks, shown.WaitingOn, shown.Linked, shown.LinkedMore, artifacts})
 		return nil
 	}
 	it := shown.Item
@@ -576,6 +588,7 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		}
 		printTable(out, []string{"ID", "STATUS", "HOLDER", "TITLE"}, rows)
 	}
+	printLinked(out, shown, brief)
 	return nil
 }
 

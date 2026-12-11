@@ -1,10 +1,10 @@
 # utena work: take, note, finish, create, assign, hand over
 
-Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts.
+Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts, then `linked:`: goal, parents and what it follows (`--brief`: headers). Notes say only what is new; don't copy.
 
 ## Do your task
 1. `utena work take ID` claims the task in your brief or start message (harmless if already yours) and prints `ID<TAB>TITLE`. Tasks come by `work assign`; a bare `utena work take` is refused. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" while `work show` says you hold it: go on.
-2. `utena work show ID`: the notes say what to do and where.
+2. `utena work show ID`: the notes say what is new; `linked:` the rest.
 3. Progress: `utena work note ID 'one line'`. A newline is refused (exit 2): split into several notes; quote with `'\''`. `work show` numbers the notes: fix one with `utena work note ID --edit N 'new line'`, drop it with `--rm N` (later numbers move up; a number with no note is exit 2).
 4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'END LINE'` (one line, at most about 255 characters; detail in notes). Use the end line the notes ask for (else a short outcome such as `DONE`) and end your turn with it. With an approver the task waits as `approval` until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Approver `none`: done closes it. Open subtasks block it. Done is how whoever gave you the task learns you finished: a line in your pane is not.
 5. Not done: never mark done; done releases whatever waits on the task. `utena work pause ID 'what is missing'`, then end your turn.

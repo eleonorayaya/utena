@@ -484,6 +484,9 @@ func TestWorkShow_OneItemWithItsNotesAndTasks(t *testing.T) {
 	p.shim.ReplyFor("show", show, "", 0)
 	p.shim.ReplyWhen([]string{"show", "ut-1.1", "ut-9"}, list(item("ut-1.1", "First", "task", "open", "", "ut-1", "project:alpha"), item("ut-9", "Nine", "task", "closed", "", "")), "", 0)
 	p.shim.ReplyFor("children", list(item("ut-1.2.1", "Sub one", "task", "closed", "", "ut-1.2"), item("ut-1.2.2", "Sub two", "task", "open", "ws.other", "ut-1.2")), "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-1", "--json", "--readonly"}, list(goalJSON("ut-1", "project:alpha")), "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-1.1", "--json", "--readonly"}, list(item("ut-1.1", "First", "task", "open", "", "ut-1", "project:alpha")), "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-9", "--json", "--readonly"}, list(item("ut-9", "Nine", "task", "closed", "", "")), "", 0)
 
 	code, stdout, stderr := p.run("work", "show", "ut-1.2")
 
@@ -501,11 +504,16 @@ func TestWorkShow_OneItemWithItsNotesAndTasks(t *testing.T) {
 		"  1. pr=7\n"+
 		"  2. head=abc\n"+
 		"tasks:\n"+
-		"ID        STATUS  HOLDER    TITLE\nut-1.2.1  closed  -         Sub one\nut-1.2.2  open    ws.other  Sub two\n", stdout)
+		"ID        STATUS  HOLDER    TITLE\nut-1.2.1  closed  -         Sub one\nut-1.2.2  open    ws.other  Sub two\n"+
+		"linked:\n"+
+		"  goal ut-1 (open): Goal\n"+
+		"  after ut-1.1 (open): First\n"+
+		"  after ut-9 (closed): Nine\n", stdout)
 	calls := p.args()
-	require.Len(t, calls, 3)
+	require.Len(t, calls, 6)
 	assert.ElementsMatch(t, [][]string{p.call("owner", "show", "ut-1.2", "--json", "--readonly"), p.call("owner", "children", "ut-1.2", "--json", "--readonly")}, calls[:2])
 	assert.Equal(t, p.call("owner", "show", "ut-1.1", "ut-9", "--json", "--readonly"), calls[2])
+	assert.Equal(t, [][]string{p.call("owner", "show", "ut-1", "--json", "--readonly"), p.call("owner", "show", "ut-1.1", "--json", "--readonly"), p.call("owner", "show", "ut-9", "--json", "--readonly")}, calls[3:])
 }
 
 func TestWorkShow_AGoalWithNothingElse(t *testing.T) {
@@ -550,11 +558,12 @@ func TestWorkShow_JSONIsTheShowResponse(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("show", `[{"id":"ut-1.2","title":"The task","status":"closed","issue_type":"task","labels":["project:alpha"],"parent":"ut-1","notes":"n","close_reason":"merged in 7"}]`, "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-1", "--json", "--readonly"}, list(goalJSON("ut-1", "project:alpha")), "", 0)
 
 	code, stdout, stderr := p.run("work", "show", "ut-1.2", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"notes":"n","close_reason":"merged in 7"},"tasks":[],"waiting_on":[],"artifacts":[]}`+"\n", stdout)
+	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"notes":"n","close_reason":"merged in 7"},"tasks":[],"waiting_on":[],"linked":[{"relation":"goal","item":{"id":"ut-1","title":"Goal","type":"goal","status":"open","projects":["alpha"],"tags":[],"after":[]},"artifacts":[]}],"artifacts":[]}`+"\n", stdout)
 }
 
 func TestWorkShow_UsageErrors(t *testing.T) {
@@ -1175,11 +1184,12 @@ func TestWorkShow_JSONCarriesTheTimesAndAClosedAtOnlyWhenClosed(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("show", "["+timed(item("ut-1.2", "The task", "task", "closed", "", "ut-1", "project:alpha"), "2026-12-04T09:00:00Z", "2026-12-04T10:00:00Z", "2026-12-04T10:00:00Z")+"]", "", 0)
 	p.shim.ReplyFor("children", "[]", "", 0)
+	p.shim.ReplyWhen([]string{"show", "ut-1", "--json", "--readonly"}, list(goalJSON("ut-1", "project:alpha")), "", 0)
 
 	code, stdout, stderr := p.run("work", "show", "ut-1.2", "--json")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"created_at":"2026-12-04T09:00:00Z","updated_at":"2026-12-04T10:00:00Z","closed_at":"2026-12-04T10:00:00Z"},"tasks":[],"waiting_on":[],"artifacts":[]}`+"\n", stdout)
+	assert.Equal(t, `{"item":{"id":"ut-1.2","title":"The task","type":"task","status":"closed","projects":["alpha"],"tags":[],"parent":"ut-1","after":[],"created_at":"2026-12-04T09:00:00Z","updated_at":"2026-12-04T10:00:00Z","closed_at":"2026-12-04T10:00:00Z"},"tasks":[],"waiting_on":[],"linked":[{"relation":"goal","item":{"id":"ut-1","title":"Goal","type":"goal","status":"open","projects":["alpha"],"tags":[],"after":[]},"artifacts":[]}],"artifacts":[]}`+"\n", stdout)
 }
 
 func TestWorkShow_TextPrintsTheAgesAgainstTheClock(t *testing.T) {

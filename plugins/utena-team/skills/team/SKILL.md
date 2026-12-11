@@ -16,7 +16,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 ## How a change runs
 
-1. The lead writes the task's notes: what to build, where, what done looks like, and the end line.
+1. The lead writes the task's notes: what is new to this task (where to build, what done looks like) and the end line. Requirements are written once, on the item that owns them (the goal's notes). The spec and the person's answers go on the spec task, the answers as a note when the spec is approved. A task does not copy them: whoever takes it reads the task with its linked items, which include the goal, its parents and what it comes after.
 2. If the change needs design, a designer's spec comes first and is attached to the task. The person approves it, or the reviewer does when the person has delegated that on the goal. Then it goes to the implementer.
 3. The implementer's task has the reviewer as its approver. The implementer builds, attaches what it made and marks the task done. The reviewer approves it or sends it back.
 4. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.

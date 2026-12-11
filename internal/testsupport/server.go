@@ -140,6 +140,7 @@ func ControllersWith(db *database.DB, logger *slog.Logger, wc *work.Client, obje
 	wc.WithNames(person.NameLookup(people))
 	assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, wc, people, grantStore, grant.NewChecker(grantStore, mode, logger)).WithLogger(logger)
 	artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, ArtifactMaxSize, grantStore)
+	assignments.WithArtifacts(artifacts)
 	grants := grant.NewService(grantStore, rosters, func() time.Time { return time.Now().UTC() }).WithProjects(assignments.ProjectsOf)
 	return []server.Controller{
 		health.NewController(health.NewService(health.Database(db)), logger),
