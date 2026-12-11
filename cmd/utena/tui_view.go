@@ -528,15 +528,18 @@ func (m *tuiModel) goalLine(p palette, w int, long bool, g tuiGoal) string {
 		counts = append(counts, strconv.Itoa(len(g.pausedTasks))+" paused")
 	}
 	count := strings.Join(counts, " · ")
+	// The state is a word, so it shows without colour; the count stays dim beside it.
+	right := p.fg(p.goalColor(g.state)).Render(g.state)
 	if count != "" {
-		count += " "
+		right += p.fg(p.muted).Render(" · " + count)
 	}
+	right += " "
 	sel := g.item.ID == m.goals.id
 	parts := []tuiSeg{{m.mark(sel, "g:"+g.item.ID), p.accent, true}, {"  ", p.muted, false}, {g.item.Title, nil, true}}
 	if dim && !sel {
 		parts[2] = tuiSeg{g.item.Title, p.muted, false}
 	}
-	return tuiLine(p, sel, w, p.fg(p.muted).Render(count), parts...)
+	return tuiLine(p, sel, w, right, parts...)
 }
 
 // taskLine is one task row on the same grid as goalLine; indent is the space before it when it
