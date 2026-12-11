@@ -58,14 +58,6 @@ func TestAgentNew_AnErrorTurnExitsSeven(t *testing.T) {
 	equal(t, "error\nmsg: boom\n", stdout)
 }
 
-func TestAgentNew_TimeoutCoversTheTurn(t *testing.T) {
-	t.Parallel()
-
-	code, stdout, stderr := runNew(t, newWaitWorld("working", "", ""), nil, "--timeout", "300ms", "--stuck", "0", "demo.agent1", "go")
-	equal(t, 5, code, stderr)
-	equal(t, "timeout\nmsg: no end of turn within 300ms\n", stdout)
-}
-
 func TestAgentNew_StuckEndsTheWaitWithExitFive(t *testing.T) {
 	t.Parallel()
 

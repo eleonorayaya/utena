@@ -101,8 +101,6 @@ func (f *follower) connect(ws, name string) (*link, error) {
 			switch {
 			case errors.Is(err, errPaneGone):
 				return nil, &Error{Code: ExitNoHost, Err: fmt.Errorf("follow events: %w", err)}
-			case f.deadlineHit():
-				return nil, nil
 			case limit.Err() != nil && f.ctx.Err() == nil:
 				return nil, &Error{Code: ExitRex, Err: fmt.Errorf("feed: no answer from opencode for %s within %s: %v", name, s.limit, last)}
 			}
@@ -125,7 +123,7 @@ func (s *Service) readPort(ctx context.Context, file string) (int, error) {
 
 func (f *follower) startFeed(ws, name string) (*feed, error) {
 	l, err := f.connect(ws, name)
-	if err != nil || l == nil {
+	if err != nil {
 		return nil, err
 	}
 	events, feedCtx := l.events, l.ctx
@@ -135,9 +133,6 @@ func (f *follower) startFeed(ws, name string) (*feed, error) {
 	if err != nil {
 		l.cancel()
 		events.Close()
-		if f.deadlineHit() {
-			return nil, nil
-		}
 		return nil, &Error{Code: ExitRex, Err: fmt.Errorf("status: %w", err)}
 	}
 	tracker := opencode.NewTracker(snap)
@@ -191,9 +186,6 @@ func (f *follower) followOpenCode(ws, name, prompt string) (Turn, error) {
 	if err != nil {
 		return Turn{}, err
 	}
-	if fd == nil {
-		return f.timeout("feed"), nil
-	}
 	defer fd.stop()
 	initial := fd.initial
 	if initial.State == "blocked" {
@@ -212,12 +204,9 @@ func (f *follower) followOpenCode(ws, name, prompt string) (Turn, error) {
 			return Turn{State: "sent", Typed: f.typed}, nil
 		}
 		turn, err := f.feedFollow(fd, false)
-		if err != nil || turn.State == "timeout" || turn.State == "stuck" || turn.State == "blocked" {
+		if err != nil || turn.State == "stuck" || turn.State == "blocked" {
 			return turn, err
 		}
-	}
-	if f.deadlineHit() {
-		return f.timeout(""), nil
 	}
 	if err := f.submit(prompt); err != nil {
 		return Turn{}, err
@@ -245,9 +234,6 @@ func (f *follower) feedFollow(fd *feed, needWorking bool) (Turn, error) {
 		confirmBy = last.Add(window)
 	}
 	for {
-		if f.deadlineHit() {
-			return f.timeout(""), nil
-		}
 		if !started && !time.Now().Before(confirmBy) {
 			if f.opts.NoWait {
 				return Turn{State: "sent", Typed: f.typed}, nil
@@ -270,11 +256,8 @@ func (f *follower) feedFollow(fd *feed, needWorking bool) (Turn, error) {
 			if timer != nil {
 				timer.Stop()
 			}
-			return f.fail("", classifyStep("follow events", f.ctx.Err()))
+			return Turn{}, classifyStep("follow events", f.ctx.Err())
 		case <-stuck:
-			if f.deadlineHit() {
-				return f.timeout(""), nil
-			}
 			if !started {
 				if f.opts.NoWait {
 					return Turn{State: "sent", Typed: f.typed}, nil
@@ -294,7 +277,7 @@ func (f *follower) feedFollow(fd *feed, needWorking bool) (Turn, error) {
 		case item.closed:
 			return Turn{}, paneGone()
 		case item.err != nil:
-			return f.fail("", classifyStep("follow events", item.err))
+			return Turn{}, classifyStep("follow events", item.err)
 		}
 		u := item.update
 		if u.Progress || u.State != "" {

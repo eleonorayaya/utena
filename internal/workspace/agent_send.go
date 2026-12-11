@@ -27,7 +27,6 @@ const (
 )
 
 type FollowOptions struct {
-	For time.Duration
 	// NoWait types and submits the text, then returns once the confirm window has seen the turn start.
 	NoWait bool
 	// Stuck is set from the service, not by callers.
@@ -51,8 +50,6 @@ func (t Turn) ExitCode() int {
 		return ExitBlocked
 	case "error":
 		return ExitFailed
-	case "timeout":
-		return ExitTimeout
 	case "stuck":
 		return ExitStuck
 	}
@@ -67,14 +64,14 @@ func (t Turn) Lines() []string {
 	if (t.State == "blocked" || t.State == "error") && t.Msg != "" {
 		lines = append(lines, "msg: "+t.Msg)
 	}
-	if t.State == "timeout" || t.State == "stuck" {
+	if t.State == "stuck" {
 		msg := t.Msg
 		if t.Queued {
 			msg += "; the text is typed and waits behind the earlier turn: do not send it again"
 		}
 		lines = append(lines, "msg: "+msg)
 	}
-	if t.Typed != "" && (t.State == "timeout" || t.State == "stuck" || t.State == "blocked" || t.State == "sent") {
+	if t.Typed != "" && (t.State == "stuck" || t.State == "blocked" || t.State == "sent") {
 		lines = append(lines, "typed: "+t.Typed)
 	}
 	if t.Reply != "" {
@@ -107,21 +104,6 @@ func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string
 		return Turn{}, usageError("PROMPT must not be empty")
 	}
 	return s.followAgent(ctx, server, ws, name, prompt, opts)
-}
-
-func (f *follower) deadlineHit() bool {
-	return f.parent.Err() == nil && errors.Is(f.ctx.Err(), context.DeadlineExceeded)
-}
-
-func (f *follower) timeout(during string) Turn {
-	msg := "no end of turn within " + f.opts.For.String()
-	if f.typed == "no" {
-		msg = "not delivered, nothing typed: " + msg
-	}
-	if during != "" {
-		msg += " (during " + during + ")"
-	}
-	return Turn{State: "timeout", Msg: msg, Typed: f.typed}
 }
 
 func confirmWindow(stuck time.Duration) time.Duration {
@@ -162,13 +144,6 @@ func (f *follower) unconfirmed(window time.Duration) error {
 	return &Error{Code: ExitRex, Err: fmt.Errorf("send: the text was typed but no turn started within %s; it may have been submitted. Read the screen (utena agent log) before sending again", window)}
 }
 
-func (f *follower) fail(during string, err error) (Turn, error) {
-	if f.deadlineHit() {
-		return f.timeout(during), nil
-	}
-	return Turn{}, err
-}
-
 func (s *Service) followAgent(parent context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
 	turn, err := s.followAgentTurn(parent, server, ws, name, prompt, opts)
 	return s.withReply(parent, server, ws, name, turn, err)
@@ -186,17 +161,12 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 	target := rex.Target{Session: ws, Server: server}
 
 	ctx := parent
-	if opts.For > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(parent, opts.For)
-		defer cancel()
-	}
 	f := &follower{svc: s, parent: parent, ctx: ctx, opts: opts}
 	f.typed = "no"
 
 	kind, err := s.rowKind(ctx, ws, name)
 	if err != nil {
-		return f.fail("server", err)
+		return Turn{}, err
 	}
 	if kind == "opencode" && server != "" {
 		return Turn{}, usageError("kind opencode runs on this machine only, and the workspace is on another host")
@@ -204,14 +174,14 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 
 	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
 	if err != nil {
-		return f.fail("list", classifyStep("list", err))
+		return Turn{}, classifyStep("list", err)
 	}
 	if !hasSession(sessions, ws) {
 		return Turn{}, &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
 	}
 	blocks, err := s.client.ListBlocks(ctx, target)
 	if err != nil {
-		return f.fail("panes", classifyStep("panes", err))
+		return Turn{}, classifyStep("panes", err)
 	}
 	var ids []string
 	for _, block := range blocks {
@@ -230,11 +200,11 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
-		return f.fail("events", classifyStep(step, err))
+		return Turn{}, classifyStep(step, err)
 	}
 	defer stream.Close()
 	if err := waitLive(ctx, stream); err != nil {
-		return f.fail("events", err)
+		return Turn{}, err
 	}
 	stream.Discard()
 
@@ -245,7 +215,7 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 
 	records, err := s.client.ProgramStatus(ctx, target, id)
 	if err != nil {
-		return f.fail("status", classifyStep("status", err))
+		return Turn{}, classifyStep("status", err)
 	}
 	root, ok := rex.Root(records)
 	if !ok {
@@ -268,9 +238,6 @@ func (f *follower) answer(text string) (Turn, error) {
 
 func (f *follower) sendTurn(prompt string) (Turn, error) {
 	root := f.pane.root
-	if f.deadlineHit() {
-		return f.timeout(""), nil
-	}
 	if root.State == "blocked" {
 		return f.answer(prompt)
 	}
@@ -343,9 +310,6 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 		p = &poller{interval: interval, next: time.Now().Add(interval)}
 	}
 	for {
-		if f.deadlineHit() {
-			return f.timeout(""), nil
-		}
 		if !started && !time.Now().Before(confirmBy) {
 			if f.opts.NoWait {
 				return Turn{State: "sent", Typed: f.typed}, nil
@@ -381,7 +345,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 			if !wake.IsZero() && f.ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 				continue
 			}
-			return f.fail("", streamError(err))
+			return Turn{}, streamError(err)
 		}
 		if event.BlockID != f.pane.id {
 			continue
@@ -423,11 +387,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 func (f *follower) poll(p *poller) (Turn, bool, error) {
 	screen, err := f.svc.client.Capture(f.ctx, f.pane.target, f.pane.id)
 	if err != nil {
-		turn, err := f.fail("capture", classifyStep("capture", err))
-		return turn, true, err
-	}
-	if f.deadlineHit() {
-		return f.timeout(""), true, nil
+		return Turn{}, true, classifyStep("capture", err)
 	}
 	masked := Activity(f.pane.root.App, screen)
 	now := time.Now()
@@ -441,8 +401,7 @@ func (f *follower) poll(p *poller) (Turn, bool, error) {
 	}
 	limit, err := f.limit()
 	if err != nil {
-		turn, err := f.fail("status", classifyStep("status", err))
-		return turn, true, err
+		return Turn{}, true, classifyStep("status", err)
 	}
 	if now.Sub(p.since) >= limit {
 		return Turn{State: "stuck", Msg: "no progress on the pane for " + limit.String(), Typed: f.typed}, true, nil

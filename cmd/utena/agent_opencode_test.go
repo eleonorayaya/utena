@@ -235,18 +235,6 @@ func TestAgentSendOpenCode_NoTurnStartingIsUnconfirmedExitFourNeverStuck(t *test
 	}
 }
 
-func TestAgentSendOpenCode_ForEndingBeforeTheTurnStartsIsUnconfirmedAndAnEarlierBusyDoesNotConfirm(t *testing.T) {
-	t.Parallel()
-
-	f := newOCFollow(t)
-	f.busy()
-	f.onStream(idleEvent)
-	code, stdout, stderr := f.send("go", "--timeout", "300ms", "--stuck", "0")
-	equal(t, 5, code, stderr)
-	equal(t, "timeout\nmsg: no end of turn within 300ms\ntyped: unconfirmed\n", stdout)
-	equal(t, []string{"send:go", "key:enter"}, f.w.sent())
-}
-
 func TestAgentSendWaitOpenCode_ARemoteWorkspaceIsRefusedBeforeAnyRexCall(t *testing.T) {
 	t.Parallel()
 
