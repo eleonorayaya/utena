@@ -5,7 +5,7 @@ description: Take, note, finish, create, assign, hand over and watch utena work 
 
 # utena work: take, note, finish, create, assign, hand over
 
-Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts. `utena work brief ID` adds its goal, parents, after items. Notes say only what is new.
+Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts. `utena work brief ID` adds its goal, parents, after items. Notes say only what is new: a task's notes hold only what is specific to that task, and the goal's requirements stay on the goal, where `work brief` shows them to whoever takes the task.
 
 ## First: who you are
 - `UTENA_WORKSPACE` and `UTENA_AGENT` set: utena started you; WS is `$UTENA_WORKSPACE`, you are `$UTENA_AGENT` and `work` commands act as you; your agent is `$UTENA_WORKSPACE.$UTENA_AGENT`. One variable alone: exit 2. `UTENA_AGENT_TOKEN` proves it to the server: your harness sets it, so leave it alone.
@@ -28,7 +28,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 
 ## Create and split
 - Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id: capture it from stdout only (never `2>&1`); on a non-zero exit stop, never use an empty id. The approver defaults to you and is set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` waits for that item. `--description`, `--acceptance` are multi-line; `utena work edit ID` takes them, `--title`, `--after`.
-- Shape work as items: one task per discrete piece of work (a task per PR); its steps (spec, build, review, each fix round) are subtasks ordered with `--after`. Handoff is `work done` with an approver, never a note such as READY TO MERGE. `work brief ID` shows the history, so copy none of it into notes.
+- Shape work as items: one task per discrete piece of work (a task per PR); its steps (spec, build, review, each fix round) are subtasks ordered with `--after`. Handoff is `work done` with an approver, never a note such as READY TO MERGE. `work brief ID` shows the history, so copy none of it, nor the goal's requirements, into a task's notes.
 - Where content goes: requirements once, on the item that owns them; the spec and the person's answers on the spec task; a build task only what is new to it.
 - Requirements and feedback about work live only in items, as notes or artifacts on the item they fit best. Record feedback when given; if no item fits, create one. A note holds the content alone, in first person: no "the user said".
 - State and dependencies live in the structure (`--after`, waits, status), never in notes or tags.
