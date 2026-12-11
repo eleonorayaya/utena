@@ -65,6 +65,7 @@ type world struct {
 	ops       []string
 	failOn    map[string]error
 	onKey     func(w *world, key string)
+	onText    func(w *world, text string)
 	trustExit int
 	statuses  map[string]string
 	statusSeq map[string][]statusStep
@@ -217,6 +218,9 @@ func (w *world) onRun(args []string) ([]byte, error) {
 		return []byte(w.screen), w.failOn["capture"]
 	case "send":
 		w.log = append(w.log, "send:"+last)
+		if w.onText != nil {
+			w.onText(w, last)
+		}
 		return nil, w.failOn["send"]
 	case "send-key":
 		w.log = append(w.log, "key:"+last)
@@ -259,12 +263,12 @@ func callsOf(runner *rex.FakeRunner, cmd string) [][]string {
 
 func runAgentCLIRemote(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
-	return runWithRemote(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "new"}, args...)...)
+	return runWithRemote(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "new", "--no-wait"}, args...)...)
 }
 
 func runAgentCLI(t *testing.T, runner *rex.FakeRunner, limit time.Duration, args ...string) (int, string, string) {
 	t.Helper()
-	return runWith(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "new"}, args...)...)
+	return runWith(t, runner, &workspace.FakeFiles{}, limit, append([]string{"agent", "new", "--no-wait"}, args...)...)
 }
 
 func runWith(t *testing.T, runner *rex.FakeRunner, files *workspace.FakeFiles, limit time.Duration, args ...string) (int, string, string) {
@@ -291,7 +295,7 @@ func runWithUtena(t *testing.T, rw *utenaWorld, runner *rex.FakeRunner, files *w
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
 	svc := services{workspace: workspace.NewService(client, files, workspace.FixedSuffix("t0"), limit, rw.client, testLocal()), rex: client, utena: rw.client}
-	code := runWithEnvironment(ctx, args, &stdout, &stderr, svc, rw.env)
+	code := runWithStuck(ctx, args, &stdout, &stderr, svc, rw.env)
 	return code, stdout.String(), stderr.String()
 }
 

@@ -122,6 +122,9 @@ type WorkListResponse struct {
 	WaitingOn []WorkItem `json:"waiting_on"`
 	// ToApprove is filled by a client, not the server: the items marked done that name the caller approver.
 	ToApprove []WorkItem `json:"-"`
+	// ClosedTasks is filled by a client, not the server: the closed tasks of goals that list no open task, so a
+	// goal whose tasks are all closed can be told from one with no tasks.
+	ClosedTasks []WorkItem `json:"-"`
 }
 
 type WorkShowResponse struct {

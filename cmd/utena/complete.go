@@ -69,11 +69,9 @@ func (c *completer) coreRows() []completion {
 		{command: "agent ls", args: []cobra.CompletionFunc{c.Workspaces("")}},
 		{command: "agent stop", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
 		{command: "agent log", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
-		{command: "agent answer", args: []cobra.CompletionFunc{c.AgentAddress(true), cobra.NoFileCompletions}},
 		{command: "agent rm", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
 		{command: "agent resume", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
 		{command: "agent send", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
-		{command: "agent wait", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
 		{command: "agent park", args: []cobra.CompletionFunc{c.AgentAddress(true)}},
 	}
 }

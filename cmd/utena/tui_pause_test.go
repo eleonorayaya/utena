@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
 )
@@ -103,4 +104,32 @@ func TestTUIPause_ResumingTakesTheTaskBackOutOfWorkingNow(t *testing.T) {
 
 	assert.Empty(t, m.data.working)
 	assert.Empty(t, m.data.paused)
+}
+
+func TestTUIPause_AnItemOpenedFromAPausedRowOnGoalsNeverWalks(t *testing.T) {
+	t.Parallel()
+
+	f := &tuiFake{list: pauseList()}
+	m := newTestModel(f, tuiOptions{}, 120, 35)
+	press(m, "g")
+	for range 5 {
+		if m.goals.id == "ut-a.1" {
+			break
+		}
+		press(m, "down")
+	}
+	require.Equal(t, "ut-a.1", m.goals.id, "the paused task is a row of Goals")
+	settle(m, press(m, "enter"))
+	require.Equal(t, screenItem, m.screen)
+	require.Equal(t, "ut-a.1", m.item.wait.id)
+
+	for _, k := range []string{"down", "j", "up", "k"} {
+		settle(m, press(m, k))
+		assert.Equal(t, "ut-a.1", m.item.wait.id, "%s never switches to another item", k)
+	}
+	assert.Equal(t, []string{"ut-a.1"}, f.shows, "no other item is read")
+
+	press(m, "esc")
+	assert.Equal(t, screenGoals, m.screen)
+	assert.Equal(t, "ut-a.1", m.goals.id, "esc lands on the row the Item was opened from")
 }
