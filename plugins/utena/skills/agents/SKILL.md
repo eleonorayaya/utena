@@ -30,6 +30,7 @@ One workspace per goal, named after it:
 6. Give the work, after step 4: `utena work assign GOAL WS.NAME`, then each task (`utena work assign TASK WS.NAME`, or `--task` in step 4) before any message about it.
 
 ## Give a task and wait without blocking
+- Whoever starts an agent watches it: run `agent new` (with a PROMPT) or `agent send` on it as a background command of your tool, so you keep working while it waits. It returns when the turn ends and prints `reply:`, the agent's final message. Blocked: answer with `agent send`. Stuck: decide, never resend. Never watch with polling loops, pane scraping or note conventions.
 - What the agent must do, and every change to it, goes in the task's notes. A message only names the item: "ID is assigned to you", "ID has new notes", never what changed. Text typed mid-turn sits in the input box and blocks a later permission dialog ("Send or clear your message to answer"). When the turn ends, read what the task produced (the file the notes name) and `utena work show ID` before reporting done; if you are its approver, `work approve ID` or `work send-back ID --reason ...`. Template:
 
     You are NAME, an agent of workspace WS. Your task is ID: utena work show ID (the notes say what to do and where).
