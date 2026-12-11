@@ -75,6 +75,10 @@ func RequireAuth(logger *slog.Logger, auth Authenticator, next http.Handler, ope
 			if username != "" {
 				ctx = api.WithUsername(ctx, username)
 			}
+			ctx = api.WithRequestPath(ctx, r.URL.Path)
+			if token := r.Header.Get(api.TokenHeader); token != "" {
+				ctx = api.WithAgentToken(ctx, token)
+			}
 			if subject == "" {
 				if name := r.Header.Get(api.UserHeader); api.PersonPattern().MatchString(name) {
 					ctx = api.WithUsername(ctx, name)

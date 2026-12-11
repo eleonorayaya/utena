@@ -71,6 +71,25 @@ func (c *Client) Ready(ctx context.Context, port int) error {
 type Session struct {
 	ID       string `json:"id"`
 	ParentID string `json:"parentID"`
+	Time     struct {
+		Updated int64 `json:"updated"`
+	} `json:"time"`
+}
+
+// RootSession is the id of the root session updated last in the instance on port, or "" when it has none.
+func (c *Client) RootSession(ctx context.Context, port int) (string, error) {
+	var sessions []Session
+	if err := c.get(ctx, port, "/session", &sessions); err != nil {
+		return "", err
+	}
+	var id string
+	var updated int64
+	for _, s := range sessions {
+		if s.ParentID == "" && (id == "" || s.Time.Updated > updated) {
+			id, updated = s.ID, s.Time.Updated
+		}
+	}
+	return id, nil
 }
 
 type Ask struct {

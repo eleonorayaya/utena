@@ -39,7 +39,7 @@ func TestClient_SendsTheUserHeaderForAPerson(t *testing.T) {
 func TestClient_AnAgentSendsOnlyTheAgentHeader(t *testing.T) {
 	t.Parallel()
 
-	h := headersOf(t, func(c *api.Client) *api.Client { return c.AsUser("ann").As("w1", "a1") })
+	h := headersOf(t, func(c *api.Client) *api.Client { return c.AsUser("ann").As("w1", "a1", "") })
 
 	assert.Equal(t, "w1.a1", h.Get(api.CallerHeader))
 	assert.Empty(t, h.Get(api.UserHeader))

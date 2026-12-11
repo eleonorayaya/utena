@@ -2,6 +2,7 @@ package roster
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -32,6 +33,8 @@ func (c *Controller) Routes() chi.Router {
 	r.Post("/workspaces/{workspace}/agents", c.CreateAgent)
 	r.Get("/workspaces/{workspace}/agents", c.ListAgents)
 	r.Delete("/workspaces/{workspace}/agents/{agent}", c.DeleteAgent)
+	r.Put("/workspaces/{workspace}/agents/{agent}/session", c.RecordSession)
+	r.Post("/agent-token", c.AgentToken)
 	return r
 }
 
@@ -99,6 +102,40 @@ func (c *Controller) CreateAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render.JSON(w, http.StatusCreated, api.AgentResponse{Agent: agent})
+}
+
+func (c *Controller) AgentToken(w http.ResponseWriter, r *http.Request) {
+	var req api.AgentTokenRequest
+	if !c.decode(w, r, &req, "request body must be a JSON object with session_id") {
+		return
+	}
+	out, err := c.service.AgentToken(r.Context(), req.SessionID)
+	if err != nil {
+		var app *apperror.Error
+		if errors.As(err, &app) && app.Category == apperror.NotFound {
+			c.logger.InfoContext(r.Context(), "agent token: session is not an agent's")
+		}
+		c.fail(w, r, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, out)
+}
+
+// RecordSession is for the CLI that launches an agent. An agent may not record: it would take over another's session.
+func (c *Controller) RecordSession(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(api.CallerHeader) != "" {
+		c.fail(w, r, apperror.New(apperror.Forbidden, "an agent may not record a session"))
+		return
+	}
+	var req api.RecordSessionRequest
+	if !c.decode(w, r, &req, "request body must be a JSON object with session_id") {
+		return
+	}
+	if err := c.service.RecordSession(r.Context(), chi.URLParam(r, "workspace"), chi.URLParam(r, "agent"), req.SessionID); err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (c *Controller) ListAgents(w http.ResponseWriter, r *http.Request) {

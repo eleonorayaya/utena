@@ -67,6 +67,9 @@ func (e *wrapperEnv) launched(n int) launched {
 			if err := json.Unmarshal([]byte(args[i+1]), &out.settings); err != nil {
 				e.t.Fatalf("--settings %q: %v", args[i+1], err)
 			}
+			if _, plain := out.settings["hooks"]; plain {
+				out.settings = withoutUtenaHook(e.t, out.settings)
+			}
 			i++
 		case args[i] == "--add-dir" && i+1 < len(args):
 			out.dirs = append(out.dirs, args[i+1])

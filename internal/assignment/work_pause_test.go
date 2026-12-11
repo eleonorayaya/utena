@@ -19,7 +19,7 @@ func TestWorkPause_AnyCallerAnAgentIncludedMakesTheGateAnswers201AndNeedsNoScope
 	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 	shim.ReplyFor("gate", `{"id":"ut-g5"}`, "", 0)
 
-	id, err := w.c.As("ws-a", "impl").PauseWork(context.Background(), "ut-1.1", "waiting for the vendor")
+	id, err := w.c.As("ws-a", "impl", "").PauseWork(context.Background(), "ut-1.1", "waiting for the vendor")
 
 	require.NoError(t, err)
 	assert.Equal(t, "ut-g5", id)

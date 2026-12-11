@@ -226,7 +226,7 @@ func (c *completer) WorkIDs(q api.WorkQuery, types []string, gates, asCaller boo
 		}
 		client := conn.api
 		if who.ws != "" {
-			client = client.As(who.ws, who.agent)
+			client = client.As(who.ws, who.agent, c.env.agentToken(who.ws, who.agent))
 		}
 		list, err := client.ListWork(ctx, q)
 		if err != nil {

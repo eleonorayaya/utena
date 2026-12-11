@@ -26,6 +26,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/health"
 	"github.com/eleonorayaya/utena/internal/host"
+	agentid "github.com/eleonorayaya/utena/internal/identity"
 	"github.com/eleonorayaya/utena/internal/oidc"
 	"github.com/eleonorayaya/utena/internal/person"
 	"github.com/eleonorayaya/utena/internal/project"
@@ -171,7 +172,11 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			}
 			hosts := host.NewService(host.NewStore(db))
 			repos := repo.NewService(repo.NewStore(db), repo.NewCheckoutStore(db))
-			rosters := roster.NewService(roster.NewStore(db), hosts)
+			signer, err := identitySigner(s, logger)
+			if err != nil {
+				return fail(exitcode.Usage, "%v", err)
+			}
+			rosters := roster.NewService(roster.NewStore(db), hosts).WithIdentity(signer)
 			workClient := work.NewClient(workAPI, workSettings.TimeoutValue())
 			handedOver, err := grant.NewStore(db).HandedOver(ctx)
 			if err != nil {
@@ -191,7 +196,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			grantStore := grant.NewStore(db)
 			checker := grant.NewChecker(grantStore, grant.Mode(s.Permissions), logger)
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient, grantStore)
-			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people, grantStore, checker).WithLogger(logger)
+			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people, grantStore, checker).WithLogger(logger).WithAgentTokens(agentid.Mode(s.AgentTokens))
 			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue(), grantStore)
 			grants := grant.NewService(grantStore, rosters, func() time.Time { return time.Now().UTC() }).WithProjects(assignments.ProjectsOf)
 			controllers := []server.Controller{
@@ -212,6 +217,11 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 					controllers = append(controllers, login)
 				}
 			}
+			if n, err := rosters.WithoutSession(ctx); err != nil {
+				return fail(exitcode.Failure, "agents: %v", err)
+			} else {
+				logger.Info("agent tokens", "mode", s.AgentTokens, "agents_without_session", n)
+			}
 			handler := server.NewAuthHandler(logger, auth, controllers...)
 			if err := server.Run(ctx, ln, handler, s.ShutdownTimeoutValue(), logger); err != nil {
 				return fail(exitcode.Failure, "%v", err)
@@ -228,6 +238,20 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 	bd.Hidden = true
 	cmd.AddCommand(bd, newServerHandOver(stderr, env), newServerMigrateSignOffs(stderr, env), newServerRenamePerson(stderr, env))
 	return cmd
+}
+
+// identitySigner makes the signer of agent tokens. Without server.identity_key (log mode only, Validate
+// refuses enforce without it) the key is random, so tokens end with the process.
+func identitySigner(s config.Server, logger *slog.Logger) (*agentid.Signer, error) {
+	key := s.IdentityKey
+	if key == "" {
+		var err error
+		if key, err = agentid.RandomKey(); err != nil {
+			return nil, fmt.Errorf("identity key: %w", err)
+		}
+		logger.Warn("server.identity_key is not set: agent tokens end when the server restarts")
+	}
+	return agentid.NewSigner(key), nil
 }
 
 func loginController(s config.Server, logger *slog.Logger) *oidc.Controller {
