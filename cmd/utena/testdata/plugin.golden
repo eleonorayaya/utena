@@ -1,9 +1,9 @@
-version: 1.3.1
+version: 1.3.2
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -137,6 +137,8 @@ An agent here is a utena agent: a Claude Code or OpenCode pane that utena starte
 ## Set up
 Machine setup is the user's job; if a command fails for lack of it, tell them: `utena config set server URL`, `utena login` (or `utena config set token`, read from standard input), `utena host new NAME ENDPOINT` (ssh://, unix:// or http(s)://) then `utena config set host NAME`, `utena repo new NAME URL`, `utena project new NAME --repo REPO`. Check: `utena host ls`, `utena repo ls`, `utena project ls`.
 
+Every repo change, small ones too, goes through a utena workspace: never `git worktree add`, a scratch clone, or someone's own clone. Not in `utena repo ls`: ask the person to add it. Else use a workspace with the repo (step 2) or make one:
+
 One workspace per goal, named after it:
 1. `utena workspace new WS` (no repo), or `utena workspace new WS REPO [--branch BRANCH] [--base BASE]` to check a repo out; `--host HOST` names a host. It prints the docs path.
 2. More repos later: `utena workspace checkout WS REPO [--branch BRANCH] [--base BASE]`. REPO is a known repo name or a git URL; write the same URL the same way each time (else exit 4 "already used for another URL").
@@ -208,7 +210,7 @@ If `utena` is not found, it is not installed: tell the user, and stop.
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -317,6 +319,10 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
 A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open what done means. Anything else goes straight to an implementer.
+
+## Changing a repo
+
+Every change to a repo goes through a utena workspace, for every role, including a small change the facilitator or a lead makes itself: use a workspace that has the repo checked out, or add a checkout to one. Never use `git worktree add`, a scratch clone, or edit a clone someone else works in. If the repo is not one utena knows, ask the person to add it.
 
 ## Waiting on agents
 
