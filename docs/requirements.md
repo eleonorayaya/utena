@@ -7,6 +7,9 @@ What utena has to do. The design and the specs follow from this file.
 - Drive coding agents that run in Rex panes: give an agent work, and know when it has finished, is blocked or has failed.
 - See the activity of every agent in a Rex session at once.
 - Answer an approval question from `utena tui` as the person: approve, request changes or reject, with one line of text where one is needed, after a confirm that shows the equivalent command. Any answer closes the question and lets the work that waits go on; utena gives the answer no other meaning, and records the answer, the text and who sent it on the question (`docs/api.md` T16).
+- Make a goal or a task from `utena tui`, as `utena work new` does: a key opens a one-line title prompt, then a confirm that shows the equivalent command; the new item is selected after the list is read again, and the approver defaults to the caller, as in the CLI (`docs/api.md` T19).
+- Change the title of a goal or task from `utena tui`, as `utena work edit ID --title` does: a key opens a one-line prompt holding the current title, then a confirm that shows the equivalent command; the list is read again after it is sent, and an empty or unchanged title is refused (`docs/api.md` T20).
+- Cancel a goal or task from `utena tui`, as `utena work cancel ID [--reason]` does: a key asks for an optional reason, then a confirm that shows the equivalent command and says that cancelling closes the item without approval; the server decides what may be cancelled and its refusal is shown (`docs/api.md` T21).
 - Work for agents on any host Rex can reach, through Rex's own `-S` and `REX_SERVER`.
 - Support a team of agents splitting a goal into tasks.
 
