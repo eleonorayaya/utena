@@ -27,3 +27,32 @@ func TestAPI_ACreateWithMetadataThatIsNotAnObjectIsRefused(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestAPI_ACreateCarriesTheDescriptionAndAcceptanceCriteria(t *testing.T) {
+	t.Parallel()
+	f := newFake(t, always(`{"id":"ut-7"}`))
+
+	_, err := f.run("w.a", "create", "--title=T", "-t", "task", "--silent", "--description=a\nb", "--acceptance=- c")
+
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"title":"T","issue_type":"task","priority":2,"actor":"w.a","metadata":{"creator":"w.a"},"description":"a\nb","acceptance_criteria":"- c"}`, one(t, f).Body)
+}
+
+func TestAPI_AnUpdateOfTheTextsIsOnePatchAndDoesNotMixWithAnotherChange(t *testing.T) {
+	t.Parallel()
+	f := newFake(t, always(`{}`))
+
+	_, err := f.run("w.a", "update", "ut-1", "--acceptance=only this")
+	require.NoError(t, err)
+	req := one(t, f)
+	assert.Equal(t, "PATCH", req.Method)
+	assert.JSONEq(t, `{"actor":"w.a","patch":{"acceptance_criteria":"only this"}}`, req.Body)
+
+	g := newFake(t, always(`{}`))
+	_, err = g.run("w.a", "update", "ut-1", "--description=d", "--acceptance=a")
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"actor":"w.a","patch":{"description":"d","acceptance_criteria":"a"}}`, one(t, g).Body)
+
+	_, err = newFake(t, always(`{}`)).run("w.a", "update", "ut-1", "--description=d", "--title=x")
+	require.Error(t, err)
+}
