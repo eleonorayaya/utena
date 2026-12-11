@@ -27,7 +27,7 @@ A change needs design when it adds, renames or removes a command, flag, exit cod
 
 ## Waiting on agents
 
-Whoever starts an agent waits on it in the background, so it keeps working meanwhile. The wait ends when the agent's turn ends, it is stuck or it is blocked. Then answer it, or end your own turn so whoever waits on you sees it. Never watch an agent by polling, reading its pane, or a convention of notes on an item.
+The one who starts another agent waits for it in the background, so it keeps working meanwhile. The wait ends when the agent's turn ends, it is stuck or it is blocked. Then answer it, or end your own turn so whoever waits on you sees it. Never watch an agent by polling, reading its pane, or a convention of notes on an item.
 
 ## Shaping work
 

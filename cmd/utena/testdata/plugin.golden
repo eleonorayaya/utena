@@ -61,7 +61,7 @@ If `utena` is not found, or `utena skill show agents` fails, utena is missing or
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -79,6 +79,21 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Extend the pattern the code already has. Name it by path, and justify each new file, type or option against it.
 - Every claim about how something behaves rests on something you checked in this run. Say what is unchecked.
 - For something new that is worth talking through before it is built, write a short proposal first: the need, what's proposed, the alternatives (doing nothing among them), and why this one. It is a judgement call, not a gate.
+
+=== plugins/utena-team/skills/facilitator/SKILL.md
+---
+name: facilitator
+description: How the facilitator starts the leads of a team of agents, one per goal, and waits on them in the background. Use when your brief or launch prompt makes you the facilitator, or asks you to start leads.
+---
+
+# Facilitator
+
+Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
+
+- Start one lead per goal and give it the goal. Do not do the goal's work yourself.
+- Wait on every lead you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the lead, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
+- Shape the work as the team skill says: a goal for each piece the person asked for, a task per PR under it, steps as ordered subtasks, handoff by done with an approver, notes only requirements and decisions. No READY TO MERGE notes.
+- Tell the person only what needs them: a decision, a review, a blocked task.
 
 === plugins/utena-team/skills/implementer/SKILL.md
 ---
@@ -107,7 +122,8 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 
 - Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
 - Run independent tasks in parallel. A task that touches the same files as another waits for it.
-- Watch every agent you start, and answer its prompts yourself.
+- Wait on every agent you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the agent, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
+- Shape the work as the team skill says: a task per PR, its steps as ordered subtasks, handoff by done with an approver, notes only requirements and decisions. No READY TO MERGE notes.
 - Tell the person only what needs them: a decision, a review, a blocked task.
 - When the goal is done, clean up after it: its agents, its workspace and its branches.
 
@@ -134,10 +150,11 @@ description: How a team of agents splits a goal into work - a lead, implementers
 
 # Working as a team of agents
 
-This skill says who does what. It names no utena commands: use the `utena:work` skill for items and the `utena:agents` skill for starting and driving agents. Each part has its own skill too: `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer`.
+This skill says who does what. It names no utena commands: use the `utena:work` skill for items and the `utena:agents` skill for starting and driving agents. Each part has its own skill too: `utena-team:facilitator`, `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer`.
 
 ## Who does what
 
+- **Facilitator**: starts the leads, one per goal, and waits on them. It does not do the work itself.
 - **Lead**: holds the goal. Splits it into tasks, starts the agents, gives each its task by assigning it to that agent before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task, as its approver: approves it, or sends it back with what to change.
@@ -152,6 +169,16 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
 A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open what done means. Anything else goes straight to an implementer.
+
+## Waiting on agents
+
+The one who starts another agent waits for it in the background, so it keeps working meanwhile. The wait ends when the agent's turn ends, it is stuck or it is blocked. Then answer it, or end your own turn so whoever waits on you sees it. Never watch an agent by polling, reading its pane, or a convention of notes on an item.
+
+## Shaping work
+
+- One task per discrete piece of work, one per PR. Its steps (spec, build, review, each fix round) are subtasks, ordered one after another.
+- Handoff is marking the task done, with an approver.
+- Notes hold requirements and decisions only. They are not a progress log, and there is no READY TO MERGE note.
 
 ## Decisions
 
