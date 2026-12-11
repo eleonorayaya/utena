@@ -1,5 +1,5 @@
 {
   "name": "utena-team",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
