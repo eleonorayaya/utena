@@ -65,6 +65,7 @@ type Agent struct {
 	Name           string
 	Kind           string `gorm:"default:claude"`
 	ConversationID *string
+	SessionID      string
 	Launch         JSON `gorm:"type:jsonb"`
 	CreatedAt      time.Time
 	UpdatedAt      time.Time

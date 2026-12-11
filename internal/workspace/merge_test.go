@@ -45,8 +45,35 @@ func (e *mergeEnv) checkout(name, settings string) string {
 	return dir
 }
 
-// merge runs the embedded merge program on the given checkouts and returns the decoded value and stderr.
+// utenaHook is the entry merge.pl adds after every checkout's own SessionStart hooks.
+var utenaHook = map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "utena hook session-start"}}}
+
+// withoutUtenaHook is settings without utena's own SessionStart entry, so a test of something else need not
+// repeat it. It fails the test when the entry is missing or not last.
+func withoutUtenaHook(t testing.TB, settings map[string]any) map[string]any {
+	t.Helper()
+	hooks, _ := settings["hooks"].(map[string]any)
+	start, _ := hooks["SessionStart"].([]any)
+	if len(start) == 0 || !assert.ObjectsAreEqual(utenaHook, start[len(start)-1]) {
+		t.Fatalf("utena's SessionStart hook is not the last one in %v", settings)
+	}
+	if len(start) > 1 {
+		hooks["SessionStart"] = start[:len(start)-1]
+	} else if delete(hooks, "SessionStart"); len(hooks) == 0 {
+		delete(settings, "hooks")
+	}
+	return settings
+}
+
+// merge runs the embedded merge program and returns the decoded value without utena's hook, and stderr.
 func (e *mergeEnv) merge(dirs ...string) (map[string]any, string) {
+	e.t.Helper()
+	got, stderr := e.mergeRaw(dirs...)
+	return withoutUtenaHook(e.t, got), stderr
+}
+
+// mergeRaw is merge with the value as the program printed it.
+func (e *mergeEnv) mergeRaw(dirs ...string) (map[string]any, string) {
 	e.t.Helper()
 	cmd := exec.Command("perl", append([]string{"-e", workspace.MergeProgram}, dirs...)...)
 	cmd.Env = append(os.Environ(), "HOME="+e.home)
@@ -85,6 +112,24 @@ func at(t *testing.T, value any, path ...string) any {
 		value = object[key]
 	}
 	return value
+}
+
+func TestMergeProgram_UtenasSessionStartHookComesAfterTheCheckoutsOwn(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	a := e.checkout("aa", `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"mine"}]}]}}`)
+	b := e.checkout("bb", "")
+
+	got, stderr := e.mergeRaw(a, b)
+
+	start := at(t, got, "hooks", "SessionStart").([]any)
+	assert.Len(t, start, 2)
+	assert.Equal(t, "mine", at(t, start[0], "hooks").([]any)[0].(map[string]any)["command"])
+	assert.Equal(t, utenaHook, start[1])
+	assert.Empty(t, stderr)
+
+	alone, _ := e.mergeRaw()
+	assert.Equal(t, []any{utenaHook}, at(t, alone, "hooks", "SessionStart"), "with no checkout too")
 }
 
 func TestMergeProgram_NoCheckoutIsJustTheTuiSetting(t *testing.T) {

@@ -13,18 +13,26 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/identity"
 	"github.com/eleonorayaya/utena/internal/model"
 )
 
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 type Service struct {
-	store *Store
-	hosts *host.Service
+	store  *Store
+	hosts  *host.Service
+	signer *identity.Signer
 }
 
 func NewService(store *Store, hosts *host.Service) *Service {
 	return &Service{store: store, hosts: hosts}
+}
+
+// WithIdentity gives the service the signer of agent tokens.
+func (s *Service) WithIdentity(signer *identity.Signer) *Service {
+	s.signer = signer
+	return s
 }
 
 func invalid(format string, args ...any) error {
@@ -196,8 +204,13 @@ func (s *Service) CreateAgent(ctx context.Context, workspace string, req api.Cre
 		return api.Agent{}, err
 	}
 	a := model.Agent{WorkspaceID: w.ID, Name: req.Name, Kind: req.Kind, ConversationID: req.ConversationID, Launch: launch}
+	if req.Kind == "claude" && req.ConversationID != nil {
+		a.SessionID = *req.ConversationID // the launch passes it as --session-id
+	}
 	if err := s.store.CreateAgent(ctx, &a, tags); err != nil {
 		switch {
+		case errors.Is(err, ErrSessionHeld):
+			return api.Agent{}, apperror.New(apperror.Conflict, "another agent holds that conversation id")
 		case errors.Is(err, ErrAgentExists):
 			return api.Agent{}, apperror.New(apperror.Conflict, fmt.Sprintf("agent %s already exists", req.Name))
 		case errors.Is(err, ErrWorkspaceNotFound):

@@ -29,7 +29,7 @@ func grantClient(cmd *cobra.Command, step string, client *api.Client, env enviro
 	if who.ws == "" {
 		return client, nil
 	}
-	return client.As(who.ws, who.agent), nil
+	return client.As(who.ws, who.agent, env.agentToken(who.ws, who.agent)), nil
 }
 
 func newGrantNew(client *api.Client, env environment) *cobra.Command {

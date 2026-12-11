@@ -133,6 +133,7 @@ func (s *Service) resumeAgent(ctx context.Context, target rex.Target, ws string,
 	if err := kind.Ready(waitCtx, s.client, Pane{Target: target, ID: id, Events: stream}); err != nil {
 		return readyError(ctx, waitCtx, record.Name, id, err)
 	}
+	s.recordSession(ctx, kind, ws, record.Name, 0)
 	return nil
 }
 

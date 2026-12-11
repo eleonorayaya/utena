@@ -163,5 +163,10 @@ for my $key (sort keys %leaf) {
     $h->{$path[-1]} = $c->decode($pick)->[0] if ref $h eq 'HASH';
 }
 
+# utena's own hook, after the checkouts' own: it fetches the agent's identity token when a session starts.
+my $hooks = $out->{hooks} = ref $out->{hooks} eq 'HASH' ? $out->{hooks} : {};
+$hooks->{SessionStart} = [] unless ref $hooks->{SessionStart} eq 'ARRAY';
+push @{ $hooks->{SessionStart} }, { hooks => [ { type => 'command', command => 'utena hook session-start' } ] };
+
 $out->{tui} = 'default';
 print encode_json($out);

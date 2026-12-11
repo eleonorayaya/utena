@@ -57,6 +57,7 @@ func workUsage(cmd *cobra.Command, step, format string, args ...any) error {
 const (
 	envWorkspace = "UTENA_WORKSPACE"
 	envAgent     = "UTENA_AGENT"
+	envToken     = "UTENA_AGENT_TOKEN"
 )
 
 type identity struct {
@@ -113,7 +114,16 @@ func (e workCtx) identify(cmd *cobra.Command, step string, c caller) (identity, 
 	if who.ws == "" {
 		return identity{client: e.client}, nil
 	}
-	return identity{client: e.client.As(who.ws, who.agent), ws: who.ws, agent: who.agent}, nil
+	return identity{client: e.client.As(who.ws, who.agent, e.lookup.env.agentToken(who.ws, who.agent)), ws: who.ws, agent: who.agent}, nil
+}
+
+// agentToken is the session's UTENA_AGENT_TOKEN when it is the token of agent ws.agent, and no token
+// for anyone else: it proves the session's own agent only.
+func (e environment) agentToken(ws, agent string) string {
+	if e.lookupValue(envWorkspace) != ws || e.lookupValue(envAgent) != agent {
+		return ""
+	}
+	return e.lookupValue(envToken)
 }
 
 func (e environment) lookupValue(name string) string {
@@ -1039,7 +1049,7 @@ func newWorkAssign(e workCtx) *cobra.Command {
 			}
 			client := e.client
 			if sws != "" {
-				client = client.As(sws, sagent)
+				client = client.As(sws, sagent, e.lookup.env.agentToken(sws, sagent))
 			}
 			var err error
 			if person != "" {

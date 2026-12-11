@@ -30,7 +30,7 @@ func TestAgentNewTask_StartsTheAgentAndAssignsTheTask(t *testing.T) {
 	p.shim.ReplyFor("update", "", "", 0)
 	runner := newWorld().runner()
 
-	code, stdout, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--task", "ut-1.2", "demo.impl", "go")
+	code, stdout, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--task", "ut-1.2", "demo.impl", "go")
 
 	equal(t, 0, code, stderr)
 	assert.Equal(t, "impl\n", stdout)
@@ -57,7 +57,7 @@ func TestAgentNewTask_TheTaskIsAssignedBeforeThePromptIsTyped(t *testing.T) {
 		return inner(args)
 	}
 
-	code, _, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--task", "ut-1.2", "demo.impl", "go")
+	code, _, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--task", "ut-1.2", "demo.impl", "go")
 
 	equal(t, 0, code, stderr)
 	assert.Equal(t, 2, claimedAtLaunch, "the claim is written before the pane run")
@@ -69,7 +69,7 @@ func TestAgentNewTask_ARefusedAssignFailsLikeWorkAssignAndLeavesTheAgentRunning(
 	p.shim.ReplyFor("show", list(taskWith("ut-1.2", "open", "", dep("ut-1.1", "blocks", "open"), dep("ut-1", "parent-child", "open"))), "", 0)
 	runner := newWorld().runner()
 
-	code, stdout, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--task", "ut-1.2", "demo.impl")
+	code, stdout, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--task", "ut-1.2", "demo.impl")
 
 	assert.Equal(t, 1, code, stderr)
 	assert.Equal(t, "impl\n", stdout)
@@ -97,7 +97,7 @@ func TestAgentNewTask_APaneThatFailsToStartReleasesTheTask(t *testing.T) {
 		return inner(args)
 	}
 
-	code, _, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--task", "ut-1.2", "demo.impl", "go")
+	code, _, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--task", "ut-1.2", "demo.impl", "go")
 
 	assert.Equal(t, 4, code, stderr)
 	assert.Contains(t, p.args(), p.call("demo.impl", "update", "ut-1.2", "--claim"), "the task was assigned")
@@ -110,12 +110,12 @@ func TestAgentNewTask_FlagParsing(t *testing.T) {
 	p := taskWorld(t)
 	runner := newWorld().runner()
 
-	code, _, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--task", "not an id", "demo.impl")
+	code, _, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--task", "not an id", "demo.impl")
 	assert.NotEqual(t, 0, code)
 	assert.Contains(t, stderr, "--task")
-	code, _, _ = runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--task", "", "demo.impl")
+	code, _, _ = runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--task", "", "demo.impl")
 	assert.NotEqual(t, 0, code)
-	code, _, stderr = runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--task")
+	code, _, stderr = runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--task")
 	assert.NotEqual(t, 0, code, stderr)
 	assert.Empty(t, agentNames(t, p), "a bad flag starts nothing")
 	assert.Empty(t, runner.Calls())

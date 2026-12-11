@@ -11,8 +11,8 @@ utena drives coding agents that run in Rex panes. Read before changing anything:
 
 - Use `task <target>` from the repo root for everything. Never run `go` directly.
 - Tests may run from several workspaces at once on one shared Postgres container: never run `task postgres:down`.
-- A change that adds, renames or removes a command, flag, exit code or environment variable is not done until the agent guides (`cmd/utena/skill*.md`) say so. The skill tests fail on a command or flag a guide names that doesn't exist, and on a new command no guide owns. Mark a command that deletes, stops or moves something with `markDestructive`.
-- The guides teach how to use utena and nothing about how a team splits work. That lives in the `utena-team` plugin (`plugins/utena-team`), which names no utena commands.
+- A change that adds, renames or removes a command, flag, exit code or environment variable is not done until the skills in `plugins/utena/skills` say so, and the plugin version in `plugins/utena/.claude-plugin/plugin.json` is raised. The skill tests fail on a command or flag a skill names that doesn't exist, and on a new command no skill owns. Mark a command that deletes, stops or moves something with `markDestructive`.
+- The utena skills teach how to use utena and nothing about how a team splits work. That lives in the `utena-team` plugin (`plugins/utena-team`), which names no utena commands.
 
 ## Changes and merging
 

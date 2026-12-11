@@ -63,7 +63,7 @@ func TestWorkCaller_NoHeaderIsTheOwnerAndAHeaderNamesTheRosterAgent(t *testing.T
 
 	_, err := w.c.ListWork(context.Background(), api.WorkQuery{})
 	require.NoError(t, err)
-	_, err = w.c.As("ws-a", "impl").ListWork(context.Background(), api.WorkQuery{Mine: true})
+	_, err = w.c.As("ws-a", "impl", "").ListWork(context.Background(), api.WorkQuery{Mine: true})
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"owner", "ws-a.impl"}, w.actors())
@@ -75,14 +75,14 @@ func TestWorkCaller_AnAgentSeesOnlyItsWorkspacesGoals(t *testing.T) {
 	w.agent("ws-a", "impl")
 	ctx := context.Background()
 
-	list, err := w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})
+	list, err := w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{})
 	require.NoError(t, err)
 	assert.True(t, list.NoGoals)
 	assert.Empty(t, w.utena.Work.Shim.Calls())
 
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 	w.utena.Work.Shim.ReplyFor("list", items(workItem("ut-1", "epic", "", "project:alpha"), workItem("ut-2", "epic", "", "project:alpha")), "", 0)
-	list, err = w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})
+	list, err = w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{})
 	require.NoError(t, err)
 	assert.False(t, list.NoGoals)
 	require.Len(t, list.Items, 1)
@@ -162,7 +162,7 @@ func TestWorkClose_ForceIsTheOwnersAndTheClaimsListOnlyInProgressItems(t *testin
 	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "ws-a.impl", "project:alpha")), "", 0)
 
 	var apiErr *api.Error
-	require.ErrorAs(t, w.c.As("ws-a", "impl").CloseWork(ctx, "ut-1.1", "x", true), &apiErr)
+	require.ErrorAs(t, w.c.As("ws-a", "impl", "").CloseWork(ctx, "ut-1.1", "x", true), &apiErr)
 	assert.Equal(t, http.StatusBadRequest, apiErr.Status)
 	assert.Empty(t, shim.Calls())
 
@@ -298,7 +298,7 @@ func TestWorkListReadyMine_AnAgentAsksItsGoalsWithItsTagsAndTheQueryTags(t *test
 	w.utena.Work.Shim.Reply(items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 	query := []string{"extra"}
 
-	list, err := w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{Ready: true, Mine: true, Tags: query})
+	list, err := w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{Ready: true, Mine: true, Tags: query})
 
 	require.NoError(t, err)
 	require.Len(t, list.Items, 1)
@@ -313,7 +313,7 @@ func TestWorkListReadyMine_AnAgentWithNoGoalsGetsNoGoals(t *testing.T) {
 	w := newWorld(t)
 	w.agent("ws-a", "impl", "role:impl")
 
-	list, err := w.c.As("ws-a", "impl").ListWork(context.Background(), api.WorkQuery{Ready: true, Mine: true})
+	list, err := w.c.As("ws-a", "impl", "").ListWork(context.Background(), api.WorkQuery{Ready: true, Mine: true})
 
 	require.NoError(t, err)
 	assert.True(t, list.NoGoals)
@@ -329,7 +329,7 @@ func TestWorkListReadyMine_RefusalsUseTakesWording(t *testing.T) {
 		msg    string
 	}{
 		"the owner":             {w.c, "without an ID the caller must be an agent: set UTENA_WORKSPACE and UTENA_AGENT"},
-		"an agent with no tags": {w.c.As("ws-a", "untagged"), "this agent has no tags; give it --tag at agent new, or pass an ID"},
+		"an agent with no tags": {w.c.As("ws-a", "untagged", ""), "this agent has no tags; give it --tag at agent new, or pass an ID"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -404,7 +404,7 @@ func TestWorkList_AnAgentsDefaultListIsOneBdCallForAllItsProjects(t *testing.T) 
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-2", "beta"))
 	w.utena.Work.Shim.ReplyFor("list", items(workItem("ut-2.1", "task", "", "project:beta"), workItem("ut-1.1", "task", "", "project:alpha"), workItem("ut-3.1", "task", "", "project:alpha")), "", 0)
 
-	list, err := w.c.As("ws-a", "impl").ListWork(ctx, api.WorkQuery{})
+	list, err := w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{})
 
 	require.NoError(t, err)
 	require.Len(t, list.Items, 2)

@@ -92,18 +92,11 @@ func TestTUIBugs_ASubtaskIsReachableAndShowsItsLink(t *testing.T) {
 
 	m := newTestModel(bugFake(), tuiOptions{}, 120, 35)
 	press(m, "g")
-	press(m, "space")
-	view := plain(m)
-	viewHas(t, view, "▸ Design the pages")
-	assert.NotContains(t, view, "Throwaway task", "a collapsed task hides its subtasks")
+	assert.NotContains(t, plain(m), "Throwaway task", "Goals lists goals only")
+	press(m, "enter")
+	viewHas(t, plain(m), "Design the pages", "Throwaway task", "Draw the sketch")
 	press(m, "down")
-	press(m, "space")
-	view = plain(m)
-	golden(t, "tui_bugs_goals_subtasks", view)
-	viewHas(t, view, "▾ Design the pages", "Throwaway task", "Draw the sketch")
-
-	press(m, "down")
-	require.Equal(t, "ut-b.1.5", m.goals.id)
+	require.Equal(t, "ut-b.1.5", m.tasks.id)
 	settle(m, press(m, "enter"))
 	require.Equal(t, screenItem, m.screen)
 	require.Equal(t, "ut-b.1.5", m.item.wait.id)
@@ -124,10 +117,11 @@ func TestTUIBugs_AStoredLinkThatIsNotAURLStillShows(t *testing.T) {
 	}
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	press(m, "g")
-	press(m, "space")
+	press(m, "enter")
 	press(m, "down")
 	press(m, "down")
-	require.Equal(t, "ut-b.2", m.goals.id)
+	press(m, "down")
+	require.Equal(t, "ut-b.2", m.tasks.id)
 	settle(m, press(m, "enter"))
 	item := plain(m)
 	viewHas(t, item, "▤ PR 281 in the other repo")
@@ -162,10 +156,7 @@ func TestTUIBugs_ABlockerIsNamedNeverExplainedByASentence(t *testing.T) {
 
 	m := newTestModel(bugFake(), tuiOptions{}, 120, 35)
 	press(m, "g")
-	press(m, "space")
-	for _, view := range []string{plain(m)} {
-		assert.NotContains(t, view, tuiWaitsLegend)
-	}
+	assert.NotContains(t, plain(m), tuiWaitsLegend)
 	press(m, "enter")
 	assert.NotContains(t, plain(m), tuiWaitsLegend)
 	press(m, "down")
@@ -191,7 +182,7 @@ func TestTUIBugs_ABlockerIsNamedNeverExplainedByASentence(t *testing.T) {
 	assert.NotContains(t, item, tuiWaitsLegend)
 }
 
-// Bug 4: one indent grid. Goal, task and subtask titles sit 2 cells apart, whatever the row is.
+// Bug 4: one indent grid. Goal titles sit in one column, whatever the row holds.
 func TestTUIBugs_TheGoalListUsesOneIndentGrid(t *testing.T) {
 	t.Parallel()
 
@@ -202,20 +193,11 @@ func TestTUIBugs_TheGoalListUsesOneIndentGrid(t *testing.T) {
 	)
 	m := newTestModel(f, tuiOptions{}, 120, 35)
 	press(m, "g")
-	press(m, "space")
-	press(m, "down")
-	press(m, "space")
 	view := plain(m)
 	golden(t, "tui_bugs_goals_one_grid", view)
 	goal := col(t, view, "Bug goal")
 	assert.Equal(t, goal, col(t, view, "Plain goal"), "goals share a column whatever they hold")
 	assert.Equal(t, goal, col(t, view, "Marked goal"))
-	task := col(t, view, "Design the pages")
-	assert.Equal(t, goal+2, task)
-	for _, title := range []string{"Build the pages"} {
-		assert.Equal(t, task, col(t, view, title), "ready, working and waiting tasks share a column")
-	}
-	assert.Equal(t, task+2, col(t, view, "Throwaway task"))
-	assert.Equal(t, task+2, col(t, view, "Draw the sketch"))
+	assert.NotContains(t, view, "Design the pages", "Goals lists goals only")
 	assert.NotContains(t, view, "● blocked")
 }

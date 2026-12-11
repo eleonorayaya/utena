@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -28,7 +27,9 @@ const (
 )
 
 type FollowOptions struct {
-	For   time.Duration
+	// NoWait types and submits the text, then returns once the confirm window has seen the turn start.
+	NoWait bool
+	// Stuck is set from the service, not by callers.
 	Stuck time.Duration
 }
 
@@ -39,6 +40,8 @@ type Turn struct {
 	Typed string
 	// Queued is set for a busy send whose earlier turn did not end: the text is typed and waits behind it.
 	Queued bool
+	// Reply is the final message of the agent in a turn that ended done or idle; empty when unknown.
+	Reply string
 }
 
 func (t Turn) ExitCode() int {
@@ -47,8 +50,6 @@ func (t Turn) ExitCode() int {
 		return ExitBlocked
 	case "error":
 		return ExitFailed
-	case "timeout":
-		return ExitTimeout
 	case "stuck":
 		return ExitStuck
 	}
@@ -63,15 +64,18 @@ func (t Turn) Lines() []string {
 	if (t.State == "blocked" || t.State == "error") && t.Msg != "" {
 		lines = append(lines, "msg: "+t.Msg)
 	}
-	if t.State == "timeout" || t.State == "stuck" {
+	if t.State == "stuck" {
 		msg := t.Msg
 		if t.Queued {
 			msg += "; the text is typed and waits behind the earlier turn: do not send it again"
 		}
 		lines = append(lines, "msg: "+msg)
 	}
-	if t.Typed != "" && (t.State == "timeout" || t.State == "stuck" || t.State == "blocked") {
+	if t.Typed != "" && (t.State == "stuck" || t.State == "blocked" || t.State == "sent") {
 		lines = append(lines, "typed: "+t.Typed)
+	}
+	if t.Reply != "" {
+		lines = append(lines, "reply:", t.Reply)
 	}
 	return lines
 }
@@ -91,32 +95,15 @@ type follower struct {
 	pane   agentPane
 	typed  string
 	busy   bool
+	// dialog is set after text was typed into a dialog: the next status record is the result.
+	dialog bool
 }
 
 func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
 	if prompt == "" {
 		return Turn{}, usageError("PROMPT must not be empty")
 	}
-	return s.followAgent(ctx, server, ws, name, "send", prompt, true, opts)
-}
-
-func (s *Service) WaitAgent(ctx context.Context, server, ws, name string, opts FollowOptions) (Turn, error) {
-	return s.followAgent(ctx, server, ws, name, "wait", "", false, opts)
-}
-
-func (f *follower) deadlineHit() bool {
-	return f.parent.Err() == nil && errors.Is(f.ctx.Err(), context.DeadlineExceeded)
-}
-
-func (f *follower) timeout(during string) Turn {
-	msg := "no end of turn within " + f.opts.For.String()
-	if f.typed == "no" {
-		msg = "not delivered, nothing typed: " + msg
-	}
-	if during != "" {
-		msg += " (during " + during + ")"
-	}
-	return Turn{State: "timeout", Msg: msg, Typed: f.typed}
+	return s.followAgent(ctx, server, ws, name, prompt, opts)
 }
 
 func confirmWindow(stuck time.Duration) time.Duration {
@@ -157,14 +144,14 @@ func (f *follower) unconfirmed(window time.Duration) error {
 	return &Error{Code: ExitRex, Err: fmt.Errorf("send: the text was typed but no turn started within %s; it may have been submitted. Read the screen (utena agent log) before sending again", window)}
 }
 
-func (f *follower) fail(during string, err error) (Turn, error) {
-	if f.deadlineHit() {
-		return f.timeout(during), nil
-	}
-	return Turn{}, err
+func (s *Service) followAgent(parent context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
+	turn, err := s.followAgentTurn(parent, server, ws, name, prompt, opts)
+	return s.withReply(parent, server, ws, name, turn, err)
 }
 
-func (s *Service) followAgent(parent context.Context, server, ws, name, step, prompt string, send bool, opts FollowOptions) (Turn, error) {
+func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
+	const step = "send"
+	opts.Stuck = s.stuckAfter()
 	if !namePattern.MatchString(ws) {
 		return Turn{}, usageError("WS %q must match %s", ws, namePattern)
 	}
@@ -174,19 +161,12 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 	target := rex.Target{Session: ws, Server: server}
 
 	ctx := parent
-	if opts.For > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(parent, opts.For)
-		defer cancel()
-	}
 	f := &follower{svc: s, parent: parent, ctx: ctx, opts: opts}
-	if send {
-		f.typed = "no"
-	}
+	f.typed = "no"
 
 	kind, err := s.rowKind(ctx, ws, name)
 	if err != nil {
-		return f.fail("server", err)
+		return Turn{}, err
 	}
 	if kind == "opencode" && server != "" {
 		return Turn{}, usageError("kind opencode runs on this machine only, and the workspace is on another host")
@@ -194,14 +174,14 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 
 	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
 	if err != nil {
-		return f.fail("list", classifyStep("list", err))
+		return Turn{}, classifyStep("list", err)
 	}
 	if !hasSession(sessions, ws) {
 		return Turn{}, &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
 	}
 	blocks, err := s.client.ListBlocks(ctx, target)
 	if err != nil {
-		return f.fail("panes", classifyStep("panes", err))
+		return Turn{}, classifyStep("panes", err)
 	}
 	var ids []string
 	for _, block := range blocks {
@@ -220,51 +200,55 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
-		return f.fail("events", classifyStep(step, err))
+		return Turn{}, classifyStep(step, err)
 	}
 	defer stream.Close()
 	if err := waitLive(ctx, stream); err != nil {
-		return f.fail("events", err)
+		return Turn{}, err
 	}
 	stream.Discard()
 
 	if kind == "opencode" {
 		f.pane = agentPane{target: target, id: id, stream: stream}
-		return f.followOpenCode(ws, name, prompt, send)
+		return f.followOpenCode(ws, name, prompt)
 	}
 
 	records, err := s.client.ProgramStatus(ctx, target, id)
 	if err != nil {
-		return f.fail("status", classifyStep("status", err))
+		return Turn{}, classifyStep("status", err)
 	}
 	root, ok := rex.Root(records)
 	if !ok {
-		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself and shows unknown in agent ls. If %s is not parked and agent ls shows it unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
+		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send can't tell when its turn ends. A parked agent wakes by itself and shows unknown in agent ls. If %s is not parked and agent ls shows it unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
 	}
 	f.pane = agentPane{target: target, id: id, stream: stream, root: root}
-	if send {
-		return f.sendTurn(name, prompt)
-	}
-	if root.State != "working" {
-		return turnOf(root)
-	}
-	return f.follow(false)
+	return f.sendTurn(prompt)
 }
 
-func (f *follower) sendTurn(name, prompt string) (Turn, error) {
+// answer types text, exactly as given and without Enter, into the dialog a blocked agent shows,
+// then follows what comes after it.
+func (f *follower) answer(text string) (Turn, error) {
+	if err := f.svc.client.Send(f.parent, f.pane.target, f.pane.id, text); err != nil {
+		return Turn{}, classifyStep("send", err)
+	}
+	f.typed = "unconfirmed"
+	f.dialog = true
+	return f.follow(true)
+}
+
+func (f *follower) sendTurn(prompt string) (Turn, error) {
 	root := f.pane.root
 	if root.State == "blocked" {
-		detail := strings.TrimSpace(root.Kind + " " + root.Msg)
-		return Turn{}, &Error{Code: ExitBusy, Err: fmt.Errorf("send: %s is blocked: %s", name, detail)}
-	}
-	if f.deadlineHit() {
-		return f.timeout(""), nil
+		return f.answer(prompt)
 	}
 	if err := f.submit(prompt); err != nil {
 		return Turn{}, err
 	}
 	if root.State == "working" {
 		f.busy = true
+		if f.opts.NoWait {
+			return Turn{State: "sent", Typed: f.typed}, nil
+		}
 		turn, err := f.follow(false)
 		if err != nil {
 			return turn, err
@@ -321,15 +305,15 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 		confirmBy = time.Now().Add(window)
 	}
 	var p *poller
-	if f.opts.Stuck > 0 {
+	if f.opts.Stuck > 0 && !f.opts.NoWait {
 		interval := pollInterval(f.opts.Stuck)
 		p = &poller{interval: interval, next: time.Now().Add(interval)}
 	}
 	for {
-		if f.deadlineHit() {
-			return f.timeout(""), nil
-		}
 		if !started && !time.Now().Before(confirmBy) {
+			if f.opts.NoWait {
+				return Turn{State: "sent", Typed: f.typed}, nil
+			}
 			return Turn{}, f.unconfirmed(window)
 		}
 		eventCtx := f.ctx
@@ -361,7 +345,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 			if !wake.IsZero() && f.ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 				continue
 			}
-			return f.fail("", streamError(err))
+			return Turn{}, streamError(err)
 		}
 		if event.BlockID != f.pane.id {
 			continue
@@ -377,8 +361,19 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 				if !started {
 					started = true
 					f.typed = "yes"
+					if f.opts.NoWait {
+						return Turn{State: "sent", Typed: f.typed}, nil
+					}
 				}
 				continue
+			}
+			if !started && f.dialog {
+				// The dialog took the text and ended the turn, or showed another dialog.
+				f.typed = "yes"
+				if f.opts.NoWait {
+					return Turn{State: "sent", Typed: f.typed}, nil
+				}
+				started = true
 			}
 			if started {
 				turn, err := turnOf(rex.Record{State: event.State, Kind: event.StatusKind, Msg: event.Msg})
@@ -392,11 +387,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 func (f *follower) poll(p *poller) (Turn, bool, error) {
 	screen, err := f.svc.client.Capture(f.ctx, f.pane.target, f.pane.id)
 	if err != nil {
-		turn, err := f.fail("capture", classifyStep("capture", err))
-		return turn, true, err
-	}
-	if f.deadlineHit() {
-		return f.timeout(""), true, nil
+		return Turn{}, true, classifyStep("capture", err)
 	}
 	masked := Activity(f.pane.root.App, screen)
 	now := time.Now()
@@ -410,8 +401,7 @@ func (f *follower) poll(p *poller) (Turn, bool, error) {
 	}
 	limit, err := f.limit()
 	if err != nil {
-		turn, err := f.fail("status", classifyStep("status", err))
-		return turn, true, err
+		return Turn{}, true, classifyStep("status", err)
 	}
 	if now.Sub(p.since) >= limit {
 		return Turn{State: "stuck", Msg: "no progress on the pane for " + limit.String(), Typed: f.typed}, true, nil

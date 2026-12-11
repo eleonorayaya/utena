@@ -17,6 +17,7 @@ var (
 	ErrWorkspaceExists   = apperror.New(apperror.Conflict, "workspace already exists")
 	ErrAgentNotFound     = apperror.New(apperror.NotFound, "agent is not on the utena server")
 	ErrAgentExists       = apperror.New(apperror.Conflict, "agent already exists")
+	ErrSessionHeld       = apperror.New(apperror.Conflict, "another agent holds that session id")
 	ErrHoldsGoals        = apperror.New(apperror.Conflict, "workspace has goals given to it")
 )
 
@@ -107,6 +108,11 @@ func (s *Store) CreateAgent(ctx context.Context, a *model.Agent, tags []string) 
 		return nil
 	})
 	if database.IsDuplicate(err) {
+		if a.SessionID != "" {
+			if _, held := s.AgentBySession(ctx, a.SessionID); held == nil {
+				return ErrSessionHeld
+			}
+		}
 		return ErrAgentExists
 	}
 	if database.IsRestrictViolation(err) {
@@ -139,6 +145,62 @@ func (s *Store) AgentTags(ctx context.Context, agentIDs []string) ([]model.Agent
 		return nil, fmt.Errorf("list agent tags: %w", err)
 	}
 	return out, nil
+}
+
+// AgentBySession is the agent that holds the session id, or ErrAgentNotFound.
+func (s *Store) AgentBySession(ctx context.Context, session string) (model.Agent, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var a model.Agent
+	err := s.db.Gorm().WithContext(ctx).Where("session_id = ?", session).Take(&a).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.Agent{}, ErrAgentNotFound
+	}
+	if err != nil {
+		return model.Agent{}, fmt.Errorf("get agent by session: %w", err)
+	}
+	return a, nil
+}
+
+func (s *Store) CountWithoutSession(ctx context.Context) (int64, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var n int64
+	if err := s.db.Gorm().WithContext(ctx).Model(&model.Agent{}).Where("session_id = ''").Count(&n).Error; err != nil {
+		return 0, fmt.Errorf("count agents without a session: %w", err)
+	}
+	return n, nil
+}
+
+func (s *Store) GetAgent(ctx context.Context, workspaceID, name string) (model.Agent, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var a model.Agent
+	err := s.db.Gorm().WithContext(ctx).Where("workspace_id = ? AND name = ?", workspaceID, name).Take(&a).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.Agent{}, ErrAgentNotFound
+	}
+	if err != nil {
+		return model.Agent{}, fmt.Errorf("get agent: %w", err)
+	}
+	return a, nil
+}
+
+// SetSession replaces the agent's session id. A session id another agent holds is ErrSessionHeld.
+func (s *Store) SetSession(ctx context.Context, workspaceID, name, session string) error {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	res := s.db.Gorm().WithContext(ctx).Model(&model.Agent{}).Where("workspace_id = ? AND name = ?", workspaceID, name).Update("session_id", session)
+	if database.IsDuplicate(res.Error) {
+		return ErrSessionHeld
+	}
+	if res.Error != nil {
+		return fmt.Errorf("set agent session: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrAgentNotFound
+	}
+	return nil
 }
 
 func (s *Store) DeleteAgent(ctx context.Context, workspaceID, name string) error {

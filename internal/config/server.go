@@ -25,6 +25,13 @@ const (
 
 const MinDatabaseConnections = 2
 
+const MinIdentityKeyLength = 32
+
+const (
+	AgentTokensLog     = "log"
+	AgentTokensEnforce = "enforce"
+)
+
 type Server struct {
 	Auth                   string `json:"auth,omitempty"`
 	OIDCIssuer             string `json:"oidc_issuer,omitempty"`
@@ -40,6 +47,8 @@ type Server struct {
 	DatabaseMaxConnections string `json:"database_max_connections,omitempty"`
 	ShutdownTimeout        string `json:"shutdown_timeout,omitempty"`
 	Permissions            string `json:"permissions,omitempty"`
+	AgentTokens            string `json:"agent_tokens,omitempty"`
+	IdentityKey            string `json:"identity_key,omitempty"`
 }
 
 type setting struct {
@@ -66,6 +75,8 @@ func (s *Server) settings() []setting {
 		{"server.database_max_connections", "UTENA_DATABASE_MAX_CONNECTIONS", "database-max-connections", "most open database connections, an integer of at least 2", &s.DatabaseMaxConnections},
 		{"server.shutdown_timeout", "UTENA_SHUTDOWN_TIMEOUT", "shutdown-timeout", "shutdown timeout, a positive Go duration", &s.ShutdownTimeout},
 		{"server.permissions", "UTENA_PERMISSIONS", "permissions", "what a missing grant does: log (only log it) or enforce (refuse it)", &s.Permissions},
+		{"server.agent_tokens", "UTENA_AGENT_TOKENS", "agent-tokens", "what a missing or wrong agent token does: log (only log it) or enforce (refuse it)", &s.AgentTokens},
+		{"server.identity_key", "UTENA_IDENTITY_KEY", "identity-key", "key that signs agent tokens, at least 32 characters; required when server.agent_tokens is enforce", &s.IdentityKey},
 	}
 }
 
@@ -80,6 +91,7 @@ func (s *Server) Defaults() {
 	s.DatabaseMaxConnections = "4"
 	s.ShutdownTimeout = "10s"
 	s.Permissions = PermissionsEnforce
+	s.AgentTokens = AgentTokensLog
 }
 
 func registerFlags(fs *pflag.FlagSet, settings []setting) {
@@ -195,6 +207,17 @@ func (s *Server) Validate() error {
 		case "server.permissions":
 			if *st.value != PermissionsLog && *st.value != PermissionsEnforce {
 				problem = fmt.Sprintf("must be log or enforce, got %q", *st.value)
+			}
+		case "server.agent_tokens":
+			if *st.value != AgentTokensLog && *st.value != AgentTokensEnforce {
+				problem = fmt.Sprintf("must be log or enforce, got %q", *st.value)
+			}
+		case "server.identity_key":
+			switch {
+			case *st.value == "" && s.AgentTokens == AgentTokensEnforce:
+				problem = "is required when server.agent_tokens is enforce"
+			case *st.value != "" && len(*st.value) < MinIdentityKeyLength:
+				problem = fmt.Sprintf("must be at least %d characters", MinIdentityKeyLength)
 			}
 		case "server.log_level", "server.database_log_level":
 			if _, err := ParseLevel(*st.value); err != nil {

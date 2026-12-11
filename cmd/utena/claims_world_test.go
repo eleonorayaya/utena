@@ -47,7 +47,7 @@ func (c *claimsWorld) run(runner *rex.FakeRunner, args ...string) (int, string, 
 func (c *claimsWorld) runCtx(ctx context.Context, runner *rex.FakeRunner, args ...string) (int, string, string) {
 	c.t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := runWithEnvironment(ctx, args, &stdout, &stderr, c.services(runner, longLimit), c.env)
+	code := runWithStuck(ctx, args, &stdout, &stderr, c.services(runner, longLimit), c.env)
 	return code, stdout.String(), stderr.String()
 }
 

@@ -14,9 +14,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-const (
+var (
 	ocHome             = "/home/test"
-	wantOpenCodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && p=$3 && shift 3 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && ur=$PWD && { x=${UTENA_REX:-$(command -v rex)}; [ -n "$x" ] && grep -q utena-agent-rex-stub "$x" 2>/dev/null && x=; if [ -n "$x" ]; then { mkdir -p "$ur/.utena/bin" && t=$ur/.utena/bin/rex.$$ && printf '%s\n' '#!/bin/sh' '# utena-agent-rex-stub' "echo 'utena: this agent must not run the real rex by accident; if the brief says to, run \"\$UTENA_REX\"' >&2" 'exit 97' >"$t" && chmod 755 "$t" && mv "$t" "$ur/.utena/bin/rex" && export UTENA_REX=$x PATH="$ur/.utena/bin:$PATH"; } || echo 'utena: could not write the rex stub; this agent has no guard' >&2; else echo 'utena: rex not found; this agent has no guard' >&2; fi; true; } && d=".utena/opencode/$n" && mkdir -p "$d" && rm -f "$d/port" && printf '%s\n' "$p" > "$d/port.tmp" && mv "$d/port.tmp" "$d/port" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 exec opencode --hostname 127.0.0.1 --port "$p" "$@"`
+	wantOpenCodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && p=$3 && shift 3 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && ur=$PWD && { x=${UTENA_REX:-$(command -v rex)}; [ -n "$x" ] && grep -q utena-agent-rex-stub "$x" 2>/dev/null && x=; if [ -n "$x" ]; then { mkdir -p "$ur/.utena/bin" && t=$ur/.utena/bin/rex.$$ && printf '%s\n' '#!/bin/sh' '# utena-agent-rex-stub' "echo 'utena: this agent must not run the real rex by accident; if the brief says to, run \"\$UTENA_REX\"' >&2" 'exit 97' >"$t" && chmod 755 "$t" && mv "$t" "$ur/.utena/bin/rex" && export UTENA_REX=$x PATH="$ur/.utena/bin:$PATH"; } || echo 'utena: could not write the rex stub; this agent has no guard' >&2; else echo 'utena: rex not found; this agent has no guard' >&2; fi; true; } && d=".utena/opencode/$n" && mkdir -p "$d/plugin" && printf '%s\n' '` + workspace.OpenCodeIdentity + `' > "$d/plugin/identity.js" && rm -f "$d/port" && printf '%s\n' "$p" > "$d/port.tmp" && mv "$d/port.tmp" "$d/port" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_CONTENT="{\"plugin\":[\"file://$PWD/$d/plugin/identity.js\"]}" exec opencode --hostname 127.0.0.1 --port "$p" "$@"`
 
 	ocReadyScreen   = " Ask anything…\n\n tab agents  ctrl+p commands\n"
 	ocNoModelScreen = " Build · No provider selected\n\n Connect a provider\n\n tab agents  ctrl+p commands\n"
@@ -120,15 +120,6 @@ func (o *fakeOpenCode) events(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-}
-
-func (o *fakeOpenCode) endStreams() {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	for _, ch := range o.conns {
-		close(ch)
-	}
-	o.conns = nil
 }
 
 func (o *fakeOpenCode) emit(eventType, properties string) {
