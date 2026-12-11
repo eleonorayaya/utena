@@ -656,7 +656,17 @@ func (c *Client) NewTask(ctx context.Context, who, title, parent, project, appro
 	if err != nil {
 		return "", fmt.Errorf("create the task: %w", err)
 	}
-	return createdID(out)
+	id, err := createdID(out)
+	if err != nil {
+		return "", err
+	}
+	if p.Marked() {
+		// A parent that awaits approval has new work under it: take the mark off, and its holder keeps it.
+		if _, err := c.write(ctx, who, "label", "remove", parent, api.DoneLabel); err != nil {
+			return id, fmt.Errorf("reopen %s: %w", parent, err)
+		}
+	}
+	return id, nil
 }
 
 func (c *Client) NewWait(ctx context.Context, who, id, text, link string) (string, error) {
