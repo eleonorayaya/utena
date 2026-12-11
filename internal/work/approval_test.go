@@ -209,6 +209,34 @@ func TestSendBack_NotesTheReasonAndRemovesTheMarkOnly(t *testing.T) {
 	}, writes(f))
 }
 
+func TestNewTask_ReopensAMarkedParentAndKeepsItsHolder(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("create", "ut-1.2\n", "", 0)
+	f.shim.ReplyFor("show", array(approvalItem("ut-1", "task", "in_progress", "ws.a", "owner", "project:alpha", "utena:approver:person:ann", "utena:done")), "", 0)
+
+	id, err := f.client.NewTask(context.Background(), "ws.a", "T", "ut-1", "", "none", nil, nil, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, "ut-1.2", id)
+	assert.Equal(t, [][]string{
+		{"--actor", "ws.a", "-C", f.work.Dir, "create", "--title=T", "-t", "task", "--parent", "ut-1", "-l", "project:alpha,utena:approver:none", "--silent"},
+		{"--actor", "ws.a", "-C", f.work.Dir, "label", "remove", "ut-1", "utena:done"},
+	}, writes(f))
+}
+
+func TestNewTask_LeavesAnUnmarkedParentAlone(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("create", "ut-1.2\n", "", 0)
+	f.shim.ReplyFor("show", array(approvalItem("ut-1", "task", "in_progress", "ws.a", "owner", "project:alpha")), "", 0)
+
+	_, err := f.client.NewTask(context.Background(), "ws.a", "T", "ut-1", "", "none", nil, nil, nil)
+
+	require.NoError(t, err)
+	assert.Len(t, writes(f), 1)
+}
+
 func TestMarked_ReleaseIsRefusedWithNoCall(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
