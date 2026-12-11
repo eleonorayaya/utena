@@ -32,7 +32,11 @@ type tuiCreate struct {
 	parentTitle string
 	project     string
 	title       string
-	err         string
+	// edit is true when the title of item id (now old) is being changed, not a new item made.
+	edit bool
+	id   string
+	old  string
+	err  string
 	// focus is the id of what was just made: the next list read puts the cursor on it.
 	focus string
 }
@@ -115,6 +119,34 @@ func (m *tuiModel) createStart(goal bool) {
 	}
 }
 
+// editTarget is the item E changes: the row of Goals, the Goal page's goal or the open Item.
+func (m *tuiModel) editTarget() (id, title string, ok bool) {
+	switch m.screen {
+	case screenGoals:
+		if g, found := m.goalByID(m.goals.id); found {
+			return g.item.ID, g.item.Title, true
+		}
+		if t, found := m.taskByID(m.goals.id); found {
+			return t.item.ID, t.item.Title, true
+		}
+	case screenGoal:
+		return m.goalItem.wait.id, m.goalItem.wait.title, m.goalItem.wait.id != ""
+	case screenItem:
+		return m.item.wait.id, m.item.wait.title, m.itemWalks() && m.item.wait.id != ""
+	}
+	return "", "", false
+}
+
+// editStart is E: a prompt holding the title of the item here.
+func (m *tuiModel) editStart() {
+	id, title, ok := m.editTarget()
+	if !ok {
+		m.notice = "select a goal or a task to retitle"
+		return
+	}
+	m.create = tuiCreate{mode: createTitle, edit: true, id: id, old: title, title: title}
+}
+
 func (m *tuiModel) createKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	c := &m.create
 	c.err = ""
@@ -144,6 +176,10 @@ func (m *tuiModel) createKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			if err := api.ValidateText("TITLE", *text); err != nil {
 				c.err = tuiSafeText(err.Error())
+				return m, nil
+			}
+			if c.edit && *text == c.old {
+				c.err = "No change"
 				return m, nil
 			}
 			c.mode = createConfirm
@@ -183,6 +219,12 @@ func (m *tuiModel) sendCreate() tea.Cmd {
 	c := &m.create
 	c.mode, c.err = createSending, ""
 	src, ctx, req := m.src, m.ctx, m.createRequest()
+	if c.edit {
+		id, title := c.id, c.title
+		return func() tea.Msg {
+			return tuiCreateMsg{id: id, err: src.retitle(ctx, id, title)}
+		}
+	}
 	return func() tea.Msg {
 		id, err := src.create(ctx, req)
 		return tuiCreateMsg{id: id, err: err}
@@ -201,6 +243,9 @@ func (m *tuiModel) createRequest() api.NewWorkRequest {
 // createCommand is the command that does what the confirm says.
 func (m *tuiModel) createCommand() string {
 	c := m.create
+	if c.edit {
+		return "utena work edit " + c.id + " --title " + tuiShellQuote(c.title)
+	}
 	if c.goal {
 		return "utena work new " + tuiShellQuote(c.title) + " -p " + c.project
 	}
@@ -214,7 +259,15 @@ func (m *tuiModel) createReply(msg tuiCreateMsg) tea.Cmd {
 	}
 	if msg.err != nil {
 		c.mode, c.err = createTitle, "Not made: "+tuiSafeText(msg.err.Error())
+		if c.edit {
+			c.err = "Not changed: " + tuiSafeText(msg.err.Error())
+		}
 		return nil
+	}
+	if c.edit {
+		*c = tuiCreate{}
+		m.notice = "retitled " + msg.id
+		return m.fetch()
 	}
 	*c = tuiCreate{focus: msg.id}
 	m.filter = ""
@@ -254,8 +307,11 @@ func (m *tuiModel) focusCreated() {
 func (m *tuiModel) createLine(p palette) string {
 	c := m.create
 	what := "new task under " + c.parent + ": "
+	if c.edit {
+		what = "title of " + c.id + ": "
+	}
 	body, post := c.title, "▏  ⏎ review  esc cancel"
-	if c.goal {
+	if c.goal && !c.edit {
 		what = "new goal in " + c.project + ": "
 		if c.project == "" {
 			what = "new goal: "
@@ -285,7 +341,12 @@ func (m *tuiModel) viewCreateConfirm(p palette, w, bh int) []string {
 	add := func(s string) {
 		lines = append(lines, tuiWrap(s, bw-4)...)
 	}
-	if c.goal {
+	if c.edit {
+		add("Change the title of " + c.id + " from:")
+		add(c.old)
+		lines = append(lines, "")
+		add("to:")
+	} else if c.goal {
 		add("A new goal in " + c.project + ":")
 	} else {
 		add("A new task under " + c.parent + " (" + c.parentTitle + "):")
@@ -297,15 +358,18 @@ func (m *tuiModel) viewCreateConfirm(p palette, w, bh int) []string {
 		lines = append(lines, p.fg(p.accent).Render(l))
 	}
 	lines = append(lines, "")
-	if c.mode == createSending {
-		add("Making it…")
-	} else {
+	switch {
+	case c.mode == createSending:
+		add("Sending…")
+	case c.edit:
+		add("y sends it, esc goes back.")
+	default:
 		add("It is yours to approve unless you say otherwise later. y makes it, esc goes back.")
 	}
 	if c.err != "" {
 		lines = append(lines, "", p.fg(p.err).Render(c.err))
 	}
-	box := tuiBox(p, "Make it?", "", lines, bw, len(lines)+2, p.accent)
+	box := tuiBox(p, map[bool]string{true: "Change the title?", false: "Make it?"}[c.edit], "", lines, bw, len(lines)+2, p.accent)
 	out := make([]string, 0, bh)
 	for range max((bh-len(box))/2, 0) {
 		out = append(out, "")

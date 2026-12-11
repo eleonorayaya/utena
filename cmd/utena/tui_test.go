@@ -74,26 +74,28 @@ func tuiFixture() api.WorkListResponse {
 }
 
 type tuiFake struct {
-	docs      map[string][]byte
-	docErrs   map[string]error
-	reads     []string
-	ctxs      []context.Context
-	lists     int
-	shows     []string
-	list      api.WorkListResponse
-	listErr   error
-	showFn    func(id string) (api.WorkShowResponse, error)
-	answers   [][3]string
-	answerFn  func(id, answer, text string) error
-	opens     []string
-	openErr   error
-	edits     [][2]string
-	editMsg   tuiEditMsg
-	noteOps   []string
-	creates   []api.NewWorkRequest
-	createID  string
-	createErr error
-	noteErr   error
+	docs       map[string][]byte
+	docErrs    map[string]error
+	reads      []string
+	ctxs       []context.Context
+	lists      int
+	shows      []string
+	list       api.WorkListResponse
+	listErr    error
+	showFn     func(id string) (api.WorkShowResponse, error)
+	answers    [][3]string
+	answerFn   func(id, answer, text string) error
+	opens      []string
+	openErr    error
+	edits      [][2]string
+	editMsg    tuiEditMsg
+	noteOps    []string
+	creates    []api.NewWorkRequest
+	retitles   []string
+	retitleErr error
+	createID   string
+	createErr  error
+	noteErr    error
 	// agents is the state of each agent by workspace, as agent ls reads it; agentCalls is the workspaces asked.
 	agents     map[string]map[string]string
 	agentCalls []string
@@ -127,6 +129,10 @@ func (f *tuiFake) source() tuiSource {
 			}
 			f.noteOps = append(f.noteOps, op)
 			return f.noteErr
+		},
+		retitle: func(_ context.Context, id, title string) error {
+			f.retitles = append(f.retitles, id+" "+title)
+			return f.retitleErr
 		},
 		create: func(_ context.Context, req api.NewWorkRequest) (string, error) {
 			f.creates = append(f.creates, req)
