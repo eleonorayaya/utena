@@ -1,9 +1,9 @@
-version: 1.2.1
+version: 1.2.2
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -46,7 +46,7 @@ description: Take, note, finish, create, assign, hand over and watch utena work 
 
 # utena work: take, note, finish, create, assign, hand over
 
-Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts. `utena work brief ID` adds its goal, parents and what it follows. Notes say only what is new.
+Work is items on the utena server: a goal holds tasks, a task can hold subtasks. `utena work ls` shows open goals and tasks as a tree. Filters: `-p PROJECT`, `--tag TAG` (repeatable), `--state open|ready|blocked|done|closed|all` (default `open`; `done` waits for its approver and shows as `approval`), `--assignee me`. At most 100 items print: add `-p` or `--tag`. `utena work show ID` shows one item: notes, close reason, tasks, artifacts. `utena work brief ID` adds its goal, parents, after items. Notes say only what is new.
 
 ## First: who you are
 - `UTENA_WORKSPACE` and `UTENA_AGENT` set: utena started you; WS is `$UTENA_WORKSPACE`, you are `$UTENA_AGENT` and `work` commands act as you; your agent is `$UTENA_WORKSPACE.$UTENA_AGENT`. One variable alone: exit 2. `UTENA_AGENT_TOKEN` proves it to the server: your harness sets it, so leave it alone.
@@ -68,7 +68,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until it closes. One line, at most 255 characters. End your turn with the wait id and what you asked; don't poll. A review by a person is not a wait: attach and `work done`.
 
 ## Create and split
-- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id: capture it from stdout only (never `2>&1`); on a non-zero exit stop, never use an empty id. The approver defaults to you and is set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` waits for that item. Change later with `utena work edit ID --after ID`, `--no-after ID` or `--title 'TEXT'`.
+- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id: capture it from stdout only (never `2>&1`); on a non-zero exit stop, never use an empty id. The approver defaults to you and is set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` waits for that item. `--description`, `--acceptance` are multi-line; `utena work edit ID` takes them, `--title`, `--after`.
 - Requirements and feedback about work live only in items, as notes or artifacts on the item they fit best. Record feedback when given; if no item fits, create one. A note holds the content alone, in first person: no "the user said".
 - State and dependencies live in the structure (`--after`, waits, status), never in notes or tags.
 - `utena work tag ID TAG` adds a tag (`--rm` removes).

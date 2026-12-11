@@ -161,10 +161,10 @@ func validateProject(cmd *cobra.Command, step, project string) error {
 
 func newWorkNew(e workCtx) *cobra.Command {
 	var c caller
-	var project, parent, approver string
+	var project, parent, approver, description, acceptance string
 	var after, tags, links []string
 	cmd := &cobra.Command{
-		Use:   "new TITLE (-p PROJECT [--after ID]... | --parent ID [--after ID]... [--tag TAG]...) [--approver P|none] [--link URL]...",
+		Use:   "new TITLE (-p PROJECT [--after ID]... | --parent ID [--after ID]... [--tag TAG]...) [--approver P|none] [--link URL]... [--description TEXT] [--acceptance TEXT]",
 		Short: "Make a goal in a project, or a task under a goal (a subtask under a task)",
 		Args:  exactlyOne("TITLE"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -180,6 +180,9 @@ func newWorkNew(e workCtx) *cobra.Command {
 				return err
 			}
 			if err := validateLinkFlags(cmd, step, links...); err != nil {
+				return err
+			}
+			if err := validateBodyFlags(cmd, step, description, acceptance); err != nil {
 				return err
 			}
 			if cmd.Flags().Changed("project") {
@@ -204,7 +207,7 @@ func newWorkNew(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			made, err := id.client.NewWork(cmd.Context(), api.NewWorkRequest{Title: title, Project: project, Parent: parent, After: after, Tags: tags, Approver: approver, Links: links})
+			made, err := id.client.NewWork(cmd.Context(), api.NewWorkRequest{Title: title, Project: project, Parent: parent, After: after, Tags: tags, Approver: approver, Links: links, Description: description, Acceptance: acceptance})
 			if err != nil {
 				return repoFail(cmd, "work "+step, err)
 			}
@@ -219,7 +222,32 @@ func newWorkNew(e workCtx) *cobra.Command {
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "a tag for the task (repeatable)")
 	cmd.Flags().StringVar(&approver, "approver", "", "who approves it when done: me (the default), person:NAME, WORKSPACE.AGENT or none")
 	cmd.Flags().StringArrayVar(&links, "link", nil, "an http or https link to keep on the item (repeatable)")
+	cmd.Flags().StringVar(&description, "description", "", "what the item is and what it needs (several lines, up to 8000 bytes)")
+	cmd.Flags().StringVar(&acceptance, "acceptance", "", "what done looks like, for the approver to check (several lines, up to 8000 bytes)")
 	return cmd
+}
+
+// validateBodyFlags checks --description and --acceptance when they are given.
+func validateBodyFlags(cmd *cobra.Command, step, description, acceptance string) error {
+	for _, f := range []struct{ flag, what, text string }{{"description", "DESCRIPTION", description}, {"acceptance", "ACCEPTANCE", acceptance}} {
+		if cmd.Flags().Changed(f.flag) {
+			if err := api.ValidateBody(f.what, f.text); err != nil {
+				return workUsage(cmd, step, "--%s: %v", f.flag, err)
+			}
+		}
+	}
+	return nil
+}
+
+// printBody prints a description or acceptance text as a block, each line indented by indent.
+func printBody(out io.Writer, indent, label, text string) {
+	if text == "" {
+		return
+	}
+	printf(out, "%s%s:\n", indent, label)
+	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		printf(out, "%s  %s\n", indent, line)
+	}
 }
 
 func printTime(out io.Writer, label string, at *time.Time, now time.Time) {
@@ -571,6 +599,8 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 		}
 		printf(out, "after: %s\n", strings.Join(after, ", "))
 	}
+	printBody(out, "", "description", it.Description)
+	printBody(out, "", "acceptance", it.Acceptance)
 	if it.Notes != "" {
 		printf(out, "notes:\n")
 		for i, line := range api.NoteLines(it.Notes) {
@@ -761,15 +791,17 @@ func newWorkUntag(e workCtx) *cobra.Command {
 
 func newWorkEdit(e workCtx) *cobra.Command {
 	var c caller
-	var title string
+	var title, description, acceptance string
 	var after, noAfter, links, noLinks []string
 	cmd := &cobra.Command{
-		Use:   "edit ID [--title TITLE] [--after ID]... [--no-after ID]... [--link URL]... [--no-link URL]...",
-		Short: "Change the title of an item, what a task waits for, or its links",
+		Use:   "edit ID [--title TITLE] [--description TEXT] [--acceptance TEXT] [--after ID]... [--no-after ID]... [--link URL]... [--no-link URL]...",
+		Short: "Change the title, description or acceptance text of an item, what a task waits for, or its links",
 		Args:  exactlyOne("ID"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const step = "edit"
 			hasTitle := cmd.Flags().Changed("title")
+			hasDescription := cmd.Flags().Changed("description")
+			hasAcceptance := cmd.Flags().Changed("acceptance")
 			return e.simple(cmd, step, c, args[0], func(ctx context.Context, client *api.Client) error {
 				for _, dep := range noAfter {
 					if err := client.RemoveWorkAfter(ctx, args[0], dep); err != nil {
@@ -786,13 +818,28 @@ func newWorkEdit(e workCtx) *cobra.Command {
 						return err
 					}
 				}
+				if hasDescription || hasAcceptance {
+					var req api.WorkTextRequest
+					if hasDescription {
+						req.Description = &description
+					}
+					if hasAcceptance {
+						req.Acceptance = &acceptance
+					}
+					if err := client.SetWorkText(ctx, args[0], req); err != nil {
+						return err
+					}
+				}
 				if hasTitle {
 					return client.RetitleWork(ctx, args[0], title)
 				}
 				return nil
 			}, func() error {
-				if !hasTitle && len(after) == 0 && len(noAfter) == 0 && len(links) == 0 && len(noLinks) == 0 {
-					return workUsage(cmd, step, "at least one of --title, --after, --no-after, --link and --no-link is required")
+				if !hasTitle && !hasDescription && !hasAcceptance && len(after) == 0 && len(noAfter) == 0 && len(links) == 0 && len(noLinks) == 0 {
+					return workUsage(cmd, step, "at least one of --title, --description, --acceptance, --after, --no-after, --link and --no-link is required")
+				}
+				if err := validateBodyFlags(cmd, step, description, acceptance); err != nil {
+					return err
 				}
 				if err := validateLinkFlags(cmd, step, slices.Concat(links, noLinks)...); err != nil {
 					return err
@@ -808,6 +855,8 @@ func newWorkEdit(e workCtx) *cobra.Command {
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&title, "title", "", "the new title")
+	cmd.Flags().StringVar(&description, "description", "", "the new description (several lines, up to 8000 bytes)")
+	cmd.Flags().StringVar(&acceptance, "acceptance", "", "the new acceptance text (several lines, up to 8000 bytes)")
 	cmd.Flags().StringArrayVar(&after, "after", nil, "make the goal or task wait for this item (repeatable)")
 	cmd.Flags().StringArrayVar(&noAfter, "no-after", nil, "stop the goal or task waiting for this item (repeatable)")
 	cmd.Flags().StringArrayVar(&links, "link", nil, "add an http or https link to the item (repeatable)")

@@ -217,6 +217,7 @@ func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 		}
 	}
 	meta["creator"] = who
+	description, acceptance := c.str("description"), c.str("acceptance")
 	if title == "" || kind == "" {
 		return nil, c.refuse()
 	}
@@ -232,6 +233,12 @@ func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 	}
 	if len(deps) > 0 {
 		body["dependencies"] = deps
+	}
+	if description != "" {
+		body["description"] = description
+	}
+	if acceptance != "" {
+		body["acceptance_criteria"] = acceptance
 	}
 	out, err := a.send(ctx, http.MethodPost, "/issues", body, "")
 	if err != nil {
@@ -285,12 +292,14 @@ func (a *API) label(ctx context.Context, who string, c *call) ([]byte, error) {
 func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
 	title, claim, metadata, assign := c.str("title"), c.has("claim"), c.str("metadata"), c.has("assignee")
 	assignee, setNotes, notes := c.str("assignee"), c.has("notes"), c.str("notes")
+	description, acceptance := c.str("description"), c.str("acceptance")
 	if err := c.check(1); err != nil {
 		return nil, err
 	}
 	id := c.pos[0]
+	texts := description != "" || acceptance != ""
 	chosen := 0
-	for _, set := range []bool{claim, title != "", metadata != "", assign, setNotes} {
+	for _, set := range []bool{claim, title != "", metadata != "", assign, setNotes, texts} {
 		if set {
 			chosen++
 		}
@@ -308,6 +317,15 @@ func (a *API) update(ctx context.Context, who string, c *call) ([]byte, error) {
 		return nil, a.patch(ctx, who, id, object{"assignee": assignee})
 	case setNotes:
 		return nil, a.patch(ctx, who, id, object{"notes": notes})
+	case texts:
+		patch := object{}
+		if description != "" {
+			patch["description"] = description
+		}
+		if acceptance != "" {
+			patch["acceptance_criteria"] = acceptance
+		}
+		return nil, a.patch(ctx, who, id, patch)
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(metadata), &fields); err != nil || fields == nil {

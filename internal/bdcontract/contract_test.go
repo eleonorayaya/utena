@@ -583,3 +583,44 @@ func TestContract_AWorkDirectoryWithBeadsAndNoGitRepositoryServesAfterPrepare(t 
 		return resp.StatusCode == http.StatusOK
 	})
 }
+
+// TestContract_DescriptionAndAcceptanceRoundTrip pins the bd keys and flags behind work new --description and
+// --acceptance and work edit: internal/work reads "description" and "acceptance_criteria" from show --json.
+func TestContract_DescriptionAndAcceptanceRoundTrip(t *testing.T) {
+	r := newRig(t)
+	const description = "The need.\nSecond line: - dash\n\nAfter a blank line."
+	const acceptance = "Done when x.\n- and y"
+	texts := func(id string) (map[string]any, bool) {
+		var items []map[string]any
+		require.NoError(t, json.Unmarshal([]byte(r.must(r.cliRun, "owner", "show", id, "--json", "--readonly")), &items))
+		require.Len(t, items, 1)
+		return items[0], true
+	}
+	goal := r.newID(r.cliRun, "owner", "create", "--title=Goal", "-t", "epic", "-l", "project:demo")
+	for name, run := range map[string]func(string, ...string) (string, error){"cli": r.cliRun, "api": r.apiRun} {
+		bare := r.newID(run, "owner", "create", "--title=Bare "+name, "-t", "task", "--parent", goal, "-l", "project:demo")
+		it, _ := texts(bare)
+		assert.NotContains(t, it, "description", name)
+		assert.NotContains(t, it, "acceptance_criteria", name)
+
+		both := r.newID(run, "owner", "create", "--title=Both "+name, "-t", "task", "--parent", goal, "-l", "project:demo", "--description="+description, "--acceptance="+acceptance)
+		it, _ = texts(both)
+		assert.Equal(t, description, it["description"], name)
+		assert.Equal(t, acceptance, it["acceptance_criteria"], name)
+
+		r.must(run, "owner", "update", both, "--description=- replaced\nsecond", "--acceptance=- new criteria")
+		it, _ = texts(both)
+		assert.Equal(t, "- replaced\nsecond", it["description"], name)
+		assert.Equal(t, "- new criteria", it["acceptance_criteria"], name)
+
+		r.must(run, "owner", "update", both, "--acceptance=only this")
+		it, _ = texts(both)
+		assert.Equal(t, "- replaced\nsecond", it["description"], name, "an update of one text leaves the other")
+		assert.Equal(t, "only this", it["acceptance_criteria"], name)
+
+		goalOnly := r.newID(run, "owner", "create", "--title=Goal "+name, "-t", "epic", "-l", "project:demo", "--acceptance="+acceptance)
+		it, _ = texts(goalOnly)
+		assert.Equal(t, acceptance, it["acceptance_criteria"], name)
+		assert.NotContains(t, it, "description", name)
+	}
+}

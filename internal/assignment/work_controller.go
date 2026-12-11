@@ -38,6 +38,7 @@ func (c *WorkController) Routes() chi.Router {
 	r.Post("/work/{id}/tags", c.AddTags)
 	r.Delete("/work/{id}/tags/{tag}", c.RemoveTag)
 	r.Post("/work/{id}/title", c.Retitle)
+	r.Post("/work/{id}/text", c.SetText)
 	r.Post("/work/{id}/links", c.EditLinks)
 	r.Post("/work/{id}/waits", c.Wait)
 	r.Post("/work/{id}/pause", c.Pause)
@@ -247,6 +248,18 @@ func (c *WorkController) Retitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.done(w, r, c.service.Retitle(r.Context(), who, chi.URLParam(r, "id"), req.Title))
+}
+
+func (c *WorkController) SetText(w http.ResponseWriter, r *http.Request) {
+	var req api.WorkTextRequest
+	if !c.decode(w, r, &req, "description and/or acceptance") {
+		return
+	}
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	c.done(w, r, c.service.SetText(r.Context(), who, chi.URLParam(r, "id"), req))
 }
 
 func (c *WorkController) Wait(w http.ResponseWriter, r *http.Request) {
