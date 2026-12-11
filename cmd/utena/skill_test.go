@@ -188,11 +188,44 @@ func TestSkillGuide_EveryCommandAndFlagExists(t *testing.T) {
 				if token == "--" {
 					break
 				}
+				token = flagToken(token)
 				if strings.HasPrefix(token, "-") && !hasFlag(ref.cmd, token) {
 					t.Errorf("%s: %q: %s has no flag %s", skillName(s), ref.span, ref.cmd.CommandPath(), token)
 				}
 			}
 		}
+	}
+}
+
+// flagToken strips the brackets and dots a usage line puts around a flag: "[--timeout" and "[--no-wait]" are the flags --timeout and --no-wait.
+func flagToken(token string) string {
+	return strings.TrimRight(strings.TrimLeft(token, "["), "].")
+}
+
+func TestFlagToken_ReadsBracketedOptionalFlags(t *testing.T) {
+	t.Parallel()
+
+	root := skillRoot()
+	send, _, err := root.Find([]string{"agent", "send"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for token, want := range map[string]bool{"[--no-wait]": true, "[--no-wait": true, "--no-wait": true, "[--timeout": false, "[--timeout]": false, "[--tag]...": false, "[-x]": false} {
+		if got := hasFlag(send, flagToken(token)); got != want {
+			t.Errorf("%s: hasFlag = %v, want %v", token, got, want)
+		}
+	}
+	text := "Run `utena agent send WS.NAME 'M' [--nosuchflag]`."
+	found := false
+	for _, ref := range guideRefs(root, text) {
+		for _, token := range ref.rest {
+			if f := flagToken(token); strings.HasPrefix(f, "-") && !hasFlag(ref.cmd, f) {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Error("a bracketed flag that does not exist is not caught")
 	}
 }
 
@@ -223,6 +256,7 @@ func TestSkillGuide_BareFlagSpansAreFlagsOfSomeCommand(t *testing.T) {
 				continue
 			}
 			for _, tok := range splitSpan(m[1]) {
+				tok.text = flagToken(tok.text)
 				if strings.HasPrefix(tok.text, "-") && !tok.quoted && !anyFlag(root, tok.text) && !slices.Contains(otherProgramFlags, tok.text) {
 					t.Errorf("%s: the span %q has %s, which no command has", skillName(s), m[1], tok.text)
 				}
