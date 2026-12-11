@@ -17,6 +17,18 @@ not json
 `
 	require.Equal(t, "All done.\n\nPR: x", lastClaudeReply(transcript))
 	require.Empty(t, lastClaudeReply(""))
+	// The last turn ended on a tool call: an earlier turn's text is not its reply.
+	require.Empty(t, lastClaudeReply(`{"type":"user","message":{"content":"one"}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"earlier"}]}}
+{"type":"user","message":{"content":[{"type":"text","text":"two"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}
+`))
+	// A tool result is not a prompt: the text before it belongs to the same turn.
+	require.Equal(t, "same turn", lastClaudeReply(`{"type":"user","message":{"content":"go"}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"same turn"},{"type":"tool_use","name":"Bash"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}
+`))
 	require.Empty(t, lastClaudeReply(`{"type":"user","message":{"content":"go"}}`))
 }
 

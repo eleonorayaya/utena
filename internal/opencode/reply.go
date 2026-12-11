@@ -6,8 +6,9 @@ import (
 	"strings"
 )
 
-// LastReply is the text of the last assistant message of the most recently updated root session:
-// the final message of the agent's turn. It is empty when there is none.
+// LastReply is the text of the last assistant message of the most recently updated root session
+// after its last user message: the final message of the agent's turn. It is empty when the turn
+// has none.
 func (c *Client) LastReply(ctx context.Context, port int) (string, error) {
 	var sessions []Session
 	if err := c.get(ctx, port, "/session", &sessions); err != nil {
@@ -36,6 +37,9 @@ func (c *Client) LastReply(ctx context.Context, port int) (string, error) {
 		return "", err
 	}
 	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Info.Role == "user" {
+			return "", nil
+		}
 		if messages[i].Info.Role != "assistant" {
 			continue
 		}
