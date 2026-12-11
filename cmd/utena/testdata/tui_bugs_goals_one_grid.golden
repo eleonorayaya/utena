@@ -1,12 +1,8 @@
  utena  Home  Goals                                                                                               14:33 
 GOALS  3 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▾ Bug goal                                                                                               2 Tasks open 
-›   ▾ Design the pages                                                                                                  
-      ⊘ Throwaway task                                                                                                  
-      ● Draw the sketch                                                                                        designer 
-    ⊘ Build the pages                                                                                                   
-  · Plain goal                                                                                                          
-  · Marked goal                                                                                                         
+›   Bug goal                                                                                       ready · 2 Tasks open 
+    Plain goal                                                                                                 no tasks 
+    Marked goal                                                                                                no tasks 
 
 
 
@@ -32,4 +28,8 @@ GOALS  3 ───────────────────────�
 
 
 
- ↑↓ move • ⏎ open • space expand • n Home • / filter • r refresh • ? help • q quit
+
+
+
+
+ ↑↓ move • ⏎ open • t new task • G new goal • E edit title • X cancel • n Home • / filter • r refresh • ? help • q quit
