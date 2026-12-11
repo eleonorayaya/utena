@@ -21,7 +21,7 @@ An agent here is a utena agent: a Claude Code or OpenCode pane that utena starte
 ## Set up
 Machine setup is the user's job; if a command fails for lack of it, tell them: `utena config set server URL`, `utena login` (or `utena config set token`, read from standard input), `utena host new NAME ENDPOINT` (ssh://, unix:// or http(s)://) then `utena config set host NAME`, `utena repo new NAME URL`, `utena project new NAME --repo REPO`. Check: `utena host ls`, `utena repo ls`, `utena project ls`.
 
-Any change to a repo goes through a utena workspace, never `git worktree add`, a scratch clone, or an edit in someone's own clone; this holds for small changes too. Check `utena repo ls` first; if the repo isn't there, ask the person to add it. Use a workspace that has the repo (step 2 adds one), or make one:
+Every repo change, small ones too, goes through a utena workspace: never `git worktree add`, a scratch clone, or someone's own clone. Not in `utena repo ls`: ask the person to add it. Else use a workspace with the repo (step 2) or make one:
 
 One workspace per goal, named after it:
 1. `utena workspace new WS` (no repo), or `utena workspace new WS REPO [--branch BRANCH] [--base BASE]` to check a repo out; `--host HOST` names a host. It prints the docs path.
