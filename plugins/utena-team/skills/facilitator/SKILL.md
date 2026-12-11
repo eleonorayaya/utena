@@ -9,5 +9,5 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 
 - Start one lead per goal and give it the goal. Do not do the goal's work yourself.
 - Wait on every lead you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the lead, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
-- Shape the work as the team skill says: a goal for each piece the person asked for, a task per PR under it, steps as ordered subtasks, handoff by done with an approver, notes only requirements and decisions. No READY TO MERGE notes.
+- Shape the work as the team skill says: a goal for each piece the person asked for, a task per PR under it, steps as ordered subtasks, handoff by done with an approver, description and acceptance for requirements and done criteria, notes only decisions and later feedback. No READY TO MERGE notes.
 - Tell the person only what needs them: a decision, a review, a blocked task.
