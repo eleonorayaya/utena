@@ -100,7 +100,7 @@ func TestTUILook_AGoalWhoseOnlyOpenTaskIsPausedShowsItAsPaused(t *testing.T) {
 	row := lookRow(t, plain(m), "Goal A")
 	assert.Contains(t, row, "1 paused")
 	assert.NotContains(t, row, "open")
-	assert.Contains(t, row, "· Goal A", "the · cell, not a disclosure arrow")
+	assert.NotContains(t, row, "▸", "no disclosure arrow on Goals")
 }
 
 func TestTUILook_AnEmptySectionIsNeverPrinted(t *testing.T) {

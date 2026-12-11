@@ -79,7 +79,7 @@ func (s *Server) Defaults() {
 	s.DatabaseTimeout = "5s"
 	s.DatabaseMaxConnections = "4"
 	s.ShutdownTimeout = "10s"
-	s.Permissions = PermissionsLog
+	s.Permissions = PermissionsEnforce
 }
 
 func registerFlags(fs *pflag.FlagSet, settings []setting) {

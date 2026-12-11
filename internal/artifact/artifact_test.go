@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/artifact"
+	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/server"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 )
@@ -34,11 +35,12 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
+	// The items here are made without the event grants a real create writes, so this pins log mode: the checks themselves are tested in internal/e2e, in both modes.
 	db := testsupport.NewMigratedDB(t)
 	w := testsupport.NewWork(t)
 	objects := artifact.NewFakeObjects()
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, testsupport.Controllers(db, logger, w.Client, objects)...))
+	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, testsupport.ControllersWith(db, logger, w.Client, objects, grant.ModeLog)...))
 	t.Cleanup(srv.Close)
 	c := api.NewClient(srv.URL, testsupport.HTTPClient(srv.URL), testsupport.PatientTimeout, testsupport.PatientTimeout)
 	ctx := context.Background()
