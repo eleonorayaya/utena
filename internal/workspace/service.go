@@ -46,6 +46,19 @@ type Service struct {
 	limit  time.Duration
 	api    *api.Client
 	local  Local
+	// StuckAfter is how long a silent pane may stay silent before a turn is called stuck.
+	// Zero is DefaultStuck; a negative value turns the check off. Tests set it to run fast.
+	StuckAfter time.Duration
+}
+
+func (s *Service) stuckAfter() time.Duration {
+	switch {
+	case s.StuckAfter == 0:
+		return DefaultStuck
+	case s.StuckAfter < 0:
+		return 0
+	}
+	return s.StuckAfter
 }
 
 func NewService(client *rex.Client, files Files, suffix func() string, limit time.Duration, utena *api.Client, local Local) *Service {

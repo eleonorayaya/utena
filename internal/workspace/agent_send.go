@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -28,7 +27,10 @@ const (
 )
 
 type FollowOptions struct {
-	For   time.Duration
+	For time.Duration
+	// NoWait types and submits the text, then returns once the confirm window has seen the turn start.
+	NoWait bool
+	// Stuck is set from the service, not by callers.
 	Stuck time.Duration
 }
 
@@ -70,7 +72,7 @@ func (t Turn) Lines() []string {
 		}
 		lines = append(lines, "msg: "+msg)
 	}
-	if t.Typed != "" && (t.State == "timeout" || t.State == "stuck" || t.State == "blocked") {
+	if t.Typed != "" && (t.State == "timeout" || t.State == "stuck" || t.State == "blocked" || t.State == "sent") {
 		lines = append(lines, "typed: "+t.Typed)
 	}
 	return lines
@@ -91,17 +93,15 @@ type follower struct {
 	pane   agentPane
 	typed  string
 	busy   bool
+	// dialog is set after text was typed into a dialog: the next status record is the result.
+	dialog bool
 }
 
 func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
 	if prompt == "" {
 		return Turn{}, usageError("PROMPT must not be empty")
 	}
-	return s.followAgent(ctx, server, ws, name, "send", prompt, true, opts)
-}
-
-func (s *Service) WaitAgent(ctx context.Context, server, ws, name string, opts FollowOptions) (Turn, error) {
-	return s.followAgent(ctx, server, ws, name, "wait", "", false, opts)
+	return s.followAgent(ctx, server, ws, name, prompt, opts)
 }
 
 func (f *follower) deadlineHit() bool {
@@ -164,7 +164,9 @@ func (f *follower) fail(during string, err error) (Turn, error) {
 	return Turn{}, err
 }
 
-func (s *Service) followAgent(parent context.Context, server, ws, name, step, prompt string, send bool, opts FollowOptions) (Turn, error) {
+func (s *Service) followAgent(parent context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
+	const step = "send"
+	opts.Stuck = s.stuckAfter()
 	if !namePattern.MatchString(ws) {
 		return Turn{}, usageError("WS %q must match %s", ws, namePattern)
 	}
@@ -180,9 +182,7 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 		defer cancel()
 	}
 	f := &follower{svc: s, parent: parent, ctx: ctx, opts: opts}
-	if send {
-		f.typed = "no"
-	}
+	f.typed = "no"
 
 	kind, err := s.rowKind(ctx, ws, name)
 	if err != nil {
@@ -230,7 +230,7 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 
 	if kind == "opencode" {
 		f.pane = agentPane{target: target, id: id, stream: stream}
-		return f.followOpenCode(ws, name, prompt, send)
+		return f.followOpenCode(ws, name, prompt)
 	}
 
 	records, err := s.client.ProgramStatus(ctx, target, id)
@@ -239,32 +239,39 @@ func (s *Service) followAgent(parent context.Context, server, ws, name, step, pr
 	}
 	root, ok := rex.Root(records)
 	if !ok {
-		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send/wait can't tell when its turn ends. A parked agent wakes by itself and shows unknown in agent ls. If %s is not parked and agent ls shows it unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
+		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send can't tell when its turn ends. A parked agent wakes by itself and shows unknown in agent ls. If %s is not parked and agent ls shows it unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
 	}
 	f.pane = agentPane{target: target, id: id, stream: stream, root: root}
-	if send {
-		return f.sendTurn(name, prompt)
-	}
-	if root.State != "working" {
-		return turnOf(root)
-	}
-	return f.follow(false)
+	return f.sendTurn(prompt)
 }
 
-func (f *follower) sendTurn(name, prompt string) (Turn, error) {
-	root := f.pane.root
-	if root.State == "blocked" {
-		detail := strings.TrimSpace(root.Kind + " " + root.Msg)
-		return Turn{}, &Error{Code: ExitBusy, Err: fmt.Errorf("send: %s is blocked: %s", name, detail)}
+// answer types text, exactly as given and without Enter, into the dialog a blocked agent shows,
+// then follows what comes after it.
+func (f *follower) answer(text string) (Turn, error) {
+	if err := f.svc.client.Send(f.parent, f.pane.target, f.pane.id, text); err != nil {
+		return Turn{}, classifyStep("send", err)
 	}
+	f.typed = "unconfirmed"
+	f.dialog = true
+	return f.follow(true)
+}
+
+func (f *follower) sendTurn(prompt string) (Turn, error) {
+	root := f.pane.root
 	if f.deadlineHit() {
 		return f.timeout(""), nil
+	}
+	if root.State == "blocked" {
+		return f.answer(prompt)
 	}
 	if err := f.submit(prompt); err != nil {
 		return Turn{}, err
 	}
 	if root.State == "working" {
 		f.busy = true
+		if f.opts.NoWait {
+			return Turn{State: "sent", Typed: f.typed}, nil
+		}
 		turn, err := f.follow(false)
 		if err != nil {
 			return turn, err
@@ -321,7 +328,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 		confirmBy = time.Now().Add(window)
 	}
 	var p *poller
-	if f.opts.Stuck > 0 {
+	if f.opts.Stuck > 0 && !f.opts.NoWait {
 		interval := pollInterval(f.opts.Stuck)
 		p = &poller{interval: interval, next: time.Now().Add(interval)}
 	}
@@ -330,6 +337,9 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 			return f.timeout(""), nil
 		}
 		if !started && !time.Now().Before(confirmBy) {
+			if f.opts.NoWait {
+				return Turn{State: "sent", Typed: f.typed}, nil
+			}
 			return Turn{}, f.unconfirmed(window)
 		}
 		eventCtx := f.ctx
@@ -377,8 +387,19 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 				if !started {
 					started = true
 					f.typed = "yes"
+					if f.opts.NoWait {
+						return Turn{State: "sent", Typed: f.typed}, nil
+					}
 				}
 				continue
+			}
+			if !started && f.dialog {
+				// The dialog took the text and ended the turn, or showed another dialog.
+				f.typed = "yes"
+				if f.opts.NoWait {
+					return Turn{State: "sent", Typed: f.typed}, nil
+				}
+				started = true
 			}
 			if started {
 				turn, err := turnOf(rex.Record{State: event.State, Kind: event.StatusKind, Msg: event.Msg})

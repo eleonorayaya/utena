@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 
@@ -22,31 +23,32 @@ func (e *AssignRefused) Unwrap() error { return e.Err }
 // before its pane starts, so a prompt typed at launch finds the task already assigned. A refused
 // assignment does not stop the launch: the agent runs and RunAgent returns *AssignRefused. If the
 // pane then fails to start, the assignment is released through claims before the row is forgotten.
-func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task string, kind Kind, opts LaunchOptions, tags []string, claims Claims) (string, error) {
+func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task string, kind Kind, opts LaunchOptions, tags []string, claims Claims, follow *FollowOptions) (string, *Turn, error) {
+	started := time.Now()
 	if err := kind.CheckOptions(opts); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	kind, err := s.bind(ctx, kind, server)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	target, err := s.preparePane(ctx, server, ws, name)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	if err := s.requireServer(); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if _, err := s.api.GetWorkspace(ctx, ws); err != nil {
 		if notFoundErr(err) {
-			return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("server: workspace %s is not on the utena server", ws)}
+			return "", nil, &Error{Code: ExitNoHost, Err: fmt.Errorf("server: workspace %s is not on the utena server", ws)}
 		}
-		return "", serverError("server", err)
+		return "", nil, serverError("server", err)
 	}
 
 	if err := kind.Prepare(ctx, s.client, target, ws); err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	conversation := kind.NewID()
@@ -55,7 +57,7 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 		req.ConversationID = &conversation
 	}
 	if _, err := s.api.AddAgent(ctx, ws, req); err != nil {
-		return "", serverError("server", err)
+		return "", nil, serverError("server", err)
 	}
 	var refused error
 	assigned := false
@@ -77,23 +79,93 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
-		return "", undo(classifyStep("start", err))
+		return "", nil, undo(classifyStep("start", err))
 	}
 	defer stream.Close()
 
 	script, scriptArgs := kind.Launch(ws, name, prompt, conversation, opts)
 	id, err := s.client.RunPane(ctx, target, name, script, scriptArgs)
 	if err != nil {
-		return "", undo(classifyStep("start", err))
+		return "", nil, undo(classifyStep("start", err))
 	}
 
 	waitCtx, cancel := context.WithTimeout(ctx, s.limit)
 	defer cancel()
 	pane := Pane{Target: target, ID: id, Events: stream, Prompt: prompt}
 	if err := kind.Ready(waitCtx, s.client, pane); err != nil {
-		return "", readyError(ctx, waitCtx, name, id, err)
+		if follow != nil && follow.For > 0 && ctx.Err() == nil && !time.Now().Before(started.Add(follow.For)) {
+			turn := Turn{State: "timeout", Msg: "no end of turn within " + follow.For.String() + " (during ready)"}
+			return name, &turn, refused
+		}
+		return "", nil, readyError(ctx, waitCtx, name, id, err)
 	}
-	return name, refused
+	if follow == nil || refused != nil {
+		return name, nil, refused
+	}
+	turn, err := s.followNew(ctx, started, ws, name, kind, agentPane{target: target, id: id, stream: stream}, *follow)
+	if err != nil {
+		return name, nil, err
+	}
+	return name, &turn, nil
+}
+
+// followNew follows the turn the launch prompt started, on the stream RunAgent subscribed before it
+// started the pane. The deadline runs from the start of RunAgent, so it covers the ready step too.
+func (s *Service) followNew(parent context.Context, started time.Time, ws, name string, kind Kind, pane agentPane, opts FollowOptions) (Turn, error) {
+	opts.Stuck = s.stuckAfter()
+	ctx := parent
+	if opts.For > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(parent, started.Add(opts.For))
+		defer cancel()
+	}
+	f := &follower{svc: s, parent: parent, ctx: ctx, opts: opts, pane: pane, typed: "yes"}
+	var turn Turn
+	var err error
+	if kind.Name() == "opencode" {
+		turn, err = f.followNewOpenCode(ws, name)
+	} else {
+		turn, err = f.followNewClaude()
+	}
+	turn.Typed = ""
+	return turn, err
+}
+
+func (f *follower) followNewClaude() (Turn, error) {
+	records, err := f.svc.client.ProgramStatus(f.ctx, f.pane.target, f.pane.id)
+	if err != nil {
+		return f.fail("status", classifyStep("status", err))
+	}
+	root, ok := rex.Root(records)
+	if !ok {
+		return Turn{}, &Error{Code: ExitCannotFollow, Err: errors.New("status: the agent reports no status; new can't tell when its turn ends")}
+	}
+	f.pane.root = root
+	switch root.State {
+	case "working":
+		return f.follow(false)
+	case "idle":
+		return f.follow(true)
+	}
+	return turnOf(root)
+}
+
+func (f *follower) followNewOpenCode(ws, name string) (Turn, error) {
+	fd, err := f.startFeed(ws, name)
+	if err != nil {
+		return Turn{}, err
+	}
+	if fd == nil {
+		return f.timeout("feed"), nil
+	}
+	defer fd.stop()
+	switch fd.initial.State {
+	case "working":
+		return f.feedFollow(fd, false)
+	case "idle":
+		return f.feedFollow(fd, true)
+	}
+	return feedTurn(fd.initial), nil
 }
 
 func (s *Service) undoRecord(ctx context.Context, target rex.Target, ws, name string, cause error) error {

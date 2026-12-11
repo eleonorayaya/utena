@@ -14,8 +14,8 @@ func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHo
 	var lt legacyTarget
 	var follow followFlags
 	cmd := &cobra.Command{
-		Use:   "send [--timeout DURATION] [--stuck DURATION] WS.NAME PROMPT",
-		Short: "Wait for an agent's current turn, give it work and wait until that turn ends, time runs out or it is stuck",
+		Use:   "send [--timeout DURATION] [--no-wait] WS.NAME PROMPT",
+		Short: "Give an agent work, or answer the dialog it is blocked on, and wait until the turn ends, it is blocked or stuck, or time runs out",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
 				return errors.New("WS.NAME and PROMPT are required")
@@ -40,68 +40,42 @@ func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHo
 		},
 	}
 	addLegacyTarget(cmd, &lt)
-	follow.register(cmd)
-	return cmd
-}
-
-func newAgentWait(service *workspace.Service, lookup hostLookup, claims *claimHook) *cobra.Command {
-	var lt legacyTarget
-	var follow followFlags
-	cmd := &cobra.Command{
-		Use:   "wait [--timeout DURATION] [--stuck DURATION] WS.NAME",
-		Short: "Wait until an agent's current turn ends",
-		Args:  exactlyOne("WS.NAME"),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			opts, err := follow.options(cmd)
-			if err != nil {
-				return err
-			}
-			ws, name, _, err := splitAgent(cmd, "wait", &lt, args)
-			if err != nil {
-				return err
-			}
-			server, err := lookup.serverOf(cmd, ws, &lt)
-			if err != nil {
-				return err
-			}
-			turn, err := service.WaitAgent(cmd.Context(), server, ws, name, opts)
-			return finishTurn(cmd, turn, err, claims, ws, name, "agent wait")
-		},
-	}
-	addLegacyTarget(cmd, &lt)
-	follow.register(cmd)
+	follow.register(cmd, true)
 	return cmd
 }
 
 type followFlags struct {
 	limit  time.Duration
 	oldFor time.Duration
-	stuck  time.Duration
+	noWait bool
 }
 
-func (f *followFlags) register(cmd *cobra.Command) {
+func (f *followFlags) register(cmd *cobra.Command, withFor bool) {
 	cmd.Flags().DurationVar(&f.limit, "timeout", 0, "give up after DURATION (default: no deadline)")
-	cmd.Flags().DurationVar(&f.oldFor, "for", 0, "renamed --timeout")
-	hideRenamedFlag(cmd, "for")
-	cmd.Flags().DurationVar(&f.stuck, "stuck", workspace.DefaultStuck, "give up when the pane shows no progress for DURATION (20 times that while a background process, subagent or running tool is registered); 0 turns it off")
+	if withFor {
+		cmd.Flags().DurationVar(&f.oldFor, "for", 0, "renamed --timeout")
+		hideRenamedFlag(cmd, "for")
+	}
+	cmd.Flags().BoolVar(&f.noWait, "no-wait", false, "return once the text is typed and the turn has started, without waiting for the turn to end")
 }
 
 func (f *followFlags) options(cmd *cobra.Command) (workspace.FollowOptions, error) {
 	name, limit := "--timeout", f.limit
-	if cmd.Flags().Changed("for") {
+	if cmd.Flags().Lookup("for") != nil && cmd.Flags().Changed("for") {
 		if cmd.Flags().Changed("timeout") {
 			return workspace.FollowOptions{}, errors.New("--for is now --timeout: give only --timeout")
 		}
 		warnRenamed(cmd, "--for", "--timeout")
 		name, limit = "--for", f.oldFor
 	}
-	if (cmd.Flags().Changed("timeout") || cmd.Flags().Changed("for")) && limit <= 0 {
+	timed := cmd.Flags().Changed("timeout") || (cmd.Flags().Lookup("for") != nil && cmd.Flags().Changed("for"))
+	if timed && limit <= 0 {
 		return workspace.FollowOptions{}, errors.New(name + " must be greater than zero")
 	}
-	if f.stuck < 0 {
-		return workspace.FollowOptions{}, errors.New("--stuck must not be negative")
+	if timed && f.noWait {
+		return workspace.FollowOptions{}, errors.New("--no-wait and " + name + " can't be combined: --no-wait does not wait")
 	}
-	return workspace.FollowOptions{For: limit, Stuck: f.stuck}, nil
+	return workspace.FollowOptions{For: limit, NoWait: f.noWait}, nil
 }
 
 func finishTurn(cmd *cobra.Command, turn workspace.Turn, err error, claims *claimHook, ws, name, step string) error {
@@ -111,12 +85,12 @@ func finishTurn(cmd *cobra.Command, turn workspace.Turn, err error, claims *clai
 	for _, line := range turn.Lines() {
 		printf(cmd.OutOrStdout(), "%s\n", line)
 	}
-	if turn.State == "blocked" && step == "agent send" {
+	if turn.State == "blocked" {
 		blocked := name + " is blocked"
 		if turn.Kind != "" {
 			blocked += " (" + turn.Kind + ")"
 		}
-		printf(cmd.ErrOrStderr(), "utena: %s: %s: read its screen (utena agent log %s.%s), answer it (utena agent answer %s.%s TEXT), then utena agent wait %s.%s\n", step, blocked, ws, name, ws, name, ws, name)
+		printf(cmd.ErrOrStderr(), "utena: %s: %s: read its screen (utena agent log %s.%s), then answer it with utena agent send %s.%s TEXT\n", step, blocked, ws, name, ws, name)
 	}
 	if turn.State == "stuck" && cmd.Context().Err() == nil {
 		tagged, markErr := claims.MarkStuck(cmd.Context(), ws, name, turn.Msg)
