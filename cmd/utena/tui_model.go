@@ -29,8 +29,10 @@ type tuiSource struct {
 	changeNote func(ctx context.Context, id string, n int, text *string) error
 	// addNote appends a note to an item.
 	addNote func(ctx context.Context, id, text string) error
-	open    func(ctx context.Context, url string) error
-	edit    func(ctx context.Context, editor, text string) tea.Cmd
+	// create is work new: it returns the id of what it made.
+	create func(ctx context.Context, req api.NewWorkRequest) (string, error)
+	open   func(ctx context.Context, url string) error
+	edit   func(ctx context.Context, editor, text string) tea.Cmd
 
 	artifacts    func(ctx context.Context, id string) ([]api.Artifact, error)
 	readArtifact func(ctx context.Context, a api.Artifact) ([]byte, error)
@@ -147,6 +149,8 @@ type tuiModel struct {
 	from     tuiScreen
 	item     tuiItem
 	goalItem tuiItem
+	// create is the goal or task being made (t and G).
+	create tuiCreate
 	// goalOnNotes is true while the Goal page's cursor is in NOTES; goalNote is the selected note (0-based).
 	goalOnNotes bool
 	goalNote    int
@@ -476,6 +480,7 @@ func (m *tuiModel) load(list api.WorkListResponse) tea.Cmd {
 	m.rowKeys, m.started = keys, true
 	m.loadErr = ""
 	m.syncCursors()
+	m.focusCreated()
 	var check tea.Cmd
 	switch m.screen {
 	case screenItem:
@@ -602,7 +607,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.answerReply(msg)
 	case tuiNoteMsg:
 		return m, m.noteEditReply(msg)
+	case tuiCreateMsg:
+		return m, m.createReply(msg)
 	case tea.PasteMsg:
+		m.createPaste(msg.Content)
 		if m.answerTyping() {
 			m.item.ans.add(msg.Content)
 		}
@@ -645,6 +653,9 @@ func (m *tuiModel) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.warning, m.notice, m.docErr, m.item.ans.err = "", "", "", ""
 	if m.filtering {
 		return m.filterKey(k)
+	}
+	if m.creating() {
+		return m.createKey(k)
 	}
 	if m.screen == screenDoc && m.doc.typing {
 		return m.docTypeKey(k)
@@ -727,6 +738,10 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		cur, ids = &m.goals, m.goalRowIDs()
 	}
 	switch {
+	case key.Matches(k, m.keys.newTask):
+		m.createStart(false)
+	case key.Matches(k, m.keys.newGoal):
+		m.createStart(true)
 	case key.Matches(k, m.keys.up):
 		cur.moveTo(cur.idx-1, ids)
 		m.touch()
@@ -788,6 +803,10 @@ func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	ids := taskIDs(m.visTasks())
 	notes := m.goalNoteCount()
 	switch {
+	case key.Matches(k, m.keys.newTask):
+		m.createStart(false)
+	case key.Matches(k, m.keys.newGoal):
+		m.createStart(true)
 	case key.Matches(k, m.keys.noteAdd):
 		return m, m.noteAddStart()
 	case key.Matches(k, m.keys.pause):

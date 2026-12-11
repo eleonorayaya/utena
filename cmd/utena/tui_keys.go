@@ -51,6 +51,8 @@ type tuiKeys struct {
 	visual     key.Binding
 	noteNext   key.Binding
 	notePrev   key.Binding
+	newTask    key.Binding
+	newGoal    key.Binding
 }
 
 func newTuiKeys() tuiKeys {
@@ -103,19 +105,21 @@ func newTuiKeys() tuiKeys {
 		visual:     key.NewBinding(key.WithKeys("V"), key.WithHelp("V", "mark a range, then m")),
 		noteNext:   key.NewBinding(key.WithKeys("]"), key.WithHelp("]n", "next note")),
 		notePrev:   key.NewBinding(key.WithKeys("["), key.WithHelp("[n", "previous note")),
+		newTask:    key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "new task")),
+		newGoal:    key.NewBinding(key.WithKeys("G"), key.WithHelp("G", "new goal")),
 	}
 }
 
 func (k tuiKeys) nowHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.docHalfUp, k.docHalfDn, k.open, k.filter}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.docHalfUp, k.docHalfDn, k.open, k.filter}, {k.newTask, k.newGoal}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) goalsHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.filter}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.filter}, {k.newTask, k.newGoal}, {k.toNow, k.toGoals, k.tab}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) goalHelp() [][]key.Binding {
-	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.docs, k.filter}, {k.noteAdd, k.editNote, k.removeNote, k.linkNext, k.pause}, {k.back, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
+	return [][]key.Binding{{k.up, k.down, k.open, k.toggle, k.docs, k.filter}, {k.newTask, k.newGoal}, {k.noteAdd, k.editNote, k.removeNote, k.linkNext, k.pause}, {k.back, k.toGoals}, {k.refresh, k.redraw, k.help, k.quit}}
 }
 
 func (k tuiKeys) itemHelp() [][]key.Binding {
