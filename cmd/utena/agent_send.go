@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -14,8 +13,8 @@ func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHo
 	var lt legacyTarget
 	var follow followFlags
 	cmd := &cobra.Command{
-		Use:   "send [--timeout DURATION] [--no-wait] WS.NAME PROMPT",
-		Short: "Give an agent work, or answer the dialog it is blocked on, and wait until the turn ends, it is blocked or stuck, or time runs out",
+		Use:   "send [--no-wait] WS.NAME PROMPT",
+		Short: "Give an agent work, or answer the dialog it is blocked on, and wait until the turn ends, it is blocked or stuck",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
 				return errors.New("WS.NAME and PROMPT are required")
@@ -23,10 +22,7 @@ func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHo
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts, err := follow.options(cmd)
-			if err != nil {
-				return err
-			}
+			opts := follow.options()
 			ws, name, rest, err := splitAgent(cmd, "send", &lt, args)
 			if err != nil {
 				return err
@@ -40,42 +36,20 @@ func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHo
 		},
 	}
 	addLegacyTarget(cmd, &lt)
-	follow.register(cmd, true)
+	follow.register(cmd)
 	return cmd
 }
 
 type followFlags struct {
-	limit  time.Duration
-	oldFor time.Duration
 	noWait bool
 }
 
-func (f *followFlags) register(cmd *cobra.Command, withFor bool) {
-	cmd.Flags().DurationVar(&f.limit, "timeout", 0, "give up after DURATION (default: no deadline)")
-	if withFor {
-		cmd.Flags().DurationVar(&f.oldFor, "for", 0, "renamed --timeout")
-		hideRenamedFlag(cmd, "for")
-	}
+func (f *followFlags) register(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.noWait, "no-wait", false, "return once the text is typed and the turn has started, without waiting for the turn to end")
 }
 
-func (f *followFlags) options(cmd *cobra.Command) (workspace.FollowOptions, error) {
-	name, limit := "--timeout", f.limit
-	if cmd.Flags().Lookup("for") != nil && cmd.Flags().Changed("for") {
-		if cmd.Flags().Changed("timeout") {
-			return workspace.FollowOptions{}, errors.New("--for is now --timeout: give only --timeout")
-		}
-		warnRenamed(cmd, "--for", "--timeout")
-		name, limit = "--for", f.oldFor
-	}
-	timed := cmd.Flags().Changed("timeout") || (cmd.Flags().Lookup("for") != nil && cmd.Flags().Changed("for"))
-	if timed && limit <= 0 {
-		return workspace.FollowOptions{}, errors.New(name + " must be greater than zero")
-	}
-	if timed && f.noWait {
-		return workspace.FollowOptions{}, errors.New("--no-wait and " + name + " can't be combined: --no-wait does not wait")
-	}
-	return workspace.FollowOptions{For: limit, NoWait: f.noWait}, nil
+func (f *followFlags) options() workspace.FollowOptions {
+	return workspace.FollowOptions{NoWait: f.noWait}
 }
 
 func finishTurn(cmd *cobra.Command, turn workspace.Turn, err error, claims *claimHook, ws, name, step string) error {

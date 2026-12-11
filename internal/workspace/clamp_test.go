@@ -13,9 +13,8 @@ func TestClampStatus_KeepsOneToFourAndTurnsEveryOtherStatusIntoFour(t *testing.T
 	}
 }
 
-func TestTurnExitCode_AStuckTurnExitsFiveLikeATimeoutAndAnUnfollowableOneExitsOne(t *testing.T) {
+func TestTurnExitCode_AStuckTurnExitsFiveAndAnUnfollowableOneExitsOne(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, 5, Turn{State: "stuck"}.ExitCode())
-	assert.Equal(t, 5, Turn{State: "timeout"}.ExitCode())
 	assert.Equal(t, 1, ExitCannotFollow)
 }

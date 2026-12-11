@@ -117,20 +117,6 @@ func countLines(s string) int {
 	return n
 }
 
-func TestAgentSendWait_OnlyAStuckTurnCallsBd(t *testing.T) {
-	t.Run("timeout", func(t *testing.T) {
-		c := newClaimsWorld(t, "host-a", "host-a")
-		c.agents("a1")
-		tw := newTimeoutWorld("working", appClaude, e2Screen)
-
-		code, stdout, stderr := c.stuckRun(tw, "send", "--timeout", "300ms", "--stuck", "0")
-
-		assert.Equal(t, 5, code, stderr)
-		assert.NotContains(t, stdout, "stuck")
-		assert.Empty(t, c.args())
-	})
-}
-
 func TestAgentSendWait_ACancelledCommandSkipsTheMarking(t *testing.T) {
 	c := newClaimsWorld(t, "host-a", "host-a")
 	c.agents("a1")
