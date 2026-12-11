@@ -62,7 +62,6 @@ func TestRenamedFlags_TheOldFlagsAreHiddenFromHelp(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct{ sub, old string }{
 		"send": {"send", "--for"},
-		"wait": {"wait", "--for"},
 		"park": {"park", "--then"},
 	}
 	for name, tc := range tests {
@@ -70,7 +69,7 @@ func TestRenamedFlags_TheOldFlagsAreHiddenFromHelp(t *testing.T) {
 		require.Equal(t, 0, code, name+": "+stderr)
 		assert.NotContains(t, stdout, tc.old, name)
 	}
-	for _, sub := range []string{"send", "wait"} {
+	for _, sub := range []string{"send"} {
 		_, stdout, _ := runWithEnv(t, envWith(t, nil), "agent", sub, "--help")
 		assert.Contains(t, stdout, "--timeout", sub)
 	}
@@ -79,13 +78,7 @@ func TestRenamedFlags_TheOldFlagsAreHiddenFromHelp(t *testing.T) {
 func TestAgentSendWait_ForIsAHiddenAliasOfTimeout(t *testing.T) {
 	t.Parallel()
 	tw := newTimeoutWorld("working", appClaude, nil)
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--for", "300ms", "--stuck", "0")...)
-	assert.Equal(t, 5, code, stderr)
-	assert.Equal(t, "timeout\nmsg: no end of turn within 300ms\n", stdout)
-	assert.Equal(t, "utena: --for is now --timeout\n", stderr)
-
-	tw = newTimeoutWorld("working", appClaude, nil)
-	code, _, stderr = tw.run(t, "send", subArgs("send", "--for", "300ms", "--stuck", "0")...)
+	code, _, stderr := tw.run(t, "send", subArgs("send", "--for", "300ms", "--stuck", "0")...)
 	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "utena: --for is now --timeout\n", stderr)
 }
@@ -94,7 +87,7 @@ func TestAgentSendWait_ForAndTimeoutTogetherOrAZeroForExitTwo(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"--for", "1s", "--timeout", "1s"}, {"--for", "0"}, {"--for", "-1s"}} {
 		tw := newTimeoutWorld("idle", appClaude, nil)
-		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", args...)...)
+		code, stdout, stderr := tw.run(t, "send", subArgs("send", args...)...)
 		assert.Equal(t, 2, code, "%v: %s", args, stderr)
 		assert.Empty(t, stdout)
 	}

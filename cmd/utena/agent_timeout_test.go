@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -26,10 +25,6 @@ const (
 
 func appRecord(state, app string) string {
 	return fmt.Sprintf(`{"id":"","state":%q,"app":%q}`, state, app)
-}
-
-func appRecordWith(state, app, kind, msg string) string {
-	return fmt.Sprintf(`{"id":"","state":%q,"app":%q,"kind":%q,"msg":%q}`, state, app, kind, msg)
 }
 
 type timeoutWorld struct {
@@ -88,7 +83,7 @@ func runAgentWith(ctx context.Context, runner *rex.FakeRunner, sub string, args 
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
 	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
-	code := runWithEnvironment(ctx, append([]string{"agent", sub}, args...), &stdout, &stderr, svc, testEnv())
+	code := runWithStuck(ctx, append([]string{"agent", sub}, args...), &stdout, &stderr, svc, testEnv())
 	return code, stdout.String(), stderr.String()
 }
 
@@ -139,8 +134,8 @@ func otherScreen(i int) string {
 func TestAgentSendWait_BadForAndStuckExitTwoWithoutCallingRex(t *testing.T) {
 	t.Parallel()
 
-	for _, sub := range []string{"send", "wait"} {
-		for _, bad := range [][]string{{"--timeout", "0"}, {"--timeout", "-1s"}, {"--timeout", "x"}, {"--stuck", "-1s"}, {"--stuck", "x"}} {
+	for _, sub := range []string{"send"} {
+		for _, bad := range [][]string{{"--timeout", "0"}, {"--timeout", "-1s"}, {"--timeout", "x"}, {"--timeout", "1s", "--no-wait"}} {
 			tw := newTimeoutWorld("idle", appClaude, nil)
 			code, stdout, stderr := tw.run(t, sub, subArgs(sub, bad...)...)
 			assert.Equal(t, 2, code, "%s %v: %s", sub, bad, stderr)
@@ -155,13 +150,7 @@ func TestAgentSendWait_ForGivesTimeout(t *testing.T) {
 
 	for _, app := range []string{appClaude, appOther} {
 		tw := newTimeoutWorld("working", app, nil)
-		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--timeout", "300ms", "--stuck", "0")...)
-		assert.Equal(t, 5, code, stderr)
-		assert.Equal(t, "timeout\nmsg: no end of turn within 300ms\n", stdout)
-		assert.Equal(t, 0, tw.captureCount())
-
-		tw = newTimeoutWorld("working", app, nil)
-		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--timeout", "300ms", "--stuck", "0")...)
+		code, stdout, stderr := tw.run(t, "send", subArgs("send", "--timeout", "300ms", "--stuck", "0")...)
 		assert.Equal(t, 5, code, stderr)
 		assert.Equal(t, "timeout\nmsg: no end of turn within 300ms; the text is typed and waits behind the earlier turn: do not send it again\ntyped: unconfirmed\n", stdout)
 		assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
@@ -187,7 +176,7 @@ func TestAgentSendWait_ForCoversEveryStep(t *testing.T) {
 		{"capture", func(a []string) bool { c, _ := commandOf(a); return c == "capture" }},
 		{"events", nil},
 	}
-	for _, sub := range []string{"send", "wait"} {
+	for _, sub := range []string{"send"} {
 		for _, step := range steps {
 			tw := newTimeoutWorld("working", appClaude, nil)
 			if step.hits == nil {
@@ -222,7 +211,7 @@ func TestAgentSendWait_ForCoversEveryStep(t *testing.T) {
 func TestAgentSendWait_CancelledParentIsNotATimeout(t *testing.T) {
 	t.Parallel()
 
-	for _, sub := range []string{"send", "wait"} {
+	for _, sub := range []string{"send"} {
 		ctx, cancel := context.WithCancel(context.Background())
 		tw := newTimeoutWorld("working", appClaude, nil)
 		tw.hook = func(ctx context.Context, args []string) ([]byte, bool, error) {
@@ -296,18 +285,10 @@ func TestAgentSend_WaitsForTheEarlierTurnThenTypesOnce(t *testing.T) {
 			assert.Equal(t, 1, consumedAtSend, "%s %s: typed before the earlier turn's end event was read", app, tc.name)
 		}
 
-		tw := newTimeoutWorld("blocked", app, nil)
-		tw.status = statusReply(appRecordWith("blocked", app, "permission", "Allow?"))
-		code, stdout, stderr := tw.run(t, "send", subArgs("send")...)
-		assert.Equal(t, 1, code)
-		assert.Empty(t, stdout)
-		assert.Contains(t, stderr, "a1 is blocked: permission Allow?")
-		assert.Empty(t, tw.sent(), "a root that is blocked at the start-of-command read gets nothing typed")
-
-		tw = newTimeoutWorld("working", app, nil)
+		tw := newTimeoutWorld("working", app, nil)
 		tw.pushed = [][]byte{statusEvent(paneID, "", "blocked", "permission", "Allow?")}
-		code, stdout, _ = tw.run(t, "send", subArgs("send")...)
-		assert.Equal(t, 6, code)
+		code, stdout, stderr := tw.run(t, "send", subArgs("send")...)
+		assert.Equal(t, 6, code, stderr)
 		assert.Equal(t, "blocked\nkind: permission\nmsg: Allow?\ntyped: unconfirmed\n", stdout)
 		assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "))
 
@@ -334,7 +315,7 @@ func TestAgentSendWait_StuckWhenTheScreenStopsChanging(t *testing.T) {
 		{"other app: generic rule on an invented screen", appOther, otherScreen},
 	}
 	for _, tc := range tests {
-		for _, sub := range []string{"wait", "send"} {
+		for _, sub := range []string{"send"} {
 			t.Run(tc.name+"/"+sub, func(t *testing.T) {
 				t.Parallel()
 				tw := newTimeoutWorld("working", tc.app, tc.screen)
@@ -450,131 +431,21 @@ func TestAgentSend_BlockedAfterTheTurnStartedHasTypedYesAndTheHintWaitHasNone(t 
 	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "0")...)
 	assert.Equal(t, 6, code)
 	assert.Equal(t, "blocked\nkind: permission\nmsg: Allow?\ntyped: yes\n", stdout)
-	assert.Equal(t, "utena: agent send: a1 is blocked (permission): read its screen (utena agent log demo.a1), answer it (utena agent answer demo.a1 TEXT), then utena agent wait demo.a1\n", stderr)
-
-	tw = newTimeoutWorld("working", appClaude, nil)
-	tw.pushed = [][]byte{statusEvent(paneID, "", "blocked", "permission", "Allow?")}
-	code, stdout, stderr = tw.run(t, "wait", subArgs("wait", "--stuck", "0")...)
-	assert.Equal(t, 6, code)
-	assert.Equal(t, "blocked\nkind: permission\nmsg: Allow?\n", stdout)
-	assert.Empty(t, stderr)
-}
-
-func TestAgentWait_ProgressIsNotStuck(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name   string
-		app    string
-		screen func(int) string
-	}{
-		{"claude-code: tokens rising", appClaude, func(i int) string { return claudeWorking("✻", "30s", fmt.Sprint(91+i)) }},
-		{"claude-code: new output lines", appClaude, func(i int) string {
-			return strings.Repeat("tool output\n", i) + e3Screen(i)
-		}},
-		{"other app: generic rule on an invented screen, new output line", appOther, func(i int) string {
-			return strings.Repeat("output\n", i) + otherScreen(i)
-		}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			tw := newTimeoutWorld("working", tc.app, tc.screen)
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				assert.Eventually(t, func() bool { return tw.captureCount() >= 8 }, testsupport.PatientTimeout, time.Millisecond)
-				tw.proc.Push(statusEvent(paneID, "", "done", "", ""))
-			}()
-			code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "500ms")...)
-			<-done
-			assert.Equal(t, 0, code, stderr)
-			assert.Equal(t, "done\n", stdout)
-		})
-	}
-}
-
-func TestAgentSendWait_StateEventBeforeTheThresholdGivesTheNormalResult(t *testing.T) {
-	t.Parallel()
-
-	for _, app := range []string{appClaude, appOther} {
-		tw := newTimeoutWorld("working", app, e3Screen)
-		tw.pushed = [][]byte{statusEvent(paneID, "", "done", "", "")}
-		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "1h")...)
-		assert.Equal(t, 0, code, stderr)
-		assert.Equal(t, "done\n", stdout)
-	}
-}
-
-func TestAgentSendWait_StuckZeroNeverCaptures(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appClaude, e3Screen)
-	tw.pushed = [][]byte{statusEvent(paneID, "", "done", "", "")}
-	code, _, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "0")...)
-	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, 0, tw.captureCount())
-
-	tw = newTimeoutWorld("idle", appClaude, e3Screen)
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait")...)
-	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "idle\n", stdout)
-	assert.Equal(t, 0, tw.captureCount())
-	assert.Empty(t, callsOf(tw.runner, "capture"))
-}
-
-func TestAgentWait_ALatePollThatSeesAChangeIsNotStuck(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appClaude, func(i int) string {
-		if i == 0 {
-			return e3Screen(0)
-		}
-		return "changed\n" + e3Screen(0)
-	})
-	tw.hook = func(ctx context.Context, args []string) ([]byte, bool, error) {
-		if c, _ := commandOf(args); c == "capture" && tw.captureCount() == 1 {
-			select {
-			case <-time.After(300 * time.Millisecond):
-			case <-ctx.Done():
-			}
-		}
-		return nil, false, nil
-	}
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-	assert.Equal(t, 5, code, stderr)
-	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\n", stdout)
-	assert.GreaterOrEqual(t, tw.captureCount(), 4)
-}
-
-func TestAgentWait_ForWinsAgainstStuckWhenBothExpire(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appClaude, e3Screen)
-	tw.hook = func(ctx context.Context, args []string) ([]byte, bool, error) {
-		if c, _ := commandOf(args); c == "capture" && tw.captureCount() == 1 {
-			<-ctx.Done()
-			return []byte(e3Screen(0)), true, nil
-		}
-		return nil, false, nil
-	}
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--timeout", "200ms", "--stuck", "100ms")...)
-	assert.Equal(t, 5, code, stderr)
-	assert.Equal(t, "timeout\nmsg: no end of turn within 200ms\n", stdout)
+	assert.Equal(t, "utena: agent send: a1 is blocked (permission): read its screen (utena agent log demo.a1), then answer it with utena agent send demo.a1 TEXT\n", stderr)
 }
 
 func TestAgentSendWait_DefaultStuckIsTwelveMinutes(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, 12*time.Minute, workspace.DefaultStuck)
-	for _, sub := range []string{"send", "wait"} {
+	for _, sub := range []string{"send"} {
 		tw := newTimeoutWorld("idle", appClaude, nil)
 		ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 		code, stdout, _ := runAgentWith(ctx, tw.runner, sub, "--help")
 		cancel()
 		assert.Equal(t, 0, code)
-		assert.Contains(t, stdout, "--stuck duration")
-		assert.Contains(t, stdout, "(default 12m0s)")
+		assert.NotContains(t, stdout, "--stuck")
+		assert.Contains(t, stdout, "--no-wait")
 		assert.Empty(t, tw.runner.Calls())
 	}
 }
@@ -603,21 +474,6 @@ func fixtureStatus(t *testing.T, name, app string) string {
 	return strings.ReplaceAll(string(rex.Fixture(t, name)), "claude-code", app)
 }
 
-func isStatusRead(args []string) bool {
-	c, s := commandOf(args)
-	return c == "block" && s == "call"
-}
-
-func statusReads(tw *timeoutWorld) int {
-	n := 0
-	for _, call := range tw.runner.Calls() {
-		if isStatusRead(call) {
-			n++
-		}
-	}
-	return n
-}
-
 func TestAgentSendWait_WorkRunningWidensTheStuckLimitToTwentyTimesTheFlag(t *testing.T) {
 	t.Parallel()
 
@@ -626,16 +482,10 @@ func TestAgentSendWait_WorkRunningWidensTheStuckLimitToTwentyTimesTheFlag(t *tes
 		tw := newTimeoutWorld("working", appClaude, e3Screen)
 		tw.status = fixtureStatus(t, fixture, appClaude)
 		start := time.Now()
-		code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-		assert.Equal(t, 5, code, stderr)
-		assert.Equal(t, "stuck\n"+stuck2s+"\n", stdout, fixture)
-		assert.GreaterOrEqual(t, time.Since(start), 2*time.Second, "%s: stuck must not come at the flag's own 100ms", fixture)
-
-		tw = newTimeoutWorld("working", appClaude, e3Screen)
-		tw.status = fixtureStatus(t, fixture, appClaude)
-		code, stdout, stderr = tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
+		code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
 		assert.Equal(t, 5, code, stderr)
 		assert.Equal(t, "stuck\n"+stuck2s+"; the text is typed and waits behind the earlier turn: do not send it again\ntyped: unconfirmed\n", stdout, fixture)
+		assert.GreaterOrEqual(t, time.Since(start), 2*time.Second, "%s: stuck must not come at the flag's own 100ms", fixture)
 	}
 }
 
@@ -656,116 +506,4 @@ func TestAgentSend_ARootThatIsDoneWithAShellRunningGetsTheWiderLimitForThePrompt
 	code, stdout, stderr = tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
 	assert.Equal(t, 5, code, stderr)
 	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\ntyped: yes\n", stdout, "a root-only status keeps the flag's own limit")
-}
-
-func TestAgentWait_ARootThatIsWorkingWithNoOtherRecordIsStuckAtTheFlag(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appClaude, e3Screen)
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-	assert.Equal(t, 5, code, stderr)
-	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\n", stdout)
-}
-
-func TestAgentWait_AChangingScreenIsNeverStuckWhileWorkRuns(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appClaude, func(i int) string { return fmt.Sprintf("tick %d", i) })
-	tw.status = fixtureStatus(t, "status-bg-shell-turn-ended", appClaude)
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms", "--timeout", "700ms")...)
-	assert.Equal(t, 5, code, stderr)
-	assert.Equal(t, "timeout\nmsg: no end of turn within 700ms\n", stdout)
-}
-
-func TestAgentWait_AnotherAppKeepsTheFlagAndMakesNoSecondStatusRead(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appOther, otherScreen)
-	tw.status = fixtureStatus(t, "status-bg-shell-turn-ended", appOther)
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-	assert.Equal(t, 5, code, stderr)
-	assert.Equal(t, "stuck\nmsg: no progress on the pane for 100ms\n", stdout)
-	assert.Equal(t, 1, statusReads(tw), "only the start-of-command read")
-}
-
-func TestAgentWait_StuckZeroWithWorkRunningReadsStatusOnlyAtTheStart(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appClaude, e3Screen)
-	tw.status = fixtureStatus(t, "status-bg-shell-turn-ended", appClaude)
-	tw.pushed = [][]byte{statusEvent(paneID, "", "done", "", "")}
-	code, _, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "0")...)
-	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, 0, tw.captureCount())
-	assert.Equal(t, 1, statusReads(tw))
-}
-
-func TestAgentWait_AFailedStatusReadAtTheDecisionIsTheStatusStepNotStuck(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appClaude, e3Screen)
-	reads := 0
-	tw.hook = func(_ context.Context, args []string) ([]byte, bool, error) {
-		if isStatusRead(args) {
-			reads++
-			if reads > 1 {
-				return nil, true, errors.New("boom")
-			}
-		}
-		return nil, false, nil
-	}
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-	assert.Equal(t, 4, code, stderr)
-	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "status")
-
-	tw = newTimeoutWorld("working", appClaude, e3Screen)
-	reads = 0
-	tw.hook = func(ctx context.Context, args []string) ([]byte, bool, error) {
-		if isStatusRead(args) {
-			reads++
-			if reads > 1 {
-				<-ctx.Done()
-				return nil, true, ctx.Err()
-			}
-		}
-		return nil, false, nil
-	}
-	code, stdout, stderr = tw.run(t, "wait", subArgs("wait", "--stuck", "100ms", "--timeout", "500ms")...)
-	assert.Equal(t, 5, code, stderr)
-	assert.Contains(t, stdout, "(during status)")
-}
-
-func TestAgentWait_ARootThatIsDoneWithAShellRunningEndsAtOnceWithNoCapture(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("done", appClaude, e3Screen)
-	tw.status = fixtureStatus(t, "status-bg-shell-root-done", appClaude)
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "100ms")...)
-	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "done\n", stdout)
-	assert.Equal(t, 0, tw.captureCount())
-}
-
-func TestAgentWait_TheLimitFallsBackToTheFlagWhenTheWorkRecordGoesAway(t *testing.T) {
-	t.Parallel()
-
-	tw := newTimeoutWorld("working", appClaude, e3Screen)
-	tw.status = fixtureStatus(t, "status-bg-shell-turn-ended", appClaude)
-	reads := 0
-	tw.hook = func(_ context.Context, args []string) ([]byte, bool, error) {
-		if isStatusRead(args) {
-			reads++
-			// The start-of-command read and the first poll see the shell; later reads do not.
-			if reads > 2 {
-				return []byte(statusReply(appRecord("working", appClaude))), true, nil
-			}
-		}
-		return nil, false, nil
-	}
-	start := time.Now()
-	code, stdout, stderr := tw.run(t, "wait", subArgs("wait", "--stuck", "300ms")...)
-	assert.Equal(t, 5, code, stderr)
-	assert.Equal(t, "stuck\nmsg: no progress on the pane for 300ms\n", stdout)
-	assert.Less(t, time.Since(start), 5*time.Second, "the limit fell back from 6s to the flag's 300ms")
 }

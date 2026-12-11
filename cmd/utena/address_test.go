@@ -20,7 +20,6 @@ func TestAddress_LegacyDashWWithANameIsWSDotNameAndWarns(t *testing.T) {
 	}{
 		"new":    {[]string{"agent", "new", "demo.a1"}, []string{"agent", "new", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
 		"send":   {[]string{"agent", "send", "demo.a1", "go"}, []string{"agent", "send", "-w", "demo", "a1", "go"}, "utena: -w WS NAME is now WS.NAME\n"},
-		"wait":   {[]string{"agent", "wait", "demo.a1"}, []string{"agent", "wait", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
 		"stop":   {[]string{"agent", "stop", "demo.a1"}, []string{"agent", "stop", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
 		"resume": {[]string{"agent", "resume", "demo.a1"}, []string{"agent", "resume", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
 		"rm":     {[]string{"agent", "rm", "demo.a1"}, []string{"agent", "rm", "-w", "demo", "a1"}, "utena: -w WS NAME is now WS.NAME\n"},
