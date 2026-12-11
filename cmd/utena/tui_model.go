@@ -33,8 +33,10 @@ type tuiSource struct {
 	create func(ctx context.Context, req api.NewWorkRequest) (string, error)
 	// retitle is work edit --title.
 	retitle func(ctx context.Context, id, title string) error
-	open    func(ctx context.Context, url string) error
-	edit    func(ctx context.Context, editor, text string) tea.Cmd
+	// cancel is work cancel; reason may be empty.
+	cancel func(ctx context.Context, id, reason string) error
+	open   func(ctx context.Context, url string) error
+	edit   func(ctx context.Context, editor, text string) tea.Cmd
 
 	artifacts    func(ctx context.Context, id string) ([]api.Artifact, error)
 	readArtifact func(ctx context.Context, a api.Artifact) ([]byte, error)
@@ -746,6 +748,8 @@ func (m *tuiModel) listKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.createStart(true)
 	case key.Matches(k, m.keys.editTitle) && m.screen == screenGoals:
 		m.editStart()
+	case key.Matches(k, m.keys.cancel) && m.screen == screenGoals:
+		m.cancelStart()
 	case key.Matches(k, m.keys.up):
 		cur.moveTo(cur.idx-1, ids)
 		m.touch()
@@ -813,6 +817,8 @@ func (m *tuiModel) goalKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.createStart(true)
 	case key.Matches(k, m.keys.editTitle):
 		m.editStart()
+	case key.Matches(k, m.keys.cancel):
+		m.cancelStart()
 	case key.Matches(k, m.keys.noteAdd):
 		return m, m.noteAddStart()
 	case key.Matches(k, m.keys.pause):
@@ -904,6 +910,8 @@ func (m *tuiModel) itemKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.answerEditCmd()
 	case key.Matches(k, m.keys.editTitle):
 		m.editStart()
+	case key.Matches(k, m.keys.cancel):
+		m.cancelStart()
 	case m.noteKeyOnItem(k):
 		cmd, _ := m.noteEditStart(k)
 		return m, cmd

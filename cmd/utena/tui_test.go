@@ -91,6 +91,8 @@ type tuiFake struct {
 	editMsg    tuiEditMsg
 	noteOps    []string
 	creates    []api.NewWorkRequest
+	cancels    []string
+	cancelErr  error
 	retitles   []string
 	retitleErr error
 	createID   string
@@ -129,6 +131,10 @@ func (f *tuiFake) source() tuiSource {
 			}
 			f.noteOps = append(f.noteOps, op)
 			return f.noteErr
+		},
+		cancel: func(_ context.Context, id, reason string) error {
+			f.cancels = append(f.cancels, id+" "+reason)
+			return f.cancelErr
 		},
 		retitle: func(_ context.Context, id, title string) error {
 			f.retitles = append(f.retitles, id+" "+title)
