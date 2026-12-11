@@ -54,9 +54,9 @@ func TestAgentLog_ReachesRexThroughTheWorkspacesHost(t *testing.T) {
 	}
 }
 
-func TestAgentLogAndAnswer_FailuresExitWithTheirCodes(t *testing.T) {
+func TestAgentLog_FailuresExitWithTheirCodes(t *testing.T) {
 	t.Parallel()
-	for _, sub := range [][]string{{"agent", "log", "demo.zz"}, {"agent", "answer", "demo.zz", "yes\n"}} {
+	for _, sub := range [][]string{{"agent", "log", "demo.zz"}} {
 		w, _, _ := screenWorld("blocked")
 		code, stdout, stderr, runner := runLifecycle(t, w, recordFiles(map[string]string{"a1": recordOf("claude")}), sub...)
 		assert.Equal(t, 3, code, sub)
@@ -66,7 +66,7 @@ func TestAgentLogAndAnswer_FailuresExitWithTheirCodes(t *testing.T) {
 		assert.Empty(t, w.sent(), sub)
 
 	}
-	for _, sub := range [][]string{{"agent", "log", "demo.a1"}, {"agent", "answer", "demo.a1", "yes\n"}} {
+	for _, sub := range [][]string{{"agent", "log", "demo.a1"}} {
 		w := newWorld() // the pane is not running
 		code, _, stderr, _ := runLifecycle(t, w, recordFiles(map[string]string{"a1": recordOf("claude")}), sub...)
 		assert.Equal(t, 3, code, sub)
@@ -75,39 +75,7 @@ func TestAgentLogAndAnswer_FailuresExitWithTheirCodes(t *testing.T) {
 	}
 }
 
-func TestAgentAnswer_TypesTheTextExactlyOnlyWhileBlocked(t *testing.T) {
-	t.Parallel()
-	for _, kind := range []string{"claude"} {
-		w, _, _ := screenWorld("blocked")
-		files := recordFiles(map[string]string{"a1": recordOf(kind)})
-
-		code, stdout, stderr, _ := runLifecycle(t, w, files, "agent", "answer", "demo.a1", "  yes\n")
-
-		assert.Equal(t, 0, code, kind+": "+stderr)
-		assert.Empty(t, stdout, kind)
-		assert.Equal(t, []string{"send:  yes\n"}, w.sent(), kind)
-	}
-}
-
-func TestAgentAnswer_RefusesAnAgentThatIsNotBlockedWithExitOne(t *testing.T) {
-	t.Parallel()
-	tests := map[string]string{"idle": "idle", "working": "working", "done": "done", "error": "error", "none": "unknown"}
-	for state, shown := range tests {
-		for _, kind := range []string{"claude"} {
-			w, _, _ := screenWorld(state)
-			files := recordFiles(map[string]string{"a1": recordOf(kind)})
-
-			code, stdout, stderr, _ := runLifecycle(t, w, files, "agent", "answer", "demo.a1", "yes\n")
-
-			assert.Equal(t, 1, code, state+" "+kind)
-			assert.Empty(t, stdout)
-			assert.Equal(t, "utena: answer: a1 is not blocked (it is "+shown+"); nothing was typed\n", stderr, state+" "+kind)
-			assert.Empty(t, w.sent(), state+" "+kind)
-		}
-	}
-}
-
-func TestAgentLogAndAnswer_BadCommandLinesExitTwoWithoutCallingRex(t *testing.T) {
+func TestAgentLog_BadCommandLinesExitTwoWithoutCallingRex(t *testing.T) {
 	t.Parallel()
 	tests := [][]string{
 		{"agent", "log"},
@@ -115,12 +83,6 @@ func TestAgentLogAndAnswer_BadCommandLinesExitTwoWithoutCallingRex(t *testing.T)
 		{"agent", "log", "Bad.a1"},
 		{"agent", "log", "demo.a1", "extra"},
 		{"agent", "log", "demo.a1", "--json"},
-		{"agent", "answer"},
-		{"agent", "answer", "demo.a1"},
-		{"agent", "answer", "demo.a1", ""},
-		{"agent", "answer", "demo.a1", "a", "b"},
-		{"agent", "answer", "demo", "yes"},
-		{"agent", "answer", "demo.Bad", "yes"},
 	}
 	for _, args := range tests {
 		w, _, _ := screenWorld("blocked")
@@ -134,7 +96,7 @@ func TestAgentLogAndAnswer_BadCommandLinesExitTwoWithoutCallingRex(t *testing.T)
 
 func TestPane_IsAStubThatExitsTwoNamingTheReplacement(t *testing.T) {
 	t.Parallel()
-	want := "utena: pane was removed; read an agent's screen with agent log WS.NAME and answer a blocked agent with agent answer WS.NAME TEXT\n"
+	want := "utena: pane was removed; read an agent's screen with agent log WS.NAME and answer a blocked agent with agent send WS.NAME TEXT\n"
 	for _, args := range [][]string{
 		{"pane"},
 		{"pane", "capture", "-w", "demo", "-b", "a1"},
@@ -159,56 +121,4 @@ func TestPane_IsHiddenFromHelp(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	assert.NotContains(t, stdout, "  pane ")
 	assert.Contains(t, stdout, "agent")
-}
-
-// An OpenCode agent reports no Rex status: its blocked state is a pending permission or question
-// on its own server.
-func openCodeAnswer(t *testing.T, set func(o *fakeOpenCode), text string) (*ocFollow, int, string, string) {
-	t.Helper()
-	f := newOCFollow(t)
-	f.w.status = statusReply()
-	f.oc.set(set)
-	code, stdout, stderr := f.cli("answer", "demo.a1", text)
-	return f, code, stdout, stderr
-}
-
-func TestAgentAnswerOpenCode_TypesTheTextOnlyWhileItsServerSaysBlocked(t *testing.T) {
-	t.Parallel()
-	asks := map[string]func(o *fakeOpenCode){
-		"permission": func(o *fakeOpenCode) {
-			o.sessions = `[{"id":"` + rootSession + `"}]`
-			o.status = busyStatus(rootSession)
-			o.permissions = `[{"id":"per_1","sessionID":"` + rootSession + `","permission":"bash","patterns":["uname"]}]`
-		},
-		"question": func(o *fakeOpenCode) {
-			o.sessions = `[{"id":"` + rootSession + `"}]`
-			o.questions = `[{"id":"que_1","sessionID":"` + rootSession + `","questions":[{"header":"Which?"}]}]`
-		},
-	}
-	for name, set := range asks {
-		f, code, stdout, stderr := openCodeAnswer(t, set, "  yes\n")
-		assert.Equal(t, 0, code, name+": "+stderr)
-		assert.Empty(t, stdout, name)
-		assert.Equal(t, []string{"send:  yes\n"}, f.w.sent(), name)
-		f.noStatusOrCaptureRead()
-	}
-}
-
-func TestAgentAnswerOpenCode_RefusesAnAgentThatIsNotBlockedAndTypesNothing(t *testing.T) {
-	t.Parallel()
-	tests := map[string]func(o *fakeOpenCode){
-		"idle": func(o *fakeOpenCode) {},
-		"working": func(o *fakeOpenCode) {
-			o.sessions = `[{"id":"` + rootSession + `"}]`
-			o.status = busyStatus(rootSession)
-		},
-	}
-	for state, set := range tests {
-		f, code, stdout, stderr := openCodeAnswer(t, set, "yes\n")
-		assert.Equal(t, 1, code, state)
-		assert.Empty(t, stdout, state)
-		assert.Equal(t, "utena: answer: a1 is not blocked (it is "+state+"); nothing was typed\n", stderr, state)
-		assert.Empty(t, f.w.sent(), state)
-		f.noStatusOrCaptureRead()
-	}
 }

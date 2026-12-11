@@ -122,15 +122,6 @@ func (o *fakeOpenCode) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (o *fakeOpenCode) endStreams() {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	for _, ch := range o.conns {
-		close(ch)
-	}
-	o.conns = nil
-}
-
 func (o *fakeOpenCode) emit(eventType, properties string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
