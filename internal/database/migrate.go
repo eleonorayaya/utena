@@ -255,6 +255,14 @@ var migrations = []migration{
 			`CREATE INDEX people_subject_idx ON people (subject)`,
 		},
 	},
+	{
+		version: "0011_agent_session",
+		portable: []string{
+			`ALTER TABLE agents ADD COLUMN session_id text NOT NULL DEFAULT ''`,
+			`UPDATE agents SET session_id = conversation_id WHERE kind = 'claude' AND conversation_id IS NOT NULL AND conversation_id <> ''`,
+			`CREATE UNIQUE INDEX agents_session_id_idx ON agents (session_id) WHERE session_id <> ''`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

@@ -35,7 +35,9 @@ type Client struct {
 	unset    error
 	reject   string
 	caller   string
-	user     *string
+	// callerToken is sent with caller as Utena-Agent-Token.
+	callerToken string
+	user        *string
 }
 
 // AsUser is a copy of the client that names user in the Utena-User header instead of the OS user,
@@ -124,6 +126,9 @@ func (c *Client) send(ctx context.Context, timeout time.Duration, method, path s
 	}
 	if c.caller != "" {
 		req.Header.Set(CallerHeader, c.caller)
+		if c.callerToken != "" {
+			req.Header.Set(TokenHeader, c.callerToken)
+		}
 	} else if name := c.username(); name != "" {
 		req.Header.Set(UserHeader, name)
 	}
@@ -140,6 +145,15 @@ func (c *Client) send(ctx context.Context, timeout time.Duration, method, path s
 		return resp, done, nil
 	}
 	defer done()
+	if resp.StatusCode == http.StatusUnauthorized && c.caller != "" {
+		// An agent's call is refused for its own token, which the server's answer says.
+		if data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse)); err == nil {
+			var body apperror.Body
+			if json.Unmarshal(data, &body) == nil && body.Error.Message != "" {
+				return nil, nil, &Error{Status: resp.StatusCode, Category: apperror.Unauthorized, Message: body.Error.Message}
+			}
+		}
+	}
 	if resp.StatusCode == http.StatusUnauthorized {
 		return nil, nil, &Error{Status: resp.StatusCode, Category: apperror.Unauthorized, Message: c.reject}
 	}

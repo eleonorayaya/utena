@@ -12,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/grant"
 	"github.com/eleonorayaya/utena/internal/host"
+	"github.com/eleonorayaya/utena/internal/identity"
 	"github.com/eleonorayaya/utena/internal/model"
 	"github.com/eleonorayaya/utena/internal/person"
 	"github.com/eleonorayaya/utena/internal/project"
@@ -29,10 +30,17 @@ type Service struct {
 	grants   *grant.Store
 	checker  *grant.Checker
 	logger   *slog.Logger
+	tokens   identity.Mode
 }
 
 func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {
 	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants, checker: checker, logger: slog.Default()}
+}
+
+// WithAgentTokens sets what a call naming an agent does when its token is not ok.
+func (s *Service) WithAgentTokens(mode identity.Mode) *Service {
+	s.tokens = mode
+	return s
 }
 
 func checkGoal(id string) error {

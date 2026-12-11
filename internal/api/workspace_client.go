@@ -46,6 +46,18 @@ func (c *Client) ListAgents(ctx context.Context, workspace string) ([]Agent, err
 	return out.Agents, nil
 }
 
+// AgentToken is the token of the agent that holds sessionID; a 404 means no agent does.
+func (c *Client) AgentToken(ctx context.Context, sessionID string) (AgentTokenResponse, error) {
+	var out AgentTokenResponse
+	err := c.do(ctx, http.MethodPost, "/agent-token", AgentTokenRequest{SessionID: sessionID}, &out)
+	return out, err
+}
+
+// RecordAgentSession replaces the session id the server holds for the agent.
+func (c *Client) RecordAgentSession(ctx context.Context, workspace, name, sessionID string) error {
+	return c.do(ctx, http.MethodPut, workspacePath(workspace)+"/agents/"+url.PathEscape(name)+"/session", RecordSessionRequest{SessionID: sessionID}, nil)
+}
+
 func (c *Client) RemoveAgent(ctx context.Context, workspace, name string) error {
 	return c.do(ctx, http.MethodDelete, workspacePath(workspace)+"/agents/"+url.PathEscape(name), nil, nil)
 }

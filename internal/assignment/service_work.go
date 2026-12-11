@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/grant"
+	"github.com/eleonorayaya/utena/internal/identity"
 	"github.com/eleonorayaya/utena/internal/work"
 )
 
@@ -119,7 +120,28 @@ func (s *Service) Caller(ctx context.Context, header string) (Caller, error) {
 	if err != nil {
 		return Caller{}, err
 	}
+	if err := s.checkToken(ctx, ws, agent); err != nil {
+		return Caller{}, err
+	}
 	return Caller{Actor: ws + "." + agent, Workspace: ws, Agent: agent, Tags: a.Tags}, nil
+}
+
+// checkToken judges the Utena-Agent-Token of a call that names an agent. In log mode anything but ok is
+// a warning and the call goes on; in enforce mode it is refused.
+func (s *Service) checkToken(ctx context.Context, ws, agent string) error {
+	outcome, err := s.roster.CheckToken(ctx, ws, agent, api.AgentToken(ctx))
+	if err != nil {
+		return err
+	}
+	if outcome == identity.OK {
+		return nil
+	}
+	name := ws + "." + agent
+	if s.tokens == identity.Enforce {
+		return apperror.New(apperror.Unauthorized, fmt.Sprintf("agent %s: token missing or wrong", name))
+	}
+	s.logger.WarnContext(ctx, "agent token", "agent", name, "outcome", string(outcome), "path", api.RequestPath(ctx))
+	return nil
 }
 
 func (s *Service) Actor(ctx context.Context, header string) (string, error) {

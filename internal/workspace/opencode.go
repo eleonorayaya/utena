@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"strconv"
@@ -12,7 +13,14 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const opencodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && p=$3 && shift 3 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && ur=$PWD && ` + rexGuard + ` && d=".utena/opencode/$n" && mkdir -p "$d" && rm -f "$d/port" && printf '%s\n' "$p" > "$d/port.tmp" && mv "$d/port.tmp" "$d/port" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 exec opencode --hostname 127.0.0.1 --port "$p" "$@"`
+// OpenCodeIdentity is the plugin that gives each shell command of the agent its UTENA_AGENT_TOKEN. It has no
+// single quote, so the script can print it. OPENCODE_CONFIG_CONTENT loads it, which works with the project
+// config off and, unlike a config folder, makes opencode install nothing.
+//
+//go:embed opencode_identity.js
+var OpenCodeIdentity string
+
+var opencodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && p=$3 && shift 3 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && ur=$PWD && ` + rexGuard + ` && d=".utena/opencode/$n" && mkdir -p "$d/plugin" && printf '%s\n' '` + OpenCodeIdentity + `' > "$d/plugin/identity.js" && rm -f "$d/port" && printf '%s\n' "$p" > "$d/port.tmp" && mv "$d/port.tmp" "$d/port" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_CONTENT="{\"plugin\":[\"file://$PWD/$d/plugin/identity.js\"]}" exec opencode --hostname 127.0.0.1 --port "$p" "$@"`
 
 const (
 	readyMarker = "ctrl+p commands"
@@ -79,6 +87,11 @@ func (OpenCode) CheckOptions(opts LaunchOptions) error {
 		}
 	}
 	return nil
+}
+
+// Session is the id of the session of the instance in this agent's pane, or "" when it has none yet.
+func (o OpenCode) Session(ctx context.Context) (string, error) {
+	return o.Feed.RootSession(ctx, o.Port)
 }
 
 func (OpenCode) Prepare(context.Context, *rex.Client, rex.Target, string) error {

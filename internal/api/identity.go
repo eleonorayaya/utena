@@ -10,6 +10,8 @@ import (
 type (
 	subjectKey  struct{}
 	usernameKey struct{}
+	tokenKey    struct{}
+	pathKey     struct{}
 )
 
 var personPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,62}$`)
@@ -42,6 +44,26 @@ func WithSubject(ctx context.Context, subject string) context.Context {
 
 func Subject(ctx context.Context) string {
 	s, _ := ctx.Value(subjectKey{}).(string)
+	return s
+}
+
+// WithAgentToken carries the Utena-Agent-Token header of the request.
+func WithAgentToken(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, tokenKey{}, token)
+}
+
+func AgentToken(ctx context.Context) string {
+	s, _ := ctx.Value(tokenKey{}).(string)
+	return s
+}
+
+// WithRequestPath carries the path of the request, for what is logged about it.
+func WithRequestPath(ctx context.Context, path string) context.Context {
+	return context.WithValue(ctx, pathKey{}, path)
+}
+
+func RequestPath(ctx context.Context) string {
+	s, _ := ctx.Value(pathKey{}).(string)
 	return s
 }
 

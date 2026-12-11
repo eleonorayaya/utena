@@ -52,7 +52,7 @@ func columnNames(t *testing.T, db *database.DB, table string, among ...string) [
 	return out
 }
 
-var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal", "0008_artifacts", "0009_grants", "0010_people"}
+var versions = []string{"0001_record", "0002_checkouts", "0003_workspace_agents", "0004_opencode_kind", "0005_projects", "0006_assignments", "0007_assignments_goal", "0008_artifacts", "0009_grants", "0010_people", "0011_agent_session"}
 
 func TestMigrate_RunningTwiceChangesNothing(t *testing.T) {
 	t.Parallel()
@@ -122,6 +122,25 @@ func TestMigrate_0004DeletesTheCrushRowsAndRejectsCrushAfterwards(t *testing.T) 
 	assert.Error(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a3', 'w1', 'again', 'crush', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
 	assert.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a4', 'w1', 'oc', 'opencode', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
 	assert.Equal(t, versions, strs(t, g, "SELECT version FROM schema_migrations"))
+}
+
+func TestMigrate_0011BackfillsTheSessionOfClaudeAgentsAndKeepsItUnique(t *testing.T) {
+	t.Parallel()
+	db := testsupport.NewDB(t)
+	g := db.Gorm()
+	ctx := context.Background()
+	require.NoError(t, db.MigrateFirst(ctx, testsupport.Logger(), 10))
+	require.NoError(t, g.Exec("INSERT INTO hosts (id, name, endpoint, created_at, updated_at) VALUES ('h1', 'box', 'unix:///s', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
+	require.NoError(t, g.Exec("INSERT INTO workspaces (id, name, host_id, created_at, updated_at) VALUES ('w1', 'demo', 'h1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
+	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, conversation_id, created_at, updated_at) VALUES ('a1', 'w1', 'impl', 'claude', 'c1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
+	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a2', 'w1', 'old', 'claude', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
+	require.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, conversation_id, created_at, updated_at) VALUES ('a3', 'w1', 'oc', 'opencode', 'x', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error)
+
+	require.NoError(t, db.Migrate(ctx, testsupport.Logger()))
+
+	assert.Equal(t, []string{"impl:c1", "oc:", "old:"}, strs(t, g, "SELECT name || ':' || session_id FROM agents"))
+	assert.Error(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, session_id, created_at, updated_at) VALUES ('a4', 'w1', 'dup', 'claude', 'c1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error, "a session id is held by one agent")
+	assert.NoError(t, g.Exec("INSERT INTO agents (id, workspace_id, name, kind, created_at, updated_at) VALUES ('a5', 'w1', 'plain', 'claude', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").Error, "agents with no session do not clash")
 }
 
 func TestMigrate_ConstraintsHold(t *testing.T) {
