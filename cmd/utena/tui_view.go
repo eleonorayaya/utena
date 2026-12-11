@@ -40,6 +40,8 @@ func (m *tuiModel) render() string {
 	switch {
 	case m.help:
 		body = m.viewHelp(p, m.w, bh)
+	case m.creating() && m.create.mode >= createConfirm:
+		body = m.viewCreateConfirm(p, m.w, bh)
 	case m.screen == screenDoc:
 		body = m.viewDoc(p, m.w, bh)
 	case m.screen == screenItem:
@@ -106,6 +108,9 @@ func (m *tuiModel) statusLine(p palette) string {
 	if m.goalItem.showErr != "" && m.screen == screenGoal {
 		parts = append(parts, p.fg(p.err).Render(m.goalItem.showErr))
 	}
+	if m.creating() && m.create.err != "" && m.create.mode == createConfirm {
+		parts = append(parts, p.fg(p.err).Render(tuiSafeText(m.create.err)))
+	}
 	if m.docErr != "" {
 		parts = append(parts, p.fg(p.err).Render(m.docErr))
 	}
@@ -168,6 +173,12 @@ func (m *tuiModel) hintsLine(p palette) string {
 	if m.filtering {
 		return ansi.Truncate(" "+p.fg(p.accent).Render("/")+m.filter+p.fg(p.muted).Render("▏  ⏎ keep  esc clear"), m.w, "")
 	}
+	if m.creating() && !m.help {
+		if m.create.mode == createConfirm {
+			return tuiHints(p, m.w, [][2]string{{"y", "make it"}, {"esc", "back"}})
+		}
+		return m.createLine(p)
+	}
 	if m.noteEditing() && !m.help {
 		return m.noteEditLine(p)
 	}
@@ -220,7 +231,7 @@ func (m *tuiModel) hintsLine(p palette) string {
 				{help, quit},
 			}
 		} else {
-			sel = [][2]string{hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.pause)}
+			sel = [][2]string{hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.pause), hint(m.keys.newTask)}
 			short = sel
 			add := hint(m.keys.noteAdd)
 			var tier [][2]string
@@ -247,7 +258,8 @@ func (m *tuiModel) hintsLine(p palette) string {
 	case m.screen == screenGoals:
 		move, other := [2]string{"↑↓", "move"}, [2]string{"n", "Home"}
 		tries = [][][2]string{
-			core(move, hint(m.keys.open), hint(m.keys.toggle), other, hint(m.keys.filter)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.newTask), hint(m.keys.newGoal), other, hint(m.keys.filter)),
+			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.newTask), other, hint(m.keys.filter)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.filter)),
 			core(move, hint(m.keys.open), hint(m.keys.toggle)),
 			{move, hint(m.keys.open), hint(m.keys.toggle), hint(m.keys.help), hint(m.keys.quit)},
@@ -255,6 +267,8 @@ func (m *tuiModel) hintsLine(p palette) string {
 	default:
 		other := hint(m.keys.toGoals)
 		tries = [][][2]string{
+			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.newTask), hint(m.keys.newGoal), other, hint(m.keys.filter)),
+			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.newTask), other, hint(m.keys.filter)),
 			core([2]string{"↑↓", "move"}, hint(m.keys.open), other, hint(m.keys.filter)),
 			core([2]string{"↑↓", "move"}, hint(m.keys.open), hint(m.keys.filter)),
 			core([2]string{"↑↓", "move"}, hint(m.keys.open)),
