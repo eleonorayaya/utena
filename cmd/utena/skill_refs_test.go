@@ -100,8 +100,6 @@ func resolveRef(root *cobra.Command, tokens []spanToken, span string, pos int, b
 		if !hiddenCommand(found) && !placeholderAfterGroup {
 			ref.cmd = found
 		}
-	case found.CommandPath() == "utena skill show" && len(left) == 1 && skillByArg(left[0]) != nil:
-		ref.cmd = found
 	}
 	return ref, true
 }
