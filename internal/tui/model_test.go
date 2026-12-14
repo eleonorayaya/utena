@@ -42,7 +42,7 @@ func sized(m *Model, w, h int) *Model {
 	return m
 }
 
-func press(m *Model, s string) tea.Cmd {
+func send(m *Model, s string) tea.Cmd {
 	var k tea.KeyPressMsg
 	switch s {
 	case "esc":
@@ -111,32 +111,32 @@ func TestKeyBarShowsPageKeysAndMore(t *testing.T) {
 func TestQuestionMarkOpensAndClosesTheOverlay(t *testing.T) {
 	p := &testPage{}
 	m := sized(New(Options{Root: p, Warning: "theme.json: 2 values ignored"}), 100, 24)
-	press(m, "?")
+	send(m, "?")
 	body := strings.Join(lines(m), "\n")
 	assert.Contains(t, body, "approve")
 	assert.Contains(t, body, "quit")
 	assert.Contains(t, body, "theme.json: 2 values ignored")
-	press(m, "n")
+	send(m, "n")
 	assert.Empty(t, p.got, "keys do not reach the page under the overlay")
-	press(m, "esc")
+	send(m, "esc")
 	assert.False(t, m.overlay)
-	press(m, "n")
+	send(m, "n")
 	assert.Equal(t, []string{"n"}, p.got)
-	press(m, "?")
-	press(m, "?")
+	send(m, "?")
+	send(m, "?")
 	assert.False(t, m.overlay)
 }
 
 func TestQuitKeys(t *testing.T) {
 	m := sized(New(Options{}), 80, 20)
 	for _, k := range []string{"q", "ctrl+c"} {
-		cmd := press(m, k)
+		cmd := send(m, k)
 		require.NotNil(t, cmd, k)
 		_, isQuit := cmd().(tea.QuitMsg)
 		assert.True(t, isQuit, k)
 	}
-	press(m, "?")
-	cmd := press(m, "q")
+	send(m, "?")
+	cmd := send(m, "q")
 	require.NotNil(t, cmd)
 }
 
@@ -151,11 +151,11 @@ func (p *typing) Update(msg tea.Msg) (Page, tea.Cmd) {
 func TestACapturingPageGetsQAndQuestionMark(t *testing.T) {
 	p := &typing{}
 	m := sized(New(Options{Root: p}), 80, 20)
-	assert.Nil(t, press(m, "q"))
-	press(m, "?")
+	assert.Nil(t, send(m, "q"))
+	send(m, "?")
 	assert.False(t, m.overlay)
 	assert.Equal(t, []string{"q", "?"}, p.got)
-	cmd := press(m, "ctrl+c")
+	cmd := send(m, "ctrl+c")
 	require.NotNil(t, cmd)
 }
 
