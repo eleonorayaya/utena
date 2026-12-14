@@ -56,14 +56,14 @@ func (s *Service) carrier(name string) Carrier {
 	}
 }
 
-func (s *Service) checkComment(ctx context.Context, c assignment.Caller, item string) error {
+func (s *Service) checkComment(ctx context.Context, c assignment.Caller, verb, item string) error {
 	if err := api.ValidateItemID(item); err != nil {
 		return invalid("%v", err)
 	}
 	if _, err := s.assignments.Item(ctx, c, item); err != nil {
 		return err
 	}
-	return s.assignments.PermitAttach(ctx, c, item)
+	return s.assignments.PermitAttach(ctx, c, verb, item)
 }
 
 // AddComment writes a draft thread on lines from..to of a version of name (0 is the latest).
@@ -93,7 +93,7 @@ func (s *Service) AddComment(ctx context.Context, c assignment.Caller, item, nam
 	if to > len(lines) {
 		return api.Comment{}, invalid("%s@%d has %d lines, not %d", name, row.Version, len(lines), to)
 	}
-	if err := s.checkComment(ctx, c, item); err != nil {
+	if err := s.checkComment(ctx, c, "comment add", item); err != nil {
 		return api.Comment{}, err
 	}
 	quote := strings.Join(lines[from-1:to], "\n")
@@ -202,7 +202,7 @@ func (s *Service) Reply(ctx context.Context, c assignment.Caller, item string, n
 	if err != nil {
 		return api.CommentReply{}, err
 	}
-	if err := s.checkComment(ctx, c, item); err != nil {
+	if err := s.checkComment(ctx, c, "comment reply", item); err != nil {
 		return api.CommentReply{}, err
 	}
 	if t.SentAt == nil && t.Author != c.Actor {
@@ -233,7 +233,7 @@ func noComment(err error, item string, n int) error {
 }
 
 // ownDraft is the comment n when it is a draft of the caller's.
-func (s *Service) ownDraft(ctx context.Context, c assignment.Caller, item string, n int) (model.Comment, error) {
+func (s *Service) ownDraft(ctx context.Context, c assignment.Caller, verb, item string, n int) (model.Comment, error) {
 	if err := api.ValidateItemID(item); err != nil {
 		return model.Comment{}, invalid("%v", err)
 	}
@@ -241,7 +241,7 @@ func (s *Service) ownDraft(ctx context.Context, c assignment.Caller, item string
 	if err != nil {
 		return m, noComment(err, item, n)
 	}
-	if err := s.checkComment(ctx, c, item); err != nil {
+	if err := s.checkComment(ctx, c, verb, item); err != nil {
 		return m, err
 	}
 	if m.SentAt != nil || m.Author != c.Actor {
@@ -255,7 +255,7 @@ func (s *Service) EditComment(ctx context.Context, c assignment.Caller, item str
 	if strings.TrimSpace(body) == "" {
 		return api.Comment{}, invalid("a comment needs text")
 	}
-	m, err := s.ownDraft(ctx, c, item, n)
+	m, err := s.ownDraft(ctx, c, "comment edit", item, n)
 	if err != nil {
 		return api.Comment{}, err
 	}
@@ -267,7 +267,7 @@ func (s *Service) EditComment(ctx context.Context, c assignment.Caller, item str
 
 // DeleteComment removes a draft of the caller's.
 func (s *Service) DeleteComment(ctx context.Context, c assignment.Caller, item string, n int) error {
-	m, err := s.ownDraft(ctx, c, item, n)
+	m, err := s.ownDraft(ctx, c, "comment rm", item, n)
 	if err != nil {
 		return err
 	}
@@ -275,7 +275,7 @@ func (s *Service) DeleteComment(ctx context.Context, c assignment.Caller, item s
 }
 
 // openThread is the thread n for a change of its resolved state, after the permission check.
-func (s *Service) openThread(ctx context.Context, c assignment.Caller, item string, n int) (model.Comment, error) {
+func (s *Service) openThread(ctx context.Context, c assignment.Caller, verb, item string, n int) (model.Comment, error) {
 	if err := api.ValidateItemID(item); err != nil {
 		return model.Comment{}, invalid("%v", err)
 	}
@@ -283,7 +283,7 @@ func (s *Service) openThread(ctx context.Context, c assignment.Caller, item stri
 	if err != nil {
 		return t, err
 	}
-	if err := s.checkComment(ctx, c, item); err != nil {
+	if err := s.checkComment(ctx, c, verb, item); err != nil {
 		return t, err
 	}
 	if t.SentAt == nil {
@@ -294,7 +294,7 @@ func (s *Service) openThread(ctx context.Context, c assignment.Caller, item stri
 
 // ResolveComment marks a thread resolved in the latest version of its artifact.
 func (s *Service) ResolveComment(ctx context.Context, c assignment.Caller, item string, n int) (api.Comment, error) {
-	t, err := s.openThread(ctx, c, item, n)
+	t, err := s.openThread(ctx, c, "comment resolve", item, n)
 	if err != nil {
 		return api.Comment{}, err
 	}
@@ -322,7 +322,7 @@ func (s *Service) ResolveComment(ctx context.Context, c assignment.Caller, item 
 
 // ReopenComment makes a resolved thread open again.
 func (s *Service) ReopenComment(ctx context.Context, c assignment.Caller, item string, n int) (api.Comment, error) {
-	t, err := s.openThread(ctx, c, item, n)
+	t, err := s.openThread(ctx, c, "comment reopen", item, n)
 	if err != nil {
 		return api.Comment{}, err
 	}
@@ -335,14 +335,34 @@ func (s *Service) ReopenComment(ctx context.Context, c assignment.Caller, item s
 	return s.thread(ctx, c, item, t.Number)
 }
 
-// SendReview sends the caller's drafts on item as one review. Sending with a send-back is not here yet.
-func (s *Service) SendReview(ctx context.Context, c assignment.Caller, item, body string) (api.ReviewResult, error) {
-	if err := s.checkComment(ctx, c, item); err != nil {
+// SendReview sends the caller's drafts on item as one review. With sendBack it first sends the item back as
+// work send-back does (the item marked done, the caller its approver, body the reason), so a refusal stores nothing.
+func (s *Service) SendReview(ctx context.Context, c assignment.Caller, item, body string, sendBack bool) (api.ReviewResult, error) {
+	if sendBack && strings.TrimSpace(body) == "" {
+		return api.ReviewResult{}, invalid("a review that sends the item back needs text")
+	}
+	if err := api.ValidateItemID(item); err != nil {
+		return api.ReviewResult{}, invalid("%v", err)
+	}
+	if _, err := s.assignments.Item(ctx, c, item); err != nil {
 		return api.ReviewResult{}, err
 	}
-	r, sent, err := s.store.SendDrafts(ctx, item, c.Actor, body, false)
+	if err := s.assignments.PermitAttach(ctx, c, "comment send", item); err != nil {
+		return api.ReviewResult{}, err
+	}
+	if sendBack {
+		number, drafts, err := s.store.Pending(ctx, item, c.Actor)
+		if err != nil {
+			return api.ReviewResult{}, err
+		}
+		reason := fmt.Sprintf("%s (review %d: %d comments; see: utena comment ls %s)", body, number, drafts, item)
+		if err := s.assignments.SendBack(ctx, c, item, reason); err != nil {
+			return api.ReviewResult{}, err
+		}
+	}
+	r, sent, err := s.store.SendDrafts(ctx, item, c.Actor, body, sendBack)
 	if err != nil {
 		return api.ReviewResult{}, err
 	}
-	return api.ReviewResult{Number: r.Number, Comments: sent}, nil
+	return api.ReviewResult{Number: r.Number, Comments: sent, SentBack: sendBack}, nil
 }

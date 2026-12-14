@@ -222,6 +222,19 @@ func (s *Store) SetResolved(ctx context.Context, id, by string, in int) error {
 	return s.db.Gorm().WithContext(ctx).Model(&model.Comment{}).Where("id = ?", id).Updates(set).Error
 }
 
+// Pending is the number the next review of item will have and how many drafts of the author's it would send.
+func (s *Store) Pending(ctx context.Context, item, author string) (int, int, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	next, err := nextNumber("reviews", item)(s.db.Gorm().WithContext(ctx))
+	if err != nil {
+		return 0, 0, err
+	}
+	var drafts int64
+	err = s.db.Gorm().WithContext(ctx).Model(&model.Comment{}).Where("item = ? AND author = ? AND parent_id IS NULL AND sent_at IS NULL", item, author).Count(&drafts).Error
+	return next, int(drafts), err
+}
+
 // SendDrafts makes the author's drafts of item one review and returns it with the numbers it sent.
 func (s *Store) SendDrafts(ctx context.Context, item, author, body string, sendBack bool) (model.Review, []int, error) {
 	ctx, cancel := s.db.Context(ctx)
