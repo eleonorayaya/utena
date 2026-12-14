@@ -37,6 +37,11 @@ type Capturer interface {
 	Capturing() bool
 }
 
+// Initer is implemented by a page that loads something when the frame starts.
+type Initer interface {
+	Init() tea.Cmd
+}
+
 // NeedMsg sets the "◆ N need you" count in the header.
 type NeedMsg struct{ N int }
 

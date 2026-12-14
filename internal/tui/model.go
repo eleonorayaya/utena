@@ -57,7 +57,13 @@ func (m *Model) retheme() {
 func (m *Model) page() Page { return m.pages[len(m.pages)-1] }
 
 // Init asks the terminal for its background so auto themes pick light or dark.
-func (m *Model) Init() tea.Cmd { return tea.RequestBackgroundColor }
+func (m *Model) Init() tea.Cmd {
+	cmds := []tea.Cmd{tea.RequestBackgroundColor}
+	if i, ok := m.page().(Initer); ok {
+		cmds = append(cmds, i.Init())
+	}
+	return tea.Batch(cmds...)
+}
 
 // Update handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {

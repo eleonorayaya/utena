@@ -27,7 +27,7 @@ func newTUI(stderr io.Writer, client *api.Client, env environment, service *work
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if next {
-				return runNextTUI(cmd, stderr, env)
+				return runNextTUI(cmd, stderr, client, env)
 			}
 			model, err := tuiSetup(cmd, stderr, client, env)
 			if err != nil {
@@ -43,11 +43,24 @@ func newTUI(stderr io.Writer, client *api.Client, env environment, service *work
 }
 
 // runNextTUI opens the new TUI frame (internal/tui); the old one stays the default until the cutover.
-func runNextTUI(cmd *cobra.Command, stderr io.Writer, env environment) error {
+func runNextTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env environment) error {
 	if env.isTerminal == nil || !env.isTerminal() || env.lookupValue("TERM") == "dumb" {
 		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
 	}
-	var opts tui.Options
+	if err := repoConfigured(cmd, client); err != nil {
+		return err
+	}
+	visit := lastVisitPath(env)
+	opts := tui.Options{}
+	opts.Root = tui.NewToday(tui.TodayOptions{
+		List: func(ctx context.Context) (api.WorkListResponse, error) {
+			return client.ListWork(ctx, api.WorkQuery{All: true})
+		},
+		Since: readLastVisit(visit),
+		Now:   env.clock(),
+		Ctx:   cmd.Context(),
+	})
+	defer func() { writeLastVisit(visit, env.clock()()) }()
 	if path, err := config.ThemePath(env.lookup, env.userConfigDir); err == nil {
 		opts.Theme, opts.Warning = config.LoadTheme(path)
 	}
