@@ -30,6 +30,15 @@ func (c *Controller) Routes() chi.Router {
 	r.Get("/work/{id}/artifacts/{name}", c.Show)
 	r.Get("/work/{id}/artifacts/{name}/content", c.Content)
 	r.Delete("/work/{id}/artifacts/{name}", c.Remove)
+	r.Get("/work/{id}/artifacts/{name}/comments", c.ListComments)
+	r.Post("/work/{id}/artifacts/{name}/comments", c.AddComment)
+	r.Get("/work/{id}/comments", c.ListComments)
+	r.Post("/work/{id}/comments/{n}/replies", c.Reply)
+	r.Post("/work/{id}/comments/{n}/resolve", c.ResolveComment)
+	r.Post("/work/{id}/comments/{n}/reopen", c.ReopenComment)
+	r.Patch("/work/{id}/comments/{n}", c.EditComment)
+	r.Delete("/work/{id}/comments/{n}", c.DeleteComment)
+	r.Post("/work/{id}/reviews", c.SendReview)
 	return r
 }
 
@@ -64,7 +73,12 @@ func (c *Controller) Add(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := c.service.Add(r.Context(), who, chi.URLParam(r, "id"), chi.URLParam(r, "name"), r.Header.Get("Content-Type"), r.ContentLength, r.Body, nil)
+	resolve, err := resolveList(r)
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	out, err := c.service.Add(r.Context(), who, chi.URLParam(r, "id"), chi.URLParam(r, "name"), r.Header.Get("Content-Type"), r.ContentLength, r.Body, resolve)
 	if err != nil {
 		c.fail(w, r, err)
 		return

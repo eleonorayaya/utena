@@ -33,14 +33,16 @@ type rig struct {
 	work    *testsupport.Work
 }
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { return newRigMode(t, grant.ModeLog) }
+
+func newRigMode(t *testing.T, mode grant.Mode) *rig {
 	t.Helper()
 	// The items here are made without the event grants a real create writes, so this pins log mode: the checks themselves are tested in internal/e2e, in both modes.
 	db := testsupport.NewMigratedDB(t)
 	w := testsupport.NewWork(t)
 	objects := artifact.NewFakeObjects()
 	logger := testsupport.Logger()
-	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, testsupport.ControllersWith(db, logger, w.Client, objects, grant.ModeLog)...))
+	srv := httptest.NewServer(server.NewHandler(logger, testsupport.Token, testsupport.ControllersWith(db, logger, w.Client, objects, mode)...))
 	t.Cleanup(srv.Close)
 	c := api.NewClient(srv.URL, testsupport.HTTPClient(srv.URL), testsupport.PatientTimeout, testsupport.PatientTimeout)
 	ctx := context.Background()

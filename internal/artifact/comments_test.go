@@ -74,7 +74,7 @@ func (r *crig) list(c assignment.Caller, name string, version int) []api.Comment
 
 func (r *crig) send() api.ReviewResult {
 	r.t.Helper()
-	got, err := r.svc.SendReview(context.Background(), r.owner, "ut-1", "")
+	got, err := r.svc.SendReview(context.Background(), r.owner, "ut-1", "", false)
 	require.NoError(r.t, err)
 	return got
 }
@@ -127,7 +127,7 @@ func TestComments_Refusals(t *testing.T) {
 	assert.Equal(t, apperror.Invalid, cat(t, err), "not text")
 	_, err = r.svc.AddComment(ctx, r.owner, "ut-1", "plan.md", 7, 1, 1, "x")
 	assert.Equal(t, apperror.NotFound, cat(t, err), "no such version")
-	_, err = r.svc.SendReview(ctx, r.owner, "ut-1", "")
+	_, err = r.svc.SendReview(ctx, r.owner, "ut-1", "", false)
 	assert.Equal(t, apperror.Conflict, cat(t, err), "nothing to send")
 }
 

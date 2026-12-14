@@ -94,7 +94,20 @@ func (c *Client) RemoveArtifact(ctx context.Context, id, name string, version in
 }
 
 func (c *Client) AddArtifact(ctx context.Context, id, name, contentType string, size int64, body io.Reader) (Artifact, error) {
-	resp, done, err := c.send(ctx, c.transfer, http.MethodPost, artifactPath(id, name), body, size, contentType)
+	return c.AddArtifactResolving(ctx, id, name, contentType, size, body, nil)
+}
+
+// AddArtifactResolving adds a version that resolves the comments numbered in resolve.
+func (c *Client) AddArtifactResolving(ctx context.Context, id, name, contentType string, size int64, body io.Reader, resolve []int) (Artifact, error) {
+	path := artifactPath(id, name)
+	if len(resolve) > 0 {
+		nums := make([]string, len(resolve))
+		for i, n := range resolve {
+			nums[i] = strconv.Itoa(n)
+		}
+		path += "?resolve=" + strings.Join(nums, ",")
+	}
+	resp, done, err := c.send(ctx, c.transfer, http.MethodPost, path, body, size, contentType)
 	if err != nil {
 		return Artifact{}, err
 	}
