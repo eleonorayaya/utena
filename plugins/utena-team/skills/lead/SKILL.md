@@ -8,6 +8,7 @@ description: How the lead of a team of agents splits a goal into tasks, runs the
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
 - Own the goal end to end: plan the tasks, open the workspaces the parallel work needs, start and stop your own agents in them, decide from the goal's description and acceptance criteria, merge reviewed PRs with green CI, reinstall, check on the live server, and clean up. Go to the facilitator or the person only for a decision you can't make from the goal, an approval, or a refusal you must not work around.
+- You are started by being assigned the goal, which gives you create and work under it; never hand-grant yourself manage or work. Create and assign your own tasks.
 - Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
 - Small independent work (one PR that doesn't depend on this goal's branch or agents) gets a new workspace with a single agent, not an idle agent or an old workspace. Reuse a workspace only for work that continues its goal.
 - A workspace belongs to one goal, and a goal can have several. Give each parallel task on the same repo its own workspace (its own checkout and branch), not agents side by side in one workspace.
