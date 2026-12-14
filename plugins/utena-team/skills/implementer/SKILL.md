@@ -9,5 +9,5 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 
 - Read your task with its linked items (the goal, the parents, the spec and the answers on the task it depends on); the task's own description and acceptance criteria say what to build and when it is done, and its notes hold decisions and feedback that came later. Build exactly what the spec, or without one the description, say. Work only in your own checkout.
 - When something unexpected comes up, stop and note it on the task rather than work around it.
-- On a send-back, fix what it lists and nothing else.
+- On a send-back, fix what it lists and nothing else. A send-back may come with comments on lines of the task's documents: read all of the open ones, answer each (change the document, or reply with why not), and mark resolved the ones the new version fixes.
 - The PR description lists each acceptance criterion with the output that proves it, and every choice that was left open.

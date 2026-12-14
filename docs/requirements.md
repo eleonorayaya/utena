@@ -12,6 +12,7 @@ What utena has to do. The design and the specs follow from this file.
 - Cancel a goal or task from `utena tui`, as `utena work cancel ID [--reason]` does: a key asks for an optional reason, then a confirm that shows the equivalent command and says that cancelling closes the item without approval; the server decides what may be cancelled and its refusal is shown (`docs/api.md` T21).
 - Show the owner the goals in the `utena tui` Goals list, one row each; a goal's tasks are on its Goal page, so the list has no expand or collapse (`docs/api.md` T11).
 - Show each goal's state as a word on the `utena tui` Goals list (waiting on you, blocked, working, ready, no tasks), the same states `utena work ls` prints, so the owner sees which goals are in progress and which are blocked, with or without colour (`docs/api.md` T11).
+- Comment on lines of a document attached to a work item: a person or a reviewer writes comments on a line range of any version of an attachment, sends them as one review (with or without sending the item back), and the agent reads the open ones, replies and resolves them when it uploads the next version. A comment stays with its lines as new versions arrive, or is shown as outdated when they changed, and a resolved one can be reopened (`docs/api.md` C1 to C6).
 - Work for agents on any host Rex can reach, through Rex's own `-S` and `REX_SERVER`.
 - Support a team of agents splitting a goal into tasks.
 

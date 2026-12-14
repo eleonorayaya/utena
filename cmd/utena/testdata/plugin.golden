@@ -1,9 +1,9 @@
-version: 1.5.1
+version: 1.5.2
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -64,7 +64,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 2. `utena work brief ID`: the task's description and acceptance criteria, then its notes, the goal and spec.
 3. Notes hold later decisions and feedback, never progress, requirements or acceptance criteria: `utena work note ID 'one line'`. A newline is refused (exit 2): split into several notes; quote with `'\''`. `work show` numbers the notes: fix one with `utena work note ID --edit N 'new line'`, drop it with `--rm N` (later numbers move up; a number with no note is exit 2).
 4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'COMPLETION NOTE'` (one line, at most about 255 characters; detail in notes). Use the completion note the notes ask for (else a short outcome such as `DONE`) and end your turn with it. With a reviewer the task needs review, shown as `approval`, until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Reviewer `none`: done closes it. Open subtasks block it.
-   Sent back with comments: `utena comment ls ID` lists the open ones on your task's documents (replies indented; `outdated` when the lines changed). Fix the document, `utena comment reply ID N 'TEXT'` where you answer instead of changing, then `utena artifact new ID PATH --resolve N` (repeatable) resolves what the new version fixes.
+   Sent back with comments: `utena comment ls ID` lists the open ones on your task's documents (replies indented; `outdated` when the lines changed). Fix the document, `utena comment reply ID N 'TEXT'` where you answer instead of changing, then `utena artifact new ID PATH --resolve N` (repeatable) resolves what the new version fixes (`comment reopen ID N` undoes one).
 5. Not done: never mark done; done unblocks whatever depends on the task. `utena work pause ID 'what is missing'`, then end your turn.
 6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until the wait closes. One line, at most 255 characters. End your turn with the wait id; don't poll. A review by a person is not a wait: attach and `work done`.
 
@@ -211,7 +211,7 @@ If `utena` is not found, it is not installed: tell the user, and stop.
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -258,7 +258,7 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 
 - Read your task with its linked items (the goal, the parents, the spec and the answers on the task it depends on); the task's own description and acceptance criteria say what to build and when it is done, and its notes hold decisions and feedback that came later. Build exactly what the spec, or without one the description, say. Work only in your own checkout.
 - When something unexpected comes up, stop and note it on the task rather than work around it.
-- On a send-back, fix what it lists and nothing else.
+- On a send-back, fix what it lists and nothing else. A send-back may come with comments on lines of the task's documents: read all of the open ones, answer each (change the document, or reply with why not), and mark resolved the ones the new version fixes.
 - The PR description lists each acceptance criterion with the output that proves it, and every choice that was left open.
 
 === plugins/utena-team/skills/lead/SKILL.md
@@ -292,7 +292,7 @@ description: How a reviewer in a team of agents checks an implementer's task and
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
 - You didn't write it, and your job is to find what's wrong with it. Check the work against the task's acceptance criteria: every item of it is really proven, that the repo's rules for code are kept, and, for each test, whether it would still pass with the behaviour broken. A second mechanism beside an existing one is a finding.
-- Only a finding with evidence sends the task back, and the reason quotes the unmet acceptance criterion: a failing command, a counterexample, a quoted line. Anything else goes in the reason you approve with, or in a task of its own: as reviewer you may not add notes to the task.
+- Only a finding with evidence sends the task back, and the reason quotes the unmet acceptance criterion: a failing command, a counterexample, a quoted line. A finding about a line of a document is a comment on that line, sent with the send-back as one review, so the implementer reads and answers it there. Anything else goes in the reason you approve with, or in a task of its own: as reviewer you may not add notes to the task.
 - You review tasks, never a goal: a goal closes when the lead marks it done.
 - A re-review checks only that the findings were fixed and that the fix broke nothing.
 - Read only: don't edit, commit, push or comment on the PR.
