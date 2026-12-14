@@ -68,6 +68,7 @@ var postgresKinds = map[string]string{
 	"integer":                  "integer",
 	"bigint":                   "integer",
 	"smallint":                 "integer",
+	"boolean":                  "boolean",
 }
 
 var sqliteKinds = map[string]string{
@@ -78,6 +79,7 @@ var sqliteKinds = map[string]string{
 	"int":       "integer",
 	"bigint":    "integer",
 	"smallint":  "integer",
+	"boolean":   "boolean",
 }
 
 var onDelete = map[string]string{"a": "no action", "r": "restrict", "c": "cascade", "n": "set null", "d": "set default"}

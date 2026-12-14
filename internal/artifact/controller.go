@@ -64,7 +64,7 @@ func (c *Controller) Add(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := c.service.Add(r.Context(), who, chi.URLParam(r, "id"), chi.URLParam(r, "name"), r.Header.Get("Content-Type"), r.ContentLength, r.Body)
+	out, err := c.service.Add(r.Context(), who, chi.URLParam(r, "id"), chi.URLParam(r, "name"), r.Header.Get("Content-Type"), r.ContentLength, r.Body, nil)
 	if err != nil {
 		c.fail(w, r, err)
 		return

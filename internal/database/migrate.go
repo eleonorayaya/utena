@@ -263,6 +263,46 @@ var migrations = []migration{
 			`CREATE UNIQUE INDEX agents_session_id_idx ON agents (session_id) WHERE session_id <> ''`,
 		},
 	},
+	{
+		version: "0012_comments",
+		portable: []string{
+			`CREATE TABLE reviews (
+				id text PRIMARY KEY,
+				item text NOT NULL,
+				number integer NOT NULL,
+				author text NOT NULL,
+				body text NOT NULL,
+				send_back boolean NOT NULL,
+				created_at {timestamp} NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX reviews_item_number_idx ON reviews (item, number)`,
+			`CREATE TABLE comments (
+				id text PRIMARY KEY,
+				item text NOT NULL,
+				number integer NOT NULL,
+				artifact_version_id text NOT NULL REFERENCES artifact_versions (id) ON DELETE CASCADE,
+				parent_id text REFERENCES comments (id) ON DELETE CASCADE,
+				author text NOT NULL,
+				body text NOT NULL,
+				line_from integer,
+				line_to integer,
+				quote text,
+				cur_version integer,
+				cur_from integer,
+				cur_to integer,
+				review_id text REFERENCES reviews (id),
+				sent_at {timestamp},
+				resolved_by text,
+				resolved_in integer,
+				resolved_at {timestamp},
+				created_at {timestamp} NOT NULL,
+				updated_at {timestamp} NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX comments_item_number_idx ON comments (item, number)`,
+			`CREATE INDEX comments_artifact_version_id_idx ON comments (artifact_version_id)`,
+			`CREATE INDEX comments_parent_id_idx ON comments (parent_id)`,
+		},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {

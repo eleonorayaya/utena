@@ -65,7 +65,7 @@ func contentType(given string) (string, error) {
 	return given, nil
 }
 
-func (s *Service) Add(ctx context.Context, c assignment.Caller, item, name, ctype string, size int64, body io.Reader) (api.Artifact, error) {
+func (s *Service) Add(ctx context.Context, c assignment.Caller, item, name, ctype string, size int64, body io.Reader, resolve []int) (api.Artifact, error) {
 	if err := checkRef(item, name); err != nil {
 		return api.Artifact{}, err
 	}
@@ -85,6 +85,11 @@ func (s *Service) Add(ctx context.Context, c assignment.Caller, item, name, ctyp
 	if err := s.assignments.PermitAttach(ctx, c, item); err != nil {
 		return api.Artifact{}, err
 	}
+	if missing, err := s.store.NotOpen(ctx, item, name, resolve); err != nil {
+		return api.Artifact{}, err
+	} else if len(missing) > 0 {
+		return api.Artifact{}, invalid("%v: not open comments on %s", missing, name)
+	}
 	key := model.NewID()
 	sum := sha256.New()
 	in := &exactReader{r: io.TeeReader(body, sum), left: size}
@@ -96,7 +101,7 @@ func (s *Service) Add(ctx context.Context, c assignment.Caller, item, name, ctyp
 	}
 	row, err := s.store.Add(ctx, item, name, model.ArtifactVersion{
 		Size: size, ContentType: ctype, SHA256: hexSum(sum), ObjectKey: key, CreatedBy: c.Actor,
-	})
+	}, AddOptions{Resolve: resolve, Actor: c.Actor, Carry: s.carrier(name)})
 	if err != nil {
 		return api.Artifact{}, fmt.Errorf("record artifact %s on %s: %w", name, item, err)
 	}
