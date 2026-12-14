@@ -27,7 +27,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until the wait closes. One line, at most 255 characters. End your turn with the wait id; don't poll. A review by a person is not a wait: attach and `work done`.
 
 ## Create and split
-- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id: capture it from stdout only (never `2>&1`); on a non-zero exit stop, never use an empty id. The reviewer defaults to you and is set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` makes the task depend on (blocked by) that item. Whoever creates a task sets both `--description` and `--acceptance` (what the reviewer checks); both are multi-line. `utena work edit ID` changes them, `--title`, `--after`.
+- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id: capture it from stdout only (never `2>&1`); on a non-zero exit stop, never use an empty id. A task's reviewer defaults to you, set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` makes the task depend on (blocked by) that item. Whoever creates a task sets both `--description` and `--acceptance` (what the reviewer checks); both are multi-line. `utena work edit ID` changes them, `--title`, `--after`.
 - Shape work as items: one task per discrete piece of work (a task per PR); its steps (spec, build, review, each fix round) are subtasks ordered with `--after`. A task goes to review by `work done` with a reviewer, never by a note such as READY TO MERGE. `work brief ID` shows the history: copy none of it, nor the goal's requirements, into a task.
 - Where content goes: requirements and acceptance criteria once, in the description and acceptance of the item that owns them; the spec and the person's answers on the spec task; a build task's description only what is new to it.
 - Requirements live in an item's description and acceptance criteria; feedback and decisions live as notes or artifacts on the item they fit best. Record feedback when given; if no item fits, create one. A note holds the content alone, in first person: no "the user said".
@@ -51,7 +51,7 @@ Don't poll. `utena work watch` (`--assignee me`, `--state ready`, `-p PROJECT`, 
 Exit 0: an event. Exit 5: nothing matched or your kill: run again. Exit 4: the server: say so.
 
 ## Finishing a goal
-- `utena work done GOAL` once its tasks are done; its reviewer approves. To cancel an open or in-progress task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
+- `utena work done GOAL` once its tasks are all closed: it closes at once. On `all tasks closed`: add a task or mark done. To cancel an open or in-progress task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
 - A closed goal stays assigned to its workspace: `utena work release GOAL` before removing the workspace.
 - A task's pull request is a draft (`gh pr create --draft`); whoever asked marks it ready.
 
@@ -59,7 +59,7 @@ Exit 0: an event. Exit 5: nothing matched or your kill: run again. Exit 4: the s
 The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Copy a held grant with `utena grant new PRINCIPAL GRANT` (PRINCIPAL as above; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named reviewer's own `work:ID:approve` is not passed on. `utena grant check` (or `--json`) lists the grants today's items need (the assignee's `work`, reviewer's `approve`, creator's `manage`, a goal lead's `create` and `work` under it) and ready tagged tasks no one is assigned, as `ok` or `WOULD REFUSE` (with the command that fixes it), exit 1 if any would. Creating needs `create` on the project or parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `move`, `cancel`, and `release` of another's need `work:ID:manage` (`move` also `create` on the target); `release` of yours needs `work`; `edit --after B` needs nothing on B. Under `--permissions log` a missing grant is only logged.
 
 ## Cancel a task or move a goal (only when the user asks)
-- `utena work cancel ID --reason 'WHY'` closes an open or in-progress task without approval; needs `manage` on it. `utena work close ID --force` is the older spelling.
+- `utena work cancel ID --reason 'WHY'` closes an open or in-progress task without approval; needs `manage` on it. `work close` is older.
 - `utena work move ID -p PROJECT` moves a goal to another project.
 
 ## Failure modes

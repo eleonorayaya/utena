@@ -1,9 +1,9 @@
-version: 1.4.1
+version: 1.5.0
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -68,7 +68,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until the wait closes. One line, at most 255 characters. End your turn with the wait id; don't poll. A review by a person is not a wait: attach and `work done`.
 
 ## Create and split
-- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id: capture it from stdout only (never `2>&1`); on a non-zero exit stop, never use an empty id. The reviewer defaults to you and is set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` makes the task depend on (blocked by) that item. Whoever creates a task sets both `--description` and `--acceptance` (what the reviewer checks); both are multi-line. `utena work edit ID` changes them, `--title`, `--after`.
+- Goal: `utena work new 'TITLE' -p PROJECT`. Task: `utena work new 'TITLE' --parent GOAL [--approver PRINCIPAL|none] [--tag TAG]... [--after ID]...`. Each prints the new id: capture it from stdout only (never `2>&1`); on a non-zero exit stop, never use an empty id. A task's reviewer defaults to you, set only at creation; PRINCIPAL is `person:NAME`, `WS.NAME` or `me`. `--after` makes the task depend on (blocked by) that item. Whoever creates a task sets both `--description` and `--acceptance` (what the reviewer checks); both are multi-line. `utena work edit ID` changes them, `--title`, `--after`.
 - Shape work as items: one task per discrete piece of work (a task per PR); its steps (spec, build, review, each fix round) are subtasks ordered with `--after`. A task goes to review by `work done` with a reviewer, never by a note such as READY TO MERGE. `work brief ID` shows the history: copy none of it, nor the goal's requirements, into a task.
 - Where content goes: requirements and acceptance criteria once, in the description and acceptance of the item that owns them; the spec and the person's answers on the spec task; a build task's description only what is new to it.
 - Requirements live in an item's description and acceptance criteria; feedback and decisions live as notes or artifacts on the item they fit best. Record feedback when given; if no item fits, create one. A note holds the content alone, in first person: no "the user said".
@@ -92,7 +92,7 @@ Don't poll. `utena work watch` (`--assignee me`, `--state ready`, `-p PROJECT`, 
 Exit 0: an event. Exit 5: nothing matched or your kill: run again. Exit 4: the server: say so.
 
 ## Finishing a goal
-- `utena work done GOAL` once its tasks are done; its reviewer approves. To cancel an open or in-progress task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
+- `utena work done GOAL` once its tasks are all closed: it closes at once. On `all tasks closed`: add a task or mark done. To cancel an open or in-progress task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
 - A closed goal stays assigned to its workspace: `utena work release GOAL` before removing the workspace.
 - A task's pull request is a draft (`gh pr create --draft`); whoever asked marks it ready.
 
@@ -100,7 +100,7 @@ Exit 0: an event. Exit 5: nothing matched or your kill: run again. Exit 4: the s
 The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESOURCE: needs RESOURCE:SCOPE:ACTION`. Copy a held grant with `utena grant new PRINCIPAL GRANT` (PRINCIPAL as above; GRANT is `RESOURCE:SCOPE:ACTION`, the scope `all`, an ID, or `ID.*` for what is under it); prints the id. `utena grant ls` lists them. `utena grant rm ID` takes back one you made, and its copies. A named reviewer's own `work:ID:approve` is not passed on. `utena grant check` (or `--json`) lists the grants today's items need (the assignee's `work`, reviewer's `approve`, creator's `manage`, a goal lead's `create` and `work` under it) and ready tagged tasks no one is assigned, as `ok` or `WOULD REFUSE` (with the command that fixes it), exit 1 if any would. Creating needs `create` on the project or parent (`work:P.*:create`, `work:ID.*:create`); `work edit`, `assign`, `unassign`, `move`, `cancel`, and `release` of another's need `work:ID:manage` (`move` also `create` on the target); `release` of yours needs `work`; `edit --after B` needs nothing on B. Under `--permissions log` a missing grant is only logged.
 
 ## Cancel a task or move a goal (only when the user asks)
-- `utena work cancel ID --reason 'WHY'` closes an open or in-progress task without approval; needs `manage` on it. `utena work close ID --force` is the older spelling.
+- `utena work cancel ID --reason 'WHY'` closes an open or in-progress task without approval; needs `manage` on it. `work close` is older.
 - `utena work move ID -p PROJECT` moves a goal to another project.
 
 ## Failure modes
@@ -210,7 +210,7 @@ If `utena` is not found, it is not installed: tell the user, and stop.
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -242,6 +242,7 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Start one lead per goal and give it the goal. Do not do the goal's work yourself.
 - Wait on every lead you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the lead, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
 - Shape the work as the team skill says: a goal for each piece the person asked for, a task per PR under it, steps as ordered subtasks, review by done with a reviewer, description and acceptance criteria for requirements and acceptance, notes only decisions and later feedback. No READY TO MERGE notes.
+- A goal is never sent to the person for approval; what needs the person is a task with the person as its approver.
 - Tell the person only what needs them: a decision, a review, a blocked task.
 
 === plugins/utena-team/skills/implementer/SKILL.md
@@ -274,6 +275,8 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Wait on every agent you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the agent, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
 - Set both fields on every task you create: its description holds what is specific to that task (what it is, what it needs, where to build, the completion note) and its acceptance holds its acceptance criteria. Never copy the goal's requirements into them; they stay on the goal, and the implementer reads them through the task's linked items. Notes are for decisions and feedback that come later, never requirements or acceptance criteria.
 - Shape the work as the team skill says: a task per PR, its steps as ordered subtasks, review by done with a reviewer, notes only decisions and later feedback. No READY TO MERGE notes.
+- Tasks carry the approver. Create a task with the person as its approver when the person is to approve it, and with the reviewer otherwise. A goal is not sent for approval.
+- When every task of the goal is closed, either add a task for what is still missing or mark the goal done, which closes it.
 - Tell the person only what needs them: a decision, a review, a blocked task.
 - When the goal is done, clean up after it: its agents, its workspace and its branches.
 
@@ -289,6 +292,7 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 
 - You didn't write it, and your job is to find what's wrong with it. Check the work against the task's acceptance criteria: every item of it is really proven, that the repo's rules for code are kept, and, for each test, whether it would still pass with the behaviour broken. A second mechanism beside an existing one is a finding.
 - Only a finding with evidence sends the task back, and the reason quotes the unmet acceptance criterion: a failing command, a counterexample, a quoted line. Anything else goes in the reason you approve with, or in a task of its own: as reviewer you may not add notes to the task.
+- You review tasks, never a goal: a goal closes when the lead marks it done.
 - A re-review checks only that the findings were fixed and that the fix broke nothing.
 - Read only: don't edit, commit, push or comment on the PR.
 
@@ -314,7 +318,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 1. The lead creates each task with both fields set: its description (what it is and what it needs: where to build, the completion note) and its acceptance criteria. Requirements are written once, in the description and acceptance of the item that owns them (the goal). The spec and the person's answers go on the spec task, the answers as a note when the spec is approved. A task does not copy them: whoever takes it reads the task with its linked items, which include the goal, its parents and what it depends on.
 2. If the change needs design, a designer's spec comes first and is attached to the task. The person approves it, or the reviewer does when the person has delegated that on the goal. Then it goes to the implementer.
-3. The reviewer is the reviewer of the implementer's task. The implementer builds, attaches what it made and marks the task done, which needs review. The reviewer checks the work against the task's acceptance criteria and approves it, or sends it back quoting the unmet part.
+3. The reviewer is the reviewer of the implementer's task. The implementer builds, attaches what it made and marks the task done, which needs review. The reviewer checks the work against the task's acceptance criteria and approves it, or sends it back quoting the unmet part. Approval is on tasks only: a goal is never sent to the person or the reviewer for approval. When every task of a goal is closed, the lead either adds a task or marks the goal done, which closes it. A task the person is to approve is created with the person as its approver.
 4. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.
 5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
