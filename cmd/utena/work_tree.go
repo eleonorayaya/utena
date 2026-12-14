@@ -96,7 +96,7 @@ func printWorkTree(w io.Writer, list api.WorkListResponse) {
 		if r.task {
 			indent = taskIndent
 		}
-		rows = append(rows, []string{r.state, indent + r.item.Title, holder(r.item), joinWaits(r.waits), joinOrDash(r.item.Projects), r.item.ID})
+		rows = append(rows, []string{r.state, indent + titleOf(r.item), holder(r.item), joinWaits(r.waits), joinOrDash(r.item.Projects), r.item.ID})
 	}
 	printTable(w, []string{"STATE", "TITLE", "HOLDER", "WAITS ON", "PROJECT", "ID"}, rows)
 }

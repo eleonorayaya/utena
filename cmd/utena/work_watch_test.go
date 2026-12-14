@@ -356,6 +356,25 @@ func TestWorkWatch_AssigneeWithStateDoneFirstPollOnlyRecordsABaseline(t *testing
 	assert.Equal(t, 5, w.stop())
 }
 
+func TestWorkWatch_ApprovalWatchReportsTasksAndAlreadyMarkedGoalsOnly(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	unmarked := item("ut-5", "Gut-5", "epic", "open", "", "", "project:alpha", "utena:approver:owner")
+	marked := item("ut-6", "Gut-6", "epic", "open", "", "", "project:alpha", "utena:approver:owner", "utena:done")
+	markedTask := item("ut-1.1", "Tut-1.1", "task", "open", "", "ut-1", "project:alpha", "utena:done")
+	p.shim.ReplyFor("list", list(unmarked), "", 0)
+	w := p.watch("--approver", "me", "--state", "done")
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyFor("list", list(unmarked, markedTask), "", 0)
+	w.waitOut("ut-1.1\ttask\topen\t-\talpha\tTut-1.1\n")
+
+	p.shim.ReplyFor("list", list(unmarked, markedTask, marked), "", 0)
+	w.waitOut("ut-1.1\ttask\topen\t-\talpha\tTut-1.1\nut-6\tgoal\topen\t-\talpha\tGut-6\n")
+	assert.Equal(t, 5, w.stop())
+}
+
 func TestWorkWatch_CreatorLimitsWhichVanishedItemsAreLookedUp(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")

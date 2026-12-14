@@ -289,8 +289,16 @@ func (s *Service) ListWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 		return api.WorkListResponse{}, err
 	}
 	out, err := s.listWork(ctx, c, q)
-	if err != nil || creator == "" {
+	if err != nil {
 		return out, err
+	}
+	if plainOpenList(q) {
+		if err := s.markClosedGoals(ctx, c, out.Items); err != nil {
+			return api.WorkListResponse{}, err
+		}
+	}
+	if creator == "" {
+		return out, nil
 	}
 	out.Items = slices.DeleteFunc(out.Items, func(it api.WorkItem) bool { return it.Creator != creator })
 	return out, nil
@@ -420,7 +428,51 @@ func (s *Service) Show(ctx context.Context, c Caller, id string) (api.WorkShowRe
 	if waiting.err != nil {
 		return api.WorkShowResponse{}, waiting.err
 	}
-	return api.WorkShowResponse{Item: it.API(), Tasks: items(kidsResult.items), WaitingOn: waiting.items}, nil
+	shown := it.API()
+	shown.TasksClosed = allTasksClosed(it, kidsResult.items)
+	return api.WorkShowResponse{Item: shown, Tasks: items(kidsResult.items), WaitingOn: waiting.items}, nil
+}
+
+// plainOpenList is the open work list with no state or person filter: the one that shows goals as a tree.
+func plainOpenList(q api.WorkQuery) bool {
+	return !q.All && !q.Ready && !q.Blocked && !q.Mine && !q.Done && q.Assignee == "" && q.Approver == ""
+}
+
+// allTasksClosed reports an open goal that has tasks, all closed.
+func allTasksClosed(goal work.Item, kids []work.Item) bool {
+	if goal.Type != "epic" || goal.Status == "closed" || len(kids) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(kids, func(k work.Item) bool { return k.Status != "closed" })
+}
+
+// markClosedGoals sets TasksClosed on the open goals of list whose tasks are all closed.
+func (s *Service) markClosedGoals(ctx context.Context, c Caller, list []api.WorkItem) error {
+	hasOpen := map[string]bool{}
+	for _, it := range list {
+		if it.Type == "task" && it.Status != "closed" {
+			hasOpen[it.Parent] = true
+		}
+	}
+	var at []int
+	for i, it := range list {
+		// A goal with an open task in the list cannot have all its tasks closed: that read is saved.
+		if it.Type == "goal" && it.Status != "closed" && !hasOpen[it.ID] {
+			at = append(at, i)
+		}
+	}
+	if len(at) == 0 {
+		return nil
+	}
+	err := work.Each(ctx, len(at), func(ctx context.Context, n int) error {
+		kids, err := s.work.Children(ctx, c.Actor, list[at[n]].ID)
+		if err != nil {
+			return err
+		}
+		list[at[n]].TasksClosed = len(kids) > 0 && !slices.ContainsFunc(kids, func(k work.Item) bool { return k.Status != "closed" })
+		return nil
+	})
+	return work.AppError(err)
 }
 
 func (s *Service) Item(ctx context.Context, c Caller, id string) (api.WorkItem, error) {
