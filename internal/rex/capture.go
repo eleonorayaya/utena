@@ -7,6 +7,7 @@ import (
 )
 
 type runWire struct {
+	WindowID string   `json:"window_id"`
 	BlockIDs []string `json:"block_ids"`
 }
 
