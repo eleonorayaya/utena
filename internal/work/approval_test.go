@@ -209,6 +209,26 @@ func TestSendBack_NotesTheReasonAndRemovesTheMarkOnly(t *testing.T) {
 	}, writes(f))
 }
 
+func TestSendBack_AGoalAlreadyMarkedIsSentBackAndThenClosesAtOnce(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	marked := approvalItem("ut-1", "epic", "in_progress", "ws.a", "owner", "utena:approver:person:ann", "utena:done")
+	f.shim.ReplyFor("show", array(marked), "", 0)
+
+	require.NoError(t, f.client.SendBack(context.Background(), "person:ann", "ut-1", "one task is missing"))
+
+	assert.Equal(t, [][]string{
+		{"--actor", "person:ann", "-C", f.work.Dir, "note", "ut-1", "--", "Sent back by person:ann: one task is missing"},
+		{"--actor", "person:ann", "-C", f.work.Dir, "label", "remove", "ut-1", "utena:done"},
+	}, writes(f))
+
+	f2 := newFixture(t, time.Minute)
+	f2.shim.ReplyFor("show", array(approvalItem("ut-1", "epic", "in_progress", "ws.a", "owner", "utena:approver:person:ann")), "", 0)
+	f2.shim.ReplyFor("children", "[]", "", 0)
+	require.NoError(t, f2.client.Done(context.Background(), "ws.a", "ut-1", ""))
+	assert.Equal(t, [][]string{{"--actor", "ws.a", "-C", f2.work.Dir, "close", "ut-1", "--reason=done by ws.a"}}, writes(f2))
+}
+
 func TestNewTask_ReopensAMarkedParentAndKeepsItsHolder(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
