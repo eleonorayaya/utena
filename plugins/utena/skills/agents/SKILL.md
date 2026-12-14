@@ -23,7 +23,7 @@ Machine setup is the user's job; if a command fails for lack of it, tell them: `
 
 Every repo change, small ones too, goes through a utena workspace: never `git worktree add`, a scratch clone, or someone's own clone. Not in `utena repo ls`: ask the person to add it. Else use a workspace with the repo (step 2) or make one:
 
-One workspace per goal, named after it:
+One workspace per goal, named after it; more for parallel tasks on a repo or independent work:
 1. `utena workspace new WS` (no repo), or `utena workspace new WS REPO [--branch BRANCH] [--base BASE]` to check a repo out; `--host HOST` names a host. It prints the docs path.
 2. More repos later: `utena workspace checkout WS REPO [--branch BRANCH] [--base BASE]`. REPO is a known repo name or a git URL; write the same URL the same way each time (else exit 4 "already used for another URL").
 3. `utena workspace start WS` (exit 1: already running; exit 3: no row yet, run `workspace new`).

@@ -11,6 +11,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 - **Facilitator**: starts the leads, one per goal, and waits on them. It does not do the work itself.
 - **Lead**: is assigned the goal. Splits it into tasks, starts the agents, gives each its task by assigning it to that agent before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
+- **Single agent**: small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with one agent, which may build, self-check and merge the PR without a separate reviewer when the person asked for it that way.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task: approves it, or sends it back with what to change.
 - **Designer**: writes a short spec, only for a change that needs design.
@@ -28,6 +29,8 @@ A change needs design when it adds, renames or removes a command, flag, exit cod
 ## Changing a repo
 
 Every change to a repo goes through a utena workspace, for every role, including a small change the facilitator or a lead makes itself: use a workspace that has the repo checked out, or add a checkout to one. Never use `git worktree add`, a scratch clone, or edit a clone someone else works in. If the repo is not one utena knows, ask the person to add it.
+
+A workspace belongs to one goal, and a goal can have several workspaces. Parallel tasks on the same repo each get their own workspace, with its own checkout and branch.
 
 ## Waiting on agents
 

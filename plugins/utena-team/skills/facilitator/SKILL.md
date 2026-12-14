@@ -8,6 +8,7 @@ description: How the facilitator starts the leads of a team of agents, one per g
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
 - Start one lead per goal and give it the goal. Do not do the goal's work yourself.
+- Small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with a single agent, not a lead or an existing workspace. Reuse a workspace only for work that continues its goal.
 - Wait on every lead you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the lead, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
 - Shape the work as the team skill says: a goal for each piece the person asked for, a task per PR under it, steps as ordered subtasks, review by done with a reviewer, description and acceptance criteria for requirements and acceptance, notes only decisions and later feedback. No READY TO MERGE notes.
 - A goal is never sent to the person for approval; what needs the person is a task with the person as its approver.
