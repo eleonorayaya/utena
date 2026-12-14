@@ -31,8 +31,8 @@ var skills = []skillDef{
 	{
 		dir:         "work",
 		description: "Take, note, finish, create, assign and watch utena work items (goals, tasks): work take/show/note/done/approve/send-back/new/assign/release/pause/watch; reviews. Use when a task id is involved.",
-		owns:        []string{"work", "artifact", "grant"},
-		cap:         10250,
+		owns:        []string{"work", "artifact", "comment", "grant"},
+		cap:         10900,
 	},
 	{
 		dir:         "agents",

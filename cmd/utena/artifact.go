@@ -125,8 +125,9 @@ func openUpload(path string, stdin io.Reader) (*upload, error) {
 func newArtifactNew(e workCtx) *cobra.Command {
 	var c caller
 	var name, ctype string
+	var resolve []int
 	cmd := &cobra.Command{
-		Use:   "new ID PATH [--name NAME] [--type TYPE]",
+		Use:   "new ID PATH [--name NAME] [--type TYPE] [--resolve N]...",
 		Short: "Upload a file (- for standard input) as an artifact of an item; the same NAME again adds a version",
 		Args:  exactlyTwo("ID", "PATH"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -156,16 +157,20 @@ func newArtifactNew(e workCtx) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			a, err := who.client.AddArtifact(cmd.Context(), id, name, ctype, u.size, u.file)
+			a, err := who.client.AddArtifactResolving(cmd.Context(), id, name, ctype, u.size, u.file, resolve)
 			if err != nil {
 				return repoFail(cmd, "artifact "+step, err)
 			}
 			printf(cmd.OutOrStdout(), "%s\t%s@%d\t%d\n", a.Item, a.Name, a.Version, a.Size)
+			for _, n := range resolve {
+				printf(cmd.OutOrStdout(), "resolved comment %d in v%d\n", n, a.Version)
+			}
 			return nil
 		},
 	}
 	addCaller(cmd, &c)
 	cmd.Flags().StringVar(&name, "name", "", "the artifact's name (default: the file's base name)")
+	cmd.Flags().IntSliceVar(&resolve, "resolve", nil, "resolve comment N with this version (repeatable)")
 	cmd.Flags().StringVar(&ctype, "type", "", "the content type (default: from the extension, else sniffed)")
 	return cmd
 }
