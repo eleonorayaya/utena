@@ -21,6 +21,10 @@ var ThemeTokens = []string{
 	"accent", "accent_alt", "text", "muted", "faint", "border", "selection", "bar", "on_accent",
 	"wait", "blocked", "working", "ok", "done", "error",
 	"pill_wait", "pill_blocked", "pill_working", "pill_ok", "pill_accent",
+	// The roles of the new TUI (internal/tui).
+	"bg", "bg-raised", "text-strong", "text-secondary", "text-muted", "text-faint",
+	"brand", "on-brand", "needs", "new", "mark", "progress", "sentback", "external",
+	"link", "code", "heading", "added", "removed", "modified", "on-error", "cursor",
 }
 
 type ThemeColor struct {
