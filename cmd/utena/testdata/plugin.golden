@@ -63,7 +63,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 1. `utena work take ID` claims the task in your brief or start message (harmless if already yours) and prints `ID<TAB>TITLE`. Tasks come by `work assign`; a bare `utena work take` is refused. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" while `work show` says it is assigned to you: go on.
 2. `utena work brief ID`: the task's description and acceptance criteria, then its notes, the goal and spec.
 3. Notes hold later decisions and feedback, never progress, requirements or acceptance criteria: `utena work note ID 'one line'`. A newline is refused (exit 2): split into several notes; quote with `'\''`. `work show` numbers the notes: fix one with `utena work note ID --edit N 'new line'`, drop it with `--rm N` (later numbers move up; a number with no note is exit 2).
-4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'COMPLETION NOTE'` (one line, at most about 255 characters; detail in notes). Use the completion note the task asks for (else a short outcome such as `DONE`) and end your turn with it. With a reviewer the task needs review, shown as `approval`, until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Reviewer `none`: done closes it. Open subtasks block it.
+4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'COMPLETION NOTE'` (one line, at most about 255 characters; detail in notes). Use the completion note the notes ask for (else a short outcome such as `DONE`) and end your turn with it. With a reviewer the task needs review, shown as `approval`, until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Reviewer `none`: done closes it. Open subtasks block it.
 5. Not done: never mark done; done unblocks whatever depends on the task. `utena work pause ID 'what is missing'`, then end your turn.
 6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until the wait closes. One line, at most 255 characters. End your turn with the wait id; don't poll. A review by a person is not a wait: attach and `work done`.
 
@@ -149,7 +149,7 @@ One workspace per goal, named after it:
 
 ## Give a task and wait without blocking
 - Whoever starts an agent watches it: run `agent new` (with a PROMPT) or `agent send` on it as a background command of your tool, so you keep working while it waits. It returns when the turn ends and prints `reply:`, the agent's final message. Blocked: answer with `agent send`. Stuck: decide, never resend. Never watch with polling loops, pane scraping or note conventions.
-- What the agent must do, and every change to it, goes in the task. A message only names the item: "ID is assigned to you", "ID has new notes", never what changed. Text typed mid-turn sits in the input box and blocks a later permission dialog ("Send or clear your message to answer"). When the turn ends, read what the task produced (the file the task names) and `utena work show ID` before reporting done; if you are its reviewer, `work approve ID` or `work send-back ID --reason ...`. Template:
+- What the agent must do, and every change to it, goes in the task's notes. A message only names the item: "ID is assigned to you", "ID has new notes", never what changed. Text typed mid-turn sits in the input box and blocks a later permission dialog ("Send or clear your message to answer"). When the turn ends, read what the task produced (the file the notes name) and `utena work show ID` before reporting done; if you are its reviewer, `work approve ID` or `work send-back ID --reason ...`. Template:
 
     You are NAME, an agent of workspace WS. Your task is ID: utena work show ID (the notes say what to do and where).
     Done: attach what you made (utena artifact new ID PATH), run utena work done ID --reason 'COMPLETION NOTE', end your turn with that note.
@@ -318,7 +318,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 4. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.
 5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
-A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's acceptance criteria are left open. Anything else goes straight to an implementer.
+A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open its acceptance criteria. Anything else goes straight to an implementer.
 
 ## Changing a repo
 

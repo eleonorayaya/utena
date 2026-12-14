@@ -23,7 +23,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 4. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.
 5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
-A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's acceptance criteria are left open. Anything else goes straight to an implementer.
+A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open its acceptance criteria. Anything else goes straight to an implementer.
 
 ## Changing a repo
 
