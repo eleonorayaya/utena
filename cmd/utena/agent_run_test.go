@@ -102,15 +102,32 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 			},
 		},
 		{
-			name: "no session labelled WS",
+			name: "no session labelled WS: it is started, then the agent runs",
 			args: []string{"demo.agent1"},
 			setup: func(w *world, _ string) {
 				w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"},{"session_id":"s2"}]}`
+				w.onNew = func(w *world) {
+					w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"},{"session_id":"s1","label":"demo"}]}`
+				}
+			},
+			check: func(t *testing.T, _ string, _ *world, runner *rex.FakeRunner) {
+				equal(t, 1, len(callsOf(runner, "new")))
+				equal(t, true, paneRun(runner) != nil)
+			},
+		},
+		{
+			name: "no session labelled WS and the start fails",
+			args: []string{"demo.agent1"},
+			setup: func(w *world, _ string) {
+				w.sessions = `{"sessions":[{"session_id":"s0","label":"boot"}]}`
+				w.scriptErr["other"] = &rex.ExitError{Status: 8, Stderr: "boom\n"}
 			},
 			code:   3,
-			stderr: func(string) string { return "utena: list: workspace demo is not running\n" },
+			stderr: func(string) string { return "utena: check: workspace demo not found\n" },
 			check: func(t *testing.T, _ string, _ *world, runner *rex.FakeRunner) {
-				equal(t, 1, len(runner.Calls()))
+				equal(t, 1, len(callsOf(runner, "new")))
+				equal(t, 0, len(callsOf(runner, "events")))
+				equal(t, true, paneRun(runner) == nil)
 			},
 		},
 		{

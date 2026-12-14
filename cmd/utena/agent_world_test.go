@@ -75,6 +75,7 @@ type world struct {
 	parked    map[string]bool
 	ocs       []*fakeOpenCode
 	ocSetup   func(o *fakeOpenCode)
+	onNew     func(w *world)
 }
 
 func (w *world) opencode() *fakeOpenCode {
@@ -157,6 +158,9 @@ func (w *world) onRun(args []string) ([]byte, error) {
 	case "ls":
 		return []byte(w.sessions), nil
 	case "new":
+		if w.onNew != nil {
+			w.onNew(w)
+		}
 		return []byte(`{"session_id":"session:new"}`), nil
 	case "kill":
 		w.ops = append(w.ops, "kill:"+last)
