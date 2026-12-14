@@ -52,6 +52,7 @@ func runNextTUI(cmd *cobra.Command, stderr io.Writer, env environment) error {
 		opts.Theme, opts.Warning = config.LoadTheme(path)
 	}
 	opts.NoColor = env.lookupValue("NO_COLOR") != ""
+	opts.News = newsStore(newsSeenPath(env))
 	_, err := tea.NewProgram(tui.New(opts), tea.WithContext(cmd.Context())).Run()
 	switch {
 	case err == nil:

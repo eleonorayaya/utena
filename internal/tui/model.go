@@ -18,6 +18,9 @@ type Options struct {
 	Warning string
 	// Root is the first page; an empty page when nil.
 	Root Page
+	// News remembers which What's new was read; Notes replaces the built-in release (tests).
+	News  NewsStore
+	Notes *Release
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the ? overlay.
@@ -31,11 +34,13 @@ type Model struct {
 	need     int
 	overlay  bool
 	warning  string
+	news     bool
+	seen     string
 }
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, warning: opts.Warning, pages: []Page{emptyPage{}}}
+	m := &Model{opts: opts, warning: opts.Warning, seen: opts.News.Seen, pages: []Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []Page{opts.Root}
 	}
@@ -99,6 +104,15 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if c, ok := m.page().(Capturer); ok && c.Capturing() && !m.overlay {
 		return nil, false
 	}
+	if m.news {
+		switch s {
+		case "esc", "W":
+			m.news = false
+		case "q":
+			return tea.Quit, true
+		}
+		return nil, true
+	}
 	if m.overlay {
 		switch s {
 		case "?", "esc":
@@ -109,6 +123,10 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	switch s {
+	case "W":
+		if m.hasNews() {
+			return m.openNews(), true
+		}
 	case "?":
 		m.overlay = true
 		return nil, true
@@ -132,9 +150,12 @@ func (m *Model) render() string {
 	}
 	col := ColumnWidth(w)
 	var body string
-	if m.overlay {
+	switch {
+	case m.news:
+		body = m.newsBody(col)
+	case m.overlay:
 		body = m.helpBody(col)
-	} else {
+	default:
 		body = m.page().View(Context{Width: col, Height: BodyHeight(h), Theme: m.theme})
 	}
 	out := []string{

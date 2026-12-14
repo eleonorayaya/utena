@@ -78,6 +78,13 @@ func (m *Model) header(col int) string {
 	if m.need > 0 {
 		right = t.Fg(RoleNeeds).Render("◆") + t.Fg(RoleTextSecondary).Render(" "+plural(m.need)+" need you")
 	}
+	if len(m.pages) == 1 && m.unseenNews() {
+		hint := t.Fg(RoleNew).Render("✦") + t.Fg(RoleTextMuted).Render(" what’s new")
+		if right != "" {
+			right += "   "
+		}
+		right += hint
+	}
 	return spread(left, right, col)
 }
 
@@ -102,8 +109,13 @@ func (m *Model) keyBar(col int) string {
 	for _, k := range m.page().Keys() {
 		parts = append(parts, renderKey(t, k))
 	}
+	if len(m.pages) == 1 && m.unseenNews() && len(parts) < 4 {
+		parts = append(parts, renderKey(t, Key{"W", "what’s new"}))
+	}
 	parts = append(parts, renderKey(t, Key{"?", "more"}))
-	if m.overlay {
+	if m.news {
+		parts = []string{renderKey(t, Key{"esc", "close"}), renderKey(t, Key{"q", "quit"})}
+	} else if m.overlay {
 		parts = []string{renderKey(t, Key{"?", "close"}), renderKey(t, Key{"q", "quit"})}
 	}
 	return fit(strings.Join(parts, "   "), col)
@@ -116,6 +128,7 @@ func renderKey(t *Theme, k Key) string {
 // globalKeys are the keys of the frame, on every page.
 var globalKeys = []Key{
 	{"?", "show or hide all keys"},
+	{"W", "what’s new"},
 	{"q", "quit"},
 	{"ctrl+c", "quit"},
 }

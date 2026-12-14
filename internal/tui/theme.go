@@ -71,7 +71,7 @@ var fallbackRole = map[Role]Role{
 }
 
 // builtin holds the only colour literals of the TUI: the defaults used when a theme file does not pass a role.
-// Light is Sylveon, dark is Poimandres, as in the design.
+// Light is Sylveon, dark is Moonblast, as in the design.
 var builtin = map[Role]config.ThemeColor{
 	RoleBg:            {Light: "#fbeef6", Dark: "#1a1e28"},
 	RoleBgRaised:      {Light: "#f6e1ec", Dark: "#222732"},
