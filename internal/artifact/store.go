@@ -26,7 +26,18 @@ type Row struct {
 	model.ArtifactVersion
 }
 
-func (s *Store) Add(ctx context.Context, item, name string, v model.ArtifactVersion) (Row, error) {
+// Carrier says, for a new version of a name, where the lines of the version before it went.
+type Carrier func(ctx context.Context, prev, next model.ArtifactVersion) (Remap, error)
+
+// AddOptions is what a new version does to the comments of its name, in the same transaction: Resolve are the
+// numbers of threads it resolves (by Actor), and Carry moves every sent thread to it.
+type AddOptions struct {
+	Resolve []int
+	Actor   string
+	Carry   Carrier
+}
+
+func (s *Store) Add(ctx context.Context, item, name string, v model.ArtifactVersion, o AddOptions) (Row, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	err := s.db.Gorm().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -42,7 +53,10 @@ func (s *Store) Add(ctx context.Context, item, name string, v model.ArtifactVers
 			return err
 		}
 		v.ArtifactID, v.Version = parent.ID, parent.LastVersion
-		return tx.Create(&v).Error
+		if err := tx.Create(&v).Error; err != nil {
+			return err
+		}
+		return s.commentsFollow(ctx, tx, item, name, v, o)
 	})
 	if err != nil {
 		return Row{}, err
@@ -96,12 +110,37 @@ func (s *Store) Versions(ctx context.Context, item, name string) ([]Row, error) 
 	return rows, nil
 }
 
+// DeleteVersion removes a version. When it was the newest, the threads that sat on it, or were resolved in it, go
+// back to the newest version left, detached, and the ones resolved in it are open again.
 func (s *Store) DeleteVersion(ctx context.Context, id string) error {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
-	err := s.db.Gorm().WithContext(ctx).Where("id = ?", id).Delete(&model.ArtifactVersion{}).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil
-	}
-	return err
+	return s.db.Gorm().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var v model.ArtifactVersion
+		if err := tx.Where("id = ?", id).Take(&v).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		var newest int
+		if err := tx.Raw("SELECT MAX(version) FROM artifact_versions WHERE artifact_id = ?", v.ArtifactID).Scan(&newest).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("id = ?", id).Delete(&model.ArtifactVersion{}).Error; err != nil {
+			return err
+		}
+		if newest != v.Version {
+			return nil
+		}
+		var left int
+		if err := tx.Raw("SELECT COALESCE(MAX(version), 0) FROM artifact_versions WHERE artifact_id = ?", v.ArtifactID).Scan(&left).Error; err != nil || left == 0 {
+			return err
+		}
+		own := "parent_id IS NULL AND artifact_version_id IN (SELECT id FROM artifact_versions WHERE artifact_id = ?)"
+		if err := tx.Exec("UPDATE comments SET resolved_by = NULL, resolved_in = NULL, resolved_at = NULL WHERE "+own+" AND resolved_in = ?", v.ArtifactID, v.Version).Error; err != nil {
+			return err
+		}
+		return tx.Exec("UPDATE comments SET cur_version = ?, cur_from = NULL, cur_to = NULL WHERE "+own+" AND cur_version = ?", left, v.ArtifactID, v.Version).Error
+	})
 }
