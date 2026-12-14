@@ -7,7 +7,10 @@ description: How the lead of a team of agents splits a goal into tasks, runs the
 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
-- Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
+- Own the goal end to end: plan the tasks, open the workspaces the parallel work needs, start and stop your own agents in them, decide from the goal's description and acceptance criteria, merge reviewed PRs with green CI, reinstall, check on the live server, and clean up. Go to the facilitator or the person only for a decision you can't make from the goal, an approval, or a refusal you must not work around.
+- You are started by being assigned the goal, which gives you create and work under it; never hand-grant yourself manage or work.- Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
+- Small independent work (one PR that doesn't depend on this goal's branch or agents) gets a new workspace with a single agent, not an idle agent or an old workspace. Reuse a workspace only for work that continues its goal.
+- A workspace belongs to one goal, and a goal can have several. Give each parallel task on the same repo its own workspace (its own checkout and branch), not agents side by side in one workspace.
 - Run independent tasks in parallel. A task that touches the same files as another is blocked by it.
 - Wait on every agent you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the agent, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
 - Set both fields on every task you create: its description holds what is specific to that task (what it is, what it needs, where to build, the completion note) and its acceptance holds its acceptance criteria. Never copy the goal's requirements into them; they stay on the goal, and the implementer reads them through the task's linked items. Notes are for decisions and feedback that come later, never requirements or acceptance criteria.
