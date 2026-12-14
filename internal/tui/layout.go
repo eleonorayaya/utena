@@ -3,7 +3,6 @@ package tui
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -69,82 +68,4 @@ func fitHeight(block string, h int) string {
 		lines = append(lines, "")
 	}
 	return strings.Join(lines, "\n")
-}
-
-func (m *Model) header(col int) string {
-	t := m.theme
-	left := t.Bold(RoleTextStrong).Render(m.page().Title())
-	right := ""
-	if m.need > 0 {
-		right = t.Fg(RoleNeeds).Render("◆") + t.Fg(RoleTextSecondary).Render(" "+plural(m.need)+" need you")
-	}
-	return spread(left, right, col)
-}
-
-func plural(n int) string {
-	return itoa(n)
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for ; n > 0; n /= 10 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-	}
-	return string(b)
-}
-
-func (m *Model) keyBar(col int) string {
-	t := m.theme
-	var parts []string
-	for _, k := range m.page().Keys() {
-		parts = append(parts, renderKey(t, k))
-	}
-	parts = append(parts, renderKey(t, Key{"?", "more"}))
-	if m.overlay {
-		parts = []string{renderKey(t, Key{"?", "close"}), renderKey(t, Key{"q", "quit"})}
-	}
-	return fit(strings.Join(parts, "   "), col)
-}
-
-func renderKey(t *Theme, k Key) string {
-	return t.Fg(RoleText).Render(k.Key) + " " + t.Fg(RoleTextMuted).Render(k.Label)
-}
-
-// globalKeys are the keys of the frame, on every page.
-var globalKeys = []Key{
-	{"?", "show or hide all keys"},
-	{"q", "quit"},
-	{"ctrl+c", "quit"},
-}
-
-func (m *Model) helpBody(col int) string {
-	t := m.theme
-	var b strings.Builder
-	section := func(title string, keys []Key) {
-		if len(keys) == 0 {
-			return
-		}
-		b.WriteString(t.Bold(RoleTextStrong).Render(title) + "\n\n")
-		for _, k := range keys {
-			b.WriteString("  " + t.Fg(RoleText).Render(padRight(k.Key, 8)) + t.Fg(RoleTextSecondary).Render(k.Label) + "\n")
-		}
-		b.WriteString("\n")
-	}
-	p := m.page()
-	section("Keys", append(append([]Key{}, p.Keys()...), p.MoreKeys()...))
-	section("Everywhere", globalKeys)
-	if m.warning != "" {
-		b.WriteString(t.Fg(RoleSentBack).Render("!") + " " + t.Fg(RoleTextSecondary).Render(m.warning) + "\n")
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
-func padRight(s string, w int) string {
-	if n := w - lipgloss.Width(s); n > 0 {
-		return s + strings.Repeat(" ", n)
-	}
-	return s + " "
 }

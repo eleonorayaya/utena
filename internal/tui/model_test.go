@@ -5,9 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
@@ -18,9 +20,12 @@ import (
 
 type testPage struct{ got []string }
 
-func (p *testPage) Title() string   { return "Today" }
-func (p *testPage) Keys() []Key     { return []Key{{"n", "next"}, {"enter", "open"}} }
-func (p *testPage) MoreKeys() []Key { return []Key{{"a", "approve"}} }
+func (p *testPage) Title() string { return "Today" }
+func (p *testPage) Keys() KeyMap {
+	next, open, approve := Bind("n", "next", "n"), Bind("enter", "open", "enter"), Bind("a", "approve", "a")
+	return PageKeys{Short: []key.Binding{next, open}, Full: [][]key.Binding{{next, open, approve}}}
+}
+
 func (p *testPage) View(c Context) string {
 	return c.Theme.Fg(RoleText).Render(strings.Repeat("word ", 60))
 }
@@ -37,7 +42,7 @@ func sized(m *Model, w, h int) *Model {
 	return m
 }
 
-func key(m *Model, s string) tea.Cmd {
+func press(m *Model, s string) tea.Cmd {
 	var k tea.KeyPressMsg
 	switch s {
 	case "esc":
@@ -106,32 +111,32 @@ func TestKeyBarShowsPageKeysAndMore(t *testing.T) {
 func TestQuestionMarkOpensAndClosesTheOverlay(t *testing.T) {
 	p := &testPage{}
 	m := sized(New(Options{Root: p, Warning: "theme.json: 2 values ignored"}), 100, 24)
-	key(m, "?")
+	press(m, "?")
 	body := strings.Join(lines(m), "\n")
 	assert.Contains(t, body, "approve")
 	assert.Contains(t, body, "quit")
 	assert.Contains(t, body, "theme.json: 2 values ignored")
-	key(m, "n")
+	press(m, "n")
 	assert.Empty(t, p.got, "keys do not reach the page under the overlay")
-	key(m, "esc")
+	press(m, "esc")
 	assert.False(t, m.overlay)
-	key(m, "n")
+	press(m, "n")
 	assert.Equal(t, []string{"n"}, p.got)
-	key(m, "?")
-	key(m, "?")
+	press(m, "?")
+	press(m, "?")
 	assert.False(t, m.overlay)
 }
 
 func TestQuitKeys(t *testing.T) {
 	m := sized(New(Options{}), 80, 20)
 	for _, k := range []string{"q", "ctrl+c"} {
-		cmd := key(m, k)
+		cmd := press(m, k)
 		require.NotNil(t, cmd, k)
 		_, isQuit := cmd().(tea.QuitMsg)
 		assert.True(t, isQuit, k)
 	}
-	key(m, "?")
-	cmd := key(m, "q")
+	press(m, "?")
+	cmd := press(m, "q")
 	require.NotNil(t, cmd)
 }
 
@@ -146,11 +151,11 @@ func (p *typing) Update(msg tea.Msg) (Page, tea.Cmd) {
 func TestACapturingPageGetsQAndQuestionMark(t *testing.T) {
 	p := &typing{}
 	m := sized(New(Options{Root: p}), 80, 20)
-	assert.Nil(t, key(m, "q"))
-	key(m, "?")
+	assert.Nil(t, press(m, "q"))
+	press(m, "?")
 	assert.False(t, m.overlay)
 	assert.Equal(t, []string{"q", "?"}, p.got)
-	cmd := key(m, "ctrl+c")
+	cmd := press(m, "ctrl+c")
 	require.NotNil(t, cmd)
 }
 
@@ -200,7 +205,7 @@ func TestEveryColourDrawnIsAThemeToken(t *testing.T) {
 		allowed := map[string]bool{}
 		for _, r := range Roles {
 			rr, g, b, _ := m.theme.Color(r).RGBA()
-			allowed[itoa(int(rr>>8))+","+itoa(int(g>>8))+","+itoa(int(b>>8))] = true
+			allowed[strconv.Itoa(int(rr>>8))+","+strconv.Itoa(int(g>>8))+","+strconv.Itoa(int(b>>8))] = true
 		}
 		found := sgrColourRE.FindAllStringSubmatch(m.render(), -1)
 		require.NotEmpty(t, found)

@@ -1,10 +1,9 @@
-// Package tui is the new utena terminal UI: the frame (header, one centred column, key bar, ? overlay) that
-// pages plug into. The old TUI in cmd/utena stays until the cutover.
 package tui
 
 import (
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/config"
@@ -29,13 +28,14 @@ type Model struct {
 	height   int
 	pages    []Page
 	need     int
+	keys     GlobalKeys
 	overlay  bool
 	warning  string
 }
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, warning: opts.Warning, pages: []Page{emptyPage{}}}
+	m := &Model{opts: opts, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []Page{opts.Root}
 	}
@@ -92,27 +92,26 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	s := msg.String()
-	if s == "ctrl+c" {
+	if key.Matches(msg, m.keys.ForceQuit) {
 		return tea.Quit, true
 	}
 	if c, ok := m.page().(Capturer); ok && c.Capturing() && !m.overlay {
 		return nil, false
 	}
 	if m.overlay {
-		switch s {
-		case "?", "esc":
+		switch {
+		case key.Matches(msg, m.keys.HelpClose):
 			m.overlay = false
-		case "q":
+		case key.Matches(msg, m.keys.Quit):
 			return tea.Quit, true
 		}
 		return nil, true
 	}
-	switch s {
-	case "?":
+	switch {
+	case key.Matches(msg, m.keys.Help):
 		m.overlay = true
 		return nil, true
-	case "q":
+	case key.Matches(msg, m.keys.Quit):
 		return tea.Quit, true
 	}
 	return nil, false
@@ -133,19 +132,41 @@ func (m *Model) render() string {
 	col := ColumnWidth(w)
 	var body string
 	if m.overlay {
-		body = m.helpBody(col)
+		body = m.helpOverlay().View(m.theme, col)
 	} else {
 		body = m.page().View(Context{Width: col, Height: BodyHeight(h), Theme: m.theme})
 	}
 	out := []string{
-		m.header(col),
+		m.headerView(col),
 		"",
 		fitHeight(body, BodyHeight(h)),
 		"",
-		m.keyBar(col),
+		m.keyBarView(col),
 	}
 	if h < chromeLines+1 {
-		out = []string{m.header(col)}
+		out = []string{m.headerView(col)}
 	}
 	return center(strings.Join(out, "\n"), col, w)
+}
+
+func (m *Model) headerView(col int) string {
+	return Header{Title: m.page().Title(), Need: m.need}.View(m.theme, col)
+}
+
+func (m *Model) keyBarView(col int) string {
+	keys := append(append([]key.Binding{}, m.page().Keys().ShortHelp()...), m.keys.ShortHelp()...)
+	if m.overlay {
+		keys = m.keys.overlayKeys()
+	}
+	return KeyBar{Keys: keys}.View(m.theme, col)
+}
+
+func (m *Model) helpOverlay() HelpOverlay {
+	return HelpOverlay{
+		Sections: []HelpSection{
+			{Title: "Keys", Groups: m.page().Keys().FullHelp()},
+			{Title: "Everywhere", Groups: m.keys.FullHelp()},
+		},
+		Warning: m.warning,
+	}
 }

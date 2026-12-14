@@ -4,12 +4,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Key is one key of a page: what to press and what it does, in plain words.
-type Key struct {
-	Key   string
-	Label string
-}
-
 // Context is what a page draws with: the size of its column and the theme.
 type Context struct {
 	Width  int
@@ -22,10 +16,9 @@ type Context struct {
 type Page interface {
 	// Title is the location shown in the header.
 	Title() string
-	// Keys are the three or four keys of the key bar.
-	Keys() []Key
-	// MoreKeys are the page's other keys, listed under ?.
-	MoreKeys() []Key
+	// Keys are the page's keys: ShortHelp is the three or four keys of the key bar, FullHelp every key of the
+	// page for the ? overlay.
+	Keys() KeyMap
 	// Update gets every message the frame does not take itself.
 	Update(msg tea.Msg) (Page, tea.Cmd)
 	// View draws the body, at most c.Width cells wide.
@@ -50,7 +43,6 @@ type (
 type emptyPage struct{}
 
 func (emptyPage) Title() string                    { return "utena" }
-func (emptyPage) Keys() []Key                      { return nil }
-func (emptyPage) MoreKeys() []Key                  { return nil }
+func (emptyPage) Keys() KeyMap                     { return NoKeys }
 func (p emptyPage) Update(tea.Msg) (Page, tea.Cmd) { return p, nil }
 func (emptyPage) View(Context) string              { return "" }
