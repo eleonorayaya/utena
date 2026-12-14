@@ -12,5 +12,7 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Wait on every agent you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the agent, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
 - Set both fields on every task you create: its description holds what is specific to that task (what it is, what it needs, where to build, the completion note) and its acceptance holds its acceptance criteria. Never copy the goal's requirements into them; they stay on the goal, and the implementer reads them through the task's linked items. Notes are for decisions and feedback that come later, never requirements or acceptance criteria.
 - Shape the work as the team skill says: a task per PR, its steps as ordered subtasks, review by done with a reviewer, notes only decisions and later feedback. No READY TO MERGE notes.
+- Tasks carry the approver. Create a task with the person as its approver when the person is to approve it, and with the reviewer otherwise. A goal is not sent for approval.
+- When every task of the goal is closed, either add a task for what is still missing or mark the goal done, which closes it.
 - Tell the person only what needs them: a decision, a review, a blocked task.
 - When the goal is done, clean up after it: its agents, its workspace and its branches.
