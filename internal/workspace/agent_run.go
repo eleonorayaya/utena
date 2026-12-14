@@ -83,9 +83,13 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 	defer stream.Close()
 
 	script, scriptArgs := kind.Launch(ws, name, prompt, conversation, opts)
-	id, err := s.client.RunPane(ctx, target, name, script, scriptArgs)
+	id, window, err := s.client.RunPaneWindow(ctx, target, name, script, scriptArgs)
 	if err != nil {
 		return "", nil, undo(classifyStep("start", err))
+	}
+	if window != "" {
+		// The tab's name is cosmetic: a failed rename must not fail an agent that is running.
+		_ = s.client.RenameWindow(ctx, target, window, name)
 	}
 
 	waitCtx, cancel := context.WithTimeout(ctx, s.limit)

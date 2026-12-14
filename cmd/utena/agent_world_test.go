@@ -189,6 +189,11 @@ func (w *world) onRun(args []string) ([]byte, error) {
 			}
 		}
 		return []byte(w.status), w.failOn["status"]
+	case "window":
+		if sub == "rename" {
+			w.ops = append(w.ops, "rename:"+args[len(args)-2]+"="+last)
+		}
+		return nil, nil
 	case "run":
 		if slices.Contains(args, "--wait") {
 			kind := scriptKind(args)

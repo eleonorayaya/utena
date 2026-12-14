@@ -41,6 +41,21 @@ func TestAgentNewTask_StartsTheAgentAndAssignsTheTask(t *testing.T) {
 	assert.Equal(t, []string{"impl"}, agentNames(t, p))
 }
 
+func TestAgentNew_RenamesTheTabToTheAgentName(t *testing.T) {
+	t.Parallel()
+	p := taskWorld(t)
+	w := newWorld()
+	runner := w.runner()
+
+	code, _, stderr := runWithUtena(t, p.utenaWorld, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "demo.impl", "go")
+
+	equal(t, 0, code, stderr)
+	assert.Contains(t, w.operations(), "rename:window:w=impl")
+	calls := callsOf(runner, "window")
+	require.Len(t, calls, 1)
+	assert.Equal(t, []string{"window", "rename", "-s", "demo", "window:w", "impl"}, calls[0][len(calls[0])-6:])
+}
+
 // The assignment happens before the pane is started, so the prompt typed at launch finds the task.
 func TestAgentNewTask_TheTaskIsAssignedBeforeThePromptIsTyped(t *testing.T) {
 	t.Parallel()

@@ -25,6 +25,30 @@ func TestClient_RunPaneBuildsTheCallAndReadsTheBlockID(t *testing.T) {
 	}
 }
 
+func TestClient_RunPaneWindowReturnsTheWindowID(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return rex.Fixture(t, "run-reply"), nil }}
+	block, window, err := rex.NewClient(runner).RunPaneWindow(context.Background(), rex.Target{}, "a", "S", nil)
+	if err != nil || block != "block:01a23555-6bb0-78be-8d0d-e7de3ea4d6f1" || window != "window:01a23555-6bc0-739d-9ec7-2fab05fe1ba7" {
+		t.Fatalf("got %q, %q, %v", block, window, err)
+	}
+}
+
+func TestClient_RenameWindowBuildsTheCall(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return nil, nil }}
+	target := rex.Target{Session: "work", Server: "h"}
+	if err := rex.NewClient(runner).RenameWindow(context.Background(), target, "window:w", "agent1"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--autostart=false", "-S", "h", "window", "rename", "-s", "work", "window:w", "agent1"}
+	if got := runner.Calls()[0]; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
 func TestClient_RunPaneRejectsUnreadableReplies(t *testing.T) {
 	t.Parallel()
 
