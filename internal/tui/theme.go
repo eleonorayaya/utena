@@ -14,14 +14,14 @@ type Role string
 
 const (
 	RoleBg            Role = "bg"
-	RoleBgRaised      Role = "bg_raised"
-	RoleTextStrong    Role = "text_strong"
+	RoleBgRaised      Role = "bg-raised"
+	RoleTextStrong    Role = "text-strong"
 	RoleText          Role = "text"
-	RoleTextSecondary Role = "text_secondary"
-	RoleTextMuted     Role = "text_muted"
-	RoleTextFaint     Role = "text_faint"
+	RoleTextSecondary Role = "text-secondary"
+	RoleTextMuted     Role = "text-muted"
+	RoleTextFaint     Role = "text-faint"
 	RoleBrand         Role = "brand"
-	RoleOnBrand       Role = "on_brand"
+	RoleOnBrand       Role = "on-brand"
 	RoleNeeds         Role = "needs"
 	RoleNew           Role = "new"
 	RoleMark          Role = "mark"
@@ -29,7 +29,7 @@ const (
 	RoleProgress      Role = "progress"
 	RoleWorking       Role = "working"
 	RoleBlocked       Role = "blocked"
-	RoleSentBack      Role = "sent_back"
+	RoleSentBack      Role = "sentback"
 	RoleExternal      Role = "external"
 	RoleLink          Role = "link"
 	RoleCode          Role = "code"
@@ -38,7 +38,7 @@ const (
 	RoleRemoved       Role = "removed"
 	RoleModified      Role = "modified"
 	RoleError         Role = "error"
-	RoleOnError       Role = "on_error"
+	RoleOnError       Role = "on-error"
 	RoleCursor        Role = "cursor"
 )
 

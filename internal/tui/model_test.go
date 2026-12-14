@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -240,6 +241,46 @@ func TestEveryRoleIsAKnownThemeToken(t *testing.T) {
 		}
 		assert.True(t, found, "config.ThemeTokens lacks %s", r)
 	}
+}
+
+// TestADesignThemeFileResolvesEveryRoleFromTheFile loads a theme.json written with the design's role names
+// (as the dotfiles template renders it) and checks no role falls back to a built-in colour.
+func TestADesignThemeFileResolvesEveryRoleFromTheFile(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString(`{"name":"t","base":"light","tokens":{`)
+	want := map[Role][3]uint32{}
+	for i, r := range Roles {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		v := uint32(i + 1)
+		want[r] = [3]uint32{v, v + 1, v + 2}
+		fmt.Fprintf(&sb, `"%s":"#%02x%02x%02x"`, r, v, v+1, v+2)
+	}
+	sb.WriteString("}}")
+	path := filepath.Join(t.TempDir(), "theme.json")
+	require.NoError(t, os.WriteFile(path, []byte(sb.String()), 0o600))
+	file, warning := config.LoadTheme(path)
+	assert.Empty(t, warning)
+	for _, dark := range []bool{false, true} {
+		th := NewTheme(file, dark, false)
+		for r, w := range want {
+			rr, g, b, _ := th.Color(r).RGBA()
+			assert.Equal(t, w, [3]uint32{rr >> 8, g >> 8, b >> 8}, "%s dark=%v", r, dark)
+		}
+	}
+}
+
+func TestRoleNamesAreTheDesignsNames(t *testing.T) {
+	var got []string
+	for _, r := range Roles {
+		got = append(got, string(r))
+	}
+	assert.Equal(t, []string{
+		"bg", "bg-raised", "text-strong", "text", "text-secondary", "text-muted", "text-faint",
+		"brand", "on-brand", "needs", "new", "mark", "done", "progress", "working", "blocked", "sentback", "external",
+		"link", "code", "heading", "added", "removed", "modified", "error", "on-error", "cursor",
+	}, got)
 }
 
 func TestNoColorPaintsNothing(t *testing.T) {
