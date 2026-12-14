@@ -1,9 +1,9 @@
-version: 1.5.0
+version: 1.5.1
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -64,6 +64,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 2. `utena work brief ID`: the task's description and acceptance criteria, then its notes, the goal and spec.
 3. Notes hold later decisions and feedback, never progress, requirements or acceptance criteria: `utena work note ID 'one line'`. A newline is refused (exit 2): split into several notes; quote with `'\''`. `work show` numbers the notes: fix one with `utena work note ID --edit N 'new line'`, drop it with `--rm N` (later numbers move up; a number with no note is exit 2).
 4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'COMPLETION NOTE'` (one line, at most about 255 characters; detail in notes). Use the completion note the notes ask for (else a short outcome such as `DONE`) and end your turn with it. With a reviewer the task needs review, shown as `approval`, until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Reviewer `none`: done closes it. Open subtasks block it.
+   Sent back with comments: `utena comment ls ID` lists the open ones on your task's documents (replies indented; `outdated` when the lines changed). Fix the document, `utena comment reply ID N 'TEXT'` where you answer instead of changing, then `utena artifact new ID PATH --resolve N` (repeatable) resolves what the new version fixes.
 5. Not done: never mark done; done unblocks whatever depends on the task. `utena work pause ID 'what is missing'`, then end your turn.
 6. Waiting on an outside event: `utena work wait ID 'WHAT' [--link LINK]` prints a wait id; the task stays blocked until the wait closes. One line, at most 255 characters. End your turn with the wait id; don't poll. A review by a person is not a wait: attach and `work done`.
 
@@ -82,7 +83,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 4. Then message the agent its task id (agents skill): it can take only what is assigned to it, and sees only its workspace's goals.
 
 ## Review
-What needs your review as reviewer: `utena work ls --approver me --state done`. Read the acceptance, notes and artifacts (`utena artifact get ID NAME`) and check the work against the acceptance, then `work approve ID` or `work send-back ID --reason` as above; quote the unmet part of the acceptance in the reason. A decision for a person is a task with `--approver person:NAME`.
+What needs your review as reviewer: `utena work ls --approver me --state done`. Read the acceptance, notes and artifacts (`utena artifact get ID NAME`) and check the work against the acceptance, then `work approve ID` or `work send-back ID --reason` as above; quote the unmet part of the acceptance in the reason. To comment on a document's lines: `utena comment add ID NAME --lines A[-B] 'TEXT'`, then `utena comment send ID 'REASON' --send-back` in place of `work send-back` (without `--send-back` it only sends the comments). A decision for a person is a task with `--approver person:NAME`.
 
 ## Waiting for work
 Don't poll. `utena work watch` (`--assignee me`, `--state ready`, `-p PROJECT`, `--tag TAG`) prints items as they appear or change and never ends; `--once` exits 0 after the first event. Run it in the background with a time limit and act when it exits:
@@ -108,8 +109,8 @@ The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESO
 - Exit 4 `context deadline exceeded`: retry once, then outside the sandbox. `rejected the token`: tell the user.
 - Exit 3 on `work show`: wrong id (tasks are ut-abc.N, subtasks ut-abc.N.M).
 
-Other commands (`utena COMMAND --help` has the flags): work approve, work resume, work send-back, work unassign, artifact show
-For a person, destructive (only when the user asks): artifact rm
+Other commands (`utena COMMAND --help` has the flags): work approve, work resume, work send-back, work unassign, artifact show, comment edit, comment reopen, comment resolve
+For a person, destructive (only when the user asks): artifact rm, comment rm
 
 If `utena` is not found, it is not installed: tell the user, and stop.
 

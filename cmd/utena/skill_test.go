@@ -24,7 +24,7 @@ import (
 // otherAllowed are the owned commands each skill may list only in its "Other commands" line instead of teaching
 // them in the text. A new command is not in it, so it has to be taught in the text or put here by a person who decided that.
 var otherAllowed = map[string][]string{
-	"work":   {"artifact get", "artifact new", "artifact rm", "artifact show", "work release", "work unassign", "work resume", "work tag", "work done", "work approve", "work send-back"},
+	"work":   {"artifact get", "artifact new", "artifact rm", "artifact show", "work release", "work unassign", "work resume", "work tag", "work done", "work approve", "work send-back", "comment edit", "comment reopen", "comment resolve"},
 	"agents": {"agent resume", "agent stop", "workspace ls"},
 }
 
@@ -350,7 +350,7 @@ func TestSkillGuide_DestructiveAnnotationBackstop(t *testing.T) {
 		}
 	}
 	slices.Sort(marked)
-	equal(t, []string{"agent rm", "agent stop", "artifact rm", "grant rm", "host rm", "project rm", "repo rm", "work cancel", "work move", "workspace rm", "workspace stop"}, marked)
+	equal(t, []string{"agent rm", "agent stop", "artifact rm", "comment rm", "grant rm", "host rm", "project rm", "repo rm", "work cancel", "work move", "workspace rm", "workspace stop"}, marked)
 }
 
 func TestSkillGuide_EveryOwnedLeafIsNamedOrGenerated(t *testing.T) {
