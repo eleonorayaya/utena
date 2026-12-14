@@ -15,15 +15,20 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
+	"github.com/eleonorayaya/utena/internal/tui"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 func newTUI(stderr io.Writer, client *api.Client, env environment, service *workspace.Service) *cobra.Command {
-	return &cobra.Command{
+	var next bool
+	c := &cobra.Command{
 		Use:   "tui",
 		Short: "Open an interactive terminal view of the work",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if next {
+				return runNextTUI(cmd, stderr, env)
+			}
 			model, err := tuiSetup(cmd, stderr, client, env)
 			if err != nil {
 				return err
@@ -32,6 +37,29 @@ func newTUI(stderr io.Writer, client *api.Client, env environment, service *work
 			return runTUI(cmd, stderr, model)
 		},
 	}
+	c.Flags().BoolVar(&next, "next", false, "open the new TUI (work in progress)")
+	_ = c.Flags().MarkHidden("next")
+	return c
+}
+
+// runNextTUI opens the new TUI frame (internal/tui); the old one stays the default until the cutover.
+func runNextTUI(cmd *cobra.Command, stderr io.Writer, env environment) error {
+	if env.isTerminal == nil || !env.isTerminal() || env.lookupValue("TERM") == "dumb" {
+		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
+	}
+	var opts tui.Options
+	if path, err := config.ThemePath(env.lookup, env.userConfigDir); err == nil {
+		opts.Theme, opts.Warning = config.LoadTheme(path)
+	}
+	opts.NoColor = env.lookupValue("NO_COLOR") != ""
+	_, err := tea.NewProgram(tui.New(opts), tea.WithContext(cmd.Context())).Run()
+	switch {
+	case err == nil:
+		return nil
+	case cmd.Context().Err() != nil || errors.Is(err, tea.ErrProgramKilled):
+		return exitWith(stderr, repoExitFailed, "tui: cancelled")
+	}
+	return exitWith(stderr, repoExitFailed, "tui: %v", err)
 }
 
 func tuiSetup(cmd *cobra.Command, stderr io.Writer, client *api.Client, env environment) (*tuiModel, error) {
