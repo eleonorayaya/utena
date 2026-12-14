@@ -60,7 +60,30 @@ func init() {
 			assert.Equal(t, state, stateOf(t, res.Stdout, id), id)
 		}
 		assert.NotRegexp(t, `(?m)^goal\b`, res.Stdout, "goal is a type, never a state")
-		assert.Equal(t, [][]string{e.BdCall(osActor(t), "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, e.BdCalls())
+		assert.Equal(t, [][]string{
+			e.BdCall(osActor(t), "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly"),
+			e.BdCall(osActor(t), "children", "ut-1", "--json", "--readonly"),
+		}, e.BdCalls(), "only a goal with no open task in the list is asked for its tasks")
+	})
+
+	add("states: an open goal whose tasks are all closed says so in work ls and work show, and a new task takes it away", func(t *testing.T, e *env) {
+		e.Project("alpha")
+		e.Shim.ReplyFor("list", "["+stateItem("ut-1", "epic", "open", "", "", "")+"]", "", 0)
+		e.Shim.ReplyFor("show", "["+stateItem("ut-1", "epic", "open", "", "", "")+"]", "", 0)
+		e.Shim.ReplyFor("children", "["+stateItem("ut-1.1", "task", "closed", "ut-1", "", "")+"]", "", 0)
+
+		ls := e.Run("work", "ls")
+		show := e.Run("work", "show", "ut-1")
+
+		require.Equal(t, 0, ls.Code, ls.Stderr)
+		require.Equal(t, 0, show.Code, show.Stderr)
+		assert.Contains(t, ls.Stdout, "[all tasks closed]")
+		assert.Contains(t, show.Stdout, "all tasks closed")
+
+		e.Shim.ReplyFor("children", "["+stateItem("ut-1.1", "task", "closed", "ut-1", "", "")+","+stateItem("ut-1.2", "task", "open", "ut-1", "", "")+"]", "", 0)
+		show = e.Run("work", "show", "ut-1")
+		require.Equal(t, 0, show.Code, show.Stderr)
+		assert.NotContains(t, show.Stdout, "all tasks closed")
 	})
 
 	add("states: a task under a waiting goal and a paused item are waiting", func(t *testing.T, e *env) {

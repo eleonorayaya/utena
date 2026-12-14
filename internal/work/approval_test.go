@@ -309,3 +309,42 @@ func TestSetAssignee_ClearsWithAnEmptyValue(t *testing.T) {
 
 	assert.Equal(t, [][]string{append(f.prefix(), "update", "ut-1", "--assignee", "")}, argsOf(f))
 }
+
+func TestDone_AGoalClosesAtOnceWhateverItsApprover(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("show", array(approvalItem("ut-1", "epic", "in_progress", "ws.a", "owner", "utena:approver:person:ann")), "", 0)
+	f.shim.ReplyFor("children", array(approvalItem("ut-1.1", "task", "closed", "", "owner")), "", 0)
+
+	require.NoError(t, f.client.Done(context.Background(), "ws.a", "ut-1", "all merged"))
+
+	assert.Equal(t, [][]string{{"--actor", "ws.a", "-C", f.work.Dir, "close", "ut-1", "--reason=done by ws.a: all merged"}}, writes(f))
+}
+
+func TestApprove_AGoalAlreadyMarkedStillCloses(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("show", array(approvalItem("ut-1", "epic", "in_progress", "ws.a", "owner", "utena:approver:owner", "utena:done")), "", 0)
+
+	require.NoError(t, f.client.Approve(context.Background(), "owner", "ut-1", ""))
+
+	assert.Equal(t, [][]string{{"--actor", "owner", "-C", f.work.Dir, "close", "ut-1", "--force", "--reason=approved by owner"}}, writes(f))
+}
+
+func TestList_ApprovalListsShowTasksAndMarkedGoalsOnly(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, time.Minute)
+	f.shim.ReplyFor("list", array(
+		approvalItem("ut-1", "epic", "in_progress", "ws.a", "owner", "utena:approver:owner"),
+		approvalItem("ut-2", "epic", "in_progress", "ws.a", "owner", "utena:approver:owner", "utena:done"),
+		approvalItem("ut-3.1", "task", "in_progress", "ws.a", "owner", "utena:approver:owner", "utena:done"),
+		approvalItem("ut-3.2", "task", "open", "", "owner", "utena:approver:owner")), "", 0)
+
+	got, err := f.client.List(context.Background(), "owner", work.ListOptions{Approver: "owner"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ut-3.2"}, idsOf(got), "an approver list leaves out marked items as before, and unmarked goals")
+
+	got, err = f.client.List(context.Background(), "owner", work.ListOptions{Approver: "owner", Done: true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ut-2", "ut-3.1", "ut-3.2"}, idsOf(got), "bd filters on the label; the unmarked goal is dropped")
+}

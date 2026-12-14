@@ -84,10 +84,12 @@ type WorkItem struct {
 	AwaitType   string     `json:"await_type,omitempty"`
 	AwaitID     string     `json:"await_id,omitempty"`
 	// Approver is the effective approver: the label, "none", or for an old item its creator (ApproverDefault).
-	Approver        string   `json:"approver,omitempty"`
-	ApproverDefault bool     `json:"approver_default,omitempty"`
-	Done            bool     `json:"done,omitempty"`
-	Links           []string `json:"links,omitempty"`
+	Approver        string `json:"approver,omitempty"`
+	ApproverDefault bool   `json:"approver_default,omitempty"`
+	Done            bool   `json:"done,omitempty"`
+	// TasksClosed marks an open goal that has tasks, all of them closed.
+	TasksClosed bool     `json:"tasks_closed,omitempty"`
+	Links       []string `json:"links,omitempty"`
 }
 
 func ValidateFeedback(what, text string) error {

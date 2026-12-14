@@ -181,7 +181,7 @@ func TestWorkAssign_AGoalGivenToAnAgentGetsThatAgentAsHolderAndReleaseClearsIt(t
 	assert.Empty(t, goals)
 }
 
-func TestWorkDone_AGoalGivenToAnAgentIsMarkedDoneByThatAgent(t *testing.T) {
+func TestWorkDone_AGoalGivenToAnAgentIsClosedByThatAgent(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.agent("ws-a", "impl")
@@ -199,13 +199,13 @@ func TestWorkDone_AGoalGivenToAnAgentIsMarkedDoneByThatAgent(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "held by ws-a.impl, not ws-a.other")
 
-	var marks [][]string
+	var writes [][]string
 	for _, c := range shim.Calls() {
-		if c.Args[4] == "label" {
-			marks = append(marks, c.Args[4:])
+		if c.Args[4] == "label" || c.Args[4] == "close" {
+			writes = append(writes, c.Args[4:])
 		}
 	}
-	assert.Equal(t, [][]string{{"label", "add", "ut-7", "utena:done"}}, marks)
+	assert.Equal(t, [][]string{{"close", "ut-7", "--reason=done by ws-a.impl: all tasks closed"}}, writes)
 }
 
 func TestWorkRelease_AMarkedTaskIsKeptByEveryReleasePath(t *testing.T) {

@@ -130,7 +130,7 @@ func (c *Client) shown(ctx context.Context, who, id string) (Item, error) {
 	return it, nil
 }
 
-// Done marks the item done for its approver, or closes it when it has none.
+// Done marks a task done for its approver, or closes it when it has none. A goal closes at once.
 func (c *Client) Done(ctx context.Context, who, id, reason string) error {
 	if err := validateFeedback("REASON", reason); err != nil {
 		return err
@@ -153,6 +153,10 @@ func (c *Client) Done(ctx context.Context, who, id, reason string) error {
 	}
 	if err := c.openChildren(ctx, who, it); err != nil {
 		return err
+	}
+	if it.Type == goalType {
+		// A goal is never marked for approval: it closes at once.
+		return c.closeWith(ctx, who, it, "done by "+who, reason, false)
 	}
 	approver, legacy := it.Approver()
 	if approver == "" {

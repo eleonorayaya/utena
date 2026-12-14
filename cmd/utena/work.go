@@ -412,8 +412,18 @@ func (f workFilter) query() api.WorkQuery {
 	return api.WorkQuery{Project: f.project, Tags: f.tags, Ready: f.ready, Blocked: f.blocked, Mine: f.mine, Assignee: f.assignee, Approver: f.approver, Creator: f.creator, Done: f.done}
 }
 
+const allTasksClosedMarker = "all tasks closed"
+
+// titleOf is the title with the marker of an open goal whose tasks are all closed.
+func titleOf(it api.WorkItem) string {
+	if it.TasksClosed {
+		return it.Title + " [" + allTasksClosedMarker + "]"
+	}
+	return it.Title
+}
+
 func workCells(it api.WorkItem) []string {
-	return []string{it.ID, it.Type, it.Status, holder(it), joinOrDash(it.Projects), it.Title}
+	return []string{it.ID, it.Type, it.Status, holder(it), joinOrDash(it.Projects), titleOf(it)}
 }
 
 func newWorkLs(e workCtx) *cobra.Command {
@@ -577,6 +587,9 @@ func showItem(cmd *cobra.Command, client *api.Client, clock func() time.Time, id
 	}
 	if it.Done {
 		printf(out, "awaiting approval by %s\n", it.Approver)
+	}
+	if it.TasksClosed {
+		printf(out, "%s\n", allTasksClosedMarker)
 	}
 	printPaused(out, shown.WaitingOn)
 	printf(out, "holder: %s\n", holder(it))
@@ -955,7 +968,7 @@ func newWorkFeedback(e workCtx, verb, short string, required bool, call func(*ap
 }
 
 func newWorkDone(e workCtx) *cobra.Command {
-	return newWorkFeedback(e, "done", "Mark your item done: it closes, or waits for its approver", false, func(c *api.Client) func(context.Context, string, string) error { return c.DoneWork })
+	return newWorkFeedback(e, "done", "Mark your item done: a goal closes, a task closes or waits for its approver", false, func(c *api.Client) func(context.Context, string, string) error { return c.DoneWork })
 }
 
 func newWorkApprove(e workCtx) *cobra.Command {
