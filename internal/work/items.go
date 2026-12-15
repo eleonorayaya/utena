@@ -1027,13 +1027,6 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		}
 		inProject = []string{"-l", l}
 	}
-	type read struct {
-		what string
-		args []string
-	}
-	readAll := func(reads []read) ([][]Item, error) {
-		return c.readEach(ctx, len(reads), func(i int) (string, []string) { return reads[i].what, reads[i].args }, who)
-	}
 	if o.Kind == ListReady {
 		var reads []read
 		for _, g := range goals {
@@ -1043,7 +1036,7 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 			// A ready task is open and not marked, so only an assignee can hold one.
 			reads = append(reads, read{"list ready tasks of " + o.Actor, append(append([]string{"ready", "--assignee", o.Actor, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...), inProject...)})
 		}
-		results, err := readAll(reads)
+		results, err := c.readEach(ctx, who, reads)
 		if err != nil {
 			return nil, err
 		}
@@ -1064,7 +1057,7 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		if o.Actor != "" {
 			reads = append(reads, read{"list blocked tasks of " + o.Actor, append(append(append([]string{"blocked"}, inProject...), labels...), "--json")})
 		}
-		results, err := readAll(reads)
+		results, err := c.readEach(ctx, who, reads)
 		if err != nil {
 			return nil, err
 		}
@@ -1073,8 +1066,30 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		}
 		return out, nil
 	}
-	list := func(selectors ...string) []string {
-		args := append([]string{"list", "--json", "--limit", "0"}, selectors...)
+	// One read per project of the goals, then the actor's two: what it holds, and what awaits its approval.
+	selectors := map[string][]string{}
+	var order []string
+	for _, name := range names {
+		l, err := label(name)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		order = append(order, "list work of "+name)
+		selectors[order[len(order)-1]] = []string{"-l", l}
+	}
+	if o.Actor != "" {
+		order = append(order, "list work held by "+o.Actor)
+		selectors[order[len(order)-1]] = append(slices.Clone(inProject), "--assignee", o.Actor)
+		if o.Approver == "" || o.Approver == o.Actor {
+			order = append(order, "list work awaiting approval of "+o.Actor)
+			selectors[order[len(order)-1]] = append(slices.Clone(inProject), "-l", api.ApproverLabelPrefix+o.Actor)
+		}
+	}
+	for _, what := range order {
+		if len(out) >= ListLimit {
+			break
+		}
+		args := append([]string{"list", "--json", "--limit", "0"}, selectors[what]...)
 		if o.All {
 			args = append(args, "--all")
 		}
@@ -1082,27 +1097,7 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 		for _, fl := range filterLabels(o.Approver, o.Done) {
 			args = append(args, "-l", fl)
 		}
-		return args
-	}
-	var reads []read
-	for _, name := range names {
-		l, err := label(name)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-		}
-		reads = append(reads, read{"list work of " + name, list("-l", l)})
-	}
-	if o.Actor != "" {
-		reads = append(reads, read{"list work held by " + o.Actor, list(append(slices.Clone(inProject), "--assignee", o.Actor)...)})
-		if o.Approver == "" || o.Approver == o.Actor {
-			reads = append(reads, read{"list work awaiting approval of " + o.Actor, list(append(slices.Clone(inProject), "-l", api.ApproverLabelPrefix+o.Actor)...)})
-		}
-	}
-	for _, r := range reads {
-		if len(out) >= ListLimit {
-			break
-		}
-		items, err := c.readItems(ctx, who, r.what, r.args)
+		items, err := c.readItems(ctx, who, what, args)
 		if err != nil {
 			return nil, err
 		}
@@ -1135,11 +1130,16 @@ func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([
 	return out, nil
 }
 
-func (c *Client) readEach(ctx context.Context, n int, call func(i int) (string, []string), who string) ([][]Item, error) {
-	results := make([][]Item, n)
-	err := Each(ctx, n, func(ctx context.Context, i int) error {
-		what, args := call(i)
-		items, err := c.readItems(ctx, who, what, args)
+// read is one bd read: args, and what it lists for an error message.
+type read struct {
+	what string
+	args []string
+}
+
+func (c *Client) readEach(ctx context.Context, who string, reads []read) ([][]Item, error) {
+	results := make([][]Item, len(reads))
+	err := Each(ctx, len(reads), func(ctx context.Context, i int) error {
+		items, err := c.readItems(ctx, who, reads[i].what, reads[i].args)
 		results[i] = items
 		return err
 	})

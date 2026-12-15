@@ -145,16 +145,15 @@ func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions
 		wanted = append(wanted, reach)
 	}
 	return c.openList(ctx, who, func() ([]Item, error) { return c.ListScoped(ctx, who, o) }, func(set []Item) []Item {
-		reachedGoals := map[string]bool{}
-		for _, it := range set {
-			if it.ReachedBy(o.Actor) {
-				reachedGoals[it.Parent] = true
-			}
-		}
 		var scoped []Item
 		for _, it := range set {
-			if listable(it) && (InScope(it.ID, goals) || it.ReachedBy(o.Actor) || reachedGoals[it.ID]) {
-				scoped = append(scoped, it)
+			if !listable(it) || (!InScope(it.ID, goals) && !it.ReachedBy(o.Actor)) {
+				continue
+			}
+			scoped = append(scoped, it)
+			// The goal of a reached task is listed with it, as context.
+			if i := slices.IndexFunc(set, func(p Item) bool { return it.ReachedBy(o.Actor) && p.ID == it.Parent }); i >= 0 && listable(set[i]) {
+				scoped = append(scoped, set[i])
 			}
 		}
 		var list []Item
