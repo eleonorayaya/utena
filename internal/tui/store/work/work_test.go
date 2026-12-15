@@ -109,32 +109,31 @@ func TestApproveIsInFlightUntilTheServerAnswersAndThenTheListIsReadAgain(t *test
 	s, _ = s.Update(work.Listed{List: tuitest.Approvals(2)})
 
 	s, cmd := s.Approve("ut-1", "looks good")
-	verb, ok := s.InFlight("ut-1")
-	assert.True(t, ok)
-	assert.Equal(t, "approving", verb)
+	assert.True(t, s.InFlight("ut-1"))
 	assert.Equal(t, 2, work.NeedYou(s), "no optimistic update")
 
 	s, cmd = s.Update(cmd())
-	_, ok = s.InFlight("ut-1")
-	assert.False(t, ok)
+	assert.False(t, s.InFlight("ut-1"))
 	s, _ = s.Update(cmd())
 	assert.NoError(t, s.Err())
 	assert.Equal(t, 1, work.NeedYou(s))
 	assert.Equal(t, []string{"approve ut-1", "list"}, fake.Calls())
 }
 
-func TestAFailedApproveLeavesTheItemAndKeepsTheError(t *testing.T) {
+func TestAFailedApproveReachesTheCallerAndLeavesTheRefreshErrorAlone(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
 	fake.ApproveErr = errors.New("refused")
 	s, _ := work.New(fake).Update(work.Identified{Principal: "owner"})
 	s, _ = s.Update(work.Listed{List: tuitest.Approvals(1)})
 
 	s, cmd := s.Approve("ut-1", "")
-	s, cmd = s.Update(cmd())
+	msg, ok := cmd().(work.Approved)
+	require.True(t, ok)
+	assert.EqualError(t, msg.Err, "refused")
+	s, cmd = s.Update(msg)
 	assert.Nil(t, cmd, "the list is not read again")
-	_, ok := s.InFlight("ut-1")
-	assert.False(t, ok)
-	assert.EqualError(t, s.Err(), "refused")
+	assert.False(t, s.InFlight("ut-1"))
+	assert.NoError(t, s.Err(), "the refresh error is not touched")
 	assert.Equal(t, 1, work.NeedYou(s))
 	assert.Equal(t, []string{"approve ut-1"}, fake.Calls())
 }
