@@ -28,7 +28,7 @@ type Listed struct {
 	seq  uint64
 }
 
-// Approved answers Approve: nil, or why the server refused.
+// Approved answers Approve: nil, or why the server refused, for the page that called Approve to show.
 type Approved struct {
 	ID  string
 	Err error
@@ -47,9 +47,9 @@ type Store struct {
 	loaded  bool
 	at      time.Time
 	err     error
-	sent    uint64            // refreshes sent
-	applied uint64            // the refresh whose answer is applied
-	flying  map[string]string // the verb of the action in flight, by item ID
+	sent    uint64          // refreshes sent
+	applied uint64          // the refresh whose answer is applied
+	flying  map[string]bool // the items with an action in flight
 }
 
 // New is an empty store that calls the server through c; with a nil c it only applies the messages it is given.
@@ -81,17 +81,17 @@ func (s Store) Refresh() (Store, tea.Cmd) {
 	}
 }
 
-// Approve approves the item with an optional text. The item is marked in flight as "approving" until the server
-// answers; then the list is read again. While an action on the item is in flight, Approve does nothing.
+// Approve approves the item with an optional text. The item is in flight until the server answers; then the list
+// is read again. While an action on the item is in flight, Approve does nothing.
 func (s Store) Approve(id, text string) (Store, tea.Cmd) {
-	if _, busy := s.flying[id]; busy || s.client == nil {
+	if s.flying[id] || s.client == nil {
 		return s, nil
 	}
 	s.flying = maps.Clone(s.flying)
 	if s.flying == nil {
-		s.flying = map[string]string{}
+		s.flying = map[string]bool{}
 	}
-	s.flying[id] = "approving"
+	s.flying[id] = true
 	c := s.client
 	return s, func() tea.Msg { return Approved{ID: id, Err: c.Approve(context.Background(), id, text)} }
 }
@@ -121,11 +121,9 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	case Approved:
 		s.flying = maps.Clone(s.flying)
 		delete(s.flying, msg.ID)
-		if msg.Err != nil {
-			s.err = msg.Err
-			return s, nil
+		if msg.Err == nil {
+			return s.Refresh()
 		}
-		return s.Refresh()
 	}
 	return s, nil
 }
@@ -147,11 +145,8 @@ func (s Store) Loaded() bool { return s.loaded }
 // Refreshed is when the list was last read; zero before the first.
 func (s Store) Refreshed() time.Time { return s.at }
 
-// Err is why the last refresh or action failed; nil once a refresh works. The last list stays.
+// Err is why the last refresh failed; nil once one works. The last list stays.
 func (s Store) Err() error { return s.err }
 
-// InFlight is the verb of the action on the item waiting on the server ("approving").
-func (s Store) InFlight(id string) (verb string, ok bool) {
-	verb, ok = s.flying[id]
-	return verb, ok
-}
+// InFlight reports whether an action on the item is waiting on the server.
+func (s Store) InFlight(id string) bool { return s.flying[id] }
