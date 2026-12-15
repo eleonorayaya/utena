@@ -1,17 +1,17 @@
-⏺ Bash(git rev-parse HEAD; git ls-remote origin ut-gwqq.4-reply-race; sleep 20; gh pr checks 348 --watch 2>&1 | tail -6)
+⏺ Bash(git rev-parse HEAD; git ls-remote origin my-branch; sleep 20; gh pr checks 1 --watch 2>&1 | tail -6)
   ⎿  f6cd32cc8c607d832bd4f1cc7da58d5cf71ea0d6
-     f6cd32cc8c607d832bd4f1cc7da58d5cf71ea0d6        refs/heads/ut-gwqq.4-reply-race
+     f6cd32cc8c607d832bd4f1cc7da58d5cf71ea0d6        refs/heads/my-branch
      test (postgres) pass    5m32s   https://github.com/eleonorayaya/utena/actions/runs/49429882823/job/152151930559
      … +5 lines (ctrl+o to expand)
 
-⏺ Bash(utena work done ut-gwqq.6 --reason 'https://github.com/eleonorayaya/utena/pull/348')
+⏺ Bash(utena work done task-6 --reason 'https://github.com/eleonorayaya/utena/pull/1')
   ⎿  (No output)
 
-⏺ ut-gwqq.6 is done: the rework is pushed to PR #348's branch (https://github.com/eleonorayaya/utena/pull/348, still a draft against next), and all four checks pass on the new head. I ran utena work done ut-gwqq.6 with that URL.
+⏺ task-6 is done: the change is pushed to the PR's branch (https://github.com/eleonorayaya/utena/pull/1, still a draft against next), and all four checks pass on the new head. I ran utena work done task-6 with that URL.
 
   - Kind interface: Kind has a new method, FinalMessage(ctx, ReplySource). agent_reply.go keeps only the guards, the agent lookup and the call to that method.
   - Claude: the transcript path under the transcript folder, lastClaudeReply and the retry now live in claude.go.
-  - OpenCode: the feed read lives in opencode.go. It now retries too, since the acceptance says each kind retries. #348 had no retry for OpenCode, so that is a small behaviour addition.
+  - OpenCode: the feed read lives in opencode.go. It now retries too, since the acceptance says each kind retries. the PR had no retry for OpenCode, so that is a small behaviour addition.
   - Tests: they cover each kind's retry, the give-up after the bound, a nil conversation ID for Claude, and a failing port read for OpenCode.
   - Checks: task lint and task test:sqlite pass locally.
 

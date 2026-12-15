@@ -29,7 +29,7 @@ func TestClaudeFinalMessage_LongMultiParagraphReplyAfterToolCalls(t *testing.T) 
 	t.Parallel()
 
 	reply := claudeReply(claudeLong)
-	require.True(t, strings.HasPrefix(reply, "ut-gwqq.6 is done:"), reply)
+	require.True(t, strings.HasPrefix(reply, "task-6 is done:"), reply)
 	require.True(t, strings.HasSuffix(reply, "they need a separate task."), reply)
 	require.Contains(t, reply, "\n\n- Kind interface: Kind has a new method")
 	require.Contains(t, reply, "- agent_send.go:171 and agent_send.go:211")
@@ -49,7 +49,7 @@ func TestClaudeFinalMessage_ReadsThePaneThroughRex(t *testing.T) {
 		return []byte(claudeLong), nil
 	}})
 	reply := Claude{}.FinalMessage(context.Background(), client, Pane{ID: "b1"})
-	require.True(t, strings.HasPrefix(reply, "ut-gwqq.6 is done:"), reply)
+	require.True(t, strings.HasPrefix(reply, "task-6 is done:"), reply)
 	require.Len(t, calls, 1, "one capture, no keys")
 	require.Contains(t, calls[0], "capture")
 

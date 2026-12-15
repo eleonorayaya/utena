@@ -50,7 +50,8 @@ var (
 	_ Binder = OpenCode{}
 )
 
-// FinalMessage returns no reply: reading OpenCode's final message through Rex is ut-i41y.
+// FinalMessage returns no reply: OpenCode's screen can't be read for the final message the way
+// Claude's can.
 func (OpenCode) FinalMessage(context.Context, *rex.Client, Pane) string { return "" }
 
 func (OpenCode) Name() string { return "opencode" }
