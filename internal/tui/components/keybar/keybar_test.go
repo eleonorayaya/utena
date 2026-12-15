@@ -5,6 +5,9 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -12,29 +15,46 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
-func host(keys ...key.Binding) func(th *theme.Theme) *tuitest.Host {
-	return func(th *theme.Theme) *tuitest.Host {
-		m := keybar.New(keys...)
-		return &tuitest.Host{
-			Theme: th,
-			OnMsg: func(msg tea.Msg) tea.Cmd {
-				var cmd tea.Cmd
-				m, cmd = m.Update(msg)
-				return cmd
-			},
-			Draw: func(t *theme.Theme) string { return m.View(t) },
-		}
+func host(th *theme.Theme, keys ...key.Binding) *tuitest.Host {
+	m := keybar.New(keys...)
+	return &tuitest.Host{
+		Theme: th,
+		OnMsg: func(msg tea.Msg) tea.Cmd {
+			var cmd tea.Cmd
+			m, cmd = m.Update(msg)
+			return cmd
+		},
+		Draw: func(t *theme.Theme) string { return m.View(t) },
 	}
 }
 
-func TestKeyBarGolden(t *testing.T) {
-	next, open, more := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("?", "more", "?")
-	tuitest.Matrix(t, "keys", host(next, open, more))
+func text(t *testing.T, width int, keys ...key.Binding) string {
+	t.Helper()
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), keys...), width, 4).(*tuitest.Host)
+	require.True(t, ok)
+	return ansi.Strip(h.Frame())
+}
 
+var (
+	next = keymap.Bind("n", "next", "n")
+	open = keymap.Bind("enter", "open", "enter")
+	more = keymap.Bind("?", "more", "?")
+)
+
+func TestKeyBarGolden(t *testing.T) {
+	tuitest.Golden(t, "keys", host(tuitest.Theme(), next, open, more))
+	long := keymap.Bind("n", "next thing that needs you", "n")
+	tuitest.GoldenAt(t, "overflow", 46, host(tuitest.Theme(), long, open, keymap.Bind("s", "send back with a note", "s"), more))
+}
+
+func TestADisabledKeyIsLeftOut(t *testing.T) {
 	off := keymap.Bind("a", "approve", "a")
 	off.SetEnabled(false)
-	tuitest.Matrix(t, "disabled-key-left-out", host(next, off, more))
+	assert.Equal(t, "n next   ? more", text(t, 80, next, off, more))
+}
 
-	long := keymap.Bind("n", "next thing that needs you", "n")
-	tuitest.Matrix(t, "overflow", host(long, open, keymap.Bind("s", "send back with a note", "s"), more))
+func TestAKeyBarThatDoesNotFitEndsInAnEllipsis(t *testing.T) {
+	got := text(t, 30, keymap.Bind("n", "next thing that needs you", "n"), open)
+	assert.LessOrEqual(t, ansi.StringWidth(got), 30)
+	assert.Contains(t, got, "…")
 }

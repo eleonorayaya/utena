@@ -96,3 +96,18 @@ func TestColourThemePaints(t *testing.T) {
 	assert.True(t, th.Dark())
 	assert.Contains(t, th.Fg(RoleBrand).Render("x"), "\x1b[")
 }
+
+// TestEveryRoleHasABuiltInColourInBothModes is the one place the themes are covered: no other test or golden
+// varies the theme.
+func TestEveryRoleHasABuiltInColourInBothModes(t *testing.T) {
+	for _, r := range Roles {
+		assert.NotEmpty(t, builtin[r].Light, "%s has no light colour", r)
+		assert.NotEmpty(t, builtin[r].Dark, "%s has no dark colour", r)
+	}
+	for _, dark := range []bool{false, true} {
+		th := New(config.Theme{}, dark, false)
+		for _, r := range Roles {
+			assert.NotNil(t, th.Color(r), "%s dark=%v", r, dark)
+		}
+	}
+}

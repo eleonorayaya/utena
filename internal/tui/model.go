@@ -12,8 +12,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
-	"github.com/eleonorayaya/utena/internal/tui/data"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/store"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -25,8 +27,10 @@ type Options struct {
 	Warning string
 	// Root is the first page; an empty page when nil.
 	Root common.Page
-	// Client is the server; with none, the frame only applies the messages it is given.
-	Client data.Client
+	// Work and Agents are the servers of the two stores that call one; with none, a store only applies the
+	// messages it is given.
+	Work   work.Client
+	Agents agents.Client
 	// Now is the clock; time.Now when nil. Ctx ends the store's server calls. PollEvery is the time between
 	// refreshes.
 	Now       func() time.Time
@@ -43,7 +47,7 @@ type Model struct {
 	width    int
 	height   int
 	pages    []common.Page
-	store    data.Store
+	stores   stores
 	keys     GlobalKeys
 	header   header.Model
 	keybar   keybar.Model
@@ -53,7 +57,7 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, store: data.NewStore(data.Options{Client: opts.Client, Now: opts.Now, Ctx: opts.Ctx, PollEvery: opts.PollEvery}), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, stores: newStores(opts), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root}
 	}
@@ -77,7 +81,7 @@ func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 // Init asks the terminal for its background so auto themes pick light or dark, and starts the store.
 func (m *Model) Init() tea.Cmd {
 	var cmd tea.Cmd
-	m.store, cmd = m.store.Init()
+	m.stores, cmd = m.stores.init()
 	return tea.Batch(tea.RequestBackgroundColor, cmd)
 }
 
@@ -87,15 +91,15 @@ func (m *Model) ctx() common.Context {
 	if m.opts.Now != nil {
 		now = m.opts.Now
 	}
-	return common.Context{Theme: m.theme, State: m.store.State(), Now: now()}
+	return m.stores.context(common.Context{Theme: m.theme, Now: now()})
 }
 
 // Update handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var storeCmd tea.Cmd
-	var handled bool
-	if m.store, storeCmd, handled = m.store.Update(msg); handled {
-		return m, tea.Batch(storeCmd, m.changed(msg))
+	var owned bool
+	if m.stores, storeCmd, owned = m.stores.update(msg); owned {
+		return m, tea.Batch(storeCmd, m.result(msg))
 	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -125,13 +129,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// changed tells the page that a result from the server changed the state.
-func (m *Model) changed(msg tea.Msg) tea.Cmd {
-	r, ok := msg.(data.Result)
-	if !ok {
+// result gives the page a store's result (a work.Applied, a work.Failed) after the store applied it, so the page
+// can clamp a cursor or close a compose box. Other messages of a store (an action, a poll) are not the page's.
+func (m *Model) result(msg tea.Msg) tea.Cmd {
+	if _, ok := msg.(store.Event); !ok {
 		return nil
 	}
-	p, cmd := m.page().Update(m.ctx(), data.ChangedMsg{Cause: r})
+	p, cmd := m.page().Update(m.ctx(), msg)
 	m.pages[len(m.pages)-1] = p
 	return cmd
 }
@@ -217,7 +221,7 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	m.header.Title, m.header.Need = m.page().Title(), data.NeedYou(m.store.State())
+	m.header.Title, m.header.Need = m.page().Title(), work.NeedYou(m.stores.work.State())
 	var body string
 	keys := append(append([]key.Binding{}, m.page().Keys().ShortHelp()...), m.keys.ShortHelp()...)
 	if top := len(m.overlays) - 1; top >= 0 {

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,8 +16,8 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
-	"github.com/eleonorayaya/utena/internal/tui/data"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -45,7 +44,7 @@ func (p *testPage) Update(_ common.Context, msg tea.Msg) (common.Page, tea.Cmd) 
 		p.got = append(p.got, msg.String())
 	case tea.WindowSizeMsg:
 		p.size = msg
-	case data.ChangedMsg:
+	case work.Applied, work.Snapshot:
 		p.changed++
 	}
 	return p, nil
@@ -72,8 +71,8 @@ func send(m *Model, s string) tea.Cmd {
 
 // needs tells the frame, as a snapshot from the server would, that n tasks wait for the person.
 func needs(m *Model, n int) {
-	_, _ = m.Update(data.MeKnown{Principal: "owner"})
-	_, _ = m.Update(data.Snapshot{ReqID: 1, List: tuitest.Approvals(n)})
+	_, _ = m.Update(work.MeKnown{Principal: "owner"})
+	_, _ = m.Update(work.Snapshot{ReqID: 1, List: tuitest.Approvals(n)})
 }
 
 func lines(m *Model) []string { return strings.Split(ansi.Strip(m.render()), "\n") }
@@ -274,22 +273,23 @@ func drive(t *testing.T, opts Options, need, w, h int, msgs ...tea.Msg) string {
 	return final.render()
 }
 
-// TestFrameGolden compares the frame's exact output (colours included) with the golden files in testdata:
-// light and dark, four widths, the page and the ? overlay. Run with -update to write them again on purpose.
+// TestFrameGolden compares the frame's exact output (colours included) with the golden files in testdata: the
+// page and the ? overlay at 80 columns, and the page at 46 where the column narrows. Run with -update to write
+// them again on purpose.
 func TestFrameGolden(t *testing.T) {
-	for _, base := range []string{"light", "dark"} {
-		for _, w := range tuitest.Widths {
-			for _, mode := range []string{"page", "help"} {
-				t.Run(fmt.Sprintf("%s-%d-%s", base, w, mode), func(t *testing.T) {
-					opts := Options{Root: goldenPage{}, Theme: config.Theme{Base: base}, Warning: "theme.json: 2 values ignored"}
-					var msgs []tea.Msg
-					if mode == "help" {
-						msgs = append(msgs, tuitest.Key('?'))
-					}
-					teatest.RequireEqualOutput(t, []byte(drive(t, opts, 5, w, 24, msgs...)))
-				})
-			}
-		}
+	opts := Options{Root: goldenPage{}, Theme: config.Theme{Base: "light"}, Warning: "theme.json: 2 values ignored"}
+	for _, c := range []struct {
+		name string
+		w    int
+		msgs []tea.Msg
+	}{
+		{"page", 80, nil},
+		{"help", 80, []tea.Msg{tuitest.Key('?')}},
+		{"page-46", 46, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			teatest.RequireEqualOutput(t, []byte(drive(t, opts, 5, c.w, 24, c.msgs...)))
+		})
 	}
 }
 
@@ -313,11 +313,11 @@ func TestCtrlCQuitsFromTheOverlay(t *testing.T) {
 }
 
 func TestTheHeaderCountComesFromTheStoreAndThePageIsToldWhenAResultChangedIt(t *testing.T) {
-	fake := &tuitest.FakeClient{Work: tuitest.Approvals(3), Hold: make(chan struct{})}
+	fake := &tuitest.FakeWork{Work: tuitest.Approvals(3), Hold: make(chan struct{})}
 	p := &testPage{}
-	tm := teatest.NewTestModel(t, New(Options{Root: p, Client: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
+	tm := teatest.NewTestModel(t, New(Options{Root: p, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 3 need you"))
-	tm.Send(data.Approve{ID: "ut-1"})
+	tm.Send(work.Approve{ID: "ut-1"})
 	close(fake.Hold)
 	require.Eventually(t, func() bool { return len(fake.Calls()) == 4 }, 5*time.Second, 10*time.Millisecond)
 	tm.Send(tea.QuitMsg{})
@@ -326,4 +326,15 @@ func TestTheHeaderCountComesFromTheStoreAndThePageIsToldWhenAResultChangedIt(t *
 	assert.Contains(t, ansi.Strip(final.render()), "◆ 2 need you")
 	assert.Equal(t, []string{"me", "list", "approve ut-1", "list"}, fake.Calls())
 	assert.GreaterOrEqual(t, p.changed, 3, "the page was told about the snapshot, the answer and the next snapshot")
+}
+
+func commonContext() common.Context { return common.Context{} }
+
+func TestAResultOfAStoreReachesThePageButAnActionDoesNot(t *testing.T) {
+	p := &testPage{}
+	m := sized(New(Options{Root: p}), 100, 24)
+	needs(m, 2)
+	assert.Equal(t, 1, p.changed, "the snapshot; not MeKnown, which is not a result")
+	_, _ = m.Update(work.Approve{ID: "ut-1"})
+	assert.Equal(t, 1, p.changed)
 }

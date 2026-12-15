@@ -11,7 +11,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/tui"
-	"github.com/eleonorayaya/utena/internal/tui/data"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 )
 
 func newTUI(stderr io.Writer, client *api.Client, env environment) *cobra.Command {
@@ -32,7 +32,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 	if err := repoConfigured(cmd, client); err != nil {
 		return err
 	}
-	opts := tui.Options{Client: data.NewClient(client), Now: env.clock(), Ctx: cmd.Context()}
+	opts := tui.Options{Work: work.NewClient(client), Now: env.clock(), Ctx: cmd.Context()}
 	if path, err := config.ThemePath(env.lookup, env.userConfigDir); err == nil {
 		opts.Theme, opts.Warning = config.LoadTheme(path)
 	}

@@ -11,9 +11,10 @@
 //	layout   Fit, Spread, PadRight, Narrow: width arithmetic
 //	format   Age, SinceText: text helpers
 //	common   Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between the frame and its pages
-//	data     the store: State, actions, reducer, selectors, the server Client and the poll
+//	store    Emit, Outcome, Remote: what the stores share; the stores are store/work, store/agents, store/status and
+//	         store/notices, one per kind of data, none importing another
 //
-// theme, keymap, layout and format import nothing else from internal/tui; common imports theme, keymap and data; data imports api only.
+// theme, keymap, layout and format import nothing else from internal/tui; common imports theme, keymap and the stores; a store imports api and store only.
 //
 // # Components, dialogs and the frame
 //
@@ -27,18 +28,20 @@
 // top of the frame's stack, draws in place of the body, and returns a common.Action (close, or a message to
 // send on) instead of changing anything itself. dialogs/help is the ? overlay.
 //
-// The frame (this package) sends every part its size, opens help on the stack, owns the data.Store and reads the
-// header count from it (data.NeedYou). tuitest holds the helpers tests share: Run, Key, the Host that runs a component as a program, and
-// Matrix, the golden files for light and dark at four widths.
+// The frame (this package) sends every part its size, opens help on the stack, holds the stores (stores.go) and
+// reads the header count from the work store (work.NeedYou). tuitest holds the helpers tests share: Run, Start,
+// Key, the Host that runs a component as a program, Golden and GoldenAt, and the fake clients of the stores.
 //
-// # Data
+// # Stores
 //
-// State is read-only: pages read it through Context.State and selectors, keep only UI state of their own (a cursor
-// as an item ID, text being typed), and change anything by returning data.Send(action). The Store applies actions
-// and server answers in one Update; a server call is a command that returns a message and never changes the
-// Store. An action shows as in flight (State.InFlight) until the server answers, then the list is read again, so
-// nothing on screen is ahead of the server. After the store applies an answer the frame gives the page a
-// data.ChangedMsg.
+// Each kind of data is its own store in store/<kind>: its State (an immutable value that pages read), its actions
+// and the messages that answer them, its server Client, its selectors and its tests. The frame holds the stores
+// and routes a message by type to the store whose Msg it is (stores.go); a result also goes to status and
+// notices, which record how the refreshes went and what to tell the person, and is then given to the page. A page
+// reads the states in Context, keeps only UI state of its own (a cursor as an item ID, text being typed), and
+// changes anything by returning store.Emit(action). A server call is a command that returns a message and never
+// changes a store; one refresh is one call; an action shows as in flight (work.State.InFlight) until the server
+// answers, then the list is read again, so nothing on screen is ahead of the server.
 //
 // # Keys
 //

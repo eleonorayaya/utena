@@ -8,11 +8,12 @@ import (
 	"sync"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 )
 
-// FakeClient is a data.Client the test controls: it answers from fields, records every call, and can hold an
+// FakeWork is a work.Client the test controls: it answers from fields, records every call, and can hold an
 // answer until the test releases it.
-type FakeClient struct {
+type FakeWork struct {
 	mu sync.Mutex
 	// Work is what List answers; ListErr makes it fail. Principal is who Me answers; "owner" when empty.
 	Work      api.WorkListResponse
@@ -28,19 +29,19 @@ type FakeClient struct {
 }
 
 // Calls are the calls made so far, in order: "me", "list", "show ID", "approve ID".
-func (f *FakeClient) Calls() []string {
+func (f *FakeWork) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.calls)
 }
 
-func (f *FakeClient) record(s string) {
+func (f *FakeWork) record(s string) {
 	f.mu.Lock()
 	f.calls = append(f.calls, s)
 	f.mu.Unlock()
 }
 
-func (f *FakeClient) List(context.Context) (api.WorkListResponse, error) {
+func (f *FakeWork) List(context.Context) (api.WorkListResponse, error) {
 	f.record("list")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -52,7 +53,7 @@ func (f *FakeClient) List(context.Context) (api.WorkListResponse, error) {
 	return out, nil
 }
 
-func (f *FakeClient) Me(context.Context) (string, error) {
+func (f *FakeWork) Me(context.Context) (string, error) {
 	f.record("me")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -62,7 +63,7 @@ func (f *FakeClient) Me(context.Context) (string, error) {
 	return "owner", nil
 }
 
-func (f *FakeClient) Show(_ context.Context, id string) (api.WorkShowResponse, error) {
+func (f *FakeWork) Show(_ context.Context, id string) (api.WorkShowResponse, error) {
 	f.record("show " + id)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -73,7 +74,7 @@ func (f *FakeClient) Show(_ context.Context, id string) (api.WorkShowResponse, e
 	return s, nil
 }
 
-func (f *FakeClient) Approve(_ context.Context, id, _ string) error {
+func (f *FakeWork) Approve(_ context.Context, id, _ string) error {
 	f.record("approve " + id)
 	if f.Hold != nil {
 		<-f.Hold
@@ -94,14 +95,14 @@ func (f *FakeClient) Approve(_ context.Context, id, _ string) error {
 }
 
 // SetListErr makes List fail, or work again with nil.
-func (f *FakeClient) SetListErr(err error) {
+func (f *FakeWork) SetListErr(err error) {
 	f.mu.Lock()
 	f.ListErr = err
 	f.mu.Unlock()
 }
 
 // SetList replaces what List answers.
-func (f *FakeClient) SetList(l api.WorkListResponse) {
+func (f *FakeWork) SetList(l api.WorkListResponse) {
 	f.mu.Lock()
 	f.Work = l
 	f.mu.Unlock()
@@ -115,4 +116,49 @@ func Approvals(n int) api.WorkListResponse {
 		l.Items = append(l.Items, it)
 	}
 	return l
+}
+
+// FakeAgents is an agents.Client the test controls.
+type FakeAgents struct {
+	mu      sync.Mutex
+	Agents  []agents.Agent
+	ListErr error
+	StopErr error
+	// Hold, when set, blocks Stop until it is closed or receives.
+	Hold  chan struct{}
+	calls []string
+}
+
+// Calls are the calls made so far, in order: "list", "stop LABEL".
+func (f *FakeAgents) Calls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
+func (f *FakeAgents) List(context.Context) ([]agents.Agent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "list")
+	if f.ListErr != nil {
+		return nil, f.ListErr
+	}
+	return slices.Clone(f.Agents), nil
+}
+
+func (f *FakeAgents) Stop(_ context.Context, label string) error {
+	f.mu.Lock()
+	f.calls = append(f.calls, "stop "+label)
+	hold, err := f.Hold, f.StopErr
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	if err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Agents = slices.DeleteFunc(slices.Clone(f.Agents), func(a agents.Agent) bool { return a.Label == label })
+	return nil
 }

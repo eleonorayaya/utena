@@ -1,6 +1,6 @@
 // Package common is the contract between the frame and its pages: the Page interface, the Context a page draws
 // with, and the messages a page sends to the frame. No drawing and no server calls. It imports theme, keymap
-// and data.
+// and the stores.
 package common
 
 import (
@@ -8,17 +8,24 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/eleonorayaya/utena/internal/tui/data"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
+	"github.com/eleonorayaya/utena/internal/tui/store/notices"
+	"github.com/eleonorayaya/utena/internal/tui/store/status"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// Context is what a page reads: the theme, the shared State and the time. Its size is not here: it arrives as a
-// tea.WindowSizeMsg in Update, with the frame's chrome taken off.
+// Context is what a page reads: the theme, the time and the state of each store. Its size is not here: it arrives
+// as a tea.WindowSizeMsg in Update, with the frame's chrome taken off. It holds values, so a page cannot reach a
+// store, only read what it holds.
 type Context struct {
-	Theme *theme.Theme
-	State data.State
-	Now   time.Time
+	Theme   *theme.Theme
+	Now     time.Time
+	Work    work.State
+	Agents  agents.State
+	Status  status.State
+	Notices notices.State
 }
 
 // Page is a view that plugs into the frame. The frame draws the header, the key bar and the ? overlay;
@@ -30,7 +37,7 @@ type Page interface {
 	// page for the ? overlay.
 	Keys() keymap.KeyMap
 	// Update gets every message the frame does not take itself, the size of the body as a tea.WindowSizeMsg and,
-	// after the store applied a result, a data.ChangedMsg. c.State is the state now.
+	// after a store applied a result, that result (a work.Applied, a work.Failed). The states in c are current.
 	Update(c Context, msg tea.Msg) (Page, tea.Cmd)
 	// View draws the body, at most as wide as the last size it was given.
 	View(c Context) string
