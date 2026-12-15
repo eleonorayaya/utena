@@ -191,8 +191,16 @@ func TestAgentStop_ClosesThePaneByBlockIDAndKeepsTheRow(t *testing.T) {
 		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "stop", "demo.a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
-		equal(t, []string{"close:block:a1"}, w.operations(), kind)
-		equal(t, [][]string{{"--autostart=false", "block", "close", "-s", "s1", "block:a1"}}, callsOf(runner, "block")[1:], kind)
+		closeCall := []string{"--autostart=false", "block", "close", "-s", "s1", "block:a1"}
+		if kind == "opencode" {
+			equal(t, []string{"process", "close:block:a1", "script:kill"}, w.operations(), "the pid is read, the pane closed, then OpenCode ended")
+			equal(t, [][]string{{"--autostart=false", "block", "call", "-s", "s1", "-b", "block:a1", "process"}, closeCall}, callsOf(runner, "block")[1:], kind)
+			kill := callsOf(runner, "run")[0]
+			equal(t, []string{"sh", "4242"}, kill[len(kill)-2:], "the pid reaches the script as an argument")
+		} else {
+			equal(t, []string{"close:block:a1"}, w.operations(), kind)
+			equal(t, [][]string{closeCall}, callsOf(runner, "block")[1:], kind)
+		}
 		equal(t, before, rw.agentRows(), "stop keeps the row")
 		equal(t, 2, len(before))
 	}
@@ -262,7 +270,7 @@ func TestAgentRm_ClosesThenDeletesTheOpenCodeDataThenTheRow(t *testing.T) {
 		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "rm", "demo.a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
-		equal(t, []string{"close:block:a1", "script:delete"}, w.operations(), kind)
+		equal(t, closeOps(kind, false, "script:delete"), w.operations(), kind)
 		equal(t, 2, len(rowsAtDelete), "the row goes after the directory")
 		equal(t, 1, len(rw.agentRows()))
 		var del []string
@@ -328,7 +336,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		if !strings.HasPrefix(stderr, "utena: close: ") {
 			t.Errorf("stderr %q", stderr)
 		}
-		equal(t, []string{"close:block:a1"}, w.operations(), "no delete after a failed close")
+		equal(t, closeOps(kind, true), w.operations(), "no delete after a failed close")
 		equal(t, 1, len(rw.agentRows()))
 
 		w = newWorld()
@@ -341,7 +349,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		if !strings.HasPrefix(stderr, "utena: delete: ") {
 			t.Errorf("stderr %q", stderr)
 		}
-		equal(t, []string{"close:block:a1", "script:delete"}, w.operations())
+		equal(t, closeOps(kind, false, "script:delete"), w.operations())
 		equal(t, 1, len(rw.agentRows()), "a failed directory delete keeps the row")
 
 		w = newWorld()
@@ -362,8 +370,21 @@ func TestAgentRm_Failures(t *testing.T) {
 		if !strings.HasPrefix(stderr, "utena: server: ") {
 			t.Errorf("stderr %q", stderr)
 		}
-		equal(t, []string{"close:block:a1", "script:delete"}, w.operations())
+		equal(t, closeOps(kind, false, "script:delete"), w.operations())
 	}
+}
+
+// closeOps are the operations of closing the pane of agent a1: OpenCode's pid is read first and the
+// process ended after the close (unless the close failed).
+func closeOps(kind string, closeFailed bool, then ...string) []string {
+	if kind != "opencode" {
+		return append([]string{"close:block:a1"}, then...)
+	}
+	ops := []string{"process", "close:block:a1"}
+	if !closeFailed {
+		ops = append(ops, "script:kill")
+	}
+	return append(ops, then...)
 }
 
 func TestWorkspaceStop_KillsTheOneSessionByID(t *testing.T) {

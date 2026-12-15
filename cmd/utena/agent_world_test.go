@@ -103,6 +103,8 @@ func scriptKind(args []string) string {
 		return "write"
 	case strings.Contains(script, "rm -rf"):
 		return "delete"
+	case strings.HasSuffix(script, `kill "$1"`):
+		return "kill"
 	case script == workspace.ParkScript:
 		return "park"
 	case strings.Contains(script, ".utena/park/$2") && strings.Contains(script, "exit 20"):
@@ -159,6 +161,10 @@ func (w *world) onRun(args []string) ([]byte, error) {
 		case "close":
 			w.ops = append(w.ops, "close:"+last)
 			return nil, w.failOn["close"]
+		}
+		if last == "process" {
+			w.ops = append(w.ops, "process")
+			return []byte(`{"child":{"pid":4242,"name":"opencode"}}`), nil
 		}
 		if i := slices.Index(args, "-b"); i >= 0 {
 			block := args[i+1]

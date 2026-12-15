@@ -48,6 +48,8 @@ type Kind interface {
 	Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error
 	Ready(ctx context.Context, client *rex.Client, pane Pane) error
 	CheckOptions(opts LaunchOptions) error
+	// Close closes the agent's pane and makes sure its program is gone.
+	Close(ctx context.Context, client *rex.Client, target rex.Target, block string) error
 }
 
 func KindNamed(name string) (Kind, bool) {

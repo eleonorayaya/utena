@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -85,6 +86,25 @@ func (OpenCode) CheckOptions(opts LaunchOptions) error {
 
 func (OpenCode) Prepare(context.Context, *rex.Client, rex.Target, string) error {
 	return nil
+}
+
+// killScript ends the process $1 if it is still an opencode: a pid Rex handed out can be reused.
+const killScript = `ps -p "$1" -o comm= 2>/dev/null | grep -q opencode || exit 0; kill "$1"`
+
+// Close closes the pane, then ends OpenCode: closing a pane does not, and a second opencode on the same
+// session and database would follow it. Rex hands out the pid, and the script that ends it runs on the host.
+func (OpenCode) Close(ctx context.Context, client *rex.Client, target rex.Target, block string) error {
+	pid, err := client.ChildPID(ctx, target, block)
+	if err != nil {
+		return err
+	}
+	if err := client.CloseBlock(ctx, target, block); err != nil {
+		return err
+	}
+	if pid == 0 {
+		return nil
+	}
+	return client.RunScript(ctx, target, killScript, []string{strconv.Itoa(pid)})
 }
 
 // Ready is when the plugin has reported the agent's root status, which it does once it has loaded.
