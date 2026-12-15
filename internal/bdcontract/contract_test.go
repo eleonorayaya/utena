@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,6 +22,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/bd"
 	"github.com/eleonorayaya/utena/internal/config"
+	"github.com/eleonorayaya/utena/internal/testsupport"
 )
 
 const contractEnv = "UTENA_CONTRACT"
@@ -110,7 +110,7 @@ func newRig(t *testing.T) *rig {
 		Dir: filepath.Join(base, "work"), SharedDir: filepath.Join(base, "shared"), Host: "127.0.0.1", Port: port,
 		ServeAddr: net.JoinHostPort("127.0.0.1", strconv.Itoa(freePort(t))), Timeout: "60s", InitTimeout: "2m",
 	}
-	reapProxies(t, base, w.SharedDir)
+	testsupport.StopBDProxies(t, base)
 	cli, err := bd.NewExec(bdPath, w, env, dial)
 	require.NoError(t, err)
 	require.NoError(t, cli.Prepare(context.Background()))
@@ -530,21 +530,6 @@ func TestContract_TheContextAndTheReadinessProbeAnswerAndAWrongTokenIsRefused(t 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "refused the token")
 	assert.False(t, errors.Is(err, bd.ErrServerDown))
-}
-
-// bd leaves a db-proxy-child running for every project it served and never stops it (plan evidence E9), so
-// the rig stops the ones whose root is its own shared directory, by an anchored, escaped pattern. The
-// directory must be inside the test's temporary directory, or the pattern could match someone else's.
-func reapProxies(t *testing.T, base, shared string) {
-	t.Helper()
-	require.True(t, filepath.IsAbs(shared) && strings.HasPrefix(shared, base+string(filepath.Separator)), "the rig's shared directory %q is not inside %q", shared, base)
-	t.Cleanup(func() {
-		roots := []string{regexp.QuoteMeta(filepath.Join(shared, "dolt"))}
-		if real, err := filepath.EvalSymlinks(shared); err == nil && real != shared {
-			roots = append(roots, regexp.QuoteMeta(filepath.Join(real, "dolt")))
-		}
-		_ = exec.Command("pkill", "-f", "db-proxy-child --root ("+strings.Join(roots, "|")+") ").Run()
-	})
 }
 
 func TestContract_AWorkDirectoryWithBeadsAndNoGitRepositoryServesAfterPrepare(t *testing.T) {
