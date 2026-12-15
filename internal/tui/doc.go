@@ -47,9 +47,12 @@
 //
 // # A component
 //
-//	type Model struct{ Title string; width int }
-//	func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) // its width arrives as a tea.WindowSizeMsg
-//	func (m Model) View(t *theme.Theme) string          // never wider than that width
+//	type Model struct{ width int }
+//	func (m Model) Update(msg tea.Msg) (Model, tea.Cmd)                 // its width arrives as a tea.WindowSizeMsg
+//	func (m Model) View(t *theme.Theme, title string, w work.Store) string // never wider than that width
+//
+// A component works out what it shows from what it is given (the header counts work.NeedYou itself); the frame
+// passes stores, messages and sizes down and lays out the parts, and sets no component field.
 //
 // An overlay is the same, implementing common.Overlay: it returns a common.Action (close, or a message to send
 // on) instead of changing anything itself.

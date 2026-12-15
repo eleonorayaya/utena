@@ -1,5 +1,6 @@
-// Package keybar is the line of keys at the bottom: each key in text, its label muted, three spaces between.
-// Disabled bindings are left out; a bar that does not fit ends in an ellipsis.
+// Package keybar is the line of keys at the bottom: the short keys of the key maps it is given, each key in
+// text, its label muted, three spaces between. Disabled bindings are left out; a bar that does not fit ends in an
+// ellipsis.
 package keybar
 
 import (
@@ -8,17 +9,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// Model is the key bar: set Keys, send it the size, ask for the View.
-type Model struct {
-	Keys  []key.Binding
-	width int
-}
-
-// New is a key bar for the keys.
-func New(keys ...key.Binding) Model { return Model{Keys: keys} }
+// Model is the key bar: send it the size, then ask for the View of the key maps.
+type Model struct{ width int }
 
 // Update takes the width from a tea.WindowSizeMsg.
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
@@ -28,8 +24,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// View draws the bar at most as wide as the last size it was given.
-func (m Model) View(t *theme.Theme) string {
+// View draws the short keys of each key map in turn, at most as wide as the last size it was given.
+func (m Model) View(t *theme.Theme, maps ...keymap.KeyMap) string {
+	var keys []key.Binding
+	for _, km := range maps {
+		keys = append(keys, km.ShortHelp()...)
+	}
 	h := help.New()
 	h.Styles = help.Styles{
 		ShortKey:       t.Fg(theme.RoleText),
@@ -39,5 +39,5 @@ func (m Model) View(t *theme.Theme) string {
 	}
 	h.ShortSeparator = "   "
 	h.SetWidth(m.width)
-	return h.ShortHelpView(m.Keys)
+	return h.ShortHelpView(keys)
 }

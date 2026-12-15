@@ -187,25 +187,18 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	m.header.Title, m.header.Need = m.page().Title(), work.NeedYou(m.work)
-	var body string
-	keys := append(append([]key.Binding{}, m.page().Keys().ShortHelp()...), m.keys.ShortHelp()...)
+	head := m.header.View(m.theme, m.page().Title(), m.work)
+	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)
-		keys = m.overlays[top].Keys().ShortHelp()
+		keys = m.keybar.View(m.theme, m.overlays[top].Keys())
 	} else {
 		body = m.page().View(common.Context{Theme: m.theme})
+		keys = m.keybar.View(m.theme, m.page().Keys(), m.keys)
 	}
-	m.keybar.Keys = keys
-	out := []string{
-		m.header.View(m.theme),
-		"",
-		fitHeight(body, BodyHeight(h)),
-		"",
-		m.keybar.View(m.theme),
-	}
+	out := []string{head, "", fitHeight(body, BodyHeight(h)), "", keys}
 	if h < chromeLines+1 {
-		out = []string{m.header.View(m.theme)}
+		out = []string{head}
 	}
 	return center(strings.Join(out, "\n"), col, w)
 }
