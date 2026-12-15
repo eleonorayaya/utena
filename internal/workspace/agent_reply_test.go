@@ -1,31 +1,30 @@
 package workspace
 
 import (
-	"os"
+	_ "embed"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func screenFile(t *testing.T, name string) string {
-	t.Helper()
-	data, err := os.ReadFile("testdata/" + name)
-	require.NoError(t, err)
-	return string(data)
-}
+//go:embed testdata/claude_screen_short.txt
+var claudeShort string
+
+//go:embed testdata/claude_screen_long.txt
+var claudeLong string
 
 // The screens in testdata are captures of real Claude Code panes (rex capture --trim --unwrap).
 func TestClaudeFinalMessage_ShortReplyFromARealScreen(t *testing.T) {
 	t.Parallel()
 
-	require.Equal(t, "Pong! What would you like to work on?", Claude{}.FinalMessage(screenFile(t, "claude_screen_short.txt")))
+	require.Equal(t, "Pong! What would you like to work on?", Claude{}.FinalMessage(claudeShort))
 }
 
 func TestClaudeFinalMessage_LongMultiParagraphReplyAfterToolCalls(t *testing.T) {
 	t.Parallel()
 
-	reply := Claude{}.FinalMessage(screenFile(t, "claude_screen_long.txt"))
+	reply := Claude{}.FinalMessage(claudeLong)
 	require.True(t, strings.HasPrefix(reply, "ut-gwqq.6 is done:"), reply)
 	require.True(t, strings.HasSuffix(reply, "they need a separate task."), reply)
 	require.Contains(t, reply, "\n\n- Kind interface: Kind has a new method")
