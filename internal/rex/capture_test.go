@@ -49,6 +49,9 @@ func TestClient_BuildsListingCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := client.CaptureVT(ctx, target, block); err != nil {
+		t.Fatal(err)
+	}
 	if out != "out\n" {
 		t.Fatalf("out %q", out)
 	}
@@ -58,6 +61,7 @@ func TestClient_BuildsListingCalls(t *testing.T) {
 		{"--autostart=false", "-S", "h", "run", "-s", "s9", "--focus=false", "--keep-open", "--shell=none", "--json", "--", "sh", "-c", "SCRIPT", "sh"},
 		{"--autostart=false", "-S", "h", "wait", "-s", "s9", "b1"},
 		{"--autostart=false", "-S", "h", "capture", "-s", "s9", "-b", "b1", "--trim", "--unwrap"},
+		{"--autostart=false", "-S", "h", "capture", "-s", "s9", "-b", "b1", "--trim", "--format=vt"},
 	}
 	if got := runner.Calls(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

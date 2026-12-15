@@ -5,13 +5,6 @@ import (
 	"strings"
 )
 
-type Update struct {
-	State    string
-	Kind     string
-	Msg      string
-	Progress bool
-}
-
 type ask struct {
 	id   string
 	kind string

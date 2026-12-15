@@ -1,0 +1,5 @@
+▪ oc mini v2.5.1 · ~/utena/workspaces/ws-opencode-rex/utena
+
+┃ Ask anything, / for commands, @ for context…
+
+Build · qwen3.5-9b · homelab · ctrl+p menu

@@ -1,0 +1,8 @@
+› ask me a colour
+
+◆ Questions
+Which colour do you prefer?
+1. red
+2. blue
+
+↑↓ select   enter choose   tab next   esc dismiss

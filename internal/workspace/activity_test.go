@@ -67,6 +67,13 @@ func TestActivity_Masking(t *testing.T) {
 			differ: "  ⠙ Thinking… 1m 4s\n▄▀ bar\nnew line\n> Ready?",
 		},
 		{
+			name:   "other app: legacy computing spinner glyphs are dropped",
+			app:    "other",
+			screen: "🯦 esc interrupt · Build\n> Ready?",
+			same:   "🯧 esc interrupt · Build\n> Ready?",
+			differ: "🯧 esc interrupt · Build\nnew line\n> Ready?",
+		},
+		{
 			name:   "only the last 30 lines count",
 			app:    "other",
 			screen: "old A\n" + strings.Join(long[:30], "\n"),

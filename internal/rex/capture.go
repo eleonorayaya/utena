@@ -32,6 +32,14 @@ func (c *Client) Wait(ctx context.Context, t Target, block string) error {
 	return err
 }
 
+func (c *Client) CaptureVT(ctx context.Context, t Target, block string) (string, error) {
+	out, err := c.runner.Run(ctx, append(t.args("capture"), "-b", block, "--trim", "--format=vt"))
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
 func (c *Client) Capture(ctx context.Context, t Target, block string) (string, error) {
 	out, err := c.runner.Run(ctx, append(t.args("capture"), "-b", block, "--trim", "--unwrap"))
 	if err != nil {

@@ -1,0 +1,9 @@
+› first prompt
+
+First reply.
+
+› second prompt
+
+┃
+
+Build · qwen3.5-9b · homelab · ctrl+p menu

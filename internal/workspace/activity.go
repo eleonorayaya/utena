@@ -52,7 +52,7 @@ func genericActivity(lines []string) string {
 }
 
 func dropAnimation(r rune) rune {
-	if r >= 0x2800 && r <= 0x28FF || r >= 0x2580 && r <= 0x259F {
+	if r >= 0x2800 && r <= 0x28FF || r >= 0x2580 && r <= 0x259F || r >= 0x1FB00 && r <= 0x1FBFF {
 		return -1
 	}
 	return r

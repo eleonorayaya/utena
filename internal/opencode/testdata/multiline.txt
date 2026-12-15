@@ -1,0 +1,11 @@
+› line one
+
+line three after a blank line
+
+Done, three lines read.
+
+Build · qwen3.5-9b · 3.2s
+
+┃
+
+Build · qwen3.5-9b · 1.0k (1%) · homelab · ctrl+p menu

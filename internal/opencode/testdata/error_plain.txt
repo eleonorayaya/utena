@@ -1,0 +1,7 @@
+› say pong
+
+Model unavailable: homelab/nonexistent
+
+┃
+
+Build · homelab/nonexistent · homelab · ctrl+p menu

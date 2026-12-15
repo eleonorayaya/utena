@@ -1,0 +1,11 @@
+› say hello
+
+Firs
+t line.
+Second line.
+
+Build · qwen3.5-9b · 2.0s
+
+┃
+
+Build · qwen3.5-9b · 1.0k (1%) · homelab · ctrl+p menu

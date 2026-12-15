@@ -1,0 +1,7 @@
+› run uname
+
+△ Permission required
+# Shell command
+$ uname -a
+
+Allow once   Always allow   Reject     ⇆ select  enter confirm  esc reject
