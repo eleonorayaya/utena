@@ -1,83 +1,66 @@
-// Package tui is the new utena terminal UI: a frame (header, one centred reading column, key bar and a ?
-// overlay) that pages plug into.
+// Package tui is utena's terminal UI: a frame (header, one centred column, key bar, overlays) that pages plug into.
 //
-// # Layout
+// # Packages
 //
-// The frame (header, key bar, ? overlay, routing of messages) is this package. What it and the pages share
-// lives in leaf packages, each one noun:
+//	tui              the frame: sizes every part, holds the page stack, the overlays and the stores (stores.go)
+//	common           Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between frame and pages
+//	store/<type>     one store per data type: store/work (work items), store/toasts; store holds what they share
+//	components/<n>   a piece of screen used in more than one place (header, keybar)
+//	dialogs/<n>      an overlay (help)
+//	theme            colour roles; the only colour literals
+//	keymap           keys as key.Binding values; no key string is compared inline
+//	layout, format   width arithmetic, text helpers
+//	tuitest          test helpers, the fake clients of the stores
 //
-//	theme    colour roles, the built-in defaults, Theme (Fg, Bold, Filled); the only colour literals
-//	keymap   Bind, KeyMap, PageKeys: keys as key.Binding values
-//	layout   Fit, Spread, PadRight, Narrow: width arithmetic
-//	format   Age, SinceText: text helpers
-//	common   Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between the frame and its pages
-//	store    Remote: what the stores share; the stores are store/work and store/toasts,
-//	         one per data type, none importing another
+// theme, keymap, layout and format import nothing else from internal/tui. A store imports api and store only;
+// stores do not import each other.
 //
-// theme, keymap, layout and format import nothing else from internal/tui; common imports theme, keymap and the stores; a store imports api and store only.
+// # Data
 //
-// # Components, dialogs and the frame
+// One store per data type (work items now; agents, comments, toasts and others as their pages arrive). Each store
+// holds that type's data together with everything about loading it: loading/loaded/failed, last refreshed, last
+// error, in-flight actions on its items, and its own server calls. There are no stores about other stores (no
+// status store). Toasts are a data type of their own, so a toasts store, which components dispatch toasts to, is
+// fine; what is ruled out is a store that tracks other stores.
 //
-// A repeated piece of screen is a component in components/<name>: a bubbles-style Model with New, Update and
-// View. Its size arrives as a tea.WindowSizeMsg in Update, with the parent's chrome already subtracted, and its
-// View draws no wider than that. components/header and components/keybar are the frame's. A new piece that
-// appears in two places becomes a component of the same shape, with its own teatest file and goldens in its
-// own testdata directory.
+// A store's API is methods that return the new store and a tea.Cmd: Approve(id, text) marks the item in flight
+// and returns the command that calls the server. Each call answers with one message of its own (work.Listed,
+// work.Shown, work.Approved), which the store's Update applies in a plain switch. Commands never change a store;
+// one refresh is one call; nothing on screen is ahead of the server (no optimistic updates, no undo). The stores
+// live in the frame's common.Context; the frame offers every message to every store, then gives it to the page.
 //
-// An overlay is a dialog in dialogs/<name> that implements common.Overlay: it takes the keys while it is on
-// top of the frame's stack, draws in place of the body, and returns a common.Action (close, or a message to
-// send on) instead of changing anything itself. dialogs/help is the ? overlay.
+// # A page
 //
-// The frame (this package) sends every part its size, opens help on the stack, holds the stores in its Context (stores.go) and
-// reads the header count from the work store (work.NeedYou). tuitest holds the helpers tests share: Run, Start,
-// Key, the Host that runs a component as a program, Golden and GoldenAt, and the fake clients of the stores.
+//	type Page struct{ keys keys; sel string }  // UI state only: a cursor as an item ID, text being typed
 //
-// # Stores
-//
-// One store per data type, in store/<type>: the data together with everything about loading it (loading, loaded,
-// failed, when it was last refreshed, the last error, the actions in flight) and its own server calls. A store has
-// its State (an immutable value that pages read), its Client, its selectors and its tests. Its API is plain
-// methods that return the new store and the tea.Cmd that calls the server (work.Store.Approve(id, text) marks the
-// task in flight as "approving" right there); each call answers with one message of its own (work.Listed,
-// work.Shown, work.Approved), which the store's Update applies with a plain switch. The stores live in the frame's
-// common.Context, which pages get as *Context; the frame offers every message to every store (stores.go) and then
-// gives it to the page, so a page sees an answer after its store applied it. A page reads c.Work.State(), keeps
-// only UI state of its own (a cursor as an item ID, text being typed), changes the work store with
-// c.Work, cmd = c.Work.Approve(id, text) and dispatches a toast by returning a command that yields a toasts.Toast. A command never changes a store; one refresh is one call; an action shows as in flight
-// (work.State.InFlight) until the server answers, then the list is read again, so nothing on screen is ahead of
-// the server.
-//
-// # Keys
-//
-// Keys are key.Binding values (charm.land/bubbles/v2/key); no key string is compared inline. The frame's own
-// keys are GlobalKeys (keys.go). A page declares its keys once, as a struct of bindings with a Keys method that
-// returns a keymap.KeyMap (keymap.PageKeys is the plain implementation):
-//
-//	type todayKeys struct{ Next, Open, Approve key.Binding }
-//
-//	func newTodayKeys() todayKeys {
-//		return todayKeys{
-//			Next:    keymap.Bind("n", "next", "n"),
-//			Open:    keymap.Bind("enter", "open", "enter"),
-//			Approve: keymap.Bind("a", "approve", "a"),
+//	func (p *Page) Update(c *common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
+//		switch msg := msg.(type) {
+//		case tea.KeyPressMsg:
+//			if key.Matches(msg, p.keys.Approve) {
+//				var cmd tea.Cmd
+//				c.Work, cmd = c.Work.Approve(p.sel, "")
+//				return p, cmd
+//			}
+//		case work.Approved: // after the store applied it
+//			return p, func() tea.Msg { return toasts.Toast{Text: "Approved " + msg.ID, Err: msg.Err} }
 //		}
+//		return p, nil
 //	}
 //
-//	func (p *Today) Keys() keymap.KeyMap {
-//		k := p.keys
-//		return keymap.PageKeys{
-//			Short: []key.Binding{k.Next, k.Open},
-//			Full:  [][]key.Binding{{k.Next, k.Open, k.Approve}},
-//		}
-//	}
+// View(c) reads c.Work.State() through selectors (work.NeedYou). Its size arrives as a tea.WindowSizeMsg, chrome
+// already taken off. Keys is a keymap.PageKeys: Short feeds the key bar, Full the ? overlay. A page that takes
+// text implements common.Capturer.
 //
-// Update matches with key.Matches(msg, k.Next). Short feeds the key bar (three or four keys); Full feeds the ?
-// overlay and lists every key of the page, the short ones too. Disable a binding with SetEnabled(false) and it
-// leaves both.
+// # A component
 //
-// # Pages
+//	type Model struct{ Title string; width int }
+//	func (m Model) Update(msg tea.Msg) (Model, tea.Cmd)  // takes its width from tea.WindowSizeMsg
+//	func (m Model) View(t *theme.Theme) string           // never wider than that width
 //
-// A page implements common.Page: Title for the header, Keys, Update (which also receives its size as a
-// tea.WindowSizeMsg) and View. A page that takes text
-// implements common.Capturer so q and ? reach it.
+// # Tests
+//
+// teatest drives each part through its model: tuitest.Start or tuitest.Run for the frame, tuitest.Host for a
+// component or a store, with the store's fake client (tuitest.FakeWork). Check single facts with plain
+// assertions on the screen text; a golden (tuitest.Golden, one per case at 80 columns, plus GoldenAt 46 only
+// where the layout changes) for what is more than a sentence. The theme is tested once, in theme.
 package tui
