@@ -197,6 +197,32 @@ func hasSession(sessions []rex.Session, label string) bool {
 	return false
 }
 
+// waitOneSession waits until exactly one session is labelled ws: a command that lost a start race removes its own session a moment after creating it.
+func (s *Service) waitOneSession(ctx context.Context, server, ws string) error {
+	waitCtx, cancel := context.WithTimeout(ctx, s.limit)
+	defer cancel()
+	for {
+		sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
+		if err != nil {
+			return classifyStep("list", err)
+		}
+		count := 0
+		for _, session := range sessions {
+			if session.Label == ws {
+				count++
+			}
+		}
+		if count <= 1 {
+			return nil
+		}
+		select {
+		case <-waitCtx.Done():
+			return &Error{Code: ExitRex, Err: fmt.Errorf("list: workspace %s has %d sessions", ws, count)}
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // preparePane checks that workspace ws is running (starting it if it is not) and has no pane labelled label, and returns its target.
 func (s *Service) preparePane(ctx context.Context, server, ws, label string) (rex.Target, error) {
 	if !namePattern.MatchString(ws) {
@@ -215,11 +241,19 @@ func (s *Service) preparePane(ctx context.Context, server, ws, label string) (re
 		// A stopped workspace is started first; a failed start is the command's error.
 		if _, err := s.Start(ctx, rex.Target{Server: server}, ws); err != nil {
 			var resume *ResumeError
-			if errors.As(err, &resume) {
+			var wsErr *Error
+			switch {
+			case errors.As(err, &resume):
 				return rex.Target{}, &Error{Code: ExitRex, Err: fmt.Errorf("start: workspace %s: %w", ws, err)}
+			case errors.As(err, &wsErr) && wsErr.Code == ExitExists:
+				// Another command started it first.
+			default:
+				return rex.Target{}, err
 			}
-			return rex.Target{}, err
 		}
+	}
+	if err := s.waitOneSession(ctx, server, ws); err != nil {
+		return rex.Target{}, err
 	}
 	blocks, err := s.client.ListBlocks(ctx, target)
 	if err != nil {

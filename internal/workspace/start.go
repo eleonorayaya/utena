@@ -52,6 +52,12 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("start: %w", err)}
 	}
 
+	// Rex lets two callers create sessions with one label, and ids are time-ordered:
+	// the earliest session keeps the label and a later one removes itself.
+	if err := s.yieldToEarlier(ctx, target, name, id); err != nil {
+		return "", err
+	}
+
 	sessionTarget := rex.Target{Session: id, Server: target.Server}
 	err = s.client.RunScript(ctx, sessionTarget, startCheckScript, []string{name})
 	if err == nil {
@@ -62,6 +68,27 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("%w; session %s was left: %v", checkErr, id, killErr)}
 	}
 	return "", checkErr
+}
+
+// yieldToEarlier kills session id and returns the "already running" error when another session labelled name was created before it.
+func (s *Service) yieldToEarlier(ctx context.Context, target rex.Target, name, id string) error {
+	sessions, err := s.client.ListSessions(ctx, target)
+	if err != nil {
+		return classifyStep("list", err)
+	}
+	earliest := id
+	for _, session := range sessions {
+		if session.Label == name && session.SessionID < earliest {
+			earliest = session.SessionID
+		}
+	}
+	if earliest == id {
+		return nil
+	}
+	if err := s.client.KillSession(ctx, target, id); err != nil {
+		return &Error{Code: ExitRex, Err: fmt.Errorf("start: workspace %s was started by another command; session %s was left: %v", name, id, err)}
+	}
+	return &Error{Code: ExitExists, Err: fmt.Errorf("list: workspace %s is already running", name)}
 }
 
 type ResumeFailure struct {

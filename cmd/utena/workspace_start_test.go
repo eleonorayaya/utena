@@ -82,6 +82,7 @@ func TestWorkspaceStart_RunsListNewCheckAndPrintsWS(t *testing.T) {
 		want := [][]string{
 			append(slices.Clone(pre), "ls", "--json"),
 			append(slices.Clone(pre), "new", "demo", "--json", "--", "sh", "-c", wantStartScript, "sh"),
+			append(slices.Clone(pre), "ls", "--json"),
 			append(slices.Clone(pre), "run", "-s", "session:new", "--wait", "--focus=false", "--", "sh", "-c", wantCheckScript, "sh", "demo"),
 		}
 		equal(t, want, runner.Calls(), server)
@@ -105,7 +106,7 @@ func TestWorkspaceStart_EntryWithoutLabelDoesNotMatch(t *testing.T) {
 
 	runner := startFake{list: reply(`{"sessions":[{"session_id":"s1"},{"session_id":"s2","label":null}]}`)}.runner()
 	code, stdout, _ := runWorkspaceCLI(t, runner, "start", "demo")
-	if code != 0 || stdout != "demo\n" || len(runner.Calls()) != 3 {
+	if code != 0 || stdout != "demo\n" || len(runner.Calls()) != 4 {
 		t.Fatalf("exit %d, stdout %q, calls %q", code, stdout, runner.Calls())
 	}
 }
@@ -127,7 +128,7 @@ func TestWorkspaceStart_OtherLabelsDoNotCount(t *testing.T) {
 	runner := startFake{list: reply(`{"sessions":[{"session_id":"s1","label":"demo-2"},{"session_id":"s2","label":"xdemo"},{"session_id":"s3","label":"Demo"}]}`)}.runner()
 	code, _, _ := runWorkspaceCLI(t, runner, "start", "demo")
 	equal(t, 0, code)
-	equal(t, 3, len(runner.Calls()))
+	equal(t, 4, len(runner.Calls()))
 }
 
 func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {
@@ -146,10 +147,10 @@ func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {
 		equal(t, "", stdout)
 		equal(t, "utena: check: workspace demo not found\n", stderr)
 		calls := runner.Calls()
-		if len(calls) != 4 {
+		if len(calls) != 5 {
 			t.Fatalf("calls %q", calls)
 		}
-		equal(t, append(want, "kill", "session:new"), calls[3])
+		equal(t, append(want, "kill", "session:new"), calls[4])
 	}
 }
 
@@ -177,7 +178,7 @@ func TestWorkspaceStart_OtherCheckFailuresKillSessionAndMap(t *testing.T) {
 				t.Errorf("stderr %q", stderr)
 			}
 			calls := runner.Calls()
-			if len(calls) != 4 || !slices.Equal(calls[3], []string{"--autostart=false", "kill", "session:new"}) {
+			if len(calls) != 5 || !slices.Equal(calls[4], []string{"--autostart=false", "kill", "session:new"}) {
 				t.Errorf("calls %q", calls)
 			}
 		})
@@ -291,4 +292,35 @@ func TestWorkspaceStart_RejectsBadCommandLines(t *testing.T) {
 			t.Errorf("args %q: exit %d, calls %q", args, code, runner.Calls())
 		}
 	}
+}
+
+func TestWorkspaceStart_LosingARaceKillsItsOwnSessionAndReportsRunning(t *testing.T) {
+	t.Parallel()
+
+	lists := 0
+	var killed []string
+	fake := startFake{
+		list: func() ([]byte, error) {
+			lists++
+			if lists == 1 {
+				return []byte(`{"sessions":[{"session_id":"session:01a0","label":"boot"}]}`), nil
+			}
+			return []byte(`{"sessions":[{"session_id":"session:01a0","label":"boot"},{"session_id":"session:01a1","label":"demo"},{"session_id":"session:new","label":"demo"}]}`), nil
+		},
+	}
+	runner := fake.runner()
+	inner := runner.OnRun
+	runner.OnRun = func(args []string) ([]byte, error) {
+		if slices.Contains(args, "kill") {
+			killed = append(killed, args[len(args)-1])
+		}
+		return inner(args)
+	}
+	code, _, stderr := runWorkspaceCLIFor(t, false, runner, "start", "demo")
+
+	equal(t, int(workspace.ExitExists), code)
+	if !strings.Contains(stderr, "already running") {
+		t.Fatalf("stderr %q", stderr)
+	}
+	equal(t, []string{"session:new"}, killed)
 }
