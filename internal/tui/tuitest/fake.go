@@ -1,0 +1,63 @@
+package tuitest
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sync"
+
+	"github.com/eleonorayaya/utena/internal/api"
+)
+
+// FakeWork is a work.Client the test controls: it answers from its fields and records every call.
+type FakeWork struct {
+	mu   sync.Mutex
+	list api.WorkListResponse
+	err  error
+	// Principal is who Whoami answers; "owner" when empty.
+	Principal string
+	calls     []string
+}
+
+// NewFakeWork answers List with l.
+func NewFakeWork(l api.WorkListResponse) *FakeWork { return &FakeWork{list: l} }
+
+// Calls are the calls made so far, in order: "whoami", "list".
+func (f *FakeWork) Calls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
+func (f *FakeWork) List(context.Context) (api.WorkListResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "list")
+	return f.list, f.err
+}
+
+func (f *FakeWork) Whoami(context.Context) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "whoami")
+	if f.Principal == "" {
+		return "owner", nil
+	}
+	return f.Principal, nil
+}
+
+// Set makes List answer l, or fail with err when it is not nil.
+func (f *FakeWork) Set(l api.WorkListResponse, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.list, f.err = l, err
+}
+
+// Approvals is a work list with n tasks awaiting the approval of owner, ut-1 to ut-n.
+func Approvals(n int) api.WorkListResponse {
+	var l api.WorkListResponse
+	for i := 1; i <= n; i++ {
+		l.Items = append(l.Items, api.WorkItem{ID: fmt.Sprintf("ut-%d", i), Type: "task", Status: "in_progress", Done: true, Approver: "owner"})
+	}
+	return l
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -22,6 +23,8 @@ type Options struct {
 	Warning string
 	// Root is the first page; an empty page when nil.
 	Root common.Page
+	// Work is the server of the work store; with none, the store only applies the messages it is given.
+	Work work.Client
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the stack of overlays; it sends each
@@ -33,8 +36,7 @@ type Model struct {
 	width    int
 	height   int
 	pages    []common.Page
-	// Need is the count in the header, "◆ N need you". It is a plain field until the store supplies it.
-	Need     int
+	work     work.Store
 	keys     GlobalKeys
 	header   header.Model
 	keybar   keybar.Model
@@ -44,7 +46,7 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, work: work.New(opts.Work), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root}
 	}
@@ -65,37 +67,45 @@ func (m *Model) retheme() {
 
 func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
-// Init asks the terminal for its background so auto themes pick light or dark.
-func (m *Model) Init() tea.Cmd { return tea.RequestBackgroundColor }
+// Init asks the terminal for its background so auto themes pick light or dark, and starts the work store.
+func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.work.Init()) }
 
-// Update handles the frame's messages and keys, and hands the rest to the page.
+// Update gives the message to the work store, then handles the frame's messages and keys and hands the rest to
+// the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var workCmd tea.Cmd
+	m.work, workCmd = m.work.Update(msg)
+	cmd := m.update(msg)
+	return m, tea.Batch(workCmd, cmd)
+}
+
+func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		return m, m.resize()
+		return m.resize()
 	case tea.BackgroundColorMsg:
 		m.termDark = msg.IsDark()
 		m.retheme()
-		return m, nil
+		return nil
 	case common.PushMsg:
 		m.overlays = nil
 		page, cmd := msg.Page.Update(m.bodySize())
 		m.pages = append(m.pages, page)
-		return m, cmd
+		return cmd
 	case common.PopMsg:
 		if len(m.pages) > 1 {
 			m.pages = m.pages[:len(m.pages)-1]
 		}
-		return m, nil
+		return nil
 	case tea.KeyPressMsg:
 		if cmd, handled := m.key(msg); handled {
-			return m, cmd
+			return cmd
 		}
 	}
 	p, cmd := m.page().Update(msg)
 	m.pages[len(m.pages)-1] = p
-	return m, cmd
+	return cmd
 }
 
 // bodySize is the space a page or an overlay gets: the column, and the height under the header.
@@ -179,7 +189,7 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	m.header.Title, m.header.Need = m.page().Title(), m.Need
+	m.header.Title, m.header.Need = m.page().Title(), work.NeedYou(m.work)
 	var body string
 	keys := append(append([]key.Binding{}, m.page().Keys().ShortHelp()...), m.keys.ShortHelp()...)
 	if top := len(m.overlays) - 1; top >= 0 {

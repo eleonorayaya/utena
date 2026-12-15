@@ -2,16 +2,18 @@
 //
 // # Packages
 //
-//	tui              the frame: sizes every part, holds the page stack and the overlays, keeps the header count
+//	tui              the frame: sizes every part, holds the page stack, the overlays and the stores
+//	store/work       the work items store; the header count is work.NeedYou
 //	common           Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between frame and pages
 //	components/<n>   a piece of screen used in more than one place (header, keybar)
 //	dialogs/<n>      an overlay (help, the ? keys)
 //	theme            colour roles; the only colour literals
 //	keymap           keys as key.Binding values; no key string is compared inline
 //	layout, format   width arithmetic, text helpers
-//	tuitest          test helpers
+//	tuitest          test helpers and the stores' fake clients (FakeWork)
 //
-// theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap only.
+// theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap only; a
+// store imports api only.
 //
 // # Data
 //
@@ -20,6 +22,10 @@
 // error, in-flight actions on its items, and its own server calls. There are no stores about other stores (no
 // status store). Toasts are a data type of their own, so a toasts store, which components dispatch toasts to, is
 // fine; what is ruled out is a store that tracks other stores.
+//
+// A store is a value the frame holds. Its methods return the new store and the tea.Cmd that calls the server
+// (Refresh); each call answers with one message (work.Listed), which the store's Update applies in a plain switch.
+// The frame gives every message to the store before the page. One refresh is one call; no optimistic updates.
 //
 // # A page
 //
