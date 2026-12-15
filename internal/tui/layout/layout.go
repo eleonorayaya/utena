@@ -1,0 +1,46 @@
+// Package layout is the width arithmetic of the TUI: fitting text to a width, spreading two pieces to the ends
+// of a line, padding, and the one breakpoint where a page stacks what sits side by side. Pure functions; it
+// imports nothing from internal/tui.
+package layout
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+// NarrowWidth is the column width under which a page stacks what sits side by side (the phone layout).
+const NarrowWidth = 52
+
+// Narrow reports whether a column of this width is the narrow (phone) layout.
+func Narrow(width int) bool { return width < NarrowWidth }
+
+// Fit cuts s to at most w cells, ending in an ellipsis when it had to cut.
+func Fit(s string, w int) string {
+	if ansi.StringWidth(s) <= w {
+		return s
+	}
+	return ansi.Truncate(s, w, "…")
+}
+
+// Spread puts left and right at the two ends of a line w wide; the left truncates first.
+func Spread(left, right string, w int) string {
+	if right == "" {
+		return Fit(left, w)
+	}
+	rw := ansi.StringWidth(right)
+	if rw >= w {
+		return Fit(right, w)
+	}
+	left = Fit(left, w-rw-1)
+	gap := w - ansi.StringWidth(left) - rw
+	return left + strings.Repeat(" ", max(gap, 0)) + right
+}
+
+// PadRight pads s with spaces to w cells; a string already w wide or more gets one space after it.
+func PadRight(s string, w int) string {
+	if n := w - ansi.StringWidth(s); n > 0 {
+		return s + strings.Repeat(" ", n)
+	}
+	return s + " "
+}
