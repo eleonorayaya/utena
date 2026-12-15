@@ -23,6 +23,11 @@ func storeHost(fake *tuitest.FakeClient) *tuitest.Host {
 	s := data.NewStore(data.Options{Client: fake, Now: func() time.Time { return now }})
 	return &tuitest.Host{
 		Theme: tuitest.Themes()["light"],
+		Start: func() tea.Cmd {
+			var cmd tea.Cmd
+			s, cmd = s.Init()
+			return cmd
+		},
 		OnMsg: func(msg tea.Msg) tea.Cmd {
 			var cmd tea.Cmd
 			s, cmd, _ = s.Update(msg)
@@ -49,13 +54,12 @@ func TestApproveIsInFlightUntilTheServerAnswersAndTheCountDropsOnlyThenOnTheNext
 	fake := &tuitest.FakeClient{Work: tuitest.Approvals(3), Hold: make(chan struct{})}
 	h := storeHost(fake)
 	tm := teatest.NewTestModel(t, h, teatest.WithInitialTermSize(100, 5))
-	tm.Send(data.Refresh{})
 	tuitest.WaitFrame(t, h, "need=3 flight=[] notices=[]")
 	tm.Send(data.Approve{ID: "ut-1"})
 	tuitest.WaitFrame(t, h, "need=3 flight=[approving ut-1]")
 	close(fake.Hold)
 	tuitest.WaitFrame(t, h, "need=2 flight=[] notices=[Approved ut-1]")
-	assert.Equal(t, []string{"list", "approve ut-1", "list"}, fake.Calls()[len(fake.Calls())-3:])
+	assert.Equal(t, []string{"me", "list", "approve ut-1", "list"}, fake.Calls())
 	require.NoError(t, tm.Quit())
 }
 
@@ -63,7 +67,6 @@ func TestAFailedApproveLeavesTheTaskAndNotesWhy(t *testing.T) {
 	fake := &tuitest.FakeClient{Work: tuitest.Approvals(2), ApproveErr: errors.New("boom")}
 	h := storeHost(fake)
 	tm := teatest.NewTestModel(t, h, teatest.WithInitialTermSize(100, 5))
-	tm.Send(data.Refresh{})
 	tuitest.WaitFrame(t, h, "need=2")
 	tm.Send(data.Approve{ID: "ut-1"})
 	tuitest.WaitFrame(t, h, "need=2 flight=[] notices=[Could not approve ut-1: boom]")
@@ -74,7 +77,6 @@ func TestASecondApproveOfTheSameTaskIsRefusedWhileOneIsInFlight(t *testing.T) {
 	fake := &tuitest.FakeClient{Work: tuitest.Approvals(1), Hold: make(chan struct{})}
 	h := storeHost(fake)
 	tm := teatest.NewTestModel(t, h, teatest.WithInitialTermSize(120, 5))
-	tm.Send(data.Refresh{})
 	tuitest.WaitFrame(t, h, "need=1")
 	tm.Send(data.Approve{ID: "ut-1"})
 	tm.Send(data.Approve{ID: "ut-1"})
@@ -99,12 +101,11 @@ func TestAFailedRefreshKeepsTheOldStateAndTheNextOneClearsTheOfflineMark(t *test
 	fake := &tuitest.FakeClient{Work: tuitest.Approvals(2)}
 	h := storeHost(fake)
 	tm := teatest.NewTestModel(t, h, teatest.WithInitialTermSize(100, 5))
-	tm.Send(data.Refresh{})
 	tuitest.WaitFrame(t, h, "need=2 flight=[] notices=[] offline=false")
-	fake.ListErr = errors.New("down")
+	fake.SetListErr(errors.New("down"))
 	tm.Send(data.Refresh{})
 	tuitest.WaitFrame(t, h, "need=2 flight=[] notices=[] offline=true")
-	fake.ListErr = nil
+	fake.SetListErr(nil)
 	tm.Send(data.PollMsg{})
 	tuitest.WaitFrame(t, h, "offline=false")
 	require.NoError(t, tm.Quit())
@@ -128,6 +129,7 @@ func TestLoadReadsOneItemOnDemand(t *testing.T) {
 
 func TestAStaleSnapshotIsDropped(t *testing.T) {
 	s := data.NewStore(data.Options{})
+	s, _, _ = s.Update(data.MeKnown{Principal: "owner"})
 	s, _, _ = s.Update(data.Snapshot{ReqID: 5, List: tuitest.Approvals(3)})
 	s, _, handled := s.Update(data.Snapshot{ReqID: 4, List: tuitest.Approvals(1)})
 	assert.True(t, handled)
@@ -139,6 +141,7 @@ func TestAStaleSnapshotIsDropped(t *testing.T) {
 func TestAPollWhileAnActionIsInFlightReplacesTheDataButNotTheFlag(t *testing.T) {
 	fake := &tuitest.FakeClient{Work: tuitest.Approvals(2), Hold: make(chan struct{})}
 	s := data.NewStore(data.Options{Client: fake})
+	s, _, _ = s.Update(data.MeKnown{Principal: "owner"})
 	s, _, _ = s.Update(data.Snapshot{ReqID: 1, List: tuitest.Approvals(2)})
 	s, _, _ = s.Update(data.Approve{ID: "ut-1"})
 	_, inFlight := s.State().InFlight("ut-1")
@@ -160,6 +163,7 @@ func TestAnAnswerForADroppedRequestIsIgnored(t *testing.T) {
 
 func TestTheStatePagesHoldIsNotChangedByLaterUpdates(t *testing.T) {
 	s := data.NewStore(data.Options{Client: &tuitest.FakeClient{Hold: make(chan struct{})}})
+	s, _, _ = s.Update(data.MeKnown{Principal: "owner"})
 	before := s.State()
 	s, _, _ = s.Update(data.Snapshot{ReqID: 1, List: tuitest.Approvals(2)})
 	s, _, _ = s.Update(data.Approve{ID: "ut-1"})
@@ -185,14 +189,35 @@ func TestWithNoClientTheStoreOnlyAppliesWhatItIsGiven(t *testing.T) {
 	assert.Nil(t, cmd)
 }
 
-func TestInitReadsTheListAndSchedulesThePoll(t *testing.T) {
-	fake := &tuitest.FakeClient{Work: tuitest.Approvals(1)}
+func TestInitAsksWhoIAmOnceAndTheAnswerStartsTheRefreshesAndThePoll(t *testing.T) {
+	fake := &tuitest.FakeClient{Work: tuitest.Approvals(1), Principal: "person:ann"}
 	s := data.NewStore(data.Options{Client: fake, PollEvery: time.Millisecond})
-	_, cmd := s.Init()
+	s, cmd := s.Init()
 	require.NotNil(t, cmd)
+	me, ok := cmd().(data.MeKnown)
+	require.True(t, ok)
+	assert.Equal(t, "person:ann", me.Principal)
+	assert.Equal(t, []string{"me"}, fake.Calls(), "the list is not read before the principal is known")
+	s, cmd, _ = s.Update(me)
+	assert.Equal(t, "person:ann", s.State().Me())
 	msgs := collect(cmd())
 	assert.True(t, slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(data.Snapshot); return ok }))
 	assert.True(t, slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(data.PollMsg); return ok }))
+	assert.Equal(t, []string{"me", "list"}, fake.Calls())
+	_, cmd, _ = s.Update(data.PollMsg{})
+	collect(cmd())
+	assert.Equal(t, []string{"me", "list", "list"}, fake.Calls(), "a poll is one list call; the principal is not asked again")
+}
+
+func TestAPollAsksWhoIAmAgainOnlyWhileItIsUnknown(t *testing.T) {
+	fake := &tuitest.FakeClient{Work: tuitest.Approvals(1)}
+	s := data.NewStore(data.Options{Client: fake, PollEvery: time.Millisecond})
+	s, cmd, _ := s.Update(data.MeKnown{Err: errors.New("down")})
+	assert.True(t, s.State().Offline())
+	collect(cmd())
+	_, cmd, _ = s.Update(data.PollMsg{})
+	collect(cmd())
+	assert.Equal(t, []string{"list", "me", "list"}, fake.Calls()[:3])
 }
 
 // collect runs a batch command and returns what its commands produced.

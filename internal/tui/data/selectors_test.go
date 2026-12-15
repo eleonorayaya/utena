@@ -19,7 +19,9 @@ func at(d time.Duration) *time.Time { t := now.Add(-d); return &t }
 // stateOf is the state after the store has applied the list as a snapshot.
 func stateOf(t *testing.T, l api.WorkListResponse) data.State {
 	t.Helper()
-	s, _, handled := data.NewStore(data.Options{}).Update(data.Snapshot{ReqID: 1, List: l, At: now})
+	s, _, handled := data.NewStore(data.Options{}).Update(data.MeKnown{Principal: "owner"})
+	require.True(t, handled)
+	s, _, handled = s.Update(data.Snapshot{ReqID: 1, List: l, At: now})
 	require.True(t, handled)
 	return s.State()
 }
@@ -39,22 +41,36 @@ func work() api.WorkListResponse {
 			{ID: "g4", Type: "goal", Status: "open", Title: "All done", TasksClosed: true},
 			{ID: "g5", Type: "goal", Status: "closed", Title: "Old"},
 			{ID: "y1", Type: "task", Status: "in_progress", Parent: "g5"},
+			{ID: "a1", Type: "task", Status: "in_progress", Done: true, Approver: "owner"},
+			{ID: "a2", Type: "task", Status: "closed", Done: true, Approver: "owner"},
+			{ID: "a3", Type: "task", Status: "in_progress", Done: true, Approver: "ws.agent"},
+			{ID: "a4", Type: "task", Status: "in_progress", Approver: "owner"},
+			{ID: "a5", Type: "goal", Status: "open", Done: true, Approver: "owner"},
 		},
 		WaitingOn: []api.WorkItem{
 			{ID: "p1", Type: "gate", AwaitType: api.AwaitPause},
 			{ID: "p2", Type: "gate", AwaitType: api.AwaitPause},
 		},
-		ToApprove: []api.WorkItem{
-			{ID: "a1", Type: "task", Status: "in_progress", Done: true},
-			{ID: "a2", Type: "task", Status: "closed", Done: true},
-			{ID: "a3", Type: "goal", Status: "open", Done: true},
-		},
 	}
 }
 
-func TestNeedYouCountsTasksAwaitingApprovalAndGoalsWithAllTasksDone(t *testing.T) {
+func TestNeedYouCountsTasksAwaitingMyApprovalAndGoalsWithAllTasksDone(t *testing.T) {
 	assert.Equal(t, 0, data.NeedYou(data.State{}))
-	assert.Equal(t, 2, data.NeedYou(stateOf(t, work())), "a1, and the goal g4; not a closed task or a goal marked done")
+	assert.Equal(t, 2, data.NeedYou(stateOf(t, work())), "a1, and the goal g4")
+}
+
+func TestAwaitingMyApprovalIsDoneNotClosedAndMine(t *testing.T) {
+	var ids []string
+	for _, it := range data.AwaitingMyApproval(stateOf(t, work())) {
+		ids = append(ids, it.ID)
+	}
+	assert.Equal(t, []string{"a1"}, ids, "not a2 (closed), a3 (another approver), a4 (not marked done) or a5 (a goal)")
+}
+
+func TestNothingAwaitsMeWhileIDoNotKnowWhoIAm(t *testing.T) {
+	s, _, _ := data.NewStore(data.Options{}).Update(data.Snapshot{ReqID: 1, List: work()})
+	assert.Equal(t, "", s.State().Me())
+	assert.Empty(t, data.AwaitingMyApproval(s.State()))
 }
 
 func TestGoalOfClimbsThroughParentTasks(t *testing.T) {

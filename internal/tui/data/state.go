@@ -59,6 +59,7 @@ const maxNotices = 20
 
 // State is what every page and the header read. Its fields are unexported: only the Store changes it.
 type State struct {
+	me      string // the caller's principal, read once at the start
 	applied uint64 // the request id of the newest snapshot applied
 	server  api.WorkListResponse
 	pending map[string]Pending
@@ -66,6 +67,9 @@ type State struct {
 	sync    Sync
 	notices []Notice
 }
+
+// Me is the caller's own principal as items name it; "" until it is known.
+func (s State) Me() string { return s.me }
 
 // Loaded reports whether the first snapshot has arrived.
 func (s State) Loaded() bool { return s.applied > 0 }
@@ -76,11 +80,6 @@ func (s State) Items() []api.WorkItem { return s.server.Items }
 // Item is one work item of the last snapshot.
 func (s State) Item(id string) (api.WorkItem, bool) {
 	for _, it := range s.server.Items {
-		if it.ID == id {
-			return it, true
-		}
-	}
-	for _, it := range s.server.ToApprove {
 		if it.ID == id {
 			return it, true
 		}

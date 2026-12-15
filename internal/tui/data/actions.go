@@ -61,6 +61,14 @@ type Snapshot struct {
 	At    time.Time
 }
 
+// MeKnown is the answer to the question of who the caller is, asked once at the start (again on a poll only
+// while it is still unknown).
+type MeKnown struct {
+	Principal string
+	Err       error
+	At        time.Time
+}
+
 // RefreshFailed is a refresh the server did not answer.
 type RefreshFailed struct {
 	ReqID uint64
@@ -89,6 +97,7 @@ type ActionFailed struct {
 	Err    error
 }
 
+func (MeKnown) result()       {}
 func (Snapshot) result()      {}
 func (RefreshFailed) result() {}
 func (DetailLoaded) result()  {}

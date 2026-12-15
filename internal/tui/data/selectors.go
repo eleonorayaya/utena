@@ -10,12 +10,7 @@ import (
 // NeedYou is the count in the header: the tasks waiting for the person's approval, and the goals whose tasks
 // are all done and wait for the person to add tasks or mark the goal done.
 func NeedYou(s State) int {
-	n := 0
-	for _, it := range s.server.ToApprove {
-		if awaitingApproval(it) {
-			n++
-		}
-	}
+	n := len(AwaitingMyApproval(s))
 	for _, it := range s.server.Items {
 		if it.Type == "goal" && it.Status != "closed" && it.TasksClosed {
 			n++
@@ -24,8 +19,18 @@ func NeedYou(s State) int {
 	return n
 }
 
-func awaitingApproval(it api.WorkItem) bool {
-	return it.Type != "goal" && it.Done && it.Status != "closed"
+// AwaitingMyApproval are the tasks marked done, not closed, whose approver is the caller.
+func AwaitingMyApproval(s State) []api.WorkItem {
+	if s.me == "" {
+		return nil
+	}
+	var out []api.WorkItem
+	for _, it := range s.server.Items {
+		if it.Type != "goal" && it.Done && it.Status != "closed" && it.Approver == s.me {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // GoalOf is the goal an item belongs to, climbing through parent tasks.

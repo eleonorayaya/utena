@@ -53,10 +53,19 @@ type Host struct {
 	Theme *theme.Theme
 	OnMsg func(msg tea.Msg) tea.Cmd
 	Draw  func(t *theme.Theme) string
+	// Start, when set, is the command the program runs first.
+	Start func() tea.Cmd
 	mu    sync.Mutex
 }
 
-func (h *Host) Init() tea.Cmd { return nil }
+func (h *Host) Init() tea.Cmd {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Start == nil {
+		return nil
+	}
+	return h.Start()
+}
 
 func (h *Host) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	h.mu.Lock()

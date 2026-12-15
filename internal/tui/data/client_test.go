@@ -16,7 +16,7 @@ import (
 )
 
 // TestTheClientReadsAndApprovesThroughTheAPIShapes runs data.NewClient against a server that speaks the api
-// shapes: a list of everything, the list of tasks marked done that name the caller, a task, an approval.
+// shapes: a list of everything (one call), who the caller is, a task, an approval.
 func TestTheClientReadsAndApprovesThroughTheAPIShapes(t *testing.T) {
 	var mu sync.Mutex
 	var seen []string
@@ -27,7 +27,9 @@ func TestTheClientReadsAndApprovesThroughTheAPIShapes(t *testing.T) {
 		mu.Unlock()
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/work" && r.URL.Query().Get("approver") == "me":
-			_ = json.NewEncoder(w).Encode(api.WorkListResponse{Items: []api.WorkItem{{ID: "ut-1", Type: "task", Done: true}}})
+			_ = json.NewEncoder(w).Encode(api.WorkListResponse{Items: []api.WorkItem{{ID: "ut-1", Type: "task", Approver: "person:ann"}}})
+		case r.Method == http.MethodGet && r.URL.Path == "/work" && r.URL.Query().Get("creator") == "me":
+			_ = json.NewEncoder(w).Encode(api.WorkListResponse{})
 		case r.Method == http.MethodGet && r.URL.Path == "/work":
 			_ = json.NewEncoder(w).Encode(api.WorkListResponse{Items: []api.WorkItem{{ID: "ut-1", Type: "task"}, {ID: "ut-2", Type: "goal"}}})
 		case r.Method == http.MethodGet && r.URL.Path == "/work/ut-1":
@@ -45,8 +47,13 @@ func TestTheClientReadsAndApprovesThroughTheAPIShapes(t *testing.T) {
 	list, err := c.List(t.Context())
 	require.NoError(t, err)
 	assert.Len(t, list.Items, 2)
-	require.Len(t, list.ToApprove, 1)
-	assert.Equal(t, "ut-1", list.ToApprove[0].ID)
+	mu.Lock()
+	assert.Equal(t, []string{"GET /work?all=true"}, seen, "one call to read the list")
+	mu.Unlock()
+
+	who, err := c.Me(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "person:ann", who)
 
 	show, err := c.Show(t.Context(), "ut-1")
 	require.NoError(t, err)
@@ -54,8 +61,4 @@ func TestTheClientReadsAndApprovesThroughTheAPIShapes(t *testing.T) {
 
 	require.NoError(t, c.Approve(t.Context(), "ut-1", "looks right"))
 	assert.Equal(t, "looks right", approved.Reason)
-
-	mu.Lock()
-	defer mu.Unlock()
-	assert.Contains(t, seen, "GET /work?all=true")
 }

@@ -8,9 +8,11 @@ import (
 
 // Client is what the store needs from the server. NewClient is the real one; tests use a fake.
 type Client interface {
-	// List reads every work item, open and closed, with the waits, and the items marked done that name the
-	// caller their approver (ToApprove).
+	// List reads every work item, open and closed, with the waits: one call. Each item carries its Approver
+	// and whether it is Done, so what waits for the person is a selector over this list.
 	List(ctx context.Context) (api.WorkListResponse, error)
+	// Me is the caller's own principal as the items name it (owner, person:NAME), read once at the start.
+	Me(ctx context.Context) (string, error)
 	// Show reads one item with its tasks and what it waits on.
 	Show(ctx context.Context, id string) (api.WorkShowResponse, error)
 	// Approve approves a task, with an optional note.
@@ -23,16 +25,28 @@ type server struct{ c *api.Client }
 func NewClient(c *api.Client) Client { return server{c} }
 
 func (s server) List(ctx context.Context) (api.WorkListResponse, error) {
-	list, err := s.c.ListWork(ctx, api.WorkQuery{All: true})
+	return s.c.ListWork(ctx, api.WorkQuery{All: true})
+}
+
+// Me asks the server who "me" is, with the calls it can already answer: the approver of an item the caller
+// approves, else the creator of one the caller created. A caller with neither is the owner, the default
+// principal of a person without a name.
+func (s server) Me(ctx context.Context) (string, error) {
+	mine, err := s.c.ListWork(ctx, api.WorkQuery{Approver: "me", All: true})
 	if err != nil {
-		return list, err
+		return "", err
 	}
-	mine, err := s.c.ListWork(ctx, api.WorkQuery{Approver: "me", Done: true})
+	if len(mine.Items) > 0 && mine.Items[0].Approver != "" {
+		return mine.Items[0].Approver, nil
+	}
+	made, err := s.c.ListWork(ctx, api.WorkQuery{Creator: "me", All: true})
 	if err != nil {
-		return list, err
+		return "", err
 	}
-	list.ToApprove = mine.Items
-	return list, nil
+	if len(made.Items) > 0 && made.Items[0].Creator != "" {
+		return made.Items[0].Creator, nil
+	}
+	return "owner", nil
 }
 
 func (s server) Show(ctx context.Context, id string) (api.WorkShowResponse, error) {

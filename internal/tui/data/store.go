@@ -54,10 +54,18 @@ func NewStore(opts Options) Store {
 // State is what pages read.
 func (s Store) State() State { return s.state }
 
-// Init reads the list and starts the poll.
-func (s Store) Init() (Store, tea.Cmd) {
-	s, refresh := s.refresh()
-	return s, tea.Batch(refresh, s.tick())
+// Init asks who the caller is; the answer starts the first refresh and the poll, so the one call comes first.
+func (s Store) Init() (Store, tea.Cmd) { return s, s.askMe() }
+
+func (s Store) askMe() tea.Cmd {
+	if s.opts.Client == nil {
+		return nil
+	}
+	c, ctx, now := s.opts.Client, s.opts.Ctx, s.opts.Now
+	return func() tea.Msg {
+		who, err := c.Me(ctx)
+		return MeKnown{Principal: who, Err: err, At: now()}
+	}
 }
 
 func (s Store) tick() tea.Cmd {
@@ -89,8 +97,13 @@ func (s Store) Update(msg tea.Msg) (_ Store, _ tea.Cmd, handled bool) {
 	case Refresh:
 		s, cmd := s.refresh()
 		return s, cmd, true
+	case MeKnown:
+		return s.meKnown(msg)
 	case PollMsg:
 		s, refresh := s.refresh()
+		if s.state.me == "" {
+			return s, tea.Batch(s.askMe(), refresh, s.tick()), true
+		}
 		return s, tea.Batch(refresh, s.tick()), true
 	case Snapshot:
 		return s.snapshot(msg), nil, true
@@ -111,6 +124,23 @@ func (s Store) Update(msg tea.Msg) (_ Store, _ tea.Cmd, handled bool) {
 		return s.actionFailed(msg), nil, true
 	}
 	return s, nil, false
+}
+
+// meKnown records who the caller is. The first answer, even a failed one, starts the refreshes and the poll; a
+// later answer (a poll asks again while the principal is unknown) only records it.
+func (s Store) meKnown(m MeKnown) (Store, tea.Cmd, bool) {
+	st := s.state.with()
+	if m.Err != nil {
+		st.sync.Err = m.Err
+	} else {
+		st.me = m.Principal
+	}
+	s.state = st
+	if s.req > 0 {
+		return s, nil, true
+	}
+	s, refresh := s.refresh()
+	return s, tea.Batch(refresh, s.tick()), true
 }
 
 func (s Store) snapshot(m Snapshot) Store {

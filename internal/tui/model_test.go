@@ -72,6 +72,7 @@ func send(m *Model, s string) tea.Cmd {
 
 // needs tells the frame, as a snapshot from the server would, that n tasks wait for the person.
 func needs(m *Model, n int) {
+	_, _ = m.Update(data.MeKnown{Principal: "owner"})
 	_, _ = m.Update(data.Snapshot{ReqID: 1, List: tuitest.Approvals(n)})
 }
 
@@ -318,11 +319,11 @@ func TestTheHeaderCountComesFromTheStoreAndThePageIsToldWhenAResultChangedIt(t *
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 3 need you"))
 	tm.Send(data.Approve{ID: "ut-1"})
 	close(fake.Hold)
-	require.Eventually(t, func() bool { return len(fake.Calls()) == 3 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(fake.Calls()) == 4 }, 5*time.Second, 10*time.Millisecond)
 	tm.Send(tea.QuitMsg{})
 	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
 	require.True(t, ok)
 	assert.Contains(t, ansi.Strip(final.render()), "◆ 2 need you")
-	assert.Equal(t, []string{"list", "approve ut-1", "list"}, fake.Calls())
+	assert.Equal(t, []string{"me", "list", "approve ut-1", "list"}, fake.Calls())
 	assert.GreaterOrEqual(t, p.changed, 3, "the page was told about the snapshot, the answer and the next snapshot")
 }

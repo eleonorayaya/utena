@@ -14,9 +14,10 @@ import (
 // answer until the test releases it.
 type FakeClient struct {
 	mu sync.Mutex
-	// Work is what List answers; ListErr makes it fail.
-	Work    api.WorkListResponse
-	ListErr error
+	// Work is what List answers; ListErr makes it fail. Principal is who Me answers; "owner" when empty.
+	Work      api.WorkListResponse
+	ListErr   error
+	Principal string
 	// Shows are the answers of Show by id.
 	Shows map[string]api.WorkShowResponse
 	// ApproveErr makes Approve fail. When nil, Approve takes the task off the approval list, as the server would.
@@ -26,7 +27,7 @@ type FakeClient struct {
 	calls []string
 }
 
-// Calls are the calls made so far, in order: "list", "show ID", "approve ID".
+// Calls are the calls made so far, in order: "me", "list", "show ID", "approve ID".
 func (f *FakeClient) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -47,8 +48,18 @@ func (f *FakeClient) List(context.Context) (api.WorkListResponse, error) {
 		return api.WorkListResponse{}, f.ListErr
 	}
 	out := f.Work
-	out.ToApprove = slices.Clone(out.ToApprove)
+	out.Items = slices.Clone(out.Items)
 	return out, nil
+}
+
+func (f *FakeClient) Me(context.Context) (string, error) {
+	f.record("me")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Principal != "" {
+		return f.Principal, nil
+	}
+	return "owner", nil
 }
 
 func (f *FakeClient) Show(_ context.Context, id string) (api.WorkShowResponse, error) {
@@ -72,8 +83,21 @@ func (f *FakeClient) Approve(_ context.Context, id, _ string) error {
 	if f.ApproveErr != nil {
 		return f.ApproveErr
 	}
-	f.Work.ToApprove = slices.DeleteFunc(slices.Clone(f.Work.ToApprove), func(it api.WorkItem) bool { return it.ID == id })
+	items := slices.Clone(f.Work.Items)
+	for i := range items {
+		if items[i].ID == id {
+			items[i].Status = "closed"
+		}
+	}
+	f.Work.Items = items
 	return nil
+}
+
+// SetListErr makes List fail, or work again with nil.
+func (f *FakeClient) SetListErr(err error) {
+	f.mu.Lock()
+	f.ListErr = err
+	f.mu.Unlock()
 }
 
 // SetList replaces what List answers.
@@ -83,13 +107,12 @@ func (f *FakeClient) SetList(l api.WorkListResponse) {
 	f.mu.Unlock()
 }
 
-// Approvals is a work list with n tasks waiting for the person's approval, ut-1 to ut-n.
+// Approvals is a work list with n tasks waiting for the person's approval (approver owner), ut-1 to ut-n.
 func Approvals(n int) api.WorkListResponse {
 	var l api.WorkListResponse
 	for i := 1; i <= n; i++ {
-		it := api.WorkItem{ID: fmt.Sprintf("ut-%d", i), Type: "task", Status: "in_progress", Title: fmt.Sprintf("Task %d", i), Done: true}
+		it := api.WorkItem{ID: fmt.Sprintf("ut-%d", i), Type: "task", Status: "in_progress", Title: fmt.Sprintf("Task %d", i), Done: true, Approver: "owner"}
 		l.Items = append(l.Items, it)
-		l.ToApprove = append(l.ToApprove, it)
 	}
 	return l
 }
