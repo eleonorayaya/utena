@@ -25,7 +25,7 @@
 //
 // A store is a value the frame holds. Its methods return the new store and the tea.Cmd that calls the server
 // (Refresh); each call answers with one message (work.Listed), which the store's Update applies in a plain switch.
-// The frame gives every message to the store before the page. One refresh is one call; no optimistic updates.
+// The frame gives the store its own messages (Identified, Listed, Polled). One refresh is one call; no optimistic updates.
 //
 // # A page
 //

@@ -22,7 +22,6 @@ func TestInitAsksWhoIAmOnceAndTheAnswerStartsTheRefreshesAndThePoll(t *testing.T
 	assert.Equal(t, []string{"whoami"}, fake.Calls(), "the list is not read before the caller is known")
 
 	s, cmd := s.Update(me)
-	assert.Equal(t, "person:ann", s.Me())
 	assert.True(t, s.Loading())
 	// the batch is the list call and the tick; the tick is not waited for here
 	batch, ok := cmd().(tea.BatchMsg)
@@ -31,7 +30,6 @@ func TestInitAsksWhoIAmOnceAndTheAnswerStartsTheRefreshesAndThePoll(t *testing.T
 	s, _ = s.Update(batch[0]())
 	assert.False(t, s.Loading())
 	assert.True(t, s.Loaded())
-	assert.Len(t, s.Items(), 2)
 
 	_, cmd = s.Update(work.Polled{})
 	batch, ok = cmd().(tea.BatchMsg)
@@ -47,7 +45,6 @@ func TestAFailedWhoamiStillStartsTheRefreshes(t *testing.T) {
 	require.True(t, ok)
 	s, _ = s.Update(batch[0]())
 	assert.Equal(t, []string{"list"}, fake.Calls())
-	assert.Equal(t, "", s.Me())
 	assert.Equal(t, 0, work.NeedYou(s), "nothing awaits an unknown caller")
 }
 

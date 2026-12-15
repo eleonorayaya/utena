@@ -70,42 +70,40 @@ func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 // Init asks the terminal for its background so auto themes pick light or dark, and starts the work store.
 func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.work.Init()) }
 
-// Update gives the message to the work store, then handles the frame's messages and keys and hands the rest to
-// the page.
+// Update gives the work store its messages, handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var workCmd tea.Cmd
-	m.work, workCmd = m.work.Update(msg)
-	cmd := m.update(msg)
-	return m, tea.Batch(workCmd, cmd)
-}
-
-func (m *Model) update(msg tea.Msg) tea.Cmd {
+	switch msg.(type) {
+	case work.Identified, work.Listed, work.Polled:
+		var cmd tea.Cmd
+		m.work, cmd = m.work.Update(msg)
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		return m.resize()
+		return m, m.resize()
 	case tea.BackgroundColorMsg:
 		m.termDark = msg.IsDark()
 		m.retheme()
-		return nil
+		return m, nil
 	case common.PushMsg:
 		m.overlays = nil
 		page, cmd := msg.Page.Update(m.bodySize())
 		m.pages = append(m.pages, page)
-		return cmd
+		return m, cmd
 	case common.PopMsg:
 		if len(m.pages) > 1 {
 			m.pages = m.pages[:len(m.pages)-1]
 		}
-		return nil
+		return m, nil
 	case tea.KeyPressMsg:
 		if cmd, handled := m.key(msg); handled {
-			return cmd
+			return m, cmd
 		}
 	}
 	p, cmd := m.page().Update(msg)
 	m.pages[len(m.pages)-1] = p
-	return cmd
+	return m, cmd
 }
 
 // bodySize is the space a page or an overlay gets: the column, and the height under the header.
