@@ -11,7 +11,8 @@
 //	layout   Fit, Spread, PadRight, Narrow: width arithmetic
 //	format   Age, SinceText: text helpers
 //	common   Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between the frame and its pages
-//	store    Emit, Outcome, Remote: what the stores share; the stores are store/work, store/status and store/notices, one per kind of data, none importing another
+//	store    Emit, Outcome, Result, Remote: what the stores share; the stores are store/work and store/toasts,
+//	         one per data type, none importing another
 //
 // theme, keymap, layout and format import nothing else from internal/tui; common imports theme, keymap and the stores; a store imports api and store only.
 //
@@ -33,10 +34,12 @@
 //
 // # Stores
 //
-// Each kind of data is its own store in store/<kind>: its State (an immutable value that pages read), its actions
-// and the messages that answer them, its server Client, its selectors and its tests. The frame holds the stores
-// and routes a message by type to the store whose Msg it is (stores.go); a result also goes to status and
-// notices, which record how the refreshes went and what to tell the person, and is then given to the page. A page
+// One store per data type, in store/<type>: the data together with everything about loading it (loading, loaded,
+// failed, when it was last refreshed, the last error, the actions in flight) and its own server calls. A store has
+// its State (an immutable value that pages read), its actions and the messages that answer them, its server
+// Client, its selectors and its tests. The frame holds the stores
+// and routes a message by type to the store whose Msg it is (stores.go); an outcome worth telling also goes to
+// toasts, and every result is then given to the page. A page
 // reads the states in Context, keeps only UI state of its own (a cursor as an item ID, text being typed), and
 // changes anything by returning store.Emit(action). A server call is a command that returns a message and never
 // changes a store; one refresh is one call; an action shows as in flight (work.State.InFlight) until the server

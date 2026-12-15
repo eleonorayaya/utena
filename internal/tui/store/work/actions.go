@@ -52,8 +52,7 @@ func Target(a Action) string {
 	return ""
 }
 
-// MeKnown is the answer to the question of who the caller is, asked once at the start (again on a poll only
-// while it is still unknown).
+// MeKnown is the answer to the question of who the caller is, asked once at the start.
 type MeKnown struct {
 	Principal string
 	Err       error
@@ -112,22 +111,18 @@ func (Applied) workMsg()       {}
 func (Failed) workMsg()        {}
 func (PollMsg) workMsg()       {}
 
-// Outcome reports the refresh to the status store.
-func (m Snapshot) Outcome() store.Outcome {
-	return store.Outcome{Source: "work", At: m.At, Refresh: true}
-}
+func (Snapshot) Result()      {}
+func (RefreshFailed) Result() {}
+func (DetailLoaded) Result()  {}
+func (Applied) Result()       {}
+func (Failed) Result()        {}
 
-// Outcome reports the failed refresh to the status store.
-func (m RefreshFailed) Outcome() store.Outcome {
-	return store.Outcome{Source: "work", At: m.At, Err: m.Err, Refresh: true}
-}
-
-// Outcome reports the result for the notices store.
+// Outcome reports the result for the toasts store.
 func (m Applied) Outcome() store.Outcome {
-	return store.Outcome{Source: "work", At: m.At, Text: "Approved " + Target(m.Action)}
+	return store.Outcome{At: m.At, Text: "Approved " + Target(m.Action)}
 }
 
-// Outcome reports the failure, with the action to try again, for the notices store.
+// Outcome reports the failure, with the action to try again, for the toasts store.
 func (m Failed) Outcome() store.Outcome {
-	return store.Outcome{Source: "work", At: m.At, Err: m.Err, Text: "Could not approve " + Target(m.Action), Retry: m.Action}
+	return store.Outcome{At: m.At, Err: m.Err, Text: "Could not approve " + Target(m.Action), Retry: m.Action}
 }

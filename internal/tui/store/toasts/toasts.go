@@ -1,6 +1,7 @@
-// Package notices is the store of what to tell the person: a result ("Approved ut-1") or an error with the action
-// to try again. It takes only the outcomes the other stores report and calls no server.
-package notices
+// Package toasts is the store of toasts: what to tell the person, a result ("Approved ut-1") or an error with the
+// action to try again. It is a data type of its own, filled from the outcomes the other stores report, and calls
+// no server.
+package toasts
 
 import (
 	"slices"
@@ -13,8 +14,8 @@ import (
 
 const max = 20
 
-// Notice is one thing to tell.
-type Notice struct {
+// Toast is one thing to tell.
+type Toast struct {
 	Text string
 	// Err is why it failed; nil for a result.
 	Err error
@@ -23,16 +24,16 @@ type Notice struct {
 	At    time.Time
 }
 
-// State is what pages read: the last few notices, oldest first.
-type State struct{ list []Notice }
+// State is what pages read: the last few toasts, oldest first.
+type State struct{ list []Toast }
 
-// List are the notices to show.
-func (s State) List() []Notice { return s.list }
+// List are the toasts to show.
+func (s State) List() []Toast { return s.list }
 
-// Last is the newest notice.
-func (s State) Last() (Notice, bool) {
+// Last is the newest toast.
+func (s State) Last() (Toast, bool) {
 	if len(s.list) == 0 {
-		return Notice{}, false
+		return Toast{}, false
 	}
 	return s.list[len(s.list)-1], true
 }
@@ -46,13 +47,13 @@ func New() Store { return Store{} }
 // State is what pages read.
 func (s Store) State() State { return s.state }
 
-// Update turns an outcome that has something to say into a notice; a refresh is quiet.
+// Update turns an outcome that has something to say into a toast.
 func (s Store) Update(ev store.Event) Store {
 	o := ev.Outcome()
-	if o.Refresh || o.Text == "" {
+	if o.Text == "" {
 		return s
 	}
-	n := Notice{Text: o.Text, Err: o.Err, Retry: o.Retry, At: o.At}
+	n := Toast{Text: o.Text, Err: o.Err, Retry: o.Retry, At: o.At}
 	if o.Err != nil {
 		n.Text += ": " + o.Err.Error()
 	}
@@ -64,5 +65,5 @@ func (s Store) Update(ev store.Event) Store {
 	return s
 }
 
-// Dismiss drops every notice; the frame calls it on the next key press.
+// Dismiss drops every toast; the frame calls it on the next key press.
 func (s Store) Dismiss() Store { return Store{} }

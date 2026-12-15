@@ -57,7 +57,7 @@ func TestApproveIsInFlightUntilTheServerAnswersAndTheCountDropsOnlyThenOnTheNext
 	tuitest.WaitFrame(t, h, "need=3 flight=[approving ut-1]")
 	close(fake.Hold)
 	tuitest.WaitFrame(t, h, "need=2 flight=[]")
-	assert.Equal(t, []string{"me", "list", "approve ut-1", "list"}, fake.Calls())
+	assert.Equal(t, []string{"whoami", "list", "approve ut-1", "list"}, fake.Calls())
 	require.NoError(t, tm.Quit())
 }
 
@@ -210,37 +210,57 @@ func TestInitAsksWhoIAmOnceAndTheAnswerStartsTheRefreshesAndThePoll(t *testing.T
 	me, ok := cmd().(work.MeKnown)
 	require.True(t, ok)
 	assert.Equal(t, "person:ann", me.Principal)
-	assert.Equal(t, []string{"me"}, fake.Calls(), "the list is not read before the principal is known")
+	assert.Equal(t, []string{"whoami"}, fake.Calls(), "the list is not read before the principal is known")
 	s, cmd = s.Update(me)
 	assert.Equal(t, "person:ann", s.State().Me())
 	msgs := collect(cmd())
 	assert.True(t, slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(work.Snapshot); return ok }))
 	assert.True(t, slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(work.PollMsg); return ok }))
-	assert.Equal(t, []string{"me", "list"}, fake.Calls())
+	assert.Equal(t, []string{"whoami", "list"}, fake.Calls())
 	_, cmd = s.Update(work.PollMsg{})
 	collect(cmd())
-	assert.Equal(t, []string{"me", "list", "list"}, fake.Calls(), "a poll is one list call; the principal is not asked again")
+	assert.Equal(t, []string{"whoami", "list", "list"}, fake.Calls(), "a poll is one list call; the principal is not asked again")
 }
 
-func TestAPollAsksWhoIAmAgainOnlyWhileItIsUnknown(t *testing.T) {
+func TestAFailedWhoamiStillStartsTheRefreshesAndThePollNeverAsksAgain(t *testing.T) {
 	fake := &tuitest.FakeWork{Work: tuitest.Approvals(1)}
 	s := work.New(work.Options{Client: fake, PollEvery: time.Millisecond})
 	s, cmd := s.Update(work.MeKnown{Err: errors.New("down")})
 	collect(cmd())
+	assert.Equal(t, "", s.State().Me())
 	_, cmd = s.Update(work.PollMsg{})
 	collect(cmd())
-	assert.Equal(t, []string{"list", "me", "list"}, fake.Calls()[:3])
+	assert.Equal(t, []string{"list", "list"}, fake.Calls(), "the principal is not asked again")
+	assert.Equal(t, 0, work.NeedYou(s.State()), "nothing awaits an unknown caller")
 }
 
-func TestResultsReportTheirOutcome(t *testing.T) {
-	at := now
-	assert.Equal(t, store.Outcome{Source: "work", At: at, Refresh: true}, work.Snapshot{At: at}.Outcome())
+func TestAnAppliedAndAFailedReportTheirOutcome(t *testing.T) {
 	boom := errors.New("down")
-	assert.Equal(t, store.Outcome{Source: "work", At: at, Err: boom, Refresh: true}, work.RefreshFailed{Err: boom, At: at}.Outcome())
-	assert.Equal(t, "Approved ut-1", work.Applied{Action: work.Approve{ID: "ut-1"}, At: at}.Outcome().Text)
-	f := work.Failed{Action: work.Approve{ID: "ut-1"}, Err: boom, At: at}.Outcome()
+	assert.Equal(t, "Approved ut-1", work.Applied{Action: work.Approve{ID: "ut-1"}, At: now}.Outcome().Text)
+	f := work.Failed{Action: work.Approve{ID: "ut-1"}, Err: boom, At: now}.Outcome()
 	assert.Equal(t, "Could not approve ut-1", f.Text)
 	assert.Equal(t, work.Approve{ID: "ut-1"}, f.Retry)
+	assert.Equal(t, boom, f.Err)
+}
+
+func TestTheStoreKeepsItsOwnSyncStatus(t *testing.T) {
+	s := work.New(work.Options{})
+	assert.False(t, s.State().Offline())
+	assert.True(t, s.State().Sync().LastOK.IsZero())
+	s, _ = s.Update(work.Snapshot{ReqID: 1, At: now})
+	assert.Equal(t, now, s.State().Sync().LastOK)
+	s, _ = s.Update(work.RefreshFailed{ReqID: 2, Err: errors.New("down"), At: now.Add(time.Minute)})
+	assert.True(t, s.State().Offline())
+	assert.Equal(t, now, s.State().Sync().LastOK, "the last good time stays")
+	s, _ = s.Update(work.Snapshot{ReqID: 3, At: now.Add(2 * time.Minute)})
+	assert.False(t, s.State().Offline(), "the next refresh that works clears the error")
+}
+
+func TestAnOlderFailureDoesNotMarkItOffline(t *testing.T) {
+	s := work.New(work.Options{})
+	s, _ = s.Update(work.Snapshot{ReqID: 5, At: now})
+	s, _ = s.Update(work.RefreshFailed{ReqID: 3, Err: errors.New("old")})
+	assert.False(t, s.State().Offline())
 }
 
 // collect runs a batch command and returns what its commands produced.

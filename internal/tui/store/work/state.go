@@ -22,10 +22,19 @@ type Pending struct {
 	At     time.Time
 }
 
+// Sync is how the refreshes of the list went.
+type Sync struct {
+	// LastOK is when a refresh last worked; zero before the first.
+	LastOK time.Time
+	// Err is why the last refresh failed; nil once one works.
+	Err error
+}
+
 // State is what every page and the header read from the work store. Its fields are unexported.
 type State struct {
 	me      string // the caller's principal, read once at the start
 	applied uint64 // the request id of the newest snapshot applied
+	sync    Sync
 	list    api.WorkListResponse
 	pending map[string]Pending
 	details map[string]store.Remote[Detail]
@@ -36,6 +45,12 @@ func (s State) Me() string { return s.me }
 
 // Loaded reports whether the first snapshot has arrived.
 func (s State) Loaded() bool { return s.applied > 0 }
+
+// Sync is how the refreshes of the list went.
+func (s State) Sync() Sync { return s.sync }
+
+// Offline reports whether the last refresh failed.
+func (s State) Offline() bool { return s.sync.Err != nil }
 
 // Items are the work items of the last snapshot: open and closed.
 func (s State) Items() []api.WorkItem { return s.list.Items }

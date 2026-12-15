@@ -9,8 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
-	"github.com/eleonorayaya/utena/internal/tui/store/notices"
-	"github.com/eleonorayaya/utena/internal/tui/store/status"
+	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -19,11 +18,10 @@ import (
 // as a tea.WindowSizeMsg in Update, with the frame's chrome taken off. It holds values, so a page cannot reach a
 // store, only read what it holds.
 type Context struct {
-	Theme   *theme.Theme
-	Now     time.Time
-	Work    work.State
-	Status  status.State
-	Notices notices.State
+	Theme  *theme.Theme
+	Now    time.Time
+	Work   work.State
+	Toasts toasts.State
 }
 
 // Page is a view that plugs into the frame. The frame draws the header, the key bar and the ? overlay;

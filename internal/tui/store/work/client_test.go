@@ -16,7 +16,7 @@ import (
 )
 
 // TestTheClientReadsAndApprovesThroughTheAPIShapes runs work.NewClient against a server that speaks the api
-// shapes: a list of everything (one call), who the caller is, a task, an approval.
+// shapes: a list of everything (one call), who the caller is (one call), a task, an approval.
 func TestTheClientReadsAndApprovesThroughTheAPIShapes(t *testing.T) {
 	var mu sync.Mutex
 	var seen []string
@@ -26,10 +26,8 @@ func TestTheClientReadsAndApprovesThroughTheAPIShapes(t *testing.T) {
 		seen = append(seen, r.Method+" "+r.URL.RequestURI())
 		mu.Unlock()
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/work" && r.URL.Query().Get("approver") == "me":
-			_ = json.NewEncoder(w).Encode(api.WorkListResponse{Items: []api.WorkItem{{ID: "ut-1", Type: "task", Approver: "person:ann"}}})
-		case r.Method == http.MethodGet && r.URL.Path == "/work" && r.URL.Query().Get("creator") == "me":
-			_ = json.NewEncoder(w).Encode(api.WorkListResponse{})
+		case r.Method == http.MethodGet && r.URL.Path == "/whoami":
+			_ = json.NewEncoder(w).Encode(api.WhoamiResponse{Principal: "person:ann"})
 		case r.Method == http.MethodGet && r.URL.Path == "/work":
 			_ = json.NewEncoder(w).Encode(api.WorkListResponse{Items: []api.WorkItem{{ID: "ut-1", Type: "task"}, {ID: "ut-2", Type: "goal"}}})
 		case r.Method == http.MethodGet && r.URL.Path == "/work/ut-1":
@@ -51,7 +49,7 @@ func TestTheClientReadsAndApprovesThroughTheAPIShapes(t *testing.T) {
 	assert.Equal(t, []string{"GET /work?all=true"}, seen, "one call to read the list")
 	mu.Unlock()
 
-	who, err := c.Me(t.Context())
+	who, err := c.Whoami(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "person:ann", who)
 

@@ -1,4 +1,4 @@
-package notices_test
+package toasts_test
 
 import (
 	"errors"
@@ -9,23 +9,23 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/store"
-	"github.com/eleonorayaya/utena/internal/tui/store/notices"
+	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 )
 
 type event store.Outcome
 
 func (e event) Outcome() store.Outcome { return store.Outcome(e) }
 
-func TestAResultBecomesAPlainNotice(t *testing.T) {
-	s := notices.New().Update(event{Source: "work", Text: "Approved ut-1"})
+func TestAResultBecomesAPlainToast(t *testing.T) {
+	s := toasts.New().Update(event{Text: "Approved ut-1"})
 	n, ok := s.State().Last()
 	require.True(t, ok)
 	assert.Equal(t, "Approved ut-1", n.Text)
 	assert.NoError(t, n.Err)
 }
 
-func TestAFailureBecomesAnErrorNoticeWithTheActionToRetry(t *testing.T) {
-	s := notices.New().Update(event{Source: "work", Text: "Could not approve ut-1", Err: errors.New("boom"), Retry: "approve ut-1"})
+func TestAFailureBecomesAnErrorToastWithTheActionToRetry(t *testing.T) {
+	s := toasts.New().Update(event{Text: "Could not approve ut-1", Err: errors.New("boom"), Retry: "approve ut-1"})
 	n, ok := s.State().Last()
 	require.True(t, ok)
 	assert.Equal(t, "Could not approve ut-1: boom", n.Text)
@@ -33,15 +33,13 @@ func TestAFailureBecomesAnErrorNoticeWithTheActionToRetry(t *testing.T) {
 	assert.Equal(t, "approve ut-1", n.Retry)
 }
 
-func TestARefreshIsQuiet(t *testing.T) {
-	s := notices.New().Update(event{Source: "work", Refresh: true, Err: errors.New("down")})
+func TestAnOutcomeWithNothingToSayIsQuiet(t *testing.T) {
+	s := toasts.New().Update(event{At: time.Now(), Err: errors.New("down")})
 	assert.Empty(t, s.State().List())
-	s = s.Update(event{Source: "work", At: time.Now()})
-	assert.Empty(t, s.State().List(), "an outcome with nothing to say too")
 }
 
 func TestOnlyTheLastFewAreKeptAndDismissDropsThemAll(t *testing.T) {
-	s := notices.New()
+	s := toasts.New()
 	for range 30 {
 		s = s.Update(event{Text: "x"})
 	}

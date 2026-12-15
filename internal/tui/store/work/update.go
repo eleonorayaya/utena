@@ -55,7 +55,7 @@ func New(opts Options) Store {
 // State is what pages read.
 func (s Store) State() State { return s.state }
 
-// Init asks who the caller is; the answer starts the first refresh and the poll, so the one call comes first.
+// Init asks who the caller is, once; the answer starts the first refresh and the poll, so that call comes first.
 func (s Store) Init() (Store, tea.Cmd) { return s, s.askMe() }
 
 func (s Store) askMe() tea.Cmd {
@@ -64,7 +64,7 @@ func (s Store) askMe() tea.Cmd {
 	}
 	c, ctx, now := s.opts.Client, s.opts.Ctx, s.opts.Now
 	return func() tea.Msg {
-		who, err := c.Me(ctx)
+		who, err := c.Whoami(ctx)
 		return MeKnown{Principal: who, Err: err, At: now()}
 	}
 }
@@ -100,9 +100,6 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 		return s.meKnown(msg)
 	case PollMsg:
 		s, refresh := s.refresh()
-		if s.state.me == "" {
-			return s, tea.Batch(s.askMe(), refresh, s.tick())
-		}
 		return s, tea.Batch(refresh, s.tick())
 	case Snapshot:
 		return s.snapshot(msg), nil
@@ -122,16 +119,13 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	return s, nil
 }
 
-// meKnown records who the caller is. The first answer, even a failed one, starts the refreshes and the poll; a
-// later answer (a poll asks again while the principal is unknown) only records it.
+// meKnown records who the caller is. The answer, even a failed one, starts the refreshes and the poll; a failed
+// one leaves the principal unknown, so nothing awaits the person until the TUI is started again.
 func (s Store) meKnown(m MeKnown) (Store, tea.Cmd) {
 	if m.Err == nil {
 		st := s.state.with()
 		st.me = m.Principal
 		s.state = st
-	}
-	if s.req > 0 {
-		return s, nil
 	}
 	s, refresh := s.refresh()
 	return s, tea.Batch(refresh, s.tick())
@@ -143,12 +137,16 @@ func (s Store) snapshot(m Snapshot) Store {
 	}
 	st := s.state.with()
 	st.applied, st.list = m.ReqID, m.List
+	st.sync = Sync{LastOK: m.At}
 	s.state, s.backoff = st, 1
 	return s
 }
 
 func (s Store) refreshFailed(m RefreshFailed) Store {
 	if m.ReqID >= s.state.applied {
+		st := s.state.with()
+		st.sync.Err = m.Err
+		s.state = st
 		s.backoff = min(s.backoff*2, maxBackoff)
 	}
 	return s

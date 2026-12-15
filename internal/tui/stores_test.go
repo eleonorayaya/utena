@@ -24,16 +24,23 @@ func TestAWorkMessageReachesTheWorkStore(t *testing.T) {
 	assert.Equal(t, 2, work.NeedYou(s.work.State()))
 }
 
-func TestAResultAlsoReachesStatusAndNotices(t *testing.T) {
+func TestAnOutcomeWorthTellingReachesTheToasts(t *testing.T) {
 	s := newStores(Options{})
 	s, _, _ = s.update(work.Snapshot{ReqID: 1, At: t0})
-	assert.Equal(t, t0, s.status.State().Source("work").LastOK)
-	s, _, _ = s.update(work.RefreshFailed{ReqID: 2, Err: errors.New("down"), At: t0})
-	assert.True(t, s.status.State().Offline())
+	assert.Empty(t, s.toasts.State().List(), "a refresh is quiet")
 	s, _, _ = s.update(work.Failed{Action: work.Approve{ID: "ut-1"}, Err: errors.New("boom")})
-	n, ok := s.notices.State().Last()
+	n, ok := s.toasts.State().Last()
 	require.True(t, ok)
 	assert.Equal(t, "Could not approve ut-1: boom", n.Text)
+}
+
+func TestOfflineIsReadFromTheStores(t *testing.T) {
+	s := newStores(Options{})
+	assert.False(t, s.offline())
+	s, _, _ = s.update(work.RefreshFailed{ReqID: 1, Err: errors.New("down"), At: t0})
+	assert.True(t, s.offline())
+	s, _, _ = s.update(work.Snapshot{ReqID: 2, At: t0})
+	assert.False(t, s.offline(), "the next refresh that works clears it")
 }
 
 func TestAMessageThatIsNoStoresIsNotOwned(t *testing.T) {
@@ -43,13 +50,13 @@ func TestAMessageThatIsNoStoresIsNotOwned(t *testing.T) {
 	assert.Nil(t, cmd)
 }
 
-func TestTheNextKeyPressDismissesTheNotices(t *testing.T) {
+func TestTheNextKeyPressDismissesTheToasts(t *testing.T) {
 	s := newStores(Options{})
 	s, _, _ = s.update(work.Applied{Action: work.Approve{ID: "ut-1"}, At: t0})
-	require.Len(t, s.notices.State().List(), 1)
+	require.Len(t, s.toasts.State().List(), 1)
 	s, _, owned := s.update(tuitest.Key('j'))
 	assert.False(t, owned, "the key still goes to the page")
-	assert.Empty(t, s.notices.State().List())
+	assert.Empty(t, s.toasts.State().List())
 }
 
 func TestTheContextHoldsEachStoresState(t *testing.T) {

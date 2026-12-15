@@ -126,10 +126,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// result gives the page a store's result (a work.Applied, a work.Failed) after the store applied it, so the page
+// result gives the page a store's result (a work.Snapshot, a work.Applied, a work.Failed) after the store applied it, so the page
 // can clamp a cursor or close a compose box. Other messages of a store (an action, a poll) are not the page's.
 func (m *Model) result(msg tea.Msg) tea.Cmd {
-	if _, ok := msg.(store.Event); !ok {
+	if _, ok := msg.(store.Result); !ok {
 		return nil
 	}
 	p, cmd := m.page().Update(m.ctx(), msg)

@@ -324,7 +324,7 @@ func TestTheHeaderCountComesFromTheStoreAndThePageIsToldWhenAResultChangedIt(t *
 	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
 	require.True(t, ok)
 	assert.Contains(t, ansi.Strip(final.render()), "◆ 2 need you")
-	assert.Equal(t, []string{"me", "list", "approve ut-1", "list"}, fake.Calls())
+	assert.Equal(t, []string{"whoami", "list", "approve ut-1", "list"}, fake.Calls())
 	assert.GreaterOrEqual(t, p.changed, 3, "the page was told about the snapshot, the answer and the next snapshot")
 }
 

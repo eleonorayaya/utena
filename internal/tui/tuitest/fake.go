@@ -14,7 +14,7 @@ import (
 // answer until the test releases it.
 type FakeWork struct {
 	mu sync.Mutex
-	// Work is what List answers; ListErr makes it fail. Principal is who Me answers; "owner" when empty.
+	// Work is what List answers; ListErr makes it fail. Principal is who Whoami answers; "owner" when empty.
 	Work      api.WorkListResponse
 	ListErr   error
 	Principal string
@@ -27,7 +27,7 @@ type FakeWork struct {
 	calls []string
 }
 
-// Calls are the calls made so far, in order: "me", "list", "show ID", "approve ID".
+// Calls are the calls made so far, in order: "whoami", "list", "show ID", "approve ID".
 func (f *FakeWork) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -52,8 +52,8 @@ func (f *FakeWork) List(context.Context) (api.WorkListResponse, error) {
 	return out, nil
 }
 
-func (f *FakeWork) Me(context.Context) (string, error) {
-	f.record("me")
+func (f *FakeWork) Whoami(context.Context) (string, error) {
+	f.record("whoami")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.Principal != "" {
