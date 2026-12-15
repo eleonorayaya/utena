@@ -1,0 +1,517 @@
+❯ You are impl, an agent of workspace qol-fix. Your task is ut-gwqq.6: utena work show ut-gwqq.6 (the description and notes say what to do; the goal is ut-gwqq). Work on PR #348's existing branch in your checkout and push to it. Done (after CI is green): utena
+  work done ut-gwqq.6 --reason 'PR URL', end your turn with that note. Blocked: utena work pause ut-gwqq.6 'what is missing'; don't mark done.
+
+⏺ Bash(utena work show ut-gwqq.6; utena work take ut-gwqq.6; git status -sb | head -3)
+  ⎿  ut-gwqq.6       Rework #348: final-message reading behind the Kind interface
+     type: task
+     project: utena
+     … +21 lines (ctrl+o to expand)
+
+⏺ Bash(cat internal/workspace/kind.go; wc -l internal/workspace/claude.go internal/workspace/opencode.go; grep -n "func \|^type \|^import\|^  \"" internal/workspace/cla…)
+  ⎿  package workspace
+
+     import (
+     … +225 lines (ctrl+o to expand)
+
+⏺ Bash(sed -n 28,62p internal/workspace/opencode.go; sed -n 98,116p internal/workspace/opencode.go; sed -n 160,185p internal/workspace/agent_send.go; grep -n "func (s…)
+  ⎿          retryFirst = 20 * time.Millisecond
+             retryCap   = time.Second
+     )
+     … +93 lines (ctrl+o to expand)
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Write(internal/workspace/agent_reply.go)
+  ⎿  Added 34 lines, removed 106 lines
+       2
+       3  import (
+       4    "context"
+       5 -  "encoding/json"
+       6 -  "path"
+       7 -  "regexp"
+       8 -  "strings"
+       5    "time"
+       6 +
+       7 +  "github.com/eleonorayaya/utena/internal/opencode"
+       8  )
+       9
+      12 -var notAlnum = regexp.MustCompile("[^A-Za-z0-9]")
+      10 +// replyWait and replyPoll bound the retry of a kind's final-message read: an agent can write its
+      11 +// final message a moment after the turn is seen to end.
+      12 +const (
+      13 +  replyWait = 5 * time.Second
+      14 +  replyPoll = 200 * time.Millisecond
+      15 +)
+      16
+      17 +// ReplySource is what a Kind needs to read the final message of an agent's turn.
+      18 +type ReplySource struct {
+      19 +  Files          Files
+      20 +  Feed           *opencode.Client
+      21 +  Home           string
+      22 +  Workspace      string
+      23 +  Name           string
+      24 +  ConversationID *string
+      25 +  ReadPort       func(ctx context.Context, file string) (int, error)
+      26 +  Wait, Poll     time.Duration
+      27 +}
+      28 +
+      29  // withReply adds the final message of the agent's turn to a turn that ended done or idle. A reply
+      30  // that can't be read leaves the turn as it is: the state and exit code of the turn do not depend on it.
+      31  func (s *Service) withReply(parent context.Context, server, ws, name string, turn Turn, err error) (Turn, error) {
+     ...
+      38    return turn, nil
+      39  }
+      40
+      26 -// replyWait and replyPoll bound the retry of the transcript read: Claude Code can write the final
+      27 -// entry a moment after the turn is seen to end.
+      28 -const (
+      29 -  replyWait = 5 * time.Second
+      30 -  replyPoll = 200 * time.Millisecond
+      31 -)
+      32 -
+      33 -// awaitClaudeReply reads the transcript until it holds the turn's final message, for at most wait.
+      34 -// No reply after that is no reply: the turn is not affected.
+      35 -func (s *Service) awaitClaudeReply(ctx context.Context, file string, wait, poll time.Duration) string {
+      36 -  ctx, cancel := context.WithTimeout(ctx, wait)
+      37 -  defer cancel()
+      38 -  for {
+      39 -    if text, err := s.files.ReadFile(ctx, file); err == nil {
+      40 -      if reply := lastClaudeReply(text); reply != "" {
+      41 -        return reply
+      42 -      }
+      43 -    }
+      44 -    if sleepFor(ctx, poll) != nil {
+      45 -      return ""
+      46 -    }
+      47 -  }
+      48 -}
+      49 -
+      41  func (s *Service) finalMessage(ctx context.Context, server, ws, name string) string {
+      42    if server != "" || s.local.Home == "" || s.api.Configured() != nil {
+      43      return ""
+     ...
+       50      if agent.Name != name {
+       51        continue
+       52      }
+       62 -    switch agent.Kind {
+       63 -    case "opencode":
+       64 -      port, err := s.readPort(ctx, path.Join(s.local.Home, root, ws, ".utena", "opencode", name, "port"))
+       65 -      if err != nil || s.local.Feed == nil {
+       66 -        return ""
+       67 -      }
+       68 -      text, _ := s.local.Feed.LastReply(ctx, port)
+       69 -      return text
+       70 -    case "claude":
+       71 -      if agent.ConversationID == nil {
+       72 -        return ""
+       73 -      }
+       74 -      dir := notAlnum.ReplaceAllString(path.Join(s.local.Home, root, ws), "-")
+       75 -      return s.awaitClaudeReply(ctx, path.Join(s.local.Home, ".claude", "projects", dir, *agent.ConversationID+".jsonl"), replyWait, replyPoll)
+       53 +    kind, ok := KindNamed(agent.Kind)
+       54 +    if !ok {
+       55 +      return ""
+       56      }
+       57 +    return kind.FinalMessage(ctx, ReplySource{
+       58 +      Files:          s.files,
+       59 +      Feed:           s.local.Feed,
+       60 +      Home:           s.local.Home,
+       61 +      Workspace:      ws,
+       62 +      Name:           name,
+       63 +      ConversationID: agent.ConversationID,
+       64 +      ReadPort:       s.readPort,
+       65 +      Wait:           replyWait,
+       66 +      Poll:           replyPoll,
+       67 +    })
+       68    }
+       69    return ""
+       70  }
+       80 -
+       81 -// lastClaudeReply is the final message of the last turn of a Claude conversation file (one JSON
+       82 -// object per line): the text of the assistant entries after the last user entry (a prompt or a tool
+       83 -// result) and after the last entry that calls a tool. Claude Code writes one entry per content block,
+       84 -// so the final message can span several entries. A turn whose last assistant entry calls a tool has
+       85 -// not ended on text: a sentence before the call is mid-turn, so there is no reply.
+       86 -func lastClaudeReply(transcript string) string {
+       87 -  lines := strings.Split(transcript, "\n")
+       88 -  var parts []string
+       89 -  for i := len(lines) - 1; i >= 0; i-- {
+       90 -    var entry struct {
+       91 -      Type    string `json:"type"`
+       92 -      Message struct {
+       93 -        Content json.RawMessage `json:"content"`
+       94 -      } `json:"message"`
+       95 -    }
+       96 -    if json.Unmarshal([]byte(lines[i]), &entry) != nil {
+       97 -      continue
+       98 -    }
+       99 -    if entry.Type == "user" {
+      100 -      break
+      101 -    }
+      102 -    if entry.Type != "assistant" {
+      103 -      continue
+      104 -    }
+      105 -    var blocks []struct {
+      106 -      Type string `json:"type"`
+      107 -      Text string `json:"text"`
+      108 -    }
+      109 -    if json.Unmarshal(entry.Message.Content, &blocks) != nil {
+      110 -      continue
+      111 -    }
+      112 -    var texts []string
+      113 -    toolCall := false
+      114 -    for _, b := range blocks {
+      115 -      switch {
+      116 -      case b.Type == "tool_use":
+      117 -        toolCall = true
+      118 -      case b.Type == "text" && strings.TrimSpace(b.Text) != "":
+      119 -        texts = append(texts, b.Text)
+      120 -      }
+      121 -    }
+      122 -    if toolCall && !endsOnText(blocks) {
+      123 -      if len(parts) == 0 {
+      124 -        return ""
+      125 -      }
+      126 -      break
+      127 -    }
+      128 -    if len(texts) > 0 {
+      129 -      parts = append([]string{strings.Join(texts, "\n\n")}, parts...)
+      130 -    }
+      131 -  }
+      132 -  return strings.TrimSpace(strings.Join(parts, "\n\n"))
+      133 -}
+      134 -
+      135 -// endsOnText reports whether the last content block is text.
+      136 -func endsOnText(blocks []struct {
+      137 -  Type string `json:"type"`
+      138 -  Text string `json:"text"`
+      139 -},
+      140 -) bool {
+      141 -  return len(blocks) > 0 && blocks[len(blocks)-1].Type == "text"
+      142 -}
+
+⏺ Update(internal/workspace/kind.go)
+  ⎿  Added 3 lines
+      48    Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error
+      49    Ready(ctx context.Context, client *rex.Client, pane Pane) error
+      50    CheckOptions(opts LaunchOptions) error
+      51 +  // FinalMessage is the agent's final message of the turn that just ended, retried for src.Wait;
+      52 +  // "" when there is none.
+      53 +  FinalMessage(ctx context.Context, src ReplySource) string
+      54  }
+      55
+      56  func KindNamed(name string) (Kind, bool) {
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Write(internal/workspace/claude.go)
+  ⎿  Added 91 lines
+       2
+       3  import (
+       4    "context"
+       5 +  "encoding/json"
+       6 +  "path"
+       7 +  "regexp"
+       8 +  "strings"
+       9    "crypto/rand"
+      10    _ "embed"
+      11    "errors"
+     ...
+      140    }
+      141    return nil
+      142  }
+      143 +
+      144 +var notAlnum = regexp.MustCompile("[^A-Za-z0-9]")
+      145 +
+      146 +// FinalMessage reads the conversation's transcript under ~/.claude/projects until it holds the
+      147 +// turn's final message, for at most src.Wait.
+      148 +func (Claude) FinalMessage(ctx context.Context, src ReplySource) string {
+      149 +  if src.ConversationID == nil {
+      150 +    return ""
+      151 +  }
+      152 +  dir := notAlnum.ReplaceAllString(path.Join(src.Home, root, src.Workspace), "-")
+      153 +  file := path.Join(src.Home, ".claude", "projects", dir, *src.ConversationID+".jsonl")
+      154 +  ctx, cancel := context.WithTimeout(ctx, src.Wait)
+      155 +  defer cancel()
+      156 +  for {
+      157 +    if text, err := src.Files.ReadFile(ctx, file); err == nil {
+      158 +      if reply := lastClaudeReply(text); reply != "" {
+      159 +        return reply
+      160 +      }
+      161 +    }
+      162 +    if sleepFor(ctx, src.Poll) != nil {
+      163 +      return ""
+      164 +    }
+      165 +  }
+      166 +}
+      167 +
+      168 +// lastClaudeReply is the final message of the last turn of a Claude conversation file (one JSON
+      169 +// object per line): the text of the assistant entries after the last user entry (a prompt or a tool
+      170 +// result) and after the last entry that calls a tool. Claude Code writes one entry per content block,
+      171 +// so the final message can span several entries. A turn whose last assistant entry calls a tool has
+      172 +// not ended on text: a sentence before the call is mid-turn, so there is no reply.
+      173 +func lastClaudeReply(transcript string) string {
+      174 +  lines := strings.Split(transcript, "\n")
+      175 +  var parts []string
+      176 +  for i := len(lines) - 1; i >= 0; i-- {
+      177 +    var entry struct {
+      178 +      Type    string `json:"type"`
+      179 +      Message struct {
+      180 +        Content json.RawMessage `json:"content"`
+      181 +      } `json:"message"`
+      182 +    }
+      183 +    if json.Unmarshal([]byte(lines[i]), &entry) != nil {
+      184 +      continue
+      185 +    }
+      186 +    if entry.Type == "user" {
+      187 +      break
+      188 +    }
+      189 +    if entry.Type != "assistant" {
+      190 +      continue
+      191 +    }
+      192 +    var blocks []struct {
+      193 +      Type string `json:"type"`
+      194 +      Text string `json:"text"`
+      195 +    }
+      196 +    if json.Unmarshal(entry.Message.Content, &blocks) != nil {
+      197 +      continue
+      198 +    }
+      199 +    var texts []string
+      200 +    toolCall := false
+      201 +    for _, b := range blocks {
+      202 +      switch {
+      203 +      case b.Type == "tool_use":
+      204 +        toolCall = true
+      205 +      case b.Type == "text" && strings.TrimSpace(b.Text) != "":
+      206 +        texts = append(texts, b.Text)
+      207 +      }
+      208 +    }
+      209 +    if toolCall && !endsOnText(blocks) {
+      210 +      if len(parts) == 0 {
+      211 +        return ""
+      212 +      }
+      213 +      break
+      214 +    }
+      215 +    if len(texts) > 0 {
+      216 +      parts = append([]string{strings.Join(texts, "\n\n")}, parts...)
+      217 +    }
+      218 +  }
+      219 +  return strings.TrimSpace(strings.Join(parts, "\n\n"))
+      220 +}
+      221 +
+      222 +// endsOnText reports whether the last content block is text.
+      223 +func endsOnText(blocks []struct {
+      224 +  Type string `json:"type"`
+      225 +  Text string `json:"text"`
+      226 +},
+      227 +) bool {
+      228 +  return len(blocks) > 0 && blocks[len(blocks)-1].Type == "text"
+      229 +}
+
+⏺ Update(internal/workspace/opencode.go)
+  ⎿  Added 11 lines
+      50    _ Binder = OpenCode{}
+      51  )
+      52
+      53 +// FinalMessage is the last reply in the agent's opencode session. The feed holds it once the turn
+      54 +// is done, so there is no retry.
+      55 +func (OpenCode) FinalMessage(ctx context.Context, src ReplySource) string {
+      56 +  port, err := src.ReadPort(ctx, path.Join(src.Home, root, src.Workspace, ".utena", "opencode", src.Name, "port"))
+      57 +  if err != nil || src.Feed == nil {
+      58 +    return ""
+      59 +  }
+      60 +  text, _ := src.Feed.LastReply(ctx, port)
+      61 +  return text
+      62 +}
+      63 +
+      64  func (OpenCode) Name() string { return "opencode" }
+      65
+      66  func (OpenCode) NewID() string { return "" }
+
+⏺ Update(internal/workspace/opencode.go)
+  ⎿  Added 1 line
+       5    _ "embed"
+       6    "errors"
+       7    "fmt"
+       8 +  "path"
+       9    "strconv"
+      10    "strings"
+      11    "time"
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Bash(task fmt 2>&1 | tail -3; git diff --stat; grep -n "awaitClaudeReply\|Service{" 'internal/workspace/'*_test.go | head)
+  ⎿  task: [fmt] go tool -modfile=tools/go.mod golangci-lint fmt
+      internal/workspace/agent_reply.go | 140 +++++++++-----------------------------
+      internal/workspace/claude.go      |  91 +++++++++++++++++++++++++
+     … +7 lines (ctrl+o to expand)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Update(internal/workspace/opencode.go)
+  ⎿  Added 14 lines, removed 7 lines
+      51    _ Binder = OpenCode{}
+      52  )
+      53
+      54 -// FinalMessage is the last reply in the agent's opencode session. The feed holds it once the turn
+      55 -// is done, so there is no retry.
+      54 +// FinalMessage is the last reply in the agent's opencode session, read again until there is one,
+      55 +// for at most src.Wait.
+      56  func (OpenCode) FinalMessage(ctx context.Context, src ReplySource) string {
+      57 -  port, err := src.ReadPort(ctx, path.Join(src.Home, root, src.Workspace, ".utena", "opencode", src.Name, "port"))
+      58 -  if err != nil || src.Feed == nil {
+      59 -    return ""
+      57 +  ctx, cancel := context.WithTimeout(ctx, src.Wait)
+      58 +  defer cancel()
+      59 +  file := path.Join(src.Home, root, src.Workspace, ".utena", "opencode", src.Name, "port")
+      60 +  for {
+      61 +    if port, err := src.ReadPort(ctx, file); err == nil && src.Feed != nil {
+      62 +      if text, _ := src.Feed.LastReply(ctx, port); text != "" {
+      63 +        return text
+      64 +      }
+      65 +    }
+      66 +    if sleepFor(ctx, src.Poll) != nil {
+      67 +      return ""
+      68 +    }
+      69    }
+      61 -  text, _ := src.Feed.LastReply(ctx, port)
+      62 -  return text
+      70  }
+      71
+      72  func (OpenCode) Name() string { return "opencode" }
+
+⏺ Write(internal/workspace/agent_reply_retry_test.go)
+  ⎿  Added 53 lines, removed 6 lines
+       3  import (
+       4    "context"
+       5    "errors"
+       6 +  "net/http"
+       7 +  "net/http/httptest"
+       8 +  "net/url"
+       9 +  "strconv"
+      10 +  "sync/atomic"
+      11    "testing"
+      12    "time"
+      13
+      14 +  "github.com/eleonorayaya/utena/internal/opencode"
+      15 +
+      16    "github.com/stretchr/testify/require"
+      17  )
+      18
+     ...
+      31    return f.reads[i], nil
+      32  }
+      33
+      27 -func TestAwaitClaudeReply_RetriesUntilTheFinalEntryAppears(t *testing.T) {
+      34 +func claudeSource(files Files, wait time.Duration) ReplySource {
+      35 +  id := "conv"
+      36 +  return ReplySource{Files: files, Home: "/h", Workspace: "ws", Name: "a", ConversationID: &id, Wait: wait, Poll: time.Millisecond}
+      37 +}
+      38 +
+      39 +func TestClaudeFinalMessage_RetriesUntilTheFinalEntryAppears(t *testing.T) {
+      40    t.Parallel()
+      41
+      42    user := `{"type":"user","message":{"content":"go"}}` + "\n"
+      43    final := user + `{"type":"assistant","message":{"content":[{"type":"text","text":"done it"}]}}` + "\n"
+      44    files := &seqFiles{reads: []string{"ERR", user, final}}
+      33 -  s := &Service{files: files}
+      45
+      35 -  require.Equal(t, "done it", s.awaitClaudeReply(context.Background(), "f", time.Second, time.Millisecond))
+      46 +  require.Equal(t, "done it", Claude{}.FinalMessage(context.Background(), claudeSource(files, time.Second)))
+      47    require.Equal(t, 3, files.n)
+      48  }
+      49
+      39 -func TestAwaitClaudeReply_GivesUpAfterTheBound(t *testing.T) {
+      50 +func TestClaudeFinalMessage_GivesUpAfterTheBound(t *testing.T) {
+      51    t.Parallel()
+      52
+      53    files := &seqFiles{reads: []string{`{"type":"user","message":{"content":"go"}}`}}
+      43 -  s := &Service{files: files}
+      54
+      45 -  require.Empty(t, s.awaitClaudeReply(context.Background(), "f", 30*time.Millisecond, time.Millisecond))
+      55 +  require.Empty(t, Claude{}.FinalMessage(context.Background(), claudeSource(files, 30*time.Millisecond)))
+      56    require.Greater(t, files.n, 1)
+      57 +
+      58 +  src := claudeSource(files, time.Second)
+      59 +  src.ConversationID = nil
+      60 +  require.Empty(t, Claude{}.FinalMessage(context.Background(), src))
+      61  }
+      62 +
+      63 +func TestOpenCodeFinalMessage_RetriesUntilTheReplyAppears(t *testing.T) {
+      64 +  t.Parallel()
+      65 +
+      66 +  var calls atomic.Int32
+      67 +  srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+      68 +    switch {
+      69 +    case r.URL.Path == "/session":
+      70 +      _, _ = w.Write([]byte(`[{"id":"s1"}]`))
+      71 +    case calls.Add(1) < 3:
+      72 +      _, _ = w.Write([]byte(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"go"}]}]`))
+      73 +    default:
+      74 +      _, _ = w.Write([]byte(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"go"}]},{"info":{"role":"assistant"},"parts":[{"type":"text","text":"all done"}]}]`))
+      75 +    }
+      76 +  }))
+      77 +  t.Cleanup(srv.Close)
+      78 +  u, err := url.Parse(srv.URL)
+      79 +  require.NoError(t, err)
+      80 +  port, err := strconv.Atoi(u.Port())
+      81 +  require.NoError(t, err)
+      82 +
+      83 +  src := ReplySource{
+      84 +    Feed: opencode.NewClient(srv.Client(), time.Second), Home: "/h", Workspace: "ws", Name: "a",
+      85 +    ReadPort: func(context.Context, string) (int, error) { return port, nil },
+      86 +    Wait:     time.Second, Poll: time.Millisecond,
+      87 +  }
+      88 +  require.Equal(t, "all done", OpenCode{}.FinalMessage(context.Background(), src))
+      89 +  require.GreaterOrEqual(t, calls.Load(), int32(3))
+      90 +
+      91 +  src.ReadPort = func(context.Context, string) (int, error) { return 0, errors.New("no port") }
+      92 +  src.Wait = 20 * time.Millisecond
+      93 +  require.Empty(t, OpenCode{}.FinalMessage(context.Background(), src))
+      94 +}
+
+⏺ Bash(task fmt 2>&1 | tail -3; task lint 2>&1 | tail -20; task test:sqlite 2>&1 | grep -v "^ok\|no test files" | tail -30)
+  ⎿  task: [fmt] go tool -modfile=tools/go.mod golangci-lint fmt
+     task: [lint] go tool -modfile=tools/go.mod golangci-lint run
+     0 issues.
+     task: [test:sqlite] go test -race ./...
+
+⏺ Bash(git add -A internal && git commit -q -m "Read the final message behind the Kind interface…)
+  ⎿  hint: the remote tracking information by invoking:
+     hint:   git branch --set-upstream-to=origin/refs/heads/ut-gwqq.4-reply-race
+     internal/workspace/agent_feed.go:82:    file := path.Join(s.local.Home, root, ws, ".utena", "opencode", name, "port")
+     … +20 lines (ctrl+o to expand)
+
+⏺ Bash(git rev-parse HEAD; git ls-remote origin ut-gwqq.4-reply-race; sleep 20; gh pr checks 348 --watch 2>&1 | tail -6)
+  ⎿  f6cd32cc8c607d832bd4f1cc7da58d5cf71ea0d6
+     f6cd32cc8c607d832bd4f1cc7da58d5cf71ea0d6        refs/heads/ut-gwqq.4-reply-race
+     test (postgres) pass    5m32s   https://github.com/eleonorayaya/utena/actions/runs/49429882823/job/152151930559
+     … +5 lines (ctrl+o to expand)
+
+⏺ Bash(utena work done ut-gwqq.6 --reason 'https://github.com/eleonorayaya/utena/pull/348')
+  ⎿  (No output)
+
+⏺ ut-gwqq.6 is done: the rework is pushed to PR #348's branch (https://github.com/eleonorayaya/utena/pull/348, still a draft against next), and all four checks pass on the new head. I ran utena work done ut-gwqq.6 with that URL.
+
+  - Kind interface: Kind has a new method, FinalMessage(ctx, ReplySource). agent_reply.go keeps only the guards, the agent lookup and the call to that method.
+  - Claude: the transcript path under ~/.claude/projects, lastClaudeReply and the retry now live in claude.go.
+  - OpenCode: the feed read lives in opencode.go. It now retries too, since the acceptance says each kind retries. #348 had no retry for OpenCode, so that is a small behaviour addition.
+  - Tests: they cover each kind's retry, the give-up after the bound, a nil conversation ID for Claude, and a failing port read for OpenCode.
+  - Checks: task lint and task test:sqlite pass locally.
+
+  One thing the reviewer's grep will turn up: the kind literals the reviewer greps for ("claude", "opencode") still appear in code this task did not touch. These are the places:
+  - agent_send.go:171 and agent_send.go:211
+  - agent_run.go:123
+  - agent_park.go:82 and agent_park.go:273
+  - records.go:106
+  - agent_feed.go:82, which builds the OpenCode port-file path
+  - cmd/utena/agent.go:89 and cmd/utena/agent.go:172
+  - cmd/utena/complete.go:383
+
+  None of them read a final message, so I left them alone. If the acceptance means all kind literals, they need a separate task.
+
+✻ Cooked for 9m 58s · done 4:37 PM
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · Sonnet 5.5 ♥♥♥♥♥♥♥♥♥♥ · ✎

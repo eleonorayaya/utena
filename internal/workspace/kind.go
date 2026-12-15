@@ -48,9 +48,9 @@ type Kind interface {
 	Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error
 	Ready(ctx context.Context, client *rex.Client, pane Pane) error
 	CheckOptions(opts LaunchOptions) error
-	// FinalMessage is the agent's final message of the turn that just ended, retried for src.Wait;
-	// "" when there is none.
-	FinalMessage(ctx context.Context, src ReplySource) string
+	// FinalMessage is the agent's final message of the last turn, extracted from the pane's screen
+	// (the output of rex capture); "" when the screen shows none.
+	FinalMessage(screen string) string
 }
 
 func KindNamed(name string) (Kind, bool) {

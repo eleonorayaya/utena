@@ -4,10 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"regexp"
 	"strings"
 
@@ -141,89 +139,44 @@ func (Claude) Ready(ctx context.Context, client *rex.Client, pane Pane) error {
 	return nil
 }
 
-var notAlnum = regexp.MustCompile("[^A-Za-z0-9]")
+// toolCall matches the header of a tool call in the pane: the tool's name and its arguments.
+var toolCall = regexp.MustCompile(`^\S+\(`)
 
-// FinalMessage reads the conversation's transcript under ~/.claude/projects until it holds the
-// turn's final message, for at most src.Wait.
-func (Claude) FinalMessage(ctx context.Context, src ReplySource) string {
-	if src.ConversationID == nil {
-		return ""
-	}
-	dir := notAlnum.ReplaceAllString(path.Join(src.Home, root, src.Workspace), "-")
-	file := path.Join(src.Home, ".claude", "projects", dir, *src.ConversationID+".jsonl")
-	ctx, cancel := context.WithTimeout(ctx, src.Wait)
-	defer cancel()
-	for {
-		if text, err := src.Files.ReadFile(ctx, file); err == nil {
-			if reply := lastClaudeReply(text); reply != "" {
-				return reply
+// FinalMessage is the text blocks that follow the last tool call of the last turn on the screen.
+// Claude Code marks each block of the turn with "⏺ " in the first column and indents the rest of the
+// block by two spaces; a tool call is "⏺ Name(args)" followed by its indented result. A prompt typed
+// by the person ("❯ text") starts the turn, so earlier turns are not part of the reply.
+func (Claude) FinalMessage(screen string) string {
+	var blocks []string
+	var cur []string
+	inText := false
+	closeText := func() {
+		if inText {
+			if text := strings.TrimSpace(strings.Join(cur, "\n")); text != "" {
+				blocks = append(blocks, text)
 			}
 		}
-		if sleepFor(ctx, src.Poll) != nil {
-			return ""
+		cur, inText = nil, false
+	}
+	for _, line := range strings.Split(screen, "\n") {
+		switch {
+		case strings.HasPrefix(line, "⏺ "):
+			closeText()
+			header := strings.TrimPrefix(line, "⏺ ")
+			if toolCall.MatchString(header) {
+				blocks = nil
+			} else {
+				inText, cur = true, []string{header}
+			}
+		case strings.HasPrefix(line, "❯ ") && strings.TrimSpace(strings.TrimPrefix(line, "❯")) != "":
+			closeText()
+			blocks = nil
+		case inText && (line == "" || strings.HasPrefix(line, "  ")):
+			cur = append(cur, strings.TrimPrefix(line, "  "))
+		default:
+			closeText()
 		}
 	}
-}
-
-// lastClaudeReply is the final message of the last turn of a Claude conversation file (one JSON
-// object per line): the text of the assistant entries after the last user entry (a prompt or a tool
-// result) and after the last entry that calls a tool. Claude Code writes one entry per content block,
-// so the final message can span several entries. A turn whose last assistant entry calls a tool has
-// not ended on text: a sentence before the call is mid-turn, so there is no reply.
-func lastClaudeReply(transcript string) string {
-	lines := strings.Split(transcript, "\n")
-	var parts []string
-	for i := len(lines) - 1; i >= 0; i-- {
-		var entry struct {
-			Type    string `json:"type"`
-			Message struct {
-				Content json.RawMessage `json:"content"`
-			} `json:"message"`
-		}
-		if json.Unmarshal([]byte(lines[i]), &entry) != nil {
-			continue
-		}
-		if entry.Type == "user" {
-			break
-		}
-		if entry.Type != "assistant" {
-			continue
-		}
-		var blocks []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		}
-		if json.Unmarshal(entry.Message.Content, &blocks) != nil {
-			continue
-		}
-		var texts []string
-		toolCall := false
-		for _, b := range blocks {
-			switch {
-			case b.Type == "tool_use":
-				toolCall = true
-			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
-				texts = append(texts, b.Text)
-			}
-		}
-		if toolCall && !endsOnText(blocks) {
-			if len(parts) == 0 {
-				return ""
-			}
-			break
-		}
-		if len(texts) > 0 {
-			parts = append([]string{strings.Join(texts, "\n\n")}, parts...)
-		}
-	}
-	return strings.TrimSpace(strings.Join(parts, "\n\n"))
-}
-
-// endsOnText reports whether the last content block is text.
-func endsOnText(blocks []struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-},
-) bool {
-	return len(blocks) > 0 && blocks[len(blocks)-1].Type == "text"
+	closeText()
+	return strings.Join(blocks, "\n\n")
 }

@@ -5,7 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -51,23 +51,28 @@ var (
 	_ Binder = OpenCode{}
 )
 
-// FinalMessage is the last reply in the agent's opencode session, read again until there is one,
-// for at most src.Wait.
-func (OpenCode) FinalMessage(ctx context.Context, src ReplySource) string {
-	ctx, cancel := context.WithTimeout(ctx, src.Wait)
-	defer cancel()
-	file := path.Join(src.Home, root, src.Workspace, ".utena", "opencode", src.Name, "port")
-	for {
-		if port, err := src.ReadPort(ctx, file); err == nil && src.Feed != nil {
-			if text, _ := src.Feed.LastReply(ctx, port); text != "" {
-				return text
-			}
-		}
-		if sleepFor(ctx, src.Poll) != nil {
-			return ""
+// FinalMessage is the assistant text of the last turn on the screen. OpenCode draws the person's
+// messages and the prompt box behind a "┃" bar, a tool call as a line led by a glyph, the assistant's
+// text indented by three spaces, and ends the turn's message with a "▣" footer line.
+func (OpenCode) FinalMessage(screen string) string {
+	var cur, reply []string
+	for _, line := range strings.Split(screen, "\n") {
+		switch {
+		case strings.HasPrefix(line, "   ▣"):
+			reply = cur
+			cur = nil
+		case strings.HasPrefix(line, "┃"):
+			cur, reply = nil, nil
+		case ocToolLine.MatchString(line):
+			cur = nil
+		case strings.HasPrefix(line, "   ") && !strings.HasPrefix(line, "    ") || line == "":
+			cur = append(cur, strings.TrimPrefix(line, "   "))
 		}
 	}
+	return strings.TrimSpace(strings.Join(reply, "\n"))
 }
+
+var ocToolLine = regexp.MustCompile(`^\s*[→←✱$⚙%•✗✓] `)
 
 func (OpenCode) Name() string { return "opencode" }
 

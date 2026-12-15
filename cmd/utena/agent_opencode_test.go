@@ -68,10 +68,16 @@ func (f *ocFollow) send(text string, args ...string) (int, string, string) {
 
 func (f *ocFollow) noStatusOrCaptureRead() {
 	f.t.Helper()
+	captures := 0
 	for _, call := range f.runner.Calls() {
 		cmd, sub := commandOf(call)
-		require.False(f.t, cmd == "capture" || cmd == "block" && sub == "call", "the Rex status or the screen was read: %q", call)
+		require.False(f.t, cmd == "block" && sub == "call", "the Rex status was read: %q", call)
+		if cmd == "capture" {
+			captures++
+		}
 	}
+	// Following the turn reads no screen; the one capture is the reply, read after the turn ended.
+	require.LessOrEqual(f.t, captures, 1, "the screen was read while following the turn")
 }
 
 func idleEvent(o *fakeOpenCode) {
