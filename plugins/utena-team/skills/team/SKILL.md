@@ -10,7 +10,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 ## Who does what
 
 - **Facilitator**: starts the leads, one per goal, and waits on them. It does not do the work itself.
-- **Lead**: is assigned the goal. Splits it into tasks, starts the agents, gives each its task by assigning it to that agent before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
+- **Lead**: is assigned the goal. Splits it into tasks, starts the agents, keeps the goal, gives each its task by assigning the task (not the goal) to that agent, in any workspace, before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
 - **Single agent**: small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with one agent, which may build, self-check and merge the PR without a separate reviewer when the person asked for it that way.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task: approves it, or sends it back with what to change.
