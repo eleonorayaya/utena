@@ -20,6 +20,17 @@ func TestWhoami_APersonIsPersonAndTheirName(t *testing.T) {
 	assert.Equal(t, "person:ann", out.Principal)
 }
 
+func TestWhoami_TheOwnerAliasNamesTheLegacyOwner(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.utena.Work.Client.WithOwnerAlias("person:ann")
+
+	out, err := w.c.Whoami(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "person:ann", out.Principal)
+}
+
 func TestWhoami_AnAgentIsWorkspaceDotName(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
