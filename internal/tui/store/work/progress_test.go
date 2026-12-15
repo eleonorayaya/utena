@@ -29,7 +29,7 @@ func progressList() api.WorkListResponse {
 			{ID: "e", Type: "task", Parent: "g3", Status: "open"},
 			{ID: "f", Type: "task", Parent: "g4", Status: "in_progress", UpdatedAt: at(13)},
 		},
-		WaitingOn: []api.WorkItem{{ID: "p", AwaitType: api.AwaitPause}},
+		WaitingOn: []api.WorkItem{{ID: "p", AwaitType: api.AwaitPause, CreatedAt: at(11)}},
 	}
 }
 
@@ -53,4 +53,6 @@ func TestSinceCountsTasksClosedAfterAndOpenTasksPaused(t *testing.T) {
 	assert.Equal(t, 1, blocked)
 	done, _ = work.SinceCounts(s, *at(9))
 	assert.Equal(t, 0, done)
+	_, blocked = work.SinceCounts(s, *at(12))
+	assert.Equal(t, 0, blocked, "paused before the last visit")
 }

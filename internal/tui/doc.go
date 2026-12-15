@@ -7,7 +7,7 @@
 //	store/toasts     what to tell the person; a component or page dispatches a toasts.Toast as a command
 //	common           Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between frame and pages
 //	pages/<n>        a page (today), built from components and reading the stores through common.Context
-//	components/<n>   a piece of screen used in more than one place (header, toast, keybar, itemrow, since)
+//	components/<n>   a piece of screen used in more than one place (header, toast, keybar, heading, status, itemrow, since)
 //	dialogs/<n>      an overlay (help, the ? keys)
 //	theme            colour roles; the only colour literals
 //	keymap           keys as key.Binding values; no key string is compared inline

@@ -38,7 +38,7 @@ func list() api.WorkListResponse {
 			{ID: "b", Type: "task", Parent: "g1", Title: "Word list", Status: "in_progress", Assignee: "ws-id.builder", UpdatedAt: ago(12 * time.Minute)},
 			{ID: "c", Type: "task", Parent: "g2", Title: "Goal list shows status", Status: "in_progress", Assignee: "ws-tui.builder", UpdatedAt: ago(2 * time.Hour), After: []string{"p"}},
 		},
-		WaitingOn: []api.WorkItem{{ID: "p", AwaitType: api.AwaitPause}},
+		WaitingOn: []api.WorkItem{{ID: "p", AwaitType: api.AwaitPause, CreatedAt: ago(time.Hour)}},
 	}
 }
 

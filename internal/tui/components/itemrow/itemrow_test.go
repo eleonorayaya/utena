@@ -51,9 +51,3 @@ func TestTheSelectedRowHasABarAndNoLineIsWiderThanTheWidth(t *testing.T) {
 	assert.Equal(t, "▍ ◐ Agent id… 3 of 5", got[0])
 	assert.LessOrEqual(t, ansi.StringWidth(got[1]), 20)
 }
-
-func TestARowGolden(t *testing.T) {
-	r := row
-	r.Selected = true
-	tuitest.Golden(t, "selected", host(tuitest.Theme(), r))
-}

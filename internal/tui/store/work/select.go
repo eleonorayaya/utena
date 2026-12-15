@@ -81,9 +81,23 @@ func InProgress(s Store) []Progress {
 	return out
 }
 
-// SinceCounts are the tasks closed after since, and the open tasks that are paused.
+// SinceCounts are the tasks closed after since, and the open tasks paused after since. A pause the server gave no
+// time is not counted.
 func SinceCounts(s Store, since time.Time) (done, blocked int) {
-	paused := s.paused()
+	pausedAt := map[string]time.Time{}
+	for _, w := range s.list.WaitingOn {
+		if w.AwaitType == api.AwaitPause && w.CreatedAt != nil {
+			pausedAt[w.ID] = *w.CreatedAt
+		}
+	}
+	pausedSince := func(it api.WorkItem) bool {
+		for _, a := range it.After {
+			if pausedAt[a].After(since) {
+				return true
+			}
+		}
+		return false
+	}
 	for _, it := range s.list.Items {
 		switch {
 		case it.Type != "task":
@@ -91,7 +105,7 @@ func SinceCounts(s Store, since time.Time) (done, blocked int) {
 			if it.ClosedAt != nil && it.ClosedAt.After(since) {
 				done++
 			}
-		case paused(it):
+		case pausedSince(it):
 			blocked++
 		}
 	}
