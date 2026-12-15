@@ -978,7 +978,7 @@ type ScopedOptions struct {
 	All      bool
 	Approver string
 	Done     bool
-	// Actor is the agent caller whose reach (G7) is listed besides the goals: what it holds or awaits the approval of. "" lists the goals only.
+	// Actor is the agent caller whose held and approved tasks are in scope besides the goals (G7); "" for the goals only.
 	Actor string
 }
 
@@ -1000,34 +1000,50 @@ func scopedGoals(o ScopedOptions) ([]api.Goal, []string) {
 	return goals, names
 }
 
+// ListScoped lists the items in scope of an agent caller (G7): those of its goals, and, when o.Actor is set, the tasks
+// held by or awaiting the approval of o.Actor in any goal. For the tree forms the goals of those tasks come last, as context.
 func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
-	out, err := c.listGoalsScoped(ctx, who, o)
-	if err != nil {
-		return nil, err
-	}
-	return c.withReach(ctx, who, o, out)
-}
-
-func (c *Client) listGoalsScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
 	labels, err := tagLabels(o.Tags)
 	if err != nil {
 		return nil, err
 	}
 	goals, names := scopedGoals(o)
 	var out []Item
+	seen := map[string]bool{}
 	add := func(items []Item, keep func(Item) bool) {
 		for _, it := range items {
-			if len(out) < ListLimit && keep(it) {
+			if len(out) < ListLimit && !seen[it.ID] && keep(it) {
+				seen[it.ID] = true
 				out = append(out, it)
 			}
 		}
 	}
-	inScope := func(it Item) bool { return InScope(it.ID, goals) }
+	inScope := func(it Item) bool { return InScope(it.ID, goals) || it.ReachedBy(o.Actor) }
+	var inProject []string
+	if o.Project != "" {
+		l, err := label(o.Project)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		inProject = []string{"-l", l}
+	}
+	type read struct {
+		what string
+		args []string
+	}
+	readAll := func(reads []read) ([][]Item, error) {
+		return c.readEach(ctx, len(reads), func(i int) (string, []string) { return reads[i].what, reads[i].args }, who)
+	}
 	if o.Kind == ListReady {
-		results, err := c.readEach(ctx, len(goals), func(i int) (string, []string) {
-			args := append([]string{"ready", "--parent", goals[i].ID, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...)
-			return "list ready tasks of " + goals[i].ID, args
-		}, who)
+		var reads []read
+		for _, g := range goals {
+			reads = append(reads, read{"list ready tasks of " + g.ID, append([]string{"ready", "--parent", g.ID, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...)})
+		}
+		if o.Actor != "" {
+			// A ready task is open and not marked, so only an assignee can hold one.
+			reads = append(reads, read{"list ready tasks of " + o.Actor, append(append([]string{"ready", "--assignee", o.Actor, "-t", taskType, "--json", "--limit", fmt.Sprint(ListLimit)}, labels...), inProject...)})
+		}
+		results, err := readAll(reads)
 		if err != nil {
 			return nil, err
 		}
@@ -1037,18 +1053,18 @@ func (c *Client) listGoalsScoped(ctx context.Context, who string, o ScopedOption
 		return out, nil
 	}
 	if o.Kind == ListBlocked {
-		projectLabels := make([]string, len(names))
-		for i, name := range names {
+		var reads []read
+		for _, name := range names {
 			l, err := label(name)
 			if err != nil {
 				return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 			}
-			projectLabels[i] = l
+			reads = append(reads, read{"list blocked tasks of " + name, append(append([]string{"blocked", "-l", l}, labels...), "--json")})
 		}
-		results, err := c.readEach(ctx, len(names), func(i int) (string, []string) {
-			args := append(append([]string{"blocked", "-l", projectLabels[i]}, labels...), "--json")
-			return "list blocked tasks of " + names[i], args
-		}, who)
+		if o.Actor != "" {
+			reads = append(reads, read{"list blocked tasks of " + o.Actor, append(append(append([]string{"blocked"}, inProject...), labels...), "--json")})
+		}
+		results, err := readAll(reads)
 		if err != nil {
 			return nil, err
 		}
@@ -1057,15 +1073,8 @@ func (c *Client) listGoalsScoped(ctx context.Context, who string, o ScopedOption
 		}
 		return out, nil
 	}
-	for _, name := range names {
-		if len(out) >= ListLimit {
-			break
-		}
-		l, err := label(name)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-		}
-		args := []string{"list", "--json", "--limit", "0", "-l", l}
+	list := func(selectors ...string) []string {
+		args := append([]string{"list", "--json", "--limit", "0"}, selectors...)
 		if o.All {
 			args = append(args, "--all")
 		}
@@ -1073,7 +1082,27 @@ func (c *Client) listGoalsScoped(ctx context.Context, who string, o ScopedOption
 		for _, fl := range filterLabels(o.Approver, o.Done) {
 			args = append(args, "-l", fl)
 		}
-		items, err := c.readItems(ctx, who, "list work of "+name, args)
+		return args
+	}
+	var reads []read
+	for _, name := range names {
+		l, err := label(name)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		reads = append(reads, read{"list work of " + name, list("-l", l)})
+	}
+	if o.Actor != "" {
+		reads = append(reads, read{"list work held by " + o.Actor, list(append(slices.Clone(inProject), "--assignee", o.Actor)...)})
+		if o.Approver == "" || o.Approver == o.Actor {
+			reads = append(reads, read{"list work awaiting approval of " + o.Actor, list(append(slices.Clone(inProject), "-l", api.ApproverLabelPrefix+o.Actor)...)})
+		}
+	}
+	for _, r := range reads {
+		if len(out) >= ListLimit {
+			break
+		}
+		items, err := c.readItems(ctx, who, r.what, r.args)
 		if err != nil {
 			return nil, err
 		}
@@ -1086,6 +1115,22 @@ func (c *Client) listGoalsScoped(ctx context.Context, who string, o ScopedOption
 			items = DropUnmarkedGoals(items)
 		}
 		add(items, inScope)
+	}
+	if o.Kind != ListOpen || o.Approver != "" || o.Done {
+		return out, nil
+	}
+	for _, it := range slices.Clone(out) {
+		if !it.ReachedBy(o.Actor) || it.Parent == "" || seen[it.Parent] {
+			continue
+		}
+		seen[it.Parent] = true
+		p, err := c.Show(ctx, who, it.Parent)
+		if err != nil && !IsNotFound(err) {
+			return nil, err
+		}
+		if err == nil && (p.Status != statusDone || o.All) && len(out) < ListLimit {
+			out = append(out, p)
+		}
 	}
 	return out, nil
 }

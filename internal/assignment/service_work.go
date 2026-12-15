@@ -338,21 +338,16 @@ func (s *Service) listWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 		if err != nil {
 			return api.WorkListResponse{}, err
 		}
-		if len(goals) == 0 {
-			reached, err := s.work.HasReach(ctx, c.Actor)
-			if err != nil {
-				return api.WorkListResponse{}, work.AppError(err)
-			}
-			if !reached {
-				return api.WorkListResponse{Items: []api.WorkItem{}, NoGoals: true, WaitingOn: []api.WorkItem{}}, nil
-			}
-		}
 		scoped := work.ScopedOptions{Goals: goals, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All, Approver: approver, Done: q.Done, Actor: c.Actor}
+		var out api.WorkListResponse
 		if oneProcess {
-			return listedOpen(s.work.ListOpenScoped(ctx, c.Actor, scoped))
+			out, err = listedOpen(s.work.ListOpenScoped(ctx, c.Actor, scoped))
+		} else {
+			list, listErr := s.work.ListScoped(ctx, c.Actor, scoped)
+			out, err = s.listed(ctx, c, kind, list, listErr)
 		}
-		list, err := s.work.ListScoped(ctx, c.Actor, scoped)
-		return s.listed(ctx, c, kind, list, err)
+		out.NoGoals = err == nil && len(goals) == 0 && len(out.Items) == 0
+		return out, err
 	}
 	if oneProcess {
 		return listedOpen(s.work.ListOpen(ctx, c.Actor, work.ListOptions{Project: q.Project, Tags: q.Tags}))

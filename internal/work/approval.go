@@ -21,6 +21,15 @@ func (i Item) ApproverLabel() (string, bool) {
 	return "", false
 }
 
+// ReachedBy says whether who holds the item or its approver label names who: the tasks in an agent caller's scope besides its goals (G7).
+func (i Item) ReachedBy(who string) bool {
+	if who == "" {
+		return false
+	}
+	a, ok := i.ApproverLabel()
+	return i.Assignee == who || (ok && a == who)
+}
+
 // Approver is the effective approver; for an item with no label it is the creator, and the bool says so.
 func (i Item) Approver() (string, bool) {
 	if a, ok := i.ApproverLabel(); ok {

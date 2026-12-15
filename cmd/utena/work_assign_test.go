@@ -907,7 +907,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedItems(t *te
 	assert.ElementsMatch(t, [][]string{
 		p.call("ws.impl", "blocked", "-l", "project:alpha", "-l", "role:x", "--json", "--readonly"),
 		p.call("ws.impl", "blocked", "-l", "project:beta", "-l", "role:x", "--json", "--readonly"),
-		p.call("ws.impl", "blocked", "--json", "-l", "role:x", "--readonly"),
+		p.call("ws.impl", "blocked", "-l", "role:x", "--json", "--readonly"),
 	}, p.args())
 }
 
@@ -927,7 +927,7 @@ func TestWorkLs_AnAgentCallerIsCappedAtAHundredAndSaysSo(t *testing.T) {
 	assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\nutena: work ls: showing the first 100 items\n", stderr)
 }
 
-func TestWorkLs_AnAgentCallerWithNoGoalsAndNoReachOnlyAsksWhatItHolds(t *testing.T) {
+func TestWorkLs_AnAgentCallerWithNoGoalsOnlyReadsWhatItHolds(t *testing.T) {
 	t.Parallel()
 	for _, flags := range [][]string{nil, {"--state", "ready"}, {"--state", "blocked"}, {"-p", "alpha"}} {
 		p := newProjectWorld(t, "host-a")
@@ -938,10 +938,7 @@ func TestWorkLs_AnAgentCallerWithNoGoalsAndNoReachOnlyAsksWhatItHolds(t *testing
 		assert.Equal(t, 0, code, stderr)
 		assert.Empty(t, stdout)
 		assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\nutena: work ls: no goals are given to workspace ws\n", stderr)
-		assert.ElementsMatch(t, [][]string{
-			p.call("ws.impl", "list", "--json", "--limit", "1", "--assignee", "ws.impl", "--readonly"),
-			p.call("ws.impl", "list", "--json", "--limit", "1", "-l", "utena:approver:ws.impl", "--readonly"),
-		}, p.args())
+		assert.Len(t, p.args(), 1, "one read of what the agent holds, flags %v", flags)
 	}
 }
 

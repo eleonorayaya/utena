@@ -611,7 +611,7 @@ func TestWorkLs_JSONWithNoGoalsSaysSoOnBothStreams(t *testing.T) {
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, `{"items":[],"no_goals":true,"waiting_on":[]}`+"\n", stdout)
 	assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\nutena: work ls: no goals are given to workspace ws\n", stderr)
-	assert.Len(t, p.args(), 2, "only the two reads of what the agent holds")
+	assert.Len(t, p.args(), 1, "only the read of what the agent holds")
 }
 
 func TestWorkLs_JSONOfAHundredItemsStillSaysSoOnStderr(t *testing.T) {
