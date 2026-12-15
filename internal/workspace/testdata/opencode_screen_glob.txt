@@ -1,0 +1,22 @@
+  ┃
+  ┃  Use your glob tool to list files matching *.md in the current directory,
+  ┃  then answer with one sentence.
+  ┃
+
+     ✱ Glob "*.md"
+
+     No markdown files (*.md) were found in the current directory.
+
+     ▣  Build · qwen3.5-9b · 3.6s
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · qwen3.5-9b homelab
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /home/user/utena/workspaces/qol-oc-scratch12.5K (10%)  ctrl+p commands

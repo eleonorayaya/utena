@@ -30,9 +30,5 @@ func (s *Service) finalMessage(ctx context.Context, server, ws, name string) str
 	if err != nil {
 		return ""
 	}
-	screen, err := s.client.Capture(ctx, target, block.BlockID)
-	if err != nil {
-		return ""
-	}
-	return kind.FinalMessage(screen)
+	return kind.FinalMessage(ctx, s.client, Pane{Target: target, ID: block.BlockID})
 }

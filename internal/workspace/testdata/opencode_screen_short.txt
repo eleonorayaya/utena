@@ -1,0 +1,22 @@
+  ┃
+  ┃  Say hello in one short sentence. Do not use tools.
+  ┃
+
+     Hello!
+
+     ▣  Build · qwen3.5-9b · 9.2s
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · qwen3.5-9b homelab
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /home/user/utena/workspaces/qol-oc-scratch 12.4K (9%)  ctrl+p commands
