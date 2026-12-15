@@ -19,7 +19,7 @@ import (
 //go:embed opencode_identity.js
 var OpenCodeIdentity string
 
-var opencodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && m=$3 && shift 3 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && ur=$PWD && ` + rexGuard + ` && d=".utena/opencode/$n" && mkdir -p "$d/plugin" && printf '%s\n' '` + OpenCodeIdentity + `' > "$d/plugin/identity.js" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_CONTENT="{\"plugin\":[\"file://$PWD/$d/plugin/identity.js\"]${m:+,\"model\":\"$m\"}}" exec opencode --standalone "$@"`
+var opencodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && m=$3 && i=$4 && shift 4 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && ur=$PWD && ` + rexGuard + ` && d=".utena/opencode/$n" && mkdir -p "$d/plugin" && printf '%s\n' '` + OpenCodeIdentity + `' > "$d/plugin/index.js" && if [ -n "$i" ]; then set -- --session "$i" "$@"; else set -- --continue "$@"; fi && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_CONTENT="{\"plugins\":[{\"package\":\"$PWD/$d/plugin\",\"options\":{\"session\":\"$i\"}}]${m:+,\"model\":\"$m\"}}" exec opencode --standalone "$@"`
 
 // Local is what only this machine knows: the home directory, where a Claude conversation file is.
 type Local struct {
@@ -44,30 +44,29 @@ func (OpenCode) NewID() string {
 	return "ses_" + hex.EncodeToString(b[:])
 }
 
-// args are WS, NAME and the model (empty for none) for the script, then the program's arguments. The 2.x
-// TUI has no -m: the model is the "model" key of the config the script hands to OpenCode.
-func (OpenCode) args(ws, name string, opts LaunchOptions, lead ...string) []string {
-	args := append([]string{ws, name, opts.Model}, lead...)
+// args are WS, NAME, the model (empty for none) and the session ID (empty to continue the last session) for
+// the script, then the program's arguments. The 2.x TUI has no -m: the model is the "model" key of the config
+// the script hands to OpenCode, and the session is given to the identity plugin as its option, because the
+// server of --standalone is a child process whose arguments do not name it.
+func (OpenCode) args(ws, name, id string, opts LaunchOptions, lead ...string) []string {
+	args := append([]string{ws, name, opts.Model, id}, lead...)
 	return append(args, opts.Args...)
 }
 
 var modelPattern = regexp.MustCompile("^[A-Za-z0-9._:/@+-]+$")
 
 func (o OpenCode) Launch(ws, name, prompt, id string, opts LaunchOptions) (string, []string) {
-	lead := []string{"--session", id}
+	var lead []string
 	if prompt != "" {
-		lead = append(lead, "--prompt", prompt)
+		lead = []string{"--prompt", prompt}
 	}
-	return opencodeScript, o.args(ws, name, opts, lead...)
+	return opencodeScript, o.args(ws, name, id, opts, lead...)
 }
 
 // Resume continues the agent's session. A row from before utena made the session id has none: it
-// continues the last session of its own database.
+// continues the last session of its own database, and its plugin has no session to ask a token for.
 func (o OpenCode) Resume(ws, name, id string, opts LaunchOptions) (string, []string) {
-	if id == "" {
-		return opencodeScript, o.args(ws, name, opts, "--continue")
-	}
-	return opencodeScript, o.args(ws, name, opts, "--session", id)
+	return opencodeScript, o.args(ws, name, id, opts)
 }
 
 func (OpenCode) CheckOptions(opts LaunchOptions) error {
