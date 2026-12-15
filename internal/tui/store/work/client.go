@@ -12,6 +12,8 @@ type Client interface {
 	List(ctx context.Context) (api.WorkListResponse, error)
 	// Whoami is the caller's own principal as the items name it (owner, person:NAME, WS.AGENT).
 	Whoami(ctx context.Context) (string, error)
+	// Approve approves the item, with an optional text.
+	Approve(ctx context.Context, id, text string) error
 }
 
 type server struct{ c *api.Client }
@@ -26,4 +28,8 @@ func (s server) List(ctx context.Context) (api.WorkListResponse, error) {
 func (s server) Whoami(ctx context.Context) (string, error) {
 	who, err := s.c.Whoami(ctx)
 	return who.Principal, err
+}
+
+func (s server) Approve(ctx context.Context, id, text string) error {
+	return s.c.ApproveWork(ctx, id, text)
 }

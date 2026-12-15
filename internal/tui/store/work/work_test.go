@@ -102,3 +102,50 @@ func TestAMessageOfAnotherKindChangesNothing(t *testing.T) {
 	assert.Nil(t, cmd)
 	assert.Equal(t, 1, work.NeedYou(s))
 }
+
+func TestApproveIsInFlightUntilTheServerAnswersAndThenTheListIsReadAgain(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(2))
+	s, _ := work.New(fake).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: tuitest.Approvals(2)})
+
+	s, cmd := s.Approve("ut-1", "looks good")
+	verb, ok := s.InFlight("ut-1")
+	assert.True(t, ok)
+	assert.Equal(t, "approving", verb)
+	assert.Equal(t, 2, work.NeedYou(s), "no optimistic update")
+
+	s, cmd = s.Update(cmd())
+	_, ok = s.InFlight("ut-1")
+	assert.False(t, ok)
+	s, _ = s.Update(cmd())
+	assert.NoError(t, s.Err())
+	assert.Equal(t, 1, work.NeedYou(s))
+	assert.Equal(t, []string{"approve ut-1", "list"}, fake.Calls())
+}
+
+func TestAFailedApproveLeavesTheItemAndKeepsTheError(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	fake.ApproveErr = errors.New("refused")
+	s, _ := work.New(fake).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: tuitest.Approvals(1)})
+
+	s, cmd := s.Approve("ut-1", "")
+	s, cmd = s.Update(cmd())
+	assert.Nil(t, cmd, "the list is not read again")
+	_, ok := s.InFlight("ut-1")
+	assert.False(t, ok)
+	assert.EqualError(t, s.Err(), "refused")
+	assert.Equal(t, 1, work.NeedYou(s))
+	assert.Equal(t, []string{"approve ut-1"}, fake.Calls())
+}
+
+func TestASecondApproveIsRefusedWhileOneIsInFlight(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	s, first := work.New(fake).Approve("ut-1", "")
+	s, second := s.Approve("ut-1", "")
+	assert.Nil(t, second, "no second call")
+	s, _ = s.Update(first())
+	_, again := s.Approve("ut-1", "")
+	assert.NotNil(t, again, "allowed once the first has answered")
+	assert.Equal(t, []string{"approve ut-1"}, fake.Calls())
+}
