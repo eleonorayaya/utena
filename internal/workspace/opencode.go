@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	_ "embed"
 	"encoding/hex"
+	"regexp"
 	"strings"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -17,7 +18,7 @@ import (
 //go:embed opencode_identity.js
 var OpenCodeIdentity string
 
-var opencodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && shift 2 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && ur=$PWD && ` + rexGuard + ` && d=".utena/opencode/$n" && mkdir -p "$d/plugin" && printf '%s\n' '` + OpenCodeIdentity + `' > "$d/plugin/identity.js" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_CONTENT="{\"plugin\":[\"file://$PWD/$d/plugin/identity.js\"]}" exec opencode --standalone "$@"`
+var opencodeScript = `cd "$HOME/utena/workspaces/$1" && w=$1 && n=$2 && m=$3 && shift 3 && export UTENA_WORKSPACE=$w UTENA_AGENT=$n && ur=$PWD && ` + rexGuard + ` && d=".utena/opencode/$n" && mkdir -p "$d/plugin" && printf '%s\n' '` + OpenCodeIdentity + `' > "$d/plugin/identity.js" && OPENCODE_DB="$PWD/$d/opencode.db" OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_CONTENT="{\"plugin\":[\"file://$PWD/$d/plugin/identity.js\"]${m:+,\"model\":\"$m\"}}" exec opencode --standalone "$@"`
 
 // Local is what only this machine knows: the home directory, where a Claude conversation file is.
 type Local struct {
@@ -42,13 +43,14 @@ func (OpenCode) NewID() string {
 	return "ses_" + hex.EncodeToString(b[:])
 }
 
+// args are WS, NAME and the model (empty for none) for the script, then the program's arguments. The 2.x
+// TUI has no -m: the model is the "model" key of the config the script hands to OpenCode.
 func (OpenCode) args(ws, name string, opts LaunchOptions, lead ...string) []string {
-	args := append([]string{ws, name}, lead...)
-	if opts.Model != "" {
-		args = append(args, "-m", opts.Model)
-	}
+	args := append([]string{ws, name, opts.Model}, lead...)
 	return append(args, opts.Args...)
 }
+
+var modelPattern = regexp.MustCompile("^[A-Za-z0-9._:/@+-]+$")
 
 func (o OpenCode) Launch(ws, name, prompt, id string, opts LaunchOptions) (string, []string) {
 	lead := []string{"--session", id}
@@ -68,6 +70,9 @@ func (o OpenCode) Resume(ws, name, id string, opts LaunchOptions) (string, []str
 }
 
 func (OpenCode) CheckOptions(opts LaunchOptions) error {
+	if opts.Model != "" && !modelPattern.MatchString(opts.Model) {
+		return usageError("--model %q for kind opencode may only hold letters, digits and . _ : / @ + -", opts.Model)
+	}
 	for _, arg := range opts.Args {
 		for _, flag := range []string{"--session", "-s"} {
 			if arg == flag || strings.HasPrefix(arg, flag+"=") {

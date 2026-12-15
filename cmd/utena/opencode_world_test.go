@@ -20,11 +20,11 @@ var ocSessionID = regexp.MustCompile("^ses_[0-9a-f]{32}$")
 // withoutSession checks the --session argument of an OpenCode launch and replaces its id with "ID".
 func withoutSession(t *testing.T, tail []string) []string {
 	t.Helper()
-	require.Greater(t, len(tail), 4, "tail %q", tail)
-	equal(t, "--session", tail[3])
-	require.Regexp(t, ocSessionID, tail[4])
+	require.Greater(t, len(tail), 5, "tail %q", tail)
+	equal(t, "--session", tail[4])
+	require.Regexp(t, ocSessionID, tail[5])
 	out := slices.Clone(tail)
-	out[4] = "ID"
+	out[5] = "ID"
 	return out
 }
 

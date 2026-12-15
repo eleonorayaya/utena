@@ -150,7 +150,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 				if kind == "claude" {
 					equal(t, []string{"sh", "demo", "agent1", ""}, run[len(run)-5:len(run)-1])
 				} else {
-					equal(t, []string{"sh", "demo", "agent1", "--session", "ID"}, withoutSession(t, runTail(t, run)))
+					equal(t, []string{"sh", "demo", "agent1", "", "--session", "ID"}, withoutSession(t, runTail(t, run)))
 				}
 				equal(t, []string(nil), w.sent())
 			},
@@ -168,7 +168,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 					equal(t, []string{"sh", "demo", "agent1", prompt}, run[len(run)-5:len(run)-1])
 					return
 				}
-				equal(t, []string{"sh", "demo", "agent1", "--session", "ID", "--prompt", prompt}, withoutSession(t, runTail(t, run)))
+				equal(t, []string{"sh", "demo", "agent1", "", "--session", "ID", "--prompt", prompt}, withoutSession(t, runTail(t, run)))
 				equal(t, []string(nil), w.sent())
 			},
 		},
@@ -327,7 +327,7 @@ func TestAgentRunOpenCode_LaunchScriptAndArguments(t *testing.T) {
 	run := paneRun(runner)
 	script := run[slices.Index(run, "-c")+1]
 	equal(t, wantOpenCodeScript, script)
-	equal(t, []string{"sh", "demo", "agent1", "--session", "ID", "--prompt", "reply"}, withoutSession(t, runTail(t, run)))
+	equal(t, []string{"sh", "demo", "agent1", "", "--session", "ID", "--prompt", "reply"}, withoutSession(t, runTail(t, run)))
 	if !strings.HasSuffix(script, `exec opencode --standalone "$@"`) || !strings.Contains(script, "OPENCODE_DISABLE_PROJECT_CONFIG=1") {
 		t.Errorf("script %q", script)
 	}
@@ -346,9 +346,9 @@ func TestAgentRunOpenCode_AFreshSessionIdAtEveryLaunch(t *testing.T) {
 		code, _, stderr := runAgentCLI(t, runner, longLimit, "--kind", "opencode", "demo.agent1")
 		equal(t, 0, code, stderr)
 		tail := runTail(t, paneRun(runner))
-		equal(t, 5, len(tail), "no --prompt without a prompt")
-		seen[withoutSession(t, tail)[4]] = true
-		seen[tail[4]] = true
+		equal(t, 6, len(tail), "no --prompt without a prompt")
+		seen[withoutSession(t, tail)[5]] = true
+		seen[tail[5]] = true
 	}
 	equal(t, 4, len(seen), "ID and three different session ids")
 }
@@ -383,7 +383,7 @@ func TestAgentRunOpenCode_ThePaneClosingDuringReadyFailsAtOnce(t *testing.T) {
 	w.proc.Push(closedEvent(paneID))
 	code, _, stderr := runAgentCLI(t, w.runner(), longLimit, "--kind", "opencode", "demo.agent1", "reply")
 	equal(t, 4, code)
-	equal(t, "utena: ready: follow events: the pane closed or its program exited (pane agent1, "+paneID+", was left running)\n", stderr)
+	equal(t, "utena: ready: the pane closed or its program exited (pane agent1, "+paneID+", was left running)\n", stderr)
 }
 
 func TestAgentRunOpenCode_RefusesAPassThroughSession(t *testing.T) {
@@ -399,6 +399,19 @@ func TestAgentRunOpenCode_RefusesAPassThroughSession(t *testing.T) {
 		require.Contains(t, stderr, "is set by utena and can't be passed to kind opencode")
 		equal(t, 0, len(runner.Calls()), extra)
 		require.Empty(t, rw.agentRows())
+	}
+}
+
+func TestAgentRunOpenCode_AModelWithShellOrJSONCharactersExitsTwoWithoutCallingRex(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{`a/b"c`, "a b", "a$(x)", "a;b"} {
+		rw := newUtenaWorld(t, "", "demo")
+		runner := newWorld().runner()
+		code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--kind", "opencode", "--model", model, "demo.agent1")
+		equal(t, 2, code, model)
+		require.Contains(t, stderr, "may only hold letters, digits")
+		equal(t, 0, len(runner.Calls()), model)
 	}
 }
 
