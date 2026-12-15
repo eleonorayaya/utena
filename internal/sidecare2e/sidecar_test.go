@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -123,9 +123,7 @@ func TestServerBD_EndToEnd_TheSidecarWaitsForADoltStartedAfterIt(t *testing.T) {
 	out, err := build.CombinedOutput()
 	require.NoError(t, err, string(out))
 
-	t.Cleanup(func() {
-		_ = exec.Command("pkill", "-f", "db-proxy-child --root "+regexp.QuoteMeta(base)).Run()
-	})
+	testsupport.StopBDProxies(t, base)
 
 	startDolt := func(dataDir string, port int) *e2eProc {
 		require.NoError(t, os.MkdirAll(dataDir, 0o700))
