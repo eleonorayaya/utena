@@ -83,9 +83,13 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 	defer stream.Close()
 
 	script, scriptArgs := kind.Launch(ws, name, prompt, conversation, opts)
-	id, err := s.client.RunPane(ctx, target, name, script, scriptArgs)
+	id, window, err := s.client.RunPaneWindow(ctx, target, name, script, scriptArgs)
 	if err != nil {
 		return "", nil, undo(classifyStep("start", err))
+	}
+	if window != "" {
+		// The tab's name is cosmetic: a failed rename must not fail an agent that is running.
+		_ = s.client.RenameWindow(ctx, target, window, name)
 	}
 
 	waitCtx, cancel := context.WithTimeout(ctx, s.limit)
@@ -193,7 +197,7 @@ func hasSession(sessions []rex.Session, label string) bool {
 	return false
 }
 
-// preparePane checks that workspace ws is running and has no pane labelled label, and returns its target.
+// preparePane checks that workspace ws is running (starting it if it is not) and has no pane labelled label, and returns its target.
 func (s *Service) preparePane(ctx context.Context, server, ws, label string) (rex.Target, error) {
 	if !namePattern.MatchString(ws) {
 		return rex.Target{}, usageError("WS %q must match %s", ws, namePattern)
@@ -208,7 +212,14 @@ func (s *Service) preparePane(ctx context.Context, server, ws, label string) (re
 		return rex.Target{}, classifyStep("list", err)
 	}
 	if !hasSession(sessions, ws) {
-		return rex.Target{}, &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
+		// A stopped workspace is started first; a failed start is the command's error.
+		if _, err := s.Start(ctx, rex.Target{Server: server}, ws); err != nil {
+			var resume *ResumeError
+			if errors.As(err, &resume) {
+				return rex.Target{}, &Error{Code: ExitRex, Err: fmt.Errorf("start: workspace %s: %w", ws, err)}
+			}
+			return rex.Target{}, err
+		}
 	}
 	blocks, err := s.client.ListBlocks(ctx, target)
 	if err != nil {

@@ -27,7 +27,7 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims *claimHoo
 	var tags []string
 	c := &cobra.Command{
 		Use:   "new [--kind claude|opencode] [--model MODEL] [--tag TAG]... [--task ID] [--no-wait] WS.NAME [PROMPT] [-- ARG...]",
-		Short: "Start a coding agent in a running workspace; with a PROMPT, wait until its turn ends, it is blocked or stuck",
+		Short: "Start a coding agent, first starting the workspace if it is stopped; with a PROMPT, wait until its turn ends, it is blocked or stuck",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if n := positionalCount(cmd, args); n < 1 || n > 2 {
 				return errors.New("WS.NAME and at most one PROMPT are required")

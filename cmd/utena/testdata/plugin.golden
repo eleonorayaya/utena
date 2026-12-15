@@ -1,9 +1,9 @@
-version: 1.5.2
+version: 1.5.4
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.5.2",
+  "version": "1.5.4",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -140,7 +140,7 @@ Machine setup is the user's job; if a command fails for lack of it, tell them: `
 
 Every repo change, small ones too, goes through a utena workspace: never `git worktree add`, a scratch clone, or someone's own clone. Not in `utena repo ls`: ask the person to add it. Else use a workspace with the repo (step 2) or make one:
 
-One workspace per goal, named after it:
+One workspace per goal, named after it; more for parallel tasks on a repo or independent work:
 1. `utena workspace new WS` (no repo), or `utena workspace new WS REPO [--branch BRANCH] [--base BASE]` to check a repo out; `--host HOST` names a host. It prints the docs path.
 2. More repos later: `utena workspace checkout WS REPO [--branch BRANCH] [--base BASE]`. REPO is a known repo name or a git URL; write the same URL the same way each time (else exit 4 "already used for another URL").
 3. `utena workspace start WS` (exit 1: already running; exit 3: no row yet, run `workspace new`).
@@ -211,7 +211,7 @@ If `utena` is not found, it is not installed: tell the user, and stop.
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.4.0",
+  "version": "1.4.2",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -240,7 +240,8 @@ description: How the facilitator starts the leads of a team of agents, one per g
 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
-- Start one lead per goal and give it the goal. Do not do the goal's work yourself.
+- Start one lead per goal and give it the goal by assigning it the goal (the `utena:agents` skill says how), which gives it create and work under the goal. Never hand-grant manage or work instead. Do not do the goal's work yourself.
+- Small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with a single agent, not a lead or an existing workspace. Reuse a workspace only for work that continues its goal.
 - Wait on every lead you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the lead, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
 - Shape the work as the team skill says: a goal for each piece the person asked for, a task per PR under it, steps as ordered subtasks, review by done with a reviewer, description and acceptance criteria for requirements and acceptance, notes only decisions and later feedback. No READY TO MERGE notes.
 - A goal is never sent to the person for approval; what needs the person is a task with the person as its approver.
@@ -271,7 +272,12 @@ description: How the lead of a team of agents splits a goal into tasks, runs the
 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
-- Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
+- Own the goal end to end: plan the tasks, open the workspaces the parallel work needs, start and stop your own agents in them, decide from the goal's description and acceptance criteria, merge reviewed PRs with green CI, reinstall, check on the live server, and clean up. Go to the facilitator or the person only for a decision you can't make from the goal, an approval, or a refusal you must not work around.
+- You are started by being assigned the goal, which gives you create and work under it; never hand-grant yourself manage or work.- Assign each task you create to the agent that will do it before you tell that agent about it. An agent can take only what is assigned to it.
+- Before you split a goal, decide whether it needs a planning pass. It does when several tasks will share code (structure, components, patterns, APIs, data model) or the goal's approach is open. Then the first task is a short plan or structure proposal, written by a designer and reviewed before anything is built. If the tasks share nothing and the approach is clear, skip it.
+- Shared foundations (the structure, components, keymap, patterns or API the pieces build on) are their own tasks, ordered before the pieces that use them after them. Start parallel work only on top of finished foundations, never beside them. Parallel tasks that each change or invent the shared part end up with conflicting versions of it.
+- Small independent work (one PR that doesn't depend on this goal's branch or agents) gets a new workspace with a single agent, not an idle agent or an old workspace. Reuse a workspace only for work that continues its goal.
+- A workspace belongs to one goal, and a goal can have several. Give each parallel task on the same repo its own workspace (its own checkout and branch), not agents side by side in one workspace.
 - Run independent tasks in parallel. A task that touches the same files as another is blocked by it.
 - Wait on every agent you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the agent, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
 - Set both fields on every task you create: its description holds what is specific to that task (what it is, what it needs, where to build, the completion note) and its acceptance holds its acceptance criteria. Never copy the goal's requirements into them; they stay on the goal, and the implementer reads them through the task's linked items. Notes are for decisions and feedback that come later, never requirements or acceptance criteria.
@@ -311,6 +317,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 
 - **Facilitator**: starts the leads, one per goal, and waits on them. It does not do the work itself.
 - **Lead**: is assigned the goal. Splits it into tasks, starts the agents, gives each its task by assigning it to that agent before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
+- **Single agent**: small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with one agent, which may build, self-check and merge the PR without a separate reviewer when the person asked for it that way.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task: approves it, or sends it back with what to change.
 - **Designer**: writes a short spec, only for a change that needs design.
@@ -318,16 +325,19 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 ## How a change runs
 
 1. The lead creates each task with both fields set: its description (what it is and what it needs: where to build, the completion note) and its acceptance criteria. Requirements are written once, in the description and acceptance of the item that owns them (the goal). The spec and the person's answers go on the spec task, the answers as a note when the spec is approved. A task does not copy them: whoever takes it reads the task with its linked items, which include the goal, its parents and what it depends on.
-2. If the change needs design, a designer's spec comes first and is attached to the task. The person approves it, or the reviewer does when the person has delegated that on the goal. Then it goes to the implementer.
-3. The reviewer is the reviewer of the implementer's task. The implementer builds, attaches what it made and marks the task done, which needs review. The reviewer checks the work against the task's acceptance criteria and approves it, or sends it back quoting the unmet part. Approval is on tasks only: a goal is never sent to the person or the reviewer for approval. When every task of a goal is closed, the lead either adds a task or marks the goal done, which closes it. A task the person is to approve is created with the person as its approver.
-4. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.
-5. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
+2. Before the lead splits a goal, it decides whether the goal needs a planning pass: when several tasks will share code (structure, components, patterns, APIs, data model) or the approach is open, the first task is a short plan or structure proposal by a designer, reviewed before building. Shared foundations are their own tasks, ordered before the pieces that use them, and parallel work starts only on top of them.
+3. If the change needs design, a designer's spec comes first and is attached to the task. The person approves it, or the reviewer does when the person has delegated that on the goal. Then it goes to the implementer.
+4. The reviewer is the reviewer of the implementer's task. The implementer builds, attaches what it made and marks the task done, which needs review. The reviewer checks the work against the task's acceptance criteria and approves it, or sends it back quoting the unmet part. Approval is on tasks only: a goal is never sent to the person or the reviewer for approval. When every task of a goal is closed, the lead either adds a task or marks the goal done, which closes it. A task the person is to approve is created with the person as its approver.
+5. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.
+6. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
 A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open its acceptance criteria. Anything else goes straight to an implementer.
 
 ## Changing a repo
 
 Every change to a repo goes through a utena workspace, for every role, including a small change the facilitator or a lead makes itself: use a workspace that has the repo checked out, or add a checkout to one. Never use `git worktree add`, a scratch clone, or edit a clone someone else works in. If the repo is not one utena knows, ask the person to add it.
+
+A workspace belongs to one goal, and a goal can have several workspaces. Parallel tasks on the same repo each get their own workspace, with its own checkout and branch.
 
 ## Waiting on agents
 

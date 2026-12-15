@@ -87,13 +87,3 @@ func paused(it api.WorkItem, known map[string]api.WorkItem) bool {
 	_, ok := pauseGate(it, known)
 	return ok
 }
-
-// pauseReason is the title of the open pause the item waits on, among the gates the list carries.
-func pauseReason(it api.WorkItem, pauses map[string]api.WorkItem) string {
-	for _, id := range it.After {
-		if g, ok := pauses[id]; ok {
-			return g.Title
-		}
-	}
-	return ""
-}

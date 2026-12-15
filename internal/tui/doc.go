@@ -1,5 +1,5 @@
 // Package tui is the new utena terminal UI: a frame (header, one centred reading column, key bar and a ?
-// overlay) that pages plug into. The old TUI in cmd/utena stays until the cutover.
+// overlay) that pages plug into.
 //
 // # Components
 //

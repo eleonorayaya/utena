@@ -57,11 +57,14 @@ func (s *Service) finalMessage(ctx context.Context, server, ws, name string) str
 	return ""
 }
 
-// lastClaudeReply is the text of the last assistant entry of a Claude conversation file (one JSON
-// object per line) that has text in it, looking back only to the last prompt: a user entry that is
-// not a tool result. A turn that ended without text has no reply.
+// lastClaudeReply is the final message of the last turn of a Claude conversation file (one JSON
+// object per line): the text of the assistant entries after the last user entry (a prompt or a tool
+// result) and after the last entry that calls a tool. Claude Code writes one entry per content block,
+// so the final message can span several entries. A turn whose last assistant entry calls a tool has
+// not ended on text: a sentence before the call is mid-turn, so there is no reply.
 func lastClaudeReply(transcript string) string {
 	lines := strings.Split(transcript, "\n")
+	var parts []string
 	for i := len(lines) - 1; i >= 0; i-- {
 		var entry struct {
 			Type    string `json:"type"`
@@ -72,8 +75,8 @@ func lastClaudeReply(transcript string) string {
 		if json.Unmarshal([]byte(lines[i]), &entry) != nil {
 			continue
 		}
-		if entry.Type == "user" && !isToolResult(entry.Message.Content) {
-			return ""
+		if entry.Type == "user" {
+			break
 		}
 		if entry.Type != "assistant" {
 			continue
@@ -86,30 +89,33 @@ func lastClaudeReply(transcript string) string {
 			continue
 		}
 		var texts []string
+		toolCall := false
 		for _, b := range blocks {
-			if b.Type == "text" && strings.TrimSpace(b.Text) != "" {
+			switch {
+			case b.Type == "tool_use":
+				toolCall = true
+			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
 				texts = append(texts, b.Text)
 			}
 		}
+		if toolCall && !endsOnText(blocks) {
+			if len(parts) == 0 {
+				return ""
+			}
+			break
+		}
 		if len(texts) > 0 {
-			return strings.TrimSpace(strings.Join(texts, "\n\n"))
+			parts = append([]string{strings.Join(texts, "\n\n")}, parts...)
 		}
 	}
-	return ""
+	return strings.TrimSpace(strings.Join(parts, "\n\n"))
 }
 
-// isToolResult reports whether a user entry's content is the result of a tool call, not a prompt.
-func isToolResult(content json.RawMessage) bool {
-	var blocks []struct {
-		Type string `json:"type"`
-	}
-	if json.Unmarshal(content, &blocks) != nil {
-		return false
-	}
-	for _, b := range blocks {
-		if b.Type == "tool_result" {
-			return true
-		}
-	}
-	return false
+// endsOnText reports whether the last content block is text.
+func endsOnText(blocks []struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+},
+) bool {
+	return len(blocks) > 0 && blocks[len(blocks)-1].Type == "text"
 }

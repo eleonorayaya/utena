@@ -491,7 +491,7 @@ func TestAgentRun_AWorkspaceWithNoRowExitsThreeAndStartsNothing(t *testing.T) {
 	}
 }
 
-func TestAgentRun_AWorkspaceThatIsNotRunningExitsThreeBeforeTheUtenaServerIsRead(t *testing.T) {
+func TestAgentRun_AStoppedWorkspaceThatIsNotOnTheUtenaServerExitsThreeWithTheStartError(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld()
@@ -499,7 +499,7 @@ func TestAgentRun_AWorkspaceThatIsNotRunningExitsThreeBeforeTheUtenaServerIsRead
 	rw := newUtenaWorld(t, "")
 	code, _, stderr := runWithUtena(t, rw, w.runner(), &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "demo.agent1")
 	equal(t, 3, code)
-	equal(t, "utena: list: workspace demo is not running\n", stderr)
+	equal(t, "utena: server: workspace demo is not on the utena server; run workspace new demo to add it\n", stderr)
 }
 
 func TestAgentRun_AUtenaServerThatIsDownExitsFourAndStartsNothing(t *testing.T) {
