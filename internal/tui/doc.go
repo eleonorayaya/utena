@@ -26,8 +26,9 @@
 //
 // A store is a value the frame holds. Its methods return the new store and the tea.Cmd that calls the server
 // (Refresh); each call answers with one message (work.Listed), which the store's Update applies in a plain switch.
-// The frame gives each store its own messages (work.Identified, Listed, Polled; toasts.Toast, and every key press,
-// which clears the toasts). One refresh is one call; no optimistic updates.
+// The frame gives each store its own messages (work.Identified, Listed, Polled, Approved; toasts.Toast, and every
+// key press, which clears the toasts); a failed approve it hands to the toasts store as a toasts.Toast. One refresh
+// is one call; no optimistic updates.
 //
 // # A page
 //
