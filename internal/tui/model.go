@@ -10,7 +10,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
+	"github.com/eleonorayaya/utena/internal/tui/components/toast"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -37,8 +39,10 @@ type Model struct {
 	height   int
 	pages    []common.Page
 	work     work.Store
+	toasts   toasts.Store
 	keys     GlobalKeys
 	header   header.Model
+	toast    toast.Model
 	keybar   keybar.Model
 	overlays []common.Overlay
 	warning  string
@@ -70,13 +74,20 @@ func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 // Init asks the terminal for its background so auto themes pick light or dark, and starts the work store.
 func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.work.Init()) }
 
-// Update gives the work store its messages, handles the frame's messages and keys, and hands the rest to the page.
+// Update gives the stores their messages (a key press also clears the toasts), handles the frame's messages and
+// keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg.(type) {
 	case work.Identified, work.Listed, work.Polled:
 		var cmd tea.Cmd
 		m.work, cmd = m.work.Update(msg)
 		return m, cmd
+	case toasts.Toast:
+		var cmd tea.Cmd
+		m.toasts, cmd = m.toasts.Update(msg)
+		return m, cmd
+	case tea.KeyPressMsg:
+		m.toasts, _ = m.toasts.Update(msg)
 	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -111,12 +122,13 @@ func (m *Model) bodySize() tea.WindowSizeMsg {
 	return tea.WindowSizeMsg{Width: ColumnWidth(m.width), Height: BodyHeight(m.height)}
 }
 
-// resize tells every part of the frame how much room it has: the one-line header and key bar, and the pages
+// resize tells every part of the frame how much room it has: the one-line header, toast and key bar, and the pages
 // and overlays with the chrome taken off.
 func (m *Model) resize() tea.Cmd {
 	col := ColumnWidth(m.width)
 	line := tea.WindowSizeMsg{Width: col, Height: 1}
 	m.header, _ = m.header.Update(line)
+	m.toast, _ = m.toast.Update(line)
 	m.keybar, _ = m.keybar.Update(line)
 	body := m.bodySize()
 	var cmds []tea.Cmd
@@ -193,7 +205,7 @@ func (m *Model) render() string {
 		body = m.page().View(common.Context{Theme: m.theme})
 		keys = m.keybar.View(m.theme, m.page().Keys(), m.keys)
 	}
-	out := []string{head, "", fitHeight(body, BodyHeight(h)), "", keys}
+	out := []string{head, "", fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {
 		out = []string{head}
 	}

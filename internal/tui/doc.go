@@ -4,8 +4,9 @@
 //
 //	tui              the frame: sizes every part, holds the page stack, the overlays and the stores
 //	store/work       the work items store; the header count is work.NeedYou
+//	store/toasts     what to tell the person; a component or page dispatches a toasts.Toast as a command
 //	common           Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between frame and pages
-//	components/<n>   a piece of screen used in more than one place (header, keybar)
+//	components/<n>   a piece of screen used in more than one place (header, toast, keybar)
 //	dialogs/<n>      an overlay (help, the ? keys)
 //	theme            colour roles; the only colour literals
 //	keymap           keys as key.Binding values; no key string is compared inline
@@ -25,7 +26,8 @@
 //
 // A store is a value the frame holds. Its methods return the new store and the tea.Cmd that calls the server
 // (Refresh); each call answers with one message (work.Listed), which the store's Update applies in a plain switch.
-// The frame gives the store its own messages (Identified, Listed, Polled). One refresh is one call; no optimistic updates.
+// The frame gives each store its own messages (work.Identified, Listed, Polled; toasts.Toast, and every key press,
+// which clears the toasts). One refresh is one call; no optimistic updates.
 //
 // # A page
 //

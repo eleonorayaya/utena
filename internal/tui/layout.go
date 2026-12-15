@@ -9,7 +9,8 @@ import (
 const (
 	maxColumn = 100
 	minColumn = 20
-	// chromeLines are the header, the blank line under it, the blank line above the key bar and the key bar.
+	// chromeLines are the header, the blank line under it, the toast line above the key bar (blank without a
+	// toast) and the key bar.
 	chromeLines = 4
 )
 
