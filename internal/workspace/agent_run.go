@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 
@@ -25,10 +24,6 @@ func (e *AssignRefused) Unwrap() error { return e.Err }
 // pane then fails to start, the assignment is released through claims before the row is forgotten.
 func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task string, kind Kind, opts LaunchOptions, tags []string, claims Claims, follow *FollowOptions) (string, *Turn, error) {
 	if err := kind.CheckOptions(opts); err != nil {
-		return "", nil, err
-	}
-	kind, err := s.bind(ctx, kind, server)
-	if err != nil {
 		return "", nil, err
 	}
 	target, err := s.preparePane(ctx, server, ws, name)
@@ -94,19 +89,14 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 
 	waitCtx, cancel := context.WithTimeout(ctx, s.limit)
 	defer cancel()
-	pane := Pane{Target: target, ID: id, Events: stream, Prompt: prompt}
+	pane := Pane{Target: target, ID: id, Events: stream}
 	if err := kind.Ready(waitCtx, s.client, pane); err != nil {
 		return "", nil, readyError(ctx, waitCtx, name, id, err)
 	}
-	var wait time.Duration
-	if prompt != "" {
-		wait = sessionWait
-	}
-	s.recordSession(ctx, kind, ws, name, wait)
 	if follow == nil || refused != nil {
 		return name, nil, refused
 	}
-	turn, err := s.followNew(ctx, ws, name, kind, agentPane{target: target, id: id, stream: stream}, *follow)
+	turn, err := s.followNew(ctx, ws, name, agentPane{target: target, id: id, stream: stream}, *follow)
 	if err != nil {
 		return name, nil, err
 	}
@@ -115,21 +105,15 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 
 // followNew follows the turn the launch prompt started, on the stream RunAgent subscribed before it
 // started the pane.
-func (s *Service) followNew(parent context.Context, ws, name string, kind Kind, pane agentPane, opts FollowOptions) (Turn, error) {
+func (s *Service) followNew(parent context.Context, ws, name string, pane agentPane, opts FollowOptions) (Turn, error) {
 	opts.Stuck = s.stuckAfter()
 	f := &follower{svc: s, parent: parent, ctx: parent, opts: opts, pane: pane, typed: "yes"}
-	var turn Turn
-	var err error
-	if kind.Name() == "opencode" {
-		turn, err = f.followNewOpenCode(ws, name)
-	} else {
-		turn, err = f.followNewClaude()
-	}
+	turn, err := f.followNewTurn()
 	turn.Typed = ""
 	return s.withReply(parent, pane.target.Server, ws, name, turn, err)
 }
 
-func (f *follower) followNewClaude() (Turn, error) {
+func (f *follower) followNewTurn() (Turn, error) {
 	records, err := f.svc.client.ProgramStatus(f.ctx, f.pane.target, f.pane.id)
 	if err != nil {
 		return Turn{}, classifyStep("status", err)
@@ -146,21 +130,6 @@ func (f *follower) followNewClaude() (Turn, error) {
 		return f.follow(true)
 	}
 	return turnOf(root)
-}
-
-func (f *follower) followNewOpenCode(ws, name string) (Turn, error) {
-	fd, err := f.startFeed(ws, name)
-	if err != nil {
-		return Turn{}, err
-	}
-	defer fd.stop()
-	switch fd.initial.State {
-	case "working":
-		return f.feedFollow(fd, false)
-	case "idle":
-		return f.feedFollow(fd, true)
-	}
-	return feedTurn(fd.initial), nil
 }
 
 func (s *Service) undoRecord(ctx context.Context, target rex.Target, ws, name string, cause error) error {

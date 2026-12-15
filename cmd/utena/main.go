@@ -21,7 +21,6 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
-	"github.com/eleonorayaya/utena/internal/opencode"
 	"github.com/eleonorayaya/utena/internal/osfiles"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -124,7 +123,7 @@ func main() {
 	client := rex.NewClient(rex.NewExec(rexBinary(os.LookupEnv)))
 	utena := newUtenaClient(osEnvironment(nil))
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localOpenCode()), rex: client, utena: utena})
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localHome()), rex: client, utena: utena})
 	stop()
 	os.Exit(code)
 }
@@ -138,9 +137,9 @@ func rexBinary(lookup func(string) (string, bool)) string {
 	return "rex"
 }
 
-func localOpenCode() workspace.Local {
+func localHome() workspace.Local {
 	home, _ := os.UserHomeDir()
-	return workspace.Local{Feed: opencode.NewClient(&http.Client{}, opencodeTimeout), Home: home}
+	return workspace.Local{Home: home}
 }
 
 func newUtenaClient(env environment) *api.Client {
@@ -179,8 +178,7 @@ func randomSuffix() string {
 }
 
 const (
-	readyLimit      = 30 * time.Second
-	opencodeTimeout = 10 * time.Second
+	readyLimit = 30 * time.Second
 )
 
 type exitCodeError struct{ code int }

@@ -71,7 +71,7 @@ func launchersFor(agent string) []launcher {
 	opts := workspace.LaunchOptions{}
 	cs, ca := workspace.Claude{}.Launch("demo", agent, "", "conv", opts)
 	rs, ra := workspace.Claude{}.Resume("demo", agent, "conv", opts)
-	os, oa := workspace.OpenCode{Port: 4100}.Launch("demo", agent, "", "", opts)
+	os, oa := workspace.OpenCode{}.Launch("demo", agent, "", "ses_1", opts)
 	return []launcher{{"claude launch", cs, ca}, {"claude resume", rs, ra}, {"opencode launch", os, oa}}
 }
 

@@ -204,8 +204,8 @@ func (s *Service) CreateAgent(ctx context.Context, workspace string, req api.Cre
 		return api.Agent{}, err
 	}
 	a := model.Agent{WorkspaceID: w.ID, Name: req.Name, Kind: req.Kind, ConversationID: req.ConversationID, Launch: launch}
-	if req.Kind == "claude" && req.ConversationID != nil {
-		a.SessionID = *req.ConversationID // the launch passes it as --session-id
+	if req.ConversationID != nil {
+		a.SessionID = *req.ConversationID // the launch passes it as --session-id (claude) or --session (opencode)
 	}
 	if err := s.store.CreateAgent(ctx, &a, tags); err != nil {
 		switch {

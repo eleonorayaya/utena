@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -13,7 +14,6 @@ type Pane struct {
 	Target rex.Target
 	ID     string
 	Events *rex.Stream
-	Prompt string
 }
 
 type LaunchOptions struct {
@@ -98,6 +98,9 @@ func (f *rootFeed) next(ctx context.Context) (rex.Record, error) {
 		event, err := f.pane.Events.Next(ctx)
 		if err != nil {
 			return rex.Record{}, fmt.Errorf("follow events: %w", err)
+		}
+		if event.BlockID == f.pane.ID && (event.Kind == rex.KindBlockClosed || event.Kind == rex.KindChildExited) {
+			return rex.Record{}, errors.New("the pane closed or its program exited")
 		}
 		if event.Kind != rex.KindStatusChanged || event.BlockID != f.pane.ID || !rex.IsRoot(event.StatusID) {
 			continue

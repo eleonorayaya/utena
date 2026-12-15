@@ -163,14 +163,6 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 	f := &follower{svc: s, parent: parent, ctx: ctx, opts: opts}
 	f.typed = "no"
 
-	kind, err := s.rowKind(ctx, ws, name)
-	if err != nil {
-		return Turn{}, err
-	}
-	if kind == "opencode" && server != "" {
-		return Turn{}, usageError("kind opencode runs on this machine only, and the workspace is on another host")
-	}
-
 	session, err := s.workspaceSession(ctx, server, ws)
 	if err != nil {
 		return Turn{}, err
@@ -204,11 +196,6 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 		return Turn{}, err
 	}
 	stream.Discard()
-
-	if kind == "opencode" {
-		f.pane = agentPane{target: target, id: id, stream: stream}
-		return f.followOpenCode(ws, name, prompt)
-	}
 
 	records, err := s.client.ProgramStatus(ctx, target, id)
 	if err != nil {

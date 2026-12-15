@@ -440,7 +440,11 @@ func TestAgentRun_WritesTheRowBeforeThePane(t *testing.T) {
 			}
 			equal(t, "demo/agent1:claude:"+id+":{}", rows[0], "the id in the row is the id in the run call")
 		} else {
-			equal(t, "demo/agent1:opencode:<null>:{}", rows[0], "an OpenCode row has a NULL conversation id")
+			id := runTail(t, pane)[4]
+			if !ocSessionID.MatchString(id) {
+				t.Errorf("session id %q", id)
+			}
+			equal(t, "demo/agent1:opencode:"+id+":{}", rows[0], "the id in the row is the id in the run call")
 		}
 	}
 }
@@ -638,11 +642,11 @@ func TestWorkspaceStart_ResumesEachRecordInNameOrderWithItsKindsScript(t *testin
 	}
 	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "c1", "--focus=false", "--json", "--", "sh", "-c", wantClaudeResume, "sh", "demo", "c1", claudeID}, runs[0])
 	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "k1", "--focus=false", "--json", "--", "sh", "-c", wantOpenCodeScript}, runs[1][:12])
-	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue"}, withoutPort(t, runs[1][12:]))
+	equal(t, []string{"sh", "demo", "k1", "--continue"}, runs[1][12:])
 	if strings.Contains(wantClaudeResume, "exec") || strings.Index(wantClaudeResume, "--resume") > strings.Index(wantClaudeResume, "--session-id") {
 		t.Errorf("resume script %q", wantClaudeResume)
 	}
-	equal(t, []string{"capture"}, w.log, "only OpenCode is read from the screen, and nothing is sent")
+	equal(t, []string(nil), w.log, "nothing is read from a screen or sent")
 	equal(t, []string{"script:trust"}, w.operations())
 }
 

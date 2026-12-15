@@ -35,13 +35,6 @@ func (s *Service) finalMessage(ctx context.Context, server, ws, name string) str
 			continue
 		}
 		switch agent.Kind {
-		case "opencode":
-			port, err := s.readPort(ctx, path.Join(s.local.Home, root, ws, ".utena", "opencode", name, "port"))
-			if err != nil || s.local.Feed == nil {
-				return ""
-			}
-			text, _ := s.local.Feed.LastReply(ctx, port)
-			return text
 		case "claude":
 			if agent.ConversationID == nil {
 				return ""
