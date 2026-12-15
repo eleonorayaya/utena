@@ -17,6 +17,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/news"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -145,6 +146,25 @@ func TestQuestionMarkOpensAndClosesTheOverlay(t *testing.T) {
 	send(m, "?")
 	send(m, "?")
 	assert.Empty(t, m.overlays)
+}
+
+func TestWOpensWhatsNewAndReadingItClearsTheHint(t *testing.T) {
+	var marked []string
+	m := sized(New(Options{Root: &testPage{}, NewsSeen: "old", MarkNewsSeen: func(id string) { marked = append(marked, id) }}), 100, 24)
+	assert.Contains(t, lines(m)[0], "what’s new")
+	cmd := send(m, "W")
+	require.NotNil(t, cmd)
+	cmd()
+	assert.Equal(t, []string{news.Notes.ID}, marked)
+	assert.Contains(t, strings.Join(lines(m), "\n"), news.Notes.Items[0][:20])
+	send(m, "esc")
+	assert.Empty(t, m.overlays)
+	assert.NotContains(t, lines(m)[0], "what’s new")
+}
+
+func TestTheHintStaysClearedWhenTheReleaseWasReadBefore(t *testing.T) {
+	m := sized(New(Options{Root: &testPage{}, NewsSeen: news.Notes.ID}), 100, 24)
+	assert.NotContains(t, lines(m)[0], "what’s new")
 }
 
 func TestQuitKeys(t *testing.T) {

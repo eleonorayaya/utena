@@ -12,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/toast"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/news"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -27,6 +28,10 @@ type Options struct {
 	Root common.Page
 	// Work is the server of the work store; with none, the store only applies the messages it is given.
 	Work work.Client
+	// NewsSeen is the ID of the What's new release the person last read; "" when none.
+	NewsSeen string
+	// MarkNewsSeen stores the ID of the release just read; nil keeps it only for this run.
+	MarkNewsSeen func(id string)
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the stack of overlays; it sends each
@@ -46,11 +51,12 @@ type Model struct {
 	keybar   keybar.Model
 	overlays []common.Overlay
 	warning  string
+	newsSeen string
 }
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, work: work.New(opts.Work), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, work: work.New(opts.Work), warning: opts.Warning, newsSeen: opts.NewsSeen, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root}
 	}
@@ -162,6 +168,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case key.Matches(msg, m.keys.Help):
 		m.openHelp()
 		return nil, true
+	case key.Matches(msg, m.keys.News):
+		return m.openNews(), true
 	case key.Matches(msg, m.keys.Quit):
 		return tea.Quit, true
 	}
@@ -186,6 +194,20 @@ func (m *Model) openHelp() {
 	m.overlays = append(m.overlays, o)
 }
 
+// openNews puts What's new on the stack and records that the release was read.
+func (m *Model) openNews() tea.Cmd {
+	o, _ := news.New(news.Notes, m.keys.NewsClose).Update(m.bodySize())
+	m.overlays = append(m.overlays, o)
+	m.newsSeen = news.Notes.ID
+	if m.opts.MarkNewsSeen == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		m.opts.MarkNewsSeen(news.Notes.ID)
+		return nil
+	}
+}
+
 // View draws header, body and key bar in the centred column.
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
@@ -199,7 +221,7 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	head := m.header.View(m.theme, m.page().Title(), m.work)
+	head := m.header.View(m.theme, m.page().Title(), m.work, m.newsSeen != news.Notes.ID)
 	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)

@@ -1,9 +1,11 @@
-// Package header is the top line: where you are on the left and "◆ N need you" on the right, shown only when
-// N is above 0. N is work.NeedYou of the work store it is given. The location truncates first.
+// Package header is the top line: where you are on the left; on the right "✦ what's new" while something is
+// unread and "◆ N need you" when N is above 0. N is work.NeedYou of the work store it is given. The location
+// truncates first.
 package header
 
 import (
 	"strconv"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -23,12 +25,16 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// View draws the location and the work store's need-you count, at most as wide as the last size it was given.
-func (m Model) View(t *theme.Theme, title string, w work.Store) string {
+// View draws the location, the what's-new hint when unread is set and the work store's need-you count, at most as
+// wide as the last size it was given.
+func (m Model) View(t *theme.Theme, title string, w work.Store, unread bool) string {
 	left := t.Bold(theme.RoleTextStrong).Render(title)
-	right := ""
-	if n := work.NeedYou(w); n > 0 {
-		right = t.Fg(theme.RoleNeeds).Render("◆") + t.Fg(theme.RoleTextSecondary).Render(" "+strconv.Itoa(n)+" need you")
+	var right []string
+	if unread {
+		right = append(right, t.Fg(theme.RoleNew).Render("✦")+t.Fg(theme.RoleTextSecondary).Render(" what’s new"))
 	}
-	return layout.Spread(left, right, m.width)
+	if n := work.NeedYou(w); n > 0 {
+		right = append(right, t.Fg(theme.RoleNeeds).Render("◆")+t.Fg(theme.RoleTextSecondary).Render(" "+strconv.Itoa(n)+" need you"))
+	}
+	return layout.Spread(left, strings.Join(right, "  "), m.width)
 }

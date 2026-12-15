@@ -11,6 +11,9 @@ type GlobalKeys struct {
 	// Help opens the ? overlay; HelpClose closes it.
 	Help      key.Binding
 	HelpClose key.Binding
+	// News opens What's new; NewsClose closes it.
+	News      key.Binding
+	NewsClose key.Binding
 	Quit      key.Binding
 	ForceQuit key.Binding
 }
@@ -20,6 +23,8 @@ func DefaultGlobalKeys() GlobalKeys {
 	return GlobalKeys{
 		Help:      keymap.Bind("?", "more", "?"),
 		HelpClose: keymap.Bind("?", "close", "?", "esc"),
+		News:      keymap.Bind("W", "what’s new", "W"),
+		NewsClose: keymap.Bind("W", "close", "W", "esc"),
 		Quit:      keymap.Bind("q", "quit", "q"),
 		ForceQuit: keymap.Bind("ctrl+c", "quit", "ctrl+c"),
 	}
@@ -32,5 +37,5 @@ func (g GlobalKeys) ShortHelp() []key.Binding { return []key.Binding{g.Help} }
 func (g GlobalKeys) FullHelp() [][]key.Binding {
 	help := g.Help
 	help.SetHelp("?", "show or hide all keys")
-	return [][]key.Binding{{help, g.Quit, g.ForceQuit}}
+	return [][]key.Binding{{help, g.News, g.Quit, g.ForceQuit}}
 }

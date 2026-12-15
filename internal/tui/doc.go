@@ -7,7 +7,7 @@
 //	store/toasts     what to tell the person; a component or page dispatches a toasts.Toast as a command
 //	common           Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between frame and pages
 //	components/<n>   a piece of screen used in more than one place (header, toast, keybar)
-//	dialogs/<n>      an overlay (help, the ? keys)
+//	dialogs/<n>      an overlay (help, the ? keys; news, What's new)
 //	theme            colour roles; the only colour literals
 //	keymap           keys as key.Binding values; no key string is compared inline
 //	layout, format   width arithmetic, text helpers
@@ -15,6 +15,9 @@
 //
 // theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap only; a
 // store imports api only.
+//
+// What's new: news.Notes is the release; the frame shows the header hint until Options.NewsSeen is its ID, and W opens
+// the overlay and calls Options.MarkNewsSeen. cmd/utena keeps that ID in a file in the cache dir; it is not a store.
 //
 // # Data
 //

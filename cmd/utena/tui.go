@@ -33,6 +33,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 	if path, err := config.ThemePath(env.lookup, env.userConfigDir); err == nil {
 		opts.Theme, opts.Warning = config.LoadTheme(path)
 	}
+	opts.NewsSeen, opts.MarkNewsSeen = newsSeen(env)
 	opts.NoColor = env.lookupValue("NO_COLOR") != ""
 	_, err := tea.NewProgram(tui.New(opts), tea.WithContext(cmd.Context())).Run()
 	switch {
