@@ -51,12 +51,11 @@ type Model struct {
 	keybar   keybar.Model
 	overlays []common.Overlay
 	warning  string
-	newsSeen string
 }
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, work: work.New(opts.Work), warning: opts.Warning, newsSeen: opts.NewsSeen, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, work: work.New(opts.Work), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root}
 	}
@@ -198,7 +197,7 @@ func (m *Model) openHelp() {
 func (m *Model) openNews() tea.Cmd {
 	o, _ := news.New(news.Notes, m.keys.NewsClose).Update(m.bodySize())
 	m.overlays = append(m.overlays, o)
-	m.newsSeen = news.Notes.ID
+	m.opts.NewsSeen = news.Notes.ID
 	if m.opts.MarkNewsSeen == nil {
 		return nil
 	}
@@ -221,7 +220,7 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	head := m.header.View(m.theme, m.page().Title(), m.work, m.newsSeen != news.Notes.ID)
+	head := m.header.View(m.theme, m.page().Title(), m.work, m.opts.NewsSeen)
 	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)

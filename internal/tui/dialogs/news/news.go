@@ -1,4 +1,4 @@
-// Package news is the What's new overlay: the changes in this build of the TUI, one per paragraph. It closes on
+// Package news is the What's new overlay: the changes in this build of the TUI, one per line. It closes on
 // its Close key.
 package news
 
@@ -7,10 +7,10 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -56,19 +56,12 @@ func (m Model) Update(msg tea.Msg) (common.Overlay, common.Action) {
 	return m, common.Action{}
 }
 
-// View draws the title and the items, each wrapped to the width with later lines indented under the text.
+// View draws the title and the items, each cut to the width.
 func (m Model) View(t *theme.Theme) string {
 	var b strings.Builder
 	b.WriteString(t.Bold(theme.RoleTextStrong).Render("What’s new") + "\n\n")
 	for _, item := range m.Release.Items {
-		lines := strings.Split(ansi.Wrap(item, max(m.width-2, 1), ""), "\n")
-		for i, l := range lines {
-			lead := "  "
-			if i == 0 {
-				lead = t.Fg(theme.RoleNew).Render("✦") + " "
-			}
-			b.WriteString(lead + t.Fg(theme.RoleText).Render(l) + "\n")
-		}
+		b.WriteString(layout.Fit(t.Fg(theme.RoleNew).Render("✦")+" "+t.Fg(theme.RoleText).Render(item), m.width) + "\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

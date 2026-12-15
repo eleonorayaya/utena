@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/news"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -25,12 +26,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// View draws the location, the what's-new hint when unread is set and the work store's need-you count, at most as
+// View draws the location, the what's-new hint while newsSeen is not the ID of the current release and the work store's need-you count, at most as
 // wide as the last size it was given.
-func (m Model) View(t *theme.Theme, title string, w work.Store, unread bool) string {
+func (m Model) View(t *theme.Theme, title string, w work.Store, newsSeen string) string {
 	left := t.Bold(theme.RoleTextStrong).Render(title)
 	var right []string
-	if unread {
+	if newsSeen != news.Notes.ID {
 		right = append(right, t.Fg(theme.RoleNew).Render("✦")+t.Fg(theme.RoleTextSecondary).Render(" what’s new"))
 	}
 	if n := work.NeedYou(w); n > 0 {

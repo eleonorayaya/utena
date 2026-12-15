@@ -45,7 +45,7 @@ func TestNewsGolden(t *testing.T) {
 	tuitest.Golden(t, "items", host(tuitest.Theme(), &acts))
 }
 
-func TestLongItemsWrapUnderTheirText(t *testing.T) {
+func TestLongItemsAreCutToTheWidth(t *testing.T) {
 	var acts []common.Action
 	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), &acts), 30, 12).(*tuitest.Host)
 	require.True(t, ok)
