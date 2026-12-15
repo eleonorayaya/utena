@@ -39,6 +39,18 @@ func TestAgentToken_AClaudeAgentHoldsItsConversationIdAsSession(t *testing.T) {
 	assert.Equal(t, out.Token, again.Token, "the token lives until the session changes")
 }
 
+func TestAgentToken_AnOpenCodeAgentHoldsItsConversationIdAsSession(t *testing.T) {
+	t.Parallel()
+	c, ctx := twoAgents(t)
+	_, err := c.AddAgent(ctx, "demo", api.CreateAgentRequest{Name: "oc2", Kind: "opencode", ConversationID: ptr("ses_0123456789abcdef0123456789abcdef")})
+	require.NoError(t, err)
+
+	out, err := c.AgentToken(ctx, "ses_0123456789abcdef0123456789abcdef")
+
+	require.NoError(t, err)
+	assert.Equal(t, "demo.oc2", out.Agent)
+}
+
 func TestAgentToken_ASessionNoAgentHoldsIsNotFound(t *testing.T) {
 	t.Parallel()
 	c, ctx := twoAgents(t)

@@ -191,8 +191,16 @@ func TestAgentStop_ClosesThePaneByBlockIDAndKeepsTheRow(t *testing.T) {
 		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "stop", "demo.a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
-		equal(t, []string{"close:block:a1"}, w.operations(), kind)
-		equal(t, [][]string{{"--autostart=false", "block", "close", "-s", "s1", "block:a1"}}, callsOf(runner, "block")[1:], kind)
+		closeCall := []string{"--autostart=false", "block", "close", "-s", "s1", "block:a1"}
+		if kind == "opencode" {
+			equal(t, []string{"process", "close:block:a1", "script:kill"}, w.operations(), "the pid is read, the pane closed, then OpenCode ended")
+			equal(t, [][]string{{"--autostart=false", "block", "call", "-s", "s1", "-b", "block:a1", "process"}, closeCall}, callsOf(runner, "block")[1:], kind)
+			kill := callsOf(runner, "run")[0]
+			equal(t, []string{"sh", "4242"}, kill[len(kill)-2:], "the pid reaches the script as an argument")
+		} else {
+			equal(t, []string{"close:block:a1"}, w.operations(), kind)
+			equal(t, [][]string{closeCall}, callsOf(runner, "block")[1:], kind)
+		}
 		equal(t, before, rw.agentRows(), "stop keeps the row")
 		equal(t, 2, len(before))
 	}
@@ -262,7 +270,7 @@ func TestAgentRm_ClosesThenDeletesTheOpenCodeDataThenTheRow(t *testing.T) {
 		code, stdout, stderr := runWithUtena(t, rw, runner, files, longLimit, "agent", "rm", "demo.a1")
 		equal(t, 0, code, stderr)
 		equal(t, "a1\n", stdout)
-		equal(t, []string{"close:block:a1", "script:delete"}, w.operations(), kind)
+		equal(t, closeOps(kind, false, "script:delete"), w.operations(), kind)
 		equal(t, 2, len(rowsAtDelete), "the row goes after the directory")
 		equal(t, 1, len(rw.agentRows()))
 		var del []string
@@ -328,7 +336,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		if !strings.HasPrefix(stderr, "utena: close: ") {
 			t.Errorf("stderr %q", stderr)
 		}
-		equal(t, []string{"close:block:a1"}, w.operations(), "no delete after a failed close")
+		equal(t, closeOps(kind, true), w.operations(), "no delete after a failed close")
 		equal(t, 1, len(rw.agentRows()))
 
 		w = newWorld()
@@ -341,7 +349,7 @@ func TestAgentRm_Failures(t *testing.T) {
 		if !strings.HasPrefix(stderr, "utena: delete: ") {
 			t.Errorf("stderr %q", stderr)
 		}
-		equal(t, []string{"close:block:a1", "script:delete"}, w.operations())
+		equal(t, closeOps(kind, false, "script:delete"), w.operations())
 		equal(t, 1, len(rw.agentRows()), "a failed directory delete keeps the row")
 
 		w = newWorld()
@@ -362,8 +370,21 @@ func TestAgentRm_Failures(t *testing.T) {
 		if !strings.HasPrefix(stderr, "utena: server: ") {
 			t.Errorf("stderr %q", stderr)
 		}
-		equal(t, []string{"close:block:a1", "script:delete"}, w.operations())
+		equal(t, closeOps(kind, false, "script:delete"), w.operations())
 	}
+}
+
+// closeOps are the operations of closing the pane of agent a1: OpenCode's pid is read first and the
+// process ended after the close (unless the close failed).
+func closeOps(kind string, closeFailed bool, then ...string) []string {
+	if kind != "opencode" {
+		return append([]string{"close:block:a1"}, then...)
+	}
+	ops := []string{"process", "close:block:a1"}
+	if !closeFailed {
+		ops = append(ops, "script:kill")
+	}
+	return append(ops, then...)
 }
 
 func TestWorkspaceStop_KillsTheOneSessionByID(t *testing.T) {
@@ -440,7 +461,11 @@ func TestAgentRun_WritesTheRowBeforeThePane(t *testing.T) {
 			}
 			equal(t, "demo/agent1:claude:"+id+":{}", rows[0], "the id in the row is the id in the run call")
 		} else {
-			equal(t, "demo/agent1:opencode:<null>:{}", rows[0], "an OpenCode row has a NULL conversation id")
+			id := runTail(t, pane)[4]
+			if !ocSessionID.MatchString(id) {
+				t.Errorf("session id %q", id)
+			}
+			equal(t, "demo/agent1:opencode:"+id+":{}", rows[0], "the id in the row is the id in the run call")
 		}
 	}
 }
@@ -638,11 +663,11 @@ func TestWorkspaceStart_ResumesEachRecordInNameOrderWithItsKindsScript(t *testin
 	}
 	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "c1", "--focus=false", "--json", "--", "sh", "-c", wantClaudeResume, "sh", "demo", "c1", claudeID}, runs[0])
 	equal(t, []string{"--autostart=false", "run", "-s", "session:new", "--label", "k1", "--focus=false", "--json", "--", "sh", "-c", wantOpenCodeScript}, runs[1][:12])
-	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue"}, withoutPort(t, runs[1][12:]))
+	equal(t, []string{"sh", "demo", "k1", "", ""}, runs[1][12:])
 	if strings.Contains(wantClaudeResume, "exec") || strings.Index(wantClaudeResume, "--resume") > strings.Index(wantClaudeResume, "--session-id") {
 		t.Errorf("resume script %q", wantClaudeResume)
 	}
-	equal(t, []string{"capture"}, w.log, "only OpenCode is read from the screen, and nothing is sent")
+	equal(t, []string(nil), w.log, "nothing is read from a screen or sent")
 	equal(t, []string{"script:trust"}, w.operations())
 }
 

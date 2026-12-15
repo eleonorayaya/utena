@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,8 +17,6 @@ import (
 
 const (
 	paneID = "block:pane1"
-
-	claudeIdle = "  Claude Code\n\n ❯ reply with just the word ok\n"
 )
 
 var (
@@ -73,18 +70,7 @@ type world struct {
 	keyFail   map[int]error
 	scriptErr map[string]*rex.ExitError
 	parked    map[string]bool
-	ocs       []*fakeOpenCode
-	ocSetup   func(o *fakeOpenCode)
 	onNew     func(w *world)
-}
-
-func (w *world) opencode() *fakeOpenCode {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if len(w.ocs) == 0 {
-		return nil
-	}
-	return w.ocs[len(w.ocs)-1]
 }
 
 func newWorld() *world {
@@ -93,7 +79,6 @@ func newWorld() *world {
 		sessions:  `{"sessions":[{"session_id":"s0","label":"boot"},{"session_id":"s1","label":"demo"}]}`,
 		blocks:    `{"blocks":[{"block_id":"block:shell","label":"shell","flavor":"com.superlogical.terminal.shell"}]}`,
 		status:    statusReply(recordJSON("", "idle", "", "")),
-		screen:    ocReadyScreen,
 		failOn:    map[string]error{},
 		statuses:  map[string]string{},
 		statusSeq: map[string][]statusStep{},
@@ -118,6 +103,8 @@ func scriptKind(args []string) string {
 		return "write"
 	case strings.Contains(script, "rm -rf"):
 		return "delete"
+	case strings.HasSuffix(script, `kill "$1"`):
+		return "kill"
 	case script == workspace.ParkScript:
 		return "park"
 	case strings.Contains(script, ".utena/park/$2") && strings.Contains(script, "exit 20"):
@@ -175,6 +162,10 @@ func (w *world) onRun(args []string) ([]byte, error) {
 			w.ops = append(w.ops, "close:"+last)
 			return nil, w.failOn["close"]
 		}
+		if last == "process" {
+			w.ops = append(w.ops, "process")
+			return []byte(`{"child":{"pid":4242,"name":"opencode"}}`), nil
+		}
 		if i := slices.Index(args, "-b"); i >= 0 {
 			block := args[i+1]
 			if steps := w.statusSeq[block]; len(steps) > 0 {
@@ -209,17 +200,6 @@ func (w *world) onRun(args []string) ([]byte, error) {
 			if err := w.scriptErr[kind]; err != nil {
 				return nil, err
 			}
-		}
-		if i := slices.Index(args, wantOpenCodeScript); i >= 0 && !slices.Contains(args, "--wait") {
-			port, err := strconv.Atoi(args[i+4])
-			if err != nil {
-				return nil, err
-			}
-			oc := newOpenCode(port)
-			if w.ocSetup != nil {
-				w.ocSetup(oc)
-			}
-			w.ocs = append(w.ocs, oc)
 		}
 		return []byte(`{"window_id":"window:w","block_ids":["` + paneID + `"],"revision":2}`), nil
 	case "capture":

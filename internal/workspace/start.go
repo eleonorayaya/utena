@@ -146,10 +146,6 @@ func (s *Service) resumeAgent(ctx context.Context, target rex.Target, ws string,
 	if err := kind.CheckOptions(opts); err != nil {
 		return err
 	}
-	kind, err = s.bind(ctx, kind, target.Server)
-	if err != nil {
-		return err
-	}
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
 		return classifyStep("start", err)
@@ -166,7 +162,6 @@ func (s *Service) resumeAgent(ctx context.Context, target rex.Target, ws string,
 	if err := kind.Ready(waitCtx, s.client, Pane{Target: target, ID: id, Events: stream}); err != nil {
 		return readyError(ctx, waitCtx, record.Name, id, err)
 	}
-	s.recordSession(ctx, kind, ws, record.Name, 0)
 	return nil
 }
 

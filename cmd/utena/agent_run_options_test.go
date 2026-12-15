@@ -119,8 +119,8 @@ func TestAgentRunOpenCode_PassThroughFollowsTheFixedArguments(t *testing.T) {
 	runner := w.runner()
 	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--kind", "opencode", "demo.agent1", "reply", "--", "--agent", "plan", "-y")
 	equal(t, 0, code, stderr)
-	equal(t, []string{"sh", "demo", "agent1", "PORT", "--agent", "plan", "-y"}, withoutPort(t, runTail(t, paneRun(runner))))
-	equal(t, []string{"send:reply", "key:enter"}, w.sent())
+	equal(t, []string{"sh", "demo", "agent1", "", "ID", "--prompt", "reply", "--agent", "plan", "-y"}, withoutSession(t, runTail(t, paneRun(runner))))
+	equal(t, []string(nil), w.sent(), "the prompt is on the command line, not typed")
 	require.JSONEq(t, `{"args":["--agent","plan","-y"]}`, onlyLaunch(t, rw))
 }
 
@@ -131,10 +131,10 @@ func TestAgentRunOpenCode_ModelBecomesDashMBeforeThePassThrough(t *testing.T) {
 	runner := newWorld().runner()
 	code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--kind", "opencode", "--model", "local/model", "demo.agent1", "--", "--agent", "plan")
 	equal(t, 0, code, stderr)
-	equal(t, []string{"sh", "demo", "agent1", "PORT", "-m", "local/model", "--agent", "plan"}, withoutPort(t, runTail(t, paneRun(runner))))
+	equal(t, []string{"sh", "demo", "agent1", "local/model", "ID", "--agent", "plan"}, withoutSession(t, runTail(t, paneRun(runner))))
 	require.JSONEq(t, `{"model":"local/model","args":["--agent","plan"]}`, onlyLaunch(t, rw))
 	for _, text := range runner.Calls() {
-		require.NotContains(t, strings.Join(text, " "), "-m local/model opencode")
+		require.NotContains(t, strings.Join(text, " "), "local/model opencode")
 	}
 }
 
@@ -167,7 +167,7 @@ func TestAgentRun_NoOptionsAddsNoArgumentsAndStoresAnEmptyLaunch(t *testing.T) {
 			equal(t, []string{"sh", "demo", "agent1", ""}, tail[:4])
 			require.True(t, uuidV4.MatchString(tail[4]))
 		} else {
-			equal(t, []string{"sh", "demo", "agent1", "PORT"}, withoutPort(t, tail))
+			equal(t, []string{"sh", "demo", "agent1", "", "ID"}, withoutSession(t, tail))
 		}
 		require.JSONEq(t, `{}`, onlyLaunch(t, rw), kind)
 	}
@@ -198,7 +198,7 @@ func TestWorkspaceStart_ResumeAppliesTheSavedLaunchOptions(t *testing.T) {
 	require.Len(t, runs, 2)
 	equal(t, []string{wantClaudeResume, "sh", "demo", "c1", claudeID, "--model", "opus", "--verbose"}, runs[0][len(runs[0])-8:])
 	equal(t, wantOpenCodeScript, runs[1][slices.Index(runs[1], "-c")+1])
-	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue", "-m", "p/m", "-y"}, withoutPort(t, runTail(t, runs[1])))
+	equal(t, []string{"sh", "demo", "k1", "p/m", "", "-y"}, runTail(t, runs[1]))
 }
 
 func TestWorkspaceStart_AnUnreadableLaunchFailsOnlyThatAgent(t *testing.T) {
@@ -214,14 +214,14 @@ func TestWorkspaceStart_AnUnreadableLaunchFailsOnlyThatAgent(t *testing.T) {
 	require.True(t, strings.HasPrefix(stderr, "utena: resume c1: launch: "), stderr)
 	runs := resumeRuns(runner)
 	require.Len(t, runs, 1)
-	equal(t, []string{"sh", "demo", "k1", "PORT", "--continue"}, withoutPort(t, runTail(t, runs[0])))
+	equal(t, []string{"sh", "demo", "k1", "", ""}, runTail(t, runs[0]))
 
 	rw = newUtenaWorld(t, "", "demo")
-	addAgent(t, rw, "k1", "opencode", "", `{"args":["--port=1"]}`)
+	addAgent(t, rw, "k1", "opencode", "", `{"args":["--session=ses_x"]}`)
 	w, _ = startWorld(nil)
 	runner = w.runner()
 	code, _, stderr = runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "workspace", "start", "demo")
 	equal(t, 4, code)
-	require.Contains(t, stderr, "resume k1: --port is set by utena and can't be passed to kind opencode")
+	require.Contains(t, stderr, "resume k1: --session is set by utena and can't be passed to kind opencode")
 	require.Empty(t, resumeRuns(runner))
 }

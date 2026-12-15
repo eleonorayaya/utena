@@ -65,8 +65,9 @@ func (s *Service) paneOf(ctx context.Context, target rex.Target, name string) (r
 	return rex.BlockInfo{}, false, nil
 }
 
-func (s *Service) closePane(ctx context.Context, target rex.Target, block rex.BlockInfo) error {
-	if err := s.client.CloseBlock(ctx, target, block.BlockID); err != nil {
+func (s *Service) closePane(ctx context.Context, target rex.Target, record AgentRecord, block rex.BlockInfo) error {
+	kind, _ := KindNamed(record.Kind)
+	if err := kind.Close(ctx, s.client, target, block.BlockID); err != nil {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("close: %w", err)}
 	}
 	return nil
@@ -118,7 +119,8 @@ func (s *Service) StopAgent(ctx context.Context, server, ws, name string) (strin
 	if err != nil {
 		return "", err
 	}
-	if _, ok := findRecord(records, name); !ok {
+	record, ok := findRecord(records, name)
+	if !ok {
 		return "", notAnAgent(ws, name)
 	}
 	block, found, err := s.paneOf(ctx, target, name)
@@ -128,7 +130,7 @@ func (s *Service) StopAgent(ctx context.Context, server, ws, name string) (strin
 	if !found {
 		return "", &Error{Code: ExitNoHost, Err: fmt.Errorf("panes: %s is not running", name)}
 	}
-	if err := s.closePane(ctx, target, block); err != nil {
+	if err := s.closePane(ctx, target, record, block); err != nil {
 		return "", err
 	}
 	return name, nil
@@ -142,7 +144,8 @@ func (s *Service) RemoveAgent(ctx context.Context, server, ws, name string, clai
 	if err != nil {
 		return "", err
 	}
-	if _, ok := findRecord(records, name); !ok {
+	record, ok := findRecord(records, name)
+	if !ok {
 		return "", notAnAgent(ws, name)
 	}
 	block, found, err := s.paneOf(ctx, target, name)
@@ -150,7 +153,7 @@ func (s *Service) RemoveAgent(ctx context.Context, server, ws, name string, clai
 		return "", err
 	}
 	if found {
-		if err := s.closePane(ctx, target, block); err != nil {
+		if err := s.closePane(ctx, target, record, block); err != nil {
 			return "", err
 		}
 	}

@@ -194,7 +194,7 @@ func TestWorkspaceNew_AnExistingDirectoryWithNoRowIsAdoptedAndItsAgentFilesImpor
 	}
 	equal(t, []string{wantClaudeResume, "sh", "demo", "impl", claudeID}, runs[0][len(runs[0])-5:])
 	equal(t, wantOpenCodeScript, runs[1][slices.Index(runs[1], "-c")+1])
-	equal(t, []string{"sh", "demo", "scratch", "PORT", "--continue"}, withoutPort(t, runTail(t, runs[1])))
+	equal(t, []string{"sh", "demo", "scratch", "", ""}, runTail(t, runs[1]))
 }
 
 func TestWorkspaceNew_AnAdoptionSkipsAFileOfTheRemovedKindAndImportsTheRest(t *testing.T) {

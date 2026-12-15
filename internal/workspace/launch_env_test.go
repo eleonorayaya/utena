@@ -14,7 +14,7 @@ const exportsPrefix = "export UTENA_WORKSPACE="
 func TestLaunchScripts_ExportTheWorkspaceAndTheAgentBeforeTheProgram(t *testing.T) {
 	t.Parallel()
 	opts := workspace.LaunchOptions{Model: "m", Args: []string{"--x"}}
-	oc := workspace.OpenCode{Port: 4100}
+	oc := workspace.OpenCode{}
 	tests := map[string]struct {
 		script  string
 		args    []string
@@ -32,14 +32,19 @@ func TestLaunchScripts_ExportTheWorkspaceAndTheAgentBeforeTheProgram(t *testing.
 			want:   []string{"demo", "impl", "conv", workspace.MergeProgram, workspace.MoveProgram, "--model", "m", "--x"}, program: "claude --settings",
 		},
 		"opencode launch": {
-			script: func() string { s, _ := oc.Launch("demo", "impl", "do it", "", opts); return s }(),
-			args:   func() []string { _, a := oc.Launch("demo", "impl", "do it", "", opts); return a }(),
-			want:   []string{"demo", "impl", "4100", "-m", "m", "--x"}, program: "exec opencode",
+			script: func() string { s, _ := oc.Launch("demo", "impl", "do it", "ses_1", opts); return s }(),
+			args:   func() []string { _, a := oc.Launch("demo", "impl", "do it", "ses_1", opts); return a }(),
+			want:   []string{"demo", "impl", "m", "ses_1", "--prompt", "do it", "--x"}, program: "exec opencode",
 		},
 		"opencode resume": {
+			script: func() string { s, _ := oc.Resume("demo", "impl", "ses_1", opts); return s }(),
+			args:   func() []string { _, a := oc.Resume("demo", "impl", "ses_1", opts); return a }(),
+			want:   []string{"demo", "impl", "m", "ses_1", "--x"}, program: "exec opencode",
+		},
+		"opencode resume of a row without a session": {
 			script: func() string { s, _ := oc.Resume("demo", "impl", "", opts); return s }(),
 			args:   func() []string { _, a := oc.Resume("demo", "impl", "", opts); return a }(),
-			want:   []string{"demo", "impl", "4100", "--continue", "-m", "m", "--x"}, program: "exec opencode",
+			want:   []string{"demo", "impl", "m", "", "--x"}, program: "exec opencode",
 		},
 	}
 	for name, tc := range tests {
@@ -55,6 +60,11 @@ func TestLaunchScripts_ExportTheWorkspaceAndTheAgentBeforeTheProgram(t *testing.
 			assert.NotContains(t, tc.script, "impl")
 		})
 	}
+}
+
+func TestOpenCodeIdentity_HasNoSingleQuoteSoTheScriptCanPrintIt(t *testing.T) {
+	t.Parallel()
+	assert.NotContains(t, workspace.OpenCodeIdentity, "'")
 }
 
 func TestClaudeResumeScript_ExportsBeforeTheFirstClaudeSoItAppliesToBoth(t *testing.T) {

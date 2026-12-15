@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -13,7 +14,6 @@ type Pane struct {
 	Target rex.Target
 	ID     string
 	Events *rex.Stream
-	Prompt string
 }
 
 type LaunchOptions struct {
@@ -48,6 +48,8 @@ type Kind interface {
 	Prepare(ctx context.Context, client *rex.Client, target rex.Target, ws string) error
 	Ready(ctx context.Context, client *rex.Client, pane Pane) error
 	CheckOptions(opts LaunchOptions) error
+	// Close closes the agent's pane and makes sure its program is gone.
+	Close(ctx context.Context, client *rex.Client, target rex.Target, block string) error
 }
 
 func KindNamed(name string) (Kind, bool) {
@@ -98,6 +100,9 @@ func (f *rootFeed) next(ctx context.Context) (rex.Record, error) {
 		event, err := f.pane.Events.Next(ctx)
 		if err != nil {
 			return rex.Record{}, fmt.Errorf("follow events: %w", err)
+		}
+		if event.BlockID == f.pane.ID && (event.Kind == rex.KindBlockClosed || event.Kind == rex.KindChildExited) {
+			return rex.Record{}, errors.New("the pane closed or its program exited")
 		}
 		if event.Kind != rex.KindStatusChanged || event.BlockID != f.pane.ID || !rex.IsRoot(event.StatusID) {
 			continue

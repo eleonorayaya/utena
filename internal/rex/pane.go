@@ -11,6 +11,26 @@ func (c *Client) CloseBlock(ctx context.Context, t Target, block string) error {
 	return err
 }
 
+// ChildPID is the pid of the program the pane started, 0 when it has exited (Rex's `process` block method).
+func (c *Client) ChildPID(ctx context.Context, t Target, block string) (int, error) {
+	out, err := c.runner.Run(ctx, append(t.args("block", "call"), "-b", block, "process"))
+	if err != nil {
+		return 0, err
+	}
+	var wire struct {
+		Child *struct {
+			PID int `json:"pid"`
+		} `json:"child"`
+	}
+	if err := json.Unmarshal(out, &wire); err != nil {
+		return 0, fmt.Errorf("read process output: %w", err)
+	}
+	if wire.Child == nil {
+		return 0, nil
+	}
+	return wire.Child.PID, nil
+}
+
 func (c *Client) RenameWindow(ctx context.Context, t Target, window, label string) error {
 	_, err := c.runner.Run(ctx, append(t.args("window", "rename"), window, label))
 	return err

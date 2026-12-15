@@ -101,6 +101,10 @@ func (Claude) CheckOptions(LaunchOptions) error {
 	return nil
 }
 
+func (Claude) Close(ctx context.Context, client *rex.Client, target rex.Target, block string) error {
+	return client.CloseBlock(ctx, target, block)
+}
+
 func (Claude) Prepare(ctx context.Context, client *rex.Client, target rex.Target, _ string) error {
 	err := client.RunScript(ctx, target, TrustScript, []string{TrustProgram})
 	if err == nil {
