@@ -29,6 +29,7 @@ func (c *WorkController) Routes() chi.Router {
 	r := chi.NewRouter()
 	r.Post("/work", c.Create)
 	r.Get("/work", c.List)
+	r.Get("/whoami", c.Whoami)
 	r.Post("/work/take", c.TakeNext)
 	r.Get("/work/{id}", c.Show)
 	r.Get("/work/{id}/brief", c.Brief)
@@ -134,6 +135,14 @@ func (c *WorkController) Show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render.JSON(w, http.StatusOK, out)
+}
+
+func (c *WorkController) Whoami(w http.ResponseWriter, r *http.Request) {
+	who, ok := c.caller(w, r)
+	if !ok {
+		return
+	}
+	render.JSON(w, http.StatusOK, api.WhoamiResponse{Principal: c.service.DisplayName(who.Actor)})
 }
 
 func (c *WorkController) Brief(w http.ResponseWriter, r *http.Request) {

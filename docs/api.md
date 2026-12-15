@@ -471,6 +471,15 @@ Unchecked: that Claude Code lists the plugin's skills and a model invokes them w
 | T4 | Exit codes | 0 on quit; 2 for the refusal above; a cancelled context prints `utena: tui: cancelled` and exits 4; a bubbletea error prints `utena: tui: MESSAGE` and exits 4. | |
 | T5 | Theme | Colours come from `theme.json`; `NO_COLOR` turns them off. | One theme for every surface. |
 
+## whoami
+
+Rex has no `whoami`. `utena whoami` prints who the utena server takes the caller for, so a person and an agent can check it before acting.
+
+| # | Difference | Why |
+|---|---|---|
+| O1 | `GET /whoami` returns `{"principal":"person:NAME"}` for a person and `{"principal":"WS.NAME"}` for an agent, as the server already identifies the caller on every work route (the `Utena-Agent` and `Utena-User` headers, the login, and the agent token checks of I4). A server that still knows a caller only as the legacy owner returns the owner alias it is configured with, or `owner`. The route takes no grant. | The TUI and agents need the caller's own name without inferring it from list filters. |
+| O2 | `utena whoami [--json]` prints the principal and a newline; `--json` prints `{"principal":"..."}`. The caller is the session as for `work` commands (`UTENA_WORKSPACE` and `UTENA_AGENT`, W1); one of the two alone exits 2. Exit codes: 0 printed; 2 bad command line; 3 the server answers not found; 4 the utena server can't be reached or fails, or an agent's token is refused. Errors print `utena: whoami: MESSAGE`. `ls` and `show` rules (L5, L6) don't apply: it is not a list. | Same numbers and caller rules as the `work` commands. |
+
 ## Command line (all commands)
 
 These are utena's own choices; whether `rex` differs is unchecked.
