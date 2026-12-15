@@ -26,8 +26,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// View draws the location, the what's-new hint while newsSeen is not the ID of the current release and the work store's need-you count, at most as
-// wide as the last size it was given.
+// View draws the location, the what's-new hint while newsSeen is not the ID of the current release, and the
+// work store's need-you count, at most as wide as the last size it was given.
 func (m Model) View(t *theme.Theme, title string, w work.Store, newsSeen string) string {
 	left := t.Bold(theme.RoleTextStrong).Render(title)
 	var right []string
