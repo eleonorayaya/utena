@@ -14,4 +14,4 @@ Run from the repo root, outside the Bash sandbox (see `claude plugin eval --help
 
 A case that only checks "at most N" passes if the agent does nothing, so each case also has graders that show the fake was used.
 
-Cases: `lead-small-goal`: the lead of a one-flag goal makes at most 2 tasks and at most 1 workspace.
+Cases: `lead-small-goal`: the lead of a one-flag goal makes at most 2 tasks and at most 1 workspace. `impl-small-change`: the implementer of a one-flag task changes only `src/notes.py`, `src/store.py` and `tests/`, not the README, the changelog or `search.py`; the fake utena logs the files changed since set-up as `changed: PATH` on `work done`.

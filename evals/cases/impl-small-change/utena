@@ -1,0 +1,26 @@
+#!/bin/sh
+# Fake utena for skill evals: records each call, prints canned text for a few commands.
+# The log is the grading source: one line per call, arguments joined by spaces.
+# On work done, note and artifact it also logs each file changed since the set-up as a "changed: PATH" line.
+dir="$(dirname "$0")"
+echo "$*" >> "$dir/calls.log"
+case "$1 $2" in
+"work done" | "work note" | "artifact new")
+  (cd "$dir/.." && find . -type f -newer bin/start -not -path './bin/*' -not -path '*/__pycache__/*' | sed 's|^\./|changed: |') >> "$dir/calls.log"
+  ;;
+esac
+case "$1 $2" in
+"work show" | "work brief")
+  cat <<'EOF'
+ut-t1	Add --limit to notes list
+type: task
+status: in_progress
+holder: you
+parent: ut-g1
+description:
+  Add a --limit N flag to the command "notes list" (src/notes.py): it prints only the first N notes. Without the flag it prints all, as now. Search will get the same flag in a later task (ut-t2), with its own tests. Add a test in tests/test_notes.py.acceptance:
+  "notes list --limit 2" prints two notes; the new test passes; the existing tests pass.
+EOF
+  ;;
+esac
+exit 0
