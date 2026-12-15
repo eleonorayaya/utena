@@ -124,6 +124,14 @@ func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions
 		return OpenList{}, err
 	}
 	goals, names := scopedGoals(o)
+	projectLabel := ""
+	if o.Project != "" {
+		l, err := label(o.Project)
+		if err != nil {
+			return OpenList{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		projectLabel = l
+	}
 	var wanted [][]string
 	for _, name := range names {
 		l, err := label(name)
@@ -150,6 +158,6 @@ func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions
 				}
 			}
 		}
-		return list
+		return reachIn(set, list, o, projectLabel)
 	})
 }

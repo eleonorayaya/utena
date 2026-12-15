@@ -339,9 +339,15 @@ func (s *Service) listWork(ctx context.Context, c Caller, q api.WorkQuery) (api.
 			return api.WorkListResponse{}, err
 		}
 		if len(goals) == 0 {
-			return api.WorkListResponse{Items: []api.WorkItem{}, NoGoals: true, WaitingOn: []api.WorkItem{}}, nil
+			reached, err := s.work.HasReach(ctx, c.Actor)
+			if err != nil {
+				return api.WorkListResponse{}, work.AppError(err)
+			}
+			if !reached {
+				return api.WorkListResponse{Items: []api.WorkItem{}, NoGoals: true, WaitingOn: []api.WorkItem{}}, nil
+			}
 		}
-		scoped := work.ScopedOptions{Goals: goals, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All, Approver: approver, Done: q.Done}
+		scoped := work.ScopedOptions{Goals: goals, Project: q.Project, Tags: q.Tags, Kind: kind, All: q.All, Approver: approver, Done: q.Done, Actor: c.Actor}
 		if oneProcess {
 			return listedOpen(s.work.ListOpenScoped(ctx, c.Actor, scoped))
 		}
@@ -485,14 +491,14 @@ func (s *Service) Item(ctx context.Context, c Caller, id string) (api.WorkItem, 
 
 // EditNote replaces note n of an item with text, or removes it when text is nil.
 func (s *Service) EditNote(ctx context.Context, c Caller, id string, n int, text *string) error {
-	if err := s.PermitWork(ctx, c, "note", id); err != nil {
+	if err := s.PermitAttach(ctx, c, "note", id); err != nil {
 		return err
 	}
 	return work.AppError(s.work.EditNote(ctx, c.Actor, id, n, text))
 }
 
 func (s *Service) Note(ctx context.Context, c Caller, id, text string) error {
-	if err := s.PermitWork(ctx, c, "note", id); err != nil {
+	if err := s.PermitAttach(ctx, c, "note", id); err != nil {
 		return err
 	}
 	return work.AppError(s.work.Note(ctx, c.Actor, id, text))

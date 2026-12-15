@@ -248,7 +248,10 @@ func TestWorkWatch_MineReadyWakesForTasksTheAgentCouldTake(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, taskCells("ut-1.1", "open"), stdout)
-	assert.Equal(t, [][]string{p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly")}, p.args())
+	assert.ElementsMatch(t, [][]string{
+		p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly"),
+		p.call("ws.impl", "ready", "--assignee", "ws.impl", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly"),
+	}, p.args())
 }
 
 func TestWorkWatch_AnAgentWithNoGoalsIsToldOnceAndKeepsPolling(t *testing.T) {

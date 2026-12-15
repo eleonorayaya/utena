@@ -462,7 +462,7 @@ func newWorkLs(e workCtx) *cobra.Command {
 				return f.closed && it.Status != "closed"
 			})
 			if id.isAgent() && f.scoped() {
-				printf(cmd.ErrOrStderr(), "utena: work ls: showing only the goals given to workspace %s\n", id.ws)
+				printf(cmd.ErrOrStderr(), "utena: work ls: showing the goals given to workspace %s and the tasks held by or awaiting approval of %s\n", id.ws, id.ws+"."+id.agent)
 			}
 			if list.NoGoals {
 				printf(cmd.ErrOrStderr(), "utena: work ls: no goals are given to workspace %s\n", id.ws)

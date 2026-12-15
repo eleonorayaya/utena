@@ -838,7 +838,7 @@ func TestWorkLs_AnAgentCallerReadsTheOpenSetOnceAndKeepsOnlyItemsInScope(t *test
 	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls")
 
 	assert.Equal(t, 0, code, stderr)
-	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
+	assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\n", stderr)
 	assert.Equal(t, "STATE  TITLE     HOLDER  WAITS ON  PROJECT  ID\nready  Goal one  -       -         alpha    ut-1\nready    A       -       -         alpha    ut-1.1\nready  Deep      -       -         alpha    ut-2.4.1\nready  B         -       -         beta     ut-9.1\n", stdout)
 	assert.Equal(t, [][]string{p.call("ws.impl", "list", "--json", "--limit", "2000", "--include-gates", "--status", "open,in_progress,blocked,deferred,pinned,hooked", "--readonly")}, p.args())
 }
@@ -869,6 +869,7 @@ func TestWorkLs_AnAgentCallersReadyIsOneCallPerGoalInIdOrder(t *testing.T) {
 		p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
 		p.call("ws.impl", "ready", "--parent", "ut-2", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
 		p.call("ws.impl", "ready", "--parent", "ut-9", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
+		p.call("ws.impl", "ready", "--assignee", "ws.impl", "-t", "task", "--json", "--limit", "100", "-l", "role:x", "--readonly"),
 	}, p.args())
 }
 
@@ -883,6 +884,7 @@ func TestWorkLs_AnAgentCallersReadyWithAProjectOnlyAsksItsGoals(t *testing.T) {
 	assert.ElementsMatch(t, [][]string{
 		p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "--readonly"),
 		p.call("ws.impl", "ready", "--parent", "ut-2", "-t", "task", "--json", "--limit", "100", "--readonly"),
+		p.call("ws.impl", "ready", "--assignee", "ws.impl", "-t", "task", "--json", "--limit", "100", "-l", "project:alpha", "--readonly"),
 	}, p.args())
 }
 
@@ -896,6 +898,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedItems(t *te
 		item("ut-10.1", "Similar", "task", "open", "", "ut-10", "project:alpha"),
 	), "", 0)
 	p.shim.ReplyWhen([]string{"blocked", "-l", "project:beta"}, "[]", "", 0)
+	p.shim.ReplyWhen([]string{"blocked", "--json"}, "[]", "", 0)
 
 	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--state", "blocked", "--tag", "role:x")
 
@@ -904,6 +907,7 @@ func TestWorkLs_AnAgentCallersBlockedIsOneCallPerProjectKeepingScopedItems(t *te
 	assert.ElementsMatch(t, [][]string{
 		p.call("ws.impl", "blocked", "-l", "project:alpha", "-l", "role:x", "--json", "--readonly"),
 		p.call("ws.impl", "blocked", "-l", "project:beta", "-l", "role:x", "--json", "--readonly"),
+		p.call("ws.impl", "blocked", "--json", "-l", "role:x", "--readonly"),
 	}, p.args())
 }
 
@@ -920,10 +924,10 @@ func TestWorkLs_AnAgentCallerIsCappedAtAHundredAndSaysSo(t *testing.T) {
 
 	assert.Equal(t, 0, code)
 	assert.Equal(t, 101, strings.Count(stdout, "\n"))
-	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\nutena: work ls: showing the first 100 items\n", stderr)
+	assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\nutena: work ls: showing the first 100 items\n", stderr)
 }
 
-func TestWorkLs_AnAgentCallerWithNoGoalsCallsBdZeroTimes(t *testing.T) {
+func TestWorkLs_AnAgentCallerWithNoGoalsAndNoReachOnlyAsksWhatItHolds(t *testing.T) {
 	t.Parallel()
 	for _, flags := range [][]string{nil, {"--state", "ready"}, {"--state", "blocked"}, {"-p", "alpha"}} {
 		p := newProjectWorld(t, "host-a")
@@ -933,8 +937,11 @@ func TestWorkLs_AnAgentCallerWithNoGoalsCallsBdZeroTimes(t *testing.T) {
 
 		assert.Equal(t, 0, code, stderr)
 		assert.Empty(t, stdout)
-		assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\nutena: work ls: no goals are given to workspace ws\n", stderr)
-		p.noCalls()
+		assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\nutena: work ls: no goals are given to workspace ws\n", stderr)
+		assert.ElementsMatch(t, [][]string{
+			p.call("ws.impl", "list", "--json", "--limit", "1", "--assignee", "ws.impl", "--readonly"),
+			p.call("ws.impl", "list", "--json", "--limit", "1", "-l", "utena:approver:ws.impl", "--readonly"),
+		}, p.args())
 	}
 }
 
@@ -1229,4 +1236,39 @@ func TestWorkspaceRm_AGoalsLookupThatFailsFailsClosed(t *testing.T) {
 
 	equal(t, 4, code, stderr)
 	equal(t, 0, len(runner.Calls()))
+}
+
+func TestWorkLs_AnAgentWithNoGoalsListsTheTasksItHoldsUnderTheirGoal(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team()
+	p.give("other", "ut-3", "alpha")
+	p.shim.ReplyFor("list", list(
+		item("ut-3", "Goal three", "epic", "open", "", "", "project:alpha"),
+		item("ut-3.1", "Mine", "task", "in_progress", "ws.impl", "ut-3", "project:alpha"),
+		item("ut-3.2", "Someone else's", "task", "in_progress", "other.x", "ut-3", "project:alpha"),
+		item("ut-3.3", "Approved by me", "task", "open", "", "ut-3", "project:alpha", "utena:approver:ws.impl"),
+	), "", 0)
+
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\n", stderr)
+	assert.Contains(t, stdout, "ut-3.1")
+	assert.Contains(t, stdout, "ut-3.3")
+	assert.Contains(t, stdout, "Goal three")
+	assert.NotContains(t, stdout, "ut-3.2")
+}
+
+func TestWorkLs_AnAgentWithNoGoalsListsWhatAwaitsItsApproval(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.team()
+	p.shim.ReplyFor("list", list(item("ut-3.1", "Marked", "task", "open", "other.x", "ut-3", "project:alpha", "utena:approver:ws.impl", "utena:done")), "", 0)
+
+	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--approver", "me", "--state", "done")
+
+	assert.Equal(t, 0, code, stderr)
+	assert.Contains(t, stdout, "ut-3.1")
+	assert.NotContains(t, stderr, "no goals are given")
 }

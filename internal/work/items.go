@@ -978,6 +978,8 @@ type ScopedOptions struct {
 	All      bool
 	Approver string
 	Done     bool
+	// Actor is the agent caller whose reach (G7) is listed besides the goals: what it holds or awaits the approval of. "" lists the goals only.
+	Actor string
 }
 
 func scopedGoals(o ScopedOptions) ([]api.Goal, []string) {
@@ -999,6 +1001,14 @@ func scopedGoals(o ScopedOptions) ([]api.Goal, []string) {
 }
 
 func (c *Client) ListScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
+	out, err := c.listGoalsScoped(ctx, who, o)
+	if err != nil {
+		return nil, err
+	}
+	return c.withReach(ctx, who, o, out)
+}
+
+func (c *Client) listGoalsScoped(ctx context.Context, who string, o ScopedOptions) ([]Item, error) {
 	labels, err := tagLabels(o.Tags)
 	if err != nil {
 		return nil, err

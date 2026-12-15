@@ -94,7 +94,7 @@ func (s *Service) PermitWork(ctx context.Context, c Caller, verb, id string) err
 	return s.permit(ctx, c, verb, id, workNeed("work", id))
 }
 
-// PermitAttach is the check of artifact new and of the comment commands, named by verb in a refusal: the item's work, or its approve, so that an approver may
+// PermitAttach is the check of artifact new, of the comment commands and of work note, named by verb in a refusal: the item's work, or its approve, so that an approver may
 // attach its review to the item it approves.
 func (s *Service) PermitAttach(ctx context.Context, c Caller, verb, id string) error {
 	if err := work.ValidateID(id); err != nil {
