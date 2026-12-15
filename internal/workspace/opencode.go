@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +50,24 @@ var (
 	_ Kind   = OpenCode{}
 	_ Binder = OpenCode{}
 )
+
+// FinalMessage is the last reply in the agent's opencode session, read again until there is one,
+// for at most src.Wait.
+func (OpenCode) FinalMessage(ctx context.Context, src ReplySource) string {
+	ctx, cancel := context.WithTimeout(ctx, src.Wait)
+	defer cancel()
+	file := path.Join(src.Home, root, src.Workspace, ".utena", "opencode", src.Name, "port")
+	for {
+		if port, err := src.ReadPort(ctx, file); err == nil && src.Feed != nil {
+			if text, _ := src.Feed.LastReply(ctx, port); text != "" {
+				return text
+			}
+		}
+		if sleepFor(ctx, src.Poll) != nil {
+			return ""
+		}
+	}
+}
 
 func (OpenCode) Name() string { return "opencode" }
 
