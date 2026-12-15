@@ -17,6 +17,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -65,6 +66,12 @@ func send(m *Model, s string) tea.Cmd {
 	return cmd
 }
 
+// needs tells the frame, as the work store's answers would, that n tasks await the caller.
+func needs(m *Model, n int) {
+	_, _ = m.Update(work.Identified{Principal: "owner"})
+	_, _ = m.Update(work.Listed{List: tuitest.Approvals(n)})
+}
+
 func lines(m *Model) []string { return strings.Split(ansi.Strip(m.render()), "\n") }
 
 func TestColumnWidth(t *testing.T) {
@@ -80,7 +87,7 @@ func TestFrameNeverOverflowsFrom46To210(t *testing.T) {
 	for w := 46; w <= 210; w++ {
 		for _, overlay := range []bool{false, true} {
 			m := sized(New(Options{Root: &testPage{}}), w, 30)
-			m.Need = 5
+			needs(m, 5)
 			if overlay {
 				send(m, "?")
 			}
@@ -95,7 +102,7 @@ func TestFrameNeverOverflowsFrom46To210(t *testing.T) {
 
 func TestColumnIsCentred(t *testing.T) {
 	m := sized(New(Options{Root: &testPage{}}), 210, 20)
-	m.Need = 5
+	needs(m, 5)
 	first := lines(m)[0]
 	assert.Equal(t, 55, len(first)-len(strings.TrimLeft(first, " ")))
 	assert.Contains(t, first, "◆ 5 need you")
@@ -105,7 +112,7 @@ func TestHeaderShowsLocationAndCountOnlyWhenSomethingNeedsYou(t *testing.T) {
 	m := sized(New(Options{Root: &testPage{}}), 100, 20)
 	assert.Contains(t, lines(m)[0], "Today")
 	assert.NotContains(t, lines(m)[0], "need you")
-	m.Need = 3
+	needs(m, 3)
 	assert.Contains(t, lines(m)[0], "◆ 3 need you")
 }
 
@@ -196,7 +203,7 @@ func TestEveryColourDrawnIsAThemeToken(t *testing.T) {
 		m.termDark = dark
 		m.retheme()
 		sized(m, 100, 20)
-		m.Need = 2
+		needs(m, 2)
 		allowed := map[string]bool{}
 		for _, r := range theme.Roles {
 			rr, g, b, _ := m.theme.Color(r).RGBA()
@@ -212,7 +219,7 @@ func TestEveryColourDrawnIsAThemeToken(t *testing.T) {
 
 func TestNoColorPaintsNothing(t *testing.T) {
 	m := sized(New(Options{Root: &testPage{}, NoColor: true}), 100, 20)
-	m.Need = 2
+	needs(m, 2)
 	out := m.render()
 	assert.NotRegexp(t, "[34]8;[25];", out)
 	assert.Contains(t, ansi.Strip(out), "◆ 2 need you")
@@ -257,7 +264,7 @@ func (goldenPage) View(c common.Context) string {
 func drive(t *testing.T, opts Options, need, w, h int, msgs ...tea.Msg) string {
 	t.Helper()
 	m := New(opts)
-	m.Need = need
+	needs(m, need)
 	final, ok := tuitest.Run(t, m, w, h, msgs...).(*Model)
 	require.True(t, ok)
 	return final.render()
@@ -300,4 +307,19 @@ func TestCtrlCQuitsFromTheOverlay(t *testing.T) {
 	final, ok := tuitest.Run(t, New(Options{Root: goldenPage{}, NoColor: true}), 80, 20, tuitest.Key('?'), tuitest.CtrlC()).(*Model)
 	require.True(t, ok)
 	assert.Len(t, final.overlays, 1)
+}
+
+func TestTheHeaderCountComesFromTheWorkStoreAndFollowsThePoll(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(3))
+	tm := teatest.NewTestModel(t, New(Options{Root: &testPage{}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 3 need you"))
+	fake.Set(tuitest.Approvals(1), nil)
+	tm.Send(work.Polled{})
+	require.Eventually(t, func() bool { return len(fake.Calls()) == 3 }, 5*time.Second, 10*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	tm.Send(tea.QuitMsg{})
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
+	require.True(t, ok)
+	assert.Contains(t, ansi.Strip(final.render()), "◆ 1 need you")
+	assert.Equal(t, []string{"whoami", "list", "list"}, fake.Calls(), "who I am once, then one list per refresh")
 }

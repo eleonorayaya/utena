@@ -11,6 +11,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -22,6 +23,8 @@ type Options struct {
 	Warning string
 	// Root is the first page; an empty page when nil.
 	Root common.Page
+	// Work is the server of the work store; with none, the store only applies the messages it is given.
+	Work work.Client
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the stack of overlays; it sends each
@@ -33,8 +36,7 @@ type Model struct {
 	width    int
 	height   int
 	pages    []common.Page
-	// Need is the count in the header, "◆ N need you". It is a plain field until the store supplies it.
-	Need     int
+	work     work.Store
 	keys     GlobalKeys
 	header   header.Model
 	keybar   keybar.Model
@@ -44,7 +46,7 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, work: work.New(opts.Work), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root}
 	}
@@ -65,11 +67,17 @@ func (m *Model) retheme() {
 
 func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
-// Init asks the terminal for its background so auto themes pick light or dark.
-func (m *Model) Init() tea.Cmd { return tea.RequestBackgroundColor }
+// Init asks the terminal for its background so auto themes pick light or dark, and starts the work store.
+func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.work.Init()) }
 
-// Update handles the frame's messages and keys, and hands the rest to the page.
+// Update gives the work store its messages, handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case work.Identified, work.Listed, work.Polled:
+		var cmd tea.Cmd
+		m.work, cmd = m.work.Update(msg)
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -157,12 +165,9 @@ func (m *Model) apply(act common.Action) tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// openHelp puts the ? overlay on the stack: the page's keys, then the frame's.
+// openHelp puts the ? overlay for the page's and the frame's keys on the stack.
 func (m *Model) openHelp() {
-	o, _ := help.New([]help.Section{
-		{Title: "Keys", Groups: m.page().Keys().FullHelp()},
-		{Title: "Everywhere", Groups: m.keys.FullHelp()},
-	}, m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
+	o, _ := help.New(m.page().Keys(), m.keys, m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
 	m.overlays = append(m.overlays, o)
 }
 
@@ -179,25 +184,18 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	m.header.Title, m.header.Need = m.page().Title(), m.Need
-	var body string
-	keys := append(append([]key.Binding{}, m.page().Keys().ShortHelp()...), m.keys.ShortHelp()...)
+	head := m.header.View(m.theme, m.page().Title(), m.work)
+	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)
-		keys = m.overlays[top].Keys().ShortHelp()
+		keys = m.keybar.View(m.theme, m.overlays[top].Keys())
 	} else {
 		body = m.page().View(common.Context{Theme: m.theme})
+		keys = m.keybar.View(m.theme, m.page().Keys(), m.keys)
 	}
-	m.keybar.Keys = keys
-	out := []string{
-		m.header.View(m.theme),
-		"",
-		fitHeight(body, BodyHeight(h)),
-		"",
-		m.keybar.View(m.theme),
-	}
+	out := []string{head, "", fitHeight(body, BodyHeight(h)), "", keys}
 	if h < chromeLines+1 {
-		out = []string{m.header.View(m.theme)}
+		out = []string{head}
 	}
 	return center(strings.Join(out, "\n"), col, w)
 }

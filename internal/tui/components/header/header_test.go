@@ -9,14 +9,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
 // host runs a header as a program: the size the program starts with reaches it as a tea.WindowSizeMsg, as the
-// frame sends it.
+// frame sends it. It is given a work store in which need tasks await the caller's approval.
 func host(th *theme.Theme, title string, need int) *tuitest.Host {
-	m := header.New(title, need)
+	var m header.Model
+	w, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	w, _ = w.Update(work.Listed{List: tuitest.Approvals(need)})
 	return &tuitest.Host{
 		Theme: th,
 		OnMsg: func(msg tea.Msg) tea.Cmd {
@@ -24,7 +27,7 @@ func host(th *theme.Theme, title string, need int) *tuitest.Host {
 			m, cmd = m.Update(msg)
 			return cmd
 		},
-		Draw: func(t *theme.Theme) string { return m.View(t) },
+		Draw: func(t *theme.Theme) string { return m.View(t, title, w) },
 	}
 }
 
@@ -40,7 +43,7 @@ func TestHeaderGolden(t *testing.T) {
 	tuitest.GoldenAt(t, "long-location", 46, host(tuitest.Theme(), "A very long location that has to give way to the count", 12))
 }
 
-func TestTheCountShowsOnlyWhenSomethingNeedsYou(t *testing.T) {
+func TestTheCountIsWhatAwaitsTheCallerInTheWorkStore(t *testing.T) {
 	assert.Equal(t, "Today", text(t, "Today", 0, 40))
 	assert.Equal(t, "Today                  ◆ 12 need you", text(t, "Today", 12, 36))
 }

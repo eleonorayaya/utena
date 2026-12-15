@@ -1,0 +1,29 @@
+package work
+
+import (
+	"context"
+
+	"github.com/eleonorayaya/utena/internal/api"
+)
+
+// Client is what the store needs from the server. NewClient is the real one; tests use tuitest.FakeWork.
+type Client interface {
+	// List reads every work item, open and closed, in one call.
+	List(ctx context.Context) (api.WorkListResponse, error)
+	// Whoami is the caller's own principal as the items name it (owner, person:NAME, WS.AGENT).
+	Whoami(ctx context.Context) (string, error)
+}
+
+type server struct{ c *api.Client }
+
+// NewClient is the Client for the utena server.
+func NewClient(c *api.Client) Client { return server{c} }
+
+func (s server) List(ctx context.Context) (api.WorkListResponse, error) {
+	return s.c.ListWork(ctx, api.WorkQuery{All: true})
+}
+
+func (s server) Whoami(ctx context.Context) (string, error) {
+	who, err := s.c.Whoami(ctx)
+	return who.Principal, err
+}

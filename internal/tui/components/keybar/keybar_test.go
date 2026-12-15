@@ -15,8 +15,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
-func host(th *theme.Theme, keys ...key.Binding) *tuitest.Host {
-	m := keybar.New(keys...)
+// host runs a key bar as a program, given the key maps to draw.
+func host(th *theme.Theme, maps ...keymap.KeyMap) *tuitest.Host {
+	var m keybar.Model
 	return &tuitest.Host{
 		Theme: th,
 		OnMsg: func(msg tea.Msg) tea.Cmd {
@@ -24,16 +25,18 @@ func host(th *theme.Theme, keys ...key.Binding) *tuitest.Host {
 			m, cmd = m.Update(msg)
 			return cmd
 		},
-		Draw: func(t *theme.Theme) string { return m.View(t) },
+		Draw: func(t *theme.Theme) string { return m.View(t, maps...) },
 	}
 }
 
 func text(t *testing.T, width int, keys ...key.Binding) string {
 	t.Helper()
-	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), keys...), width, 4).(*tuitest.Host)
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), short(keys...)), width, 4).(*tuitest.Host)
 	require.True(t, ok)
 	return ansi.Strip(h.Frame())
 }
+
+func short(keys ...key.Binding) keymap.KeyMap { return keymap.PageKeys{Short: keys} }
 
 var (
 	next = keymap.Bind("n", "next", "n")
@@ -42,9 +45,9 @@ var (
 )
 
 func TestKeyBarGolden(t *testing.T) {
-	tuitest.Golden(t, "keys", host(tuitest.Theme(), next, open, more))
+	tuitest.Golden(t, "keys", host(tuitest.Theme(), short(next, open), short(more)))
 	long := keymap.Bind("n", "next thing that needs you", "n")
-	tuitest.GoldenAt(t, "overflow", 46, host(tuitest.Theme(), long, open, keymap.Bind("s", "send back with a note", "s"), more))
+	tuitest.GoldenAt(t, "overflow", 46, host(tuitest.Theme(), short(long, open, keymap.Bind("s", "send back with a note", "s"), more)))
 }
 
 func TestADisabledKeyIsLeftOut(t *testing.T) {
@@ -57,4 +60,10 @@ func TestAKeyBarThatDoesNotFitEndsInAnEllipsis(t *testing.T) {
 	got := text(t, 30, keymap.Bind("n", "next thing that needs you", "n"), open)
 	assert.LessOrEqual(t, ansi.StringWidth(got), 30)
 	assert.Contains(t, got, "…")
+}
+
+func TestTheShortKeysOfEachMapAreDrawnInTurn(t *testing.T) {
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), keymap.PageKeys{Short: []key.Binding{next, open}, Full: [][]key.Binding{{next, open, more}}}, short(more)), 80, 4).(*tuitest.Host)
+	require.True(t, ok)
+	assert.Equal(t, "n next   enter open   ? more", ansi.Strip(h.Frame()), "only the short keys")
 }
