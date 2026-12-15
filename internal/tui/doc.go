@@ -11,8 +11,7 @@
 //	layout   Fit, Spread, PadRight, Narrow: width arithmetic
 //	format   Age, SinceText: text helpers
 //	common   Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between the frame and its pages
-//	store    Emit, Outcome, Remote: what the stores share; the stores are store/work, store/agents, store/status and
-//	         store/notices, one per kind of data, none importing another
+//	store    Emit, Outcome, Remote: what the stores share; the stores are store/work, store/status and store/notices, one per kind of data, none importing another
 //
 // theme, keymap, layout and format import nothing else from internal/tui; common imports theme, keymap and the stores; a store imports api and store only.
 //

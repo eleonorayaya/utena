@@ -1,6 +1,6 @@
 // Package store is what every store of the TUI shares: Remote values, the command that emits an action, and the
 // Outcome a store reports of a server answer so that the status and notices stores can record it without
-// reading any other store. The stores themselves are store/work, store/agents, store/status and store/notices;
+// reading any other store. The stores themselves are store/work, store/status and store/notices;
 // each owns one kind of data, and none imports another. This package imports nothing else from internal/tui.
 package store
 
@@ -34,7 +34,7 @@ func Emit(msg tea.Msg) tea.Cmd { return func() tea.Msg { return msg } }
 // Outcome is what a server answer means for the person: when it came, whether it worked and, for a result
 // worth telling, what to say. A refresh is quiet (Refresh): status records it, notices ignores it.
 type Outcome struct {
-	// Source names the store: "work", "agents".
+	// Source names the store: "work".
 	Source string
 	At     time.Time
 	Err    error

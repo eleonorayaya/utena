@@ -20,7 +20,7 @@ type Source struct {
 // State is what pages read.
 type State struct{ sources map[string]Source }
 
-// Source is how the named source ("work", "agents") is doing.
+// Source is how the named source ("work") is doing.
 func (s State) Source(name string) Source { return s.sources[name] }
 
 // Offline reports whether the last refresh of any source failed.

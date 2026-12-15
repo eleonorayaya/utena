@@ -5,7 +5,6 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/store"
-	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/notices"
 	"github.com/eleonorayaya/utena/internal/tui/store/status"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -15,7 +14,6 @@ import (
 // its sealed Msg type, so a new store adds one case here.
 type stores struct {
 	work    work.Store
-	agents  agents.Store
 	status  status.Store
 	notices notices.Store
 }
@@ -23,18 +21,16 @@ type stores struct {
 func newStores(o Options) stores {
 	return stores{
 		work:    work.New(work.Options{Client: o.Work, Now: o.Now, Ctx: o.Ctx, PollEvery: o.PollEvery}),
-		agents:  agents.New(agents.Options{Client: o.Agents, Now: o.Now, Ctx: o.Ctx, PollEvery: o.PollEvery}),
 		status:  status.New(),
 		notices: notices.New(),
 	}
 }
 
-// init starts every store: the work store asks who the caller is, the agents store reads its list.
+// init starts every store: the work store asks who the caller is.
 func (s stores) init() (stores, tea.Cmd) {
-	var w, a tea.Cmd
-	s.work, w = s.work.Init()
-	s.agents, a = s.agents.Init()
-	return s, tea.Batch(w, a)
+	var cmd tea.Cmd
+	s.work, cmd = s.work.Init()
+	return s, cmd
 }
 
 // update gives the message to the store it belongs to. A result (a message that reports an outcome) also goes to
@@ -45,9 +41,6 @@ func (s stores) update(msg tea.Msg) (_ stores, _ tea.Cmd, owned bool) {
 	switch msg := msg.(type) {
 	case work.Msg:
 		s.work, cmd = s.work.Update(msg)
-		owned = true
-	case agents.Msg:
-		s.agents, cmd = s.agents.Update(msg)
 		owned = true
 	case tea.KeyPressMsg:
 		s.notices = s.notices.Dismiss()
@@ -61,7 +54,7 @@ func (s stores) update(msg tea.Msg) (_ stores, _ tea.Cmd, owned bool) {
 
 // context is what a page reads: the theme and time are the frame's; each store's state is a value.
 func (s stores) context(c common.Context) common.Context {
-	c.Work, c.Agents = s.work.State(), s.agents.State()
+	c.Work = s.work.State()
 	c.Status, c.Notices = s.status.State(), s.notices.State()
 	return c
 }

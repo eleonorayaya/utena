@@ -34,14 +34,14 @@ func TestAFailedRefreshMarksOfflineAndKeepsTheLastGoodTime(t *testing.T) {
 
 func TestOneSourceFailingIsEnoughToBeOffline(t *testing.T) {
 	s := status.New().Update(event{Source: "work", At: t0, Refresh: true})
-	s = s.Update(event{Source: "agents", Err: errors.New("down"), Refresh: true})
+	s = s.Update(event{Source: "docs", Err: errors.New("down"), Refresh: true})
 	assert.True(t, s.State().Offline())
-	assert.True(t, s.State().LastOK().IsZero(), "agents never worked")
+	assert.True(t, s.State().LastOK().IsZero(), "docs never worked")
 }
 
 func TestLastOKIsTheOldestOfTheSources(t *testing.T) {
 	s := status.New().Update(event{Source: "work", At: t0.Add(time.Hour), Refresh: true})
-	s = s.Update(event{Source: "agents", At: t0, Refresh: true})
+	s = s.Update(event{Source: "docs", At: t0, Refresh: true})
 	assert.Equal(t, t0, s.State().LastOK())
 }
 

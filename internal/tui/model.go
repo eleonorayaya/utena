@@ -14,7 +14,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
 	"github.com/eleonorayaya/utena/internal/tui/store"
-	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -27,10 +26,8 @@ type Options struct {
 	Warning string
 	// Root is the first page; an empty page when nil.
 	Root common.Page
-	// Work and Agents are the servers of the two stores that call one; with none, a store only applies the
-	// messages it is given.
-	Work   work.Client
-	Agents agents.Client
+	// Work is the server of the work store; with none, the store only applies the messages it is given.
+	Work work.Client
 	// Now is the clock; time.Now when nil. Ctx ends the store's server calls. PollEvery is the time between
 	// refreshes.
 	Now       func() time.Time

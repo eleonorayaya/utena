@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/eleonorayaya/utena/internal/api"
-	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 )
 
 // FakeWork is a work.Client the test controls: it answers from fields, records every call, and can hold an
@@ -116,49 +115,4 @@ func Approvals(n int) api.WorkListResponse {
 		l.Items = append(l.Items, it)
 	}
 	return l
-}
-
-// FakeAgents is an agents.Client the test controls.
-type FakeAgents struct {
-	mu      sync.Mutex
-	Agents  []agents.Agent
-	ListErr error
-	StopErr error
-	// Hold, when set, blocks Stop until it is closed or receives.
-	Hold  chan struct{}
-	calls []string
-}
-
-// Calls are the calls made so far, in order: "list", "stop LABEL".
-func (f *FakeAgents) Calls() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.calls)
-}
-
-func (f *FakeAgents) List(context.Context) ([]agents.Agent, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "list")
-	if f.ListErr != nil {
-		return nil, f.ListErr
-	}
-	return slices.Clone(f.Agents), nil
-}
-
-func (f *FakeAgents) Stop(_ context.Context, label string) error {
-	f.mu.Lock()
-	f.calls = append(f.calls, "stop "+label)
-	hold, err := f.Hold, f.StopErr
-	f.mu.Unlock()
-	if hold != nil {
-		<-hold
-	}
-	if err != nil {
-		return err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.Agents = slices.DeleteFunc(slices.Clone(f.Agents), func(a agents.Agent) bool { return a.Label == label })
-	return nil
 }

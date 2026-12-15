@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
-	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/notices"
 	"github.com/eleonorayaya/utena/internal/tui/store/status"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -23,7 +22,6 @@ type Context struct {
 	Theme   *theme.Theme
 	Now     time.Time
 	Work    work.State
-	Agents  agents.State
 	Status  status.State
 	Notices notices.State
 }
