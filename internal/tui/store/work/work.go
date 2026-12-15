@@ -28,7 +28,7 @@ type Listed struct {
 	seq  uint64
 }
 
-// Approved answers Approve: nil, or why the server refused, for the page that called Approve to show.
+// Approved answers Approve: nil, or why the server refused, which the frame hands to the toasts store.
 type Approved struct {
 	ID  string
 	Err error
