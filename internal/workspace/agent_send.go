@@ -158,7 +158,6 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 	if !namePattern.MatchString(name) {
 		return Turn{}, usageError("NAME %q must match %s", name, namePattern)
 	}
-	target := rex.Target{Session: ws, Server: server}
 
 	ctx := parent
 	f := &follower{svc: s, parent: parent, ctx: ctx, opts: opts}
@@ -172,13 +171,11 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 		return Turn{}, usageError("kind opencode runs on this machine only, and the workspace is on another host")
 	}
 
-	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
+	session, err := s.workspaceSession(ctx, server, ws)
 	if err != nil {
-		return Turn{}, classifyStep("list", err)
+		return Turn{}, err
 	}
-	if !hasSession(sessions, ws) {
-		return Turn{}, &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
-	}
+	target := rex.Target{Session: session.SessionID, Server: server}
 	blocks, err := s.client.ListBlocks(ctx, target)
 	if err != nil {
 		return Turn{}, classifyStep("panes", err)

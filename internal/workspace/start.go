@@ -15,6 +15,16 @@ const startScript = `true`
 const startCheckScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8`
 
 func (s *Service) Start(ctx context.Context, target rex.Target, name string) (string, error) {
+	id, err := s.startSession(ctx, target, name)
+	if id == "" {
+		return "", err
+	}
+	return name, err
+}
+
+// startSession starts workspace name and resumes its agents, and returns the ID of the session it made;
+// the ID is empty when no session was left running. A resume failure comes with the ID.
+func (s *Service) startSession(ctx context.Context, target rex.Target, name string) (string, error) {
 	if !namePattern.MatchString(name) {
 		return "", usageError("WS %q must match %s", name, namePattern)
 	}
@@ -61,7 +71,7 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 	sessionTarget := rex.Target{Session: id, Server: target.Server}
 	err = s.client.RunScript(ctx, sessionTarget, startCheckScript, []string{name})
 	if err == nil {
-		return name, s.resumeAgents(ctx, sessionTarget, name, records)
+		return id, s.resumeAgents(ctx, sessionTarget, name, records)
 	}
 	checkErr := classifyCheck(name, err)
 	if killErr := s.client.KillSession(ctx, target, id); killErr != nil {
@@ -76,13 +86,7 @@ func (s *Service) yieldToEarlier(ctx context.Context, target rex.Target, name, i
 	if err != nil {
 		return classifyStep("list", err)
 	}
-	earliest := id
-	for _, session := range sessions {
-		if session.Label == name && session.SessionID < earliest {
-			earliest = session.SessionID
-		}
-	}
-	if earliest == id {
+	if earliest, found := rex.EarliestSession(sessions, name); !found || earliest.SessionID == id {
 		return nil
 	}
 	if err := s.client.KillSession(ctx, target, id); err != nil {

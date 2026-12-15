@@ -99,23 +99,14 @@ func (s *Service) Checkout(ctx context.Context, server string, opts CheckoutOpti
 		return nil
 	}
 
-	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
+	session, found, err := s.client.FindSession(ctx, rex.Target{Server: server}, opts.Workspace)
 	if err != nil {
 		return "", classifyStep("list", err)
 	}
-	var ids []string
-	for _, session := range sessions {
-		if session.Label == opts.Workspace {
-			ids = append(ids, session.SessionID)
-		}
-	}
-	switch len(ids) {
-	case 0:
+	if found {
+		err = run(session.SessionID)
+	} else {
 		err = s.withSession(ctx, server, run)
-	case 1:
-		err = run(ids[0])
-	default:
-		return "", &Error{Code: ExitRex, Err: fmt.Errorf("list: %d sessions are labelled %s (%s); stop all but one", len(ids), opts.Workspace, strings.Join(ids, ", "))}
 	}
 	if err != nil {
 		return "", err

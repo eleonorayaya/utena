@@ -26,23 +26,14 @@ func checkNames(ws string, names ...string) error {
 }
 
 func (s *Service) workspaceSession(ctx context.Context, server, ws string) (rex.Session, error) {
-	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
+	session, found, err := s.client.FindSession(ctx, rex.Target{Server: server}, ws)
 	if err != nil {
 		return rex.Session{}, classifyStep("list", err)
 	}
-	var found []rex.Session
-	for _, session := range sessions {
-		if session.Label == ws {
-			found = append(found, session)
-		}
-	}
-	switch len(found) {
-	case 0:
+	if !found {
 		return rex.Session{}, &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
-	case 1:
-		return found[0], nil
 	}
-	return rex.Session{}, &Error{Code: ExitRex, Err: fmt.Errorf("list: more than one session is labelled %s", ws)}
+	return session, nil
 }
 
 func (s *Service) agents(ctx context.Context, server, ws string) (rex.Target, []AgentRecord, error) {

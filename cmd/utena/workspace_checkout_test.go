@@ -69,19 +69,14 @@ func TestWorkspaceCheckout_OpensAShortLivedSessionWhenNoneIsRunning(t *testing.T
 	}
 }
 
-func TestWorkspaceCheckout_TwoSessionsWithTheWorkspaceLabelExitFourAndRunNothing(t *testing.T) {
+func TestWorkspaceCheckout_TwoSessionsWithTheWorkspaceLabelRunInTheEarliest(t *testing.T) {
 	t.Parallel()
 
 	runner := stepFake{ls: withNames("demo", "boot", "demo")}.runner()
-	code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
-	equal(t, 4, code)
-	equal(t, "", stdout)
-	for _, want := range []string{"utena: list: ", "session:a", "session:c"} {
-		if !strings.Contains(stderr, want) {
-			t.Errorf("stderr %q lacks %q", stderr, want)
-		}
-	}
-	equal(t, []string{"ls"}, verbs(runner.Calls()))
+	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
+	equal(t, 0, code, stderr)
+	equal(t, []string{"ls", "run"}, verbs(runner.Calls()))
+	equal(t, []string{"session:a"}, runTargets(runner.Calls()))
 }
 
 func TestWorkspaceCheckout_ListFailureMapsLikeStartAndRunsNothing(t *testing.T) {

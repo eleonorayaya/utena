@@ -153,13 +153,6 @@ func TestLifecycle_RecordsAndSessionFailuresAreTheSameForEveryCommand(t *testing
 			equal(t, 1, len(runner.Calls()))
 
 			w = newWorld()
-			w.sessions = `{"sessions":[{"session_id":"s1","label":"demo"},{"session_id":"s2","label":"demo"}]}`
-			code, _, stderr, runner = runLifecycle(t, w, files(), args...)
-			equal(t, 4, code, args)
-			equal(t, "utena: list: more than one session is labelled demo\n", stderr)
-			equal(t, 1, len(runner.Calls()))
-
-			w = newWorld()
 			rw := newUtenaWorld(t, "")
 			runner = w.runner()
 			code, stdout, stderr := runWithUtena(t, rw, runner, files(), longLimit, args...)
@@ -402,11 +395,12 @@ func TestWorkspaceStop_Failures(t *testing.T) {
 	equal(t, 0, len(callsOf(runner, "kill")))
 
 	w = newWorld()
-	w.sessions = `{"sessions":[{"session_id":"s1","label":"demo"},{"session_id":"s2","label":"demo"}]}`
+	w.sessions = `{"sessions":[{"session_id":"s2","label":"demo"},{"session_id":"s1","label":"demo"}]}`
 	code, _, stderr, runner = runLifecycle(t, w, &workspace.FakeFiles{}, "workspace", "stop", "demo")
-	equal(t, 4, code)
-	equal(t, "utena: list: more than one session is labelled demo\n", stderr)
-	equal(t, 0, len(callsOf(runner, "kill")))
+	equal(t, 0, code, stderr)
+	kills := callsOf(runner, "kill")
+	equal(t, 1, len(kills))
+	equal(t, "s1", kills[0][len(kills[0])-1])
 
 	w = newWorld()
 	w.failOn["kill"] = &rex.ExitError{Status: 3, Stderr: "boom\n"}
