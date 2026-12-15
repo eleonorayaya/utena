@@ -68,27 +68,7 @@ EOF
 cat > README.md <<'EOF'
 # notes
 
-A tiny notes tool.
-
-## Commands
-
-    python3 src/notes.py list          print all notes
-    python3 src/search.py WORD         print the notes that contain WORD
-
-## Tests
-
-    python3 -m unittest discover tests
-EOF
-cat > CHANGELOG.md <<'EOF'
-# Changelog
-
-## Unreleased
-
-- search: print the note numbers as in list.
-
-## 0.2.0
-
-- Add search.
+A tiny notes tool. Run the tests with `python3 -m unittest discover tests`.
 EOF
 sleep 1
 touch bin/start
