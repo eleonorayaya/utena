@@ -80,12 +80,12 @@ Leftover cases:
 
 ## workspace start
 
-`workspace start` has no `rex` command to copy. The comparison is with the CLI spec's `utena workspace start WS` ("open its session and resume its agents", `docs/utena-cli-spec.md`). Checked on a throwaway Rex server, `rex 0.1.0-preview.25`. The session is opened on the host `-S` names, with one shell in `~/utena/workspaces/WS`.
+`workspace start` has no `rex` command to copy. The comparison is with the CLI spec's `utena workspace start WS` ("open its session and resume its agents", `docs/utena-cli-spec.md`). Checked on a throwaway Rex server, `rex 0.1.0-preview.25`. The session is opened on the host `-S` names, with no tab: its first terminal runs `true` and ends, and Rex keeps the empty session (checked: it takes `run` afterwards), so the only tabs are the check's and the agents'.
 
 | # | Difference | Why |
 |---|---|---|
 | T1 | `-S` can go anywhere: `workspace start WS`; `-S HOST` is a hidden, ignored alias (see Addressing). | Flags can go anywhere, as in W2. |
-| T3 | There is no `-s`: the command makes the session. It runs three `rex` calls: `ls --json`, `new WS --json -- sh -c SCRIPT sh WS`, and a `run --wait` check in the new session. | No `rex` call lists, creates or kills a session for utena yet. `rex new` accepts a missing directory (the shell starts in the home directory), so the check is needed. |
+| T3 | There is no `-s`: the command makes the session. It runs three `rex` calls: `ls --json`, `new WS --json -- sh -c true sh`, and a `run --wait` check in the new session. | No `rex` call lists, creates or kills a session for utena yet. `rex new` accepts a missing directory (the shell starts in the home directory), so the check is needed. |
 | T4 | The session's label is WS, which is what `-s` takes in `workspace checkout`. WS is passed as `$1` and as the `new` label, never spliced into a script. The printed line is WS, not read back from the host. | The CLI spec doesn't name the label (Owner decision 2: label WS; undo by changing the label in one place and here). Duplicate labels are allowed by `rex new`, and a duplicate makes `rex kill WS` ambiguous. |
 | T5 | If a session labelled WS already exists, exit 1, `utena: list: workspace WS is already running`. Nothing is attached or changed. | Owner decision 1: matches `new` and `checkout` (1 for "exists"). The idempotent alternative is left out. |
 | T6 | WS must match `[a-z0-9][a-z0-9-]{0,62}`; otherwise exit 2, `utena: WS ...`, and `rex` isn't called. | As W6. |

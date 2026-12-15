@@ -8,7 +8,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
-const startScript = `cd "$HOME/utena/workspaces/$1" && exec "${SHELL:-/bin/sh}"`
+// The session's first terminal runs `true` and ends at once: Rex keeps a session with no
+// windows, so the workspace has no idle shell tab and each agent's tab is the only one.
+const startScript = `true`
 
 const startCheckScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8`
 
@@ -39,7 +41,7 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 		}
 	}
 
-	id, err := s.client.NewSession(ctx, target, name, startScript, []string{name})
+	id, err := s.client.NewSession(ctx, target, name, startScript, nil)
 	if err != nil {
 		if !errors.Is(err, rex.ErrReply) {
 			return "", classifyStep("start", err)
