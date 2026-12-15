@@ -9,7 +9,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 
 ## First: who you are
 - `UTENA_WORKSPACE` and `UTENA_AGENT` set: utena started you; WS is `$UTENA_WORKSPACE`, you are `$UTENA_AGENT` and `work` commands act as you; your agent is `$UTENA_WORKSPACE.$UTENA_AGENT`. One variable alone: exit 2. `UTENA_AGENT_TOKEN` proves it to the server: your harness sets it, so leave it alone.
-- Neither set: utena did not start you; you act as the person who ran the CLI (`person:NAME`, also `me`). Often you are the session the user opened to drive agents: what they ask you to do with utena (create, assign and watch work, start and message agents) is the ask; say once who you act as. Otherwise stay read-only (`utena work ls`, `utena work show ID`, `utena agent log WS.NAME`). Don't take, mark done or close a task assigned to an agent unless asked.
+- Neither set: utena did not start you; you act as the person who ran the CLI (`person:NAME`, also `me`). Often you are the session the user opened to drive agents: what they ask you to do with utena (create, assign and watch work, start and message agents) is the ask; say once who you act as (`utena whoami`). Otherwise stay read-only (`utena work ls`, `utena work show ID`, `utena agent log WS.NAME`). Don't take, mark done or close a task assigned to an agent unless asked.
 - Message agents with `utena agent send` only. Answer a blocked agent with `utena agent send` too. Esc, Enter and arrows go through `"${UTENA_REX:-rex}" send-key`. As an agent, plain `rex` is a stub that exits 97 and `$UTENA_REX` is the real one: use it only for `send-key`, never start a rex server. As a person `$UTENA_REX` is unset; `rex` is real.
 - A refusal is an answer: a refused command, a sandbox, auto-mode or hook denial. Do the rest, run `utena work pause ID 'what was refused'`, tell the user. Never route around it with another tool.
 - Learn a command before using it (its skill or `--help`); no trial and error. A command named here that your `utena` doesn't know: it is older than this guide; tell the user.
@@ -19,7 +19,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 1 refused (the message says why), 2 bad command line (a verb is `ls`, never `list`), 3 not found or not running, 4 the utena server or Rex can't be reached (say so, retry once after a minute, don't loop; exceptions are named where they apply). Flags: `utena COMMAND --help` lists them. `agent new` (with a prompt) and `agent send` add 5, 6, 7: see the agents skill.
 
 ## Do your task
-1. `utena work take ID` claims the task in your brief or start message (harmless if already yours) and prints `ID<TAB>TITLE`. Tasks come by `work assign`; a bare `utena work take` is refused. Nothing printed or "nothing ready": end your turn. "not in a goal given to workspace WS" while `work show` says it is assigned to you: go on.
+1. `utena work take ID` claims the task in your brief or start message (harmless if already yours) and prints `ID<TAB>TITLE`. Tasks come by `work assign`; a bare `utena work take` is refused. Nothing printed or "nothing ready": end your turn.
 2. `utena work brief ID`: the task's description and acceptance criteria, then its notes, the goal and spec.
 3. Notes hold later decisions and feedback, never progress, requirements or acceptance criteria: `utena work note ID 'one line'`. A newline is refused (exit 2): split into several notes; quote with `'\''`. `work show` numbers the notes: fix one with `utena work note ID --edit N 'new line'`, drop it with `--rm N` (later numbers move up; a number with no note is exit 2).
 4. Finish: `utena artifact new ID PATH` for what you made, then `utena work done ID --reason 'COMPLETION NOTE'` (one line, at most about 255 characters; detail in notes). Use the completion note the notes ask for (else a short outcome such as `DONE`) and end your turn with it. With a reviewer the task needs review, shown as `approval`, until `work approve ID`, or `work send-back ID --reason 'WHAT TO CHANGE'`, which makes it yours again (`take` it; the note says what to change). Reviewer `none`: done closes it. Open subtasks block it.
@@ -36,10 +36,10 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 - `utena work tag ID TAG` adds a tag (`--rm` removes).
 
 ## Assign work
-1. Assign the goal to a workspace first: `utena work assign GOAL WS.NAME`. Otherwise assigning its task fails ("ID is inside GOAL; give the goal").
-2. Then the task: `utena work assign TASK WS.NAME`, to an agent started with `utena agent new`, or `person:NAME` or `me`. A subagent of your own tool is not a utena agent.
-3. Refusals: "it is a goal, not a task" (a goal goes to a workspace, no NAME); "it waits for ID" (close that first); "its status is in_progress" (`utena work release ID` gives a task, or a goal from its workspace, back).
-4. Then message the agent its task id (agents skill): it can take only what is assigned to it, and sees only its workspace's goals.
+1. Assign each task with one command: `utena work assign TASK WS.NAME`, to an agent started with `utena agent new` in any workspace, or `person:NAME` or `me`. Never assign the goal to the agents doing its tasks; only the lead holds it. A subagent of your own tool is not a utena agent.
+2. Refusals: "it waits for ID" (close that first); "its status is in_progress" (`utena work release ID` gives it back).
+3. Then message the agent its task id (agents skill): it can take only what is assigned to it.
+4. An agent in another workspace can, on its task: take, show, brief (also its goal and sibling tasks), note, attach, comment, finish. A reviewer can list its tasks (`work ls --approver me --state done`), approve, send back and note them.
 
 ## Review
 What needs your review as reviewer: `utena work ls --approver me --state done`. Read the acceptance, notes and artifacts (`utena artifact get ID NAME`) and check the work against the acceptance, then `work approve ID` or `work send-back ID --reason` as above; quote the unmet part of the acceptance in the reason. To comment on a document's lines: `utena comment add ID NAME --lines A[-B] 'TEXT'`, then `utena comment send ID 'REASON' --send-back` in place of `work send-back` (without `--send-back` it only sends the comments). A decision for a person is a task with `--approver person:NAME`.
@@ -53,7 +53,7 @@ Exit 0: an event. Exit 5: nothing matched or your kill: run again. Exit 4: the s
 
 ## Finishing a goal
 - `utena work done GOAL` once its tasks are all closed: it closes at once. On `all tasks closed`: add a task or mark done. To cancel an open or in-progress task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
-- A closed goal stays assigned to its workspace: `utena work release GOAL` before removing the workspace.
+- A goal assigned to a workspace (a lead's): `utena work release GOAL` before removing the workspace.
 - A task's pull request is a draft (`gh pr create --draft`); whoever asked marks it ready.
 
 ## Grants (only when the user asks)

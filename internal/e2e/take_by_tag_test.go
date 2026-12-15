@@ -85,7 +85,7 @@ func init() {
 		require.Equal(t, 0, res.Code, res.Stderr)
 		assert.Zero(t, versionsOf(t, e, "ut-1.1", "review.md"))
 
-		// The assignee attaches as before; the approver may not remove that, nor note the task.
+		// The assignee attaches as before; the approver may not remove that, nor mark the task done, but may note it.
 		asAgentNamed(e, "impl")
 		res = e.Run("artifact", "new", "ut-1.1", plan)
 		require.Equal(t, 0, res.Code, res.Stderr)
@@ -94,7 +94,9 @@ func init() {
 		assert.Equal(t, 20, res.Code, res.Stderr)
 		assert.Contains(t, res.Stderr, "needs artifacts:ut-1.1/plan.md@1:delete")
 		assert.Equal(t, 1, versionsOf(t, e, "ut-1.1", "plan.md"))
-		expectRefusal(t, e, true, "ws.rev", "note", "work:ut-1.1:work", "work", "note", "ut-1.1", "x")
+		expectRefusal(t, e, true, "ws.rev", "done", "work:ut-1.1:work", "work", "done", "ut-1.1")
+		res = e.Run("work", "note", "ut-1.1", "x")
+		require.Equal(t, 0, res.Code, "the approver may note: %s", res.Stderr)
 
 		// An agent holding nothing on the task.
 		asAgentNamed(e, "other")

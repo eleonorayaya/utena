@@ -208,6 +208,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 				project.NewController(projects, assignments.ActorOf, logger),
 				assignment.NewController(assignments, logger),
 				assignment.NewWorkController(assignments, logger),
+				assignment.NewWhoamiController(assignments, logger),
 				artifact.NewController(artifacts, logger),
 				grant.NewController(grants, assignments.Actor, assignments.GrantCheck, logger),
 			}
