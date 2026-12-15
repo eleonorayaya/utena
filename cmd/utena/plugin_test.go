@@ -168,24 +168,24 @@ func TestPlugin_VersionIsOnlyInPluginJSON(t *testing.T) {
 	}
 }
 
-func TestPlugin_ShipsOnlyTheSkillAndNoHook(t *testing.T) {
+func TestPlugin_ShipsTheSkillsAndTheBashHook(t *testing.T) {
 	t.Parallel()
 
 	_, mKeys, _, _ := loadPlugin(t)
 	if strings.Contains(string(mKeys["plugins"]), "hooks") {
-		t.Error("the marketplace entry has hooks")
+		t.Error("the marketplace entry has hooks; they are found in the plugin's hooks/hooks.json")
+	}
+	if _, err := os.Stat(filepath.Join(teamRoot, "hooks")); !os.IsNotExist(err) {
+		t.Errorf("%s has a hooks directory: %v", teamRoot, err)
 	}
 	team := []string{".claude-plugin/plugin.json"}
 	for _, s := range teamSkills {
 		team = append(team, "skills/"+s+"/SKILL.md")
 	}
 	for root, want := range map[string][]string{
-		pluginRoot: {".claude-plugin/plugin.json", "skills/agents/SKILL.md", "skills/guide/SKILL.md", "skills/work/SKILL.md"},
+		pluginRoot: {".claude-plugin/plugin.json", "hooks/hooks.json", "skills/agents/SKILL.md", "skills/guide/SKILL.md", "skills/work/SKILL.md"},
 		teamRoot:   team,
 	} {
-		if _, err := os.Stat(filepath.Join(root, "hooks")); !os.IsNotExist(err) {
-			t.Errorf("%s has a hooks directory: %v", root, err)
-		}
 		if _, keys := loadManifest(t, root); keys["hooks"] != nil {
 			t.Errorf("%s: plugin.json has a hooks key", root)
 		}
@@ -244,7 +244,7 @@ func TestPlugin_MatchesTheGolden(t *testing.T) {
 	_, _, p, _ := loadPlugin(t)
 	var b strings.Builder
 	b.WriteString("version: " + p.Version + "\n")
-	rels := []string{"plugins/utena/.claude-plugin/plugin.json", "plugins/utena/skills/guide/SKILL.md", "plugins/utena/skills/work/SKILL.md", "plugins/utena/skills/agents/SKILL.md", ".claude-plugin/marketplace.json", "plugins/utena-team/.claude-plugin/plugin.json"}
+	rels := []string{"plugins/utena/.claude-plugin/plugin.json", "plugins/utena/hooks/hooks.json", "plugins/utena/skills/guide/SKILL.md", "plugins/utena/skills/work/SKILL.md", "plugins/utena/skills/agents/SKILL.md", ".claude-plugin/marketplace.json", "plugins/utena-team/.claude-plugin/plugin.json"}
 	for _, s := range teamSkills {
 		rels = append(rels, "plugins/utena-team/skills/"+s+"/SKILL.md")
 	}
@@ -256,4 +256,53 @@ func TestPlugin_MatchesTheGolden(t *testing.T) {
 	if golden != b.String() {
 		t.Errorf("the plugin files changed: update testdata/plugin.golden, and raise the version in plugin.json (now %s) so installed copies update\n--- golden\n%s\n--- now\n%s", p.Version, golden, b.String())
 	}
+}
+
+func TestPlugin_BashHookNamesRealCommands(t *testing.T) {
+	t.Parallel()
+
+	var file struct {
+		Hooks map[string][]struct {
+			Matcher string `json:"matcher"`
+			Hooks   []struct {
+				Type      string `json:"type"`
+				Command   string `json:"command"`
+				If        string `json:"if"`
+				Timeout   int    `json:"timeout"`
+				OnFailure string `json:"onFailure"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	readJSON(t, filepath.Join(pluginRoot, "hooks", "hooks.json"), &file)
+	groups := file.Hooks["PreToolUse"]
+	if len(file.Hooks) != 1 || len(groups) != 1 || groups[0].Matcher != "Bash" {
+		t.Fatalf("want one PreToolUse group matching Bash, got %+v", file.Hooks)
+	}
+	root := skillRoot()
+	var ifs []string
+	for _, h := range groups[0].Hooks {
+		equal(t, "command", h.Type)
+		equal(t, 10, h.Timeout)
+		equal(t, "continue", h.OnFailure)
+		words := strings.Fields(h.Command)
+		if words[0] != "utena" {
+			t.Fatalf("the hook runs %q, not utena", h.Command)
+		}
+		// The command exists and is the hidden one that reads the hook input.
+		found, _, err := root.Find(words[1:])
+		if err != nil || found.CommandPath() != "utena hook bash" || !found.Parent().Hidden {
+			t.Errorf("%q is not the hidden command utena hook bash: %v", h.Command, err)
+		}
+		pattern, ok := strings.CutPrefix(h.If, "Bash(")
+		pattern, ok2 := strings.CutSuffix(pattern, " *)")
+		if !ok || !ok2 {
+			t.Fatalf("if %q is not Bash(COMMAND *)", h.If)
+		}
+		target, _, err := root.Find(strings.Fields(pattern)[1:])
+		if err != nil || target.CommandPath() != pattern {
+			t.Errorf("if %q names no real command: %v", h.If, err)
+		}
+		ifs = append(ifs, pattern)
+	}
+	equal(t, []string{"utena agent new", "utena agent send"}, ifs)
 }
