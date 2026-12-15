@@ -2,16 +2,11 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
-	"path"
-	"regexp"
-	"strings"
 )
 
-var notAlnum = regexp.MustCompile("[^A-Za-z0-9]")
-
-// withReply adds the final message of the agent's turn to a turn that ended done or idle. A reply
-// that can't be read leaves the turn as it is: the state and exit code of the turn do not depend on it.
+// withReply adds the final message of the agent's turn to a turn that ended done or idle: the
+// agent's kind reads it from the pane's screen. A reply that can't be read leaves the turn as it is:
+// the state and exit code of the turn do not depend on it.
 func (s *Service) withReply(parent context.Context, server, ws, name string, turn Turn, err error) (Turn, error) {
 	if err != nil || (turn.State != "done" && turn.State != "idle") {
 		return turn, err
@@ -23,92 +18,25 @@ func (s *Service) withReply(parent context.Context, server, ws, name string, tur
 }
 
 func (s *Service) finalMessage(ctx context.Context, server, ws, name string) string {
-	if server != "" || s.local.Home == "" || s.api.Configured() != nil {
+	if s.api.Configured() != nil {
 		return ""
 	}
 	agents, err := s.api.ListAgents(ctx, ws)
 	if err != nil {
 		return ""
 	}
+	var kind Kind
 	for _, agent := range agents {
-		if agent.Name != name {
-			continue
-		}
-		switch agent.Kind {
-		case "claude":
-			if agent.ConversationID == nil {
-				return ""
-			}
-			dir := notAlnum.ReplaceAllString(path.Join(s.local.Home, root, ws), "-")
-			text, err := s.files.ReadFile(ctx, path.Join(s.local.Home, ".claude", "projects", dir, *agent.ConversationID+".jsonl"))
-			if err != nil {
-				return ""
-			}
-			return lastClaudeReply(text)
+		if agent.Name == name {
+			kind, _ = KindNamed(agent.Kind)
 		}
 	}
-	return ""
-}
-
-// lastClaudeReply is the final message of the last turn of a Claude conversation file (one JSON
-// object per line): the text of the assistant entries after the last user entry (a prompt or a tool
-// result) and after the last entry that calls a tool. Claude Code writes one entry per content block,
-// so the final message can span several entries. A turn whose last assistant entry calls a tool has
-// not ended on text: a sentence before the call is mid-turn, so there is no reply.
-func lastClaudeReply(transcript string) string {
-	lines := strings.Split(transcript, "\n")
-	var parts []string
-	for i := len(lines) - 1; i >= 0; i-- {
-		var entry struct {
-			Type    string `json:"type"`
-			Message struct {
-				Content json.RawMessage `json:"content"`
-			} `json:"message"`
-		}
-		if json.Unmarshal([]byte(lines[i]), &entry) != nil {
-			continue
-		}
-		if entry.Type == "user" {
-			break
-		}
-		if entry.Type != "assistant" {
-			continue
-		}
-		var blocks []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		}
-		if json.Unmarshal(entry.Message.Content, &blocks) != nil {
-			continue
-		}
-		var texts []string
-		toolCall := false
-		for _, b := range blocks {
-			switch {
-			case b.Type == "tool_use":
-				toolCall = true
-			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
-				texts = append(texts, b.Text)
-			}
-		}
-		if toolCall && !endsOnText(blocks) {
-			if len(parts) == 0 {
-				return ""
-			}
-			break
-		}
-		if len(texts) > 0 {
-			parts = append([]string{strings.Join(texts, "\n\n")}, parts...)
-		}
+	if kind == nil {
+		return ""
 	}
-	return strings.TrimSpace(strings.Join(parts, "\n\n"))
-}
-
-// endsOnText reports whether the last content block is text.
-func endsOnText(blocks []struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-},
-) bool {
-	return len(blocks) > 0 && blocks[len(blocks)-1].Type == "text"
+	target, block, err := s.agentPane(ctx, server, ws, name)
+	if err != nil {
+		return ""
+	}
+	return kind.FinalMessage(ctx, s.client, Pane{Target: target, ID: block.BlockID})
 }
