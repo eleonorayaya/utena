@@ -28,7 +28,7 @@ type Local struct {
 
 // OpenCode runs the full OpenCode TUI with a private server (--standalone) and a session id utena made
 // (--session creates it when it does not exist yet), so a resume and the agent's token need no port.
-// The plugin reports the agent's state to Rex, and utena follows it as it does Claude's.
+// OpenCode writes its own Program Status to Rex, and utena follows it as it does Claude's.
 type OpenCode struct{}
 
 var _ Kind = OpenCode{}
@@ -106,7 +106,7 @@ func (OpenCode) Close(ctx context.Context, client *rex.Client, target rex.Target
 	return client.RunScript(ctx, target, killScript, []string{strconv.Itoa(pid)})
 }
 
-// Ready is when the plugin has reported the agent's root status, which it does once it has loaded.
+// Ready is when OpenCode has written its root Program Status, which it does once it has loaded.
 func (OpenCode) Ready(ctx context.Context, client *rex.Client, pane Pane) error {
 	if _, err := newRootFeed(client, pane).next(ctx); err != nil {
 		return &StepError{Step: "ready", Err: err}
