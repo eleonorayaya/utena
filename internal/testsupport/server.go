@@ -159,6 +159,7 @@ func ControllersFor(db *database.DB, logger *slog.Logger, wc *work.Client, objec
 		project.NewController(projects, assignments.ActorOf, logger),
 		assignment.NewController(assignments, logger),
 		assignment.NewWorkController(assignments, logger),
+		assignment.NewWhoamiController(assignments, logger),
 		artifact.NewController(artifacts, logger),
 		grant.NewController(grants, assignments.Actor, assignments.GrantCheck, logger),
 	}
