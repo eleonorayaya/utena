@@ -132,20 +132,39 @@ func (c *Client) ListOpenScoped(ctx context.Context, who string, o ScopedOptions
 		}
 		wanted = append(wanted, append([]string{l}, o.Tags...))
 	}
+	if o.Actor != "" {
+		// What the actor holds or approves, in any project; -p narrows it.
+		reach := slices.Clone(o.Tags)
+		if o.Project != "" {
+			l, err := label(o.Project)
+			if err != nil {
+				return OpenList{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+			reach = append([]string{l}, reach...)
+		}
+		wanted = append(wanted, reach)
+	}
 	return c.openList(ctx, who, func() ([]Item, error) { return c.ListScoped(ctx, who, o) }, func(set []Item) []Item {
 		var scoped []Item
 		for _, it := range set {
-			if listable(it) && InScope(it.ID, goals) {
-				scoped = append(scoped, it)
+			if !listable(it) || (!InScope(it.ID, goals) && !it.ReachedBy(o.Actor)) {
+				continue
+			}
+			scoped = append(scoped, it)
+			// The goal of a reached task is listed with it, as context.
+			if i := slices.IndexFunc(set, func(p Item) bool { return it.ReachedBy(o.Actor) && p.ID == it.Parent }); i >= 0 && listable(set[i]) {
+				scoped = append(scoped, set[i])
 			}
 		}
 		var list []Item
+		seen := map[string]bool{}
 		for _, labels := range wanted {
 			for _, it := range scoped {
 				if len(list) >= ListLimit {
 					return list
 				}
-				if hasLabels(it, labels) {
+				if !seen[it.ID] && hasLabels(it, labels) {
+					seen[it.ID] = true
 					list = append(list, it)
 				}
 			}

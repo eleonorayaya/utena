@@ -46,7 +46,7 @@ func init() {
 		asAgent(e)
 		res = e.Run("work", "ls")
 		require.Equal(t, 0, res.Code, res.Stderr)
-		assert.NotContains(t, res.Stdout, "ut-2.1", "a plain list is scoped to the workspace's goals")
+		assert.Contains(t, res.Stdout, "ut-2.1", "a plain list adds the tasks the agent holds (G7)")
 
 		res = e.Run("work", "watch", "--assignee", "ws.impl", "--once")
 		require.Equal(t, 0, res.Code, res.Stderr)

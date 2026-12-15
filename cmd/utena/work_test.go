@@ -610,8 +610,8 @@ func TestWorkLs_JSONWithNoGoalsSaysSoOnBothStreams(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, `{"items":[],"no_goals":true,"waiting_on":[]}`+"\n", stdout)
-	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\nutena: work ls: no goals are given to workspace ws\n", stderr)
-	p.noCalls()
+	assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\nutena: work ls: no goals are given to workspace ws\n", stderr)
+	assert.Len(t, p.args(), 1, "only the read of what the agent holds")
 }
 
 func TestWorkLs_JSONOfAHundredItemsStillSaysSoOnStderr(t *testing.T) {
@@ -1086,7 +1086,10 @@ func TestWorkLs_MineReadyListsWhatTakeWouldClaimForAnAgentCaller(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\n", stdout)
-	assert.Equal(t, [][]string{p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly")}, p.args())
+	assert.ElementsMatch(t, [][]string{
+		p.call("ws.impl", "ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly"),
+		p.call("ws.impl", "ready", "--assignee", "ws.impl", "-t", "task", "--json", "--limit", "100", "-l", "role:y", "-l", "role:x", "--readonly"),
+	}, p.args())
 }
 
 func TestWorkLs_MineReadyRefusesTheOwnerAndAnAgentWithNoTags(t *testing.T) {
@@ -1132,7 +1135,7 @@ func TestWorkLs_MineReadyIsTheFlatTableAndStatesTheScope(t *testing.T) {
 	code, stdout, stderr := p.runAs("ws", "impl", "work", "ls", "--mine", "--state", "ready")
 
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "utena: work ls: showing only the goals given to workspace ws\n", stderr)
+	assert.Equal(t, "utena: work ls: showing the goals given to workspace ws and the tasks held by or awaiting approval of ws.impl\n", stderr)
 	assert.Equal(t, "ID      TYPE  STATUS  HOLDER  PROJECT  TITLE\nut-1.1  task  open    -       alpha    A\n", stdout)
 }
 

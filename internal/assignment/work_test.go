@@ -78,7 +78,7 @@ func TestWorkCaller_AnAgentSeesOnlyItsWorkspacesGoals(t *testing.T) {
 	list, err := w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{})
 	require.NoError(t, err)
 	assert.True(t, list.NoGoals)
-	assert.Empty(t, w.utena.Work.Shim.Calls())
+	assert.Len(t, w.utena.Work.Shim.Calls(), 1, "only the read of what the agent holds")
 
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 	w.utena.Work.Shim.ReplyFor("list", items(workItem("ut-1", "epic", "", "project:alpha"), workItem("ut-2", "epic", "", "project:alpha")), "", 0)
@@ -303,8 +303,11 @@ func TestWorkListReadyMine_AnAgentAsksItsGoalsWithItsTagsAndTheQueryTags(t *test
 	require.NoError(t, err)
 	require.Len(t, list.Items, 1)
 	calls := w.utena.Work.Shim.Calls()
-	require.Len(t, calls, 1)
-	assert.Equal(t, []string{"ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "extra", "-l", "area:x", "-l", "role:impl", "--readonly"}, calls[0].Args[4:])
+	require.Len(t, calls, 2)
+	assert.ElementsMatch(t, [][]string{
+		{"ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "extra", "-l", "area:x", "-l", "role:impl", "--readonly"},
+		{"ready", "--assignee", "ws-a.impl", "-t", "task", "--json", "--limit", "100", "-l", "extra", "-l", "area:x", "-l", "role:impl", "--readonly"},
+	}, [][]string{calls[0].Args[4:], calls[1].Args[4:]})
 	assert.Equal(t, []string{"extra"}, query)
 }
 
@@ -317,7 +320,7 @@ func TestWorkListReadyMine_AnAgentWithNoGoalsGetsNoGoals(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.True(t, list.NoGoals)
-	assert.Empty(t, w.utena.Work.Shim.Calls())
+	assert.Len(t, w.utena.Work.Shim.Calls(), 1, "only the read of what the agent holds")
 }
 
 func TestWorkListReadyMine_RefusalsUseTakesWording(t *testing.T) {
