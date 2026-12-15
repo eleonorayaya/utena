@@ -1,16 +1,11 @@
 package work
 
 import (
-	"errors"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 )
-
-// ErrBusy is why an action on an item that already has one in flight is refused.
-var ErrBusy = errors.New("another change to this item is still waiting for the server")
 
 // Identified answers Init: who the caller is.
 type Identified struct {
@@ -32,7 +27,7 @@ type Shown struct {
 	Err  error
 }
 
-// Approved answers Approve: nil, or why the server (or ErrBusy, the store) refused.
+// Approved answers Approve: nil, or why the server refused.
 type Approved struct {
 	ID  string
 	Err error
@@ -84,11 +79,11 @@ func (s Store) Load(id string) (Store, tea.Cmd) {
 }
 
 // Approve approves a task. The task is marked in flight as "approving" and otherwise stays as the server last had
-// it; when the server answers, the mark goes and the list is read again. A second change to a task in flight is
-// refused with ErrBusy.
+// it; when the server answers, the mark goes and the list is read again. While a change to the task is in
+// flight, Approve does nothing: one change per item at a time, and the row already shows it.
 func (s Store) Approve(id, text string) (Store, tea.Cmd) {
 	if _, busy := s.state.pending[id]; busy {
-		return s, func() tea.Msg { return Approved{ID: id, Err: ErrBusy} }
+		return s, nil
 	}
 	if s.client == nil {
 		return s, nil

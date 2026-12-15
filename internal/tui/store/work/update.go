@@ -2,7 +2,6 @@ package work
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -80,7 +79,7 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 		}
 		s.state = st
 	case Approved:
-		if _, ok := s.state.pending[msg.ID]; !ok || errors.Is(msg.Err, ErrBusy) {
+		if _, ok := s.state.pending[msg.ID]; !ok {
 			return s, nil
 		}
 		st := s.state.with()

@@ -28,7 +28,7 @@
 // top of the frame's stack, draws in place of the body, and returns a common.Action (close, or a message to
 // send on) instead of changing anything itself. dialogs/help is the ? overlay.
 //
-// The frame (this package) sends every part its size, opens help on the stack, holds the stores (stores.go) and
+// The frame (this package) sends every part its size, opens help on the stack, holds the stores in its Context (stores.go) and
 // reads the header count from the work store (work.NeedYou). tuitest holds the helpers tests share: Run, Start,
 // Key, the Host that runs a component as a program, Golden and GoldenAt, and the fake clients of the stores.
 //
@@ -39,11 +39,11 @@
 // its State (an immutable value that pages read), its Client, its selectors and its tests. Its API is plain
 // methods that return the new store and the tea.Cmd that calls the server (work.Store.Approve(id, text) marks the
 // task in flight as "approving" right there); each call answers with one message of its own (work.Listed,
-// work.Shown, work.Approved), which the store's Update applies with a plain switch. The frame gives every message
-// to every store and then to the page (stores.go), so a page sees an answer after its store applied it. A page
-// reads the stores in Context, keeps only UI state of its own (a cursor as an item ID, text being typed), changes
-// the work store with *c.Work, cmd = c.Work.Approve(id, text) and dispatches a toast by returning a command that
-// yields a toasts.Toast. A command never changes a store; one refresh is one call; an action shows as in flight
+// work.Shown, work.Approved), which the store's Update applies with a plain switch. The stores live in the frame's
+// common.Context, which pages get as *Context; the frame offers every message to every store (stores.go) and then
+// gives it to the page, so a page sees an answer after its store applied it. A page reads c.Work.State(), keeps
+// only UI state of its own (a cursor as an item ID, text being typed), changes the work store with
+// c.Work, cmd = c.Work.Approve(id, text) and dispatches a toast by returning a command that yields a toasts.Toast. A command never changes a store; one refresh is one call; an action shows as in flight
 // (work.State.InFlight) until the server answers, then the list is read again, so nothing on screen is ahead of
 // the server.
 //

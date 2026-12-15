@@ -97,21 +97,16 @@ func TestASecondApproveOfTheSameTaskIsRefusedWhileOneIsInFlight(t *testing.T) {
 	require.NoError(t, tm.Quit())
 }
 
-func TestTheRefusalOfASecondApproveIsAnApprovedWithErrBusyThatKeepsTheFirstInFlight(t *testing.T) {
+func TestASecondApproveWhileOneIsInFlightDoesNothing(t *testing.T) {
 	fake := &tuitest.FakeWork{Work: tuitest.Approvals(1), Hold: make(chan struct{})}
 	defer close(fake.Hold)
 	s := work.New(work.Options{Client: fake})
 	s, _ = s.Approve("ut-1", "")
 	s, cmd := s.Approve("ut-1", "")
-	require.NotNil(t, cmd)
-	a, ok := cmd().(work.Approved)
-	require.True(t, ok)
-	assert.Equal(t, "ut-1", a.ID)
-	assert.ErrorIs(t, a.Err, work.ErrBusy)
-	s, cmd = s.Update(a)
-	assert.Nil(t, cmd)
-	_, inFlight := s.State().InFlight("ut-1")
+	assert.Nil(t, cmd, "no second call")
+	verb, inFlight := s.State().InFlight("ut-1")
 	assert.True(t, inFlight)
+	assert.Equal(t, "approving", verb)
 }
 
 func countOf(calls []string, s string) int {

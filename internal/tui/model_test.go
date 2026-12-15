@@ -37,18 +37,18 @@ func (p *testPage) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: []key.Binding{next, open}, Full: [][]key.Binding{{next, open, approve}}}
 }
 
-func (p *testPage) View(c common.Context) string {
+func (p *testPage) View(c *common.Context) string {
 	return c.Theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60))
 }
 
 // Update is what a page with an approve key does: a calls the work store's Approve, and its answer becomes a toast.
-func (p *testPage) Update(c common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
+func (p *testPage) Update(c *common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		p.got = append(p.got, msg.String())
 		if key.Matches(msg, keymap.Bind("a", "approve", "a")) {
-			*c.Work, cmd = c.Work.Approve("ut-1", "")
+			c.Work, cmd = c.Work.Approve("ut-1", "")
 		}
 	case tea.WindowSizeMsg:
 		p.size = msg
@@ -179,7 +179,7 @@ func TestQuitKeys(t *testing.T) {
 type typing struct{ testPage }
 
 func (typing) Capturing() bool { return true }
-func (p *typing) Update(c common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
+func (p *typing) Update(c *common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
 	_, cmd := p.testPage.Update(c, msg)
 	return p, cmd
 }
@@ -272,8 +272,8 @@ func (goldenPage) Keys() keymap.KeyMap {
 	a, b, c := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("a", "approve", "a")
 	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
 }
-func (p goldenPage) Update(common.Context, tea.Msg) (common.Page, tea.Cmd) { return p, nil }
-func (goldenPage) View(c common.Context) string {
+func (p goldenPage) Update(*common.Context, tea.Msg) (common.Page, tea.Cmd) { return p, nil }
+func (goldenPage) View(c *common.Context) string {
 	return c.Theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60)) + "\n" + c.Theme.Bold(theme.RoleBrand).Render("Needs you")
 }
 
@@ -341,19 +341,17 @@ func TestTheHeaderCountComesFromTheStoreAndThePageIsToldWhenAResultChangedIt(t *
 	assert.Contains(t, ansi.Strip(final.render()), "◆ 2 need you")
 	assert.Equal(t, []string{"whoami", "list", "approve ut-1", "list"}, fake.Calls())
 	assert.GreaterOrEqual(t, p.changed, 3, "the page was told about the list, the answer and the next list")
-	n, ok := final.stores.toasts.State().Last()
+	n, ok := final.c.Toasts.State().Last()
 	require.True(t, ok)
 	assert.Equal(t, "Approved ut-1", n.Text, "the page dispatched the toast")
 }
-
-func commonContext() common.Context { return common.Context{} }
 
 func TestAnAnswerOfAStoreReachesThePageAfterTheStoreAppliedIt(t *testing.T) {
 	p := &testPage{}
 	m := sized(New(Options{Root: p}), 100, 24)
 	needs(m, 2)
 	assert.Equal(t, 1, p.changed)
-	assert.Equal(t, 2, work.NeedYou(m.stores.work.State()))
+	assert.Equal(t, 2, work.NeedYou(m.c.Work.State()))
 }
 
 func TestAFailedApproveBecomesAnErrorToastFromThePage(t *testing.T) {
@@ -366,7 +364,7 @@ func TestAFailedApproveBecomesAnErrorToastFromThePage(t *testing.T) {
 	tm.Send(tea.QuitMsg{})
 	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
 	require.True(t, ok)
-	n, ok := final.stores.toasts.State().Last()
+	n, ok := final.c.Toasts.State().Last()
 	require.True(t, ok)
 	assert.Equal(t, "Could not approve ut-1: boom", n.Text)
 	assert.Contains(t, ansi.Strip(final.render()), "◆ 1 need you", "the task stays")

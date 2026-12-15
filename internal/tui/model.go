@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -43,7 +44,7 @@ type Model struct {
 	width    int
 	height   int
 	pages    []common.Page
-	stores   stores
+	c        common.Context
 	keys     GlobalKeys
 	header   header.Model
 	keybar   keybar.Model
@@ -53,7 +54,10 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, stores: newStores(opts), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, c: common.Context{
+		Work:   work.New(work.Options{Client: opts.Work, Now: opts.Now, Ctx: opts.Ctx, PollEvery: opts.PollEvery}),
+		Toasts: toasts.New(),
+	}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root}
 	}
@@ -76,22 +80,22 @@ func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
 // Init asks the terminal for its background so auto themes pick light or dark, and starts the store.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(tea.RequestBackgroundColor, m.stores.work.Init())
+	return tea.Batch(tea.RequestBackgroundColor, m.c.Work.Init())
 }
 
-// ctx is what pages read: the theme, the state and the time.
-func (m *Model) ctx() common.Context {
+// ctx is the frame's Context, with the theme and the time brought up to date, for a page to read and call.
+func (m *Model) ctx() *common.Context {
 	now := time.Now
 	if m.opts.Now != nil {
 		now = m.opts.Now
 	}
-	return m.stores.context(common.Context{Theme: m.theme, Now: now()})
+	m.c.Theme, m.c.Now = m.theme, now()
+	return &m.c
 }
 
 // Update handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var storeCmd tea.Cmd
-	m.stores, storeCmd = m.stores.update(msg)
+	storeCmd := updateStores(&m.c, msg)
 	cmd := m.handle(msg)
 	return m, tea.Batch(storeCmd, cmd)
 }
@@ -208,7 +212,7 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	m.header.Title, m.header.Need = m.page().Title(), work.NeedYou(m.stores.work.State())
+	m.header.Title, m.header.Need = m.page().Title(), work.NeedYou(m.c.Work.State())
 	var body string
 	keys := append(append([]key.Binding{}, m.page().Keys().ShortHelp()...), m.keys.ShortHelp()...)
 	if top := len(m.overlays) - 1; top >= 0 {

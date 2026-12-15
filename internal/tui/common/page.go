@@ -14,15 +14,15 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// Context is what a page reads: the theme, the time and the stores. Its size is not here: it arrives as a
-// tea.WindowSizeMsg in Update, with the frame's chrome taken off. A page reads the work store with
-// c.Work.State() and changes it, in Update only, through its methods: *c.Work, cmd = c.Work.Approve(id, text). It
+// Context is the frame's own: the theme, the time and the stores, handed to pages as *Context. Its size is not
+// here: it arrives as a tea.WindowSizeMsg in Update, with the frame's chrome taken off. A page reads a store with
+// c.Work.State() and changes it, in Update only, through its methods: c.Work, cmd = c.Work.Approve(id, text). It
 // dispatches a toast by returning a command that yields a toasts.Toast.
 type Context struct {
 	Theme  *theme.Theme
 	Now    time.Time
-	Work   *work.Store
-	Toasts toasts.State
+	Work   work.Store
+	Toasts toasts.Store
 }
 
 // Page is a view that plugs into the frame. The frame draws the header, the key bar and the ? overlay;
@@ -35,9 +35,9 @@ type Page interface {
 	Keys() keymap.KeyMap
 	// Update gets every message the frame does not take itself, the size of the body as a tea.WindowSizeMsg and,
 	// every answer of a store (a work.Listed, a work.Approved) after the store applied it. The stores in c are current.
-	Update(c Context, msg tea.Msg) (Page, tea.Cmd)
+	Update(c *Context, msg tea.Msg) (Page, tea.Cmd)
 	// View draws the body, at most as wide as the last size it was given.
-	View(c Context) string
+	View(c *Context) string
 }
 
 // Capturer is implemented by a page that is taking text, so q and ? reach it instead of the frame.
