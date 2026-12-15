@@ -36,7 +36,7 @@ Work is items on the utena server: a goal holds tasks, a task can hold subtasks.
 - `utena work tag ID TAG` adds a tag (`--rm` removes).
 
 ## Assign work
-1. Assign each task with one command: `utena work assign TASK WS.NAME`, to an agent started with `utena agent new` in any workspace, or `person:NAME` or `me`. The goal stays with its lead; never assign the goal for a task. A subagent of your own tool is not a utena agent.
+1. Assign each task with one command: `utena work assign TASK WS.NAME`, to an agent started with `utena agent new` in any workspace, or `person:NAME` or `me`. Never assign the goal to the agents doing its tasks; only the lead holds it. A subagent of your own tool is not a utena agent.
 2. Refusals: "it waits for ID" (close that first); "its status is in_progress" (`utena work release ID` gives it back).
 3. Then message the agent its task id (agents skill): it can take only what is assigned to it.
 4. An agent in another workspace can, on its task: take, show, brief (also its goal and sibling tasks), note, attach, comment, finish. A reviewer can list its tasks (`work ls --approver me --state done`), approve, send back and note them.
