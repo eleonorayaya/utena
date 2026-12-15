@@ -17,6 +17,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -322,4 +323,16 @@ func TestTheHeaderCountComesFromTheWorkStoreAndFollowsThePoll(t *testing.T) {
 	require.True(t, ok)
 	assert.Contains(t, ansi.Strip(final.render()), "◆ 1 need you")
 	assert.Equal(t, []string{"whoami", "list", "list"}, fake.Calls(), "who I am once, then one list per refresh")
+}
+
+func TestAToastShowsAboveTheKeyBarUntilTheNextKey(t *testing.T) {
+	m := sized(New(Options{Root: &testPage{}, NoColor: true}), 100, 20)
+	_, _ = m.Update(toasts.Toast{Text: "Approved ut-1"})
+	ls := lines(m)
+	require.Len(t, ls, 20)
+	assert.Equal(t, "Approved ut-1", strings.TrimSpace(ls[len(ls)-2]))
+	send(m, "j")
+	ls = lines(m)
+	assert.Equal(t, "", strings.TrimSpace(ls[len(ls)-2]))
+	assert.Contains(t, m.pages[0].(*testPage).got, "j", "the key still reaches the page")
 }
