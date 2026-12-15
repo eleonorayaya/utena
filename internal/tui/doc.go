@@ -6,14 +6,15 @@
 //	store/work       the work items store; the header count is work.NeedYou
 //	store/toasts     what to tell the person; a component or page dispatches a toasts.Toast as a command
 //	common           Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between frame and pages
-//	components/<n>   a piece of screen used in more than one place (header, toast, keybar)
+//	pages/<n>        a page (today), built from components and reading the stores through common.Context
+//	components/<n>   a piece of screen used in more than one place (header, toast, keybar, itemrow, since)
 //	dialogs/<n>      an overlay (help, the ? keys)
 //	theme            colour roles; the only colour literals
 //	keymap           keys as key.Binding values; no key string is compared inline
 //	layout, format   width arithmetic, text helpers
 //	tuitest          test helpers and the stores' fake clients (FakeWork)
 //
-// theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap only; a
+// theme, keymap, layout and format import nothing else from internal/tui; common imports theme, keymap and the work store only; a
 // store imports api only.
 //
 // # Data
@@ -36,7 +37,7 @@
 //
 //	func (p *Page) Title() string       { return "Today" }
 //	func (p *Page) Keys() keymap.KeyMap { return keymap.PageKeys{Short: ..., Full: ...} } // key bar, ? overlay
-//	func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+//	func (p *Page) Update(c common.Context, msg tea.Msg) (common.Page, tea.Cmd) { // c.Work: the stores to read
 //		switch msg := msg.(type) {
 //		case tea.WindowSizeMsg: // the body's size, the frame's chrome already taken off
 //		case tea.KeyPressMsg:
@@ -44,7 +45,7 @@
 //		}
 //		return p, nil
 //	}
-//	func (p *Page) View(c common.Context) string // colours from c.Theme only
+//	func (p *Page) View(c common.Context) string // colours from c.Theme only; data from c.Work
 //
 // A page that takes text implements common.Capturer, so q and ? reach it.
 //

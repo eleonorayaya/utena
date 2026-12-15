@@ -39,7 +39,7 @@ func (p *testPage) View(c common.Context) string {
 	return c.Theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60))
 }
 
-func (p *testPage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+func (p *testPage) Update(c common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		p.got = append(p.got, msg.String())
@@ -163,8 +163,8 @@ func TestQuitKeys(t *testing.T) {
 type typing struct{ testPage }
 
 func (typing) Capturing() bool { return true }
-func (p *typing) Update(msg tea.Msg) (common.Page, tea.Cmd) {
-	_, cmd := p.testPage.Update(msg)
+func (p *typing) Update(c common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
+	_, cmd := p.testPage.Update(c, msg)
 	return p, cmd
 }
 
@@ -256,7 +256,7 @@ func (goldenPage) Keys() keymap.KeyMap {
 	a, b, c := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("a", "approve", "a")
 	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
 }
-func (p goldenPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
+func (p goldenPage) Update(common.Context, tea.Msg) (common.Page, tea.Cmd) { return p, nil }
 func (goldenPage) View(c common.Context) string {
 	return c.Theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60)) + "\n" + c.Theme.Bold(theme.RoleBrand).Render("Needs you")
 }

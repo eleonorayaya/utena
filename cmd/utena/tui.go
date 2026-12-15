@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"io"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
@@ -11,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/tui"
+	"github.com/eleonorayaya/utena/internal/tui/pages/today"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 )
 
@@ -29,12 +31,19 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 	if env.isTerminal == nil || !env.isTerminal() || env.lookupValue("TERM") == "dumb" {
 		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
 	}
-	opts := tui.Options{Work: work.NewClient(client)}
+	now := env.clock()
+	visit := lastVisitPath(env)
+	last := readLastVisit(visit)
+	if last.IsZero() {
+		last = now().Add(-24 * time.Hour)
+	}
+	opts := tui.Options{Work: work.NewClient(client), Root: today.New(last, now)}
 	if path, err := config.ThemePath(env.lookup, env.userConfigDir); err == nil {
 		opts.Theme, opts.Warning = config.LoadTheme(path)
 	}
 	opts.NoColor = env.lookupValue("NO_COLOR") != ""
 	_, err := tea.NewProgram(tui.New(opts), tea.WithContext(cmd.Context())).Run()
+	writeLastVisit(visit, now())
 	switch {
 	case err == nil:
 		return nil

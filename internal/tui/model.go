@@ -102,7 +102,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case common.PushMsg:
 		m.overlays = nil
-		page, cmd := msg.Page.Update(m.bodySize())
+		page, cmd := msg.Page.Update(m.ctx(), m.bodySize())
 		m.pages = append(m.pages, page)
 		return m, cmd
 	case common.PopMsg:
@@ -115,10 +115,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	}
-	p, cmd := m.page().Update(msg)
+	p, cmd := m.page().Update(m.ctx(), msg)
 	m.pages[len(m.pages)-1] = p
 	return m, cmd
 }
+
+// ctx is what the page draws with and reads.
+func (m *Model) ctx() common.Context { return common.Context{Theme: m.theme, Work: m.work} }
 
 // bodySize is the space a page or an overlay gets: the column, and the height under the header.
 func (m *Model) bodySize() tea.WindowSizeMsg {
@@ -137,7 +140,7 @@ func (m *Model) resize() tea.Cmd {
 	var cmds []tea.Cmd
 	for i, p := range m.pages {
 		var cmd tea.Cmd
-		m.pages[i], cmd = p.Update(body)
+		m.pages[i], cmd = p.Update(m.ctx(), body)
 		cmds = append(cmds, cmd)
 	}
 	for i, o := range m.overlays {
@@ -205,7 +208,7 @@ func (m *Model) render() string {
 		body = m.overlays[top].View(m.theme)
 		keys = m.keybar.View(m.theme, m.overlays[top].Keys())
 	} else {
-		body = m.page().View(common.Context{Theme: m.theme})
+		body = m.page().View(m.ctx())
 		keys = m.keybar.View(m.theme, m.page().Keys(), m.keys)
 	}
 	out := []string{head, "", fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
