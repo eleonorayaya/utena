@@ -1,27 +1,21 @@
-// Package toasts is the store of toasts: what to tell the person, a result ("Approved ut-1") or an error with the
-// action to try again. It is a data type of its own, filled from the outcomes the other stores report, and calls
-// no server.
+// Package toasts is the store of toasts: what to tell the person, a result ("Approved ut-1") or an error. It is a
+// data type of its own and calls no server. A page or the frame dispatches a toast by returning a command that
+// yields a Toast; the next key press dismisses them all.
 package toasts
 
 import (
 	"slices"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/eleonorayaya/utena/internal/tui/store"
 )
 
 const max = 20
 
-// Toast is one thing to tell.
+// Toast is one thing to tell, and the message that adds it.
 type Toast struct {
 	Text string
-	// Err is why it failed; nil for a result.
+	// Err is why it failed; nil for a result. Its text is added to Text.
 	Err error
-	// Retry is the action to send again after a failure.
-	Retry tea.Msg
-	At    time.Time
 }
 
 // State is what pages read: the last few toasts, oldest first.
@@ -47,23 +41,20 @@ func New() Store { return Store{} }
 // State is what pages read.
 func (s Store) State() State { return s.state }
 
-// Update turns an outcome that has something to say into a toast.
-func (s Store) Update(ev store.Event) Store {
-	o := ev.Outcome()
-	if o.Text == "" {
-		return s
+// Update adds a Toast, and drops them all on a key press.
+func (s Store) Update(msg tea.Msg) Store {
+	switch msg := msg.(type) {
+	case Toast:
+		if msg.Err != nil {
+			msg.Text += ": " + msg.Err.Error()
+		}
+		list := append(slices.Clone(s.state.list), msg)
+		if len(list) > max {
+			list = list[len(list)-max:]
+		}
+		s.state = State{list: list}
+	case tea.KeyPressMsg:
+		s.state = State{}
 	}
-	n := Toast{Text: o.Text, Err: o.Err, Retry: o.Retry, At: o.At}
-	if o.Err != nil {
-		n.Text += ": " + o.Err.Error()
-	}
-	list := append(slices.Clone(s.state.list), n)
-	if len(list) > max {
-		list = list[len(list)-max:]
-	}
-	s.state = State{list: list}
 	return s
 }
-
-// Dismiss drops every toast; the frame calls it on the next key press.
-func (s Store) Dismiss() Store { return Store{} }

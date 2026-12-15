@@ -10,9 +10,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store"
 )
 
-// ErrBusy is why an action on an item that already has one in flight is refused.
-var ErrBusy = errors.New("another change to this item is still waiting for the server")
-
 const (
 	defaultPoll = 15 * time.Second
 	maxBackoff  = 8
@@ -28,210 +25,96 @@ type Options struct {
 	PollEvery time.Duration
 }
 
-// Store holds the State and applies this store's messages to it. It is a value owned by the frame; Bubble Tea
-// runs Update on one goroutine, so it needs no lock. Server calls are commands: a command never changes the
-// Store, it returns a message.
+// Store holds the State. It is a value owned by the frame; Bubble Tea runs Update on one goroutine, so it needs
+// no lock. Its methods (actions.go) return the new store and the command that calls the server; a command never
+// changes the store, it returns a message for Update.
 type Store struct {
 	state   State
-	opts    Options
-	req     uint64
+	client  Client
+	now     func() time.Time
+	ctx     context.Context
+	every   time.Duration
+	sent    uint64 // the number of refreshes sent
 	backoff int
 }
 
 // New is an empty store.
 func New(opts Options) Store {
-	if opts.Now == nil {
-		opts.Now = time.Now
+	s := Store{client: opts.Client, now: opts.Now, ctx: opts.Ctx, every: opts.PollEvery, backoff: 1}
+	if s.now == nil {
+		s.now = time.Now
 	}
-	if opts.Ctx == nil {
-		opts.Ctx = context.Background()
+	if s.ctx == nil {
+		s.ctx = context.Background()
 	}
-	if opts.PollEvery <= 0 {
-		opts.PollEvery = defaultPoll
+	if s.every <= 0 {
+		s.every = defaultPoll
 	}
-	return Store{opts: opts, backoff: 1}
+	return s
 }
 
 // State is what pages read.
 func (s Store) State() State { return s.state }
 
-// Init asks who the caller is, once; the answer starts the first refresh and the poll, so that call comes first.
-func (s Store) Init() (Store, tea.Cmd) { return s, s.askMe() }
-
-func (s Store) askMe() tea.Cmd {
-	if s.opts.Client == nil {
-		return nil
-	}
-	c, ctx, now := s.opts.Client, s.opts.Ctx, s.opts.Now
-	return func() tea.Msg {
-		who, err := c.Whoami(ctx)
-		return MeKnown{Principal: who, Err: err, At: now()}
-	}
-}
-
-func (s Store) tick() tea.Cmd {
-	if s.opts.Client == nil {
-		return nil
-	}
-	return tea.Tick(s.opts.PollEvery*time.Duration(s.backoff), func(time.Time) tea.Msg { return PollMsg{} })
-}
-
-func (s Store) refresh() (Store, tea.Cmd) {
-	if s.opts.Client == nil {
-		return s, nil
-	}
-	s.req++
-	id, c, ctx, now := s.req, s.opts.Client, s.opts.Ctx, s.opts.Now
-	return s, func() tea.Msg {
-		list, err := c.List(ctx)
-		if err != nil {
-			return RefreshFailed{ReqID: id, Err: err, At: now()}
-		}
-		return Snapshot{ReqID: id, List: list, At: now()}
-	}
-}
-
-// Update applies one of this store's messages.
+// Update applies the answers of the store's calls; every other message leaves it as it is.
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	switch msg := msg.(type) {
-	case Refresh:
-		return s.refresh()
-	case MeKnown:
-		return s.meKnown(msg)
-	case PollMsg:
-		s, refresh := s.refresh()
-		return s, tea.Batch(refresh, s.tick())
-	case Snapshot:
-		return s.snapshot(msg), nil
-	case RefreshFailed:
-		return s.refreshFailed(msg), nil
-	case Load:
-		return s.load(msg)
-	case DetailLoaded:
-		return s.detailLoaded(msg), nil
-	case Approve:
-		return s.approve(msg)
-	case Applied:
-		return s.applied(msg)
-	case Failed:
-		return s.failed(msg), nil
+	case Identified:
+		// Even a failed answer starts the refreshes; the caller stays unknown, so nothing awaits the person.
+		if msg.Err == nil {
+			s.state.me = msg.Principal
+		}
+		return s.poll()
+	case Polled:
+		return s.poll()
+	case Listed:
+		return s.listed(msg), nil
+	case Shown:
+		st := s.state.with()
+		if msg.Err != nil {
+			cur := st.details[msg.ID]
+			cur.Status, cur.Err, cur.At = store.Failed, msg.Err, s.now()
+			st.details[msg.ID] = cur
+		} else {
+			st.details[msg.ID] = store.Remote[Detail]{Status: store.Ready, Value: msg.Show, At: s.now()}
+		}
+		s.state = st
+	case Approved:
+		if _, ok := s.state.pending[msg.ID]; !ok || errors.Is(msg.Err, ErrBusy) {
+			return s, nil
+		}
+		st := s.state.with()
+		delete(st.pending, msg.ID)
+		s.state = st
+		if msg.Err == nil {
+			return s.Refresh()
+		}
 	}
 	return s, nil
 }
 
-// meKnown records who the caller is. The answer, even a failed one, starts the refreshes and the poll; a failed
-// one leaves the principal unknown, so nothing awaits the person until the TUI is started again.
-func (s Store) meKnown(m MeKnown) (Store, tea.Cmd) {
-	if m.Err == nil {
-		st := s.state.with()
-		st.me = m.Principal
-		s.state = st
-	}
-	s, refresh := s.refresh()
-	return s, tea.Batch(refresh, s.tick())
-}
-
-func (s Store) snapshot(m Snapshot) Store {
-	if m.ReqID < s.state.applied {
-		return s
-	}
-	st := s.state.with()
-	st.applied, st.list = m.ReqID, m.List
-	st.sync = Sync{LastOK: m.At}
-	s.state, s.backoff = st, 1
-	return s
-}
-
-func (s Store) refreshFailed(m RefreshFailed) Store {
-	if m.ReqID >= s.state.applied {
-		st := s.state.with()
-		st.sync.Err = m.Err
-		s.state = st
-		s.backoff = min(s.backoff*2, maxBackoff)
-	}
-	return s
-}
-
-func (s Store) load(m Load) (Store, tea.Cmd) {
-	if s.opts.Client == nil {
+// poll refreshes and sets the next tick, later after failures.
+func (s Store) poll() (Store, tea.Cmd) {
+	s, refresh := s.Refresh()
+	if s.client == nil {
 		return s, nil
 	}
-	st := s.state.with()
-	if st.details == nil {
-		st.details = map[string]store.Remote[Detail]{}
-	}
-	cur := st.details[m.ID]
-	cur.Status = store.Loading
-	st.details[m.ID] = cur
-	s.state = st
-	c, ctx, now := s.opts.Client, s.opts.Ctx, s.opts.Now
-	return s, func() tea.Msg {
-		show, err := c.Show(ctx, m.ID)
-		return DetailLoaded{ID: m.ID, Show: show, Err: err, At: now()}
-	}
+	return s, tea.Batch(refresh, tea.Tick(s.every*time.Duration(s.backoff), func(time.Time) tea.Msg { return Polled{} }))
 }
 
-func (s Store) detailLoaded(m DetailLoaded) Store {
-	st := s.state.with()
-	if st.details == nil {
-		st.details = map[string]store.Remote[Detail]{}
+// listed applies an answer to Refresh. An answer older than the one applied is dropped: a refresh sent before an
+// approve can answer after the one the approve sent, with the task still in it.
+func (s Store) listed(m Listed) Store {
+	if m.seq < s.state.applied {
+		return s
 	}
 	if m.Err != nil {
-		cur := st.details[m.ID]
-		cur.Status, cur.Err, cur.At = store.Failed, m.Err, m.At
-		st.details[m.ID] = cur
-	} else {
-		st.details[m.ID] = store.Remote[Detail]{Status: store.Ready, Value: m.Show, At: m.At}
-	}
-	s.state = st
-	return s
-}
-
-// approve marks the task in flight and calls the server. Nothing else changes: the task stays where the server
-// last put it. A second action on the same task is refused with a Failed.
-func (s Store) approve(a Approve) (Store, tea.Cmd) {
-	if _, busy := s.state.pending[a.ID]; busy {
-		return s, store.Emit(Failed{Action: a, Err: ErrBusy, At: s.opts.Now()})
-	}
-	if s.opts.Client == nil {
-		return s, nil
-	}
-	s.req++
-	id, c, ctx, now := s.req, s.opts.Client, s.opts.Ctx, s.opts.Now
-	st := s.state.with()
-	if st.pending == nil {
-		st.pending = map[string]Pending{}
-	}
-	st.pending[a.ID] = Pending{Action: a, ReqID: id, At: now()}
-	s.state = st
-	return s, func() tea.Msg {
-		if err := c.Approve(ctx, a.ID, a.Text); err != nil {
-			return Failed{Action: a, ReqID: id, Err: err, At: now()}
-		}
-		return Applied{Action: a, ReqID: id, At: now()}
-	}
-}
-
-// applied drops the in-flight mark and reads the list again: the row leaves, and the count drops, when the
-// refreshed snapshot arrives, not before.
-func (s Store) applied(m Applied) (Store, tea.Cmd) {
-	id := Target(m.Action)
-	if p, ok := s.state.pending[id]; !ok || p.ReqID != m.ReqID {
-		return s, nil
-	}
-	st := s.state.with()
-	delete(st.pending, id)
-	s.state = st
-	return s.refresh()
-}
-
-func (s Store) failed(m Failed) Store {
-	id := Target(m.Action)
-	if p, ok := s.state.pending[id]; !ok || p.ReqID != m.ReqID {
+		s.state.sync.Err = m.Err
+		s.backoff = min(s.backoff*2, maxBackoff)
 		return s
 	}
-	st := s.state.with()
-	delete(st.pending, id)
-	s.state = st
+	s.state.applied, s.state.loaded, s.state.list = m.seq, true, m.List
+	s.state.sync = Sync{LastOK: s.now()}
+	s.backoff = 1
 	return s
 }

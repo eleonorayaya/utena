@@ -13,7 +13,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
-	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -77,9 +76,7 @@ func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
 // Init asks the terminal for its background so auto themes pick light or dark, and starts the store.
 func (m *Model) Init() tea.Cmd {
-	var cmd tea.Cmd
-	m.stores, cmd = m.stores.init()
-	return tea.Batch(tea.RequestBackgroundColor, cmd)
+	return tea.Batch(tea.RequestBackgroundColor, m.stores.work.Init())
 }
 
 // ctx is what pages read: the theme, the state and the time.
@@ -94,43 +91,36 @@ func (m *Model) ctx() common.Context {
 // Update handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var storeCmd tea.Cmd
-	var owned bool
-	if m.stores, storeCmd, owned = m.stores.update(msg); owned {
-		return m, tea.Batch(storeCmd, m.result(msg))
-	}
+	m.stores, storeCmd = m.stores.update(msg)
+	cmd := m.handle(msg)
+	return m, tea.Batch(storeCmd, cmd)
+}
+
+// handle is what the frame does with a message after the stores have seen it: its own messages and keys, and
+// the rest to the page, which so also sees the answers of the stores (a work.Approved) with the stores updated.
+func (m *Model) handle(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		return m, m.resize()
+		return m.resize()
 	case tea.BackgroundColorMsg:
 		m.termDark = msg.IsDark()
 		m.retheme()
-		return m, nil
+		return nil
 	case common.PushMsg:
 		m.overlays = nil
 		page, cmd := msg.Page.Update(m.ctx(), m.bodySize())
 		m.pages = append(m.pages, page)
-		return m, cmd
+		return cmd
 	case common.PopMsg:
 		if len(m.pages) > 1 {
 			m.pages = m.pages[:len(m.pages)-1]
 		}
-		return m, nil
+		return nil
 	case tea.KeyPressMsg:
 		if cmd, handled := m.key(msg); handled {
-			return m, cmd
+			return cmd
 		}
-	}
-	p, cmd := m.page().Update(m.ctx(), msg)
-	m.pages[len(m.pages)-1] = p
-	return m, cmd
-}
-
-// result gives the page a store's result (a work.Snapshot, a work.Applied, a work.Failed) after the store applied it, so the page
-// can clamp a cursor or close a compose box. Other messages of a store (an action, a poll) are not the page's.
-func (m *Model) result(msg tea.Msg) tea.Cmd {
-	if _, ok := msg.(store.Result); !ok {
-		return nil
 	}
 	p, cmd := m.page().Update(m.ctx(), msg)
 	m.pages[len(m.pages)-1] = p

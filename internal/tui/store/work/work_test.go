@@ -1,6 +1,7 @@
 package work_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,36 +12,44 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
-// storeHost runs the store as a program, so teatest runs its commands against the fake client and feeds the
-// answers back. It draws one line of what a page could read.
-func storeHost(fake *tuitest.FakeWork) *tuitest.Host {
-	s := work.New(work.Options{Client: fake, Now: func() time.Time { return now }})
+// call is what a page does: it calls a method of the store. A test sends one to the program.
+type call func(work.Store) (work.Store, tea.Cmd)
+
+func approve(id string) call {
+	return func(s work.Store) (work.Store, tea.Cmd) { return s.Approve(id, "") }
+}
+
+func refresh(s work.Store) (work.Store, tea.Cmd) { return s.Refresh() }
+
+// storeHost runs the store as a program, so teatest runs its commands against the client and feeds the answers
+// back. It draws one line of what a page could read.
+func storeHost(c work.Client) *tuitest.Host {
+	s := work.New(work.Options{Client: c, Now: func() time.Time { return now }})
 	return &tuitest.Host{
 		Theme: tuitest.PlainTheme(),
-		Start: func() tea.Cmd {
-			var cmd tea.Cmd
-			s, cmd = s.Init()
-			return cmd
-		},
+		Start: func() tea.Cmd { return s.Init() },
 		OnMsg: func(msg tea.Msg) tea.Cmd {
 			var cmd tea.Cmd
-			if _, ok := msg.(work.Msg); ok {
-				s, cmd = s.Update(msg)
+			if f, ok := msg.(call); ok {
+				s, cmd = f(s)
+				return cmd
 			}
+			s, cmd = s.Update(msg)
 			return cmd
 		},
 		Draw: func(*theme.Theme) string {
 			st := s.State()
 			var flight []string
 			for _, id := range []string{"ut-1", "ut-2", "ut-3"} {
-				if p, ok := st.InFlight(id); ok {
-					flight = append(flight, work.Verb(p.Action)+" "+id)
+				if verb, ok := st.InFlight(id); ok {
+					flight = append(flight, verb+" "+id)
 				}
 			}
 			return fmt.Sprintf("need=%d flight=%v", work.NeedYou(st), flight)
@@ -48,12 +57,12 @@ func storeHost(fake *tuitest.FakeWork) *tuitest.Host {
 	}
 }
 
-func TestApproveIsInFlightUntilTheServerAnswersAndTheCountDropsOnlyThenOnTheNextSnapshot(t *testing.T) {
+func TestApproveIsInFlightUntilTheServerAnswersAndTheCountDropsOnlyThenOnTheNextList(t *testing.T) {
 	fake := &tuitest.FakeWork{Work: tuitest.Approvals(3), Hold: make(chan struct{})}
 	h := storeHost(fake)
 	tm := tuitest.Start(t, h, 100, 5)
 	tuitest.WaitFrame(t, h, "need=3 flight=[]")
-	tm.Send(work.Approve{ID: "ut-1"})
+	tm.Send(approve("ut-1"))
 	tuitest.WaitFrame(t, h, "need=3 flight=[approving ut-1]")
 	close(fake.Hold)
 	tuitest.WaitFrame(t, h, "need=2 flight=[]")
@@ -66,7 +75,7 @@ func TestAFailedApproveLeavesTheTaskInTheList(t *testing.T) {
 	h := storeHost(fake)
 	tm := tuitest.Start(t, h, 100, 5)
 	tuitest.WaitFrame(t, h, "need=2")
-	tm.Send(work.Approve{ID: "ut-1"})
+	tm.Send(approve("ut-1"))
 	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "approve ut-1") }, 5*time.Second, 5*time.Millisecond)
 	tuitest.WaitFrame(t, h, "need=2 flight=[]")
 	require.NoError(t, tm.Quit())
@@ -77,27 +86,32 @@ func TestASecondApproveOfTheSameTaskIsRefusedWhileOneIsInFlight(t *testing.T) {
 	h := storeHost(fake)
 	tm := tuitest.Start(t, h, 100, 5)
 	tuitest.WaitFrame(t, h, "need=1")
-	tm.Send(work.Approve{ID: "ut-1"})
+	tm.Send(approve("ut-1"))
 	tuitest.WaitFrame(t, h, "flight=[approving ut-1]")
-	tm.Send(work.Approve{ID: "ut-1"})
+	tm.Send(approve("ut-1"))
 	time.Sleep(50 * time.Millisecond)
+	tuitest.WaitFrame(t, h, "flight=[approving ut-1]")
 	close(fake.Hold)
 	tuitest.WaitFrame(t, h, "need=0")
 	assert.Equal(t, 1, countOf(fake.Calls(), "approve ut-1"))
 	require.NoError(t, tm.Quit())
 }
 
-func TestTheRefusalOfASecondApproveIsAFailedWithErrBusy(t *testing.T) {
+func TestTheRefusalOfASecondApproveIsAnApprovedWithErrBusyThatKeepsTheFirstInFlight(t *testing.T) {
 	fake := &tuitest.FakeWork{Work: tuitest.Approvals(1), Hold: make(chan struct{})}
 	defer close(fake.Hold)
 	s := work.New(work.Options{Client: fake})
-	s, _ = s.Update(work.Approve{ID: "ut-1"})
-	_, cmd := s.Update(work.Approve{ID: "ut-1"})
+	s, _ = s.Approve("ut-1", "")
+	s, cmd := s.Approve("ut-1", "")
 	require.NotNil(t, cmd)
-	f, ok := cmd().(work.Failed)
+	a, ok := cmd().(work.Approved)
 	require.True(t, ok)
-	assert.ErrorIs(t, f.Err, work.ErrBusy)
-	assert.Equal(t, "Could not approve ut-1", f.Outcome().Text)
+	assert.Equal(t, "ut-1", a.ID)
+	assert.ErrorIs(t, a.Err, work.ErrBusy)
+	s, cmd = s.Update(a)
+	assert.Nil(t, cmd)
+	_, inFlight := s.State().InFlight("ut-1")
+	assert.True(t, inFlight)
 }
 
 func countOf(calls []string, s string) int {
@@ -116,22 +130,53 @@ func TestARefreshThatFailsKeepsTheOldListAndTheNextOneReplacesIt(t *testing.T) {
 	tm := tuitest.Start(t, h, 100, 5)
 	tuitest.WaitFrame(t, h, "need=2")
 	fake.SetListErr(errors.New("down"))
-	tm.Send(work.Refresh{})
+	tm.Send(call(refresh))
 	require.Eventually(t, func() bool { return countOf(fake.Calls(), "list") == 2 }, 5*time.Second, 5*time.Millisecond)
 	tuitest.WaitFrame(t, h, "need=2")
 	fake.SetListErr(nil)
 	fake.SetList(tuitest.Approvals(1))
-	tm.Send(work.PollMsg{})
+	tm.Send(work.Polled{})
 	tuitest.WaitFrame(t, h, "need=1")
+	require.NoError(t, tm.Quit())
+}
+
+// lateList answers its first List after Identified only when released, with the list as it was when called.
+type lateList struct {
+	*tuitest.FakeWork
+	release chan struct{}
+}
+
+func (l *lateList) List(ctx context.Context) (api.WorkListResponse, error) {
+	list, err := l.FakeWork.List(ctx)
+	if countOf(l.Calls(), "list") == 2 {
+		<-l.release
+	}
+	return list, err
+}
+
+// The race the refresh numbers are for: a refresh sent before an approve answers after the refresh the approve
+// sent, with the approved task still in it.
+func TestARefreshThatAnswersAfterANewerOneIsDropped(t *testing.T) {
+	fake := &lateList{FakeWork: &tuitest.FakeWork{Work: tuitest.Approvals(2)}, release: make(chan struct{})}
+	h := storeHost(fake)
+	tm := tuitest.Start(t, h, 100, 5)
+	tuitest.WaitFrame(t, h, "need=2")
+	tm.Send(call(refresh))
+	require.Eventually(t, func() bool { return countOf(fake.Calls(), "list") == 2 }, 5*time.Second, 5*time.Millisecond)
+	tm.Send(approve("ut-1"))
+	tuitest.WaitFrame(t, h, "need=1 flight=[]")
+	close(fake.release)
+	time.Sleep(100 * time.Millisecond)
+	tuitest.WaitFrame(t, h, "need=1 flight=[]")
 	require.NoError(t, tm.Quit())
 }
 
 func TestLoadReadsOneItemOnDemand(t *testing.T) {
 	fake := &tuitest.FakeWork{}
 	s := work.New(work.Options{Client: fake, Now: func() time.Time { return now }})
-	s, cmd := s.Update(work.Load{ID: "ut-1"})
+	s, cmd := s.Load("ut-1")
 	assert.Equal(t, store.Loading, s.State().Detail("ut-1").Status)
-	msg, ok := cmd().(work.DetailLoaded)
+	msg, ok := cmd().(work.Shown)
 	require.True(t, ok)
 	s, _ = s.Update(msg)
 	assert.Equal(t, store.Failed, s.State().Detail("ut-1").Status, "the fake has no such item")
@@ -141,49 +186,41 @@ func TestLoadReadsOneItemOnDemand(t *testing.T) {
 
 // The reducer: state and message in, state out; no tea program.
 
-func TestAStaleSnapshotIsDropped(t *testing.T) {
-	s := work.New(work.Options{})
-	s, _ = s.Update(work.MeKnown{Principal: "owner"})
-	s, _ = s.Update(work.Snapshot{ReqID: 5, List: tuitest.Approvals(3)})
-	s, _ = s.Update(work.Snapshot{ReqID: 4, List: tuitest.Approvals(1)})
-	assert.Equal(t, 3, work.NeedYou(s.State()))
-}
-
 func TestAPollWhileAnActionIsInFlightReplacesTheListButNotTheFlag(t *testing.T) {
 	fake := &tuitest.FakeWork{Work: tuitest.Approvals(2), Hold: make(chan struct{})}
 	defer close(fake.Hold)
 	s := work.New(work.Options{Client: fake})
-	s, _ = s.Update(work.MeKnown{Principal: "owner"})
-	s, _ = s.Update(work.Snapshot{ReqID: 1, List: tuitest.Approvals(2)})
-	s, _ = s.Update(work.Approve{ID: "ut-1"})
+	s, _ = s.Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: tuitest.Approvals(2)})
+	s, _ = s.Approve("ut-1", "")
 	_, inFlight := s.State().InFlight("ut-1")
 	require.True(t, inFlight)
-	s, _ = s.Update(work.Snapshot{ReqID: 3, List: tuitest.Approvals(5)})
+	s, _ = s.Update(work.Listed{List: tuitest.Approvals(5)})
 	_, inFlight = s.State().InFlight("ut-1")
 	assert.True(t, inFlight)
 	assert.Equal(t, 5, work.NeedYou(s.State()))
 }
 
-func TestAnAnswerForADroppedRequestChangesNothing(t *testing.T) {
+func TestAnAnswerForATaskNotInFlightChangesNothing(t *testing.T) {
 	s := work.New(work.Options{Client: &tuitest.FakeWork{}})
-	s, cmd := s.Update(work.Applied{Action: work.Approve{ID: "ut-1"}, ReqID: 9})
+	s, cmd := s.Update(work.Approved{ID: "ut-1"})
 	assert.Nil(t, cmd, "no refresh")
-	s, _ = s.Update(work.Failed{Action: work.Approve{ID: "ut-1"}, ReqID: 9, Err: errors.New("x")})
+	s, _ = s.Update(work.Approved{ID: "ut-1", Err: errors.New("x")})
 	_, inFlight := s.State().InFlight("ut-1")
 	assert.False(t, inFlight)
 }
 
 func TestTheStateAPageHoldsIsNotChangedByLaterUpdates(t *testing.T) {
 	s := work.New(work.Options{Client: &tuitest.FakeWork{Hold: make(chan struct{})}})
-	s, _ = s.Update(work.MeKnown{Principal: "owner"})
+	s, _ = s.Update(work.Identified{Principal: "owner"})
 	before := s.State()
-	s, _ = s.Update(work.Snapshot{ReqID: 1, List: tuitest.Approvals(2)})
-	s, _ = s.Update(work.Approve{ID: "ut-1"})
+	s, _ = s.Update(work.Listed{List: tuitest.Approvals(2)})
+	s, _ = s.Approve("ut-1", "")
 	assert.False(t, before.Loaded())
 	_, flying := before.InFlight("ut-1")
 	assert.False(t, flying)
 	mid := s.State()
-	s, _ = s.Update(work.Snapshot{ReqID: 2, List: tuitest.Approvals(0)})
+	s, _ = s.Update(work.Listed{List: tuitest.Approvals(0)})
 	assert.Equal(t, 2, work.NeedYou(mid))
 	assert.Equal(t, 0, work.NeedYou(s.State()))
 }
@@ -196,28 +233,29 @@ func TestAMessageOfAnotherStoreChangesNothing(t *testing.T) {
 
 func TestWithNoClientTheStoreOnlyAppliesWhatItIsGiven(t *testing.T) {
 	s := work.New(work.Options{})
-	s, cmd := s.Init()
+	assert.Nil(t, s.Init())
+	_, cmd := s.Approve("x", "")
 	assert.Nil(t, cmd)
-	_, cmd = s.Update(work.Approve{ID: "x"})
+	_, cmd = s.Update(work.Identified{Principal: "owner"})
 	assert.Nil(t, cmd)
 }
 
 func TestInitAsksWhoIAmOnceAndTheAnswerStartsTheRefreshesAndThePoll(t *testing.T) {
 	fake := &tuitest.FakeWork{Work: tuitest.Approvals(1), Principal: "person:ann"}
 	s := work.New(work.Options{Client: fake, PollEvery: time.Millisecond})
-	s, cmd := s.Init()
+	cmd := s.Init()
 	require.NotNil(t, cmd)
-	me, ok := cmd().(work.MeKnown)
+	me, ok := cmd().(work.Identified)
 	require.True(t, ok)
 	assert.Equal(t, "person:ann", me.Principal)
 	assert.Equal(t, []string{"whoami"}, fake.Calls(), "the list is not read before the principal is known")
 	s, cmd = s.Update(me)
 	assert.Equal(t, "person:ann", s.State().Me())
 	msgs := collect(cmd())
-	assert.True(t, slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(work.Snapshot); return ok }))
-	assert.True(t, slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(work.PollMsg); return ok }))
+	assert.True(t, slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(work.Listed); return ok }))
+	assert.True(t, slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(work.Polled); return ok }))
 	assert.Equal(t, []string{"whoami", "list"}, fake.Calls())
-	_, cmd = s.Update(work.PollMsg{})
+	_, cmd = s.Update(work.Polled{})
 	collect(cmd())
 	assert.Equal(t, []string{"whoami", "list", "list"}, fake.Calls(), "a poll is one list call; the principal is not asked again")
 }
@@ -225,42 +263,28 @@ func TestInitAsksWhoIAmOnceAndTheAnswerStartsTheRefreshesAndThePoll(t *testing.T
 func TestAFailedWhoamiStillStartsTheRefreshesAndThePollNeverAsksAgain(t *testing.T) {
 	fake := &tuitest.FakeWork{Work: tuitest.Approvals(1)}
 	s := work.New(work.Options{Client: fake, PollEvery: time.Millisecond})
-	s, cmd := s.Update(work.MeKnown{Err: errors.New("down")})
+	s, cmd := s.Update(work.Identified{Err: errors.New("down")})
 	collect(cmd())
 	assert.Equal(t, "", s.State().Me())
-	_, cmd = s.Update(work.PollMsg{})
+	_, cmd = s.Update(work.Polled{})
 	collect(cmd())
 	assert.Equal(t, []string{"list", "list"}, fake.Calls(), "the principal is not asked again")
 	assert.Equal(t, 0, work.NeedYou(s.State()), "nothing awaits an unknown caller")
 }
 
-func TestAnAppliedAndAFailedReportTheirOutcome(t *testing.T) {
-	boom := errors.New("down")
-	assert.Equal(t, "Approved ut-1", work.Applied{Action: work.Approve{ID: "ut-1"}, At: now}.Outcome().Text)
-	f := work.Failed{Action: work.Approve{ID: "ut-1"}, Err: boom, At: now}.Outcome()
-	assert.Equal(t, "Could not approve ut-1", f.Text)
-	assert.Equal(t, work.Approve{ID: "ut-1"}, f.Retry)
-	assert.Equal(t, boom, f.Err)
-}
-
 func TestTheStoreKeepsItsOwnSyncStatus(t *testing.T) {
-	s := work.New(work.Options{})
+	clock := now
+	s := work.New(work.Options{Now: func() time.Time { return clock }})
 	assert.False(t, s.State().Offline())
 	assert.True(t, s.State().Sync().LastOK.IsZero())
-	s, _ = s.Update(work.Snapshot{ReqID: 1, At: now})
+	s, _ = s.Update(work.Listed{})
 	assert.Equal(t, now, s.State().Sync().LastOK)
-	s, _ = s.Update(work.RefreshFailed{ReqID: 2, Err: errors.New("down"), At: now.Add(time.Minute)})
+	clock = now.Add(time.Minute)
+	s, _ = s.Update(work.Listed{Err: errors.New("down")})
 	assert.True(t, s.State().Offline())
 	assert.Equal(t, now, s.State().Sync().LastOK, "the last good time stays")
-	s, _ = s.Update(work.Snapshot{ReqID: 3, At: now.Add(2 * time.Minute)})
+	s, _ = s.Update(work.Listed{})
 	assert.False(t, s.State().Offline(), "the next refresh that works clears the error")
-}
-
-func TestAnOlderFailureDoesNotMarkItOffline(t *testing.T) {
-	s := work.New(work.Options{})
-	s, _ = s.Update(work.Snapshot{ReqID: 5, At: now})
-	s, _ = s.Update(work.RefreshFailed{ReqID: 3, Err: errors.New("old")})
-	assert.False(t, s.State().Offline())
 }
 
 // collect runs a batch command and returns what its commands produced.

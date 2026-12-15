@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -38,16 +41,28 @@ func (p *testPage) View(c common.Context) string {
 	return c.Theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60))
 }
 
-func (p *testPage) Update(_ common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
+// Update is what a page with an approve key does: a calls the work store's Approve, and its answer becomes a toast.
+func (p *testPage) Update(c common.Context, msg tea.Msg) (common.Page, tea.Cmd) {
+	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		p.got = append(p.got, msg.String())
+		if key.Matches(msg, keymap.Bind("a", "approve", "a")) {
+			*c.Work, cmd = c.Work.Approve("ut-1", "")
+		}
 	case tea.WindowSizeMsg:
 		p.size = msg
-	case work.Applied, work.Snapshot:
+	case work.Listed:
 		p.changed++
+	case work.Approved:
+		p.changed++
+		t := toasts.Toast{Text: "Approved " + msg.ID}
+		if msg.Err != nil {
+			t = toasts.Toast{Text: "Could not approve " + msg.ID, Err: msg.Err}
+		}
+		cmd = func() tea.Msg { return t }
 	}
-	return p, nil
+	return p, cmd
 }
 
 func sized(m *Model, w, h int) *Model {
@@ -71,8 +86,8 @@ func send(m *Model, s string) tea.Cmd {
 
 // needs tells the frame, as a snapshot from the server would, that n tasks wait for the person.
 func needs(m *Model, n int) {
-	_, _ = m.Update(work.MeKnown{Principal: "owner"})
-	_, _ = m.Update(work.Snapshot{ReqID: 1, List: tuitest.Approvals(n)})
+	_, _ = m.Update(work.Identified{Principal: "owner"})
+	_, _ = m.Update(work.Listed{List: tuitest.Approvals(n)})
 }
 
 func lines(m *Model) []string { return strings.Split(ansi.Strip(m.render()), "\n") }
@@ -317,7 +332,7 @@ func TestTheHeaderCountComesFromTheStoreAndThePageIsToldWhenAResultChangedIt(t *
 	p := &testPage{}
 	tm := teatest.NewTestModel(t, New(Options{Root: p, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 3 need you"))
-	tm.Send(work.Approve{ID: "ut-1"})
+	tm.Send(tuitest.Key('a'))
 	close(fake.Hold)
 	require.Eventually(t, func() bool { return len(fake.Calls()) == 4 }, 5*time.Second, 10*time.Millisecond)
 	tm.Send(tea.QuitMsg{})
@@ -325,16 +340,34 @@ func TestTheHeaderCountComesFromTheStoreAndThePageIsToldWhenAResultChangedIt(t *
 	require.True(t, ok)
 	assert.Contains(t, ansi.Strip(final.render()), "◆ 2 need you")
 	assert.Equal(t, []string{"whoami", "list", "approve ut-1", "list"}, fake.Calls())
-	assert.GreaterOrEqual(t, p.changed, 3, "the page was told about the snapshot, the answer and the next snapshot")
+	assert.GreaterOrEqual(t, p.changed, 3, "the page was told about the list, the answer and the next list")
+	n, ok := final.stores.toasts.State().Last()
+	require.True(t, ok)
+	assert.Equal(t, "Approved ut-1", n.Text, "the page dispatched the toast")
 }
 
 func commonContext() common.Context { return common.Context{} }
 
-func TestAResultOfAStoreReachesThePageButAnActionDoesNot(t *testing.T) {
+func TestAnAnswerOfAStoreReachesThePageAfterTheStoreAppliedIt(t *testing.T) {
 	p := &testPage{}
 	m := sized(New(Options{Root: p}), 100, 24)
 	needs(m, 2)
-	assert.Equal(t, 1, p.changed, "the snapshot; not MeKnown, which is not a result")
-	_, _ = m.Update(work.Approve{ID: "ut-1"})
 	assert.Equal(t, 1, p.changed)
+	assert.Equal(t, 2, work.NeedYou(m.stores.work.State()))
+}
+
+func TestAFailedApproveBecomesAnErrorToastFromThePage(t *testing.T) {
+	fake := &tuitest.FakeWork{Work: tuitest.Approvals(1), ApproveErr: errors.New("boom")}
+	tm := teatest.NewTestModel(t, New(Options{Root: &testPage{}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 1 need you"))
+	tm.Send(tuitest.Key('a'))
+	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "approve ut-1") }, 5*time.Second, 10*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	tm.Send(tea.QuitMsg{})
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
+	require.True(t, ok)
+	n, ok := final.stores.toasts.State().Last()
+	require.True(t, ok)
+	assert.Equal(t, "Could not approve ut-1: boom", n.Text)
+	assert.Contains(t, ansi.Strip(final.render()), "◆ 1 need you", "the task stays")
 }

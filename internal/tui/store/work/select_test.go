@@ -16,11 +16,11 @@ var now = time.Date(2026, 12, 14, 9, 12, 0, 0, time.UTC)
 
 func at(d time.Duration) *time.Time { t := now.Add(-d); return &t }
 
-// stateOf is the state after the store has applied the list as a snapshot.
+// stateOf is the state after the store has applied the list.
 func stateOf(t *testing.T, l api.WorkListResponse) work.State {
 	t.Helper()
-	s, _ := work.New(work.Options{}).Update(work.MeKnown{Principal: "owner"})
-	s, _ = s.Update(work.Snapshot{ReqID: 1, List: l, At: now})
+	s, _ := work.New(work.Options{}).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: l})
 	return s.State()
 }
 
@@ -66,7 +66,7 @@ func TestAwaitingMyApprovalIsDoneNotClosedAndMine(t *testing.T) {
 }
 
 func TestNothingAwaitsMeWhileIDoNotKnowWhoIAm(t *testing.T) {
-	s, _ := work.New(work.Options{}).Update(work.Snapshot{ReqID: 1, List: workList()})
+	s, _ := work.New(work.Options{}).Update(work.Listed{List: workList()})
 	assert.Equal(t, "", s.State().Me())
 	assert.Empty(t, work.AwaitingMyApproval(s.State()))
 }

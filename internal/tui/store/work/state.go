@@ -15,13 +15,6 @@ import (
 // Detail is one item with its tasks and what it waits on.
 type Detail = api.WorkShowResponse
 
-// Pending is an action sent to the server that it has not answered yet.
-type Pending struct {
-	Action Action
-	ReqID  uint64
-	At     time.Time
-}
-
 // Sync is how the refreshes of the list went.
 type Sync struct {
 	// LastOK is when a refresh last worked; zero before the first.
@@ -33,10 +26,11 @@ type Sync struct {
 // State is what every page and the header read from the work store. Its fields are unexported.
 type State struct {
 	me      string // the caller's principal, read once at the start
-	applied uint64 // the request id of the newest snapshot applied
+	loaded  bool
+	applied uint64 // the number of the refresh whose list this is
 	sync    Sync
 	list    api.WorkListResponse
-	pending map[string]Pending
+	pending map[string]string // the verb of the action in flight, by item ID
 	details map[string]store.Remote[Detail]
 }
 
@@ -44,7 +38,7 @@ type State struct {
 func (s State) Me() string { return s.me }
 
 // Loaded reports whether the first snapshot has arrived.
-func (s State) Loaded() bool { return s.applied > 0 }
+func (s State) Loaded() bool { return s.loaded }
 
 // Sync is how the refreshes of the list went.
 func (s State) Sync() Sync { return s.sync }
@@ -65,19 +59,25 @@ func (s State) Item(id string) (api.WorkItem, bool) {
 	return api.WorkItem{}, false
 }
 
-// InFlight is the action waiting on the server for the item. The item itself is not changed: it is drawn
-// dimmed with its verb until the server answers.
-func (s State) InFlight(id string) (Pending, bool) {
-	p, ok := s.pending[id]
-	return p, ok
+// InFlight is the verb of the action waiting on the server for the item ("approving"). The item itself is not
+// changed: it is drawn dimmed with its verb until the server answers.
+func (s State) InFlight(id string) (verb string, ok bool) {
+	verb, ok = s.pending[id]
+	return verb, ok
 }
 
 // Detail is the item read with Load; Unloaded when it was not asked for.
 func (s State) Detail(id string) store.Remote[Detail] { return s.details[id] }
 
-// with returns a copy that can be changed without touching s.
+// with returns a copy whose maps can be changed without touching s.
 func (s State) with() State {
 	s.pending = maps.Clone(s.pending)
 	s.details = maps.Clone(s.details)
+	if s.pending == nil {
+		s.pending = map[string]string{}
+	}
+	if s.details == nil {
+		s.details = map[string]store.Remote[Detail]{}
+	}
 	return s
 }

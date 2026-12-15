@@ -3,49 +3,38 @@ package toasts_test
 import (
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
-type event store.Outcome
-
-func (e event) Outcome() store.Outcome { return store.Outcome(e) }
-
 func TestAResultBecomesAPlainToast(t *testing.T) {
-	s := toasts.New().Update(event{Text: "Approved ut-1"})
+	s := toasts.New().Update(toasts.Toast{Text: "Approved ut-1"})
 	n, ok := s.State().Last()
 	require.True(t, ok)
 	assert.Equal(t, "Approved ut-1", n.Text)
 	assert.NoError(t, n.Err)
 }
 
-func TestAFailureBecomesAnErrorToastWithTheActionToRetry(t *testing.T) {
-	s := toasts.New().Update(event{Text: "Could not approve ut-1", Err: errors.New("boom"), Retry: "approve ut-1"})
+func TestAFailureBecomesAnErrorToast(t *testing.T) {
+	s := toasts.New().Update(toasts.Toast{Text: "Could not approve ut-1", Err: errors.New("boom")})
 	n, ok := s.State().Last()
 	require.True(t, ok)
 	assert.Equal(t, "Could not approve ut-1: boom", n.Text)
 	assert.EqualError(t, n.Err, "boom")
-	assert.Equal(t, "approve ut-1", n.Retry)
 }
 
-func TestAnOutcomeWithNothingToSayIsQuiet(t *testing.T) {
-	s := toasts.New().Update(event{At: time.Now(), Err: errors.New("down")})
-	assert.Empty(t, s.State().List())
-}
-
-func TestOnlyTheLastFewAreKeptAndDismissDropsThemAll(t *testing.T) {
+func TestOnlyTheLastFewAreKeptAndAKeyPressDropsThemAll(t *testing.T) {
 	s := toasts.New()
 	for range 30 {
-		s = s.Update(event{Text: "x"})
+		s = s.Update(toasts.Toast{Text: "x"})
 	}
 	assert.Len(t, s.State().List(), 20)
 	before := s.State()
-	s = s.Dismiss()
+	s = s.Update(tuitest.Key('j'))
 	assert.Empty(t, s.State().List())
 	assert.Len(t, before.List(), 20, "a state a page holds does not change")
 	_, ok := s.State().Last()

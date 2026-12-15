@@ -1,128 +1,101 @@
 package work
 
 import (
-	"time"
+	"errors"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 )
 
-// Msg is every message of this store. The frame routes a message to the store whose Msg it implements.
-type Msg interface{ workMsg() }
+// ErrBusy is why an action on an item that already has one in flight is refused.
+var ErrBusy = errors.New("another change to this item is still waiting for the server")
 
-// Action is a change a page asks of the store. Actions are plain values, so a test can send one with no page.
-type Action interface {
-	Msg
-	action()
-}
-
-// Refresh reads the work list again.
-type Refresh struct{}
-
-// Load reads one item with its tasks.
-type Load struct{ ID string }
-
-// Approve approves a task. The task stays as the server last had it, drawn as in flight, until the server
-// answers; then the list is read again.
-type Approve struct {
-	ID   string
-	Text string
-}
-
-func (Refresh) action() {}
-func (Load) action()    {}
-func (Approve) action() {}
-
-// Verb is what an in-flight action is drawn as: "approving".
-func Verb(a Action) string {
-	if _, ok := a.(Approve); ok {
-		return "approving"
-	}
-	return ""
-}
-
-// Target is the item an action is about; "" for an action about none.
-func Target(a Action) string {
-	switch a := a.(type) {
-	case Approve:
-		return a.ID
-	case Load:
-		return a.ID
-	}
-	return ""
-}
-
-// MeKnown is the answer to the question of who the caller is, asked once at the start.
-type MeKnown struct {
+// Identified answers Init: who the caller is.
+type Identified struct {
 	Principal string
 	Err       error
-	At        time.Time
 }
 
-// Snapshot is the answer to a refresh. ReqID orders snapshots: an older one than the one applied is dropped.
-type Snapshot struct {
-	ReqID uint64
-	List  api.WorkListResponse
-	At    time.Time
+// Listed answers Refresh: the whole work list, or why it could not be read.
+type Listed struct {
+	List api.WorkListResponse
+	Err  error
+	seq  uint64
 }
 
-// RefreshFailed is a refresh the server did not answer.
-type RefreshFailed struct {
-	ReqID uint64
-	Err   error
-	At    time.Time
-}
-
-// DetailLoaded is the answer to a Load.
-type DetailLoaded struct {
+// Shown answers Load: one item with its tasks.
+type Shown struct {
 	ID   string
 	Show api.WorkShowResponse
 	Err  error
-	At   time.Time
 }
 
-// Applied is the server's answer to an action: done.
-type Applied struct {
-	Action Action
-	ReqID  uint64
-	At     time.Time
+// Approved answers Approve: nil, or why the server (or ErrBusy, the store) refused.
+type Approved struct {
+	ID  string
+	Err error
 }
 
-// Failed is the server's answer to an action: refused or unreachable, or refused here because the item already
-// has an action in flight (ErrBusy).
-type Failed struct {
-	Action Action
-	ReqID  uint64
-	Err    error
-	At     time.Time
+// Polled is the tick of the store's poll.
+type Polled struct{}
+
+// Init asks who the caller is, once; Identified starts the first refresh and the poll.
+func (s Store) Init() tea.Cmd {
+	if s.client == nil {
+		return nil
+	}
+	c, ctx := s.client, s.ctx
+	return func() tea.Msg {
+		who, err := c.Whoami(ctx)
+		return Identified{Principal: who, Err: err}
+	}
 }
 
-// PollMsg is the tick of this store's poll.
-type PollMsg struct{}
-
-func (Refresh) workMsg()       {}
-func (Load) workMsg()          {}
-func (Approve) workMsg()       {}
-func (MeKnown) workMsg()       {}
-func (Snapshot) workMsg()      {}
-func (RefreshFailed) workMsg() {}
-func (DetailLoaded) workMsg()  {}
-func (Applied) workMsg()       {}
-func (Failed) workMsg()        {}
-func (PollMsg) workMsg()       {}
-
-func (Snapshot) Result()      {}
-func (RefreshFailed) Result() {}
-func (DetailLoaded) Result()  {}
-func (Applied) Result()       {}
-func (Failed) Result()        {}
-
-// Outcome reports the result for the toasts store.
-func (m Applied) Outcome() store.Outcome {
-	return store.Outcome{At: m.At, Text: "Approved " + Target(m.Action)}
+// Refresh reads the work list again: one call.
+func (s Store) Refresh() (Store, tea.Cmd) {
+	if s.client == nil {
+		return s, nil
+	}
+	s.sent++
+	seq, c, ctx := s.sent, s.client, s.ctx
+	return s, func() tea.Msg {
+		list, err := c.List(ctx)
+		return Listed{List: list, Err: err, seq: seq}
+	}
 }
 
-// Outcome reports the failure, with the action to try again, for the toasts store.
-func (m Failed) Outcome() store.Outcome {
-	return store.Outcome{At: m.At, Err: m.Err, Text: "Could not approve " + Target(m.Action), Retry: m.Action}
+// Load reads one item with its tasks.
+func (s Store) Load(id string) (Store, tea.Cmd) {
+	if s.client == nil {
+		return s, nil
+	}
+	st := s.state.with()
+	cur := st.details[id]
+	cur.Status = store.Loading
+	st.details[id] = cur
+	s.state = st
+	c, ctx := s.client, s.ctx
+	return s, func() tea.Msg {
+		show, err := c.Show(ctx, id)
+		return Shown{ID: id, Show: show, Err: err}
+	}
+}
+
+// Approve approves a task. The task is marked in flight as "approving" and otherwise stays as the server last had
+// it; when the server answers, the mark goes and the list is read again. A second change to a task in flight is
+// refused with ErrBusy.
+func (s Store) Approve(id, text string) (Store, tea.Cmd) {
+	if _, busy := s.state.pending[id]; busy {
+		return s, func() tea.Msg { return Approved{ID: id, Err: ErrBusy} }
+	}
+	if s.client == nil {
+		return s, nil
+	}
+	st := s.state.with()
+	st.pending[id] = "approving"
+	s.state = st
+	c, ctx := s.client, s.ctx
+	return s, func() tea.Msg { return Approved{ID: id, Err: c.Approve(ctx, id, text)} }
 }
