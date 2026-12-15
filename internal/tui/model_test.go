@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -335,4 +336,19 @@ func TestAToastShowsAboveTheKeyBarUntilTheNextKey(t *testing.T) {
 	ls = lines(m)
 	assert.Equal(t, "", strings.TrimSpace(ls[len(ls)-2]))
 	assert.Contains(t, m.pages[0].(*testPage).got, "j", "the key still reaches the page")
+}
+
+func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	tm := teatest.NewTestModel(t, New(Options{Root: &testPage{}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 1 need you"))
+	tm.Send(work.Approved{ID: "ut-1", Err: errors.New("refused")})
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Could not approve ut-1: refused"))
+	tm.Send(tea.QuitMsg{})
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
+	require.True(t, ok)
+	ls := strings.Split(ansi.Strip(final.render()), "\n")
+	assert.Equal(t, "Could not approve ut-1: refused", strings.TrimSpace(ls[len(ls)-2]))
+	assert.Contains(t, ls[0], "◆ 1 need you")
+	assert.NoError(t, final.work.Err(), "the refresh error is untouched")
 }
