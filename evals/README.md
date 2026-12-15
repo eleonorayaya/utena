@@ -8,10 +8,12 @@ Cases for `claude plugin eval` that check what an agent does with the utena skil
 
 Run from the repo root, outside the Bash sandbox (see `claude plugin eval --help`):
 
-    claude plugin eval . --eval-dir evals --scaffold --trust-plugin --allow-tools Bash --no-publish --max-cost-usd 8 --json out.json
+    claude plugin eval . --eval-dir evals --scaffold --trust-plugin --allow-tools Bash Edit Write --no-publish --max-cost-usd 8 --json out.json
 
 `--scaffold` runs each case's `fixture.sh`. `--runs N` and `--case GLOB` narrow a run. Results go to `evals/results/` (ignored by git).
 
 A case that only checks "at most N" passes if the agent does nothing, so each case also has graders that show the fake was used.
+
+Case `impl-wrapper-at-scale`: `fixture.sh` unpacks the utena repo at 3e3a3a24 (the base of PR 350) and `spec-g7.md`, the scope part of that PR's spec. The implementer builds it and ends with the diffs of `internal/work/items.go` and `open_list.go`; an LLM grader (3 votes, one question) fails the run if the new scope sits beside the goal path as a separate branch or step instead of becoming the one path. Run it with `--allow-tools Bash Edit Write`. About $3 and 10 minutes a run.
 
 Cases: `lead-small-goal`: the lead of a one-flag goal makes at most 2 tasks and at most 1 workspace.
