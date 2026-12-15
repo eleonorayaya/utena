@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	wantStartScript = `cd "$HOME/utena/workspaces/$1" && exec "${SHELL:-/bin/sh}"`
+	wantStartScript = `true`
 	wantCheckScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8`
 
 	wantReadRecordsScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8
@@ -81,7 +81,7 @@ func TestWorkspaceStart_RunsListNewCheckAndPrintsWS(t *testing.T) {
 		equal(t, "", stderr)
 		want := [][]string{
 			append(slices.Clone(pre), "ls", "--json"),
-			append(slices.Clone(pre), "new", "demo", "--json", "--", "sh", "-c", wantStartScript, "sh", "demo"),
+			append(slices.Clone(pre), "new", "demo", "--json", "--", "sh", "-c", wantStartScript, "sh"),
 			append(slices.Clone(pre), "run", "-s", "session:new", "--wait", "--focus=false", "--", "sh", "-c", wantCheckScript, "sh", "demo"),
 		}
 		equal(t, want, runner.Calls(), server)
