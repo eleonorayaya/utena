@@ -1,66 +1,57 @@
-// Package tui is the new utena terminal UI: a frame (header, one centred reading column, key bar and a ?
-// overlay) that pages plug into.
+// Package tui is utena's terminal UI: a frame (header, one centred column, key bar, overlays) that pages plug into.
 //
-// # Layout
+// # Packages
 //
-// The frame (header, key bar, ? overlay, routing of messages) is this package. What it and the pages share
-// lives in leaf packages, each one noun:
-//
-//	theme    colour roles, the built-in defaults, Theme (Fg, Bold, Filled); the only colour literals
-//	keymap   Bind, KeyMap, PageKeys: keys as key.Binding values
-//	layout   Fit, Spread, PadRight, Narrow: width arithmetic
-//	format   Age, SinceText: text helpers
-//	common   Page, Context, Capturer, PushMsg, PopMsg: the contract between the frame and its pages
+//	tui              the frame: sizes every part, holds the page stack and the overlays, keeps the header count
+//	common           Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between frame and pages
+//	components/<n>   a piece of screen used in more than one place (header, keybar)
+//	dialogs/<n>      an overlay (help, the ? keys)
+//	theme            colour roles; the only colour literals
+//	keymap           keys as key.Binding values; no key string is compared inline
+//	layout, format   width arithmetic, text helpers
+//	tuitest          test helpers
 //
 // theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap only.
 //
-// # Components, dialogs and the frame
+// # Data
 //
-// A repeated piece of screen is a component in components/<name>: a bubbles-style Model with New, Update and
-// View. Its size arrives as a tea.WindowSizeMsg in Update, with the parent's chrome already subtracted, and its
-// View draws no wider than that. components/header and components/keybar are the frame's. A new piece that
-// appears in two places becomes a component of the same shape, with its own teatest file and goldens in its
-// own testdata directory.
+// One store per data type (work items now; agents, comments, toasts and others as their pages arrive). Each store
+// holds that type's data together with everything about loading it: loading/loaded/failed, last refreshed, last
+// error, in-flight actions on its items, and its own server calls. There are no stores about other stores (no
+// status store). Toasts are a data type of their own, so a toasts store, which components dispatch toasts to, is
+// fine; what is ruled out is a store that tracks other stores.
 //
-// An overlay is a dialog in dialogs/<name> that implements common.Overlay: it takes the keys while it is on
-// top of the frame's stack, draws in place of the body, and returns a common.Action (close, or a message to
-// send on) instead of changing anything itself. dialogs/help is the ? overlay.
+// # A page
 //
-// The frame (this package) sends every part its size, opens help on the stack, and keeps the header count in
-// Model.Need. tuitest holds the helpers tests share: Run, Key, the Host that runs a component as a program, and
-// Matrix, the golden files for light and dark at four widths.
+//	type Page struct{ keys keys; sel string } // UI state only: a cursor as an item ID, text being typed
 //
-// # Keys
-//
-// Keys are key.Binding values (charm.land/bubbles/v2/key); no key string is compared inline. The frame's own
-// keys are GlobalKeys (keys.go). A page declares its keys once, as a struct of bindings with a Keys method that
-// returns a keymap.KeyMap (keymap.PageKeys is the plain implementation):
-//
-//	type todayKeys struct{ Next, Open, Approve key.Binding }
-//
-//	func newTodayKeys() todayKeys {
-//		return todayKeys{
-//			Next:    keymap.Bind("n", "next", "n"),
-//			Open:    keymap.Bind("enter", "open", "enter"),
-//			Approve: keymap.Bind("a", "approve", "a"),
+//	func (p *Page) Title() string       { return "Today" }
+//	func (p *Page) Keys() keymap.KeyMap { return keymap.PageKeys{Short: ..., Full: ...} } // key bar, ? overlay
+//	func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+//		switch msg := msg.(type) {
+//		case tea.WindowSizeMsg: // the body's size, the frame's chrome already taken off
+//		case tea.KeyPressMsg:
+//			if key.Matches(msg, p.keys.Next) { ... }
 //		}
+//		return p, nil
 //	}
+//	func (p *Page) View(c common.Context) string // colours from c.Theme only
 //
-//	func (p *Today) Keys() keymap.KeyMap {
-//		k := p.keys
-//		return keymap.PageKeys{
-//			Short: []key.Binding{k.Next, k.Open},
-//			Full:  [][]key.Binding{{k.Next, k.Open, k.Approve}},
-//		}
-//	}
+// A page that takes text implements common.Capturer, so q and ? reach it.
 //
-// Update matches with key.Matches(msg, k.Next). Short feeds the key bar (three or four keys); Full feeds the ?
-// overlay and lists every key of the page, the short ones too. Disable a binding with SetEnabled(false) and it
-// leaves both.
+// # A component
 //
-// # Pages
+//	type Model struct{ Title string; width int }
+//	func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) // its width arrives as a tea.WindowSizeMsg
+//	func (m Model) View(t *theme.Theme) string          // never wider than that width
 //
-// A page implements common.Page: Title for the header, Keys, Update (which also receives its size as a
-// tea.WindowSizeMsg) and View. A page that takes text
-// implements common.Capturer so q and ? reach it.
+// An overlay is the same, implementing common.Overlay: it returns a common.Action (close, or a message to send
+// on) instead of changing anything itself.
+//
+// # Tests
+//
+// teatest drives each part through its model: tuitest.Run for the frame, tuitest.Host for a component or an
+// overlay. Check single facts with plain assertions on the text (tuitest.PlainTheme). Take a golden only for what
+// is more than a sentence: tuitest.Golden, one per case at 80 columns in tuitest.Theme, plus tuitest.GoldenAt 46
+// where the layout changes at phone width. The theme is tested once, in theme.
 package tui

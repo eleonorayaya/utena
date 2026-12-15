@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -265,21 +264,22 @@ func drive(t *testing.T, opts Options, need, w, h int, msgs ...tea.Msg) string {
 }
 
 // TestFrameGolden compares the frame's exact output (colours included) with the golden files in testdata:
-// light and dark, four widths, the page and the ? overlay. Run with -update to write them again on purpose.
+// the page and the ? overlay at 80 columns, and the page at 46 where the column narrows. Run with -update to
+// write them again on purpose.
 func TestFrameGolden(t *testing.T) {
-	for _, base := range []string{"light", "dark"} {
-		for _, w := range tuitest.Widths {
-			for _, mode := range []string{"page", "help"} {
-				t.Run(fmt.Sprintf("%s-%d-%s", base, w, mode), func(t *testing.T) {
-					opts := Options{Root: goldenPage{}, Theme: config.Theme{Base: base}, Warning: "theme.json: 2 values ignored"}
-					var msgs []tea.Msg
-					if mode == "help" {
-						msgs = append(msgs, tuitest.Key('?'))
-					}
-					teatest.RequireEqualOutput(t, []byte(drive(t, opts, 5, w, 24, msgs...)))
-				})
-			}
-		}
+	opts := Options{Root: goldenPage{}, Theme: config.Theme{Base: "light"}, Warning: "theme.json: 2 values ignored"}
+	for _, c := range []struct {
+		name string
+		w    int
+		msgs []tea.Msg
+	}{
+		{"page", 80, nil},
+		{"help", 80, []tea.Msg{tuitest.Key('?')}},
+		{"page-46", 46, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			teatest.RequireEqualOutput(t, []byte(drive(t, opts, 5, c.w, 24, c.msgs...)))
+		})
 	}
 }
 
