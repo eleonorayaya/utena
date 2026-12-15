@@ -33,13 +33,13 @@ var skills = []skillDef{
 		dir:         "work",
 		description: "Take, note, finish, create, assign and watch utena work items (goals, tasks): work take/show/note/done/approve/send-back/new/assign/release/pause/watch; reviews. Use when a task id is involved.",
 		owns:        []string{"work", "artifact", "comment", "grant"},
-		cap:         11000,
+		cap:         10900,
 	},
 	{
 		dir:         "agents",
 		description: "Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent new/send/park/log/rm.",
 		owns:        []string{"agent", "workspace", "project ls", "repo ls", "host ls"},
-		cap:         13350,
+		cap:         13250,
 	},
 }
 
