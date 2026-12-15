@@ -205,22 +205,40 @@ func (s *Service) preparePane(ctx context.Context, server, ws, label string) (re
 	if !namePattern.MatchString(label) {
 		return rex.Target{}, usageError("NAME %q must match %s", label, namePattern)
 	}
-	target := rex.Target{Session: ws, Server: server}
 
-	sessions, err := s.client.ListSessions(ctx, rex.Target{Server: server})
+	session, running, err := s.client.FindSession(ctx, rex.Target{Server: server}, ws)
 	if err != nil {
 		return rex.Target{}, classifyStep("list", err)
 	}
-	if !hasSession(sessions, ws) {
+	if !running {
 		// A stopped workspace is started first; a failed start is the command's error.
-		if _, err := s.Start(ctx, rex.Target{Server: server}, ws); err != nil {
+		started, err := s.startSession(ctx, rex.Target{Server: server}, ws)
+		session.SessionID = started
+		if err != nil {
 			var resume *ResumeError
-			if errors.As(err, &resume) {
+			var wsErr *Error
+			switch {
+			case errors.As(err, &resume):
 				return rex.Target{}, &Error{Code: ExitRex, Err: fmt.Errorf("start: workspace %s: %w", ws, err)}
+			case errors.As(err, &wsErr) && wsErr.Code == ExitExists:
+				// Another command started it first: use the earliest session.
+				session.SessionID = ""
+			default:
+				return rex.Target{}, err
 			}
-			return rex.Target{}, err
 		}
 	}
+	if session.SessionID == "" {
+		var found bool
+		session, found, err = s.client.FindSession(ctx, rex.Target{Server: server}, ws)
+		if err != nil {
+			return rex.Target{}, classifyStep("list", err)
+		}
+		if !found {
+			return rex.Target{}, &Error{Code: ExitNoHost, Err: fmt.Errorf("list: workspace %s is not running", ws)}
+		}
+	}
+	target := rex.Target{Session: session.SessionID, Server: server}
 	blocks, err := s.client.ListBlocks(ctx, target)
 	if err != nil {
 		return rex.Target{}, classifyStep("panes", err)

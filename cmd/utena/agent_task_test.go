@@ -53,7 +53,7 @@ func TestAgentNew_RenamesTheTabToTheAgentName(t *testing.T) {
 	assert.Contains(t, w.operations(), "rename:window:w=impl")
 	calls := callsOf(runner, "window")
 	require.Len(t, calls, 1)
-	assert.Equal(t, []string{"window", "rename", "-s", "demo", "window:w", "impl"}, calls[0][len(calls[0])-6:])
+	assert.Equal(t, []string{"window", "rename", "-s", "s1", "window:w", "impl"}, calls[0][len(calls[0])-6:])
 }
 
 // The assignment happens before the pane is started, so the prompt typed at launch finds the task.

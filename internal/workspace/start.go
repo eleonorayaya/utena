@@ -15,6 +15,16 @@ const startScript = `true`
 const startCheckScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8`
 
 func (s *Service) Start(ctx context.Context, target rex.Target, name string) (string, error) {
+	id, err := s.startSession(ctx, target, name)
+	if id == "" {
+		return "", err
+	}
+	return name, err
+}
+
+// startSession starts workspace name and resumes its agents, and returns the ID of the session it made;
+// the ID is empty when no session was left running. A resume failure comes with the ID.
+func (s *Service) startSession(ctx context.Context, target rex.Target, name string) (string, error) {
 	if !namePattern.MatchString(name) {
 		return "", usageError("WS %q must match %s", name, namePattern)
 	}
@@ -52,16 +62,37 @@ func (s *Service) Start(ctx context.Context, target rex.Target, name string) (st
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("start: %w", err)}
 	}
 
+	// Rex lets two callers create sessions with one label, and ids are time-ordered:
+	// the earliest session keeps the label and a later one removes itself.
+	if err := s.yieldToEarlier(ctx, target, name, id); err != nil {
+		return "", err
+	}
+
 	sessionTarget := rex.Target{Session: id, Server: target.Server}
 	err = s.client.RunScript(ctx, sessionTarget, startCheckScript, []string{name})
 	if err == nil {
-		return name, s.resumeAgents(ctx, sessionTarget, name, records)
+		return id, s.resumeAgents(ctx, sessionTarget, name, records)
 	}
 	checkErr := classifyCheck(name, err)
 	if killErr := s.client.KillSession(ctx, target, id); killErr != nil {
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("%w; session %s was left: %v", checkErr, id, killErr)}
 	}
 	return "", checkErr
+}
+
+// yieldToEarlier kills session id and returns the "already running" error when another session labelled name was created before it.
+func (s *Service) yieldToEarlier(ctx context.Context, target rex.Target, name, id string) error {
+	sessions, err := s.client.ListSessions(ctx, target)
+	if err != nil {
+		return classifyStep("list", err)
+	}
+	if earliest, found := rex.EarliestSession(sessions, name); !found || earliest.SessionID == id {
+		return nil
+	}
+	if err := s.client.KillSession(ctx, target, id); err != nil {
+		return &Error{Code: ExitRex, Err: fmt.Errorf("start: workspace %s was started by another command; session %s was left: %v", name, id, err)}
+	}
+	return &Error{Code: ExitExists, Err: fmt.Errorf("list: workspace %s is already running", name)}
 }
 
 type ResumeFailure struct {

@@ -93,7 +93,7 @@ func TestAgentRun_EveryKindShareTheSameBehaviour(t *testing.T) {
 			args: []string{"demo.agent1"},
 			check: func(t *testing.T, _ string, _ *world, runner *rex.FakeRunner) {
 				runs := [][]string{paneRun(runner)}
-				want := []string{"--autostart=false", "run", "-s", "demo", "--label", "agent1", "--focus=false", "--json", "--", "sh", "-c"}
+				want := []string{"--autostart=false", "run", "-s", "s1", "--label", "agent1", "--focus=false", "--json", "--", "sh", "-c"}
 				if len(runs) != 1 || !slices.Equal(runs[0][:len(want)], want) {
 					t.Fatalf("run calls %q", runs)
 				}
@@ -538,7 +538,7 @@ func TestAgentRunClaude_TrustStepIsOneWaitingRunBeforeSubscribeAndThePane(t *tes
 		t.Fatalf("trust calls %q", trust)
 	}
 	call := trust[0]
-	want := []string{"--autostart=false", "-S", "unix:///x/r.sock", "run", "-s", "demo", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram}
+	want := []string{"--autostart=false", "-S", "unix:///x/r.sock", "run", "-s", "s1", "--wait", "--focus=false", "--", "sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram}
 	equal(t, want, call)
 	if strings.Contains(workspace.TrustScript, "demo") || strings.Contains(workspace.TrustScript, "perl -e '") || strings.Contains(workspace.TrustScript, "hasTrustDialogAccepted") {
 		t.Errorf("script %q", workspace.TrustScript)

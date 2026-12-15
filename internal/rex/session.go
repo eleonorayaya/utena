@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 var ErrReply = errors.New("unreadable reply")
@@ -23,6 +24,33 @@ type listWire struct {
 
 type newWire struct {
 	SessionID string `json:"session_id"`
+}
+
+// EarliestSession returns the session labelled label that was created first. Rex session ids are
+// time-ordered, so the smallest id is the earliest. Where Rex itself refuses a label that names
+// several sessions, utena uses the earliest.
+func EarliestSession(sessions []Session, label string) (Session, bool) {
+	var found Session
+	ok := false
+	for _, session := range sessions {
+		if session.Label != label {
+			continue
+		}
+		if !ok || strings.Compare(session.SessionID, found.SessionID) < 0 {
+			found, ok = session, true
+		}
+	}
+	return found, ok
+}
+
+// FindSession lists the sessions on t's server and returns the earliest one labelled label.
+func (c *Client) FindSession(ctx context.Context, t Target, label string) (Session, bool, error) {
+	sessions, err := c.ListSessions(ctx, Target{Server: t.Server})
+	if err != nil {
+		return Session{}, false, err
+	}
+	session, ok := EarliestSession(sessions, label)
+	return session, ok, nil
 }
 
 func (c *Client) ListSessions(ctx context.Context, t Target) ([]Session, error) {

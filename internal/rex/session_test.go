@@ -69,3 +69,21 @@ func TestClient_RejectsUnreadableSessionReplies(t *testing.T) {
 		}
 	}
 }
+
+func TestEarliestSession_PicksTheSmallestIDWithTheLabel(t *testing.T) {
+	t.Parallel()
+
+	sessions := []rex.Session{
+		{SessionID: "session:01a2", Label: "ws"},
+		{SessionID: "session:01a0", Label: "other"},
+		{SessionID: "session:01a1", Label: "ws"},
+		{SessionID: "session:01a3", Label: "ws"},
+	}
+	got, ok := rex.EarliestSession(sessions, "ws")
+	if !ok || got.SessionID != "session:01a1" {
+		t.Fatalf("got %+v, %v", got, ok)
+	}
+	if _, ok := rex.EarliestSession(sessions, "none"); ok {
+		t.Fatal("found a session for a label nobody has")
+	}
+}
