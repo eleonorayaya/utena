@@ -10,9 +10,10 @@
 //	keymap   Bind, KeyMap, PageKeys: keys as key.Binding values
 //	layout   Fit, Spread, PadRight, Narrow: width arithmetic
 //	format   Age, SinceText: text helpers
-//	common   Page, Context, Capturer, PushMsg, PopMsg: the contract between the frame and its pages
+//	common   Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between the frame and its pages
+//	data     the store: State, actions, reducer, selectors, the server Client and the poll
 //
-// theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap only.
+// theme, keymap, layout and format import nothing else from internal/tui; common imports theme, keymap and data; data imports api only.
 //
 // # Components, dialogs and the frame
 //
@@ -26,9 +27,18 @@
 // top of the frame's stack, draws in place of the body, and returns a common.Action (close, or a message to
 // send on) instead of changing anything itself. dialogs/help is the ? overlay.
 //
-// The frame (this package) sends every part its size, opens help on the stack, and keeps the header count in
-// Model.Need. tuitest holds the helpers tests share: Run, Key, the Host that runs a component as a program, and
+// The frame (this package) sends every part its size, opens help on the stack, owns the data.Store and reads the
+// header count from it (data.NeedYou). tuitest holds the helpers tests share: Run, Key, the Host that runs a component as a program, and
 // Matrix, the golden files for light and dark at four widths.
+//
+// # Data
+//
+// State is read-only: pages read it through Context.State and selectors, keep only UI state of their own (a cursor
+// as an item ID, text being typed), and change anything by returning data.Send(action). The Store applies actions
+// and server answers in one Update; a server call is a command that returns a message and never changes the
+// Store. An action shows as in flight (State.InFlight) until the server answers, then the list is read again, so
+// nothing on screen is ahead of the server. After the store applies an answer the frame gives the page a
+// data.ChangedMsg.
 //
 // # Keys
 //

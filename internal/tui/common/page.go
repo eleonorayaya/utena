@@ -1,19 +1,24 @@
 // Package common is the contract between the frame and its pages: the Page interface, the Context a page draws
-// with, and the messages a page sends to the frame. No drawing and no data access. It imports theme and keymap
-// only.
+// with, and the messages a page sends to the frame. No drawing and no server calls. It imports theme, keymap
+// and data.
 package common
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/eleonorayaya/utena/internal/tui/data"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// Context is what a page draws with. Its size is not here: it arrives as a tea.WindowSizeMsg in Update, with
-// the frame's chrome taken off.
+// Context is what a page reads: the theme, the shared State and the time. Its size is not here: it arrives as a
+// tea.WindowSizeMsg in Update, with the frame's chrome taken off.
 type Context struct {
 	Theme *theme.Theme
+	State data.State
+	Now   time.Time
 }
 
 // Page is a view that plugs into the frame. The frame draws the header, the key bar and the ? overlay;
@@ -24,8 +29,9 @@ type Page interface {
 	// Keys are the page's keys: ShortHelp is the three or four keys of the key bar, FullHelp every key of the
 	// page for the ? overlay.
 	Keys() keymap.KeyMap
-	// Update gets every message the frame does not take itself, and the size of the body as a tea.WindowSizeMsg.
-	Update(msg tea.Msg) (Page, tea.Cmd)
+	// Update gets every message the frame does not take itself, the size of the body as a tea.WindowSizeMsg and,
+	// after the store applied a result, a data.ChangedMsg. c.State is the state now.
+	Update(c Context, msg tea.Msg) (Page, tea.Cmd)
 	// View draws the body, at most as wide as the last size it was given.
 	View(c Context) string
 }

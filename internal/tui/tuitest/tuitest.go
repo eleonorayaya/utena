@@ -5,6 +5,7 @@ package tuitest
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -52,11 +53,14 @@ type Host struct {
 	Theme *theme.Theme
 	OnMsg func(msg tea.Msg) tea.Cmd
 	Draw  func(t *theme.Theme) string
+	mu    sync.Mutex
 }
 
 func (h *Host) Init() tea.Cmd { return nil }
 
 func (h *Host) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if h.OnMsg == nil {
 		return h, nil
 	}
@@ -65,8 +69,20 @@ func (h *Host) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (h *Host) View() tea.View { return tea.NewView(h.Frame()) }
 
-// Frame is what the host draws now.
-func (h *Host) Frame() string { return h.Draw(h.Theme) }
+// Frame is what the host draws now. It is safe to call while the program runs.
+func (h *Host) Frame() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.Draw(h.Theme)
+}
+
+// WaitFrame waits until what the host draws contains s. The terminal output is a stream of cursor moves and
+// partial redraws, so a test that wants a state waits on the host, not on the output.
+func WaitFrame(t *testing.T, h *Host, s string) {
+	t.Helper()
+	require.Eventually(t, func() bool { return strings.Contains(h.Frame(), s) }, 5*time.Second, 5*time.Millisecond,
+		"the frame never contained %q; it is %q", s, h.Frame())
+}
 
 // Themes are the two themes every golden is taken in: the light and the dark half of the built-in colours.
 func Themes() map[string]*theme.Theme {

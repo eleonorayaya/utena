@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"context"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -10,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
+	"github.com/eleonorayaya/utena/internal/tui/data"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -22,6 +25,13 @@ type Options struct {
 	Warning string
 	// Root is the first page; an empty page when nil.
 	Root common.Page
+	// Client is the server; with none, the frame only applies the messages it is given.
+	Client data.Client
+	// Now is the clock; time.Now when nil. Ctx ends the store's server calls. PollEvery is the time between
+	// refreshes.
+	Now       func() time.Time
+	Ctx       context.Context
+	PollEvery time.Duration
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the stack of overlays; it sends each
@@ -33,8 +43,7 @@ type Model struct {
 	width    int
 	height   int
 	pages    []common.Page
-	// Need is the count in the header, "◆ N need you". It is a plain field until the store supplies it.
-	Need     int
+	store    data.Store
 	keys     GlobalKeys
 	header   header.Model
 	keybar   keybar.Model
@@ -44,7 +53,7 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, store: data.NewStore(data.Options{Client: opts.Client, Now: opts.Now, Ctx: opts.Ctx, PollEvery: opts.PollEvery}), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root}
 	}
@@ -65,11 +74,29 @@ func (m *Model) retheme() {
 
 func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
-// Init asks the terminal for its background so auto themes pick light or dark.
-func (m *Model) Init() tea.Cmd { return tea.RequestBackgroundColor }
+// Init asks the terminal for its background so auto themes pick light or dark, and starts the store.
+func (m *Model) Init() tea.Cmd {
+	var cmd tea.Cmd
+	m.store, cmd = m.store.Init()
+	return tea.Batch(tea.RequestBackgroundColor, cmd)
+}
+
+// ctx is what pages read: the theme, the state and the time.
+func (m *Model) ctx() common.Context {
+	now := time.Now
+	if m.opts.Now != nil {
+		now = m.opts.Now
+	}
+	return common.Context{Theme: m.theme, State: m.store.State(), Now: now()}
+}
 
 // Update handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var storeCmd tea.Cmd
+	var handled bool
+	if m.store, storeCmd, handled = m.store.Update(msg); handled {
+		return m, tea.Batch(storeCmd, m.changed(msg))
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -80,7 +107,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case common.PushMsg:
 		m.overlays = nil
-		page, cmd := msg.Page.Update(m.bodySize())
+		page, cmd := msg.Page.Update(m.ctx(), m.bodySize())
 		m.pages = append(m.pages, page)
 		return m, cmd
 	case common.PopMsg:
@@ -93,9 +120,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	}
-	p, cmd := m.page().Update(msg)
+	p, cmd := m.page().Update(m.ctx(), msg)
 	m.pages[len(m.pages)-1] = p
 	return m, cmd
+}
+
+// changed tells the page that a result from the server changed the state.
+func (m *Model) changed(msg tea.Msg) tea.Cmd {
+	r, ok := msg.(data.Result)
+	if !ok {
+		return nil
+	}
+	p, cmd := m.page().Update(m.ctx(), data.ChangedMsg{Cause: r})
+	m.pages[len(m.pages)-1] = p
+	return cmd
 }
 
 // bodySize is the space a page or an overlay gets: the column, and the height under the header.
@@ -114,7 +152,7 @@ func (m *Model) resize() tea.Cmd {
 	var cmds []tea.Cmd
 	for i, p := range m.pages {
 		var cmd tea.Cmd
-		m.pages[i], cmd = p.Update(body)
+		m.pages[i], cmd = p.Update(m.ctx(), body)
 		cmds = append(cmds, cmd)
 	}
 	for i, o := range m.overlays {
@@ -179,14 +217,14 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	m.header.Title, m.header.Need = m.page().Title(), m.Need
+	m.header.Title, m.header.Need = m.page().Title(), data.NeedYou(m.store.State())
 	var body string
 	keys := append(append([]key.Binding{}, m.page().Keys().ShortHelp()...), m.keys.ShortHelp()...)
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)
 		keys = m.overlays[top].Keys().ShortHelp()
 	} else {
-		body = m.page().View(common.Context{Theme: m.theme})
+		body = m.page().View(m.ctx())
 	}
 	m.keybar.Keys = keys
 	out := []string{

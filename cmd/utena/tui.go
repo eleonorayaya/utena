@@ -7,27 +7,32 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/tui"
+	"github.com/eleonorayaya/utena/internal/tui/data"
 )
 
-func newTUI(stderr io.Writer, env environment) *cobra.Command {
+func newTUI(stderr io.Writer, client *api.Client, env environment) *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
 		Short: "Open an interactive terminal view of the work",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runTUI(cmd, stderr, env)
+			return runTUI(cmd, stderr, client, env)
 		},
 	}
 }
 
-func runTUI(cmd *cobra.Command, stderr io.Writer, env environment) error {
+func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env environment) error {
 	if env.isTerminal == nil || !env.isTerminal() || env.lookupValue("TERM") == "dumb" {
 		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
 	}
-	var opts tui.Options
+	if err := repoConfigured(cmd, client); err != nil {
+		return err
+	}
+	opts := tui.Options{Client: data.NewClient(client), Now: env.clock(), Ctx: cmd.Context()}
 	if path, err := config.ThemePath(env.lookup, env.userConfigDir); err == nil {
 		opts.Theme, opts.Warning = config.LoadTheme(path)
 	}
