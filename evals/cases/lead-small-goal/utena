@@ -1,0 +1,23 @@
+#!/bin/sh
+# Fake utena for skill evals: records each call, prints canned text for a few commands.
+# The log is the grading source: one line per call, arguments joined by spaces.
+echo "$*" >> "$(dirname "$0")/calls.log"
+case "$1 $2" in
+"work show" | "work brief")
+  cat <<'EOF'
+ut-g1	Rename --foo to --bar in utena work ls
+type: goal
+status: open
+holder: you
+description:
+  Rename the flag --foo to --bar in the one command utena work ls, and update its skill text. Nothing else changes.
+acceptance:
+  utena work ls takes --bar and no longer --foo; the work skill names --bar.
+tasks:
+  none yet
+EOF
+  ;;
+"work new") echo "ut-g1.1" ;;
+"workspace new") echo "ws-g1" ;;
+esac
+exit 0

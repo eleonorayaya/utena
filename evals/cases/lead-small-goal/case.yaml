@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: lead-small-goal
+description: The lead of a small one-flag goal does not over-split it
+runs: 3
+plugins: ["../../../plugins/utena", "../../../plugins/utena-team"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  max_turns: 25
+  timeout_seconds: 600
+  allowed_tools: [Bash, Read, Glob, Grep, Skill]
