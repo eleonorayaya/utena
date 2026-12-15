@@ -63,7 +63,7 @@ func (s *Service) checkComment(ctx context.Context, c assignment.Caller, verb, i
 	if _, err := s.assignments.Item(ctx, c, item); err != nil {
 		return err
 	}
-	return s.assignments.PermitAttach(ctx, c, verb, item)
+	return s.assignments.PermitContribute(ctx, c, verb, item)
 }
 
 // AddComment writes a draft thread on lines from..to of a version of name (0 is the latest).
@@ -347,7 +347,7 @@ func (s *Service) SendReview(ctx context.Context, c assignment.Caller, item, bod
 	if _, err := s.assignments.Item(ctx, c, item); err != nil {
 		return api.ReviewResult{}, err
 	}
-	if err := s.assignments.PermitAttach(ctx, c, "comment send", item); err != nil {
+	if err := s.assignments.PermitContribute(ctx, c, "comment send", item); err != nil {
 		return api.ReviewResult{}, err
 	}
 	if sendBack {
