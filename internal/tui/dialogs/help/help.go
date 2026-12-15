@@ -1,5 +1,5 @@
-// Package help is the ? overlay: sections of keys, then a theme warning if there is one. It closes on its Close
-// key and asks the frame to quit on its Quit key.
+// Package help is the ? overlay: every key of the page under "Keys", every key of the frame under "Everywhere",
+// then a theme warning if there is one. It closes on its Close key and asks the frame to quit on its Quit key.
 package help
 
 import (
@@ -14,24 +14,20 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// Section is a titled list of keys; the groups only organise a page's FullHelp.
-type Section struct {
-	Title  string
-	Groups [][]key.Binding
-}
-
-// Model is the overlay. Close and Quit are the keys that close it and quit the program.
+// Model is the overlay for the key maps of the page and of the frame. Close and Quit are the keys that close it
+// and quit the program.
 type Model struct {
-	Sections []Section
-	Warning  string
-	Close    key.Binding
-	Quit     key.Binding
-	width    int
+	Page    keymap.KeyMap
+	Global  keymap.KeyMap
+	Warning string
+	Close   key.Binding
+	Quit    key.Binding
+	width   int
 }
 
-// New is the overlay for the sections.
-func New(sections []Section, warning string, closeKey, quit key.Binding) Model {
-	return Model{Sections: sections, Warning: warning, Close: closeKey, Quit: quit}
+// New is the overlay for the page's and the frame's key maps.
+func New(page, global keymap.KeyMap, warning string, closeKey, quit key.Binding) Model {
+	return Model{Page: page, Global: global, Warning: warning, Close: closeKey, Quit: quit}
 }
 
 // Keys are the keys of the key bar while the overlay is open.
@@ -58,9 +54,12 @@ func (m Model) Update(msg tea.Msg) (common.Overlay, common.Action) {
 // View draws the overlay; each line is fitted to the width.
 func (m Model) View(t *theme.Theme) string {
 	var b strings.Builder
-	for _, s := range m.Sections {
+	for _, s := range []struct {
+		title string
+		keys  keymap.KeyMap
+	}{{"Keys", m.Page}, {"Everywhere", m.Global}} {
 		var rows []string
-		for _, g := range s.Groups {
+		for _, g := range s.keys.FullHelp() {
 			for _, kb := range g {
 				if !kb.Enabled() {
 					continue
@@ -72,7 +71,7 @@ func (m Model) View(t *theme.Theme) string {
 		if len(rows) == 0 {
 			continue
 		}
-		b.WriteString(t.Bold(theme.RoleTextStrong).Render(s.Title) + "\n\n")
+		b.WriteString(t.Bold(theme.RoleTextStrong).Render(s.title) + "\n\n")
 		for _, r := range rows {
 			b.WriteString(layout.Fit(r, m.width) + "\n")
 		}

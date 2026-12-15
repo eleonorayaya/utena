@@ -165,12 +165,9 @@ func (m *Model) apply(act common.Action) tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// openHelp puts the ? overlay on the stack: the page's keys, then the frame's.
+// openHelp puts the ? overlay for the page's and the frame's keys on the stack.
 func (m *Model) openHelp() {
-	o, _ := help.New([]help.Section{
-		{Title: "Keys", Groups: m.page().Keys().FullHelp()},
-		{Title: "Everywhere", Groups: m.keys.FullHelp()},
-	}, m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
+	o, _ := help.New(m.page().Keys(), m.keys, m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
 	m.overlays = append(m.overlays, o)
 }
 
