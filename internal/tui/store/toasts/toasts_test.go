@@ -18,32 +18,25 @@ func update(s toasts.Store, msgs ...tea.Msg) toasts.Store {
 	return s
 }
 
-func TestTheNewestToastIsLast(t *testing.T) {
-	_, ok := toasts.Store{}.Last()
+func TestANewToastReplacesTheOneShown(t *testing.T) {
+	_, ok := toasts.Store{}.Toast()
 	assert.False(t, ok)
 	boom := errors.New("boom")
-	got, ok := update(toasts.Store{}, toasts.Toast{Text: "Approved ut-1"}, toasts.Toast{Text: "Could not approve ut-2", Err: boom}).Last()
+	got, ok := update(toasts.Store{}, toasts.Toast{Text: "Approved ut-1"}, toasts.Toast{Text: "Could not approve ut-2", Err: boom}).Toast()
 	assert.True(t, ok)
 	assert.Equal(t, toasts.Toast{Text: "Could not approve ut-2", Err: boom}, got)
 }
 
-func TestAKeyPressClearsTheToasts(t *testing.T) {
+func TestAKeyPressClearsTheToast(t *testing.T) {
 	s := update(toasts.Store{}, toasts.Toast{Text: "Approved ut-1"}, tuitest.Key('j'))
-	_, ok := s.Last()
+	_, ok := s.Toast()
 	assert.False(t, ok)
-}
-
-func TestAStoreAPageHoldsDoesNotChangeWhenALaterOneDoes(t *testing.T) {
-	before := update(toasts.Store{}, toasts.Toast{Text: "one"})
-	update(before, toasts.Toast{Text: "two"})
-	got, _ := before.Last()
-	assert.Equal(t, "one", got.Text)
 }
 
 func TestOtherMessagesChangeNothing(t *testing.T) {
 	s, cmd := update(toasts.Store{}, toasts.Toast{Text: "one"}).Update(tea.WindowSizeMsg{Width: 80})
 	assert.Nil(t, cmd)
-	got, ok := s.Last()
+	got, ok := s.Toast()
 	assert.True(t, ok)
 	assert.Equal(t, "one", got.Text)
 }

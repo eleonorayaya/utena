@@ -1,4 +1,4 @@
-// Package toast is the line above the key bar: the newest toast of the toasts store, its error after it in the
+// Package toast is the line above the key bar: the toast of the toasts store, its error after it in the
 // error colour. It is empty when there is no toast.
 package toast
 
@@ -21,9 +21,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// View draws the newest toast, at most as wide as the last size it was given.
+// View draws the toast, at most as wide as the last size it was given.
 func (m Model) View(t *theme.Theme, s toasts.Store) string {
-	n, ok := s.Last()
+	n, ok := s.Toast()
 	if !ok {
 		return ""
 	}
