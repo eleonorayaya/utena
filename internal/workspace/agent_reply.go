@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 )
 
 var notAlnum = regexp.MustCompile("[^A-Za-z0-9]")
@@ -16,10 +17,34 @@ func (s *Service) withReply(parent context.Context, server, ws, name string, tur
 	if err != nil || (turn.State != "done" && turn.State != "idle") {
 		return turn, err
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), s.limit)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), s.limit+replyWait)
 	defer cancel()
 	turn.Reply = s.finalMessage(ctx, server, ws, name)
 	return turn, nil
+}
+
+// replyWait and replyPoll bound the retry of the transcript read: Claude Code can write the final
+// entry a moment after the turn is seen to end.
+const (
+	replyWait = 5 * time.Second
+	replyPoll = 200 * time.Millisecond
+)
+
+// awaitClaudeReply reads the transcript until it holds the turn's final message, for at most wait.
+// No reply after that is no reply: the turn is not affected.
+func (s *Service) awaitClaudeReply(ctx context.Context, file string, wait, poll time.Duration) string {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	for {
+		if text, err := s.files.ReadFile(ctx, file); err == nil {
+			if reply := lastClaudeReply(text); reply != "" {
+				return reply
+			}
+		}
+		if sleepFor(ctx, poll) != nil {
+			return ""
+		}
+	}
 }
 
 func (s *Service) finalMessage(ctx context.Context, server, ws, name string) string {
@@ -47,11 +72,7 @@ func (s *Service) finalMessage(ctx context.Context, server, ws, name string) str
 				return ""
 			}
 			dir := notAlnum.ReplaceAllString(path.Join(s.local.Home, root, ws), "-")
-			text, err := s.files.ReadFile(ctx, path.Join(s.local.Home, ".claude", "projects", dir, *agent.ConversationID+".jsonl"))
-			if err != nil {
-				return ""
-			}
-			return lastClaudeReply(text)
+			return s.awaitClaudeReply(ctx, path.Join(s.local.Home, ".claude", "projects", dir, *agent.ConversationID+".jsonl"), replyWait, replyPoll)
 		}
 	}
 	return ""
