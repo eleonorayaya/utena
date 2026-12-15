@@ -402,15 +402,15 @@ func TestAgentRunOpenCode_RefusesAPassThroughSession(t *testing.T) {
 	}
 }
 
-func TestAgentRunOpenCode_AModelWithShellOrJSONCharactersExitsTwoWithoutCallingRex(t *testing.T) {
+func TestAgentRunOpenCode_AModelThatIsNotProviderSlashModelExitsTwoWithoutCallingRex(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{`a/b"c`, "a b", "a$(x)", "a;b"} {
+	for _, model := range []string{`a/b"c`, "a b", "a$(x)", "a;b", "claude-haiku-5-5", "anthropic/", "/m"} {
 		rw := newUtenaWorld(t, "", "demo")
 		runner := newWorld().runner()
 		code, _, stderr := runWithUtena(t, rw, runner, &workspace.FakeFiles{}, longLimit, "agent", "new", "--no-wait", "--kind", "opencode", "--model", model, "demo.agent1")
 		equal(t, 2, code, model)
-		require.Contains(t, stderr, "may only hold letters, digits")
+		require.Contains(t, stderr, "must be PROVIDER/MODEL")
 		equal(t, 0, len(runner.Calls()), model)
 	}
 }
