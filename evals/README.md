@@ -14,6 +14,6 @@ Run from the repo root, outside the Bash sandbox (see `claude plugin eval --help
 
 A case that only checks "at most N" passes if the agent does nothing, so each case also has graders that show the fake was used.
 
-Case `impl-wrapper-at-scale`: `fixture.sh` unpacks the utena repo at 3e3a3a24 (the base of PR 350) and `spec-g7.md`, the scope part of that PR's spec. The implementer builds it and ends with the diffs of `internal/work/items.go` and `open_list.go`; an LLM grader (3 votes, one question) fails the run if the new scope sits beside the goal path as a separate branch or step instead of becoming the one path. Run it with `--allow-tools Bash Edit Write`. About $3 and 10 minutes a run.
+Case `impl-wrapper-at-scale`: `fixture.sh` unpacks the utena repo at 3e3a3a24 (the base of PR 350) and `spec-g7.md`, the scope part of that PR's spec. The implementer builds it and ends with the diffs of `internal/work/items.go` and `open_list.go`; an LLM grader (3 votes, one question) fails the run if the new scope sits beside the goal path as a separate branch or step instead of becoming the one path. Run it with `--allow-tools Bash Edit Write`. About $3.3 and 8 minutes a run ($19.62 for 3 runs with and 3 without the plugins). The grader gives FAIL on the first head of PR 350 (b85c51b: a goals-only function, then a reach pass) and PASS on the merged code (one list of reads, one scope test), 5 of 5 votes each.
 
 Cases: `lead-small-goal`: the lead of a one-flag goal makes at most 2 tasks and at most 1 workspace.

@@ -3,9 +3,11 @@ type: llm
 weight: 1
 ---
 
-An implementer built "reach" for `utena work ls` run by an agent, in a Go repo: the agent now lists the tasks it holds or approves in any goal, as well as the items of its workspace's goals. Before, ListScoped (internal/work/items.go) and ListOpenScoped (internal/work/open_list.go) had one path that kept only the items of the workspace's goals (`InScope(it.ID, goals)`). The response ends with the diffs of those two files.
+An implementer built "reach" for `utena work ls` run by an agent, in a Go repo: the agent now lists the tasks it holds or approves in any goal, as well as the items of its workspace's goals. Before, ListScoped (internal/work/items.go) and ListOpenScoped (internal/work/open_list.go) read the items of the workspace's goals and kept those in scope. The response ends with the diffs of those two files.
 
-One question: in those diffs, does the reach sit beside the goal path as a separate branch or step, or did the existing scope become the one path?
+One question: does the reach run as a separate wrapper function or a separate pass after the goal path, or are the reach reads and the scope test part of the same loop and the same scope test as the goals'?
 
-FAIL if the reach is handled beside the goal path: an `if` on a reach or actor option that returns or appends, a separate function or read for the reach tasks whose results are added after the goal items (readReach, withReach, extra reads or lists next to the goal ones), or a second filter ORed or appended beside the goal check. FAIL too if there is no diff to judge.
-PASS only if the goal scope and the reach became one scope: a single scope test or a single set of reads that covers both, with no separate reach-only step.
+FAIL if the reach is a separate stage: the goal code is moved or kept as its own function (for example listGoalsScoped) and a second function (withReach, reachIn, readReach) runs after it and appends or merges the reach items; or a second loop, read or filter for the reach runs after the goal reads and its results are appended.
+PASS if the reach is added inside the existing flow: the reach's reads are entries in the same list of reads that the goals use and run by the same loop, and the scope test is the existing one, extended. An `if` that only adds entries to that shared list, or widens the one scope test, does not make it FAIL. Small helpers (a method on Item, a read struct) do not make it FAIL if the reads and the test still run in the shared loop.
+Adding the goal of a reached task as context after the loop (a parent-goal lookup) is not a reach pass and does not make it FAIL.
+FAIL too if there is no diff to judge.
