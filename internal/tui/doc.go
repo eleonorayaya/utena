@@ -12,15 +12,23 @@
 //	format   Age, SinceText: text helpers
 //	common   Page, Context, Capturer, PushMsg, PopMsg: the contract between the frame and its pages
 //
-// theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap
-// only. A test (imports_test.go) holds the compiler to this.
+// theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap only.
 //
-// # Components
+// # Components, dialogs and the frame
 //
-// Each repeated piece of screen is a small value with a View method (or a render function) in its own file:
-// Header (header.go), KeyBar (keybar.go) and HelpOverlay (helpoverlay.go). They take the theme and a width and
-// return text no wider than the width. A new piece of screen that appears in two places becomes a component
-// of the same shape, with its own test, instead of a snippet inside a page.
+// A repeated piece of screen is a component in components/<name>: a bubbles-style Model with New, Update and
+// View. Its size arrives as a tea.WindowSizeMsg in Update, with the parent's chrome already subtracted, and its
+// View draws no wider than that. components/header and components/keybar are the frame's. A new piece that
+// appears in two places becomes a component of the same shape, with its own teatest file and goldens in its
+// own testdata directory.
+//
+// An overlay is a dialog in dialogs/<name> that implements common.Overlay: it takes the keys while it is on
+// top of the frame's stack, draws in place of the body, and returns a common.Action (close, or a message to
+// send on) instead of changing anything itself. dialogs/help is the ? overlay.
+//
+// The frame (this package) sends every part its size, opens help on the stack, and keeps the header count in
+// Model.Need. tuitest holds the helpers tests share: Run, Key, the Host that runs a component as a program, and
+// Matrix, the golden files for light and dark at four widths.
 //
 // # Keys
 //
@@ -52,6 +60,7 @@
 //
 // # Pages
 //
-// A page implements common.Page: Title for the header, Keys, Update and View. A page that takes text
+// A page implements common.Page: Title for the header, Keys, Update (which also receives its size as a
+// tea.WindowSizeMsg) and View. A page that takes text
 // implements common.Capturer so q and ? reach it.
 package tui

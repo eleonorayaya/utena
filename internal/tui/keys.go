@@ -34,6 +34,3 @@ func (g GlobalKeys) FullHelp() [][]key.Binding {
 	help.SetHelp("?", "show or hide all keys")
 	return [][]key.Binding{{help, g.Quit, g.ForceQuit}}
 }
-
-// overlayKeys is the key bar while the ? overlay is open.
-func (g GlobalKeys) overlayKeys() []key.Binding { return []key.Binding{g.HelpClose, g.Quit} }

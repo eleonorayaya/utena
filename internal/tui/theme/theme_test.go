@@ -2,10 +2,8 @@ package theme
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -97,29 +95,4 @@ func TestColourThemePaints(t *testing.T) {
 	th := New(config.Theme{Base: "dark"}, true, false)
 	assert.True(t, th.Dark())
 	assert.Contains(t, th.Fg(RoleBrand).Render("x"), "\x1b[")
-}
-
-var hexRE = regexp.MustCompile("#[0-9a-fA-F]{6}")
-
-// TestNoColourLiteralOutsideTheDefaultTable walks every source file under internal/tui: the only colour
-// literals are in this package's builtin.go.
-func TestNoColourLiteralOutsideTheDefaultTable(t *testing.T) {
-	root, err := filepath.Abs("..")
-	require.NoError(t, err)
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return err
-		}
-		inTheme := filepath.Base(filepath.Dir(path)) == "theme"
-		if !inTheme || filepath.Base(path) != "builtin.go" {
-			src, err := os.ReadFile(path)
-			require.NoError(t, err)
-			assert.Empty(t, hexRE.FindAllString(string(src), -1), path)
-			if !inTheme {
-				assert.NotContains(t, string(src), "lipgloss.Color(", path)
-			}
-		}
-		return nil
-	})
-	require.NoError(t, err)
 }

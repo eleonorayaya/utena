@@ -1,14 +1,17 @@
 package tui
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,9 +19,13 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
-type testPage struct{ got []string }
+type testPage struct {
+	got  []string
+	size tea.WindowSizeMsg
+}
 
 func (p *testPage) Title() string { return "Today" }
 func (p *testPage) Keys() keymap.KeyMap {
@@ -31,8 +38,11 @@ func (p *testPage) View(c common.Context) string {
 }
 
 func (p *testPage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
-	if k, ok := msg.(tea.KeyPressMsg); ok {
-		p.got = append(p.got, k.String())
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		p.got = append(p.got, msg.String())
+	case tea.WindowSizeMsg:
+		p.size = msg
 	}
 	return p, nil
 }
@@ -72,7 +82,9 @@ func TestFrameNeverOverflowsFrom46To210(t *testing.T) {
 		for _, overlay := range []bool{false, true} {
 			m := sized(New(Options{Root: &testPage{}}), w, 30)
 			m.Need = 5
-			m.overlay = overlay
+			if overlay {
+				send(m, "?")
+			}
 			ls := lines(m)
 			require.Len(t, ls, 30, "w=%d", w)
 			for _, l := range ls {
@@ -119,12 +131,12 @@ func TestQuestionMarkOpensAndClosesTheOverlay(t *testing.T) {
 	send(m, "n")
 	assert.Empty(t, p.got, "keys do not reach the page under the overlay")
 	send(m, "esc")
-	assert.False(t, m.overlay)
+	assert.Empty(t, m.overlays)
 	send(m, "n")
 	assert.Equal(t, []string{"n"}, p.got)
 	send(m, "?")
 	send(m, "?")
-	assert.False(t, m.overlay)
+	assert.Empty(t, m.overlays)
 }
 
 func TestQuitKeys(t *testing.T) {
@@ -153,7 +165,7 @@ func TestACapturingPageGetsQAndQuestionMark(t *testing.T) {
 	m := sized(New(Options{Root: p}), 80, 20)
 	assert.Nil(t, send(m, "q"))
 	send(m, "?")
-	assert.False(t, m.overlay)
+	assert.Empty(t, m.overlays)
 	assert.Equal(t, []string{"q", "?"}, p.got)
 	cmd := send(m, "ctrl+c")
 	require.NotNil(t, cmd)
@@ -199,13 +211,93 @@ func TestEveryColourDrawnIsAThemeToken(t *testing.T) {
 	}
 }
 
-// TestADesignThemeFileResolvesEveryRoleFromTheFile loads a theme.json written with the design's role names
-// (as the dotfiles template renders it) and checks no role falls back to a built-in colour.
-
 func TestNoColorPaintsNothing(t *testing.T) {
 	m := sized(New(Options{Root: &testPage{}, NoColor: true}), 100, 20)
 	m.Need = 2
 	out := m.render()
 	assert.NotRegexp(t, "[34]8;[25];", out)
 	assert.Contains(t, ansi.Strip(out), "◆ 2 need you")
+}
+
+func TestThePageGetsTheSpaceLeftAfterTheChromeAsAWindowSizeMsg(t *testing.T) {
+	p := &testPage{}
+	sized(New(Options{Root: p}), 100, 30)
+	assert.Equal(t, tea.WindowSizeMsg{Width: 92, Height: 26}, p.size)
+	q := &testPage{}
+	m := sized(New(Options{Root: p}), 46, 20)
+	_, _ = m.Update(common.PushMsg{Page: q})
+	assert.Equal(t, tea.WindowSizeMsg{Width: 38, Height: 16}, q.size, "a pushed page is sized before its first View")
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	assert.Equal(t, tea.WindowSizeMsg{Width: 100, Height: 36}, q.size)
+	assert.Equal(t, tea.WindowSizeMsg{Width: 100, Height: 36}, p.size, "every page on the stack follows")
+}
+
+func TestAnOverlayIsAStackThatEscClosesOneAtATime(t *testing.T) {
+	m := sized(New(Options{Root: &testPage{}}), 100, 24)
+	send(m, "?")
+	require.Len(t, m.overlays, 1)
+	send(m, "esc")
+	assert.Empty(t, m.overlays)
+}
+
+// goldenPage is the page the frame is driven with: two bar keys, one more under ?.
+type goldenPage struct{}
+
+func (goldenPage) Title() string { return "Today" }
+func (goldenPage) Keys() keymap.KeyMap {
+	a, b, c := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("a", "approve", "a")
+	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
+}
+func (p goldenPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
+func (goldenPage) View(c common.Context) string {
+	return c.Theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60)) + "\n" + c.Theme.Bold(theme.RoleBrand).Render("Needs you")
+}
+
+// drive runs the frame as a program at the given size, sends the messages and returns the frame as it was
+// drawn last.
+func drive(t *testing.T, opts Options, need, w, h int, msgs ...tea.Msg) string {
+	t.Helper()
+	m := New(opts)
+	m.Need = need
+	final, ok := tuitest.Run(t, m, w, h, msgs...).(*Model)
+	require.True(t, ok)
+	return final.render()
+}
+
+// TestFrameGolden compares the frame's exact output (colours included) with the golden files in testdata:
+// light and dark, four widths, the page and the ? overlay. Run with -update to write them again on purpose.
+func TestFrameGolden(t *testing.T) {
+	for _, base := range []string{"light", "dark"} {
+		for _, w := range tuitest.Widths {
+			for _, mode := range []string{"page", "help"} {
+				t.Run(fmt.Sprintf("%s-%d-%s", base, w, mode), func(t *testing.T) {
+					opts := Options{Root: goldenPage{}, Theme: config.Theme{Base: base}, Warning: "theme.json: 2 values ignored"}
+					var msgs []tea.Msg
+					if mode == "help" {
+						msgs = append(msgs, tuitest.Key('?'))
+					}
+					teatest.RequireEqualOutput(t, []byte(drive(t, opts, 5, w, 24, msgs...)))
+				})
+			}
+		}
+	}
+}
+
+func TestKeysDriveTheFrame(t *testing.T) {
+	tm := teatest.NewTestModel(t, New(Options{Root: goldenPage{}, NoColor: true}), teatest.WithInitialTermSize(100, 24))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("n next"))
+	tm.Send(tuitest.Key('?'))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Everywhere"))
+	tm.Send(tuitest.Key(tea.KeyEscape))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("n next"))
+	tm.Send(tuitest.Key('q'))
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
+	require.True(t, ok)
+	assert.Empty(t, final.overlays)
+}
+
+func TestCtrlCQuitsFromTheOverlay(t *testing.T) {
+	final, ok := tuitest.Run(t, New(Options{Root: goldenPage{}, NoColor: true}), 80, 20, tuitest.Key('?'), tuitest.CtrlC()).(*Model)
+	require.True(t, ok)
+	assert.Len(t, final.overlays, 1)
 }

@@ -26,7 +26,7 @@ func TestAPageCanBeAPageAndACapturer(t *testing.T) {
 	c, ok := p.(common.Capturer)
 	assert.True(t, ok)
 	assert.True(t, c.Capturing())
-	assert.Equal(t, "text", p.View(common.Context{Width: 10, Height: 3, Theme: theme.New(config.Theme{}, false, true)}))
+	assert.Equal(t, "text", p.View(common.Context{Theme: theme.New(config.Theme{}, false, true)}))
 }
 
 func TestPushAndPopCarryThePage(t *testing.T) {
