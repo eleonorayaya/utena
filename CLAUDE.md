@@ -2,10 +2,14 @@
 
 utena drives coding agents that run in Rex panes. Read before changing anything:
 
-- `docs/requirements.md`: what utena has to do.
+- `docs/requirements.md`: what utena has to do. It is imported here, so you have it already:
+
+@docs/requirements.md
+
 - `docs/design.md`: the design. The code follows it.
 - `docs/code-standards.md`: how the code is written.
 - `docs/api.md`: where the CLI differs from Rex's, and why.
+- utena interacts with agents only through Rex (panes, keys, capture, events), so it works for agents on any host. Never read an agent's files, transcripts or local servers. Reviewers send back anything that does.
 
 ## Building
 

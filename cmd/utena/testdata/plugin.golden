@@ -1,9 +1,9 @@
-version: 1.5.4
+version: 1.5.5
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -211,7 +211,7 @@ If `utena` is not found, it is not installed: tell the user, and stop.
 === plugins/utena-team/.claude-plugin/plugin.json
 {
   "name": "utena-team",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "How a team of agents splits a goal: a lead, implementers, a reviewer, and a designer only when a change needs design. One overview skill and one skill for each part. Names no utena commands."
 }
 
@@ -244,6 +244,7 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with a single agent, not a lead or an existing workspace. Reuse a workspace only for work that continues its goal.
 - Wait on every lead you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the lead, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
 - Shape the work as the team skill says: a goal for each piece the person asked for, a task per PR under it, steps as ordered subtasks, review by done with a reviewer, description and acceptance criteria for requirements and acceptance, notes only decisions and later feedback. No READY TO MERGE notes.
+- Every goal and task description you write quotes the lines of the repo's requirements doc that apply, and tells the lead to read the whole doc and have reviewers check each PR against it.
 - A goal is never sent to the person for approval; what needs the person is a task with the person as its approver.
 - Tell the person only what needs them: a decision, a review, a blocked task.
 
@@ -258,6 +259,9 @@ description: How an implementer in a team of agents builds one task from its spe
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
 - Read your task with its linked items (the goal, the parents, the spec and the answers on the task it depends on); the task's own description and acceptance criteria say what to build and when it is done, and its notes hold decisions and feedback that came later. Build exactly what the spec, or without one the description, say. Work only in your own checkout.
+- Add behaviour by refactoring the existing code to support it: change the method or interface itself. Don't add a thin wrapper, an extra branch or a type-string switch beside an existing abstraction. Touching code outside the task's diff is expected when it gives the cleaner shape.
+- Build a PR's binary with `task build` into `out/` and run it by path. Never install a branch build over `~/go/bin/utena`: only a lead reinstalls, from `next`, after a merge.
+- utena interacts with agents only through Rex (panes, keys, capture, events), so it works for agents on any host. Never read an agent's files, transcripts or local servers.
 - When something unexpected comes up, stop and note it on the task rather than work around it.
 - On a send-back, fix what it lists and nothing else. A send-back may come with comments on lines of the task's documents: read all of the open ones, answer each (change the document, or reply with why not), and mark resolved the ones the new version fixes.
 - The PR description lists each acceptance criterion with the output that proves it, and every choice that was left open.
@@ -279,8 +283,10 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Small independent work (one PR that doesn't depend on this goal's branch or agents) gets a new workspace with a single agent, not an idle agent or an old workspace. Reuse a workspace only for work that continues its goal.
 - A workspace belongs to one goal, and a goal can have several. Give each parallel task on the same repo its own workspace (its own checkout and branch), not agents side by side in one workspace.
 - Run independent tasks in parallel. A task that touches the same files as another is blocked by it.
+- Never land a PR whose code a later task in the plan already moves or rewrites: rework it to the final shape first. Close a PR as soon as the plan says it won't merge.
+- utena interacts with agents only through Rex (panes, keys, capture, events), so it works for agents on any host. Never read an agent's files, transcripts or local servers.
 - Wait on every agent you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the agent, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions.
-- Set both fields on every task you create: its description holds what is specific to that task (what it is, what it needs, where to build, the completion note) and its acceptance holds its acceptance criteria. Never copy the goal's requirements into them; they stay on the goal, and the implementer reads them through the task's linked items. Notes are for decisions and feedback that come later, never requirements or acceptance criteria.
+- Set both fields on every task you create: its description holds what is specific to that task (what it is, what it needs, where to build, the completion note) and its acceptance holds its acceptance criteria. Never copy the goal's requirements into them; they stay on the goal, and the implementer reads them through the task's linked items. Notes are for decisions and feedback that come later, never requirements or acceptance criteria. Read the repo's whole requirements doc, quote the lines that apply in every task's description, and have the reviewer check each PR against them.
 - Shape the work as the team skill says: a task per PR, its steps as ordered subtasks, review by done with a reviewer, notes only decisions and later feedback. No READY TO MERGE notes.
 - Tasks carry the approver. Create a task with the person as its approver when the person is to approve it, and with the reviewer otherwise. A goal is not sent for approval.
 - When every task of the goal is closed, either add a task for what is still missing or mark the goal done, which closes it.
@@ -297,8 +303,10 @@ description: How a reviewer in a team of agents checks an implementer's task and
 
 Read the `utena-team:team` skill first: it says how a change runs and the rules everyone follows.
 
-- You didn't write it, and your job is to find what's wrong with it. Check the work against the task's acceptance criteria: every item of it is really proven, that the repo's rules for code are kept, and, for each test, whether it would still pass with the behaviour broken. A second mechanism beside an existing one is a finding.
+- You didn't write it, and your job is to find what's wrong with it. Check the work against the task's acceptance criteria: every item of it is really proven, that the repo's rules for code are kept, and, for each test, whether it would still pass with the behaviour broken. A second mechanism beside an existing one is a finding, and so is any wrapper, extra branch or type-string switch added beside an existing abstraction: send it back naming the place the change should have gone (the method or interface to refactor).
 - Only a finding with evidence sends the task back, and the reason quotes the unmet acceptance criterion: a failing command, a counterexample, a quoted line. A finding about a line of a document is a comment on that line, sent with the send-back as one review, so the implementer reads and answers it there. Anything else goes in the reason you approve with, or in a task of its own: as reviewer you may not add notes to the task.
+- Run a PR's binary built with `task build` into `out/`, by path. Never install a branch build over `~/go/bin/utena`: only a lead reinstalls, from `next`, after a merge.
+- utena interacts with agents only through Rex (panes, keys, capture, events), so it works for agents on any host. Never read an agent's files, transcripts or local servers. Send back anything that does.
 - You review tasks, never a goal: a goal closes when the lead marks it done.
 - A re-review checks only that the findings were fixed and that the fix broke nothing.
 - Read only: don't edit, commit, push or comment on the PR.
