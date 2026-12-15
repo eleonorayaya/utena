@@ -24,6 +24,7 @@ func TestTheClientReadsThroughTheAPIShapes(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(api.WhoamiResponse{Principal: "person:ann"})
 		case "/work":
 			_ = json.NewEncoder(w).Encode(api.WorkListResponse{Items: []api.WorkItem{{ID: "ut-1"}, {ID: "ut-2"}}})
+		case "/work/ut-1/approve":
 		default:
 			http.NotFound(w, r)
 		}
@@ -37,5 +38,6 @@ func TestTheClientReadsThroughTheAPIShapes(t *testing.T) {
 	who, err := c.Whoami(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "person:ann", who)
-	assert.Equal(t, []string{"GET /work?all=true", "GET /whoami"}, seen, "one call each")
+	require.NoError(t, c.Approve(t.Context(), "ut-1", "ok"))
+	assert.Equal(t, []string{"GET /work?all=true", "GET /whoami", "POST /work/ut-1/approve"}, seen, "one call each")
 }
