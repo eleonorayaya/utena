@@ -1,20 +1,20 @@
-package tui
+// Package common is the contract between the frame and its pages: the Page interface, the Context a page draws
+// with, and the messages a page sends to the frame. No drawing and no data access. It imports theme and keymap
+// only.
+package common
 
 import (
 	tea "charm.land/bubbletea/v2"
-)
 
-// Key is one key of a page: what to press and what it does, in plain words.
-type Key struct {
-	Key   string
-	Label string
-}
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
 
 // Context is what a page draws with: the size of its column and the theme.
 type Context struct {
 	Width  int
 	Height int
-	Theme  *Theme
+	Theme  *theme.Theme
 }
 
 // Page is a view that plugs into the frame. The frame draws the header, the key bar and the ? overlay;
@@ -22,10 +22,9 @@ type Context struct {
 type Page interface {
 	// Title is the location shown in the header.
 	Title() string
-	// Keys are the three or four keys of the key bar.
-	Keys() []Key
-	// MoreKeys are the page's other keys, listed under ?.
-	MoreKeys() []Key
+	// Keys are the page's keys: ShortHelp is the three or four keys of the key bar, FullHelp every key of the
+	// page for the ? overlay.
+	Keys() keymap.KeyMap
 	// Update gets every message the frame does not take itself.
 	Update(msg tea.Msg) (Page, tea.Cmd)
 	// View draws the body, at most c.Width cells wide.
@@ -37,20 +36,8 @@ type Capturer interface {
 	Capturing() bool
 }
 
-// NeedMsg sets the "◆ N need you" count in the header.
-type NeedMsg struct{ N int }
-
 // PushMsg opens a page above the current one; PopMsg returns to the one below.
 type (
 	PushMsg struct{ Page Page }
 	PopMsg  struct{}
 )
-
-// emptyPage is the root page until Today lands.
-type emptyPage struct{}
-
-func (emptyPage) Title() string                    { return "utena" }
-func (emptyPage) Keys() []Key                      { return nil }
-func (emptyPage) MoreKeys() []Key                  { return nil }
-func (p emptyPage) Update(tea.Msg) (Page, tea.Cmd) { return p, nil }
-func (emptyPage) View(Context) string              { return "" }

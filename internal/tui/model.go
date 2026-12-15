@@ -1,13 +1,14 @@
-// Package tui is the new utena terminal UI: the frame (header, one centred column, key bar, ? overlay) that
-// pages plug into.
 package tui
 
 import (
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/config"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Options configure the frame.
@@ -17,27 +18,29 @@ type Options struct {
 	// Warning is a theme-file problem, shown under ?.
 	Warning string
 	// Root is the first page; an empty page when nil.
-	Root Page
+	Root common.Page
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the ? overlay.
 type Model struct {
 	opts     Options
-	theme    *Theme
+	theme    *theme.Theme
 	termDark bool
 	width    int
 	height   int
-	pages    []Page
-	need     int
-	overlay  bool
-	warning  string
+	pages    []common.Page
+	// Need is the count in the header, "◆ N need you". It is a plain field until the store supplies it.
+	Need    int
+	keys    GlobalKeys
+	overlay bool
+	warning string
 }
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, warning: opts.Warning, pages: []Page{emptyPage{}}}
+	m := &Model{opts: opts, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	if opts.Root != nil {
-		m.pages = []Page{opts.Root}
+		m.pages = []common.Page{opts.Root}
 	}
 	m.retheme()
 	return m
@@ -51,10 +54,10 @@ func (m *Model) retheme() {
 	case "light":
 		dark = false
 	}
-	m.theme = NewTheme(m.opts.Theme, dark, m.opts.NoColor)
+	m.theme = theme.New(m.opts.Theme, dark, m.opts.NoColor)
 }
 
-func (m *Model) page() Page { return m.pages[len(m.pages)-1] }
+func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
 // Init asks the terminal for its background so auto themes pick light or dark.
 func (m *Model) Init() tea.Cmd { return tea.RequestBackgroundColor }
@@ -69,14 +72,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.termDark = msg.IsDark()
 		m.retheme()
 		return m, nil
-	case NeedMsg:
-		m.need = msg.N
-		return m, nil
-	case PushMsg:
+	case common.PushMsg:
 		m.pages = append(m.pages, msg.Page)
 		m.overlay = false
 		return m, nil
-	case PopMsg:
+	case common.PopMsg:
 		if len(m.pages) > 1 {
 			m.pages = m.pages[:len(m.pages)-1]
 		}
@@ -92,27 +92,26 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	s := msg.String()
-	if s == "ctrl+c" {
+	if key.Matches(msg, m.keys.ForceQuit) {
 		return tea.Quit, true
 	}
-	if c, ok := m.page().(Capturer); ok && c.Capturing() && !m.overlay {
+	if c, ok := m.page().(common.Capturer); ok && c.Capturing() && !m.overlay {
 		return nil, false
 	}
 	if m.overlay {
-		switch s {
-		case "?", "esc":
+		switch {
+		case key.Matches(msg, m.keys.HelpClose):
 			m.overlay = false
-		case "q":
+		case key.Matches(msg, m.keys.Quit):
 			return tea.Quit, true
 		}
 		return nil, true
 	}
-	switch s {
-	case "?":
+	switch {
+	case key.Matches(msg, m.keys.Help):
 		m.overlay = true
 		return nil, true
-	case "q":
+	case key.Matches(msg, m.keys.Quit):
 		return tea.Quit, true
 	}
 	return nil, false
@@ -133,19 +132,41 @@ func (m *Model) render() string {
 	col := ColumnWidth(w)
 	var body string
 	if m.overlay {
-		body = m.helpBody(col)
+		body = m.helpOverlay().View(m.theme, col)
 	} else {
-		body = m.page().View(Context{Width: col, Height: BodyHeight(h), Theme: m.theme})
+		body = m.page().View(common.Context{Width: col, Height: BodyHeight(h), Theme: m.theme})
 	}
 	out := []string{
-		m.header(col),
+		m.headerView(col),
 		"",
 		fitHeight(body, BodyHeight(h)),
 		"",
-		m.keyBar(col),
+		m.keyBarView(col),
 	}
 	if h < chromeLines+1 {
-		out = []string{m.header(col)}
+		out = []string{m.headerView(col)}
 	}
 	return center(strings.Join(out, "\n"), col, w)
+}
+
+func (m *Model) headerView(col int) string {
+	return Header{Title: m.page().Title(), Need: m.Need}.View(m.theme, col)
+}
+
+func (m *Model) keyBarView(col int) string {
+	keys := append(append([]key.Binding{}, m.page().Keys().ShortHelp()...), m.keys.ShortHelp()...)
+	if m.overlay {
+		keys = m.keys.overlayKeys()
+	}
+	return KeyBar{Keys: keys}.View(m.theme, col)
+}
+
+func (m *Model) helpOverlay() HelpOverlay {
+	return HelpOverlay{
+		Sections: []HelpSection{
+			{Title: "Keys", Groups: m.page().Keys().FullHelp()},
+			{Title: "Everywhere", Groups: m.keys.FullHelp()},
+		},
+		Warning: m.warning,
+	}
 }
