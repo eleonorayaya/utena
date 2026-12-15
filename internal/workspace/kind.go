@@ -49,8 +49,7 @@ type Kind interface {
 	Ready(ctx context.Context, client *rex.Client, pane Pane) error
 	CheckOptions(opts LaunchOptions) error
 	// FinalMessage is the agent's final message of the last turn, read from the pane through Rex
-	// (rex capture, and the keys that scroll the pane when the agent's screen holds no scrollback);
-	// "" when the pane shows none.
+	// (rex capture); "" when the pane shows none.
 	FinalMessage(ctx context.Context, client *rex.Client, pane Pane) string
 }
 

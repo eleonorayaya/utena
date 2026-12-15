@@ -3,10 +3,8 @@ package workspace
 import (
 	"context"
 	_ "embed"
-	"slices"
-	"strconv"
+	"errors"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -42,6 +40,23 @@ func TestClaudeFinalMessage_LongMultiParagraphReplyAfterToolCalls(t *testing.T) 
 	require.NotContains(t, reply, "ctrl+o")
 }
 
+func TestClaudeFinalMessage_ReadsThePaneThroughRex(t *testing.T) {
+	t.Parallel()
+
+	var calls [][]string
+	client := rex.NewClient(&rex.FakeRunner{OnRun: func(args []string) ([]byte, error) {
+		calls = append(calls, args)
+		return []byte(claudeLong), nil
+	}})
+	reply := Claude{}.FinalMessage(context.Background(), client, Pane{ID: "b1"})
+	require.True(t, strings.HasPrefix(reply, "ut-gwqq.6 is done:"), reply)
+	require.Len(t, calls, 1, "one capture, no keys")
+	require.Contains(t, calls[0], "capture")
+
+	failing := rex.NewClient(&rex.FakeRunner{OnRun: func([]string) ([]byte, error) { return nil, errors.New("rex down") }})
+	require.Empty(t, Claude{}.FinalMessage(context.Background(), failing, Pane{ID: "b1"}))
+}
+
 func TestClaudeFinalMessage_Shapes(t *testing.T) {
 	t.Parallel()
 
@@ -74,126 +89,10 @@ func TestClaudeFinalMessage_Shapes(t *testing.T) {
 	}
 }
 
-// The OpenCode screens in testdata are captures of a real OpenCode pane (rex capture --trim --unwrap).
-// OpenCode keeps no scrollback, so a tall reply is captured page by page after pageup keys; the
-// *_pages files hold the pages from the bottom (the screen as it is) up to the top, split by a rule.
-//
-//go:embed testdata/opencode_screen_short.txt
-var openCodeShort string
-
-//go:embed testdata/opencode_screen_tool.txt
-var openCodeTool string
-
-//go:embed testdata/opencode_screen_glob.txt
-var openCodeGlob string
-
-//go:embed testdata/opencode_screen_read_pages.txt
-var openCodeRead string
-
-//go:embed testdata/opencode_screen_multi_pages.txt
-var openCodeMulti string
-
-//go:embed testdata/opencode_screen_long_pages.txt
-var openCodeLong string
-
-// pager is a Rex runner that shows a scrolled pane: pageup scrolls toward the first page, pagedown
-// back, capture prints the page in view.
-type pager struct {
-	mu    sync.Mutex
-	pages []string
-	at    int
-	keys  []string
-}
-
-func newPager(pageText string) *pager {
-	return &pager{pages: strings.Split(pageText, "\n=====PAGE=====\n")}
-}
-
-func (p *pager) client() *rex.Client {
-	return rex.NewClient(&rex.FakeRunner{OnRun: func(args []string) ([]byte, error) {
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		switch {
-		case slices.Contains(args, "capture"):
-			return []byte(p.pages[p.at]), nil
-		case slices.Contains(args, "pageup"):
-			p.keys = append(p.keys, "pageup")
-			p.at = min(p.at+1, len(p.pages)-1)
-		case slices.Contains(args, "pagedown"):
-			p.keys = append(p.keys, "pagedown")
-			p.at = max(p.at-1, 0)
-		}
-		return nil, nil
-	}})
-}
-
-func openCodeReplyOf(t *testing.T, p *pager) string {
-	t.Helper()
-	return OpenCode{}.FinalMessage(context.Background(), p.client(), Pane{ID: "b1"})
-}
-
-func TestOpenCodeFinalMessage_ShortToolAndGlobRepliesFromRealScreens(t *testing.T) {
+func TestOpenCodeFinalMessage_IsNotReadYet(t *testing.T) {
 	t.Parallel()
 
-	for screen, want := range map[string]string{
-		openCodeShort: "Hello!",
-		openCodeTool:  "The command printed \"hi-from-tool\".",
-		openCodeGlob:  "No markdown files (*.md) were found in the current directory.",
-	} {
-		p := newPager(screen)
-		require.Equal(t, want, openCodeReplyOf(t, p))
-		require.Empty(t, p.keys, "a reply that fits the pane is read without scrolling it")
-	}
-}
-
-func TestOpenCodeFinalMessage_ReplyAfterAToolCallOnARealScreen(t *testing.T) {
-	t.Parallel()
-
-	reply := openCodeReplyOf(t, newPager(openCodeRead))
-	require.Equal(t, 2, len(strings.Split(reply, "\n\n")), reply)
-	require.Contains(t, reply, "\n\nThis file serves as the system's local hostname resolution table,")
-	require.True(t, strings.HasSuffix(reply, "broadcast operations on local networks."), reply)
-	require.NotContains(t, reply, "▣")
-}
-
-func TestOpenCodeFinalMessage_ThreeParagraphsTallerThanThePane(t *testing.T) {
-	t.Parallel()
-
-	p := newPager(openCodeMulti)
-	reply := openCodeReplyOf(t, p)
-	paragraphs := strings.Split(reply, "\n\n")
-	require.Len(t, paragraphs, 3, reply)
-	require.True(t, strings.HasPrefix(paragraphs[0], "The sea stretches endlessly beneath"), reply)
-	require.True(t, strings.HasPrefix(paragraphs[1], "Beneath the churning surface"), reply)
-	require.True(t, strings.HasSuffix(paragraphs[2], "living things."), reply)
-	// Each line of the reply once, in order: pages overlap and are not repeated.
-	require.Equal(t, 1, strings.Count(reply, "Coral reefs bloom"))
-	require.NotContains(t, reply, "┃")
-	require.Equal(t, 0, p.at, "the pane is scrolled back to the bottom")
-}
-
-func TestOpenCodeFinalMessage_LongScrollingReplyIsWhole(t *testing.T) {
-	t.Parallel()
-
-	p := newPager(openCodeLong)
-	lines := strings.Split(openCodeReplyOf(t, p), "\n")
-	require.Len(t, lines, 82)
-	for i := 1; i <= 80; i++ {
-		require.Equal(t, strconv.Itoa(i)+": the quick brown fox", lines[i-1])
-	}
-	require.Equal(t, "", lines[80])
-	require.Equal(t, "The task is complete and all 80 lines have been written.", lines[81])
-	require.Equal(t, 0, p.at, "the pane is scrolled back to the bottom")
-}
-
-func TestOpenCodeFinalMessage_NoReplyShapes(t *testing.T) {
-	t.Parallel()
-
-	// The turn is still on its prompt: no footer yet.
-	running := strings.Split(openCodeShort, "\n")
-	running = append(running[:4], running[7:]...)
-	require.Empty(t, openCodeReplyOf(t, newPager(strings.Join(running, "\n"))))
-	require.Empty(t, openCodeReplyOf(t, newPager("")))
+	require.Empty(t, OpenCode{}.FinalMessage(context.Background(), nil, Pane{}))
 }
 
 func TestTurnLines_ReplyComesLastAndOnlyWhenThereIsOne(t *testing.T) {

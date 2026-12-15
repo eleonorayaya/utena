@@ -142,7 +142,8 @@ func (Claude) Ready(ctx context.Context, client *rex.Client, pane Pane) error {
 // toolCall matches the header of a tool call in the pane: the tool's name and its arguments.
 var toolCall = regexp.MustCompile(`^\S+\(`)
 
-// FinalMessage, from the pane's screen and scrollback, is the text blocks that follow the last tool call of the last turn on the screen.
+// FinalMessage, read from the pane's screen and scrollback with rex capture, is the text blocks that
+// follow the last tool call of the last turn.
 // Claude Code marks each block of the turn with "⏺ " in the first column and indents the rest of the
 // block by two spaces; a tool call is "⏺ Name(args)" followed by its indented result. A prompt typed
 // by the person ("❯ text") starts the turn, so earlier turns are not part of the reply.

@@ -5,8 +5,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,133 +50,8 @@ var (
 	_ Binder = OpenCode{}
 )
 
-// maxReplyPages bounds how far FinalMessage scrolls up to find where the reply starts.
-const maxReplyPages = 40
-
-// FinalMessage is the assistant text of the last turn. OpenCode's screen holds no scrollback, only
-// the messages that fit the pane, so a reply taller than the pane is read page by page: the pane is
-// scrolled up until the reply's start shows, the pages are joined where they overlap, and the pane
-// is scrolled back down.
-func (OpenCode) FinalMessage(ctx context.Context, client *rex.Client, pane Pane) string {
-	screen, err := client.Capture(ctx, pane.Target, pane.ID)
-	if err != nil {
-		return ""
-	}
-	reply, anchored := openCodeReply(screen)
-	if anchored || reply == "" {
-		return reply
-	}
-	pages := []string{screen}
-	defer func() {
-		for range len(pages) {
-			_ = client.SendKey(context.WithoutCancel(ctx), pane.Target, pane.ID, "pagedown")
-		}
-	}()
-	for len(pages) < maxReplyPages {
-		if err := client.SendKey(ctx, pane.Target, pane.ID, "pageup"); err != nil {
-			return ""
-		}
-		var page string
-		for range 5 {
-			if err := sleepFor(ctx, 100*time.Millisecond); err != nil {
-				return ""
-			}
-			if page, err = client.Capture(ctx, pane.Target, pane.ID); err != nil {
-				return ""
-			}
-			if page != pages[len(pages)-1] {
-				break
-			}
-		}
-		if page == pages[len(pages)-1] {
-			return "" // the top of the conversation, and the reply's start never showed
-		}
-		pages = append(pages, page)
-		joined, ok := joinPages(pages)
-		if !ok {
-			return ""
-		}
-		if reply, anchored = openCodeReply(joined); anchored {
-			return reply
-		}
-	}
-	return ""
-}
-
-// joinPages joins captures of one scrolled pane, the newest first-scrolled page last in pages, into
-// one text. It fails when two neighbouring pages share no line.
-func joinPages(pages []string) (string, bool) {
-	text := withoutPromptBox(strings.Split(pages[len(pages)-1], "\n"))
-	for i := len(pages) - 2; i >= 0; i-- {
-		next := withoutPromptBox(strings.Split(pages[i], "\n"))
-		overlap := 0
-		for n := min(len(text), len(next)); n > 0; n-- {
-			if slices.Equal(text[len(text)-n:], next[:n]) {
-				overlap = n
-				break
-			}
-		}
-		if overlap == 0 {
-			return "", false
-		}
-		text = append(text, next[overlap:]...)
-	}
-	return strings.Join(text, "\n"), true
-}
-
-// openCodeReply is the assistant text before the last "▣" footer of the screen, and whether
-// something other than the screen's top edge begins it. OpenCode indents the assistant's text and
-// its footer by five spaces and draws the person's messages, tool output and the prompt box behind a
-// "┃" bar. A tool call in progress is a line led by a glyph.
-func openCodeReply(screen string) (string, bool) {
-	lines := strings.Split(screen, "\n")
-	lines = withoutPromptBox(lines)
-	var cur, reply []string
-	anchored, curAnchored, replyAnchored := false, false, false
-	for _, line := range lines {
-		switch {
-		case strings.HasPrefix(line, ocFooter):
-			reply, replyAnchored = cur, curAnchored
-			cur = nil
-		case strings.HasPrefix(line, "  ┃") || ocToolLine.MatchString(line):
-			cur, reply = nil, nil
-			anchored = true
-		case strings.HasPrefix(line, ocText):
-			if len(cur) == 0 {
-				curAnchored = anchored
-			}
-			cur = append(cur, strings.TrimPrefix(line, ocText))
-		case strings.TrimSpace(line) == "":
-			if len(cur) > 0 {
-				cur = append(cur, "")
-			}
-		}
-	}
-	return strings.TrimSpace(strings.Join(reply, "\n")), replyAnchored
-}
-
-// withoutPromptBox drops the prompt box at the bottom of the screen: three padding rows and the row
-// of the agent and model above its rule, then the blank rows above them.
-func withoutPromptBox(lines []string) []string {
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.HasPrefix(lines[i], "  ╹") {
-			lines = lines[:max(i-4, 0)]
-			break
-		}
-	}
-	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return lines
-}
-
-const (
-	ocText   = "     "
-	ocFooter = ocText + "▣"
-)
-
-// ocToolLine is a tool call: the glyph of the tool, or the spinner while it runs, then its name.
-var ocToolLine = regexp.MustCompile(`^     [$✱←→\x{2800}-\x{28FF}] `)
+// FinalMessage returns no reply: reading OpenCode's final message through Rex is ut-i41y.
+func (OpenCode) FinalMessage(context.Context, *rex.Client, Pane) string { return "" }
 
 func (OpenCode) Name() string { return "opencode" }
 
