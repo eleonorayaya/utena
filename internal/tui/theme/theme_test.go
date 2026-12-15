@@ -34,6 +34,15 @@ func TestThemeFileOverridesAndMissingRolesFallBack(t *testing.T) {
 	}
 }
 
+// TestEveryRoleHasABuiltInColourInBothModes is the one place both halves of the built-in colours are covered: no
+// other test or golden varies the theme.
+func TestEveryRoleHasABuiltInColourInBothModes(t *testing.T) {
+	for _, r := range Roles {
+		assert.NotEmpty(t, builtin[r].Light, "%s has no light colour", r)
+		assert.NotEmpty(t, builtin[r].Dark, "%s has no dark colour", r)
+	}
+}
+
 func TestEveryRoleIsAKnownThemeToken(t *testing.T) {
 	for _, r := range Roles {
 		_, ok := builtin[r]
