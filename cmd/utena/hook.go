@@ -32,6 +32,13 @@ func newHook(stderr io.Writer, env environment) *cobra.Command {
 			return nil
 		},
 	}, &cobra.Command{
+		Use:   "bash",
+		Short: "Claude Code PreToolUse hook: run agent new (with a PROMPT) and agent send calls as background commands",
+		Args:  cobra.NoArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			hookBash(env.stdin, cmd.OutOrStdout())
+		},
+	}, &cobra.Command{
 		Use:   "token SESSION_ID",
 		Short: "Print the token of the agent that holds SESSION_ID (OpenCode plugin)",
 		Args:  cobra.ExactArgs(1),

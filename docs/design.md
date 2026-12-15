@@ -22,6 +22,10 @@ Work items live in bd, in a Dolt database named `ut`, separate from the utena se
 - Goals given to workspaces stay in the record database; claims, tags and notes stay in bd. A `move` relabels items in bd and the goal's project in the record database, and runs to the end if the client disconnects.
 - Settings and the exact behaviour: `docs/api.md`, "The work database".
 
+## Agent hooks
+
+The agent harnesses call hidden `utena hook` commands, which never fail a call (exit 0, whatever happens). `utena hook bash` is a Claude Code PreToolUse hook that makes an agent's `utena agent send` and `utena agent new ... PROMPT` run as the harness's background commands, so the agent is not blocked for a whole turn and learns how it ended from the background task's notification. The command, not a shell script, decides, so it parses the flags with the cobra flag sets of `agent new` and `agent send` and cannot drift from them. It changes a call only when it is one plain simple command it fully understands, leaves a Code Mode script's own call (`tool_use_id` starting `repl_`) alone, and sets no permission decision. The CLI's own behaviour is unchanged; I7 in `docs/api.md` has the rules.
+
 ## Artifact store
 
 An artifact is a file kept with a work item: any bytes (a plan, a review, evidence, a log, a screenshot, a binary). The utena server is its only writer.
