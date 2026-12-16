@@ -50,6 +50,9 @@ type Kind interface {
 	CheckOptions(opts LaunchOptions) error
 	// Close closes the agent's pane and makes sure its program is gone.
 	Close(ctx context.Context, client *rex.Client, target rex.Target, block string) error
+	// FinalMessage is the agent's final message of the last turn, read from the pane through Rex
+	// (rex capture); "" when the pane shows none.
+	FinalMessage(ctx context.Context, client *rex.Client, pane Pane) string
 }
 
 func KindNamed(name string) (Kind, bool) {

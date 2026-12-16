@@ -33,6 +33,60 @@ type OpenCode struct{}
 
 var _ Kind = OpenCode{}
 
+// FinalMessage is the assistant text of the last turn on the pane's screen (rex capture). OpenCode
+// draws its screen without scrollback, so a reply taller than the pane is cut at its top: what shows
+// is returned.
+func (OpenCode) FinalMessage(ctx context.Context, client *rex.Client, pane Pane) string {
+	screen, err := client.Capture(ctx, pane.Target, pane.ID)
+	if err != nil {
+		return ""
+	}
+	return openCodeReply(screen)
+}
+
+var (
+	// ocFooter ends an assistant message: agent, model, time.
+	ocFooter = regexp.MustCompile(`^     \S+ · .+ · \d[\d.]*m?s\b`)
+	// ocToolLine is a tool call, collapsed (+ N command), running (a spinner) or led by its glyph.
+	ocToolLine = regexp.MustCompile(`^     (\+ |[\x{2800}-\x{28FF}→←✱$%•✗✓] )`)
+)
+
+const ocText = "     "
+
+// openCodeReply is the text of the last message on the screen that no tool call or message of the
+// person follows. OpenCode indents the assistant's text, its tool lines and its footer by five
+// spaces, and draws the person's messages, dialogs and the prompt box behind a "┃" bar.
+func openCodeReply(screen string) string {
+	var cur, reply []string
+	for _, line := range withoutPromptBox(strings.Split(screen, "\n")) {
+		switch {
+		case ocFooter.MatchString(line):
+			reply, cur = cur, nil
+		case strings.HasPrefix(line, "  ┃") || ocToolLine.MatchString(line):
+			cur, reply = nil, nil
+		case strings.HasPrefix(line, ocText):
+			cur = append(cur, strings.TrimPrefix(line, ocText))
+		case strings.TrimSpace(line) == "" && len(cur) > 0:
+			cur = append(cur, "")
+		}
+	}
+	return strings.TrimSpace(strings.Join(reply, "\n"))
+}
+
+// withoutPromptBox drops the prompt box at the bottom of the screen: the rows behind a "┃" bar above
+// the "╹▀▀▀" rule, and what is below it.
+func withoutPromptBox(lines []string) []string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.HasPrefix(lines[i], "  ╹") {
+			for i > 0 && strings.HasPrefix(lines[i-1], "  ┃") {
+				i--
+			}
+			return lines[:i]
+		}
+	}
+	return lines
+}
+
 func (OpenCode) Name() string { return "opencode" }
 
 // NewID is a session id OpenCode accepts: it must start with "ses".
