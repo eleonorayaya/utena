@@ -224,7 +224,13 @@ func (s *Shim) Refusals() []string {
 
 func (s *Shim) writeState(name, content string) {
 	s.t.Helper()
-	if err := os.WriteFile(filepath.Join(s.state, name), []byte(content), 0o600); err != nil {
+	// Written aside and renamed, so a bd call that runs meanwhile reads the old reply or the new one whole, never an empty or half-written file.
+	tmp := filepath.Join(s.state, ".tmp-"+name)
+	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
+		s.t.Errorf("bd shim: %v", err)
+		return
+	}
+	if err := os.Rename(tmp, filepath.Join(s.state, name)); err != nil {
 		s.t.Errorf("bd shim: %v", err)
 	}
 }
