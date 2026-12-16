@@ -68,11 +68,6 @@ func TestEnterAsksTheFrameToOpenTheSelectedTask(t *testing.T) {
 	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "t2"}}, sent)
 }
 
-func TestASelectMsgMovesTheCursor(t *testing.T) {
-	got, _ := text(t, "g1", common.SelectMsg{ID: "t2"})
-	assert.Contains(t, got, "▸ Test it")
-}
-
 func TestEscAsksTheFrameToGoBack(t *testing.T) {
 	_, sent := text(t, "g1", tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)

@@ -56,8 +56,6 @@ func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
-	case common.SelectMsg:
-		p.sel = msg.ID
 	case tea.KeyPressMsg:
 		if key.Matches(msg, p.keys.Back) {
 			return p, func() tea.Msg { return common.PopMsg{} }

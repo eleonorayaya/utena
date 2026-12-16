@@ -58,12 +58,8 @@ type Action struct {
 // not know opens nothing.
 type OpenMsg struct{ Route, ID string }
 
-// PushMsg opens a page above the current one; PopMsg returns to the one below, and when its ID is set, sends that
-// page a SelectMsg for it.
+// PushMsg opens a page above the current one; PopMsg returns to the one below.
 type (
 	PushMsg struct{ Page Page }
-	PopMsg  struct{ ID string }
+	PopMsg  struct{}
 )
-
-// SelectMsg tells a page to select the item with this ID.
-type SelectMsg struct{ ID string }

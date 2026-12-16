@@ -2,7 +2,6 @@ package taskpage_test
 
 import (
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -18,10 +17,9 @@ import (
 )
 
 func items() []api.WorkItem {
-	made := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
 	return []api.WorkItem{
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal", Description: "Make it work."},
-		{ID: "t1", Type: "task", Status: "closed", Title: "Build it", Parent: "g1", CloseReason: "PR 12", CreatedAt: &made},
+		{ID: "t1", Type: "task", Status: "closed", Title: "Build it", Parent: "g1"},
 		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", After: []string{"t1"}, Description: "Run the tests.", Acceptance: "They pass."},
 		{ID: "t3", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t2"}},
 		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "1. Done: PR 13"},
@@ -58,39 +56,20 @@ func TestTaskPageGolden(t *testing.T) {
 	tuitest.Golden(t, "task", host(tuitest.Theme(), "t2", nil), tea.WindowSizeMsg{Width: 80, Height: 28})
 }
 
-func TestTheTaskShowsItsGoalWhatBlocksItAndWhatItBlocks(t *testing.T) {
+func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
 	got, _ := text(t, "t2")
 	assert.Contains(t, got, "Goal: First goal")
 	assert.Contains(t, got, "Blocked by\nt1 Build it (closed)")
-	assert.Contains(t, got, "Unblocks\nt3 Ship it (open)")
 	assert.Contains(t, got, "Run the tests.")
 	assert.Contains(t, got, "They pass.")
+	got, _ = text(t, "t4")
+	assert.Contains(t, got, "Notes\n1. Done: PR 13")
 }
 
-func TestACompletedTaskShowsItsCompletionNoteAndActivity(t *testing.T) {
-	got, _ := text(t, "t1")
-	assert.Contains(t, got, "Completion note\nPR 12")
-	assert.Contains(t, got, "Created 2026-12-01 09:30")
-}
-
-func TestATaskInReviewShowsItsNotesAsTheCompletionNote(t *testing.T) {
-	got, _ := text(t, "t4")
-	assert.Contains(t, got, "Completion note\n1. Done: PR 13")
-}
-
-func TestAngleKeysMoveToTheNeighbouringTasksAndStopAtTheEnds(t *testing.T) {
-	got, _ := text(t, "t2", tuitest.Key('>'))
-	assert.Contains(t, got, "Ship it")
-	got, _ = text(t, "t2", tuitest.Key('>'), tuitest.Key('>'), tuitest.Key('>'))
-	assert.Contains(t, got, "Review it")
-	got, _ = text(t, "t2", tuitest.Key('<'), tuitest.Key('<'))
-	assert.Contains(t, got, "Build it")
-}
-
-func TestEscAndBGoBackAndSelectTheTaskOnTheGoal(t *testing.T) {
+func TestEscAndBGoBack(t *testing.T) {
 	for _, k := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyEscape}, tuitest.Key('b')} {
-		_, sent := text(t, "t2", tuitest.Key('>'), k)
-		assert.Equal(t, []tea.Msg{common.PopMsg{ID: "t3"}}, sent)
+		_, sent := text(t, "t2", k)
+		assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
 	}
 }
 

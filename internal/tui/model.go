@@ -118,9 +118,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if len(m.pages) > 1 {
 			m.pages = m.pages[:len(m.pages)-1]
 		}
-		if msg.ID != "" {
-			return m.Update(common.SelectMsg(msg))
-		}
 		return m, nil
 	case tea.KeyPressMsg:
 		if cmd, handled := m.key(msg); handled {
