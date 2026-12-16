@@ -27,6 +27,8 @@ type Options struct {
 	Root common.Page
 	// Work is the server of the work store; with none, the store only applies the messages it is given.
 	Work work.Client
+	// Routes make the page for a common.OpenMsg, by route name, from the item's ID.
+	Routes map[string]func(id string) common.Page
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the stack of overlays; it sends each
@@ -71,6 +73,8 @@ func (m *Model) retheme() {
 
 func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
+func (m *Model) context() common.Context { return common.Context{Theme: m.theme, Work: m.work} }
+
 // Init asks the terminal for its background so auto themes pick light or dark, and starts the work store.
 func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.work.Init()) }
 
@@ -100,9 +104,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.termDark = msg.IsDark()
 		m.retheme()
 		return m, nil
+	case common.OpenMsg:
+		if route, ok := m.opts.Routes[msg.Route]; ok {
+			return m.Update(common.PushMsg{Page: route(msg.ID)})
+		}
+		return m, nil
 	case common.PushMsg:
 		m.overlays = nil
-		page, cmd := msg.Page.Update(m.bodySize())
+		page, cmd := msg.Page.Update(m.bodySize(), m.context())
 		m.pages = append(m.pages, page)
 		return m, cmd
 	case common.PopMsg:
@@ -115,7 +124,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	}
-	p, cmd := m.page().Update(msg)
+	p, cmd := m.page().Update(msg, m.context())
 	m.pages[len(m.pages)-1] = p
 	return m, cmd
 }
@@ -137,7 +146,7 @@ func (m *Model) resize() tea.Cmd {
 	var cmds []tea.Cmd
 	for i, p := range m.pages {
 		var cmd tea.Cmd
-		m.pages[i], cmd = p.Update(body)
+		m.pages[i], cmd = p.Update(body, m.context())
 		cmds = append(cmds, cmd)
 	}
 	for i, o := range m.overlays {
@@ -205,7 +214,7 @@ func (m *Model) render() string {
 		body = m.overlays[top].View(m.theme)
 		keys = m.keybar.View(m.theme, m.overlays[top].Keys())
 	} else {
-		body = m.page().View(common.Context{Theme: m.theme})
+		body = m.page().View(m.context())
 		keys = m.keybar.View(m.theme, m.page().Keys(), m.keys)
 	}
 	out := []string{head, "", fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}

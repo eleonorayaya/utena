@@ -15,11 +15,11 @@ import (
 // typing is a page that takes text: it satisfies Page and Capturer.
 type typing struct{ on bool }
 
-func (typing) Title() string                           { return "Compose" }
-func (typing) Keys() keymap.KeyMap                     { return keymap.NoKeys }
-func (p typing) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
-func (p typing) View(c common.Context) string          { return c.Theme.Fg(theme.RoleText).Render("text") }
-func (p typing) Capturing() bool                       { return p.on }
+func (typing) Title() string                                           { return "Compose" }
+func (typing) Keys() keymap.KeyMap                                     { return keymap.NoKeys }
+func (p typing) Update(tea.Msg, common.Context) (common.Page, tea.Cmd) { return p, nil }
+func (p typing) View(c common.Context) string                          { return c.Theme.Fg(theme.RoleText).Render("text") }
+func (p typing) Capturing() bool                                       { return p.on }
 
 func TestAPageCanBeAPageAndACapturer(t *testing.T) {
 	var p common.Page = typing{on: true}
