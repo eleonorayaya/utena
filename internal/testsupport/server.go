@@ -38,7 +38,8 @@ var Token = strings.Repeat("t", 32)
 const ArtifactMaxSize = 1 << 20
 
 func HTTPClient(url string) *http.Client {
-	client, err := api.NewTokenClient(url, Token, nil)
+	// Its own transport: httptest.Server.Close closes the idle connections of http.DefaultTransport, which would break a request another parallel test has in flight.
+	client, err := api.NewTokenClient(url, Token, http.DefaultTransport.(*http.Transport).Clone())
 	if err != nil {
 		panic(err)
 	}
