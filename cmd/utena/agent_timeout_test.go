@@ -255,11 +255,31 @@ func TestAgentSend_NoTurnStartingIsUnconfirmedExitFourNeverStuck(t *testing.T) {
 	}
 }
 
+func TestAgentSend_ABusyClaudeSendWhoseTextLeftTheInputBoxIsDeliveredWithTheEarlierTurnsState(t *testing.T) {
+	t.Parallel()
+
+	tw := newTimeoutWorld("working", appClaude, e3Screen)
+	tw.pushed = [][]byte{statusEvent(paneID, "", "done", "", "")}
+	code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
+	assert.Equal(t, 0, code, stderr)
+	assert.Equal(t, "done\n", stdout)
+	assert.Equal(t, "send:go key:enter", strings.Join(tw.sent(), " "), "typed once")
+
+	tw = newTimeoutWorld("working", appClaude, e3Screen)
+	tw.pushed = [][]byte{statusEvent(paneID, "", "blocked", "permission", "Allow?")}
+	code, stdout, _ = tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
+	assert.Equal(t, 6, code, "an earlier turn that ends blocked is still the result")
+	assert.Contains(t, stdout, "typed: unconfirmed")
+}
+
 func TestAgentSend_ABusySendWithNoNewTurnAfterTheEarlierEndKeepsExitFourWithTheBusyWording(t *testing.T) {
 	t.Parallel()
 
+	inBox := func(int) string {
+		return strings.Join([]string{"⏺ working", ruleLine, "❯ go", ruleLine, "  ⏵⏵ auto mode on"}, "\n")
+	}
 	for _, app := range []string{appClaude, appOther} {
-		tw := newTimeoutWorld("working", app, nil)
+		tw := newTimeoutWorld("working", app, inBox)
 		tw.pushed = [][]byte{statusEvent(paneID, "", "idle", "", "")}
 		code, stdout, stderr := tw.run(t, "send", subArgs("send", "--stuck", "100ms")...)
 		assert.Equal(t, 4, code, stderr)

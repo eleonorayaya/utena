@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
@@ -97,6 +98,9 @@ type follower struct {
 	busy   bool
 	// dialog is set after text was typed into a dialog: the next status record is the result.
 	dialog bool
+	// prompt is the text typed, and earlier the turn a busy agent was running when it was typed.
+	prompt  string
+	earlier Turn
 }
 
 func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
@@ -137,7 +141,39 @@ func (f *follower) submit(prompt string) error {
 	return nil
 }
 
-func (f *follower) unconfirmed(window time.Duration) error {
+// unconfirmed ends a wait in which no turn started after the text was typed. A busy Claude agent
+// takes text typed mid-turn into that turn, so no turn follows; when its input box no longer holds
+// the text, the text was taken and the earlier turn's end is the result.
+func (f *follower) unconfirmed(window time.Duration) (Turn, error) {
+	if f.busy && f.taken() {
+		turn := f.earlier
+		turn.Typed = "yes"
+		return turn, nil
+	}
+	return Turn{}, f.unconfirmedError(window)
+}
+
+// taken reports whether the screen shows Claude's input box empty of the typed text. Without an
+// input box on the screen it can't tell, so it says no.
+func (f *follower) taken() bool {
+	if f.pane.root.App != appClaudeCode {
+		return false
+	}
+	screen, err := f.svc.client.Capture(f.parent, f.pane.target, f.pane.id)
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(screen, "\n")
+	top, ok := inputBoxTop(lines)
+	if !ok {
+		return false
+	}
+	box := strings.Join(lines[top:], "\n")
+	first, _, _ := strings.Cut(strings.TrimSpace(f.prompt), "\n")
+	return !strings.Contains(box, string([]rune(first)[:min(len([]rune(first)), 20)]))
+}
+
+func (f *follower) unconfirmedError(window time.Duration) error {
 	if f.busy {
 		return &Error{Code: ExitRex, Err: fmt.Errorf("send: typed while the turn was running; no new turn started within %s; it may have been taken into that turn; read the screen (utena agent log) before sending again (typed: unconfirmed)", window)}
 	}
@@ -225,6 +261,7 @@ func (f *follower) sendTurn(prompt string) (Turn, error) {
 	if root.State == "blocked" {
 		return f.answer(prompt)
 	}
+	f.prompt = prompt
 	if err := f.submit(prompt); err != nil {
 		return Turn{}, err
 	}
@@ -244,6 +281,7 @@ func (f *follower) sendTurn(prompt string) (Turn, error) {
 		case "blocked":
 			return turn, nil
 		}
+		f.earlier = turn
 	}
 	return f.follow(true)
 }
@@ -298,7 +336,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 			if f.opts.NoWait {
 				return Turn{State: "sent", Typed: f.typed}, nil
 			}
-			return Turn{}, f.unconfirmed(window)
+			return f.unconfirmed(window)
 		}
 		eventCtx := f.ctx
 		stop := func() {}
@@ -307,7 +345,7 @@ func (f *follower) follow(needWorking bool) (Turn, error) {
 			if !time.Now().Before(p.next) {
 				if turn, done, err := f.poll(p); done {
 					if turn.State == "stuck" && !started && !time.Now().Before(confirmBy) {
-						return Turn{}, f.unconfirmed(window)
+						return f.unconfirmed(window)
 					}
 					return turn, err
 				}
