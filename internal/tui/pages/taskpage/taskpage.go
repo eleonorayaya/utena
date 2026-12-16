@@ -3,6 +3,7 @@
 package taskpage
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -113,7 +114,8 @@ func (p *Page) View(c common.Context) string {
 	section("Unblocks", strings.Join(blocked, "\n"))
 	section("Description", task.Description)
 	section("Acceptance", task.Acceptance)
-	section("Completion note", task.CloseReason)
+	// While a task is in review its completion note is in Notes; once closed, the close reason is.
+	section("Completion note", cmp.Or(task.CloseReason, task.Notes))
 	var activity []string
 	for _, a := range []struct {
 		what string

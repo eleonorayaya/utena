@@ -24,6 +24,7 @@ func items() []api.WorkItem {
 		{ID: "t1", Type: "task", Status: "closed", Title: "Build it", Parent: "g1", CloseReason: "PR 12", CreatedAt: &made},
 		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", After: []string{"t1"}, Description: "Run the tests.", Acceptance: "They pass."},
 		{ID: "t3", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t2"}},
+		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "1. Done: PR 13"},
 	}
 }
 
@@ -72,11 +73,16 @@ func TestACompletedTaskShowsItsCompletionNoteAndActivity(t *testing.T) {
 	assert.Contains(t, got, "Created 2026-12-01 09:30")
 }
 
+func TestATaskInReviewShowsItsNotesAsTheCompletionNote(t *testing.T) {
+	got, _ := text(t, "t4")
+	assert.Contains(t, got, "Completion note\n1. Done: PR 13")
+}
+
 func TestAngleKeysMoveToTheNeighbouringTasksAndStopAtTheEnds(t *testing.T) {
 	got, _ := text(t, "t2", tuitest.Key('>'))
 	assert.Contains(t, got, "Ship it")
-	got, _ = text(t, "t2", tuitest.Key('>'), tuitest.Key('>'))
-	assert.Contains(t, got, "Ship it")
+	got, _ = text(t, "t2", tuitest.Key('>'), tuitest.Key('>'), tuitest.Key('>'))
+	assert.Contains(t, got, "Review it")
 	got, _ = text(t, "t2", tuitest.Key('<'), tuitest.Key('<'))
 	assert.Contains(t, got, "Build it")
 }
