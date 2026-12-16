@@ -2,6 +2,7 @@ package worklist_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -92,6 +93,14 @@ func TestLongListScrollsToKeepTheSelectionInView(t *testing.T) {
 	}
 	got, _ := text(t, storeWith(l, nil), keys...)
 	assert.Contains(t, got, "▸ goal j")
+}
+
+func TestALongTitleIsCutToTheWidthAndDoesNotWrap(t *testing.T) {
+	l := api.WorkListResponse{Items: []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: strings.Repeat("long ", 40)}}}
+	got, _ := text(t, storeWith(l, nil))
+	require.Len(t, strings.Split(got, "\n"), 1)
+	assert.LessOrEqual(t, ansi.StringWidth(got), 80)
+	assert.Contains(t, got, "…")
 }
 
 func TestLoadingEmptyAndFailedAreShownPlainly(t *testing.T) {
