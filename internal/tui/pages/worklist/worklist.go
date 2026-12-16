@@ -12,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -19,6 +20,7 @@ import (
 type Page struct {
 	keys   keys
 	sel    string
+	width  int
 	height int
 }
 
@@ -57,7 +59,7 @@ func (p *Page) cursor(r []api.WorkItem) int {
 func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		p.height = msg.Height
+		p.width, p.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		r := rows(c)
 		if len(r) == 0 {
@@ -110,5 +112,5 @@ func (p *Page) row(t *theme.Theme, it api.WorkItem, selected bool) string {
 	if selected {
 		mark, title = "▸ ", t.Bold(theme.RoleTextStrong)
 	}
-	return fmt.Sprintf("%s%s%s  %s", mark, indent, title.Render(it.Title), t.Fg(theme.RoleTextMuted).Render(it.Status))
+	return layout.Fit(fmt.Sprintf("%s%s%s  %s", mark, indent, title.Render(it.Title), t.Fg(theme.RoleTextMuted).Render(it.Status)), p.width)
 }

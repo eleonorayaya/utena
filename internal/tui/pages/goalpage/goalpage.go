@@ -1,0 +1,107 @@
+// Package goalpage is the page of one goal: its title, state, description and acceptance, then its tasks.
+package goalpage
+
+import (
+	"slices"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
+
+// Page shows one goal and its tasks. It holds the goal's ID and the cursor, as a task ID.
+type Page struct {
+	keys  keys
+	id    string
+	sel   string
+	width int
+}
+
+// New is the page of the goal with this ID.
+func New(id string) *Page { return &Page{keys: defaultKeys(), id: id} }
+
+func (p *Page) Title() string { return "Goal " + p.id }
+
+func (p *Page) Keys() keymap.KeyMap {
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Back}
+	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+}
+
+// goal is the goal and its tasks in store order; ok is false when the store has no such goal.
+func (p *Page) goal(c common.Context) (g api.WorkItem, tasks []api.WorkItem, ok bool) {
+	for _, it := range c.Work.Items() {
+		switch {
+		case it.ID == p.id:
+			g, ok = it, true
+		case it.Parent == p.id:
+			tasks = append(tasks, it)
+		}
+	}
+	return g, tasks, ok
+}
+
+// cursor is the index of the selected task; the first when the selected task is gone.
+func (p *Page) cursor(tasks []api.WorkItem) int {
+	return max(slices.IndexFunc(tasks, func(it api.WorkItem) bool { return it.ID == p.sel }), 0)
+}
+
+func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		p.width = msg.Width
+	case tea.KeyPressMsg:
+		if key.Matches(msg, p.keys.Back) {
+			return p, func() tea.Msg { return common.PopMsg{} }
+		}
+		_, tasks, _ := p.goal(c)
+		if len(tasks) == 0 {
+			return p, nil
+		}
+		i := p.cursor(tasks)
+		switch {
+		case key.Matches(msg, p.keys.Down):
+			p.sel = tasks[min(i+1, len(tasks)-1)].ID
+		case key.Matches(msg, p.keys.Up):
+			p.sel = tasks[max(i-1, 0)].ID
+		}
+	}
+	return p, nil
+}
+
+func (p *Page) View(c common.Context) string {
+	t := c.Theme
+	g, tasks, ok := p.goal(c)
+	if !ok {
+		return t.Fg(theme.RoleTextMuted).Render(layout.Fit("No goal "+p.id+".", p.width))
+	}
+	out := []string{
+		t.Bold(theme.RoleTextStrong).Render(layout.Fit(g.Title, p.width)),
+		t.Fg(theme.RoleTextMuted).Render(layout.Fit(g.Status, p.width)),
+	}
+	for _, s := range []struct{ name, text string }{{"Description", g.Description}, {"Acceptance", g.Acceptance}} {
+		if s.text != "" {
+			out = append(out, "", t.Fg(theme.RoleTextMuted).Render(s.name), ansi.Wrap(s.text, p.width, ""))
+		}
+	}
+	out = append(out, "", t.Fg(theme.RoleTextMuted).Render("Tasks"))
+	if len(tasks) == 0 {
+		out = append(out, t.Fg(theme.RoleTextMuted).Render("No tasks."))
+	}
+	i := p.cursor(tasks)
+	for j, it := range tasks {
+		mark, title := "  ", t.Fg(theme.RoleText)
+		if j == i {
+			mark, title = "▸ ", t.Bold(theme.RoleTextStrong)
+		}
+		line := layout.Spread(mark+title.Render(it.Title), t.Fg(theme.RoleTextMuted).Render(it.Status), p.width)
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}

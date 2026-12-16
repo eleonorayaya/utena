@@ -15,9 +15,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
+	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -168,6 +171,22 @@ func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 	_, _ = m.Update(common.OpenMsg{Route: "goal", ID: "g1"})
 	assert.Len(t, m.pages, 2)
 	assert.Equal(t, "g1", opened)
+}
+
+func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
+	m := New(Options{Root: worklist.New(), Routes: map[string]func(string) common.Page{"goal": func(id string) common.Page { return goalpage.New(id) }}})
+	sized(m, 80, 24)
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "g2", Type: "goal", Status: "open", Title: "Second goal", Description: "Why."},
+	}}})
+	send(m, "j")
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, _ = m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.render()), "Why.")
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	_, _ = m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.render()), "▸ Second goal")
 }
 
 type typing struct{ testPage }
