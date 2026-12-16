@@ -6,12 +6,13 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 )
 
-type keys struct{ Down, Up, Back key.Binding }
+type keys struct{ Down, Up, Open, Back key.Binding }
 
 func defaultKeys() keys {
 	return keys{
 		Down: keymap.Bind("j", "down", "j", "down"),
 		Up:   keymap.Bind("k", "up", "k", "up"),
+		Open: keymap.Bind("enter", "open", "enter"),
 		Back: keymap.Bind("esc", "back", "esc"),
 	}
 }

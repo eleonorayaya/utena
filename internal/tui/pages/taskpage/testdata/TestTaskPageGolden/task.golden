@@ -1,0 +1,17 @@
+[38;2;125;74;82mGoal: First goal[m
+Make it work.
+
+[1;38;2;58;18;32mTest it[m
+[38;2;125;74;82mopen[m
+
+[38;2;125;74;82mBlocked by[m
+t1 Build it (closed)
+
+[38;2;125;74;82mUnblocks[m
+t3 Ship it (open)
+
+[38;2;125;74;82mDescription[m
+Run the tests.
+
+[38;2;125;74;82mAcceptance[m
+They pass.

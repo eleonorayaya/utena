@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
+	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -187,6 +188,28 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	_, _ = m.Update(cmd())
 	assert.Contains(t, ansi.Strip(m.render()), "▸ Second goal")
+}
+
+func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
+	m := New(Options{Root: worklist.New(), Routes: map[string]func(string) common.Page{
+		"goal": func(id string) common.Page { return goalpage.New(id) },
+		"task": func(id string) common.Page { return taskpage.New(id) },
+	}})
+	sized(m, 80, 24)
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "t1", Type: "task", Status: "open", Title: "Build it", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", Description: "Run them."},
+	}}})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, _ = m.Update(cmd())
+	send(m, "j")
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, _ = m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.render()), "Run them.")
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	_, _ = m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.render()), "▸ Test it")
 }
 
 type typing struct{ testPage }
