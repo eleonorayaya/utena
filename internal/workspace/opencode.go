@@ -107,7 +107,9 @@ func (OpenCode) args(ws, name, id string, opts LaunchOptions, lead ...string) []
 	return append(args, opts.Args...)
 }
 
-var modelPattern = regexp.MustCompile("^[A-Za-z0-9._:/@+-]+$")
+// modelPattern is PROVIDER/MODEL as `opencode models` lists it. OpenCode silently falls back to the model of the
+// user's own config for a name it does not know, such as one with no provider, so a bare name is refused.
+var modelPattern = regexp.MustCompile("^[A-Za-z0-9._:@+-]+/[A-Za-z0-9._:/@+-]+$")
 
 func (o OpenCode) Launch(ws, name, prompt, id string, opts LaunchOptions) (string, []string) {
 	var lead []string
@@ -125,7 +127,7 @@ func (o OpenCode) Resume(ws, name, id string, opts LaunchOptions) (string, []str
 
 func (OpenCode) CheckOptions(opts LaunchOptions) error {
 	if opts.Model != "" && !modelPattern.MatchString(opts.Model) {
-		return usageError("--model %q for kind opencode may only hold letters, digits and . _ : / @ + -", opts.Model)
+		return usageError("--model %q for kind opencode must be PROVIDER/MODEL as `opencode models` lists it, with only letters, digits and . _ : / @ + -", opts.Model)
 	}
 	for _, arg := range opts.Args {
 		for _, flag := range []string{"--session", "-s"} {
