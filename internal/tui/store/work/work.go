@@ -136,6 +136,9 @@ func (s Store) poll() (Store, tea.Cmd) {
 	return s, tea.Batch(refresh, tea.Tick(PollEvery, func(time.Time) tea.Msg { return Polled{} }))
 }
 
+// Items are the work items of the last list, in the order the server gave them.
+func (s Store) Items() []api.WorkItem { return s.list.Items }
+
 // Loading reports whether a refresh is waiting on the server.
 func (s Store) Loading() bool { return s.loading }
 

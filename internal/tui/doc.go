@@ -5,7 +5,8 @@
 //	tui              the frame: sizes every part, holds the page stack, the overlays and the stores
 //	store/work       the work items store; the header count is work.NeedYou
 //	store/toasts     what to tell the person; a component or page dispatches a toasts.Toast as a command
-//	common           Page, Context, Capturer, Overlay, Action, PushMsg, PopMsg: the contract between frame and pages
+//	common           Page, Context, Capturer, Overlay, Action, OpenMsg, PushMsg, PopMsg: the contract between frame and pages
+//	pages/<n>        a page (worklist, the one the TUI starts on)
 //	components/<n>   a piece of screen used in more than one place (header, toast, keybar)
 //	dialogs/<n>      an overlay (help, the ? keys)
 //	theme            colour roles; the only colour literals
@@ -13,8 +14,8 @@
 //	layout, format   width arithmetic, text helpers
 //	tuitest          test helpers and the stores' fake clients (FakeWork)
 //
-// theme, keymap, layout and format import nothing else from internal/tui; common imports theme and keymap only; a
-// store imports api only.
+// theme, keymap, layout and format import nothing else from internal/tui; common imports theme, keymap and the work
+// store only; a store imports api only.
 //
 // # Data
 //
@@ -36,7 +37,7 @@
 //
 //	func (p *Page) Title() string       { return "Today" }
 //	func (p *Page) Keys() keymap.KeyMap { return keymap.PageKeys{Short: ..., Full: ...} } // key bar, ? overlay
-//	func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+//	func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) { // c.Work: the stores, read only
 //		switch msg := msg.(type) {
 //		case tea.WindowSizeMsg: // the body's size, the frame's chrome already taken off
 //		case tea.KeyPressMsg:
@@ -45,6 +46,9 @@
 //		return p, nil
 //	}
 //	func (p *Page) View(c common.Context) string // colours from c.Theme only
+//
+// A page opens another by returning a common.OpenMsg{Route, ID}; the frame looks the route up in Options.Routes and
+// opens nothing for a route it has not got.
 //
 // A page that takes text implements common.Capturer, so q and ? reach it.
 //

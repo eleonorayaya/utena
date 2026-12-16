@@ -1,0 +1,109 @@
+package worklist_test
+
+import (
+	"errors"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+func items() []api.WorkItem {
+	return []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "g2", Type: "goal", Status: "closed", Title: "Old goal"},
+		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1"},
+		{ID: "g3", Type: "goal", Status: "open", Title: "Second goal"},
+	}
+}
+
+func storeWith(l api.WorkListResponse, err error) work.Store {
+	s, _ := work.New(nil).Update(work.Listed{List: l, Err: err})
+	return s
+}
+
+// host runs the page as a program on a work store; sent is every message the page asked the frame to send.
+func host(th *theme.Theme, s work.Store, sent *[]tea.Msg) (*tuitest.Host, *worklist.Page) {
+	p := worklist.New()
+	var page common.Page = p
+	c := common.Context{Theme: th, Work: s}
+	return &tuitest.Host{
+		Theme: th,
+		OnMsg: func(msg tea.Msg) tea.Cmd {
+			var cmd tea.Cmd
+			page, cmd = page.Update(msg, c)
+			if cmd != nil && sent != nil {
+				*sent = append(*sent, cmd())
+			}
+			return nil
+		},
+		Draw: func(t *theme.Theme) string { return page.View(common.Context{Theme: t, Work: s}) },
+	}, p
+}
+
+func text(t *testing.T, s work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
+	t.Helper()
+	var sent []tea.Msg
+	h, _ := host(tuitest.PlainTheme(), s, &sent)
+	got, ok := tuitest.Run(t, h, 80, 12, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 8}}, msgs...)...).(*tuitest.Host)
+	require.True(t, ok)
+	return ansi.Strip(got.Frame()), sent
+}
+
+func TestWorkListGolden(t *testing.T) {
+	h, _ := host(tuitest.Theme(), storeWith(api.WorkListResponse{Items: items()}, nil), nil)
+	tuitest.Golden(t, "goals-and-tasks", h, tea.WindowSizeMsg{Width: 80, Height: 8}, tuitest.Key('j'))
+}
+
+func TestOpenGoalsAreListedWithTheirTasksUnderThem(t *testing.T) {
+	got, _ := text(t, storeWith(api.WorkListResponse{Items: items()}, nil))
+	assert.Equal(t, "▸ First goal  open\n    Build it  in_progress\n    Test it  open\n  Second goal  open", got)
+}
+
+func TestJAndKMoveTheSelectionAndStopAtTheEnds(t *testing.T) {
+	s := storeWith(api.WorkListResponse{Items: items()}, nil)
+	got, _ := text(t, s, tuitest.Key('j'), tuitest.Key('j'))
+	assert.Contains(t, got, "▸   Test it")
+	got, _ = text(t, s, tuitest.Key('k'))
+	assert.Contains(t, got, "▸ First goal")
+	got, _ = text(t, s, tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'))
+	assert.Contains(t, got, "▸ Second goal")
+}
+
+func TestEnterAsksTheFrameToOpenTheSelectedItemByRouteAndID(t *testing.T) {
+	s := storeWith(api.WorkListResponse{Items: items()}, nil)
+	_, sent := text(t, s, tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "t1"}}, sent)
+}
+
+func TestLongListScrollsToKeepTheSelectionInView(t *testing.T) {
+	var l api.WorkListResponse
+	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
+		l.Items = append(l.Items, api.WorkItem{ID: id, Type: "goal", Status: "open", Title: "goal " + id})
+	}
+	keys := make([]tea.Msg, 9)
+	for i := range keys {
+		keys[i] = tuitest.Key('j')
+	}
+	got, _ := text(t, storeWith(l, nil), keys...)
+	assert.Contains(t, got, "▸ goal j")
+}
+
+func TestLoadingEmptyAndFailedAreShownPlainly(t *testing.T) {
+	got, _ := text(t, work.New(nil))
+	assert.Equal(t, "Loading…", got)
+	got, _ = text(t, storeWith(api.WorkListResponse{Items: items()[1:2]}, nil), tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Equal(t, "No open goals.", got)
+	got, _ = text(t, storeWith(api.WorkListResponse{}, errors.New("down")))
+	assert.Equal(t, "Could not read the work list: down", got)
+}
