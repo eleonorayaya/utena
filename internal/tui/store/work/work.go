@@ -31,8 +31,17 @@ type Listed struct {
 // ApproveMsg asks the frame to approve the item with this ID through the store.
 type ApproveMsg struct{ ID string }
 
+// SendBackMsg asks the frame to send the item with this ID back with this reason through the store.
+type SendBackMsg struct{ ID, Reason string }
+
 // Approved answers Approve: nil, or why the server refused, which the frame hands to the toasts store.
 type Approved struct {
+	ID  string
+	Err error
+}
+
+// SentBack answers SendBack: nil, or why the server refused, which the frame hands to the toasts store.
+type SentBack struct {
 	ID  string
 	Err error
 }
@@ -87,6 +96,18 @@ func (s Store) Refresh() (Store, tea.Cmd) {
 // Approve approves the item with an optional text. The item is in flight until the server answers; then the list
 // is read again. While an action on the item is in flight, Approve does nothing.
 func (s Store) Approve(id, text string) (Store, tea.Cmd) {
+	c := s.client
+	return s.act(id, func() tea.Msg { return Approved{ID: id, Err: c.Approve(context.Background(), id, text)} })
+}
+
+// SendBack sends the item back with a reason, in flight and read again as Approve is.
+func (s Store) SendBack(id, reason string) (Store, tea.Cmd) {
+	c := s.client
+	return s.act(id, func() tea.Msg { return SentBack{ID: id, Err: c.SendBack(context.Background(), id, reason)} })
+}
+
+// act marks the item in flight and runs call, unless an action on it is already in flight.
+func (s Store) act(id string, call tea.Cmd) (Store, tea.Cmd) {
 	if s.flying[id] || s.client == nil {
 		return s, nil
 	}
@@ -95,8 +116,7 @@ func (s Store) Approve(id, text string) (Store, tea.Cmd) {
 		s.flying = map[string]bool{}
 	}
 	s.flying[id] = true
-	c := s.client
-	return s, func() tea.Msg { return Approved{ID: id, Err: c.Approve(context.Background(), id, text)} }
+	return s, call
 }
 
 // Update applies the answers to the store's calls and ignores every other message.
@@ -122,11 +142,19 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 			s.list, s.loaded, s.at = msg.List, true, time.Now()
 		}
 	case Approved:
-		s.flying = maps.Clone(s.flying)
-		delete(s.flying, msg.ID)
-		if msg.Err == nil {
-			return s.Refresh()
-		}
+		return s.acted(msg.ID, msg.Err)
+	case SentBack:
+		return s.acted(msg.ID, msg.Err)
+	}
+	return s, nil
+}
+
+// acted ends the item's flight; when the server accepted, the list is read again.
+func (s Store) acted(id string, err error) (Store, tea.Cmd) {
+	s.flying = maps.Clone(s.flying)
+	delete(s.flying, id)
+	if err == nil {
+		return s.Refresh()
 	}
 	return s, nil
 }

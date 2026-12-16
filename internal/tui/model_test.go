@@ -406,6 +406,18 @@ func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *test
 	assert.NoError(t, final.work.Err(), "the refresh error is untouched")
 }
 
+func TestSendBackMsgSendsBackWithTheReasonAndAFailureIsAToast(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	fake.SendBackErr = errors.New("no")
+	tm := teatest.NewTestModel(t, New(Options{Root: &testPage{}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 1 need you"))
+	tm.Send(work.SendBackMsg{ID: "ut-1", Reason: "tests"})
+	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "send-back ut-1 tests") }, 2*time.Second, 10*time.Millisecond)
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Could not send back ut-1"))
+	tm.Send(tea.QuitMsg{})
+	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
+}
+
 func TestApproveMsgApprovesThroughTheServerAndTheListIsReadAgain(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
 	tm := teatest.NewTestModel(t, New(Options{Root: &testPage{}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))

@@ -75,6 +75,32 @@ func TestEscAndBGoBack(t *testing.T) {
 	}
 }
 
+func TestSSendsBackATaskWaitingForReviewWithTheTypedReason(t *testing.T) {
+	got, sent := text(t, "t4", tuitest.Key('s'), tuitest.Key('q'), tuitest.Key(' '), tuitest.Key('x'), tuitest.Key('y'), tea.KeyPressMsg{Code: tea.KeyBackspace}, tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t4", Reason: "q x"}}, sent)
+	assert.NotContains(t, got, "Send back:")
+}
+
+func TestTheReasonFieldShowsInPlaceAndEscClosesIt(t *testing.T) {
+	got, _ := text(t, "t4", tuitest.Key('s'), tuitest.Key('n'), tuitest.Key('o'))
+	assert.Contains(t, got, "Send back: no▌")
+	got, sent := text(t, "t4", tuitest.Key('s'), tuitest.Key('n'), tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.NotContains(t, got, "Send back:")
+	assert.Empty(t, sent)
+}
+
+func TestAnEmptyReasonIsNotSent(t *testing.T) {
+	got, sent := text(t, "t4", tuitest.Key('s'), tuitest.Key(' '), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Empty(t, sent)
+	assert.Contains(t, got, "Send back:")
+}
+
+func TestSDoesNothingOnATaskNotWaitingForReview(t *testing.T) {
+	got, sent := text(t, "t2", tuitest.Key('s'))
+	assert.NotContains(t, got, "Send back:")
+	assert.Empty(t, sent)
+}
+
 func TestATaskTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
 	got, _ := text(t, "gone")
 	assert.Equal(t, "No task gone.", got)

@@ -18,13 +18,15 @@ type FakeWork struct {
 	Principal string
 	// ApproveErr makes Approve fail; when nil, Approve closes the item in the list, as the server would.
 	ApproveErr error
-	calls      []string
+	// SendBackErr makes SendBack fail; when nil, SendBack takes the item out of review.
+	SendBackErr error
+	calls       []string
 }
 
 // NewFakeWork answers List with l.
 func NewFakeWork(l api.WorkListResponse) *FakeWork { return &FakeWork{list: l} }
 
-// Calls are the calls made so far, in order: "whoami", "list", "approve ID".
+// Calls are the calls made so far, in order: "whoami", "list", "approve ID", "send-back ID REASON".
 func (f *FakeWork) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -59,6 +61,23 @@ func (f *FakeWork) Approve(_ context.Context, id, _ string) error {
 	for i := range items {
 		if items[i].ID == id {
 			items[i].Status = "closed"
+		}
+	}
+	f.list.Items = items
+	return nil
+}
+
+func (f *FakeWork) SendBack(_ context.Context, id, reason string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "send-back "+id+" "+reason)
+	if f.SendBackErr != nil {
+		return f.SendBackErr
+	}
+	items := slices.Clone(f.list.Items)
+	for i := range items {
+		if items[i].ID == id {
+			items[i].Done = false
 		}
 	}
 	f.list.Items = items

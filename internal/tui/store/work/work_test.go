@@ -120,6 +120,20 @@ func TestApproveIsInFlightUntilTheServerAnswersAndThenTheListIsReadAgain(t *test
 	assert.Equal(t, []string{"approve ut-1", "list"}, fake.Calls())
 }
 
+func TestSendBackIsInFlightUntilTheServerAnswersAndThenTheListIsReadAgain(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(2))
+	s, _ := work.New(fake).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: tuitest.Approvals(2)})
+
+	s, cmd := s.SendBack("ut-1", "tests fail")
+	assert.True(t, s.InFlight("ut-1"))
+	s, cmd = s.Update(cmd())
+	assert.False(t, s.InFlight("ut-1"))
+	s, _ = s.Update(cmd())
+	assert.Equal(t, 1, work.NeedYou(s))
+	assert.Equal(t, []string{"send-back ut-1 tests fail", "list"}, fake.Calls())
+}
+
 func TestAFailedApproveReachesTheCallerAndLeavesTheRefreshErrorAlone(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
 	fake.ApproveErr = errors.New("refused")

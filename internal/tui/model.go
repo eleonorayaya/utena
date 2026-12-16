@@ -82,16 +82,27 @@ func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.
 // handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case work.Identified, work.Listed, work.Polled, work.Approved:
+	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack:
 		var cmd tea.Cmd
 		m.work, cmd = m.work.Update(msg)
-		if a, ok := msg.(work.Approved); ok && a.Err != nil {
-			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + a.ID, Err: a.Err})
+		switch a := msg.(type) {
+		case work.Approved:
+			if a.Err != nil {
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + a.ID, Err: a.Err})
+			}
+		case work.SentBack:
+			if a.Err != nil {
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not send back " + a.ID, Err: a.Err})
+			}
 		}
 		return m, cmd
 	case work.ApproveMsg:
 		var cmd tea.Cmd
 		m.work, cmd = m.work.Approve(msg.ID, "")
+		return m, cmd
+	case work.SendBackMsg:
+		var cmd tea.Cmd
+		m.work, cmd = m.work.SendBack(msg.ID, msg.Reason)
 		return m, cmd
 	case toasts.Toast:
 		var cmd tea.Cmd
