@@ -1,9 +1,9 @@
-version: 1.7.2
+version: 1.7.3
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "description": "Skills that tell coding agents how to use utena."
 }
 
