@@ -65,11 +65,6 @@ func TestWorkListGolden(t *testing.T) {
 	tuitest.Golden(t, "goals-and-tasks", h, tea.WindowSizeMsg{Width: 80, Height: 8}, tuitest.Key('j'))
 }
 
-func TestOpenGoalsAreListedWithTheirTasksUnderThem(t *testing.T) {
-	got, _ := text(t, storeWith(api.WorkListResponse{Items: items()}, nil))
-	assert.Equal(t, "▸ First goal  open\n    Build it  in_progress\n    Test it  open\n  Second goal  open", got)
-}
-
 func TestJAndKMoveTheSelectionAndStopAtTheEnds(t *testing.T) {
 	s := storeWith(api.WorkListResponse{Items: items()}, nil)
 	got, _ := text(t, s, tuitest.Key('j'), tuitest.Key('j'))
