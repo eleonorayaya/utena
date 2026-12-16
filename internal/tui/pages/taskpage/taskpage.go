@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -29,17 +30,22 @@ func New(id string) *Page { return &Page{keys: defaultKeys(), id: id} }
 func (p *Page) Title() string { return "Task " + p.id }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Back}
+	k := []key.Binding{p.keys.Approve, p.keys.Back}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
-func (p *Page) Update(msg tea.Msg, _ common.Context) (common.Page, tea.Cmd) {
+func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
 	case tea.KeyPressMsg:
-		if key.Matches(msg, p.keys.Back) {
+		switch {
+		case key.Matches(msg, p.keys.Back):
 			return p, func() tea.Msg { return common.PopMsg{} }
+		case key.Matches(msg, p.keys.Approve):
+			if slices.ContainsFunc(work.AwaitingMyApproval(c.Work), func(it api.WorkItem) bool { return it.ID == p.id }) {
+				return p, func() tea.Msg { return common.ApproveMsg{ID: p.id} }
+			}
 		}
 	}
 	return p, nil

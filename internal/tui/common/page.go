@@ -58,6 +58,9 @@ type Action struct {
 // not know opens nothing.
 type OpenMsg struct{ Route, ID string }
 
+// ApproveMsg asks the frame to approve the task with this ID through the work store.
+type ApproveMsg struct{ ID string }
+
 // PushMsg opens a page above the current one; PopMsg returns to the one below.
 type (
 	PushMsg struct{ Page Page }
