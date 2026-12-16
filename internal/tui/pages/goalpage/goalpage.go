@@ -30,7 +30,7 @@ func New(id string) *Page { return &Page{keys: defaultKeys(), id: id} }
 func (p *Page) Title() string { return "Goal " + p.id }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Back}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Back}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -70,6 +70,9 @@ func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
 			p.sel = tasks[min(i+1, len(tasks)-1)].ID
 		case key.Matches(msg, p.keys.Up):
 			p.sel = tasks[max(i-1, 0)].ID
+		case key.Matches(msg, p.keys.Open):
+			id := tasks[i].ID
+			return p, func() tea.Msg { return common.OpenMsg{Route: "task", ID: id} }
 		}
 	}
 	return p, nil

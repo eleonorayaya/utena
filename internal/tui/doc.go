@@ -6,7 +6,7 @@
 //	store/work       the work items store; the header count is work.NeedYou
 //	store/toasts     what to tell the person; a component or page dispatches a toasts.Toast as a command
 //	common           Page, Context, Capturer, Overlay, Action, OpenMsg, PushMsg, PopMsg: the contract between frame and pages
-//	pages/<n>        a page (worklist, the one the TUI starts on; goalpage, opened from it)
+//	pages/<n>        a page (worklist, the one the TUI starts on; goalpage, opened from it; taskpage, from the goal)
 //	components/<n>   a piece of screen used in more than one place (header, toast, keybar)
 //	dialogs/<n>      an overlay (help, the ? keys)
 //	theme            colour roles; the only colour literals
