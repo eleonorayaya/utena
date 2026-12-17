@@ -32,6 +32,14 @@ type Client struct {
 	timeout time.Duration
 	alias   string
 	names   func(subject string) string
+	goalID  func(ctx context.Context, project string) (string, error)
+}
+
+// WithGoalIDs makes NewGoal create each goal under the id that next returns for its project
+// (PREFIX-N); without it bd chooses the id.
+func (c *Client) WithGoalIDs(next func(ctx context.Context, project string) (string, error)) *Client {
+	c.goalID = next
+	return c
 }
 
 // WithOwnerAlias makes the client read the stored actor "owner" (an assignee or a creator) as

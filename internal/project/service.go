@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
@@ -21,6 +22,10 @@ type Service struct {
 	repos  *repo.Service
 	work   *work.Client
 	grants *grant.Store
+
+	register func(ctx context.Context, prefixes []string) error
+	syncMu   sync.Mutex
+	synced   map[string]bool
 }
 
 func NewService(store *Store, hosts *host.Service, repos *repo.Service, work *work.Client, grants *grant.Store) *Service {

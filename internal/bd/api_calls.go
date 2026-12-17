@@ -201,7 +201,7 @@ func (a *API) count(ctx context.Context, c *call) ([]byte, error) {
 }
 
 func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
-	title, kind, parent := c.str("title"), c.str("type"), c.str("parent")
+	title, kind, parent, id := c.str("title"), c.str("type"), c.str("parent"), c.str("id")
 	labels := labelValues(c)
 	var deps []object
 	for _, v := range c.values("deps") {
@@ -231,6 +231,9 @@ func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 	if parent != "" {
 		body["parent_id"] = parent
 	}
+	if id != "" {
+		body["id"] = id
+	}
 	if len(deps) > 0 {
 		body["dependencies"] = deps
 	}
@@ -244,11 +247,11 @@ func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := idOf(out)
+	made, err := idOf(out)
 	if err != nil {
 		return nil, a.unavailable("answered a create with no id")
 	}
-	return []byte(id + "\n"), nil
+	return []byte(made + "\n"), nil
 }
 
 func idOf(body []byte) (string, error) {

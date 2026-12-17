@@ -19,6 +19,17 @@ func TestAPI_ACreateWithMetadataKeepsItsKeysBesideTheCreator(t *testing.T) {
 	assert.JSONEq(t, `{"title":"Goal","issue_type":"epic","priority":2,"actor":"w.a","labels":["project:demo"],"metadata":{"links":["https://a.example/1"],"creator":"w.a"}}`, req.Body)
 }
 
+func TestAPI_ACreateWithAnIdSendsIt(t *testing.T) {
+	t.Parallel()
+	f := newFake(t, always(`{"id":"alpha-4"}`))
+
+	out, err := f.run("w.a", "create", "--title=Goal", "-t", "epic", "--silent", "--id=alpha-4")
+
+	require.NoError(t, err)
+	assert.Equal(t, "alpha-4\n", out)
+	assert.JSONEq(t, `{"id":"alpha-4","title":"Goal","issue_type":"epic","priority":2,"actor":"w.a","metadata":{"creator":"w.a"}}`, one(t, f).Body)
+}
+
 func TestAPI_ACreateWithMetadataThatIsNotAnObjectIsRefused(t *testing.T) {
 	t.Parallel()
 	f := newFake(t, always(`{"id":"ut-7"}`))
