@@ -1,3 +1,4 @@
+// Package tui is utena's terminal UI: a frame that pages plug into.
 package tui
 
 import (
