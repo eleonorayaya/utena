@@ -31,6 +31,7 @@ func baseEnv() []string {
 		"BEADS_ACTOR=someone",
 		"BEADS_DOLT_SERVER_HOST=elsewhere",
 		"BD_ACTOR=someone-else",
+		"BD_DISABLE_METRICS=0",
 		"BEADS_DOLT_SERVER_PORT=1111",
 		"DO_NOT_TRACK=0",
 	}
@@ -70,6 +71,7 @@ func TestExec_AddsActorDirectoryAndServerSettings(t *testing.T) {
 	assert.Equal(t, []string{"--actor", "alice", "-C", w.Dir, "list", "--json"}, calls[0].Args)
 	assert.Equal(t, map[string]string{
 		"DO_NOT_TRACK":             "1",
+		"BD_DISABLE_METRICS":       "1",
 		"BEADS_DOLT_SHARED_SERVER": "1",
 		"BEADS_SHARED_SERVER_DIR":  w.SharedDir,
 		"BEADS_DOLT_SERVER_PORT":   "34567",
@@ -90,10 +92,11 @@ func TestExec_StripsBeadsAndBdVariables(t *testing.T) {
 	}
 	assert.Equal(t, []string{
 		"DO_NOT_TRACK=1",
+		"BD_DISABLE_METRICS=1",
 		"BEADS_DOLT_SHARED_SERVER=1",
 		"BEADS_SHARED_SERVER_DIR=/s",
 		"BEADS_DOLT_SERVER_PORT=4000",
-	}, env[len(env)-4:])
+	}, env[len(env)-5:])
 	assert.Equal(t, []string{"BEADS_DOLT_SERVER_PORT=4000"}, filterPrefix(env, "BEADS_DOLT_SERVER_PORT="))
 	assert.Equal(t, []string{"DO_NOT_TRACK=0", "DO_NOT_TRACK=1"}, filterPrefix(env, "DO_NOT_TRACK="), "a duplicate stays, but the added value comes last and wins")
 }
