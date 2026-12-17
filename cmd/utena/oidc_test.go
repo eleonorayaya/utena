@@ -381,8 +381,24 @@ func (w *loginWorld) setServer(url string) {
 
 func (w *loginWorld) login(extra ...string) (int, string, string) {
 	w.t.Helper()
-	args := append([]string{"login", "--port", fmt.Sprint(freeLoopbackPort(w.t))}, extra...)
-	return runWithEnv(w.t, w.env, args...)
+	code, stdout, stderr, _ := w.loginOnPort(extra...)
+	return code, stdout, stderr
+}
+
+// loginOnPort runs login on a port that was free a moment ago and returns it. A parallel test
+// can take the port between freeLoopbackPort closing it and login binding it; login then exits
+// before it sends any request, so the run is repeated on another port.
+func (w *loginWorld) loginOnPort(extra ...string) (code int, stdout, stderr string, port int) {
+	w.t.Helper()
+	for range 5 {
+		port = freeLoopbackPort(w.t)
+		args := append([]string{"login", "--port", fmt.Sprint(port)}, extra...)
+		code, stdout, stderr = runWithEnv(w.t, w.env, args...)
+		if !strings.Contains(stderr, "is not free for the login redirect") {
+			break
+		}
+	}
+	return code, stdout, stderr, port
 }
 
 func (w *loginWorld) sessionPath() string {
@@ -399,9 +415,8 @@ func (w *loginWorld) requests() []loginRequest {
 func TestLogin_WithOnlyTheServerSetLearnsTheProviderAndWritesTheSessionSendingNoCredential(t *testing.T) {
 	t.Parallel()
 	w := newLoginWorld(t)
-	port := freeLoopbackPort(t)
 
-	code, stdout, stderr := runWithEnv(t, w.env, "login", "--port", fmt.Sprint(port))
+	code, stdout, stderr, port := w.loginOnPort()
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stdout)
@@ -444,9 +459,10 @@ func TestLogin_AServerThatPublishesNoClientIDGetsTheDefaultClientID(t *testing.T
 	w.serve(w.handler(doc))
 	w.env.loginWait = 300 * time.Millisecond
 
-	code, _, _ := w.login()
+	code, _, stderr := w.login()
 
-	assert.Equal(t, 1, code)
+	assert.Equal(t, 1, code, stderr)
+	assert.Contains(t, stderr, "no login completed within")
 	require.NotEmpty(t, w.p.Authorizations())
 	assert.Equal(t, config.DefaultOIDCClientID, w.p.Authorizations()[0].Get("client_id"))
 	assert.NoFileExists(t, w.sessionPath())
@@ -673,8 +689,8 @@ func TestClient_AnExistingSessionStillRefreshesAndWorksWhileTheLoginInformationI
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Len(t, w.p.Refreshes(), 1)
-	code, _, _ = w.login()
-	assert.Equal(t, 4, code)
+	code, _, stderr = w.login()
+	assert.Equal(t, 4, code, stderr)
 	_, exists, err := session.NewStore(w.sessionPath(), "").Read()
 	require.NoError(t, err)
 	assert.True(t, exists)
