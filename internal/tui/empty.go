@@ -11,6 +11,6 @@ import (
 type emptyPage struct{}
 
 func (emptyPage) Title() string                                           { return "utena" }
-func (emptyPage) Keys() keymap.KeyMap                                     { return keymap.NoKeys }
+func (emptyPage) Keys(common.Context) keymap.KeyMap                       { return keymap.NoKeys }
 func (p emptyPage) Update(tea.Msg, common.Context) (common.Page, tea.Cmd) { return p, nil }
 func (emptyPage) View(common.Context) string                              { return "" }

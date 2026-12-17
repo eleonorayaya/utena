@@ -25,7 +25,7 @@ type Page interface {
 	Title() string
 	// Keys are the page's keys: ShortHelp is the three or four keys of the key bar, FullHelp every key of the
 	// page for the ? overlay.
-	Keys() keymap.KeyMap
+	Keys(c Context) keymap.KeyMap
 	// Update gets every message the frame does not take itself, and the size of the body as a tea.WindowSizeMsg.
 	Update(msg tea.Msg, c Context) (Page, tea.Cmd)
 	// View draws the body, at most as wide as the last size it was given.

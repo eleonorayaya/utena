@@ -29,7 +29,7 @@ func New(id string) *Page { return &Page{keys: defaultKeys(), id: id} }
 
 func (p *Page) Title() string { return "Goal " + p.id }
 
-func (p *Page) Keys() keymap.KeyMap {
+func (p *Page) Keys(_ common.Context) keymap.KeyMap {
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Back}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }

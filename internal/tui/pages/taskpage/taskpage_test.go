@@ -92,9 +92,8 @@ func TestTheKeyBarOffersApproveOnlyOnATaskAwaitingMe(t *testing.T) {
 		page := taskpage.New(id)
 		s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
 		s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
-		page.View(common.Context{Theme: tuitest.PlainTheme(), Work: s})
 		var names []string
-		for _, b := range page.Keys().ShortHelp() {
+		for _, b := range page.Keys(common.Context{Theme: tuitest.PlainTheme(), Work: s}).ShortHelp() {
 			names = append(names, b.Help().Desc)
 		}
 		assert.Equal(t, want, slices.Contains(names, "approve"), id)

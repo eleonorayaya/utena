@@ -22,8 +22,6 @@ type Page struct {
 	keys  keys
 	id    string
 	width int
-	// awaiting is whether the caller can approve this task, as of the last View; Keys shows approve only then.
-	awaiting bool
 }
 
 // New is the page of the task with this ID.
@@ -31,9 +29,9 @@ func New(id string) *Page { return &Page{keys: defaultKeys(), id: id} }
 
 func (p *Page) Title() string { return "Task " + p.id }
 
-func (p *Page) Keys() keymap.KeyMap {
+func (p *Page) Keys(c common.Context) keymap.KeyMap {
 	k := []key.Binding{p.keys.Back}
-	if p.awaiting {
+	if p.awaitingMe(c) {
 		k = []key.Binding{p.keys.Approve, p.keys.Back}
 	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
@@ -61,7 +59,6 @@ func (p *Page) awaitingMe(c common.Context) bool {
 }
 
 func (p *Page) View(c common.Context) string {
-	p.awaiting = p.awaitingMe(c)
 	t := c.Theme
 	muted := t.Fg(theme.RoleTextMuted)
 	var task, goal api.WorkItem

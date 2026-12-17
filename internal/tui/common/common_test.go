@@ -16,7 +16,7 @@ import (
 type typing struct{ on bool }
 
 func (typing) Title() string                                           { return "Compose" }
-func (typing) Keys() keymap.KeyMap                                     { return keymap.NoKeys }
+func (typing) Keys(common.Context) keymap.KeyMap                       { return keymap.NoKeys }
 func (p typing) Update(tea.Msg, common.Context) (common.Page, tea.Cmd) { return p, nil }
 func (p typing) View(c common.Context) string                          { return c.Theme.Fg(theme.RoleText).Render("text") }
 func (p typing) Capturing() bool                                       { return p.on }

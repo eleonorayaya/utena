@@ -195,7 +195,7 @@ func (m *Model) apply(act common.Action) tea.Cmd {
 
 // openHelp puts the ? overlay for the page's and the frame's keys on the stack.
 func (m *Model) openHelp() {
-	o, _ := help.New(m.page().Keys(), m.keys, m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
+	o, _ := help.New(m.page().Keys(m.context()), m.keys, m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
 	m.overlays = append(m.overlays, o)
 }
 
@@ -219,7 +219,7 @@ func (m *Model) render() string {
 		keys = m.keybar.View(m.theme, m.overlays[top].Keys())
 	} else {
 		body = m.page().View(m.context())
-		keys = m.keybar.View(m.theme, m.page().Keys(), m.keys)
+		keys = m.keybar.View(m.theme, m.page().Keys(m.context()), m.keys)
 	}
 	out := []string{head, "", fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {

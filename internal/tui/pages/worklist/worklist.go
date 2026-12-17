@@ -29,7 +29,7 @@ func New() *Page { return &Page{keys: defaultKeys()} }
 
 func (p *Page) Title() string { return "Work" }
 
-func (p *Page) Keys() keymap.KeyMap {
+func (p *Page) Keys(_ common.Context) keymap.KeyMap {
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }

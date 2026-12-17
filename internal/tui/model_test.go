@@ -35,7 +35,7 @@ type testPage struct {
 }
 
 func (p *testPage) Title() string { return "Today" }
-func (p *testPage) Keys() keymap.KeyMap {
+func (p *testPage) Keys(common.Context) keymap.KeyMap {
 	next, open, approve := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("a", "approve", "a")
 	return keymap.PageKeys{Short: []key.Binding{next, open}, Full: [][]key.Binding{{next, open, approve}}}
 }
@@ -305,7 +305,7 @@ func TestAnOverlayIsAStackThatEscClosesOneAtATime(t *testing.T) {
 type goldenPage struct{}
 
 func (goldenPage) Title() string { return "Today" }
-func (goldenPage) Keys() keymap.KeyMap {
+func (goldenPage) Keys(common.Context) keymap.KeyMap {
 	a, b, c := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("a", "approve", "a")
 	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
 }
