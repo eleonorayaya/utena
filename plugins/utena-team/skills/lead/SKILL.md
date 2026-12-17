@@ -18,6 +18,7 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Small independent work (one PR that doesn't depend on this goal's branch or agents) gets a new workspace with a single agent, not an idle agent or an old workspace. Reuse a workspace only for work that continues its goal.
 - Start a fresh agent for each task, on the default model; pass a model only when the person asks for one. Remove the agent once its task is approved, so no agent carries one task's context into the next.
 - A workspace belongs to one goal, and a goal can have several. Give each parallel task on the same repo its own workspace (its own checkout and branch), not agents side by side in one workspace.
+- A PR built on another open PR targets that PR's branch, not the default branch, so each PR's diff shows only its own change; after the lower PR merges, retarget it and rebase.
 - Run independent tasks in parallel. A task that touches the same files as another is blocked by it.
 - Never land a PR whose code a later task in the plan already moves or rewrites: rework it to the final shape first. Close a PR as soon as the plan says it won't merge.
 - Wait on every agent you start, in the background, so you keep working meanwhile (see Waiting on agents in the team skill). When the wait ends, answer the agent, or end your own turn so whoever waits on you sees it. Never poll, read its pane or use note conventions: the wait wakes you when there is something to do.
