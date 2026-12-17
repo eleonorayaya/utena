@@ -47,7 +47,7 @@ func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Approve):
 			if p.awaitingMe(c) {
-				return p, func() tea.Msg { return common.ApproveMsg{ID: p.id} }
+				return p, func() tea.Msg { return work.ApproveMsg{ID: p.id} }
 			}
 		}
 	}

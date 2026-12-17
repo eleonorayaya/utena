@@ -82,7 +82,7 @@ func TestATaskTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
 
 func TestAApprovesATaskWaitingForReviewAndNoOtherTask(t *testing.T) {
 	_, sent := text(t, "t4", tuitest.Key('a'))
-	assert.Equal(t, []tea.Msg{common.ApproveMsg{ID: "t4"}}, sent)
+	assert.Equal(t, []tea.Msg{work.ApproveMsg{ID: "t4"}}, sent)
 	_, sent = text(t, "t2", tuitest.Key('a'))
 	assert.Empty(t, sent)
 }

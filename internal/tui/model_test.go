@@ -410,7 +410,7 @@ func TestApproveMsgApprovesThroughTheServerAndTheListIsReadAgain(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
 	tm := teatest.NewTestModel(t, New(Options{Root: &testPage{}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 1 need you"))
-	tm.Send(common.ApproveMsg{ID: "ut-1"})
+	tm.Send(work.ApproveMsg{ID: "ut-1"})
 	require.Eventually(t, func() bool {
 		c := fake.Calls()
 		return len(c) > 0 && c[len(c)-1] == "list" && slices.Contains(c, "approve ut-1")

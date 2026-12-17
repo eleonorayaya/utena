@@ -89,7 +89,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + a.ID, Err: a.Err})
 		}
 		return m, cmd
-	case common.ApproveMsg:
+	case work.ApproveMsg:
 		var cmd tea.Cmd
 		m.work, cmd = m.work.Approve(msg.ID, "")
 		return m, cmd
