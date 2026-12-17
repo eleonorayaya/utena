@@ -1,6 +1,7 @@
 package taskpage_test
 
 import (
+	"slices"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -84,4 +85,18 @@ func TestAApprovesATaskWaitingForReviewAndNoOtherTask(t *testing.T) {
 	assert.Equal(t, []tea.Msg{common.ApproveMsg{ID: "t4"}}, sent)
 	_, sent = text(t, "t2", tuitest.Key('a'))
 	assert.Empty(t, sent)
+}
+
+func TestTheKeyBarOffersApproveOnlyOnATaskAwaitingMe(t *testing.T) {
+	for id, want := range map[string]bool{"t4": true, "t2": false} {
+		page := taskpage.New(id)
+		s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+		s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+		page.View(common.Context{Theme: tuitest.PlainTheme(), Work: s})
+		var names []string
+		for _, b := range page.Keys().ShortHelp() {
+			names = append(names, b.Help().Desc)
+		}
+		assert.Equal(t, want, slices.Contains(names, "approve"), id)
+	}
 }
