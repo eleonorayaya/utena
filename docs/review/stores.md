@@ -9,4 +9,4 @@
 - [ ] No optimistic updates and no undo: an action shows in flight until the server confirms.
 - [ ] One API call per refresh.
 - [ ] Request ordering is handled only where a test shows the race.
-- [ ] Only the work store and the fake import api.
+- [ ] A store imports api only, among the TUI packages; only the work store and the fake import api.
