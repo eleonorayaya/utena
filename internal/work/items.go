@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/bd"
 )
 
@@ -603,11 +604,39 @@ func (c *Client) NewGoal(ctx context.Context, who, title, project, approver stri
 		return "", err
 	}
 	args = append(append(args, "-l", l+","+al, "--silent"), textOf(text).args()...)
-	out, err := c.write(ctx, who, append(args, extra...)...)
-	if err != nil {
-		return "", fmt.Errorf("create the goal: %w", err)
+	args = append(args, extra...)
+	if c.goalID == nil {
+		out, err := c.write(ctx, who, args...)
+		if err != nil {
+			return "", fmt.Errorf("create the goal: %w", err)
+		}
+		return createdID(out)
 	}
-	return createdID(out)
+	var taken string
+	for range goalIDTries {
+		id, err := c.goalID(ctx, project)
+		if err != nil {
+			return "", err
+		}
+		taken = id
+		out, err := c.write(ctx, who, append(slices.Clone(args), "--id="+id)...)
+		if isDuplicateID(err) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("create the goal: %w", err)
+		}
+		return createdID(out)
+	}
+	return "", apperror.New(apperror.Conflict, "id "+taken+" exists in the work database")
+}
+
+// goalIDTries is how many numbers NewGoal takes when bd says the id exists already.
+const goalIDTries = 3
+
+func isDuplicateID(err error) bool {
+	var exitErr *bd.ExitError
+	return errors.As(err, &exitErr) && (exitErr.Code == "already_exists" || strings.Contains(exitErr.Stderr, "already exists"))
 }
 
 func (c *Client) NewTask(ctx context.Context, who, title, parent, project, approver string, after, tags, links []string, text ...Text) (string, error) {

@@ -1,9 +1,9 @@
-version: 1.8.0
+version: 1.8.1
 
 === plugins/utena/.claude-plugin/plugin.json
 {
   "name": "utena",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Skills that tell coding agents how to use utena."
 }
 
@@ -134,7 +134,7 @@ The server refuses what you hold no grant for: exit 20, `WHO may not ACTION RESO
 ## Failure modes
 - `utena work done ID 'text'`: `exactly one ID is required`; use `--reason 'text'`. `work approve` exit 1: not marked done, or you are not its reviewer.
 - Exit 4 `context deadline exceeded`: retry once, then outside the sandbox. `rejected the token`: tell the user.
-- Exit 3 on `work show`: wrong id (tasks are ut-abc.N, subtasks ut-abc.N.M).
+- Exit 3 on `work show`: wrong id (a goal is PREFIX-N, like alpha-3, or an older ut-abc; its tasks are alpha-3.N, subtasks alpha-3.N.M).
 
 Other commands (`utena COMMAND --help` has the flags): work approve, work resume, work send-back, work unassign, artifact show, comment edit, comment reopen, comment resolve
 For a person, destructive (only when the user asks): artifact rm, comment rm
