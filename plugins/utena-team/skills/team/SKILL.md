@@ -5,11 +5,10 @@ description: How a team of agents splits a goal into work - a lead, implementers
 
 # Working as a team of agents
 
-This skill says who does what. It names no utena commands: use the `utena:work` skill for items and the `utena:agents` skill for starting and driving agents. Each part has its own skill too: `utena-team:facilitator`, `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer`.
+This skill says who does what. It names no utena commands: use the `utena:work` skill for items and the `utena:agents` skill for starting and driving agents. Each part has its own skill too: `utena-team:lead`, `utena-team:implementer`, `utena-team:reviewer` and `utena-team:designer`.
 
 ## Who does what
 
-- **Facilitator**: starts the leads, one per goal, and waits on them. It does not do the work itself.
 - **Lead**: is assigned the goal. Splits it into tasks, starts the agents, keeps the goal, gives each its task by assigning the task (not the goal) to that agent, in any workspace, before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
 - **Single agent**: small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with one agent, which may build, self-check and merge the PR without a separate reviewer when the person asked for it that way.
 - **Implementer**: builds one task, usually as one draft PR.
@@ -25,11 +24,11 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 5. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.
 6. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
 
-A change needs design when it adds, renames or removes a command, flag, exit code, environment variable, API route or database column, when it adds a dependency the repo hasn't approved, or when the goal's notes leave open its acceptance criteria. Anything else goes straight to an implementer.
+Whether a change needs design is a judgement about its size: a change whose approach is clear and fits one small PR goes straight to an implementer, and one that sets an interface others rely on, or whose approach is open, gets a designer's spec first. Work that doesn't fit one small PR is split, whichever it is.
 
 ## Changing a repo
 
-Every change to a repo goes through a utena workspace, for every role, including a small change the facilitator or a lead makes itself: use a workspace that has the repo checked out, or add a checkout to one. Never use `git worktree add`, a scratch clone, or edit a clone someone else works in. If the repo is not one utena knows, ask the person to add it.
+Every change to a repo goes through a utena workspace, for every role, including a small change a lead makes itself: use a workspace that has the repo checked out, or add a checkout to one. Never use `git worktree add`, a scratch clone, or edit a clone someone else works in. If the repo is not one utena knows, ask the person to add it.
 
 A workspace belongs to one goal, and a goal can have several workspaces. Parallel tasks on the same repo each get their own workspace, with its own checkout and branch.
 
