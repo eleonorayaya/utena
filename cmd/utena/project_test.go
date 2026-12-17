@@ -83,7 +83,7 @@ func (p *projectWorld) watchAs(ws, agent string, args ...string) *watching {
 
 func (p *projectWorld) add(host, name string, repos ...string) {
 	p.t.Helper()
-	_, err := p.client.AddProject(context.Background(), host, name, repos)
+	_, err := p.client.AddProject(context.Background(), host, name, "", repos)
 	require.NoError(p.t, err)
 }
 
@@ -119,12 +119,30 @@ func TestProjectNew_WritesTheRowAndLinksAndCallsNoBd(t *testing.T) {
 	assert.Empty(t, stderr)
 	list, err := p.client.ListProjects(context.Background(), "host-a")
 	require.NoError(t, err)
-	assert.Equal(t, []api.Project{{Name: "alpha", Host: "host-a", Repos: []string{"api", "web"}}}, list)
+	assert.Equal(t, []api.Project{{Name: "alpha", Prefix: "alpha", Host: "host-a", Repos: []string{"api", "web"}}}, list)
 	assert.Empty(t, p.shim.Calls())
 	code, _, stderr = p.run("project", "new", "tools")
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, []string{"alpha", "tools"}, p.names("host-a"))
 	assert.Empty(t, p.names("host-b"))
+}
+
+func TestProjectNew_PrefixIsGivenByFlagOrDefaultsToTheNameAndUtenaIsUt(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+
+	for _, args := range [][]string{{"project", "new", "9lives", "--prefix", "nl"}, {"project", "new", "utena"}, {"project", "new", "tools"}} {
+		code, _, stderr := p.run(args...)
+		assert.Equal(t, 0, code, stderr)
+	}
+
+	list, err := p.client.ListProjects(context.Background(), "host-a")
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, pr := range list {
+		got[pr.Name] = pr.Prefix
+	}
+	assert.Equal(t, map[string]string{"9lives": "nl", "utena": "ut", "tools": "tools"}, got)
 }
 
 func TestProjectNew_Refusals(t *testing.T) {
@@ -140,6 +158,10 @@ func TestProjectNew_Refusals(t *testing.T) {
 		"an unknown repo": {"host-a", []string{"project", "new", "fresh", "--repo", "ghost"}, 3, "repo ghost is not known"},
 		"no client.host":  {"", []string{"project", "new", "fresh"}, 2, "no host for the project: run utena config set host NAME"},
 		"no NAME":         {"host-a", []string{"project", "new"}, 2, "NAME"},
+		"a digit name":    {"host-a", []string{"project", "new", "9lives"}, 2, "--prefix"},
+		"a bad prefix":    {"host-a", []string{"project", "new", "fresh", "--prefix", "Fr-1"}, 2, "PREFIX"},
+		"a taken prefix":  {"host-a", []string{"project", "new", "fresh", "--prefix", "taken"}, 1, "already used by project taken"},
+		"ut is utena's":   {"host-a", []string{"project", "new", "fresh", "--prefix", "ut"}, 1, "reserved"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

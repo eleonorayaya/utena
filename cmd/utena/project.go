@@ -33,8 +33,9 @@ func projectHost(cmd *cobra.Command, client *api.Client, lookup hostLookup) (str
 
 func newProjectNew(client *api.Client, lookup hostLookup) *cobra.Command {
 	var repos []string
+	var prefix string
 	cmd := &cobra.Command{
-		Use:   "new NAME [--repo REPO]...",
+		Use:   "new NAME [--prefix PREFIX] [--repo REPO]...",
 		Short: "Name a project on this host, with the repos it uses",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -42,12 +43,13 @@ func newProjectNew(client *api.Client, lookup hostLookup) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := client.AddProject(cmd.Context(), host, args[0], repos); err != nil {
+			if _, err := client.AddProject(cmd.Context(), host, args[0], prefix, repos); err != nil {
 				return repoFail(cmd, "project new", err)
 			}
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&prefix, "prefix", "", "the prefix of the project's goal ids (default NAME; utena is ut)")
 	cmd.Flags().StringArrayVar(&repos, "repo", nil, "a known repo the project uses (repeatable)")
 	return cmd
 }

@@ -21,6 +21,7 @@ type migration struct {
 	postgres      []string
 	sqlite        []string
 	sqliteRebuild bool
+	after         func(ctx context.Context, tx *gorm.DB) error
 }
 
 const timestampToken = "{timestamp}"
@@ -303,6 +304,18 @@ var migrations = []migration{
 			`CREATE INDEX comments_parent_id_idx ON comments (parent_id)`,
 		},
 	},
+	{
+		version: "0013_project_prefix",
+		portable: []string{
+			`ALTER TABLE projects ADD COLUMN prefix text NOT NULL DEFAULT ''`,
+			`CREATE UNIQUE INDEX projects_prefix_idx ON projects (prefix) WHERE prefix <> ''`,
+			`CREATE TABLE id_counters (
+				prefix text PRIMARY KEY,
+				last_seq bigint NOT NULL
+			)`,
+		},
+		after: backfillProjectPrefixes,
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {
@@ -357,6 +370,11 @@ func (d *DB) apply(ctx context.Context, m migration) (bool, error) {
 		}
 		for _, s := range m.statements(d.dialect) {
 			if err := tx.Exec(s).Error; err != nil {
+				return err
+			}
+		}
+		if m.after != nil {
+			if err := m.after(ctx, tx); err != nil {
 				return err
 			}
 		}

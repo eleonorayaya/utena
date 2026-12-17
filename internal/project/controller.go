@@ -46,7 +46,7 @@ func (c *Controller) CreateProject(w http.ResponseWriter, r *http.Request) {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return
 	}
-	p, err := c.service.Create(r.Context(), creator, chi.URLParam(r, "host"), req.Name, req.Repos)
+	p, err := c.service.Create(r.Context(), creator, chi.URLParam(r, "host"), req.Name, req.Prefix, req.Repos)
 	if err != nil {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return

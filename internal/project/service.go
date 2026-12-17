@@ -27,9 +27,13 @@ func NewService(store *Store, hosts *host.Service, repos *repo.Service, work *wo
 	return &Service{store: store, hosts: hosts, repos: repos, work: work, grants: grants}
 }
 
-func (s *Service) Create(ctx context.Context, creator, hostName, name string, repoNames []string) (api.Project, error) {
+func (s *Service) Create(ctx context.Context, creator, hostName, name, prefix string, repoNames []string) (api.Project, error) {
 	if err := api.ValidateProjectName(name); err != nil {
 		return api.Project{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
+	}
+	prefix, err := s.resolvePrefix(ctx, name, prefix)
+	if err != nil {
+		return api.Project{}, err
 	}
 	h, err := s.hosts.Lookup(ctx, hostName)
 	if errors.Is(err, host.ErrNotFound) {
@@ -56,9 +60,12 @@ func (s *Service) Create(ctx context.Context, creator, hostName, name string, re
 	for i, n := range names {
 		ids[i] = found[n].ID
 	}
-	p := &model.Project{Name: name, HostID: h.ID}
+	p := &model.Project{Name: name, Prefix: prefix, HostID: h.ID}
 	if err := s.store.Create(ctx, p, ids); err != nil {
 		if errors.Is(err, ErrExists) {
+			if owner, perr := s.store.ByPrefix(ctx, prefix); perr == nil && owner.Name != name {
+				return api.Project{}, apperror.New(apperror.Conflict, fmt.Sprintf("prefix %s is already used by another project", prefix))
+			}
 			return api.Project{}, apperror.New(apperror.Conflict, fmt.Sprintf("project %s already exists on host %s", name, hostName))
 		}
 		return api.Project{}, err
@@ -66,7 +73,40 @@ func (s *Service) Create(ctx context.Context, creator, hostName, name string, re
 	if err := s.grants.ProjectCreated(ctx, creator, name); err != nil {
 		return api.Project{}, err
 	}
-	return api.Project{Name: name, Host: hostName, Repos: names}, nil
+	return api.Project{Name: name, Prefix: prefix, Host: hostName, Repos: names}, nil
+}
+
+func (s *Service) resolvePrefix(ctx context.Context, name, prefix string) (string, error) {
+	if prefix == "" {
+		prefix = api.DefaultProjectPrefix(name)
+		if err := api.ValidateProjectPrefix(prefix); err != nil {
+			return "", apperror.New(apperror.Invalid, fmt.Sprintf("NAME %q cannot be the prefix (%s): pass --prefix PREFIX", name, err))
+		}
+	} else if err := api.ValidateProjectPrefix(prefix); err != nil {
+		return "", apperror.Wrap(apperror.Invalid, err.Error(), err)
+	}
+	if prefix == api.UtenaProjectPrefix && name != api.UtenaProjectName {
+		return "", apperror.New(apperror.Conflict, fmt.Sprintf("prefix %s is reserved for project %s", prefix, api.UtenaProjectName))
+	}
+	owner, err := s.store.ByPrefix(ctx, prefix)
+	if errors.Is(err, ErrNotFound) {
+		return prefix, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if owner.Name != name {
+		return "", apperror.New(apperror.Conflict, fmt.Sprintf("prefix %s is already used by project %s", prefix, owner.Name))
+	}
+	return prefix, nil
+}
+
+func (s *Service) NextSeq(ctx context.Context, name string) (string, int64, error) {
+	prefix, seq, err := s.store.NextSeq(ctx, name)
+	if errors.Is(err, ErrNotFound) {
+		return "", 0, apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known or has no prefix", name))
+	}
+	return prefix, seq, err
 }
 
 func (s *Service) List(ctx context.Context, hostName string, counts bool) (api.ProjectListResponse, error) {
@@ -133,7 +173,7 @@ func (s *Service) list(ctx context.Context, hostName string) ([]api.Project, err
 			names = []string{}
 		}
 		slices.Sort(names)
-		out = append(out, api.Project{Name: p.Name, Host: hostName, Repos: names})
+		out = append(out, api.Project{Name: p.Name, Prefix: p.Prefix, Host: hostName, Repos: names})
 	}
 	slices.SortFunc(out, func(a, b api.Project) int {
 		switch {
