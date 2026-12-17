@@ -85,6 +85,22 @@ func TestController_APrefixIsGivenOrRefused(t *testing.T) {
 	assert.Equal(t, int64(1), h.count("id_counters"))
 }
 
+func TestController_ATakenNameOnAnotherHostIsRefusedWhateverThePrefix(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	status, body := h.create("box", `{"name":"alpha"}`)
+	require.Equal(t, http.StatusCreated, status, body)
+
+	for _, req := range []string{`{"name":"alpha"}`, `{"name":"alpha","prefix":"al"}`} {
+		status, body = h.create("lab", req)
+		assert.Equal(t, http.StatusConflict, status, body)
+		_, msg := message(t, body)
+		assert.Contains(t, msg, "another host")
+	}
+	assert.Equal(t, int64(1), h.count("projects"))
+	assert.Equal(t, int64(1), h.count("id_counters"))
+}
+
 func TestController_TheListCarriesThePrefix(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

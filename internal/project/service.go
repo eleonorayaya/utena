@@ -101,14 +101,6 @@ func (s *Service) resolvePrefix(ctx context.Context, name, prefix string) (strin
 	return prefix, nil
 }
 
-func (s *Service) NextSeq(ctx context.Context, name string) (string, int64, error) {
-	prefix, seq, err := s.store.NextSeq(ctx, name)
-	if errors.Is(err, ErrNotFound) {
-		return "", 0, apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known or has no prefix", name))
-	}
-	return prefix, seq, err
-}
-
 func (s *Service) List(ctx context.Context, hostName string, counts bool) (api.ProjectListResponse, error) {
 	projects, err := s.list(ctx, hostName)
 	if err != nil {
