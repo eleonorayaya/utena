@@ -49,6 +49,17 @@ func gitLine(ctx context.Context, dir string, args ...string) (string, error) {
 // workspace as the artifact diff-REPO (docs: ut-7.6). A person's and a goal's work done capture nothing.
 // Every failure names the repo and is a plain error, so work done exits 1.
 func (e workCtx) captureDiffs(ctx context.Context, client *api.Client, id string) error {
+	if err := e.captureAll(ctx, client, id); err != nil {
+		return &captureError{msg: err.Error()}
+	}
+	return nil
+}
+
+type captureError struct{ msg string }
+
+func (c *captureError) Error() string { return c.msg }
+
+func (e workCtx) captureAll(ctx context.Context, client *api.Client, id string) error {
 	env := e.lookup.env
 	ws := env.lookupValue(envWorkspace)
 	if ws == "" {
@@ -89,11 +100,11 @@ func (e workCtx) captureDiffs(ctx context.Context, client *api.Client, id string
 		if err := api.ValidateArtifactName(name); err != nil {
 			return fail(err)
 		}
-		body, err := checkoutDiff(ctx, home, dir, d.Name())
+		body, empty, err := checkoutDiff(ctx, home, dir, d.Name())
 		if err != nil {
 			return fail(err)
 		}
-		if body == "" && !had {
+		if empty && !had {
 			continue
 		}
 		if had && sum == fmt.Sprintf("%x", sha256.Sum256([]byte(body))) {
@@ -107,8 +118,8 @@ func (e workCtx) captureDiffs(ctx context.Context, client *api.Client, id string
 }
 
 // checkoutDiff is the body of diff-REPO: the header, then the committed, uncommitted and untracked
-// changes of the checkout against the merge-base with its recorded base. It is empty when there are none.
-func checkoutDiff(ctx context.Context, home, dir, repo string) (string, error) {
+// changes of the checkout against the merge-base with its recorded base. The bool says there are no changes (the body is then the header alone: an upload cannot be empty).
+func checkoutDiff(ctx context.Context, home, dir, repo string) (string, bool, error) {
 	base := ""
 	if branch, err := gitLine(ctx, dir, "symbolic-ref", "--short", "HEAD"); err == nil {
 		base, _ = gitLine(ctx, dir, "config", "--get", "branch."+branch+".utenabase")
@@ -116,27 +127,30 @@ func checkoutDiff(ctx context.Context, home, dir, repo string) (string, error) {
 	if base == "" {
 		def, err := gitLine(ctx, filepath.Join(home, "utena", "repos", repo+".git"), "symbolic-ref", "--short", "HEAD")
 		if err != nil || def == "" {
-			return "", errors.New("no base: the checkout records none and the repo's default branch is unknown")
+			return "", false, errors.New("no base: the checkout records none and the repo's default branch is unknown")
 		}
 		base = "origin/" + def
 	}
 	mb, err := gitLine(ctx, dir, "merge-base", "HEAD", base)
 	if err != nil {
-		return "", fmt.Errorf("no merge-base with %s: %v", base, err)
+		return "", false, fmt.Errorf("no merge-base with %s: %v", base, err)
 	}
-	short, err := gitLine(ctx, dir, "rev-parse", "--short", mb, "HEAD")
+	shortBase, err := gitLine(ctx, dir, "rev-parse", "--short", mb)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	shorts := strings.Fields(short)
+	shortHead, err := gitLine(ctx, dir, "rev-parse", "--short", "HEAD")
+	if err != nil {
+		return "", false, err
+	}
 	tracked, err := execGit(ctx, dir, "diff", "--no-color", "--no-ext-diff", mb)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	diff := string(tracked)
 	others, err := execGit(ctx, dir, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	for _, f := range strings.Split(string(others), "\x00") {
 		if f == "" {
@@ -145,12 +159,9 @@ func checkoutDiff(ctx context.Context, home, dir, repo string) (string, error) {
 		out, err := execGit(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", f)
 		var exit *gitExit
 		if err != nil && (!errors.As(err, &exit) || exit.code != 1) {
-			return "", err
+			return "", false, err
 		}
 		diff += string(out)
 	}
-	if diff == "" {
-		return "", nil
-	}
-	return fmt.Sprintf("# utena-diff\n# repo: %s\n# base: %s %s (merge-base)\n# head: %s\n%s", repo, base, shorts[0], shorts[1], diff), nil
+	return fmt.Sprintf("# utena-diff\n# repo: %s\n# base: %s %s (merge-base)\n# head: %s\n%s", repo, base, shortBase, shortHead, diff), diff == "", nil
 }

@@ -37,7 +37,7 @@ type diffWorld struct {
 func newDiffWorld(t *testing.T, record bool) *diffWorld {
 	t.Helper()
 	p := newProjectWorld(t, "host-a")
-	p.team()
+	p.add("host-a", "alpha")
 	p.shim.ReplyFor("children", "[]", "", 0)
 	p.shim.ReplyFor("show", list(markedTask("ut-1.1", "ws.impl", "utena:approver:person:ann")), "", 0)
 	p.withAgent("ws", "impl")
@@ -107,7 +107,7 @@ func TestWorkDone_CapturesTheDiffOfEachChangedCheckoutOnce(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	code, stdout, _ = d.run("artifact", "show", "ut-1.1", "diff-r")
 	require.Equal(t, 0, code)
-	assert.Len(t, strings.Split(strings.TrimSpace(stdout), "\n"), 3, "an empty version follows: %s", stdout)
+	assert.Len(t, strings.Split(strings.TrimSpace(stdout), "\n"), 3, "a header-only version follows: %s", stdout)
 }
 
 func TestWorkDone_WithoutARecordedBaseTheDefaultBranchIsTheBase(t *testing.T) {
@@ -141,9 +141,6 @@ func TestWorkDone_ACaptureFailureExitsOneNamingTheRepo(t *testing.T) {
 			t.Parallel()
 			d := newDiffWorld(t, name != "no base")
 			writeFile(t, filepath.Join(d.checkout, "c.txt"), "x\n")
-			if name == "no base" {
-				gitIn(t, d.checkout, "config", "--unset", "branch.feat.utenabase")
-			}
 			setup(t, d)
 
 			code, _, stderr := d.done()
