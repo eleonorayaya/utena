@@ -441,19 +441,19 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if cmd, handled := m.panelKey(msg); handled {
 		return cmd, true
 	}
-	if m.paneShown() {
-		var cmd tea.Cmd
-		var handled bool
-		if m.pane, cmd, handled = m.pane.Press(msg, m.paneKeys, *m.stores.Agents); handled {
-			return cmd, true
-		}
-	}
 	if m.focusedInput() {
 		return nil, false
 	}
 	if m.goTo {
 		m.goTo = false
 		return m.goToKey(msg.String()), true
+	}
+	if m.paneShown() {
+		var cmd tea.Cmd
+		var handled bool
+		if m.pane, cmd, handled = m.pane.Press(msg, m.paneKeys, *m.stores.Agents); handled {
+			return cmd, true
+		}
 	}
 	switch {
 	case key.Matches(msg, m.keys.Retry) && m.stores.Err() != nil:

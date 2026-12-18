@@ -98,7 +98,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		return p, nil
 	case form.Submitted:
 		p.form = nil
-		return p, p.answer(strings.TrimSpace(msg.Values["message"]))
+		return p, p.answer(strings.TrimSpace(msg.Values["message"]) + "\n")
 	case form.Cancelled:
 		p.form = nil
 		return p, nil

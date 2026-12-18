@@ -139,7 +139,7 @@ func TestMOpensAFreeMessageThatEnterSends(t *testing.T) {
 	}
 	_, cmd = p.Update(got)
 	require.NotNil(t, cmd)
-	assert.Equal(t, agents.AnswerMsg{Agent: blocked, Text: "use the bot"}, cmd())
+	assert.Equal(t, agents.AnswerMsg{Agent: blocked, Text: "use the bot\n"}, cmd(), "a message is submitted with a newline")
 	assert.False(t, p.Focused())
 }
 
@@ -180,6 +180,9 @@ func TestAnAgentThatIsNoLongerBlockedOffersNoAnswers(t *testing.T) {
 	assert.NotContains(t, view(p), "1  Yes")
 	assert.Nil(t, press(p, "1"))
 	assert.Nil(t, press(p, "m"))
+	assert.False(t, p.Focused(), "m opens no message form on an agent that is not blocked")
+	assert.NotContains(t, helpOf(p), "message")
+	assert.NotContains(t, view(p), "m  Message")
 }
 
 func TestScreenStatesAreShown(t *testing.T) {
@@ -205,18 +208,27 @@ func TestRouteIsTheWorkspaceAndTheName(t *testing.T) {
 }
 
 func TestOptions(t *testing.T) {
+	yes := []agentpage.Option{{"1", "Yes"}, {"2", "No"}}
 	for name, tc := range map[string]struct {
 		screen string
 		want   []agentpage.Option
 		above  string
 	}{
-		"claude dialog": {dialog, []agentpage.Option{{"1", "Yes"}, {"2", "Yes, and don't ask again for this workspace"}, {"3", "No, and tell Claude what to do differently (esc)"}}, "$ git push origin goal-status\nTo github.com:eleonorayaya/utena.git\n\n Allow git push to github.com?\n"},
-		"parens":        {"Pick\n1) a\n2) b\n", []agentpage.Option{{"1", "a"}, {"2", "b"}}, "Pick"},
-		"only four":     {"1. a\n2. b\n3. c\n4. d\n5. e\n", []agentpage.Option{{"1", "a"}, {"2", "b"}, {"3", "c"}, {"4", "d"}}, ""},
-		"gap stops":     {"1. a\n3. c\n", []agentpage.Option{{"1", "a"}}, ""},
-		"last list":     {"1. old\n2. old\nwork\n1. new\n2. newer\n", []agentpage.Option{{"1", "new"}, {"2", "newer"}}, "1. old\n2. old\nwork"},
-		"none":          {"Allow? (y/n)\n2. not a list\n", nil, "Allow? (y/n)\n2. not a list\n"},
-		"empty":         {"", nil, ""},
+		"claude dialog":                    {dialog, []agentpage.Option{{"1", "Yes"}, {"2", "Yes, and don't ask again for this workspace"}, {"3", "No, and tell Claude what to do differently (esc)"}}, "$ git push origin goal-status\nTo github.com:eleonorayaya/utena.git\n\n Allow git push to github.com?\n"},
+		"descriptions between the options": {"Which database?\n ❯ 1. Postgres\n     The default for servers\n   2. SQLite\n     One file\n   3. Other\n", []agentpage.Option{{"1", "Postgres"}, {"2", "SQLite"}, {"3", "Other"}}, "Which database?"},
+		"box prefix and suffix":            {"╭──╮\n│ Allow?       │\n│ ❯ 1. Yes     │\n│   2. No      │\n╰──╯\n", yes, "╭──╮\n│ Allow?       │"},
+		"non-breaking space":               {"❯ 1.\xc2\xa0Yes\n  2.\xc2\xa0No\n", yes, ""},
+		"ansi":                             {"\x1b[1mAllow?\x1b[m\n\x1b[36m❯ 1. Yes\x1b[m\n  \x1b[2m2. No\x1b[m\n", yes, "Allow?"},
+		"parens and angle marker":          {"Pick\n> 1) Yes\n  2) No\n", yes, "Pick"},
+		"only four":                        {"❯ 1. a\n  2. b\n  3. c\n  4. d\n  5. e\n", []agentpage.Option{{"1", "a"}, {"2", "b"}, {"3", "c"}, {"4", "d"}}, ""},
+		"a later numbered line does not replace the dialog": {"Allow?\n❯ 1. Yes\n  2. No\nnote: see step\n1. later\n", yes, "Allow?"},
+		"a later plain list does not replace the dialog":    {"❯ 1. Yes\n  2. No\n\nPlan:\n1. build\n2. test\n3. ship\n", yes, ""},
+		"plan text without a marker":                        {"Plan:\n1. build\n2. test\n3. ship\n", nil, "Plan:\n1. build\n2. test\n3. ship\n"},
+		"a gap in the numbers":                              {"❯ 1. a\n  3. c\n", nil, "❯ 1. a\n  3. c\n"},
+		"one answer is no dialog":                           {"❯ 1. Continue\n", nil, "❯ 1. Continue\n"},
+		"the last marked list":                              {"❯ 1. old\n  2. old\nwork\n❯ 1. new\n  2. newer\n", []agentpage.Option{{"1", "new"}, {"2", "newer"}}, "❯ 1. old\n  2. old\nwork"},
+		"none":                                              {"Allow? (y/n)\n2. not a list\n", nil, "Allow? (y/n)\n2. not a list\n"},
+		"empty":                                             {"", nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, above := agentpage.Options(tc.screen)

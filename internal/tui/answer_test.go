@@ -178,7 +178,7 @@ func TestMSendsAFreeMessageWhenTheDialogHasNoNumbers(t *testing.T) {
 	send(m, "m")
 	send(m, "y")
 	drain(m, send(m, "enter"))
-	assert.Equal(t, []string{"ws-a.impl y"}, fake.Sent())
+	assert.Equal(t, []string{"ws-a.impl y\n"}, fake.Sent())
 }
 
 func TestEscLeavesTheAgentPage(t *testing.T) {
@@ -187,4 +187,18 @@ func TestEscLeavesTheAgentPage(t *testing.T) {
 	openBlocked(t, m)
 	drain(m, send(m, "esc"))
 	assert.Len(t, m.pages, 1)
+}
+
+func TestAFocusedInputGetsEveryKeyEvenWhileThePaneHasTheCursor(t *testing.T) {
+	m := answerModel(tuitest.NewFakeAgents())
+	send(m, "g")
+	send(m, "a")
+	require.True(t, m.pane.Focused())
+	p := &typing{}
+	_, _ = m.Update(common.PushMsg{Page: p})
+	for _, k := range []string{"j", "k", "esc", "g", "a"} {
+		send(m, k)
+	}
+	assert.Equal(t, []string{"j", "k", "esc", "g", "a"}, p.got)
+	assert.True(t, m.pane.Focused(), "the pane keeps the cursor for when the input closes")
 }
