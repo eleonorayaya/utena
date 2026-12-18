@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/today"
@@ -27,6 +28,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -1039,4 +1041,17 @@ func TestThePaneIsOnTheLeftOfThePageAndThePanelOnTheRight(t *testing.T) {
 		assert.Contains(t, r, "│", r)
 	}
 	assert.Equal(t, "b back   [ older   tab switch side   f fullscreen   esc close   ? more", strings.TrimSpace(got[23]))
+}
+
+func TestTheDiffPageInThePanelClosesOnEscAndBDoesNotPopThePageBeside(t *testing.T) {
+	base := &testPage{}
+	m := sized(New(Options{Root: root(base)}), 160, 24)
+	deliver(m, func() tea.Msg { return common.ShowPanelMsg{Page: diffpage.New("t1", &diff.Store{}, m.theme)} })
+	require.NotNil(t, m.panel)
+	assert.Equal(t, "Diff t1", m.title())
+	send(m, "b")
+	assert.NotNil(t, m.panel, "b is not a back key of the diff page")
+	send(m, "esc")
+	assert.Nil(t, m.panel)
+	assert.Len(t, m.pages, 1)
 }

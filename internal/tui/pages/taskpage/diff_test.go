@@ -39,15 +39,17 @@ func hasDiffKey(page common.Page) bool {
 	return false
 }
 
-func TestDOpensTheDiffOfATaskWithDiffArtifacts(t *testing.T) {
+func TestDOpensTheDiffInTheSidePanelOfATaskWithDiffArtifacts(t *testing.T) {
 	page := withArtifacts(tuitest.Version{Name: "diff-utena", Body: "x", ContentType: diff.ContentType})
 	assert.True(t, hasDiffKey(page))
 	_, cmd := page.Update(tuitest.Key('d'))
 	require.NotNil(t, cmd)
-	assert.Equal(t, common.OpenMsg{Route: "diff", ID: "t1"}, cmd())
+	msg, ok := cmd().(common.ShowPanelMsg)
+	require.True(t, ok)
+	assert.Equal(t, "Diff t1", msg.Page.Title())
 }
 
-func TestTheDiffArtifactsAreNotListedAndOneDiffRowOpensTheDiffPage(t *testing.T) {
+func TestTheDiffArtifactsAreNotListedAndOneDiffRowOpensTheDiffInThePanel(t *testing.T) {
 	page := withArtifacts(tuitest.Version{Name: "plan.md", Body: "x", ContentType: "text/markdown"}, tuitest.Version{Name: "diff-utena", Body: "x", ContentType: diff.ContentType}, tuitest.Version{Name: "diff-rex", Body: "x", ContentType: diff.ContentType})
 	got := ansi.Strip(page.View())
 	assert.NotContains(t, got, "diff-utena")
@@ -58,7 +60,9 @@ func TestTheDiffArtifactsAreNotListedAndOneDiffRowOpensTheDiffPage(t *testing.T)
 	assert.Regexp(t, "(?m)^▸ Diff", ansi.Strip(page.View()))
 	_, cmd := page.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.NotNil(t, cmd)
-	assert.Equal(t, common.OpenMsg{Route: "diff", ID: "t1"}, cmd())
+	msg, ok := cmd().(common.ShowPanelMsg)
+	require.True(t, ok)
+	assert.Equal(t, "Diff t1", msg.Page.Title())
 }
 
 func TestTheDiffRowShowsTheLinesAddedAndRemoved(t *testing.T) {

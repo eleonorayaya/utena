@@ -14,7 +14,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/pages/agentpage"
-	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/today"
@@ -63,9 +62,6 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, service *w
 			},
 			"agent": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 				return agentpage.FromRoute(id, s.Agents, t)
-			},
-			"diff": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-				return diffpage.New(id, s.Diff, t)
 			},
 			"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 				return taskpage.New(id, s.Work, s.Artifacts, s.Comments, s.Diff, t)
