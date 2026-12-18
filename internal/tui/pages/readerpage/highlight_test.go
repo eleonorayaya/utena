@@ -90,8 +90,8 @@ func TestMarkdownStyleFollowsTheThemeRoles(t *testing.T) {
 		"dark":  theme.New(config.Theme{}, true, false),
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := shown(t, th, "# Title\n\n## Sub\n\nbody text with a [link](https://example.com).\n")
-			for _, role := range []theme.Role{theme.RoleHeading, theme.RoleLink, theme.RoleText} {
+			got := shown(t, th, "# Title\n\n## Sub\n\nbody text with a [link](https://example.com) and ![alt](https://example.com/a.png).\n")
+			for _, role := range []theme.Role{theme.RoleHeading, theme.RoleLink, theme.RoleText, theme.RoleTextFaint} {
 				assert.Contains(t, got, sgr(th, role), "role %s", role)
 			}
 			assert.NotContains(t, got, "48;", "no heading block")
@@ -114,4 +114,12 @@ func TestFencesInListsAndQuotesHighlight(t *testing.T) {
 	}
 	got := shown(t, th, "- item\n\n  ```\n  package main\n  ```\n")
 	assert.NotContains(t, got, sgr(th, theme.RoleMark))
+}
+
+func TestIndentedFenceInsideACodeBlockDoesNotCloseIt(t *testing.T) {
+	th := theme.New(config.Theme{}, false, false)
+	got := shown(t, th, "```md\n    ```\n```\n\nafter the block `inline`\n\n```go\npackage main\n```\n")
+	assert.Contains(t, got, sgr(th, theme.RoleMark), "the later go fence still highlights")
+	assert.Contains(t, got, "after the block")
+	assert.Contains(t, got, sgr(th, theme.RoleCode)+";48", "text after the block is a paragraph with inline code")
 }

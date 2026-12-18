@@ -50,6 +50,8 @@ func styleConfig(t *theme.Theme) ansi.StyleConfig {
 	cfg.Link.Underline = &on
 	cfg.LinkText.Color = hex(t, theme.RoleLink)
 	cfg.LinkText.Bold = &on
+	cfg.Image.Color = hex(t, theme.RoleLink)
+	cfg.ImageText.Color = hex(t, theme.RoleTextFaint)
 	cfg.HorizontalRule.Color = hex(t, theme.RoleTextFaint)
 	cfg.Code.Color = hex(t, theme.RoleCode)
 	cfg.Code.BackgroundColor = hex(t, theme.RoleBgRaised)
@@ -105,10 +107,14 @@ func styleConfig(t *theme.Theme) ansi.StyleConfig {
 func plainUnknown(md string) string {
 	lines := strings.Split(md, "\n")
 	var mark byte
-	var size int
+	var size, openLead, openIndent int
 	for i, line := range lines {
 		lead := containerPrefix(line)
-		body := strings.TrimLeft(line[lead:], " ")
+		if mark != 0 && openLead == 0 {
+			lead = 0
+		}
+		indent := len(line[lead:]) - len(strings.TrimLeft(line[lead:], " "))
+		body := line[lead+indent:]
 		if len(body) < 3 || (body[0] != '`' && body[0] != '~') {
 			continue
 		}
@@ -118,7 +124,7 @@ func plainUnknown(md string) string {
 		}
 		rest := strings.TrimSpace(body[n:])
 		if mark != 0 {
-			if body[0] == mark && n >= size && rest == "" {
+			if body[0] == mark && n >= size && rest == "" && indent <= openIndent+3 {
 				mark = 0
 			}
 			continue
@@ -126,13 +132,13 @@ func plainUnknown(md string) string {
 		if body[0] == '`' && strings.Contains(rest, "`") {
 			continue
 		}
-		mark, size = body[0], n
+		mark, size, openLead, openIndent = body[0], n, lead, indent
 		lang, _, _ := strings.Cut(rest, " ")
 		lang = strings.Trim(lang, "{}.")
 		if lang == "" || lexers.Get(lang) == nil {
 			lang = plainLanguage
 		}
-		lines[i] = line[:len(line)-len(body)+n] + lang
+		lines[i] = line[:lead+indent+n] + lang
 	}
 	return strings.Join(lines, "\n")
 }
