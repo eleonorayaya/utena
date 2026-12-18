@@ -47,7 +47,7 @@ func TestService_AddsAndGetsAHost(t *testing.T) {
 	assert.Equal(t, created, got)
 }
 
-func TestService_ListsInByteOrderOfName(t *testing.T) {
+func TestStore_Service_ListsInByteOrderOfName(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
@@ -76,7 +76,7 @@ func TestService_ListsNothingAsAnEmptyList(t *testing.T) {
 	assert.Empty(t, hosts)
 }
 
-func TestService_RefusesADuplicateName(t *testing.T) {
+func TestStore_Service_RefusesADuplicateName(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()
@@ -154,7 +154,7 @@ func TestService_DeletesAHostAndReportsAnUnknownOne(t *testing.T) {
 	assert.Equal(t, apperror.Invalid, category(t, err))
 }
 
-func TestService_RefusesToDeleteAHostWithAWorkspace(t *testing.T) {
+func TestStore_Service_RefusesToDeleteAHostWithAWorkspace(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	ctx := context.Background()

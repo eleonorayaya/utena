@@ -104,7 +104,7 @@ func TestArtifact_AddingANameAgainAddsAVersionAndBothStayReadable(t *testing.T) 
 	assert.Len(t, shown.Versions, 2)
 }
 
-func TestArtifact_VersionNumbersAreNeverReusedAfterARemove(t *testing.T) {
+func TestStore_Artifact_VersionNumbersAreNeverReusedAfterARemove(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
@@ -121,7 +121,7 @@ func TestArtifact_VersionNumbersAreNeverReusedAfterARemove(t *testing.T) {
 	assert.Len(t, r.objects.Keys(), 1)
 }
 
-func TestArtifact_ConcurrentAddsOfOneNameGetDistinctNumbers(t *testing.T) {
+func TestStore_Artifact_ConcurrentAddsOfOneNameGetDistinctNumbers(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	const n = 6
@@ -167,7 +167,7 @@ type zeros struct{}
 
 func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
-func TestArtifact_AFailedPutLeavesNoRow(t *testing.T) {
+func TestStore_Artifact_AFailedPutLeavesNoRow(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.objects.FailPut(errors.New("bucket down"))
