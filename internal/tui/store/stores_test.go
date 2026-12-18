@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/store"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -17,8 +18,8 @@ import (
 var down = tuitest.ClosedPortError()
 
 func build(w *tuitest.FakeWork, a *tuitest.FakeArtifacts) store.Stores {
-	ws, as, ps := work.New(w), artifacts.New(a), projects.New(tuitest.NewFakeProjects("ut"))
-	return store.Stores{Work: &ws, Artifacts: &as, Projects: &ps}
+	ws, as, ps, gs := work.New(w), artifacts.New(a), projects.New(tuitest.NewFakeProjects("ut")), agents.New(tuitest.NewFakeAgents())
+	return store.Stores{Work: &ws, Artifacts: &as, Projects: &ps, Agents: &gs}
 }
 
 func TestStoresReportTheFirstErrorOfflineAndTheLatestGoodRead(t *testing.T) {
@@ -72,5 +73,24 @@ func TestAFailedProjectsReadIsReportedAndRetriedAlone(t *testing.T) {
 	require.IsType(t, projects.Listed{}, msg)
 	assert.Empty(t, w.Calls())
 	*st.Projects, _ = st.Projects.Update(msg)
+	assert.NoError(t, st.Err())
+}
+
+func TestAFailedAgentsReadIsReportedAndRetriedAlone(t *testing.T) {
+	w := tuitest.NewFakeWork(tuitest.Approvals(1))
+	fake := tuitest.NewFakeAgents()
+	st := build(w, tuitest.NewFakeArtifacts(nil))
+	*st.Agents = agents.New(fake)
+	*st.Agents, _ = st.Agents.Update(agents.Listed{Err: down})
+	assert.Error(t, st.Err())
+	assert.True(t, st.Offline())
+
+	cmd := st.Retry()
+	require.NotNil(t, cmd)
+	msg := cmd()
+	require.IsType(t, agents.Listed{}, msg)
+	assert.Empty(t, w.Calls())
+	assert.Equal(t, 1, fake.Calls())
+	*st.Agents, _ = st.Agents.Update(msg)
 	assert.NoError(t, st.Err())
 }

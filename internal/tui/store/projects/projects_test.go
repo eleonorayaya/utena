@@ -29,6 +29,21 @@ func TestAFailedReadKeepsTheNamesAndTheError(t *testing.T) {
 	assert.EqualError(t, s.Fetch().Err(), "down")
 }
 
+func TestAGoodReadSetsTheLastGoodTimeAndClearsTheErrorAndAFailedOneKeepsTheTime(t *testing.T) {
+	s, _ := projects.New(nil).Update(projects.Listed{Err: errors.New("down")})
+	assert.Error(t, s.Fetch().Err())
+	assert.True(t, s.Fetch().At().IsZero())
+
+	s, _ = s.Update(projects.Listed{Names: []string{"ut"}})
+	assert.NoError(t, s.Fetch().Err())
+	at := s.Fetch().At()
+	assert.False(t, at.IsZero())
+
+	s, _ = s.Update(projects.Listed{Err: errors.New("down again")})
+	assert.Error(t, s.Fetch().Err())
+	assert.Equal(t, at, s.Fetch().At())
+}
+
 func TestWithNoClientListDoesNothing(t *testing.T) {
 	s, cmd := projects.New(nil).List()
 	assert.Nil(t, cmd)

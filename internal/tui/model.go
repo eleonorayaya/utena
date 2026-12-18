@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/toast"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
 	"github.com/eleonorayaya/utena/internal/tui/store"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
@@ -36,6 +37,8 @@ type Options struct {
 	Artifacts artifacts.Client
 	// Projects is the server of the projects store; with none, the store only applies the messages it is given.
 	Projects projects.Client
+	// Agents is the client of the agents store; with none, the store only applies the messages it is given.
+	Agents agents.Client
 	// Routes make the page for a common.OpenMsg, by route name, from the item's ID, the stores and the theme.
 	Routes map[string]func(id string, s *store.Stores, t *theme.Theme) common.Page
 }
@@ -62,8 +65,8 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	ws, as, ps := work.New(opts.Work), artifacts.New(opts.Artifacts), projects.New(opts.Projects)
-	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Projects: &ps}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	ws, as, ps, gs := work.New(opts.Work), artifacts.New(opts.Artifacts), projects.New(opts.Projects), agents.New(opts.Agents)
+	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Projects: &ps, Agents: &gs}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	m.retheme()
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root(m.stores, m.theme)}
@@ -93,7 +96,9 @@ func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 // Init asks the terminal for its background so auto themes pick light or dark, starts the work store, and runs the
 // root page's Init.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(tea.RequestBackgroundColor, m.stores.Work.Init(), m.page().Init())
+	var agentsCmd tea.Cmd
+	*m.stores.Agents, agentsCmd = m.stores.Agents.Init()
+	return tea.Batch(tea.RequestBackgroundColor, m.stores.Work.Init(), agentsCmd, m.page().Init())
 }
 
 // Update gives the stores their messages (a key press also clears the toasts; a failed approve becomes one),
@@ -122,6 +127,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pages[len(m.pages)-1] = p
 			return m, tea.Batch(cmd, pcmd)
 		}
+		return m, cmd
+	case agents.Listed, agents.Polled:
+		var cmd tea.Cmd
+		*m.stores.Agents, cmd = m.stores.Agents.Update(msg)
 		return m, cmd
 	case work.SendBackMsg:
 		var cmd tea.Cmd
@@ -158,9 +167,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case projects.Listed:
 		*m.stores.Projects, _ = m.stores.Projects.Update(msg)
-		if msg.Err != nil {
-			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not read the projects", Err: msg.Err})
-		}
 		return m, nil
 	case toasts.Toast:
 		var cmd tea.Cmd

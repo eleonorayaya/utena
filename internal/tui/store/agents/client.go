@@ -10,6 +10,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
+// Agent is one agent of a workspace as the TUI shows it. State is the Rex state of its pane (idle, blocked, error,
+// stuck, unknown or stopped); Question is what a blocked agent asks, empty otherwise.
 type Agent struct {
 	Workspace string
 	Name      string
@@ -18,10 +20,14 @@ type Agent struct {
 	Question  string
 }
 
+// Client is what the store needs from the server and Rex. NewClient is the real one; tests use tuitest.FakeAgents.
 type Client interface {
+	// List reads the agents of the running workspaces. When some workspaces cannot be read it returns the agents of the
+	// others with the error.
 	List(ctx context.Context) ([]Agent, error)
 }
 
+// Lister is the workspace service as the client uses it: which workspaces run, and one workspace's agents.
 type Lister interface {
 	List(ctx context.Context, host string) ([]workspace.Entry, error)
 	ListAgents(ctx context.Context, server, ws string) ([]workspace.AgentEntry, error)
@@ -32,6 +38,8 @@ type real struct {
 	lister Lister
 }
 
+// NewClient is the Client for the server's workspaces: it skips the stopped ones and reads the running ones in
+// parallel.
 func NewClient(c *api.Client, l Lister) Client { return real{api: c, lister: l} }
 
 func (r real) List(ctx context.Context) ([]Agent, error) {

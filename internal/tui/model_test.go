@@ -472,13 +472,6 @@ func TestAToastShowsAboveTheKeyBarUntilTheNextKey(t *testing.T) {
 	assert.Contains(t, m.pages[0].(*testPage).got, "j", "the key still reaches the page")
 }
 
-func TestAFailedProjectsReadShowsAToast(t *testing.T) {
-	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
-	_, _ = m.Update(projects.Listed{Err: errors.New("no host")})
-	ls := lines(m)
-	assert.Equal(t, "Could not read the projects: no host", strings.TrimSpace(ls[len(ls)-2]))
-}
-
 func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
 	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))

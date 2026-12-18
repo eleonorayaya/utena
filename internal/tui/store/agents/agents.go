@@ -1,3 +1,6 @@
+// Package agents is the store of agents: the list of every running workspace's agents with their state and what a
+// blocked one asks, and how its reads went. It imports store/fetch and its own client, nothing else from
+// internal/tui.
 package agents
 
 import (
@@ -5,62 +8,62 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/eleonorayaya/utena/internal/tui/store/fetch"
 )
 
+// PollEvery is the time between refreshes.
 const PollEvery = 5 * time.Second
 
+// Listed answers Refresh: the agents that could be read, and why the rest could not.
 type Listed struct {
 	Agents []Agent
 	Err    error
-	seq    uint64
 }
 
+// Polled is the tick of the poll.
 type Polled struct{}
 
+// Store holds the agents. It is a value owned by the frame; Refresh returns the new store and the command that
+// calls the client, and Update applies the answer.
 type Store struct {
-	client  Client
-	list    []Agent
-	loading bool
-	loaded  bool
-	at      time.Time
-	err     error
-	sent    uint64
-	applied uint64
+	client Client
+	list   []Agent
+	fetch  fetch.State
 }
 
+// New is an empty store that reads through c; with a nil c it only applies the messages it is given.
 func New(c Client) Store { return Store{client: c} }
 
+// Init starts the refreshes: one now, then one every PollEvery.
 func (s Store) Init() (Store, tea.Cmd) { return s.poll() }
 
+// Refresh reads the agents again: one call of the client.
 func (s Store) Refresh() (Store, tea.Cmd) {
 	if s.client == nil {
 		return s, nil
 	}
-	s.sent++
-	s.loading = true
-	seq, c := s.sent, s.client
+	c := s.client
 	return s, func() tea.Msg {
 		list, err := c.List(context.Background())
-		return Listed{Agents: list, Err: err, seq: seq}
+		return Listed{Agents: list, Err: err}
 	}
 }
 
+// Update applies the answers to the store's calls and ignores every other message. A failed read that still
+// returned agents keeps them, with the error.
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	switch msg := msg.(type) {
 	case Polled:
 		return s.poll()
 	case Listed:
-		if msg.seq < s.applied {
-			return s, nil
-		}
-		s.applied = msg.seq
-		s.loading = msg.seq < s.sent
-		s.err = msg.Err
-		if msg.Err == nil {
-			s.at = time.Now()
+		if msg.Err != nil {
+			s.fetch = s.fetch.Fail(msg.Err)
+		} else {
+			s.fetch = s.fetch.OK()
 		}
 		if msg.Err == nil || msg.Agents != nil {
-			s.list, s.loaded = msg.Agents, true
+			s.list = msg.Agents
 		}
 	}
 	return s, nil
@@ -74,12 +77,8 @@ func (s Store) poll() (Store, tea.Cmd) {
 	return s, tea.Batch(refresh, tea.Tick(PollEvery, func(time.Time) tea.Msg { return Polled{} }))
 }
 
+// Items are the agents of the last list, in the order the client gave them.
 func (s Store) Items() []Agent { return s.list }
 
-func (s Store) Loading() bool { return s.loading }
-
-func (s Store) Loaded() bool { return s.loaded }
-
-func (s Store) Refreshed() time.Time { return s.at }
-
-func (s Store) Err() error { return s.err }
+// Fetch is how the reads went: the last error and the last good time.
+func (s Store) Fetch() fetch.State { return s.fetch }
