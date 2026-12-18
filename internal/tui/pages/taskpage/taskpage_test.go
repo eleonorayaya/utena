@@ -294,3 +294,14 @@ func TestTheKeyBarOffersApproveOnlyOnATaskAwaitingMe(t *testing.T) {
 		assert.Equal(t, want, slices.Contains(names, "approve"), id)
 	}
 }
+
+func TestTheTitleIsTheGoalTitleThenTheTaskTitle(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	title := func(id string) string {
+		return taskpage.New(id, &s, &artifacts.Store{}, &comments.Store{}, tuitest.PlainTheme()).Title()
+	}
+	assert.Equal(t, "First goal › Test it", title("t2"))
+	assert.Equal(t, "nope", title("nope"), "a task not in the store")
+	orphan, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{{ID: "t9", Type: "task", Title: "Alone"}}}})
+	assert.Equal(t, "Alone", taskpage.New("t9", &orphan, &artifacts.Store{}, &comments.Store{}, tuitest.PlainTheme()).Title())
+}

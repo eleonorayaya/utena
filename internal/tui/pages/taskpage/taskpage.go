@@ -47,7 +47,26 @@ func New(id string, w *work.Store, a *artifacts.Store, c *comments.Store, t *the
 	return &Page{keys: defaultKeys(), view: viewport.New(), id: id, work: w, art: a, cmts: c, theme: t}
 }
 
-func (p *Page) Title() string { return "Task " + p.id }
+// Title is the breadcrumb "Goal title › Task title"; the task's title alone when it has no goal in the store, and
+// its ID while the task is not in the store.
+func (p *Page) Title() string {
+	items := p.work.Items()
+	find := func(id string) (api.WorkItem, bool) {
+		i := slices.IndexFunc(items, func(it api.WorkItem) bool { return it.ID == id })
+		if i < 0 || items[i].Title == "" {
+			return api.WorkItem{}, false
+		}
+		return items[i], true
+	}
+	task, ok := find(p.id)
+	if !ok {
+		return p.id
+	}
+	if goal, ok := find(task.Parent); ok {
+		return goal.Title + " › " + task.Title
+	}
+	return task.Title
+}
 
 func (p *Page) Keys() keymap.KeyMap {
 	if p.form != nil {

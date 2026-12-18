@@ -184,3 +184,9 @@ func TestTheGoalPageSaysWhileAnAgentIsBeingStartedForIt(t *testing.T) {
 		assert.Equal(t, want, strings.Contains(ansi.Strip(p.View()), "Starting an agent"), goal)
 	}
 }
+
+func TestTheTitleIsTheGoalsTitleNotItsID(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	assert.Equal(t, "First goal", goalpage.New("g1", &s, &agents.Store{}, "", tuitest.PlainTheme()).Title())
+	assert.Equal(t, "nope", goalpage.New("nope", &s, &agents.Store{}, "", tuitest.PlainTheme()).Title(), "a goal not in the store")
+}

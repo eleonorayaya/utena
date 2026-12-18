@@ -38,7 +38,7 @@ func New(id string, d *diff.Store, t *theme.Theme) *Page {
 	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, view: viewport.New()}
 }
 
-func (p *Page) Title() string { return "Diff " + p.id }
+func (p *Page) Title() string { return "Diff" }
 
 func (p *Page) Keys() keymap.KeyMap {
 	k := []key.Binding{p.keys.Next, p.keys.Prev, p.keys.Back}

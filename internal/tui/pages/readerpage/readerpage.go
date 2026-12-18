@@ -47,7 +47,7 @@ func New(item, name string, a *artifacts.Store, c *comments.Store, t *theme.Them
 	return &Page{keys: defaultKeys(), art: a, cmts: c, theme: t, item: item, name: name, view: viewport.New()}
 }
 
-func (p *Page) Title() string { return p.item + " " + p.name }
+func (p *Page) Title() string { return p.name }
 
 func (p *Page) Keys() keymap.KeyMap {
 	if p.lineMode {
