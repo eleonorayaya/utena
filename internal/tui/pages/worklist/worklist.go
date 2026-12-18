@@ -1,4 +1,4 @@
-// Package worklist is the page the TUI starts on: the open goals, each with its tasks under it.
+// Package worklist is the page the TUI starts on: the open goals, with their tasks under them when shown (hidden at first).
 package worklist
 
 import (
@@ -26,6 +26,7 @@ type Page struct {
 	projects *projects.Store
 	theme    *theme.Theme
 	sel      string
+	tasks    bool // whether the tasks under each goal are listed
 	width    int
 	height   int
 }
@@ -38,11 +39,11 @@ func New(w *work.Store, ps *projects.Store, t *theme.Theme) *Page {
 func (p *Page) Title() string { return "Work" }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Needs, p.keys.NewGoal}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Needs, p.keys.NewGoal, p.keys.Tasks}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
-// rows are the open goals, each followed by its open tasks.
+// rows are the open goals, each followed by its open tasks when p.tasks is set.
 func (p *Page) rows() []api.WorkItem {
 	var out []api.WorkItem
 	for _, g := range p.work.Items() {
@@ -50,6 +51,9 @@ func (p *Page) rows() []api.WorkItem {
 			continue
 		}
 		out = append(out, g)
+		if !p.tasks {
+			continue
+		}
 		for _, it := range p.work.Items() {
 			if it.Parent == g.ID && it.Status != "closed" {
 				out = append(out, it)
@@ -101,6 +105,8 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.sel = r[min(i+1, len(r)-1)].ID
 		case key.Matches(msg, p.keys.Up):
 			p.sel = r[max(i-1, 0)].ID
+		case key.Matches(msg, p.keys.Tasks):
+			p.tasks = !p.tasks
 		case key.Matches(msg, p.keys.Open):
 			it := r[i]
 			return p, func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }

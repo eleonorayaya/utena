@@ -252,6 +252,7 @@ func TestNeedsYouOpensFromTheListEnterOpensTheTaskAndEscComesBack(t *testing.T) 
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
 		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1", Done: true, Approver: "owner", Description: "Built."},
 	}}})
+	send(m, ".")
 	send(m, "j")
 	assert.Contains(t, ansi.Strip(m.render()), "n needs you")
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
