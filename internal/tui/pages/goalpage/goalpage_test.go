@@ -1,6 +1,7 @@
 package goalpage_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,6 +23,7 @@ func items() []api.WorkItem {
 		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1"},
 		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1"},
 		{ID: "t3", Type: "task", Status: "open", Title: "Other goal's task", Parent: "g2"},
+		{ID: "t4", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t1", "t2"}},
 	}
 }
 
@@ -54,12 +56,26 @@ func TestGoalPageGolden(t *testing.T) {
 	tuitest.Golden(t, "goal", host(tuitest.Theme(), "g1", nil), tea.WindowSizeMsg{Width: 80, Height: 12}, tuitest.Key('j'))
 }
 
+func selected(s string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(l, "▸ ") {
+			return l
+		}
+	}
+	return ""
+}
+
 func TestJAndKMoveOverTheTasksAndStopAtTheEnds(t *testing.T) {
 	got, _ := text(t, "g1", tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'))
-	assert.Contains(t, got, "▸ Test it")
+	assert.Contains(t, selected(got), "Ship it")
 	got, _ = text(t, "g1", tuitest.Key('j'), tuitest.Key('k'), tuitest.Key('k'))
-	assert.Contains(t, got, "▸ Build it")
+	assert.Contains(t, selected(got), "Build it")
 	assert.NotContains(t, got, "Other goal's task")
+}
+
+func TestATaskNamesWhatItWaitsOn(t *testing.T) {
+	got, _ := text(t, "g1")
+	assert.Contains(t, got, "waits on t1, t2")
 }
 
 func TestEnterAsksTheFrameToOpenTheSelectedTask(t *testing.T) {

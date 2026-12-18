@@ -11,6 +11,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
@@ -40,7 +41,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
-// goal is the goal and its tasks in store order; ok is false when the store has no such goal.
+// goal is the goal and its tasks, blockers first; ok is false when the store has no such goal.
 func (p *Page) goal() (g api.WorkItem, tasks []api.WorkItem, ok bool) {
 	for _, it := range p.work.Items() {
 		switch {
@@ -50,12 +51,12 @@ func (p *Page) goal() (g api.WorkItem, tasks []api.WorkItem, ok bool) {
 			tasks = append(tasks, it)
 		}
 	}
-	return g, tasks, ok
+	return g, graph.Order(tasks), ok
 }
 
 // cursor is the index of the selected task; the first when the selected task is gone.
 func (p *Page) cursor(tasks []api.WorkItem) int {
-	return max(slices.IndexFunc(tasks, func(it api.WorkItem) bool { return it.ID == p.sel }), 0)
+	return max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return t.ID == p.sel }), 0)
 }
 
 func (p *Page) Focused() bool { return false }
@@ -111,14 +112,8 @@ func (p *Page) View() string {
 	if len(tasks) == 0 {
 		out = append(out, t.Fg(theme.RoleTextMuted).Render("No tasks."))
 	}
-	i := p.cursor(tasks)
-	for j, it := range tasks {
-		mark, title := "  ", t.Fg(theme.RoleText)
-		if j == i {
-			mark, title = "▸ ", t.Bold(theme.RoleTextStrong)
-		}
-		line := layout.Spread(mark+title.Render(it.Title), t.Fg(theme.RoleTextMuted).Render(it.Status), p.width)
-		out = append(out, line)
+	if len(tasks) > 0 {
+		out = append(out, graph.Draw(t, tasks, tasks[p.cursor(tasks)].ID, p.width))
 	}
 	return strings.Join(out, "\n")
 }
