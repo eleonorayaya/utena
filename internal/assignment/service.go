@@ -40,13 +40,29 @@ type Roster interface {
 
 var _ Roster = (*roster.Service)(nil)
 
+type Projects interface {
+	Named(ctx context.Context, name string) (model.Project, error)
+	ByIDs(ctx context.Context, ids []string) (map[string]model.Project, error)
+	Find(ctx context.Context, host model.Host, name string) (model.Project, error)
+}
+
+type People interface {
+	Seen(ctx context.Context, name, subject string) error
+	Known(ctx context.Context, name string) (bool, error)
+}
+
+var (
+	_ Projects = (*project.Service)(nil)
+	_ People   = (*person.Service)(nil)
+)
+
 type Service struct {
 	store    Assignments
 	hosts    *host.Service
 	roster   Roster
-	projects *project.Service
+	projects Projects
 	work     *work.Client
-	people   *person.Service
+	people   People
 	grants   grant.Grants
 	checker  *grant.Checker
 	logger   *slog.Logger
@@ -65,7 +81,7 @@ func (s *Service) WithArtifacts(a ArtifactLister) *Service {
 	return s
 }
 
-func NewService(store Assignments, hosts *host.Service, rosters Roster, projects *project.Service, work *work.Client, people *person.Service, grants grant.Grants, checker *grant.Checker) *Service {
+func NewService(store Assignments, hosts *host.Service, rosters Roster, projects Projects, work *work.Client, people People, grants grant.Grants, checker *grant.Checker) *Service {
 	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants, checker: checker, logger: slog.Default()}
 }
 
