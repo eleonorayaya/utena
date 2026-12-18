@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -82,4 +83,63 @@ func TestPlainThemeHasNoColour(t *testing.T) {
 func TestHighlightedMarkdownGolden(t *testing.T) {
 	r, _ := openIn(t, tuitest.Theme(), 80, 40, "doc.md", tuitest.Version{Name: "doc.md", Body: highlighted})
 	tuitest.Golden(t, "highlight", &tuitest.Host{Theme: tuitest.Theme(), Draw: func(*theme.Theme) string { return r.page.View() }})
+}
+
+func TestMarkdownStyleFollowsTheThemeRoles(t *testing.T) {
+	for name, th := range map[string]*theme.Theme{
+		"light": theme.New(config.Theme{}, false, false),
+		"dark":  theme.New(config.Theme{}, true, false),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := shown(t, th, "# Title\n\n## Sub\n\nbody text with a [link](https://example.com) and ![alt](https://example.com/a.png).\n")
+			for _, role := range []theme.Role{theme.RoleHeading, theme.RoleLink, theme.RoleText, theme.RoleTextFaint} {
+				assert.Contains(t, got, sgr(th, role), "role %s", role)
+			}
+			assert.NotContains(t, got, "48;", "no heading block")
+			assert.NotContains(t, got, "38;5;", "no built-in 256-colour")
+		})
+	}
+}
+
+func TestFencesHighlightWhereverTheySit(t *testing.T) {
+	th := theme.New(config.Theme{}, false, false)
+	const after = "\n\n**after**\n"
+	for name, tc := range map[string]struct {
+		body      string
+		highlight bool
+		shows     []string
+	}{
+		"braces":              {"```{.go}\npackage main\n```" + after, true, nil},
+		"list":                {"- item\n\n  ```go\n  package main\n  ```" + after, true, nil},
+		"numbered":            {"1. item\n\n   ```go\n   package main\n   ```" + after, true, nil},
+		"quote":               {"> ```go\n> package main\n> ```" + after, true, nil},
+		"quote in list":       {"- item\n\n  > ```go\n  > package main\n  > ```" + after, true, nil},
+		"tildes":              {"~~~go\npackage main\n~~~" + after, true, nil},
+		"longer closing":      {"```go\npackage main\n`````" + after, true, nil},
+		"unclosed":            {"```go\npackage main\n", true, nil},
+		"unclosed no lang":    {"```\nfunc main() {}\n", false, []string{"func main"}},
+		"indented fence line": {"```md\n    ```\n```" + after + "\n```go\npackage main\n```\n", true, nil},
+		"indented opener":     {"   ```go\npackage main\n      ```\nstill code\n   ```" + after, true, []string{"still code"}},
+		"marker line opener":  {"- ```go\n  package main\n  - ```\n  still code\n  ```" + after, true, []string{"still code"}},
+		"quote opener":        {"> ```go\n> package main\n> > ```\n> still code\n> ```" + after, true, []string{"still code"}},
+		"no language in list": {"- item\n\n  ```\n  package main\n  ```" + after, false, nil},
+		"definition list":     {"Term\n: ```go\n  package main\n  ```" + after, true, nil},
+		"unknown language":    {"~~~nosuchlang\npackage main\n~~~" + after, false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := shown(t, th, tc.body)
+			assert.Equal(t, tc.highlight, strings.Contains(raw, sgr(th, theme.RoleMark)))
+			got := ansi.Strip(raw)
+			assert.NotContains(t, got, "text\n")
+			assert.NotContains(t, got, "```text")
+			assert.NotContains(t, got, "~~~text")
+			for _, s := range tc.shows {
+				assert.Contains(t, got, s)
+			}
+			if strings.Contains(tc.body, "**after**") {
+				assert.Contains(t, got, "after")
+				assert.NotContains(t, got, "**after**", "the text after the block is a paragraph")
+			}
+		})
+	}
 }

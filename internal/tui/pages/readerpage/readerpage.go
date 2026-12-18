@@ -204,7 +204,7 @@ func (p *Page) renderer() (*glamour.TermRenderer, error) {
 	return p.rend, nil
 }
 
-// render draws markdown with glamour's built-in style for the theme's mode; images and HTML stay off.
+// render draws markdown in the theme's roles; images and HTML stay off.
 func (p *Page) render(md string) string {
 	r, err := p.renderer()
 	if err != nil {
