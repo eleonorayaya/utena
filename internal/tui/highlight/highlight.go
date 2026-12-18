@@ -5,6 +5,7 @@ package highlight
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	"charm.land/glamour/v2/ansi"
 	"github.com/alecthomas/chroma/v2"
@@ -101,11 +102,25 @@ type Span struct {
 	Italic bool
 }
 
+// lexerOf caches the lexer of each file name: matching a name walks the globs of every lexer, which costs more than
+// lexing a line.
+var lexerOf sync.Map // file name → chroma.Lexer, nil when there is none
+
+func lexer(file string) chroma.Lexer {
+	if v, ok := lexerOf.Load(file); ok {
+		lx, _ := v.(chroma.Lexer)
+		return lx
+	}
+	lx := lexers.Match(file)
+	lexerOf.Store(file, lx)
+	return lx
+}
+
 // Line cuts one line of the file into spans by the lexer for the file's name. A line is lexed on its own, so a
 // token that continues from the line before (a block comment) is not seen. A file with no lexer is one span of text.
 func Line(file, text string) []Span {
 	plain := []Span{{Text: text, Role: theme.RoleText}}
-	lx := lexers.Match(file)
+	lx := lexer(file)
 	if lx == nil || text == "" {
 		return plain
 	}
