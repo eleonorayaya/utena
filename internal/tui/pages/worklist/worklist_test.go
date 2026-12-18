@@ -70,28 +70,34 @@ func text(t *testing.T, s *work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
 
 func TestWorkListGolden(t *testing.T) {
 	h, _ := host(tuitest.Theme(), storeWith(api.WorkListResponse{Items: items()}, nil), nil)
-	tuitest.Golden(t, "goals-and-tasks", h, tea.WindowSizeMsg{Width: 80, Height: 8}, tuitest.Key('j'))
+	tuitest.Golden(t, "goals-and-tasks", h, tea.WindowSizeMsg{Width: 80, Height: 8}, tuitest.Key('.'), tuitest.Key('j'))
 }
 
-func TestClosedTasksAreNotListed(t *testing.T) {
-	got, _ := text(t, storeWith(api.WorkListResponse{Items: items()}, nil))
+func TestTasksAreHiddenUntilDotIsPressedAndClosedOnesStayHidden(t *testing.T) {
+	s := storeWith(api.WorkListResponse{Items: items()}, nil)
+	got, _ := text(t, s)
+	assert.Contains(t, got, "First goal")
+	assert.NotContains(t, got, "Build it")
+	got, _ = text(t, s, tuitest.Key('.'))
 	assert.Contains(t, got, "Build it")
 	assert.NotContains(t, got, "Done it")
+	got, _ = text(t, s, tuitest.Key('.'), tuitest.Key('.'))
+	assert.NotContains(t, got, "Build it")
 }
 
 func TestJAndKMoveTheSelectionAndStopAtTheEnds(t *testing.T) {
 	s := storeWith(api.WorkListResponse{Items: items()}, nil)
-	got, _ := text(t, s, tuitest.Key('j'), tuitest.Key('j'))
+	got, _ := text(t, s, tuitest.Key('.'), tuitest.Key('j'), tuitest.Key('j'))
 	assert.Contains(t, got, "▸   Test it")
 	got, _ = text(t, s, tuitest.Key('k'))
 	assert.Contains(t, got, "▸ First goal")
-	got, _ = text(t, s, tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'))
+	got, _ = text(t, s, tuitest.Key('.'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'))
 	assert.Contains(t, got, "▸ Second goal")
 }
 
 func TestEnterAsksTheFrameToOpenTheSelectedItemByRouteAndID(t *testing.T) {
 	s := storeWith(api.WorkListResponse{Items: items()}, nil)
-	_, sent := text(t, s, tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, sent := text(t, s, tuitest.Key('.'), tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "t1"}}, sent)
 }
 
