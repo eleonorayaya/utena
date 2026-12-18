@@ -179,3 +179,15 @@ func TestNOpensTheNewGoalDialogAndCreatedSelectsTheNewGoal(t *testing.T) {
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 	assert.Contains(t, ansi.Strip(m.View().Content), "▸ Second goal")
 }
+
+func TestAGoalArrivingAboveDoesNotMoveTheSelection(t *testing.T) {
+	s := storeWith(api.WorkListResponse{Items: items()}, nil)
+	p := worklist.New(s, &projects.Store{}, tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
+	p.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	p.Update(tuitest.Key('j'))
+	arrived := append([]api.WorkItem{{ID: "g0", Type: "goal", Status: "open", Title: "Arrived"}}, items()...)
+	*s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: arrived}})
+	p.Update(work.Listed{List: api.WorkListResponse{Items: arrived}})
+	assert.Contains(t, ansi.Strip(p.View()), "▸ Second goal")
+}

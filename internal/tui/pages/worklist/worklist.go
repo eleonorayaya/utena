@@ -87,6 +87,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.width, p.height = msg.Width, msg.Height
 	case work.Created:
 		p.sel = msg.ID
+	case work.Listed:
+		if r := p.rows(); msg.Err == nil && len(r) > 0 {
+			p.sel = r[p.cursor(r)].ID
+		}
 	case tea.KeyPressMsg:
 		if key.Matches(msg, p.keys.Needs) {
 			return p, func() tea.Msg { return common.OpenMsg{Route: "needs"} }

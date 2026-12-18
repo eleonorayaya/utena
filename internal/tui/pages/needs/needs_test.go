@@ -86,6 +86,31 @@ func TestTheSelectedRowStaysInViewWhateverTheRowsHeights(t *testing.T) {
 	assert.Contains(t, got, "  Goal 1\n", "a goal row takes one line, so more rows fit")
 }
 
+func TestANewArrivalIsMarkedAndTheSelectionStaysOnItsItemUntilTheNewOneIsSelected(t *testing.T) {
+	s := storeWith(items()[:3])
+	var page common.Page = needs.New(s, tuitest.PlainTheme())
+	send := func(m tea.Msg) { page, _ = page.Update(m) }
+	list := func(l []api.WorkItem) {
+		*s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+		send(work.Listed{List: api.WorkListResponse{Items: l}})
+	}
+	send(tea.WindowSizeMsg{Width: 80, Height: 8})
+	list(items()[:3])
+	send(tuitest.Key('j'))
+	assert.Equal(t, "  Build it\n  First goal\n▸ Test it\n  First goal", ansi.Strip(page.View()), "nothing is new on the first list")
+
+	arrival := api.WorkItem{ID: "t0", Type: "task", Status: "in_progress", Title: "Arrived", Parent: "g1", Done: true, Approver: "owner"}
+	list(append([]api.WorkItem{arrival}, items()[:3]...))
+	assert.Equal(t, "  Arrived  new\n  First goal\n  Build it\n  First goal\n▸ Test it\n  First goal", ansi.Strip(page.View()))
+
+	list(append([]api.WorkItem{arrival}, items()[:3]...))
+	assert.Contains(t, ansi.Strip(page.View()), "Arrived  new", "a refresh without change keeps the mark")
+
+	send(tuitest.Key('k'))
+	send(tuitest.Key('k'))
+	assert.Equal(t, "▸ Arrived\n  First goal\n  Build it\n  First goal\n  Test it\n  First goal", ansi.Strip(page.View()), "selecting it clears the mark")
+}
+
 func TestTheHeaderCountIsTheNumberOfRows(t *testing.T) {
 	assert.Equal(t, 2, work.NeedYou(*storeWith(items())))
 }
