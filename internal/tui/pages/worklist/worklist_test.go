@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -79,6 +80,43 @@ func TestEnterAsksTheFrameToOpenTheSelectedItemByRouteAndID(t *testing.T) {
 	s := storeWith(api.WorkListResponse{Items: items()}, nil)
 	_, sent := text(t, s, tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "t1"}}, sent)
+}
+
+func TestNOpensTheGoalFormAndSubmittingAsksTheFrameToCreateIt(t *testing.T) {
+	s := storeWith(api.WorkListResponse{Items: items()}, nil)
+	typed := func(str string) (out []tea.Msg) {
+		for _, r := range str {
+			out = append(out, tuitest.Key(r))
+		}
+		return out
+	}
+	tab := tea.KeyPressMsg{Code: tea.KeyTab}
+	msgs := append([]tea.Msg{tuitest.Key('N')}, typed("Ship it")...)
+	msgs = append(msgs, tab, tab, tab)
+	msgs = append(msgs, typed("ut")...)
+	msgs = append(msgs, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	// The host does not feed a command's message back, so the sent form is handed to the page as the frame would.
+	submitted := form.Submitted{Tag: "goal", Values: map[string]string{"title": "Ship it", "project": "ut"}}
+	got, sent := text(t, s, append(msgs, submitted)...)
+	assert.Contains(t, got, "▸ First goal")
+	require.Len(t, sent, 2)
+	assert.Equal(t, submitted.Values["title"], sent[0].(form.Submitted).Values["title"])
+	assert.Equal(t, work.CreateMsg{Req: api.NewWorkRequest{Title: "Ship it", Project: "ut"}}, sent[1])
+}
+
+func TestTheGoalFormShowsWhatIsMissingAndSendsNothing(t *testing.T) {
+	s := storeWith(api.WorkListResponse{Items: items()}, nil)
+	got, sent := text(t, s, tuitest.Key('N'), tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	assert.Contains(t, got, "a title is needed")
+	assert.Contains(t, got, "a project is needed")
+	assert.Empty(t, sent)
+}
+
+func TestCreatedSelectsTheNewGoal(t *testing.T) {
+	l := items()
+	s := storeWith(api.WorkListResponse{Items: l}, nil)
+	got, _ := text(t, s, work.Created{ID: "g3"})
+	assert.Contains(t, got, "▸ Second goal")
 }
 
 func TestLongListScrollsToKeepTheSelectionInView(t *testing.T) {
