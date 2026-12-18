@@ -10,7 +10,7 @@ The rules a reviewer checks every PR against. Anything more specific belongs in 
 - Support a team of agents splitting a goal into tasks.
 - Let a person answer an approval question: approve, request changes or reject. Any answer closes the question and lets the work that waits go on; utena gives it no other meaning, and records the answer, its text and who sent it.
 - Let a person or a reviewer comment on lines of any version of a document attached to a work item, send the comments as one review (with or without sending the item back), and let the agent reply and resolve them. A comment stays with its lines as versions arrive, or is shown as outdated.
-- Let `utena tui` do what a person does with the CLI. Every change it makes asks for a confirm that shows the equivalent command.
+- Let `utena tui` do what a person does with the CLI. Only an irreversible action asks for a confirm, before it happens, and the confirm shows the equivalent command; a reversible one (create, edit, approve, send back) does not.
 
 ## How it's built
 
