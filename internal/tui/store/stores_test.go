@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"errors"
-	"net"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,7 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
-var down = &net.OpError{Op: "dial", Err: errors.New("refused")}
+var down = tuitest.ClosedPortError()
 
 func build(w *tuitest.FakeWork, a *tuitest.FakeArtifacts) store.Stores {
 	ws, as := work.New(w), artifacts.New(a)

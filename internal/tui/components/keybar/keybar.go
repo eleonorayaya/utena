@@ -1,6 +1,6 @@
 // Package keybar is the line of keys at the bottom: the short keys of the key maps it is given, each key in
 // text, its label muted, three spaces between. Disabled bindings are left out; a bar that does not fit ends in an
-// ellipsis. A status text, when there is one, sits at the right in the error colour.
+// ellipsis.
 package keybar
 
 import (

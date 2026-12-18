@@ -12,7 +12,6 @@ type GlobalKeys struct {
 	Help      key.Binding
 	HelpClose key.Binding
 	Quit      key.Binding
-	// Retry reads the work list again after an error.
 	Retry     key.Binding
 	ForceQuit key.Binding
 }

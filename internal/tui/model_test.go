@@ -2,8 +2,6 @@ package tui
 
 import (
 	"errors"
-	"fmt"
-	"net"
 	"regexp"
 	"slices"
 	"strconv"
@@ -495,8 +493,7 @@ func TestAFailedApproveIsAToastAndLeavesTheErrorLineAlone(t *testing.T) {
 func TestOfflineShowsAtTheRightOfTheKeyBarWithTheLastUpdateAndKeepsTheData(t *testing.T) {
 	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
 	needs(m, 3)
-	down := &net.OpError{Op: "dial", Err: errors.New("connection refused")}
-	_, _ = m.Update(work.Listed{Err: fmt.Errorf("call the utena server: %w", down)})
+	_, _ = m.Update(work.Listed{Err: tuitest.ClosedPortError()})
 	ls := lines(m)
 	bar := ls[len(ls)-1]
 	assert.Contains(t, bar, "? more")

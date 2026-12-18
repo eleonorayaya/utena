@@ -1,4 +1,3 @@
-// Package store holds the stores the frame owns, as one value the frame hands to the root page and the routes.
 package store
 
 import (
@@ -11,7 +10,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 )
 
-// Stores are the frame's stores. A page takes from it only the stores it reads, at construction.
 type Stores struct {
 	Work      *work.Store
 	Artifacts *artifacts.Store
@@ -21,7 +19,6 @@ func (s Stores) states() []fetch.State {
 	return []fetch.State{s.Work.Fetch(), s.Artifacts.Fetch()}
 }
 
-// Err is the first error among the stores' reads; nil when none failed.
 func (s Stores) Err() error {
 	for _, f := range s.states() {
 		if f.Err() != nil {
@@ -31,7 +28,6 @@ func (s Stores) Err() error {
 	return nil
 }
 
-// Offline reports whether any read could not reach the server.
 func (s Stores) Offline() bool {
 	for _, f := range s.states() {
 		if f.Offline() {
@@ -41,7 +37,6 @@ func (s Stores) Offline() bool {
 	return false
 }
 
-// Updated is the latest good read of any store; zero before the first.
 func (s Stores) Updated() time.Time {
 	var at time.Time
 	for _, f := range s.states() {
@@ -52,7 +47,6 @@ func (s Stores) Updated() time.Time {
 	return at
 }
 
-// Retry reads again in the stores whose last read failed, and in no other.
 func (s Stores) Retry() tea.Cmd {
 	var cmds []tea.Cmd
 	var cmd tea.Cmd
