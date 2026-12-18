@@ -1,6 +1,7 @@
 package header_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
+	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -38,9 +40,24 @@ func text(t *testing.T, title string, need, width int) string {
 	return ansi.Strip(h.Frame())
 }
 
-func TestHeaderGolden(t *testing.T) {
-	tuitest.Golden(t, "with-count", host(tuitest.Theme(), "Today", 5))
-	tuitest.GoldenAt(t, "long-location", 46, host(tuitest.Theme(), "A very long location that has to give way to the count", 12))
+func TestTheLocationIsOnTheLeftAndTheCountOnTheRightEdge(t *testing.T) {
+	got := text(t, "Today", 5, 80)
+	assert.Equal(t, 80, ansi.StringWidth(got))
+	assert.True(t, strings.HasPrefix(got, "Today "), got)
+	assert.True(t, strings.HasSuffix(got, "  ◆ 5 need you"), got)
+}
+
+func TestALongLocationIsCutWithAnEllipsisAndTheCountStaysWhole(t *testing.T) {
+	got := text(t, "A very long location that has to give way to the count", 12, 46)
+	assert.Equal(t, "A very long location that has t… ◆ 12 need you", got)
+}
+
+func TestTheLocationIsStrongAndTheCountIsTheNeedsYouCount(t *testing.T) {
+	th := tuitest.RoleTheme()
+	h, ok := tuitest.Run(t, host(th, "Today", 5), 80, 4).(*tuitest.Host)
+	require.True(t, ok)
+	tuitest.RequireBold(t, th, h.Frame(), theme.RoleTextStrong, "Today")
+	assert.Contains(t, h.Frame(), needsyou.Count(th, 5))
 }
 
 func TestTheCountIsWhatAwaitsTheCallerInTheWorkStore(t *testing.T) {

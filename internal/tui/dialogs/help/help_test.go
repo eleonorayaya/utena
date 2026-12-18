@@ -49,10 +49,25 @@ func host(th *theme.Theme, page keymap.KeyMap, warning string, sent *[]tea.Msg) 
 	}
 }
 
-func TestHelpGolden(t *testing.T) {
+func TestHelpListsThePageKeysThenTheGlobalKeysEachUnderItsHeading(t *testing.T) {
 	var acts []tea.Msg
-	tuitest.Golden(t, "sections", host(tuitest.Theme(), pageKeys(), "", &acts))
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), pageKeys(), "", &acts), 80, 20).(*tuitest.Host)
+	require.True(t, ok)
+	assert.Equal(t, "Keys\n\n  n       next\n  enter   open\n  a       approve\n\nEverywhere\n\n  ?       show or hide all keys\n  q       quit", ansi.Strip(h.Frame()))
 	assert.Empty(t, acts)
+}
+
+func TestHelpDrawsHeadingsKeysAndWordsInTheirRoles(t *testing.T) {
+	var acts []tea.Msg
+	th := tuitest.RoleTheme()
+	h, ok := tuitest.Run(t, host(th, pageKeys(), "a warning", &acts), 80, 20).(*tuitest.Host)
+	require.True(t, ok)
+	f := h.Frame()
+	tuitest.RequireBold(t, th, f, theme.RoleTextStrong, "Keys")
+	tuitest.RequireFg(t, th, f, theme.RoleText, "n       ")
+	tuitest.RequireFg(t, th, f, theme.RoleTextSecondary, "next")
+	tuitest.RequireFg(t, th, f, theme.RoleSentBack, "!")
+	tuitest.RequireFg(t, th, f, theme.RoleTextSecondary, "a warning")
 }
 
 func TestTheWarningIsListedAfterTheKeys(t *testing.T) {
