@@ -99,7 +99,8 @@ func (s *Service) fallbackPrefix(ctx context.Context, name string) (string, erro
 }
 
 func (s *Service) resolvePrefix(ctx context.Context, name, prefix string) (string, error) {
-	if prefix == "" {
+	derived := prefix == ""
+	if derived {
 		prefix = api.DefaultProjectPrefix(name)
 		if err := api.ValidateProjectPrefix(prefix); err != nil {
 			return s.fallbackPrefix(ctx, name)
@@ -108,6 +109,9 @@ func (s *Service) resolvePrefix(ctx context.Context, name, prefix string) (strin
 		return "", apperror.Wrap(apperror.Invalid, err.Error(), err)
 	}
 	if prefix == api.UtenaProjectPrefix && name != api.UtenaProjectName {
+		if derived {
+			return s.fallbackPrefix(ctx, name)
+		}
 		return "", apperror.New(apperror.Conflict, fmt.Sprintf("prefix %s is reserved for project %s", prefix, api.UtenaProjectName))
 	}
 	owner, err := s.store.ByPrefix(ctx, prefix)
@@ -118,6 +122,9 @@ func (s *Service) resolvePrefix(ctx context.Context, name, prefix string) (strin
 		return "", err
 	}
 	if owner.Name != name {
+		if derived {
+			return s.fallbackPrefix(ctx, name)
+		}
 		return "", apperror.New(apperror.Conflict, fmt.Sprintf("prefix %s is already used by project %s", prefix, owner.Name))
 	}
 	return prefix, nil

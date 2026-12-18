@@ -62,14 +62,13 @@ func TestController_APrefixIsGivenOrRefused(t *testing.T) {
 		status int
 		msg    string
 	}{
-		"upper case":         {`{"name":"beta","prefix":"Be"}`, http.StatusBadRequest, "PREFIX"},
-		"digit first":        {`{"name":"beta","prefix":"1b"}`, http.StatusBadRequest, "PREFIX"},
-		"too long":           {`{"name":"beta","prefix":"abcdefghijklmnopqrstu"}`, http.StatusBadRequest, "PREFIX"},
-		"trailing dash":      {`{"name":"beta","prefix":"be-"}`, http.StatusBadRequest, "PREFIX"},
-		"counter tail":       {`{"name":"beta","prefix":"be-7"}`, http.StatusBadRequest, "PREFIX"},
-		"taken":              {`{"name":"beta","prefix":"al"}`, http.StatusConflict, "alpha"},
-		"ut is utena's":      {`{"name":"beta","prefix":"ut"}`, http.StatusConflict, "reserved"},
-		"the name ut is too": {`{"name":"ut"}`, http.StatusConflict, "reserved"},
+		"upper case":    {`{"name":"beta","prefix":"Be"}`, http.StatusBadRequest, "PREFIX"},
+		"digit first":   {`{"name":"beta","prefix":"1b"}`, http.StatusBadRequest, "PREFIX"},
+		"too long":      {`{"name":"beta","prefix":"abcdefghijklmnopqrstu"}`, http.StatusBadRequest, "PREFIX"},
+		"trailing dash": {`{"name":"beta","prefix":"be-"}`, http.StatusBadRequest, "PREFIX"},
+		"counter tail":  {`{"name":"beta","prefix":"be-7"}`, http.StatusBadRequest, "PREFIX"},
+		"taken":         {`{"name":"beta","prefix":"al"}`, http.StatusConflict, "alpha"},
+		"ut is utena's": {`{"name":"beta","prefix":"ut"}`, http.StatusConflict, "reserved"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -96,6 +95,23 @@ func TestController_ANameThatIsNoPrefixGetsAnUnusedOneAndItsCounter(t *testing.T
 	assert.Equal(t, "web", h.prefixOf("web-2"))
 	assert.Equal(t, "p2", h.prefixOf("9more"))
 	assert.Equal(t, int64(3), h.count("id_counters"))
+}
+
+func TestController_ADerivedPrefixThatIsTakenOrUtGivesTheNextFreeOne(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	status, body := h.create("box", `{"name":"alpha","prefix":"beta"}`)
+	require.Equal(t, http.StatusCreated, status, body)
+
+	for _, name := range []string{"beta", "ut", "gamma"} {
+		status, body := h.create("box", `{"name":"`+name+`"}`)
+		require.Equal(t, http.StatusCreated, status, body)
+	}
+
+	assert.Equal(t, "p1", h.prefixOf("beta"))
+	assert.Equal(t, "p2", h.prefixOf("ut"))
+	assert.Equal(t, "gamma", h.prefixOf("gamma"))
+	assert.Equal(t, int64(4), h.count("id_counters"))
 }
 
 func TestController_ANameThatIsNoPrefixKeepsItsPrefixWhenMadeAgain(t *testing.T) {
