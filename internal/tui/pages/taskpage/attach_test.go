@@ -24,7 +24,11 @@ func withAttachments(t *testing.T) (common.Page, *tuitest.FakeArtifacts) {
 	page := common.Page(taskpage.New("t2", &s, &a, tuitest.PlainTheme()))
 	page, cmd := page.Update(tea.WindowSizeMsg{Width: 80, Height: 28})
 	require.NotNil(t, cmd)
-	page, _ = page.Update(cmd())
+	req, ok := cmd().(artifacts.ListMsg)
+	require.True(t, ok)
+	assert.Equal(t, "t2", req.Item)
+	a, call := a.List(req.Item)
+	a, _ = a.Update(call())
 	return page, f
 }
 

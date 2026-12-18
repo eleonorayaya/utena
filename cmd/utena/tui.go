@@ -35,12 +35,15 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 	if env.isTerminal == nil || !env.isTerminal() || env.lookupValue("TERM") == "dumb" {
 		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
 	}
-	art := artifacts.New(artifacts.NewClient(client))
 	opts := tui.Options{
-		Work: work.NewClient(client), Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) },
-		Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{
-			"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) },
-			"task": func(id string, w *work.Store, t *theme.Theme) common.Page { return taskpage.New(id, w, &art, t) },
+		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) },
+		Routes: map[string]func(string, *work.Store, *artifacts.Store, *theme.Theme) common.Page{
+			"goal": func(id string, w *work.Store, _ *artifacts.Store, t *theme.Theme) common.Page {
+				return goalpage.New(id, w, t)
+			},
+			"task": func(id string, w *work.Store, a *artifacts.Store, t *theme.Theme) common.Page {
+				return taskpage.New(id, w, a, t)
+			},
 		},
 	}
 	if path, err := config.ThemePath(env.lookup, env.userConfigDir); err == nil {

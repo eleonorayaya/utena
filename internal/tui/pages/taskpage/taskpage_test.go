@@ -43,6 +43,8 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 			if cmd != nil && sent != nil {
 				out := cmd()
 				switch out.(type) {
+				case artifacts.ListMsg: // the frame's to answer
+					out = nil
 				case form.Submitted, form.Cancelled: // the form's answer goes back to the page, as the frame does
 					page, cmd = page.Update(out)
 					out = nil

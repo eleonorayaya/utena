@@ -32,6 +32,8 @@ type Page struct {
 	version int // 0 until the versions arrive
 	started bool
 	width   int
+	rend    *glamour.TermRenderer // for the width and style it was built for
+	rendFor renderKey
 	view    viewport.Model
 }
 
@@ -58,12 +60,11 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		var cmd tea.Cmd
 		if !p.started {
 			p.started = true
-			*p.art, cmd = p.art.Versions(p.item, p.name)
+			cmd = func() tea.Msg { return artifacts.VersionsMsg{Item: p.item, Name: p.name} }
 		}
 		p.fill()
 		return p, cmd
 	case artifacts.VersionsListed, artifacts.BodyRead:
-		*p.art, _ = p.art.Update(msg)
 		var cmd tea.Cmd
 		if v := p.versions(); p.version == 0 && len(v) > 0 {
 			cmd = p.show(v[len(v)-1].Version)
@@ -102,9 +103,7 @@ func (p *Page) step(d int) tea.Cmd {
 // show makes version n the one on the page and reads it.
 func (p *Page) show(n int) tea.Cmd {
 	p.version = n
-	var cmd tea.Cmd
-	*p.art, cmd = p.art.Read(p.item, p.name, n)
-	return cmd
+	return func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
 }
 
 // fill puts what the page has to show into the viewport, from the top.
@@ -124,7 +123,7 @@ func (p *Page) text() string {
 	switch {
 	case e.Err != nil:
 		return "Could not read the version: " + e.Err.Error()
-	case e.Loading:
+	case !e.Loaded:
 		return "Loading…"
 	case !utf8.Valid(e.Data):
 		return fmt.Sprintf("Not text (%d bytes).", len(e.Data))
@@ -147,16 +146,33 @@ func (p *Page) markdown() bool {
 	return false
 }
 
-// render draws markdown with glamour's built-in style for the theme's mode; images and HTML stay off.
-func (p *Page) render(md string) string {
-	style := "light"
+type renderKey struct {
+	width int
+	style string
+}
+
+// renderer is glamour's renderer for the page's width and the theme's mode, built again only when either changes.
+func (p *Page) renderer() (*glamour.TermRenderer, error) {
+	k := renderKey{width: p.width, style: "light"}
 	switch {
 	case p.theme.Plain():
-		style = "notty"
+		k.style = "notty"
 	case p.theme.Dark():
-		style = "dark"
+		k.style = "dark"
 	}
-	r, err := glamour.NewTermRenderer(glamour.WithStandardStyle(style), glamour.WithWordWrap(p.width))
+	if p.rend == nil || p.rendFor != k {
+		r, err := glamour.NewTermRenderer(glamour.WithStandardStyle(k.style), glamour.WithWordWrap(k.width))
+		if err != nil {
+			return nil, err
+		}
+		p.rend, p.rendFor = r, k
+	}
+	return p.rend, nil
+}
+
+// render draws markdown with glamour's built-in style for the theme's mode; images and HTML stay off.
+func (p *Page) render(md string) string {
+	r, err := p.renderer()
 	if err != nil {
 		return ansi.Wrap(md, p.width, "")
 	}

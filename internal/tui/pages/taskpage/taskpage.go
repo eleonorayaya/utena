@@ -67,15 +67,12 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		var cmd tea.Cmd
 		if !p.read {
 			p.read = true
-			*p.art, cmd = p.art.List(p.id)
+			cmd = func() tea.Msg { return artifacts.ListMsg{Item: p.id} }
 		}
 		if p.form != nil {
 			cmd = tea.Batch(cmd, p.form.Update(msg))
 		}
 		return p, cmd
-	case artifacts.Listed:
-		*p.art, _ = p.art.Update(msg)
-		return p, nil
 	case form.Submitted:
 		p.form = nil
 		return p, func() tea.Msg { return work.SendBackMsg{ID: p.id, Reason: strings.TrimSpace(msg.Values["reason"])} }

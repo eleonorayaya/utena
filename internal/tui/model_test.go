@@ -180,7 +180,10 @@ func TestQuitKeys(t *testing.T) {
 
 func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 	var opened string
-	m := New(Options{Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{"goal": func(id string, _ *work.Store, t *theme.Theme) common.Page { opened = id; return &testPage{theme: t} }}})
+	m := New(Options{Routes: map[string]func(string, *work.Store, *artifacts.Store, *theme.Theme) common.Page{"goal": func(id string, _ *work.Store, _ *artifacts.Store, t *theme.Theme) common.Page {
+		opened = id
+		return &testPage{theme: t}
+	}}})
 	_, _ = m.Update(common.OpenMsg{Route: "task", ID: "t1"})
 	assert.Len(t, m.pages, 1)
 	_, _ = m.Update(common.OpenMsg{Route: "goal", ID: "g1"})
@@ -189,7 +192,9 @@ func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 }
 
 func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
-	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) }}})
+	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *artifacts.Store, *theme.Theme) common.Page{"goal": func(id string, w *work.Store, a *artifacts.Store, t *theme.Theme) common.Page {
+		return goalpage.New(id, w, t)
+	}}})
 	sized(m, 80, 24)
 	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
@@ -205,10 +210,12 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 }
 
 func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
-	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{
-		"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) },
-		"task": func(id string, w *work.Store, t *theme.Theme) common.Page {
-			return taskpage.New(id, w, &artifacts.Store{}, t)
+	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *artifacts.Store, *theme.Theme) common.Page{
+		"goal": func(id string, w *work.Store, a *artifacts.Store, t *theme.Theme) common.Page {
+			return goalpage.New(id, w, t)
+		},
+		"task": func(id string, w *work.Store, a *artifacts.Store, t *theme.Theme) common.Page {
+			return taskpage.New(id, w, a, t)
 		},
 	}})
 	sized(m, 80, 24)
@@ -469,4 +476,17 @@ func TestApproveMsgApprovesThroughTheServerAndTheListIsReadAgain(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 	tm.Send(tea.QuitMsg{})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
+}
+
+func TestArtifactRequestsGoThroughTheFramesStoreAndItsAnswersToTheStore(t *testing.T) {
+	fake := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {{Name: "plan.md", Body: "# Hi"}}})
+	m := New(Options{Artifacts: fake, NoColor: true})
+	_, cmd := m.Update(artifacts.ListMsg{Item: "t1"})
+	require.NotNil(t, cmd)
+	assert.True(t, m.artifacts.Artifacts("t1").Loading)
+	_, _ = m.Update(cmd())
+	got := m.artifacts.Artifacts("t1")
+	assert.False(t, got.Loading)
+	require.Len(t, got.Data, 1)
+	assert.Equal(t, []string{"list t1"}, fake.Calls())
 }

@@ -15,8 +15,11 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
+// reader plays the frame for the page: it turns the page's requests into store calls and gives the answers to the
+// store and to the page.
 type reader struct {
 	t    *testing.T
+	art  *artifacts.Store
 	page common.Page
 	sent []tea.Msg
 }
@@ -26,12 +29,22 @@ func (r *reader) send(msg tea.Msg) {
 	r.page, cmd = r.page.Update(msg)
 	for cmd != nil {
 		out := cmd()
-		switch out.(type) {
+		var call tea.Cmd
+		switch m := out.(type) {
+		case artifacts.VersionsMsg:
+			*r.art, call = r.art.Versions(m.Item, m.Name)
+		case artifacts.ReadMsg:
+			*r.art, call = r.art.Read(m.Item, m.Name, m.Version)
 		case artifacts.VersionsListed, artifacts.BodyRead:
-			r.page, cmd = r.page.Update(out)
+			*r.art, _ = r.art.Update(m)
+			r.page, cmd = r.page.Update(m)
+			continue
 		default:
 			r.sent = append(r.sent, out)
-			cmd = nil
+		}
+		cmd = nil
+		if call != nil {
+			cmd = call
 		}
 	}
 }
@@ -41,7 +54,7 @@ func (r *reader) text() string { return ansi.Strip(r.page.View()) }
 func open(t *testing.T, name string, versions ...tuitest.Version) (*reader, *tuitest.FakeArtifacts) {
 	f := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": versions})
 	a := artifacts.New(f)
-	r := &reader{t: t, page: readerpage.New("t1", name, &a, tuitest.PlainTheme())}
+	r := &reader{t: t, art: &a, page: readerpage.New("t1", name, &a, tuitest.PlainTheme())}
 	r.send(tea.WindowSizeMsg{Width: 40, Height: 8})
 	return r, f
 }

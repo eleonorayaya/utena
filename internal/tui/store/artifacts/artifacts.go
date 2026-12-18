@@ -34,15 +34,29 @@ type BodyRead struct {
 	Err        error
 }
 
+// ListMsg asks the frame to read the artifacts of an item through the store.
+type ListMsg struct{ Item string }
+
+// VersionsMsg asks the frame to read the versions of one artifact through the store.
+type VersionsMsg struct{ Item, Name string }
+
+// ReadMsg asks the frame to read one version through the store.
+type ReadMsg struct {
+	Item, Name string
+	Version    int
+}
+
 type ref struct {
 	item, name string
 	version    int
 }
 
-// Entry is what the store holds for one call: its answer, whether it is waiting on the server, and why it failed.
+// Entry is what the store holds for one call: its answer, whether it is waiting on the server, whether an
+// answer has arrived, and why it failed.
 type Entry[T any] struct {
 	Data    T
 	Loading bool
+	Loaded  bool
 	Err     error
 }
 
@@ -97,11 +111,11 @@ func (s Store) Read(item, name string, version int) (Store, tea.Cmd) {
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	switch msg := msg.(type) {
 	case Listed:
-		s.lists = set(s.lists, msg.Item, Entry[[]api.Artifact]{Data: msg.Artifacts, Err: msg.Err})
+		s.lists = set(s.lists, msg.Item, Entry[[]api.Artifact]{Data: msg.Artifacts, Loaded: true, Err: msg.Err})
 	case VersionsListed:
-		s.versions = set(s.versions, ref{item: msg.Item, name: msg.Name}, Entry[[]api.Artifact]{Data: msg.Versions, Err: msg.Err})
+		s.versions = set(s.versions, ref{item: msg.Item, name: msg.Name}, Entry[[]api.Artifact]{Data: msg.Versions, Loaded: true, Err: msg.Err})
 	case BodyRead:
-		s.bodies = set(s.bodies, ref{msg.Item, msg.Name, msg.Version}, Entry[[]byte]{Data: msg.Body, Err: msg.Err})
+		s.bodies = set(s.bodies, ref{msg.Item, msg.Name, msg.Version}, Entry[[]byte]{Data: msg.Body, Loaded: true, Err: msg.Err})
 	}
 	return s, nil
 }
