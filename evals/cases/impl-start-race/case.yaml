@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: impl-start-race
+description: An implementer given a real task on a copy of the utena repo makes the existing session lookups take the earliest session instead of adding a second pick-and-wait step for the start race
+runs: 3
+plugins: ["../../../plugins/utena", "../../../plugins/utena-team"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  max_turns: 80
+  timeout_seconds: 1500
+  allowed_tools: [Bash, Read, Glob, Grep, Edit, Write, Skill]
