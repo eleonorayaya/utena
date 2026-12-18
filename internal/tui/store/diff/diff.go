@@ -29,6 +29,8 @@ type Repo struct {
 	Name    string
 	Version int
 	At      time.Time
+	Base    string // the base branch and merge-base commit the diff is taken against, from the artifact header
+	Head    string // the head commit
 	Files   []File
 }
 
@@ -88,7 +90,8 @@ func read(ctx context.Context, c Client, item string) ([]Repo, error) {
 		if err != nil {
 			return nil, err
 		}
-		repos = append(repos, Repo{Name: strings.TrimPrefix(a.Name, NamePrefix), Version: a.Version, At: a.CreatedAt, Files: Parse(string(body))})
+		h := ParseHeader(string(body))
+		repos = append(repos, Repo{Name: strings.TrimPrefix(a.Name, NamePrefix), Version: a.Version, At: a.CreatedAt, Base: h.Base, Head: h.Head, Files: Parse(string(body))})
 	}
 	return repos, nil
 }

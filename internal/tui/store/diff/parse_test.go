@@ -92,3 +92,9 @@ func TestNothingIsNoFiles(t *testing.T) {
 	assert.Empty(t, diff.Parse(""))
 	assert.Empty(t, diff.Parse("not a diff\n"))
 }
+
+func TestParseHeaderReadsTheBaseAndHeadTheCaptureWrites(t *testing.T) {
+	h := diff.ParseHeader("# utena-diff\n# repo: utena\n# base: origin/next abc1234 (merge-base)\n# head: def5678\ndiff --git a/a b/a\n# head: no\n")
+	assert.Equal(t, diff.Header{Base: "origin/next abc1234", Head: "def5678"}, h)
+	assert.Equal(t, diff.Header{}, diff.ParseHeader(gitDiff))
+}

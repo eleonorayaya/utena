@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -102,9 +103,88 @@ func TestAddedAndRemovedLinesAreDrawnInTheirRoles(t *testing.T) {
 	th := tuitest.Theme()
 	f := open(t, th, diffs(map[string]string{"utena": text}))
 	view := f.page.View()
-	assert.Contains(t, view, th.Fg(theme.RoleAdded).Render("+new line"))
-	assert.Contains(t, view, th.Fg(theme.RoleRemoved).Render("-old line"))
-	assert.Contains(t, view, th.Fg(theme.RoleText).Render(" keep"))
+	for sign, role := range map[string]theme.Role{"+": theme.RoleAdded, "-": theme.RoleRemoved} {
+		assert.Contains(t, view, lipgloss.NewStyle().Foreground(th.Color(role)).Background(diffpage.Tint(th, role)).Render(sign))
+	}
+	tuitest.RequireFg(t, th, view, theme.RoleText, "keep")
+	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "@@ -1,2 +1,2 @@")
+}
+
+// band is text drawn on the tint of a role, as the page draws an added or removed line.
+func band(th *theme.Theme, role theme.Role, text string) string {
+	return lipgloss.NewStyle().Foreground(th.Color(theme.RoleText)).Background(diffpage.Tint(th, role)).Render(text)
+}
+
+func TestAddedAndRemovedLinesSitOnATintedBandOfTheirRoleAndContextDoesNot(t *testing.T) {
+	th := tuitest.RoleTheme()
+	f := open(t, th, diffs(map[string]string{"utena": text}))
+	view := f.page.View()
+	assert.Contains(t, view, band(th, theme.RoleAdded, "new line"))
+	assert.Contains(t, view, band(th, theme.RoleRemoved, "old line"))
+	assert.NotEqual(t, diffpage.Tint(th, theme.RoleAdded), diffpage.Tint(th, theme.RoleRemoved))
+	assert.NotContains(t, view, band(th, theme.RoleAdded, "keep"))
+	assert.NotContains(t, view, band(th, theme.RoleRemoved, "keep"))
+}
+
+func TestALongLineWrapsOntoMoreRowsAndLosesNothing(t *testing.T) {
+	long := strings.Repeat("0123456789", 8)
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": "--- a/a\n+++ b/a\n@@ -0,0 +1 @@\n+" + long + "\n"}))
+	rows := strings.Split(f.text(), "\n")
+	var got string
+	for _, r := range rows {
+		if strings.Contains(r, "0123") || strings.Contains(r, "↪") {
+			got += strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r), "1"))
+		}
+	}
+	got = strings.NewReplacer("+", "", "↪", "", " ", "").Replace(got)
+	assert.Equal(t, long, got)
+	assert.Contains(t, f.text(), "↪")
+}
+
+const twoHunks = "--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\n@@ -40 +40 @@\n-c\n+d\n" +
+	"@@ -80 +80 @@\n-e\n+f\n"
+
+func TestBracketCAndBracketCMoveBetweenHunks(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": twoHunks}))
+	f.send(tea.WindowSizeMsg{Width: 40, Height: 8}) // the viewport is 4 rows, under the header and one file
+	assert.Contains(t, f.text(), "@@ -1 +1 @@")
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	got := f.text()
+	assert.NotContains(t, got, "@@ -1 +1 @@")
+	assert.Contains(t, got, "@@ -40 +40 @@")
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	assert.Contains(t, f.text(), "@@ -80 +80 @@")
+	f.send(tuitest.Key('['))
+	f.send(tuitest.Key('c'))
+	assert.Contains(t, f.text(), "@@ -40 +40 @@")
+}
+
+func TestBracketFMovesBetweenFilesLikeNAndP(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('f'))
+	assert.Contains(t, f.text(), "▸ b.go")
+	f.send(tuitest.Key('['))
+	f.send(tuitest.Key('f'))
+	assert.Contains(t, f.text(), "▸ a.go")
+}
+
+func TestTheKeyBarListsFileHunkAndScrollKeys(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	var got []string
+	for _, b := range f.page.Keys().ShortHelp() {
+		got = append(got, b.Help().Key+" "+b.Help().Desc)
+	}
+	assert.Equal(t, []string{"n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "esc back"}, got)
+}
+
+func TestTheHeaderNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
+	body := "# utena-diff\n# repo: utena\n# base: origin/next abc1234 (merge-base)\n# head: def5678\n" + text
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+	f.send(tea.WindowSizeMsg{Width: 90, Height: 12})
+	assert.Contains(t, f.text(), "utena: origin/next abc1234 → def5678, version 1, captured "+at.Local().Format("2006-01-02 15:04"))
 }
 
 func TestNAndPMoveBetweenFilesAndStopAtTheEnds(t *testing.T) {
@@ -179,7 +259,7 @@ func TestFilesAreGroupedUnderTheirRepoWithWhenTheDiffWasTaken(t *testing.T) {
 	f.run(f.page.Init())
 	got := f.text()
 	when := at.Local().Format("2006-01-02 15:04")
-	assert.Regexp(t, "(?s)docs: as of work done, version 1, "+when+".*▸ readme.*utena: as of work done, version 1.*  a.go.*  b.go", got)
+	assert.Regexp(t, "(?s)docs: version 1, captured "+when+".*▸ readme.*utena: version 1, captured.*  a.go.*  b.go", got)
 	f.send(tuitest.Key('n'))
 	assert.Contains(t, f.text(), "▸ a.go", "the next file is the next repo's first")
 	assert.Contains(t, f.text(), "-old line")
