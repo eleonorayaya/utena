@@ -14,6 +14,11 @@ type FakeAgents struct {
 	list  []agents.Agent
 	err   error
 	calls int
+	// CreateErr is what Create answers; the requests it was given are in Created.
+	CreateErr error
+	// Hold, when set, makes Create wait until it is closed.
+	Hold    chan struct{}
+	created []agents.Request
 }
 
 // NewFakeAgents answers List with l.
@@ -31,6 +36,24 @@ func (f *FakeAgents) Calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.calls
+}
+
+// Created are the requests Create was given, in order.
+func (f *FakeAgents) Created() []agents.Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.created)
+}
+
+func (f *FakeAgents) Create(_ context.Context, req agents.Request) error {
+	f.mu.Lock()
+	f.created = append(f.created, req)
+	hold := f.Hold
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	return f.CreateErr
 }
 
 func (f *FakeAgents) List(context.Context) ([]agents.Agent, error) {

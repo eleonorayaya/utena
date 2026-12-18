@@ -13,26 +13,31 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Page shows one goal and its tasks. It holds the goal's ID and the cursor, as a task ID.
 type Page struct {
-	keys  keys
-	work  *work.Store
-	theme *theme.Theme
-	id    string
-	sel   string
-	width int
+	keys   keys
+	work   *work.Store
+	agents *agents.Store
+	theme  *theme.Theme
+	id     string
+	sel    string
+	width  int
+	host   string
 }
 
-// New is the page of the goal with this ID; it reads w and draws with t.
-func New(id string, w *work.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), id: id, work: w, theme: t}
+// New is the page of the goal with this ID; it reads w and a and draws with t. host is the host the new-agent form
+// starts with.
+func New(id string, w *work.Store, a *agents.Store, host string, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), id: id, work: w, agents: a, host: host, theme: t}
 }
 
 func (p *Page) Title() string { return "Goal " + p.id }
@@ -41,6 +46,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.New}
 	if p.allDone() {
 		k = append(k, p.keys.Done)
+	}
+	if p.canStartAgent() {
+		k = append(k, p.keys.Agent)
 	}
 	k = append(k, p.keys.Back)
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
@@ -70,6 +78,12 @@ func (p *Page) cursor(tasks []api.WorkItem) int {
 	return max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return t.ID == p.sel }), 0)
 }
 
+// canStartAgent is true for an open goal that is not assigned.
+func (p *Page) canStartAgent() bool {
+	g, _, ok := p.goal()
+	return ok && g.Status != "closed" && g.Assignee == ""
+}
+
 func (p *Page) Focused() bool { return false }
 func (p *Page) Init() tea.Cmd { return nil }
 
@@ -86,6 +100,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		if key.Matches(msg, p.keys.Done) && p.allDone() {
 			return p, func() tea.Msg { return work.DoneMsg{ID: p.id} }
+		}
+		if key.Matches(msg, p.keys.Agent) && p.canStartAgent() {
+			o := newagent.New(p.theme, p.id, p.host)
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
 		}
 		if key.Matches(msg, p.keys.Back) {
 			return p, func() tea.Msg { return common.PopMsg{} }
@@ -117,6 +135,9 @@ func (p *Page) View() string {
 	out := []string{
 		t.Bold(theme.RoleTextStrong).Render(layout.Fit(g.Title, p.width)),
 		t.Fg(theme.RoleTextMuted).Render(layout.Fit(g.Status, p.width)),
+	}
+	if p.agents != nil && p.agents.Starting(p.id) {
+		out = append(out, t.Fg(theme.RoleTextMuted).Render(layout.Fit("Starting an agent…", p.width)))
 	}
 	for _, s := range []struct{ name, text string }{{"Description", g.Description}, {"Acceptance", g.Acceptance}} {
 		if s.text != "" {
