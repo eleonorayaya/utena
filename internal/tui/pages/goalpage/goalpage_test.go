@@ -17,6 +17,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -52,7 +53,7 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
 	var sent []tea.Msg
-	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 14, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 30}}, msgs...)...).(*tuitest.Host)
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 30}}, msgs...)...).(*tuitest.Host)
 	require.True(t, ok)
 	return ansi.Strip(got.Frame()), sent
 }
@@ -473,4 +474,103 @@ func TestGoalPage_TheScrollKeysAreInTheKeyHelp(t *testing.T) {
 	}
 	assert.Contains(t, helps, "pgup")
 	assert.Contains(t, helps, "pgdn")
+}
+
+func patch(added, removed int) string {
+	s := fmt.Sprintf("--- a/f\n+++ b/f\n@@ -1,%d +1,%d @@\n", removed, added)
+	for range removed {
+		s += "-old\n"
+	}
+	for range added {
+		s += "+new\n"
+	}
+	return s
+}
+
+func withDiffs(t *testing.T, versions map[string][]tuitest.Version) (*goalpage.Page, *tuitest.FakeArtifacts, func() string) {
+	t.Helper()
+	fake := tuitest.NewFakeArtifacts(versions)
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	as := artifacts.New(fake)
+	th := tuitest.Theme()
+	p := goalpage.New("g1", &s, &as, &agents.Store{}, "", th)
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	load := func() string {
+		for _, id := range []string{"t1", "t2", "t4"} {
+			var cmd tea.Cmd
+			as, cmd = as.List(id)
+			as, _ = as.Update(cmd())
+			_, cmd = p.Update(artifacts.Listed{Item: id})
+			for _, m := range msgs(cmd) {
+				r := m.(artifacts.ReadMsg)
+				as, cmd = as.Read(r.Item, r.Name, r.Version)
+				if cmd != nil {
+					as, _ = as.Update(cmd())
+				}
+				p.Update(artifacts.BodyRead{Item: r.Item, Name: r.Name, Version: r.Version})
+			}
+		}
+		return p.View()
+	}
+	return p, fake, load
+}
+
+func msgs(cmd tea.Cmd) (out []tea.Msg) {
+	if cmd == nil {
+		return nil
+	}
+	if b, ok := cmd().(tea.BatchMsg); ok {
+		for _, c := range b {
+			out = append(out, msgs(c)...)
+		}
+		return out
+	}
+	return []tea.Msg{cmd()}
+}
+
+func dv(name, body string) tuitest.Version {
+	return tuitest.Version{Name: name, Body: body, ContentType: diff.ContentType}
+}
+
+func TestACardShowsTheLinesAddedAndRemovedBySumOfTheLatestVersionOfEachRepoDiff(t *testing.T) {
+	_, _, load := withDiffs(t, map[string][]tuitest.Version{"t1": {
+		dv("diff-utena", patch(1, 1)), dv("diff-utena", patch(7, 2)), dv("diff-docs", patch(3, 0)),
+	}})
+	got := ansi.Strip(load())
+	assert.Contains(t, got, "+10 -2")
+	assert.Equal(t, 1, strings.Count(got, "+10 -2"))
+	assert.NotContains(t, got, "+1 -1")
+}
+
+func TestACardWithoutADiffArtifactShowsNoCounts(t *testing.T) {
+	_, _, load := withDiffs(t, map[string][]tuitest.Version{"t1": {{Name: "plan.md", Body: patch(5, 5), ContentType: "text/markdown"}}})
+	got := ansi.Strip(load())
+	assert.NotContains(t, got, "+5")
+	assert.Contains(t, got, "▤ plan.md")
+}
+
+func TestTheCountsAreDrawnInTheAddedAndRemovedColours(t *testing.T) {
+	_, _, load := withDiffs(t, map[string][]tuitest.Version{"t1": {dv("diff-utena", patch(4, 3))}})
+	got := load()
+	th := tuitest.Theme()
+	assert.Contains(t, got, th.Fg(theme.RoleAdded).Render("+4"))
+	assert.Contains(t, got, th.Fg(theme.RoleRemoved).Render("-3"))
+}
+
+func TestACardShowsNoCountsUntilTheDiffHasBeenRead(t *testing.T) {
+	p, _, _ := withDiffs(t, map[string][]tuitest.Version{"t1": {dv("diff-utena", patch(4, 3))}})
+	assert.NotContains(t, ansi.Strip(p.View()), "+4")
+}
+
+func TestEachDiffVersionIsReadOnce(t *testing.T) {
+	_, fake, load := withDiffs(t, map[string][]tuitest.Version{"t1": {dv("diff-utena", patch(4, 3))}})
+	load()
+	load()
+	reads := 0
+	for _, c := range fake.Calls() {
+		if strings.HasPrefix(c, "read t1 diff-utena") {
+			reads++
+		}
+	}
+	assert.Equal(t, 1, reads)
 }
