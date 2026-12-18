@@ -246,7 +246,7 @@ func (x *Exec) Init(ctx context.Context) error {
 }
 
 func buildEnv(base []string, w config.Work) []string {
-	env := make([]string, 0, len(base)+4)
+	env := make([]string, 0, len(base)+5)
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(name, "BEADS_") || strings.HasPrefix(name, "BD_") {
@@ -256,6 +256,7 @@ func buildEnv(base []string, w config.Work) []string {
 	}
 	return append(env,
 		"DO_NOT_TRACK=1",
+		"BD_DISABLE_METRICS=1",
 		"BEADS_DOLT_SHARED_SERVER=1",
 		"BEADS_SHARED_SERVER_DIR="+w.SharedDir,
 		"BEADS_DOLT_SERVER_PORT="+strconv.Itoa(w.Port),
