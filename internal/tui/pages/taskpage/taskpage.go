@@ -35,6 +35,9 @@ func (p *Page) Title() string { return "Task " + p.id }
 
 func (p *Page) Keys() keymap.KeyMap {
 	k := []key.Binding{p.keys.Back}
+	if p.awaitingMe() {
+		k = []key.Binding{p.keys.Approve, p.keys.Back}
+	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -43,11 +46,20 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
 	case tea.KeyPressMsg:
-		if key.Matches(msg, p.keys.Back) {
+		switch {
+		case key.Matches(msg, p.keys.Back):
 			return p, func() tea.Msg { return common.PopMsg{} }
+		case key.Matches(msg, p.keys.Approve):
+			if p.awaitingMe() {
+				return p, func() tea.Msg { return work.ApproveMsg{ID: p.id} }
+			}
 		}
 	}
 	return p, nil
+}
+
+func (p *Page) awaitingMe() bool {
+	return slices.ContainsFunc(work.AwaitingMyApproval(*p.work), func(it api.WorkItem) bool { return it.ID == p.id })
 }
 
 func (p *Page) View() string {

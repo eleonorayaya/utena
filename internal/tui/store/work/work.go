@@ -28,6 +28,9 @@ type Listed struct {
 	seq  uint64
 }
 
+// ApproveMsg asks the frame to approve the item with this ID through the store.
+type ApproveMsg struct{ ID string }
+
 // Approved answers Approve: nil, or why the server refused, which the frame hands to the toasts store.
 type Approved struct {
 	ID  string
