@@ -1,6 +1,6 @@
 // Package artifacts is the store of the attachments of work items: for each item the latest version of every
 // artifact, for each artifact its versions, and the bytes of the versions that were read, each with its
-// loading state and last error, and its own calls to the server. It imports api, nothing from internal/tui.
+// loading state and last error, and its own calls to the server. It imports api and store/fetch, nothing else from internal/tui.
 package artifacts
 
 import (
@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/store/fetch"
 )
 
 // Listed answers List.
@@ -67,6 +68,7 @@ type Store struct {
 	lists    map[string]Entry[[]api.Artifact]
 	versions map[ref]Entry[[]api.Artifact]
 	bodies   map[ref]Entry[[]byte]
+	fetch    fetch.State
 }
 
 // New is an empty store that calls the server through c; with a nil c it only applies the messages it is given.
@@ -112,13 +114,70 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	switch msg := msg.(type) {
 	case Listed:
 		s.lists = set(s.lists, msg.Item, Entry[[]api.Artifact]{Data: msg.Artifacts, Loaded: true, Err: msg.Err})
+		return s.settle(msg.Err), nil
 	case VersionsListed:
 		s.versions = set(s.versions, ref{item: msg.Item, name: msg.Name}, Entry[[]api.Artifact]{Data: msg.Versions, Loaded: true, Err: msg.Err})
+		return s.settle(msg.Err), nil
 	case BodyRead:
 		s.bodies = set(s.bodies, ref{msg.Item, msg.Name, msg.Version}, Entry[[]byte]{Data: msg.Body, Loaded: true, Err: msg.Err})
+		return s.settle(msg.Err), nil
 	}
 	return s, nil
 }
+
+// settle records an answer in the fetch state. A good answer clears the error only when no other call is still
+// failed.
+func (s Store) settle(err error) Store {
+	if err != nil {
+		s.fetch = s.fetch.Fail(err)
+		return s
+	}
+	for _, e := range s.lists {
+		if e.Err != nil {
+			return s
+		}
+	}
+	for _, e := range s.versions {
+		if e.Err != nil {
+			return s
+		}
+	}
+	for _, e := range s.bodies {
+		if e.Err != nil {
+			return s
+		}
+	}
+	s.fetch = s.fetch.OK()
+	return s
+}
+
+// Retry asks again for every call that failed, and only those.
+func (s Store) Retry() (Store, tea.Cmd) {
+	var cmds []tea.Cmd
+	var cmd tea.Cmd
+	for item, e := range s.lists {
+		if e.Err != nil {
+			s, cmd = s.List(item)
+			cmds = append(cmds, cmd)
+		}
+	}
+	for k, e := range s.versions {
+		if e.Err != nil {
+			s, cmd = s.Versions(k.item, k.name)
+			cmds = append(cmds, cmd)
+		}
+	}
+	for k, e := range s.bodies {
+		if e.Err != nil {
+			s, cmd = s.Read(k.item, k.name, k.version)
+			cmds = append(cmds, cmd)
+		}
+	}
+	return s, tea.Batch(cmds...)
+}
+
+// Fetch is how the reads went: the last error and the last good time.
+func (s Store) Fetch() fetch.State { return s.fetch }
 
 // Artifacts is the latest version of every artifact of the item.
 func (s Store) Artifacts(item string) Entry[[]api.Artifact] { return s.lists[item] }

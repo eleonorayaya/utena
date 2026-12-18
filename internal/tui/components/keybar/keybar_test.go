@@ -25,7 +25,7 @@ func host(th *theme.Theme, maps ...keymap.KeyMap) *tuitest.Host {
 			m, cmd = m.Update(msg)
 			return cmd
 		},
-		Draw: func(t *theme.Theme) string { return m.View(t, maps...) },
+		Draw: func(t *theme.Theme) string { return m.View(t, "", maps...) },
 	}
 }
 
@@ -48,6 +48,14 @@ func TestKeyBarGolden(t *testing.T) {
 	tuitest.Golden(t, "keys", host(tuitest.Theme(), short(next, open), short(more)))
 	long := keymap.Bind("n", "next thing that needs you", "n")
 	tuitest.GoldenAt(t, "overflow", 46, host(tuitest.Theme(), short(long, open, keymap.Bind("s", "send back with a note", "s"), more)))
+}
+
+func TestAStatusSitsAtTheRight(t *testing.T) {
+	var m keybar.Model
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 1})
+	got := ansi.Strip(m.View(tuitest.PlainTheme(), "offline · updated 14:03", short(next, more)))
+	assert.Equal(t, "n next   ? more  offline · updated 14:03", got)
+	assert.Equal(t, 40, ansi.StringWidth(got))
 }
 
 func TestADisabledKeyIsLeftOut(t *testing.T) {

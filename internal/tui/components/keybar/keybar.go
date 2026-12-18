@@ -4,12 +4,15 @@
 package keybar
 
 import (
+	"github.com/charmbracelet/x/ansi"
+
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -25,7 +28,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 // View draws the short keys of each key map in turn, at most as wide as the last size it was given.
-func (m Model) View(t *theme.Theme, maps ...keymap.KeyMap) string {
+func (m Model) View(t *theme.Theme, status string, maps ...keymap.KeyMap) string {
 	var keys []key.Binding
 	for _, km := range maps {
 		keys = append(keys, km.ShortHelp()...)
@@ -38,6 +41,14 @@ func (m Model) View(t *theme.Theme, maps ...keymap.KeyMap) string {
 		Ellipsis:       t.Fg(theme.RoleTextMuted),
 	}
 	h.ShortSeparator = "   "
-	h.SetWidth(m.width)
-	return h.ShortHelpView(keys)
+	right := ""
+	if status != "" {
+		right = t.Fg(theme.RoleError).Render(status)
+	}
+	w0 := m.width
+	if right != "" {
+		w0 -= ansi.StringWidth(right) + 1
+	}
+	h.SetWidth(max(w0, 0))
+	return layout.Spread(h.ShortHelpView(keys), right, m.width)
 }

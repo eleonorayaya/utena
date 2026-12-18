@@ -491,7 +491,7 @@ func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *test
 	ls := strings.Split(ansi.Strip(final.render()), "\n")
 	assert.Equal(t, "Could not approve ut-1: refused", strings.TrimSpace(ls[len(ls)-2]))
 	assert.Contains(t, ls[0], "◆ 1 need you")
-	assert.NoError(t, final.stores.Work.Err(), "the refresh error is untouched")
+	assert.NoError(t, final.stores.Err(), "the refresh error is untouched")
 }
 
 func TestSendBackMsgSendsThroughTheServerAndARefusalIsAToast(t *testing.T) {
@@ -504,6 +504,49 @@ func TestSendBackMsgSendsThroughTheServerAndARefusalIsAToast(t *testing.T) {
 	_, _ = m.Update(work.SentBack{ID: "ut-1", Err: errors.New("refused")})
 	ls := lines(m)
 	assert.Equal(t, "Could not send back ut-1: refused", strings.TrimSpace(ls[len(ls)-2]))
+}
+
+func TestAFailedRefreshShowsTheErrorLineAndRRetries(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	fake.Set(tuitest.Approvals(1), errors.New("boom"))
+	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("boom   r retry"))
+	fake.Set(tuitest.Approvals(1), nil)
+	tm.Send(tuitest.Key('r'))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 1 need you"))
+	tm.Send(tea.QuitMsg{})
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
+	require.True(t, ok)
+	assert.Equal(t, "", strings.TrimSpace(strings.Split(ansi.Strip(final.render()), "\n")[1]), "a refresh that works clears the error")
+}
+
+func TestAFailedApproveIsAToastAndLeavesTheErrorLineAlone(t *testing.T) {
+	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
+	_, _ = m.Update(work.Approved{ID: "ut-1", Err: errors.New("refused")})
+	assert.Equal(t, "", strings.TrimSpace(lines(m)[1]))
+	assert.NoError(t, m.stores.Err())
+}
+
+func TestOfflineShowsAtTheRightOfTheKeyBarWithTheLastUpdateAndKeepsTheData(t *testing.T) {
+	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
+	needs(m, 3)
+	_, _ = m.Update(work.Listed{Err: tuitest.ClosedPortError()})
+	ls := lines(m)
+	bar := ls[len(ls)-1]
+	assert.Contains(t, bar, "? more")
+	assert.True(t, strings.HasSuffix(strings.TrimSpace(bar), "offline · updated "+m.stores.Updated().Format("15:04")), bar)
+	assert.Equal(t, "", strings.TrimSpace(ls[1]), "offline is on the key bar, not the error line")
+	assert.Contains(t, ls[0], "◆ 3 need you", "the data stays")
+
+	needs(m, 2)
+	assert.NotContains(t, lines(m)[len(ls)-1], "offline", "the next list that arrives recovers")
+}
+
+func TestRDoesNothingWithoutAnError(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	m := sized(New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), 100, 20)
+	assert.Nil(t, send(m, "r"))
+	assert.Empty(t, fake.Calls())
 }
 
 func TestApproveMsgApprovesThroughTheServerAndTheListIsReadAgain(t *testing.T) {

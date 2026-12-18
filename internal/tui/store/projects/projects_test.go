@@ -26,7 +26,7 @@ func TestAFailedReadKeepsTheNamesAndTheError(t *testing.T) {
 	s, _ := projects.New(nil).Update(projects.Listed{Names: []string{"ut"}})
 	s, _ = s.Update(projects.Listed{Err: errors.New("down")})
 	assert.Equal(t, []string{"ut"}, s.Names())
-	assert.EqualError(t, s.Err(), "down")
+	assert.EqualError(t, s.Fetch().Err(), "down")
 }
 
 func TestWithNoClientListDoesNothing(t *testing.T) {

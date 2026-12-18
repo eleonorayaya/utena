@@ -80,13 +80,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 func (p *Page) View() string {
 	t := p.theme
 	var out []string
-	if err := p.work.Err(); err != nil {
-		out = append(out, t.Fg(theme.RoleError).Render("Could not read the work list: "+err.Error()))
-	}
 	r := work.AwaitingMyApproval(*p.work)
 	switch {
 	case !p.work.Loaded():
-		if p.work.Err() == nil {
+		if p.work.Fetch().Err() == nil {
 			out = append(out, t.Fg(theme.RoleTextMuted).Render("Loading…"))
 		}
 		return strings.Join(out, "\n")

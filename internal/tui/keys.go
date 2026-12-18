@@ -12,6 +12,8 @@ type GlobalKeys struct {
 	Help      key.Binding
 	HelpClose key.Binding
 	Quit      key.Binding
+	// Retry reads again what failed to load.
+	Retry     key.Binding
 	ForceQuit key.Binding
 }
 
@@ -21,6 +23,7 @@ func DefaultGlobalKeys() GlobalKeys {
 		Help:      keymap.Bind("?", "more", "?"),
 		HelpClose: keymap.Bind("?", "close", "?", "esc"),
 		Quit:      keymap.Bind("q", "quit", "q"),
+		Retry:     keymap.Bind("r", "retry", "r"),
 		ForceQuit: keymap.Bind("ctrl+c", "quit", "ctrl+c"),
 	}
 }

@@ -1,5 +1,5 @@
 // Package work is the store of work items: the list the server gave, whether it is loading, when it was last
-// read, the last error, and its own calls to the server. It imports api, nothing from internal/tui.
+// read, the last error, and its own calls to the server. It imports api and store/fetch, nothing else from internal/tui.
 package work
 
 import (
@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/store/fetch"
 )
 
 // PollEvery is the time between refreshes.
@@ -57,8 +58,7 @@ type Store struct {
 	list     api.WorkListResponse
 	loading  bool
 	loaded   bool
-	at       time.Time
-	err      error
+	fetch    fetch.State
 	sent     uint64          // refreshes sent
 	applied  uint64          // the refresh whose answer is applied
 	flying   map[string]bool // the items with an action in flight
@@ -146,9 +146,10 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 		}
 		s.applied = msg.seq
 		s.loading = msg.seq < s.sent
-		s.err = msg.Err
-		if msg.Err == nil {
-			s.list, s.loaded, s.at = msg.List, true, time.Now()
+		if msg.Err != nil {
+			s.fetch = s.fetch.Fail(msg.Err)
+		} else {
+			s.list, s.loaded, s.fetch = msg.List, true, s.fetch.OK()
 		}
 	case Approved:
 		return s.finish(msg.ID, msg.Err)
@@ -191,11 +192,8 @@ func (s Store) Loading() bool { return s.loading }
 // Loaded reports whether a list has arrived.
 func (s Store) Loaded() bool { return s.loaded }
 
-// Refreshed is when the list was last read; zero before the first.
-func (s Store) Refreshed() time.Time { return s.at }
-
-// Err is why the last refresh failed; nil once one works. The last list stays.
-func (s Store) Err() error { return s.err }
+// Fetch is how the reads of the list went: the last error and the last good time. The last list stays.
+func (s Store) Fetch() fetch.State { return s.fetch }
 
 // InFlight reports whether an action on the item is waiting on the server.
 func (s Store) InFlight(id string) bool { return s.flying[id] }

@@ -54,23 +54,23 @@ func TestAFailedRefreshKeepsTheListAndTheNextOneClearsTheError(t *testing.T) {
 	s, _ := work.New(fake).Update(work.Identified{Principal: "owner"})
 	s, cmd := s.Refresh()
 	s, _ = s.Update(cmd())
-	assert.Error(t, s.Err())
+	assert.Error(t, s.Fetch().Err())
 	assert.False(t, s.Loaded())
 
 	fake.Set(tuitest.Approvals(2), nil)
 	s, cmd = s.Refresh()
 	s, _ = s.Update(cmd())
-	assert.NoError(t, s.Err())
+	assert.NoError(t, s.Fetch().Err())
 	assert.Equal(t, 2, work.NeedYou(s))
-	ok := s.Refreshed()
+	ok := s.Fetch().At()
 	require.False(t, ok.IsZero())
 
 	fake.Set(tuitest.Approvals(0), errors.New("down again"))
 	s, cmd = s.Refresh()
 	s, _ = s.Update(cmd())
-	assert.Error(t, s.Err())
+	assert.Error(t, s.Fetch().Err())
 	assert.Equal(t, 2, work.NeedYou(s), "the last list stays")
-	assert.Equal(t, ok, s.Refreshed(), "the last good time stays")
+	assert.Equal(t, ok, s.Fetch().At(), "the last good time stays")
 }
 
 // A refresh sent before another can answer after it, with an older list: it is dropped.
@@ -115,7 +115,7 @@ func TestApproveIsInFlightUntilTheServerAnswersAndThenTheListIsReadAgain(t *test
 	s, cmd = s.Update(cmd())
 	assert.False(t, s.InFlight("ut-1"))
 	s, _ = s.Update(cmd())
-	assert.NoError(t, s.Err())
+	assert.NoError(t, s.Fetch().Err())
 	assert.Equal(t, 1, work.NeedYou(s))
 	assert.Equal(t, []string{"approve ut-1", "list"}, fake.Calls())
 }
@@ -133,7 +133,7 @@ func TestAFailedApproveReachesTheCallerAndLeavesTheRefreshErrorAlone(t *testing.
 	s, cmd = s.Update(msg)
 	assert.Nil(t, cmd, "the list is not read again")
 	assert.False(t, s.InFlight("ut-1"))
-	assert.NoError(t, s.Err(), "the refresh error is not touched")
+	assert.NoError(t, s.Fetch().Err(), "the refresh error is not touched")
 	assert.Equal(t, 1, work.NeedYou(s))
 	assert.Equal(t, []string{"approve ut-1"}, fake.Calls())
 }

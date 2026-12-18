@@ -1,5 +1,5 @@
 // Package projects is the store of the project names the server knows, with its loading state and last error. It
-// imports api, nothing from internal/tui.
+// imports api and store/fetch, nothing else from internal/tui.
 package projects
 
 import (
@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/store/fetch"
 )
 
 // ListMsg asks the frame to read the projects through the store.
@@ -53,7 +54,7 @@ type Store struct {
 	names   []string
 	loading bool
 	loaded  bool
-	err     error
+	fetch   fetch.State
 }
 
 // New is an empty store that calls the server through c; with a nil c it only applies the messages it is given.
@@ -75,9 +76,11 @@ func (s Store) List() (Store, tea.Cmd) {
 // Update applies the answer to the store's call and ignores every other message.
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	if l, ok := msg.(Listed); ok {
-		s.loading, s.loaded, s.err = false, true, l.Err
-		if l.Err == nil {
-			s.names = l.Names
+		s.loading, s.loaded = false, true
+		if l.Err != nil {
+			s.fetch = s.fetch.Fail(l.Err)
+		} else {
+			s.names, s.fetch = l.Names, s.fetch.OK()
 		}
 	}
 	return s, nil
@@ -92,5 +95,5 @@ func (s Store) Loading() bool { return s.loading }
 // Loaded is whether a read has been answered.
 func (s Store) Loaded() bool { return s.loaded }
 
-// Err is why the last read failed, or nil.
-func (s Store) Err() error { return s.err }
+// Fetch is how the reads went: the last error and the last good time.
+func (s Store) Fetch() fetch.State { return s.fetch }
