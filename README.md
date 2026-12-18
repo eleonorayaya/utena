@@ -45,4 +45,3 @@ The `utena-team:team` skill gives the overview and the rules every part follows;
 - [Requirements](docs/requirements.md)
 - [Design](docs/design.md)
 - [Code standards](docs/code-standards.md)
-- [Differences from Rex's CLI](docs/api.md)
