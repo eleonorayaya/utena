@@ -30,8 +30,9 @@ func rexCall(t *testing.T, runner *rex.FakeRunner) []string {
 			calls = append(calls, c)
 		}
 	}
-	if len(calls) != 1 {
-		t.Fatalf("want one run call, got %d: %q", len(calls), runner.Calls())
+	// The checkout, then the write of the workspace's settings file.
+	if len(calls) != 2 {
+		t.Fatalf("want two run calls, got %d: %q", len(calls), runner.Calls())
 	}
 	return calls[0]
 }
@@ -47,7 +48,7 @@ func TestWorkspaceCheckout_ByNameRecordsFirstAndRunsWithTheRecordedURLAndName(t 
 	equal(t, 0, code, stderr)
 	equal(t, "~/utena/workspaces/demo/api\n", stdout)
 	equal(t, "", stderr)
-	equal(t, []string{"ls", "run"}, verbs(runner.Calls()))
+	equal(t, []string{"ls", "run", "run"}, verbs(runner.Calls()))
 	script := scriptOf(t, runner.Calls()[1])
 	equal(t, []string{"--autostart=false", "run", "-s", "session:b", "--wait", "--focus=false", "--", "sh", "-c", script, "sh", "demo", "https://h/o/api.git", "api", "demo", ""}, runner.Calls()[1])
 	equal(t, []string{"demo/api"}, utena.Rows(t))

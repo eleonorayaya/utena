@@ -489,3 +489,28 @@ func TestMergeProgram_TwoWorktreesOfOneRepoShareOneSetOfEntries(t *testing.T) {
 	assert.Equal(t, []string{bare + "/hooks", bare + "/config", gitA + "/config.worktree", gitB + "/config.worktree"}, deny)
 	assert.Empty(t, stderr)
 }
+
+func TestMergeProgram_WithFixedSettingsItsEnvWinsItsHooksFollowAndCheckoutsAreAdditionalDirectories(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	a := e.checkout("aa", `{"env":{"A":"1","B":"mine"},"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"mine"}]}]},"permissions":{"additionalDirectories":["/extra"]}}`)
+	b := e.checkout("bb", "")
+	fixed := `{"env":{"B":"fixed"},"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"fixed"}]}]}}`
+	cmd := exec.Command("perl", "-e", workspace.MergeProgram, fixed, b, a)
+	cmd.Env = append(os.Environ(), "HOME="+e.home)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Equal(t, map[string]any{"A": "1", "B": "fixed"}, got["env"])
+	start := at(t, got, "hooks", "SessionStart").([]any)
+	assert.Len(t, start, 2)
+	assert.Equal(t, "fixed", at(t, start[1], "hooks").([]any)[0].(map[string]any)["command"])
+	assert.Equal(t, []string{"/extra", a, b}, listOf(t, at(t, got, "permissions", "additionalDirectories")))
+	assert.Equal(t, "default", got["tui"])
+}

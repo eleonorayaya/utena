@@ -1,10 +1,14 @@
-# Prints the one --settings value: every checkout's .claude/settings.json, merged, plus "tui":"default".
+# Prints the one settings value: every checkout's .claude/settings.json, merged, plus "tui":"default".
 # Arguments: the checkout paths. Run as: perl -e "$program" CHECKOUT...
+# With a JSON object first (the workspace's fixed settings: env and hooks), it is added instead of the
+# built-in hook: its env wins, its hooks follow the checkouts' own, and the checkouts become
+# permissions.additionalDirectories. That is the workspace settings file (settings.sh).
 use strict; use warnings;
 use JSON::PP;
 use Cwd ();
 
 my $c = JSON::PP->new->canonical;
+my $fixed = @ARGV && $ARGV[0] =~ /^\{/ ? decode_json(shift @ARGV) : undef;
 my (%leaf, @order);
 
 # A few safety keys take the stricter value when checkouts disagree; every other
@@ -165,8 +169,20 @@ for my $key (sort keys %leaf) {
 
 # utena's own hook, after the checkouts' own: it fetches the agent's identity token when a session starts.
 my $hooks = $out->{hooks} = ref $out->{hooks} eq 'HASH' ? $out->{hooks} : {};
-$hooks->{SessionStart} = [] unless ref $hooks->{SessionStart} eq 'ARRAY';
-push @{ $hooks->{SessionStart} }, { hooks => [ { type => 'command', command => 'utena hook session-start' } ] };
+my %add = $fixed ? %{ $fixed->{hooks} // {} } : (SessionStart => [ { hooks => [ { type => 'command', command => 'utena hook session-start' } ] } ]);
+for my $event (sort keys %add) {
+    $hooks->{$event} = [] unless ref $hooks->{$event} eq 'ARRAY';
+    push @{ $hooks->{$event} }, @{ $add{$event} };
+}
+if ($fixed) {
+    $out->{env} = {} unless ref $out->{env} eq 'HASH';
+    $out->{env}{$_} = $fixed->{env}{$_} for keys %{ $fixed->{env} // {} };
+    my @dirs = sort @ARGV;
+    utf8::decode($_) for @dirs;
+    $out->{permissions} = {} unless ref $out->{permissions} eq 'HASH';
+    my $extra = $out->{permissions}{additionalDirectories};
+    $out->{permissions}{additionalDirectories} = merge(ref $extra eq 'ARRAY' ? $extra : [], \@dirs);
+}
 
 $out->{tui} = 'default';
 print encode_json($out);

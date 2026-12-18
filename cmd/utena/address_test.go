@@ -134,7 +134,7 @@ func TestAddress_WorkspaceNewWithARepoCreatesThenChecksOut(t *testing.T) {
 	code, stdout, stderr := runWorkspaceCLI(t, runner, "new", "--host", "sock", "demo", "https://h/o/r.git", "--branch", "x", "--base", "dev")
 
 	require.Equal(t, 0, code, stderr)
-	assert.Equal(t, 2, len(callsOf(runner, "run")), "one step to make the directory, one to check out")
+	assert.Equal(t, 3, len(callsOf(runner, "run")), "one step to make the directory, one to check out, one to write the settings")
 	assert.Contains(t, stdout, "demo")
 }
 

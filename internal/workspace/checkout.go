@@ -96,7 +96,7 @@ func (s *Service) Checkout(ctx context.Context, server string, opts CheckoutOpti
 		if err := s.client.RunScript(ctx, rex.Target{Session: id, Server: server}, checkoutScript, args); err != nil {
 			return classifyCheckout(opts, name, branch, base, err)
 		}
-		return nil
+		return writeSettings(ctx, s.client, rex.Target{Session: id, Server: server}, opts.Workspace)
 	}
 
 	session, found, err := s.client.FindSession(ctx, rex.Target{Server: server}, opts.Workspace)
