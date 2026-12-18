@@ -24,12 +24,29 @@ type Listed struct {
 // Polled is the tick of the poll.
 type Polled struct{}
 
+// Request is a new agent for a goal: the workspace is created on Host, the agent of Kind and Name started in it
+// with Prompt, and Goal assigned to the agent.
+type Request struct {
+	Goal, Host, Workspace, Kind, Name, Prompt string
+}
+
+// CreateMsg asks the frame to create the agent through the store.
+type CreateMsg struct{ Req Request }
+
+// Created answers Create: the request and why it failed, nil when the agent runs and holds the goal. The frame
+// hands a failure to the toasts store.
+type Created struct {
+	Req Request
+	Err error
+}
+
 // Store holds the agents. It is a value owned by the frame; Refresh returns the new store and the command that
 // calls the client, and Update applies the answer.
 type Store struct {
-	client Client
-	list   []Agent
-	fetch  fetch.State
+	client   Client
+	list     []Agent
+	fetch    fetch.State
+	creating bool
 }
 
 // New is an empty store that reads through c; with a nil c it only applies the messages it is given.
@@ -50,12 +67,26 @@ func (s Store) Refresh() (Store, tea.Cmd) {
 	}
 }
 
+// Create creates the workspace and the agent. It is in flight until the client answers; then the list is read
+// again. While one is in flight, Create does nothing.
+func (s Store) Create(req Request) (Store, tea.Cmd) {
+	if s.creating || s.client == nil {
+		return s, nil
+	}
+	s.creating = true
+	c := s.client
+	return s, func() tea.Msg { return Created{Req: req, Err: c.Create(context.Background(), req)} }
+}
+
 // Update applies the answers to the store's calls and ignores every other message. A failed read that still
 // returned agents keeps them, with the error.
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	switch msg := msg.(type) {
 	case Polled:
 		return s.poll()
+	case Created:
+		s.creating = false
+		return s.Refresh()
 	case Listed:
 		if msg.Err != nil {
 			s.fetch = s.fetch.Fail(msg.Err)

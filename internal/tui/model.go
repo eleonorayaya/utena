@@ -132,9 +132,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmd, pcmd)
 		}
 		return m, cmd
-	case agents.Listed, agents.Polled:
+	case agents.Listed, agents.Polled, agents.Created:
 		var cmd tea.Cmd
 		*m.stores.Agents, cmd = m.stores.Agents.Update(msg)
+		if c, ok := msg.(agents.Created); ok && c.Err != nil {
+			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not start " + c.Req.Name + " in " + c.Req.Workspace, Err: c.Err})
+		}
+		return m, cmd
+	case agents.CreateMsg:
+		var cmd tea.Cmd
+		*m.stores.Agents, cmd = m.stores.Agents.Create(msg.Req)
 		return m, cmd
 	case work.SendBackMsg:
 		var cmd tea.Cmd

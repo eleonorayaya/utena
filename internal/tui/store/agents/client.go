@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 
@@ -25,6 +26,9 @@ type Client interface {
 	// List reads the agents of the running workspaces. When some workspaces cannot be read it returns the agents of the
 	// others with the error.
 	List(ctx context.Context) ([]Agent, error)
+	// Create creates the request's workspace on its host, starts the agent in it with the prompt and assigns it
+	// the goal.
+	Create(ctx context.Context, req Request) error
 }
 
 // Lister is the workspace service as the client uses it: which workspaces run, and one workspace's agents.
@@ -33,14 +37,44 @@ type Lister interface {
 	ListAgents(ctx context.Context, server, ws string) ([]workspace.AgentEntry, error)
 }
 
+// Starter is what Create needs: the workspace service, the Rex server of a host (empty for this machine's own)
+// and the claims the service releases through when a start fails.
+type Starter struct {
+	Service interface {
+		New(ctx context.Context, server, host, name string) (string, error)
+		RunAgent(ctx context.Context, server, ws, name, prompt, task string, kind workspace.Kind, opts workspace.LaunchOptions, tags []string, claims workspace.Claims, follow *workspace.FollowOptions) (string, *workspace.Turn, error)
+	}
+	Server func(ctx context.Context, host string) (string, error)
+	Claims workspace.Claims
+}
+
 type real struct {
-	api    *api.Client
-	lister Lister
+	api     *api.Client
+	lister  Lister
+	starter Starter
 }
 
 // NewClient is the Client for the server's workspaces: it skips the stopped ones and reads the running ones in
 // parallel.
-func NewClient(c *api.Client, l Lister) Client { return real{api: c, lister: l} }
+func NewClient(c *api.Client, l Lister, s Starter) Client { return real{api: c, lister: l, starter: s} }
+
+// Create is workspace new, then agent new with the goal as its task, as the CLI does. A goal the server refuses
+// to assign fails the call, with the agent left running.
+func (r real) Create(ctx context.Context, req Request) error {
+	kind, ok := workspace.KindNamed(req.Kind)
+	if !ok {
+		return fmt.Errorf("the kind is claude or opencode, not %q", req.Kind)
+	}
+	server, err := r.starter.Server(ctx, req.Host)
+	if err != nil {
+		return err
+	}
+	if _, err := r.starter.Service.New(ctx, server, req.Host, req.Workspace); err != nil {
+		return err
+	}
+	_, _, err = r.starter.Service.RunAgent(ctx, server, req.Workspace, req.Name, req.Prompt, req.Goal, kind, workspace.LaunchOptions{}, nil, r.starter.Claims, nil)
+	return err
+}
 
 func (r real) List(ctx context.Context) ([]Agent, error) {
 	workspaces, err := r.api.ListWorkspaces(ctx)

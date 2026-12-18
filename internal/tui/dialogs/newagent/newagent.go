@@ -1,6 +1,5 @@
 // Package newagent is the dialog that starts work on a goal: a form of host, workspace, agent kind, agent name
-// and prompt whose values become a Msg. The store that acts on the Msg creates the workspace and the agent,
-// assigns the goal to the agent and sends it the prompt as it starts.
+// and prompt whose values become an agents.CreateMsg.
 package newagent
 
 import (
@@ -13,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -21,11 +21,6 @@ const (
 	DefaultKind = "claude"
 	DefaultName = "lead"
 )
-
-// Msg asks the frame to create the workspace, start the agent in it, assign Goal to it and send it Prompt.
-type Msg struct {
-	Goal, Host, Workspace, Kind, Name, Prompt string
-}
 
 // New is the dialog for a goal, drawn with t. host is the configured default host; the workspace starts as the
 // goal's ID. Every field can be edited.
@@ -51,13 +46,13 @@ func New(t *theme.Theme, goal, host string) common.Overlay {
 		field.NewArea(t, field.Options{Name: "prompt", Label: "Prompt"}),
 	)
 	return dialog.New("New agent", f, func(v map[string]string) tea.Msg {
-		return Msg{
+		return agents.CreateMsg{Req: agents.Request{
 			Goal:      goal,
 			Host:      strings.TrimSpace(v["host"]),
 			Workspace: strings.TrimSpace(v["workspace"]),
 			Kind:      v["kind"],
 			Name:      strings.TrimSpace(v["name"]),
 			Prompt:    v["prompt"],
-		}
+		}}
 	})
 }

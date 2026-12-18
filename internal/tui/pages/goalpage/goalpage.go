@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
@@ -28,11 +29,18 @@ type Page struct {
 	id    string
 	sel   string
 	width int
+	host  string
 }
 
 // New is the page of the goal with this ID; it reads w and draws with t.
 func New(id string, w *work.Store, t *theme.Theme) *Page {
 	return &Page{keys: defaultKeys(), id: id, work: w, theme: t}
+}
+
+// WithHost sets the host the new-agent dialog starts with.
+func (p *Page) WithHost(host string) *Page {
+	p.host = host
+	return p
 }
 
 func (p *Page) Title() string { return "Goal " + p.id }
@@ -41,6 +49,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.New}
 	if p.allDone() {
 		k = append(k, p.keys.Done)
+	}
+	if p.canStartAgent() {
+		k = append(k, p.keys.Agent)
 	}
 	k = append(k, p.keys.Back)
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
@@ -70,6 +81,12 @@ func (p *Page) cursor(tasks []api.WorkItem) int {
 	return max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return t.ID == p.sel }), 0)
 }
 
+// canStartAgent is true for an open goal that is not assigned.
+func (p *Page) canStartAgent() bool {
+	g, _, ok := p.goal()
+	return ok && g.Status != "closed" && g.Assignee == ""
+}
+
 func (p *Page) Focused() bool { return false }
 func (p *Page) Init() tea.Cmd { return nil }
 
@@ -86,6 +103,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		if key.Matches(msg, p.keys.Done) && p.allDone() {
 			return p, func() tea.Msg { return work.DoneMsg{ID: p.id} }
+		}
+		if key.Matches(msg, p.keys.Agent) && p.canStartAgent() {
+			o := newagent.New(p.theme, p.id, p.host)
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
 		}
 		if key.Matches(msg, p.keys.Back) {
 			return p, func() tea.Msg { return common.PopMsg{} }

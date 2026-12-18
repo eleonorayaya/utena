@@ -9,6 +9,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
@@ -54,7 +55,7 @@ func TestTheFormStartsWithTheDefaultsAndSendsThemWithThePrompt(t *testing.T) {
 	msgs = append(msgs, typed("Do it")...)
 	msgs = append(msgs, send)
 	_, cmd := feed(msgs...)
-	assert.Contains(t, messages(cmd), newagent.Msg{Goal: "ut-g1", Host: "127.0.0.1", Workspace: "ut-g1", Kind: "claude", Name: "lead", Prompt: "Do it"})
+	assert.Contains(t, messages(cmd), agents.CreateMsg{Req: agents.Request{Goal: "ut-g1", Host: "127.0.0.1", Workspace: "ut-g1", Kind: "claude", Name: "lead", Prompt: "Do it"}})
 }
 
 func TestADefaultCanBeEdited(t *testing.T) {
@@ -65,7 +66,7 @@ func TestADefaultCanBeEdited(t *testing.T) {
 	msgs = append(msgs, typed("work")...)
 	msgs = append(msgs, enter)
 	_, cmd := feed(msgs...)
-	assert.Contains(t, messages(cmd), newagent.Msg{Goal: "ut-g1", Host: "127.0.0.1", Workspace: "work", Kind: "claude", Name: "lead"})
+	assert.Contains(t, messages(cmd), agents.CreateMsg{Req: agents.Request{Goal: "ut-g1", Host: "127.0.0.1", Workspace: "work", Kind: "claude", Name: "lead"}})
 }
 
 func TestAnEmptyHostIsRefusedInPlaceAndSendsNothing(t *testing.T) {

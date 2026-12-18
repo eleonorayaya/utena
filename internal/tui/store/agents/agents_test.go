@@ -85,3 +85,30 @@ func TestBlockedAreTheAgentsWaitingOnAnAnswer(t *testing.T) {
 	s, _ := agents.New(nil).Update(agents.Listed{Agents: []agents.Agent{idle, blocked}})
 	assert.Equal(t, []agents.Agent{blocked}, agents.Blocked(s))
 }
+
+func TestASecondCreateIsRefusedWhileOneIsInFlightAndTheAnswerFreesItAndReadsAgain(t *testing.T) {
+	fake := tuitest.NewFakeAgents()
+	req := agents.Request{Goal: "g1", Host: "h", Workspace: "g1", Kind: "claude", Name: "lead", Prompt: "go"}
+	s, cmd := agents.New(fake).Create(req)
+	require.NotNil(t, cmd)
+	_, again := s.Create(req)
+	assert.Nil(t, again, "no second call while one is in flight")
+
+	created, ok := cmd().(agents.Created)
+	require.True(t, ok)
+	assert.Equal(t, agents.Created{Req: req}, created)
+	assert.Equal(t, []agents.Request{req}, fake.Created())
+	s, refresh := s.Update(created)
+	assert.NotNil(t, refresh, "the list is read again")
+	_, next := s.Create(req)
+	assert.NotNil(t, next)
+}
+
+func TestAFailedCreateAnswersWithTheError(t *testing.T) {
+	fake := tuitest.NewFakeAgents()
+	fake.CreateErr = errors.New("refused")
+	_, cmd := agents.New(fake).Create(agents.Request{Name: "lead"})
+	created, ok := cmd().(agents.Created)
+	require.True(t, ok)
+	assert.EqualError(t, created.Err, "refused")
+}
