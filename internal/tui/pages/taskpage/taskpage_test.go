@@ -31,6 +31,7 @@ func items() []api.WorkItem {
 		{ID: "t3", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t2"}},
 		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "Done by ws.impl: PR 13", Done: true, Approver: "owner", Acceptance: "It is reviewed.", Links: []string{"https://example.test/pull/13"}},
 		{ID: "t5", Type: "task", Status: "in_review", Title: "Long one", Parent: "g1", Notes: "Done by ws.impl: " + strings.Repeat("Many words of a long note. ", 40), Done: true, Approver: "owner", Links: []string{"https://example.test/pull/14"}, Acceptance: strings.Repeat("A long acceptance line. ", 30)},
+		{ID: "t6", Type: "task", Status: "open", Title: "Everything", Parent: "g1", After: []string{"t1"}, Description: "Say it.", Acceptance: "It is said.", Notes: "A note."},
 	}
 }
 
@@ -67,9 +68,13 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
 	var sent []tea.Msg
-	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 28}}, msgs...)...).(*tuitest.Host)
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 100}}, msgs...)...).(*tuitest.Host)
 	require.True(t, ok)
-	return ansi.Strip(got.Frame()), sent
+	lines := strings.Split(ansi.Strip(got.Frame()), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " ")
+	}
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n"), sent
 }
 
 func TestAPlainTaskIsGoalTitleStateThenItsSectionsInOrder(t *testing.T) {
@@ -92,6 +97,52 @@ func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
 	h, ok := tuitest.Run(t, host(th, "t4", nil), 80, 30, tea.WindowSizeMsg{Width: 80, Height: 28}).(*tuitest.Host)
 	require.True(t, ok)
 	assert.Contains(t, h.Frame(), status.Needs.Glyph(th))
+}
+
+func TestPageKeysScrollSoTheLastLineIsReachableAndNothingIsCut(t *testing.T) {
+	for _, size := range [][2]int{{46, 30}, {120, 36}} {
+		for _, down := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}} {
+			var sent []tea.Msg
+			var msgs []tea.Msg
+			for range 30 {
+				msgs = append(msgs, down)
+			}
+			got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), "t5", &sent), size[0], size[1], append([]tea.Msg{tea.WindowSizeMsg{Width: size[0], Height: size[1]}}, msgs...)...).(*tuitest.Host)
+			require.True(t, ok)
+			lines := strings.Split(strings.TrimRight(ansi.Strip(got.Frame()), "\n "), "\n")
+			assert.Equal(t, "note.", strings.TrimSpace(lines[len(lines)-1])[len(strings.TrimSpace(lines[len(lines)-1]))-5:], size)
+			assert.LessOrEqual(t, len(lines), size[1], size)
+		}
+	}
+	top, _ := text(t, "t5", tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp}, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	assert.True(t, strings.HasPrefix(top, "◆ Waiting for your approval"), top)
+}
+
+func TestTheKeyBarListsTheScrollKeys(t *testing.T) {
+	var names []string
+	for _, b := range taskpage.New("t2", &work.Store{}, &artifacts.Store{}, &comments.Store{}, tuitest.PlainTheme()).Keys().ShortHelp() {
+		names = append(names, b.Help().Key)
+	}
+	assert.Contains(t, names, "pgup")
+	assert.Contains(t, names, "pgdn")
+}
+
+func TestScrollKeysStayInTheOpenForm(t *testing.T) {
+	h := host(tuitest.PlainTheme(), "t5", nil)
+	got, ok := tuitest.Run(t, h, 46, 30, tea.WindowSizeMsg{Width: 46, Height: 30}, tuitest.Key('s'), tuitest.Key('x'), tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp}).(*tuitest.Host)
+	require.True(t, ok)
+	frame := ansi.Strip(got.Frame())
+	assert.True(t, strings.HasPrefix(frame, "Goal: First goal"), frame)
+	assert.Contains(t, frame, "x")
+}
+
+func TestOpeningTheFormWhileScrolledDownShowsIt(t *testing.T) {
+	got, _ := text(t, "t5", tea.KeyPressMsg{Code: tea.KeyPgDown}, tuitest.Key('s'))
+	assert.Contains(t, got, "Send back: reason")
+	h := host(tuitest.PlainTheme(), "t5", nil)
+	g, ok := tuitest.Run(t, h, 46, 30, tea.WindowSizeMsg{Width: 46, Height: 30}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tuitest.Key('s')).(*tuitest.Host)
+	require.True(t, ok)
+	assert.Contains(t, ansi.Strip(g.Frame()), "Send back: reason")
 }
 
 func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
@@ -177,6 +228,11 @@ func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 	got, sent = text(t, "t4", tuitest.Key('s'), enter)
 	assert.Empty(t, sent)
 	assert.Contains(t, got, "a reason is needed")
+}
+
+func TestDescriptionAcceptanceNotesAndBlockedByComeInThatOrder(t *testing.T) {
+	got, _ := text(t, "t6")
+	assert.Equal(t, "Goal: First goal\n\nEverything\nopen\n\nDescription\nSay it.\n\nAcceptance\nIt is said.\n\nNotes\nA note.\n\nBlocked by\nt1 Build it (closed)", tuitest.Trimmed(got))
 }
 
 func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t *testing.T) {
