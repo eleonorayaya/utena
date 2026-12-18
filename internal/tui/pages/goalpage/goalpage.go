@@ -57,6 +57,8 @@ func (p *Page) cursor(tasks []api.WorkItem) int {
 	return max(slices.IndexFunc(tasks, func(it api.WorkItem) bool { return it.ID == p.sel }), 0)
 }
 
+func (p *Page) Takes(tea.KeyPressMsg) bool { return false }
+
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:

@@ -11,6 +11,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -37,7 +38,18 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 			var cmd tea.Cmd
 			page, cmd = page.Update(msg)
 			if cmd != nil && sent != nil {
-				*sent = append(*sent, cmd())
+				out := cmd()
+				switch out.(type) {
+				case form.Submitted, form.Cancelled: // the form's answer goes back to the page, as the frame does
+					page, cmd = page.Update(out)
+					out = nil
+					if cmd != nil {
+						out = cmd()
+					}
+				}
+				if out != nil {
+					*sent = append(*sent, out)
+				}
 			}
 			return nil
 		},
@@ -84,6 +96,41 @@ func TestAApprovesATaskWaitingForReviewAndNoOtherTask(t *testing.T) {
 	assert.Equal(t, []tea.Msg{work.ApproveMsg{ID: "t4"}}, sent)
 	_, sent = text(t, "t2", tuitest.Key('a'))
 	assert.Empty(t, sent)
+}
+
+func typed(s string) []tea.Msg {
+	var out []tea.Msg
+	for _, r := range s {
+		out = append(out, tuitest.Key(r))
+	}
+	return out
+}
+
+var enter, esc = tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}
+
+func TestSOpensTheReasonFormAndEnterSendsTheTaskBackWithIt(t *testing.T) {
+	got, sent := text(t, "t4", append(append([]tea.Msg{tuitest.Key('s')}, typed("q ?")...), enter)...)
+	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t4", Reason: "q ?"}}, sent, "q and ? are text in the form")
+	assert.NotContains(t, got, "Send back")
+
+	got, _ = text(t, "t4", tuitest.Key('s'))
+	assert.Contains(t, got, "Send back: reason")
+}
+
+func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
+	got, sent := text(t, "t4", tuitest.Key('s'), esc)
+	assert.Empty(t, sent)
+	assert.NotContains(t, got, "Send back")
+
+	got, sent = text(t, "t4", tuitest.Key('s'), enter)
+	assert.Empty(t, sent)
+	assert.Contains(t, got, "a reason is needed")
+}
+
+func TestSDoesNothingOnOtherTasks(t *testing.T) {
+	got, sent := text(t, "t2", tuitest.Key('s'))
+	assert.Empty(t, sent)
+	assert.NotContains(t, got, "Send back")
 }
 
 func TestTheKeyBarOffersApproveOnlyOnATaskAwaitingMe(t *testing.T) {

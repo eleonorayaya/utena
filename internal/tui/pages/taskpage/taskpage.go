@@ -2,6 +2,7 @@
 package taskpage
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -24,6 +26,7 @@ type Page struct {
 	theme *theme.Theme
 	id    string
 	width int
+	form  *form.Model // the send-back reason, while it is open
 }
 
 // New is the page of the task with this ID; it reads w and draws with t.
@@ -34,17 +37,35 @@ func New(id string, w *work.Store, t *theme.Theme) *Page {
 func (p *Page) Title() string { return "Task " + p.id }
 
 func (p *Page) Keys() keymap.KeyMap {
+	if p.form != nil {
+		return p.form.Keys()
+	}
 	k := []key.Binding{p.keys.Back}
 	if p.awaitingMe() {
-		k = []key.Binding{p.keys.Approve, p.keys.Back}
+		k = []key.Binding{p.keys.Approve, p.keys.SendBack, p.keys.Back}
 	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
+
+// Takes is true while the reason form is open: it takes every key.
+func (p *Page) Takes(tea.KeyPressMsg) bool { return p.form != nil }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
+		return p, nil
+	case form.Submitted:
+		p.form = nil
+		return p, func() tea.Msg { return work.SendBackMsg{ID: p.id, Reason: strings.TrimSpace(msg.Value)} }
+	case form.Cancelled:
+		p.form = nil
+		return p, nil
+	}
+	if p.form != nil {
+		return p, p.form.Update(msg)
+	}
+	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, p.keys.Back):
@@ -52,6 +73,15 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		case key.Matches(msg, p.keys.Approve):
 			if p.awaitingMe() {
 				return p, func() tea.Msg { return work.ApproveMsg{ID: p.id} }
+			}
+		case key.Matches(msg, p.keys.SendBack):
+			if p.awaitingMe() {
+				p.form = form.New(p.theme, form.Options{Title: "Send back: reason", Validate: func(s string) error {
+					if strings.TrimSpace(s) == "" {
+						return errors.New("a reason is needed")
+					}
+					return nil
+				}})
 			}
 		}
 	}
@@ -97,6 +127,9 @@ func (p *Page) View() string {
 		if s.text != "" {
 			out = append(out, "", muted.Render(s.name), ansi.Wrap(s.text, p.width, ""))
 		}
+	}
+	if p.form != nil {
+		out = append(out, "", p.form.View())
 	}
 	return strings.Join(out, "\n")
 }
