@@ -1,0 +1,121 @@
+// Package needs is the Needs you page: the tasks waiting for the person's approval, each with its goal under it.
+package needs
+
+import (
+	"slices"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
+
+// Page lists the tasks awaiting the caller's approval. It holds the cursor, as an item ID.
+type Page struct {
+	keys   keys
+	work   *work.Store
+	theme  *theme.Theme
+	sel    string
+	width  int
+	height int
+}
+
+// New is the Needs you page; it reads w and draws with t.
+func New(w *work.Store, t *theme.Theme) *Page { return &Page{keys: defaultKeys(), work: w, theme: t} }
+
+func (p *Page) Title() string { return "Needs you" }
+
+func (p *Page) Keys() keymap.KeyMap {
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next}
+	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+}
+
+func (p *Page) Focused() bool { return false }
+
+// cursor is the index of the selected row; the first row when the selected item is gone.
+func (p *Page) cursor(r []api.WorkItem) int {
+	return max(slices.IndexFunc(r, func(it api.WorkItem) bool { return it.ID == p.sel }), 0)
+}
+
+func open(it api.WorkItem) tea.Cmd {
+	return func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }
+}
+
+func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		p.width, p.height = msg.Width, msg.Height
+	case tea.KeyPressMsg:
+		r := work.AwaitingMyApproval(*p.work)
+		if len(r) == 0 {
+			return p, nil
+		}
+		i := p.cursor(r)
+		switch {
+		case key.Matches(msg, p.keys.Down):
+			p.sel = r[min(i+1, len(r)-1)].ID
+		case key.Matches(msg, p.keys.Up):
+			p.sel = r[max(i-1, 0)].ID
+		case key.Matches(msg, p.keys.Open):
+			return p, open(r[i])
+		case key.Matches(msg, p.keys.Next):
+			next := r[(i+1)%len(r)]
+			p.sel = next.ID
+			return p, open(next)
+		}
+	}
+	return p, nil
+}
+
+func (p *Page) View() string {
+	t := p.theme
+	var out []string
+	if err := p.work.Err(); err != nil {
+		out = append(out, t.Fg(theme.RoleError).Render("Could not read the work list: "+err.Error()))
+	}
+	r := work.AwaitingMyApproval(*p.work)
+	switch {
+	case !p.work.Loaded():
+		if p.work.Err() == nil {
+			out = append(out, t.Fg(theme.RoleTextMuted).Render("Loading…"))
+		}
+		return strings.Join(out, "\n")
+	case len(r) == 0:
+		return strings.Join(append(out, t.Fg(theme.RoleTextMuted).Render("Nothing needs you.")), "\n")
+	}
+	i := p.cursor(r)
+	// Each task takes two lines: its title, and its goal.
+	first := max(i-max((p.height-len(out))/2, 1)+1, 0)
+	for j := first; j < len(r); j++ {
+		out = append(out, p.row(t, r[j], j == i)...)
+	}
+	return strings.Join(out, "\n")
+}
+
+// row is the task's title line and, under it, the title of its goal.
+func (p *Page) row(t *theme.Theme, it api.WorkItem, selected bool) []string {
+	mark, title := "  ", t.Fg(theme.RoleText)
+	if selected {
+		mark, title = "▸ ", t.Bold(theme.RoleTextStrong)
+	}
+	lines := []string{layout.Fit(mark+title.Render(it.Title), p.width)}
+	if g := p.goal(it); g != "" {
+		lines = append(lines, layout.Fit("  "+t.Fg(theme.RoleTextMuted).Render(g), p.width))
+	}
+	return lines
+}
+
+func (p *Page) goal(it api.WorkItem) string {
+	for _, g := range p.work.Items() {
+		if g.ID == it.Parent {
+			return g.Title
+		}
+	}
+	return ""
+}
