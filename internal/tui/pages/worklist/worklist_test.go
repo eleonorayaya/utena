@@ -68,9 +68,19 @@ func text(t *testing.T, s *work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
 	return ansi.Strip(got.Frame()), sent
 }
 
-func TestWorkListGolden(t *testing.T) {
-	h, _ := host(tuitest.Theme(), storeWith(api.WorkListResponse{Items: items()}, nil), nil)
-	tuitest.Golden(t, "goals-and-tasks", h, tea.WindowSizeMsg{Width: 80, Height: 8}, tuitest.Key('.'), tuitest.Key('j'))
+func TestTheListIsOpenGoalsWithTheTasksUnderTheirGoalAndTheSelectionMarked(t *testing.T) {
+	got, _ := text(t, storeWith(api.WorkListResponse{Items: items()}, nil), tuitest.Key('.'), tuitest.Key('j'))
+	assert.Equal(t, "  First goal  open\n▸   Build it  in_progress\n    Test it  open\n  Second goal  open", tuitest.Trimmed(got))
+}
+
+func TestTheTitlesAndTheStateOfARowAreDrawnInTheirRoles(t *testing.T) {
+	th := tuitest.RoleTheme()
+	h, _ := host(th, storeWith(api.WorkListResponse{Items: items()}, nil), nil)
+	got, ok := tuitest.Run(t, h, 80, 12, tea.WindowSizeMsg{Width: 80, Height: 8}, tuitest.Key('.')).(*tuitest.Host)
+	require.True(t, ok)
+	tuitest.RequireBold(t, th, got.Frame(), theme.RoleTextStrong, "First goal")
+	tuitest.RequireFg(t, th, got.Frame(), theme.RoleTextSecondary, "Build it")
+	tuitest.RequireFg(t, th, got.Frame(), theme.RoleTextMuted, "in_progress")
 }
 
 func TestRowsThatNeedMeAreMarked(t *testing.T) {

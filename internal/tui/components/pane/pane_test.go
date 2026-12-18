@@ -48,8 +48,31 @@ var (
 	}
 )
 
-func TestPaneGolden(t *testing.T) {
-	tuitest.GoldenAt(t, "pane", pane.Width, host(tuitest.Theme(), goals[:3], list[1:], pane.Goals))
+func TestThePaneIsGoalsThenAgentsInOrderWithTheMarkAtTheRight(t *testing.T) {
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), goals[:3], list[1:], pane.Goals), pane.Width, 12).(*tuitest.Host)
+	require.True(t, ok)
+	var got []string
+	for _, row := range strings.Split(ansi.Strip(h.Frame()), "\n") {
+		got = append(got, strings.TrimRight(strings.TrimSuffix(row, "│ "), " "))
+	}
+	assert.Equal(t, []string{"Goals", "", "▍ Build the pane", "  Waiting goal", "  All tasks closed                ◆", "", "", "Agents", "", "  ⠋ a.impl", "  ! a.rev", ""}, got)
+}
+
+func TestThePaneUsesTheRolesOfItsParts(t *testing.T) {
+	th := tuitest.RoleTheme()
+	h, ok := tuitest.Run(t, host(th, goals, list, pane.Goals), pane.Width, 14).(*tuitest.Host)
+	require.True(t, ok)
+	f := h.Frame()
+	tuitest.RequireFg(t, th, f, theme.RoleTextMuted, "Goals")
+	tuitest.RequireFg(t, th, f, theme.RoleTextMuted, "Agents")
+	tuitest.RequireFg(t, th, f, theme.RoleBrand, "▍")
+	tuitest.RequireBold(t, th, f, theme.RoleTextStrong, "Build the pane")
+	tuitest.RequireFg(t, th, f, theme.RoleTextSecondary, "Waiting goal")
+	tuitest.RequireFg(t, th, f, theme.RoleTextFaint, "Paused goal")
+	tuitest.RequireFg(t, th, f, theme.RoleNeeds, "◆")
+	tuitest.RequireFg(t, th, f, theme.RoleWorking, "⠋")
+	tuitest.RequireFg(t, th, f, theme.RoleBlocked, "!")
+	tuitest.RequireFg(t, th, f, theme.RoleTextFaint, "│")
 }
 
 func TestItListsOpenGoalsAndAgentsWithTheirStates(t *testing.T) {

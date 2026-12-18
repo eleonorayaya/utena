@@ -80,9 +80,20 @@ func TestPlainThemeHasNoColour(t *testing.T) {
 	assert.NotContains(t, shown(t, tuitest.PlainTheme(), highlighted), "\x1b[38;")
 }
 
-func TestHighlightedMarkdownGolden(t *testing.T) {
-	r, _ := openIn(t, tuitest.Theme(), 80, 40, "doc.md", tuitest.Version{Name: "doc.md", Body: highlighted})
-	tuitest.Golden(t, "highlight", &tuitest.Host{Theme: tuitest.Theme(), Draw: func(*theme.Theme) string { return r.page.View() }})
+func TestTheReaderShowsTheNameVersionAndTheCodeBlocksIndentedWithTheirTextIntact(t *testing.T) {
+	r, _ := openIn(t, tuitest.RoleTheme(), 80, 40, "doc.md", tuitest.Version{Name: "doc.md", Body: highlighted})
+	want := "doc.md  v1 of 1  100%\n\n" +
+		"  Code\n\n" +
+		"    package main\n\n" +
+		"    // hello\n" +
+		"    func main() { println(\"hi\", 42) }\n\n" +
+		"    echo \"hi\" # greet\n\n" +
+		"    {\"a\": [1, true, \"b\"]}\n\n" +
+		"    name: utena\n" +
+		"    items:\n" +
+		"      - 1\n\n" +
+		"  Use \xc2\xa0inline\xc2\xa0 code."
+	assert.Equal(t, want, tuitest.Trimmed(r.page.View()))
 }
 
 func TestMarkdownStyleFollowsTheThemeRoles(t *testing.T) {

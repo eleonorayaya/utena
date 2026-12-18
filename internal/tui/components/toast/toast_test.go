@@ -40,8 +40,17 @@ func text(t *testing.T, width int, ts ...toasts.Toast) string {
 	return ansi.Strip(h.Frame())
 }
 
-func TestToastGolden(t *testing.T) {
-	tuitest.Golden(t, "error", host(tuitest.Theme(), toasts.Toast{Text: "Could not approve ut-1", Err: errors.New("the server is not reachable")}))
+func TestAFailureShowsTheTextThenTheReasonAfterAColon(t *testing.T) {
+	got := text(t, 80, toasts.Toast{Text: "Could not approve ut-1", Err: errors.New("the server is not reachable")})
+	assert.Equal(t, "Could not approve ut-1: the server is not reachable", got)
+}
+
+func TestTheTextIsInTheTextRoleAndTheReasonInTheErrorRole(t *testing.T) {
+	th := tuitest.RoleTheme()
+	h, ok := tuitest.Run(t, host(th, toasts.Toast{Text: "Could not approve ut-1", Err: errors.New("down")}), 80, 4).(*tuitest.Host)
+	require.True(t, ok)
+	tuitest.RequireFg(t, th, h.Frame(), theme.RoleText, "Could not approve ut-1")
+	tuitest.RequireFg(t, th, h.Frame(), theme.RoleError, ": down")
 }
 
 func TestTheNewestToastIsShownAndNothingWithoutOne(t *testing.T) {

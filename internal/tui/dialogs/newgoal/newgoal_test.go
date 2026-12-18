@@ -1,6 +1,7 @@
 package newgoal_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -84,17 +85,25 @@ func TestTheProjectIsAChoiceAmongTheKnownOnesAndLeftRightChangeIt(t *testing.T) 
 	assert.Equal(t, "other", got.Req.Project, "the projects are other, ut: right from ut wraps round")
 }
 
-func TestNewGoalGolden(t *testing.T) {
-	th := tuitest.Theme()
-	var o common.Overlay = newgoal.New(th, []string{"ut", "other"}, "ut")
-	h := &tuitest.Host{
-		Theme: th,
-		OnMsg: func(msg tea.Msg) tea.Cmd {
-			var cmd tea.Cmd
-			o, cmd = o.Update(msg)
-			return cmd
-		},
-		Draw: func(t *theme.Theme) string { return o.View(t) },
-	}
-	tuitest.Golden(t, "title-focused", h, tea.WindowSizeMsg{Width: 60, Height: 30}, tuitest.Key('S'), tuitest.Key('h'), tuitest.Key('i'), tuitest.Key('p'))
+func TestTheFormShowsTheTypedTitleFirstThenTheOtherFieldsThenTheProjectAndTheKeys(t *testing.T) {
+	var d common.Overlay = newgoal.New(tuitest.PlainTheme(), []string{"ut", "other"}, "ut")
+	d, _ = send(d, tea.WindowSizeMsg{Width: 60, Height: 30})
+	d, _ = send(d, typed("Ship")...)
+	view := ansi.Strip(d.View(tuitest.PlainTheme()))
+	at := func(s string) int { return strings.Index(view, s) }
+	assert.True(t, strings.HasPrefix(view, "New goal\n\nTitle\n▎ Ship"), view)
+	assert.Less(t, at("Title"), at("Description"))
+	assert.Less(t, at("Description"), at("Acceptance"))
+	assert.Less(t, at("Acceptance"), at("Project"))
+	assert.Less(t, at("Project"), at("enter  Create"))
+	assert.Contains(t, view, "Project\n  ut")
+	assert.True(t, strings.HasSuffix(view, "enter  Create    esc  Cancel"), view)
+}
+
+func TestOnlyTheFocusedFieldHasTheBar(t *testing.T) {
+	th := tuitest.RoleTheme()
+	var d common.Overlay = newgoal.New(th, []string{"ut"}, "ut")
+	d, _ = send(d, tea.WindowSizeMsg{Width: 60, Height: 30})
+	assert.Equal(t, 1, strings.Count(ansi.Strip(d.View(th)), "▎"))
+	assert.Contains(t, d.View(th), th.Fg(theme.RoleBrand).Background(th.Color(theme.RoleBgRaised)).Render("▎"))
 }

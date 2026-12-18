@@ -44,10 +44,31 @@ var (
 	more = keymap.Bind("?", "more", "?")
 )
 
-func TestKeyBarGolden(t *testing.T) {
-	tuitest.Golden(t, "keys", host(tuitest.Theme(), short(next, open), short(more)))
+func TestTheKeysOfSeveralMapsAreDrawnOnOneLineSeparatedByThreeSpaces(t *testing.T) {
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), short(next, open), short(more)), 80, 4).(*tuitest.Host)
+	require.True(t, ok)
+	assert.Equal(t, "n next   enter open   ? more", ansi.Strip(h.Frame()))
+}
+
+func TestWhatDoesNotFitAt46ColumnsIsCutAtAKeyWithAnEllipsis(t *testing.T) {
 	long := keymap.Bind("n", "next thing that needs you", "n")
-	tuitest.GoldenAt(t, "overflow", 46, host(tuitest.Theme(), short(long, open, keymap.Bind("s", "send back with a note", "s"), more)))
+	got := text(t, 46, long, open, keymap.Bind("s", "send back with a note", "s"), more)
+	assert.Equal(t, "n next thing that needs you   enter open …", got)
+}
+
+func TestAKeyIsDrawnInTheTextRoleAndItsWordInTheMutedRole(t *testing.T) {
+	th := tuitest.RoleTheme()
+	h, ok := tuitest.Run(t, host(th, short(next)), 80, 4).(*tuitest.Host)
+	require.True(t, ok)
+	tuitest.RequireFg(t, th, h.Frame(), theme.RoleText, "n")
+	tuitest.RequireFg(t, th, h.Frame(), theme.RoleTextMuted, "next")
+}
+
+func TestAStatusIsDrawnInTheErrorRole(t *testing.T) {
+	th := tuitest.RoleTheme()
+	var m keybar.Model
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 1})
+	tuitest.RequireFg(t, th, m.View(th, "offline", short(next)), theme.RoleError, "offline")
 }
 
 func TestAStatusSitsAtTheRight(t *testing.T) {

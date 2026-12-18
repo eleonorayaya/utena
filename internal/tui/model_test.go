@@ -443,24 +443,53 @@ func drive(t *testing.T, opts Options, need, w, h int, msgs ...tea.Msg) string {
 	return final.render()
 }
 
-// TestFrameGolden compares the frame's exact output (colours included) with the golden files in testdata:
-// the page and the ? overlay at 80 columns, and the page at 46 where the column narrows. Run with -update to
-// write them again on purpose.
-func TestFrameGolden(t *testing.T) {
-	opts := Options{Root: root(&goldenPage{}), Theme: config.Theme{Base: "light"}, Warning: "theme.json: 2 values ignored"}
-	for _, c := range []struct {
-		name string
-		w    int
-		msgs []tea.Msg
-	}{
-		{"page", 80, nil},
-		{"help", 80, []tea.Msg{tuitest.Key('?')}},
-		{"page-46", 46, nil},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			teatest.RequireEqualOutput(t, []byte(drive(t, opts, 5, c.w, 24, c.msgs...)))
-		})
+func rows(frame string) []string {
+	out := strings.Split(ansi.Strip(frame), "\n")
+	for i, l := range out {
+		out[i] = strings.TrimRight(l, " ")
 	}
+	return out
+}
+
+func TestThePageSitsInTheColumnBetweenTheHeaderAndTheKeyBar(t *testing.T) {
+	opts := Options{Root: root(&goldenPage{}), NoColor: true}
+	got := rows(drive(t, opts, 5, 80, 24))
+	require.Len(t, got, 24)
+	assert.True(t, strings.HasPrefix(got[0], "    Today"), got[0])
+	assert.True(t, strings.HasSuffix(got[0], "◆ 5 need you"), got[0])
+	assert.Equal(t, "", got[1])
+	assert.Equal(t, "    word word word word word word word word word word word word word word w…", got[2])
+	assert.Equal(t, "    Needs you", got[3])
+	assert.Equal(t, "    n next   enter open   ? more   tab goals & agents", got[23])
+}
+
+func TestThePageIsCutToTheNarrowerColumnAt46Columns(t *testing.T) {
+	got := rows(drive(t, Options{Root: root(&goldenPage{}), NoColor: true}, 5, 46, 24))
+	assert.Equal(t, "    Today                     ◆ 5 need you", got[0])
+	assert.Equal(t, "    word word word word word word word wo…", got[2])
+	assert.Equal(t, "    Needs you", got[3])
+	assert.Equal(t, "    n next   enter open   ? more …", got[23])
+}
+
+func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *testing.T) {
+	opts := Options{Root: root(&goldenPage{}), NoColor: true, Warning: "theme.json: 2 values ignored"}
+	got := rows(drive(t, opts, 5, 80, 24, tuitest.Key('?')))
+	assert.True(t, strings.HasPrefix(got[0], "    Today"), got[0])
+	assert.Equal(t, []string{
+		"    Keys", "",
+		"      n       next",
+		"      enter   open",
+		"      a       approve", "",
+		"    Everywhere", "",
+		"      ?       show or hide all keys",
+		"      tab     goals & agents",
+		"      g       go to: t first page, g goals, a agents",
+		"      q       quit",
+		"      ctrl+c  quit", "",
+		"    ! theme.json: 2 values ignored",
+	}, got[2:17])
+	assert.NotContains(t, strings.Join(got, "\n"), "word word")
+	assert.Equal(t, "    ? close   q quit", got[23])
 }
 
 func TestKeysDriveTheFrame(t *testing.T) {
@@ -827,21 +856,32 @@ func TestThePanelFollowsTheSpaceLeftByThePane(t *testing.T) {
 	assert.True(t, m.panelFocus)
 }
 
-func TestPanelGolden(t *testing.T) {
+func TestThePanelIsBesideThePageFullscreenOrAPageByWidthAndKeyWithItsOwnKeyBar(t *testing.T) {
 	for _, c := range []struct {
-		name string
-		w    int
-		keys []string
-	}{{"split-160", 160, nil}, {"fullscreen-160", 160, []string{"f"}}, {"narrow-100", 100, nil}} {
+		name   string
+		w      int
+		keys   []string
+		page   string
+		panel  string
+		keyBar string
+	}{
+		{"split", 160, nil, "    word word word word word word word word word word word word word word word word … ┃ PANEL", "", "    b back   [ older   tab switch side   f fullscreen   esc close   ? more"},
+		{"fullscreen", 160, []string{"f"}, "    PANEL", "", "    b back   [ older   f fullscreen   esc close   ? more"},
+		{"narrow", 100, nil, "    PANEL", "", "    esc back   [ older   ? more   tab goals & agents"},
+	} {
 		t.Run(c.name, func(t *testing.T) {
-			m := New(Options{Root: root(&goldenPage{}), Theme: config.Theme{Base: "light"}})
+			m := New(Options{Root: root(&goldenPage{}), NoColor: true})
 			needs(m, 2)
 			_, _ = m.Update(tea.WindowSizeMsg{Width: c.w, Height: 24})
 			deliver(m, func() tea.Msg { return common.ShowPanelMsg{Page: &sidePage{title: "reader"}} })
 			for _, k := range c.keys {
 				send(m, k)
 			}
-			teatest.RequireEqualOutput(t, []byte(m.render()))
+			got := rows(m.render())
+			assert.True(t, strings.HasPrefix(got[0], "    reader"), got[0])
+			assert.True(t, strings.HasSuffix(got[0], "◆ 2 need you"), got[0])
+			assert.Equal(t, c.page, got[2])
+			assert.Equal(t, c.keyBar, got[23])
 		})
 	}
 }
@@ -925,9 +965,19 @@ func TestEnterOnAnAttachmentOpensTheReaderAsAPageWhenNarrow(t *testing.T) {
 
 func deliverAll(m *Model, cmd tea.Cmd) { runAll(m, cmd) }
 
-func TestPanelBesidePaneGolden(t *testing.T) {
+func TestThePaneIsOnTheLeftOfThePageAndThePanelOnTheRight(t *testing.T) {
 	m, _ := withPane(200)
-	teatest.RequireEqualOutput(t, []byte(m.render()))
+	got := rows(m.render())
+	assert.Contains(t, got[0], "reader")
+	assert.True(t, strings.HasPrefix(got[2], "Goals"), got[2])
+	assert.True(t, strings.HasSuffix(got[2], "┃ PANEL"), got[2])
+	assert.True(t, strings.HasPrefix(got[4], "▍ Ship the pane"), got[4])
+	assert.True(t, strings.HasPrefix(got[7], "Agents"), got[7])
+	assert.True(t, strings.HasPrefix(got[9], "  ⠋ a.impl"), got[9])
+	for _, r := range got[2:22] {
+		assert.Contains(t, r, "│", r)
+	}
+	assert.Equal(t, "b back   [ older   tab switch side   f fullscreen   esc close   ? more", strings.TrimSpace(got[23]))
 }
 
 func TestTheFrameHandsEachListToThePageSoANewArrivalIsMarked(t *testing.T) {

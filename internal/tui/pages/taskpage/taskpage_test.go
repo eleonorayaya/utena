@@ -14,6 +14,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
+	"github.com/eleonorayaya/utena/internal/tui/components/status"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
@@ -71,16 +72,26 @@ func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	return ansi.Strip(got.Frame()), sent
 }
 
-func TestTaskPageGolden(t *testing.T) {
-	tuitest.Golden(t, "task", host(tuitest.Theme(), "t2", nil), tea.WindowSizeMsg{Width: 80, Height: 28})
+func TestAPlainTaskIsGoalTitleStateThenItsSectionsInOrder(t *testing.T) {
+	got, _ := text(t, "t2")
+	assert.Equal(t, "Goal: First goal\n\nTest it\nopen\n\nDescription\nRun the tests.\n\nAcceptance\nThey pass.\n\nBlocked by\nt1 Build it (closed)", tuitest.Trimmed(got))
 }
 
-func TestTaskPageAwaitingApprovalGolden(t *testing.T) {
-	tuitest.Golden(t, "awaiting", host(tuitest.Theme(), "t4", nil), tea.WindowSizeMsg{Width: 80, Height: 28})
+func TestATaskAwaitingMeLeadsWithTheApprovalBlockThenTheGoalTitleStateAndNotes(t *testing.T) {
+	got, _ := text(t, "t4")
+	assert.Equal(t, "◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n\nGoal: First goal\n\nReview it\nin_review\n\nNotes\nDone by ws.impl: PR 13", tuitest.Trimmed(got))
 }
 
-func TestTaskPageSendBackFormGolden(t *testing.T) {
-	tuitest.Golden(t, "sendback", host(tuitest.Theme(), "t4", nil), tea.WindowSizeMsg{Width: 80, Height: 28}, tuitest.Key('s'))
+func TestTheSendBackFormReplacesTheKeysAndSitsBetweenTheTitleAndTheApprovalBlock(t *testing.T) {
+	got, _ := text(t, "t4", tuitest.Key('s'))
+	assert.Equal(t, "Goal: First goal\n\nReview it\nin_review\n\nSend back: reason\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\nNotes\nDone by ws.impl: PR 13", tuitest.Trimmed(got))
+}
+
+func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
+	th := tuitest.RoleTheme()
+	h, ok := tuitest.Run(t, host(th, "t4", nil), 80, 30, tea.WindowSizeMsg{Width: 80, Height: 28}).(*tuitest.Host)
+	require.True(t, ok)
+	assert.Contains(t, h.Frame(), status.Needs.Glyph(th))
 }
 
 func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {

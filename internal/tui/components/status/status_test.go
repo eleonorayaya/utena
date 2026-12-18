@@ -16,21 +16,34 @@ import (
 
 var kinds = []status.Kind{status.Open, status.Needs, status.Progress, status.Done, status.Blocked, status.SentBack, status.External, status.Paused}
 
-func host(th *theme.Theme) *tuitest.Host {
-	return &tuitest.Host{
-		Theme: th,
-		Draw: func(t *theme.Theme) string {
-			out := ""
-			for _, k := range kinds {
-				out += k.View(t) + "  " + k.Glyph(t) + "\n"
-			}
-			return out
-		},
+func TestEveryStateHasItsGlyphWordAndRole(t *testing.T) {
+	plain, th := tuitest.PlainTheme(), tuitest.RoleTheme()
+	for _, tc := range []struct {
+		kind        status.Kind
+		glyph, word string
+		role        theme.Role
+	}{
+		{status.Open, "○", "open", theme.RoleTextMuted},
+		{status.Needs, "◆", "needs you", theme.RoleNeeds},
+		{status.Progress, "◐", "in progress", theme.RoleProgress},
+		{status.Done, "✓", "done", theme.RoleDone},
+		{status.Blocked, "!", "blocked", theme.RoleBlocked},
+		{status.SentBack, "↺", "sent back", theme.RoleSentBack},
+		{status.External, "↗", "external", theme.RoleExternal},
+		{status.Paused, "‖", "paused", theme.RoleTextFaint},
+	} {
+		assert.Equal(t, tc.glyph+" "+tc.word, tc.kind.View(plain), tc.word)
+		assert.Equal(t, tc.word, tc.kind.Word())
+		assert.Equal(t, tc.glyph, tc.kind.Glyph(plain), tc.word)
+		tuitest.RequireFg(t, th, tc.kind.View(th), tc.role, tc.glyph)
+		assert.Equal(t, th.Fg(tc.role).Render(tc.glyph), tc.kind.Glyph(th), tc.word)
 	}
 }
 
-func TestEveryStateGolden(t *testing.T) {
-	tuitest.Golden(t, "light", host(tuitest.Theme()))
+func TestTheWordIsMutedAndFaintForPaused(t *testing.T) {
+	th := tuitest.RoleTheme()
+	tuitest.RequireFg(t, th, status.Done.View(th), theme.RoleTextMuted, "done")
+	tuitest.RequireFg(t, th, status.Paused.View(th), theme.RoleTextFaint, "paused")
 }
 
 func TestNoColorKeepsTheGlyphAndTheWord(t *testing.T) {

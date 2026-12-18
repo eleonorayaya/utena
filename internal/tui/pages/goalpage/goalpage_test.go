@@ -53,8 +53,17 @@ func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	return ansi.Strip(got.Frame()), sent
 }
 
-func TestGoalPageGolden(t *testing.T) {
-	tuitest.Golden(t, "goal", host(tuitest.Theme(), "g1", nil), tea.WindowSizeMsg{Width: 80, Height: 12}, tuitest.Key('j'))
+func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *testing.T) {
+	got, _ := text(t, "g1", tuitest.Key('j'))
+	assert.Equal(t, "First goal\nopen\n\nDescription\nMake it work.\n\nAcceptance\nIt works.\n\nTasks\n"+
+		"  ●     Build it\n"+
+		"  └─╮\n"+
+		"▌ ● │   Test it\n"+
+		"  └─┤\n"+
+		"    ○   Ship it\n"+
+		"    │   blocked by Build it, Test it   unblocks goal done\n"+
+		"    │\n"+
+		"    ◇   Goal done", tuitest.Trimmed(got))
 }
 
 func selected(s string) string {
