@@ -68,6 +68,7 @@ type Model struct {
 	toast    toast.Model
 	keybar   keybar.Model
 	pane     pane.Model
+	paneKeys pane.Keys
 	live     bool
 	paneOpen bool
 	goTo     bool
@@ -84,7 +85,7 @@ type Model struct {
 // New builds the frame.
 func New(opts Options) *Model {
 	ws, as, cs, ps, gs, ds := work.New(opts.Work), artifacts.New(opts.Artifacts), comments.New(opts.Comments), projects.New(opts.Projects), agents.New(opts.Agents), diff.New(opts.Diff)
-	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Comments: &cs, Projects: &ps, Agents: &gs, Diff: &ds}, warning: opts.Warning, keys: DefaultGlobalKeys(), panelKeys: DefaultPanelKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Comments: &cs, Projects: &ps, Agents: &gs, Diff: &ds}, warning: opts.Warning, keys: DefaultGlobalKeys(), panelKeys: DefaultPanelKeys(), paneKeys: pane.DefaultKeys(), pages: []common.Page{emptyPage{}}}
 	m.retheme()
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root(m.stores, m.theme)}
@@ -165,9 +166,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmd, pcmd)
 		}
 		return m, cmd
-	case agents.Listed, agents.Polled, agents.Created:
+	case agents.Listed, agents.Polled, agents.Created, agents.ScreenRead, agents.Answered:
 		var cmd tea.Cmd
 		*m.stores.Agents, cmd = m.stores.Agents.Update(msg)
+		if a, ok := msg.(agents.Answered); ok && a.Err != nil {
+			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: a.Message(), Err: a.Err})
+		}
 		if c, ok := msg.(agents.Created); ok {
 			if c.Err != nil {
 				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: c.Message(), Err: c.Err})
@@ -184,6 +188,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd == nil && m.stores.Agents.Creating() {
 			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Already starting an agent"})
 		}
+		return m, cmd
+	case agents.ReadMsg:
+		var cmd tea.Cmd
+		*m.stores.Agents, cmd = m.stores.Agents.Read(msg.Agent)
+		return m, cmd
+	case agents.AnswerMsg:
+		var cmd tea.Cmd
+		*m.stores.Agents, cmd = m.stores.Agents.Send(msg.Agent, msg.Text)
 		return m, cmd
 	case pane.Ticked:
 		var cmd tea.Cmd
@@ -289,6 +301,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.retheme()
 		return m, nil
 	case common.OpenMsg:
+		m.pane = m.pane.Blur()
 		if route, ok := m.opts.Routes[msg.Route]; ok {
 			return m.Update(common.PushMsg{Page: route(msg.ID, m.stores, m.theme)})
 		}
@@ -435,6 +448,13 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		m.goTo = false
 		return m.goToKey(msg.String()), true
 	}
+	if m.paneShown() {
+		var cmd tea.Cmd
+		var handled bool
+		if m.pane, cmd, handled = m.pane.Press(msg, m.paneKeys, *m.stores.Agents); handled {
+			return cmd, true
+		}
+	}
 	switch {
 	case key.Matches(msg, m.keys.Retry) && m.stores.Err() != nil:
 		return m.stores.Retry(), true
@@ -443,6 +463,7 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	case key.Matches(msg, m.keys.Pane):
 		m.paneOpen = !m.paneOpen
+		m.pane = m.pane.Blur()
 		return m.resize(), true
 	case key.Matches(msg, m.keys.GoTo):
 		m.goTo = true
@@ -458,9 +479,13 @@ func (m *Model) goToKey(k string) tea.Cmd {
 	case "t":
 		m.pages, m.overlays = m.pages[:1], nil
 	case "g", "a":
-		m.pane = m.pane.Jump(map[string]pane.Section{"g": pane.Goals, "a": pane.Agents}[k])
+		m.pane = m.pane.Jump(map[string]pane.Section{"g": pane.Goals, "a": pane.Agents}[k]).Blur()
 		m.paneOpen = true
-		return m.resize()
+		cmd := m.resize()
+		if k == "a" && m.paneShown() {
+			m.pane = m.pane.Focus()
+		}
+		return cmd
 	}
 	return nil
 }
@@ -515,6 +540,9 @@ func (m *Model) render() string {
 			body = m.panelBody()
 		}
 		keys = m.keybar.View(m.theme, m.offline(), m.focusedKeys(), m.globalKeys())
+		if m.paneShown() && m.pane.Focused() {
+			keys = m.keybar.View(m.theme, m.offline(), m.pane.KeyMap(m.paneKeys, *m.stores.Agents), m.globalKeys())
+		}
 	}
 	out := []string{head, m.errline.View(m.theme, m.failure()), fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {

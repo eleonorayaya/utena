@@ -7,10 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -42,6 +45,89 @@ type Model struct {
 	start         Section
 	spin, gen     int
 	live          bool
+	focus         bool
+	sel           string
+}
+
+// Keys are the keys of a focused pane: Down and Up move the cursor over the agents, Open opens the agent under it
+// when it is blocked, Blur gives the keys back to the page.
+type Keys struct{ Down, Up, Open, Blur key.Binding }
+
+// DefaultKeys are the keys of a focused pane.
+func DefaultKeys() Keys {
+	return Keys{
+		Down: keymap.Bind("j", "down", "j", "down"),
+		Up:   keymap.Bind("k", "up", "k", "up"),
+		Open: keymap.Bind("enter", "open", "enter"),
+		Blur: keymap.Bind("esc", "back", "esc"),
+	}
+}
+
+// Focus gives the pane the cursor over the agents, and Blur takes it away. Focused reports which.
+func (m Model) Focus() Model { m.focus = true; return m }
+
+// Blur takes the cursor away.
+func (m Model) Blur() Model { m.focus = false; return m }
+
+// Focused reports whether the pane has the cursor.
+func (m Model) Focused() bool { return m.focus }
+
+func (m Model) cursor(a agents.Store) int {
+	for i, ag := range a.Items() {
+		if ag.Workspace+"."+ag.Name == m.sel {
+			return i
+		}
+	}
+	return 0
+}
+
+// Selected is the agent under the cursor; ok is false when there are none.
+func (m Model) Selected(a agents.Store) (agents.Agent, bool) {
+	items := a.Items()
+	if len(items) == 0 {
+		return agents.Agent{}, false
+	}
+	return items[m.cursor(a)], true
+}
+
+// Press moves the cursor on Down and Up, and on Open sends common.OpenMsg for the agent under it when it is
+// blocked. handled is false for any other key, and for every key while the pane has no focus.
+func (m Model) Press(msg tea.KeyPressMsg, k Keys, a agents.Store) (_ Model, _ tea.Cmd, handled bool) {
+	if !m.focus {
+		return m, nil, false
+	}
+	items := a.Items()
+	i := m.cursor(a)
+	switch {
+	case key.Matches(msg, k.Down) && len(items) > 0:
+		i = min(i+1, len(items)-1)
+	case key.Matches(msg, k.Up) && len(items) > 0:
+		i = max(i-1, 0)
+	case key.Matches(msg, k.Open):
+		ag, ok := m.Selected(a)
+		if !ok || ag.State != "blocked" {
+			return m, nil, true
+		}
+		return m, func() tea.Msg { return common.OpenMsg{Route: "agent", ID: ag.Workspace + "." + ag.Name} }, true
+	case key.Matches(msg, k.Blur):
+		return m.Blur(), nil, true
+	default:
+		return m, nil, false
+	}
+	if len(items) > 0 {
+		m.sel = items[i].Workspace + "." + items[i].Name
+	}
+	return m, nil, true
+}
+
+// KeyMap is the key bar of a focused pane: Open is listed only while the agent under the cursor is blocked.
+func (m Model) KeyMap(k Keys, a agents.Store) keymap.KeyMap {
+	short := []key.Binding{k.Down, k.Up}
+	if ag, ok := m.Selected(a); ok && ag.State == "blocked" {
+		short = append(short, k.Open)
+	}
+	short = append(short, k.Blur)
+	return keymap.PageKeys{Short: short, Full: [][]key.Binding{short}}
 }
 
 // Start turns the spinner until Stop. Starting again ends the earlier run.
@@ -117,9 +203,14 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 	if err := a.Fetch().Err(); err != nil {
 		list = append(list, t.Fg(theme.RoleError).Render("  could not read agents"))
 	}
-	for _, ag := range a.Items() {
+	at := m.cursor(a)
+	for i, ag := range a.Items() {
 		name := strings.TrimPrefix(ag.Workspace, "ws-") + "." + ag.Name
-		list = append(list, "  "+m.glyph(t, ag.State)+" "+t.Fg(theme.RoleTextSecondary).Render(name))
+		bar, title := " ", t.Fg(theme.RoleTextSecondary)
+		if m.focus && i == at {
+			bar, title = t.Fg(theme.RoleBrand).Render("▍"), t.Bold(theme.RoleTextStrong)
+		}
+		list = append(list, bar+" "+m.glyph(t, ag.State)+" "+title.Render(name))
 	}
 	if len(a.Items()) == 0 && a.Fetch().Err() == nil {
 		list = append(list, muted.Render("  none"))

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/pane"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -124,4 +125,44 @@ func TestTheSpinnerTurnsWhileStartedAndStopsAfterStop(t *testing.T) {
 	assert.Nil(t, cmd, "a tick of an earlier run is dropped")
 	_, cmd = m.Stop().Update(pane.Ticked{Gen: 1})
 	assert.Nil(t, cmd)
+}
+
+func TestFocusedPaneMovesOverTheAgentsAndOpensOnlyABlockedOne(t *testing.T) {
+	idle := agents.Agent{Workspace: "ws-a", Name: "lead", State: "idle"}
+	stuck := agents.Agent{Workspace: "ws-a", Name: "impl", State: "blocked"}
+	a, _ := agents.New(nil).Update(agents.Listed{Agents: []agents.Agent{idle, stuck}})
+	keys := pane.DefaultKeys()
+	press := func(m pane.Model, s string) (pane.Model, tea.Cmd, bool) {
+		k := tea.KeyPressMsg{Code: rune(s[0]), Text: s}
+		if s == "enter" {
+			k = tea.KeyPressMsg{Code: tea.KeyEnter}
+		}
+		return m.Press(k, keys, a)
+	}
+
+	m := pane.Model{}
+	_, _, handled := press(m, "j")
+	assert.False(t, handled, "an unfocused pane takes no keys")
+
+	m = m.Focus()
+	got, ok := m.Selected(a)
+	require.True(t, ok)
+	assert.Equal(t, idle, got)
+	m, cmd, handled := press(m, "enter")
+	assert.True(t, handled)
+	assert.Nil(t, cmd, "an agent that is not blocked does not open")
+
+	m, _, _ = press(m, "j")
+	m, _, _ = press(m, "j")
+	got, _ = m.Selected(a)
+	assert.Equal(t, stuck, got, "the cursor stops at the last agent")
+	_, cmd, _ = press(m, "enter")
+	require.NotNil(t, cmd)
+	assert.Equal(t, common.OpenMsg{Route: "agent", ID: "ws-a.impl"}, cmd())
+
+	m, _, _ = press(m, "k")
+	got, _ = m.Selected(a)
+	assert.Equal(t, idle, got)
+	_, _, handled = press(m, "x")
+	assert.False(t, handled)
 }

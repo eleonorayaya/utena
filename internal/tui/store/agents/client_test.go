@@ -27,6 +27,9 @@ type lister struct {
 	mu      sync.Mutex
 	asked   []string
 	release chan struct{}
+	sent    []string
+	noWait  bool
+	sendErr error
 }
 
 func (l *lister) List(context.Context, string) ([]workspace.Entry, error) {
@@ -47,6 +50,18 @@ func (l *lister) ListAgents(_ context.Context, server, ws string) ([]workspace.A
 		return v, nil
 	}
 	return nil, nil
+}
+
+func (l *lister) AgentLog(_ context.Context, server, ws, name string) (string, error) {
+	return server + "/" + ws + "." + name, nil
+}
+
+func (l *lister) SendAgent(_ context.Context, server, ws, name, prompt string, opts workspace.FollowOptions) (workspace.Turn, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.sent = append(l.sent, server+"/"+ws+"."+name+" "+prompt)
+	l.noWait = opts.NoWait
+	return workspace.Turn{}, l.sendErr
 }
 
 func server(t *testing.T) *api.Client {
@@ -78,8 +93,8 @@ func TestTheClientReadsOnlyTheRunningWorkspacesAgentsWithTheirQuestion(t *testin
 	got, err := agents.NewClient(server(t), l, agents.Starter{}).List(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []agents.Agent{
-		{Workspace: "a", Name: "lead", Kind: "claude", State: "idle"},
-		{Workspace: "c", Name: "impl", Kind: "claude", State: "blocked", Question: "ok?"},
+		{Server: "h1", Workspace: "a", Name: "lead", Kind: "claude", State: "idle"},
+		{Server: "h2", Workspace: "c", Name: "impl", Kind: "claude", State: "blocked", Question: "ok?"},
 	}, got)
 	assert.ElementsMatch(t, []string{"h1/a", "h2/c"}, l.asked, "the stopped workspace is not asked")
 }
@@ -110,7 +125,7 @@ func TestOneWorkspaceThatCannotBeReadDoesNotHideTheOthers(t *testing.T) {
 	}
 	got, err := agents.NewClient(server(t), l, agents.Starter{}).List(t.Context())
 	assert.EqualError(t, err, "rex down")
-	assert.Equal(t, []agents.Agent{{Workspace: "a", Name: "lead", Kind: "claude", State: "idle"}}, got)
+	assert.Equal(t, []agents.Agent{{Server: "h1", Workspace: "a", Name: "lead", Kind: "claude", State: "idle"}}, got)
 }
 
 func TestAHostThatCannotBeReachedIsAnErrorAndTheOthersStillShow(t *testing.T) {
@@ -247,4 +262,21 @@ func TestAnUnknownKindIsRefusedBeforeAnythingIsDone(t *testing.T) {
 	bad.Kind = "gpt"
 	assert.Error(t, w.client(t, nil).Create(t.Context(), bad))
 	assert.Empty(t, w.calls)
+}
+
+func TestScreenAndSendGoToTheAgentsServerWithoutWaiting(t *testing.T) {
+	l := &lister{}
+	c := agents.NewClient(server(t), l, agents.Starter{})
+	a := agents.Agent{Server: "h2", Workspace: "c", Name: "impl"}
+
+	screen, err := c.Screen(t.Context(), a)
+	require.NoError(t, err)
+	assert.Equal(t, "h2/c.impl", screen)
+
+	require.NoError(t, c.Send(t.Context(), a, "1"))
+	assert.Equal(t, []string{"h2/c.impl 1"}, l.sent)
+	assert.True(t, l.noWait)
+
+	l.sendErr = errors.New("rex down")
+	assert.EqualError(t, c.Send(t.Context(), a, "1"), "rex down")
 }
