@@ -88,11 +88,17 @@ func (e *trustEnv) run() int {
 
 func (e *trustEnv) runWithPath(path string) int {
 	e.t.Helper()
+	return e.runWith(path, "", nil)
+}
+
+// runWith runs the script for workspace ws (none when empty) with extra environment variables.
+func (e *trustEnv) runWith(path, ws string, env []string) int {
+	e.t.Helper()
 	if !strings.HasPrefix(e.home, e.root) || !strings.HasPrefix(e.root, os.TempDir()) && !strings.HasPrefix(e.root, "/private"+os.TempDir()) {
 		e.t.Fatalf("HOME %q is not inside the test's temporary directory", e.home)
 	}
-	cmd := exec.Command("/bin/sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram)
-	cmd.Env = []string{"HOME=" + e.home, "PATH=" + path}
+	cmd := exec.Command("/bin/sh", "-c", workspace.TrustScript, "sh", workspace.TrustProgram, ws)
+	cmd.Env = append([]string{"HOME=" + e.home, "PATH=" + path}, env...)
 	err := cmd.Run()
 	if err == nil {
 		return 0
@@ -354,5 +360,73 @@ func TestTrustScript_AWriterRewritingBetweenRunsNeverLosesEitherChange(t *testin
 		if err := os.Rename(tmp, e.file()); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// checkout makes a folder in workspace ws the way workspace checkout does: a .git file.
+func (e *trustEnv) checkout(ws, name string) string {
+	e.t.Helper()
+	dir := filepath.Join(e.utena(), "workspaces", ws, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /x\n"), 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+	return dir
+}
+
+func (e *trustEnv) trusted(dir string) bool {
+	e.t.Helper()
+	var parsed struct {
+		Projects map[string]struct {
+			Trusted bool `json:"hasTrustDialogAccepted"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal([]byte(e.read()), &parsed); err != nil {
+		e.t.Fatal(err)
+	}
+	return parsed.Projects[dir].Trusted
+}
+
+func TestTrustScript_TrustsEachCheckoutOfTheWorkspaceOnly(t *testing.T) {
+	t.Parallel()
+
+	e := newTrustEnv(t, sampleFile)
+	a, b, other := e.checkout("ws", "repo-a"), e.checkout("ws", "repo-b"), e.checkout("elsewhere", "repo-c")
+	if err := os.MkdirAll(filepath.Join(e.utena(), "workspaces", "ws", "docs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, 0, e.runWith(e.path, "ws", nil))
+	equal(t, true, e.trusted(a))
+	equal(t, true, e.trusted(b))
+	equal(t, true, e.trusted(e.utena()))
+	equal(t, false, e.trusted(other))
+	equal(t, false, e.trusted(filepath.Join(e.utena(), "workspaces", "ws", "docs")))
+	before := e.read()
+	equal(t, 0, e.runWith(e.path, "ws", nil))
+	equal(t, before, e.read())
+}
+
+func TestTrustScript_ClaudeConfigDirHoldsTheFile(t *testing.T) {
+	t.Parallel()
+
+	e := newTrustEnv(t, sampleFile)
+	a := e.checkout("ws", "repo-a")
+	cfg := filepath.Join(e.root, "cfg")
+	if err := os.MkdirAll(cfg, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, ".claude.json"), []byte(sampleFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, 0, e.runWith(e.path, "ws", []string{"CLAUDE_CONFIG_DIR=" + cfg}))
+	equal(t, sampleFile, e.read())
+	data, err := os.ReadFile(filepath.Join(cfg, ".claude.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "\""+a+"\": {") {
+		t.Errorf("got %q", data)
 	}
 }

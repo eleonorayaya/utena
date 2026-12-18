@@ -1,4 +1,10 @@
 cd "$HOME/utena" || exit 8
 P=$(pwd -P)
 command -v perl >/dev/null && perl -MJSON::PP -MTime::HiRes -e1 2>/dev/null || exit 24
-exec perl -e "$1" "$HOME/.claude.json" "$P"
+f=${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json
+perl -e "$1" "$f" "$P" || exit $?
+[ -n "$2" ] || exit 0
+for c in "$HOME/utena/workspaces/$2"/*/; do
+  [ -f "${c}.git" ] || continue
+  perl -e "$1" "$f" "$(cd "$c" && pwd -P)" || exit $?
+done
