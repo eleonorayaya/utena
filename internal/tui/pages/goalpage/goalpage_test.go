@@ -53,7 +53,7 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
 	var sent []tea.Msg
-	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 14, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 30}}, msgs...)...).(*tuitest.Host)
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 30}}, msgs...)...).(*tuitest.Host)
 	require.True(t, ok)
 	return ansi.Strip(got.Frame()), sent
 }
