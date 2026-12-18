@@ -2,7 +2,7 @@ version: '3'
 
 vars:
   DB_PACKAGES: ./internal/api ./internal/artifact ./internal/assignment ./internal/database ./internal/grant ./internal/health ./internal/host ./internal/person ./internal/project ./internal/repo ./internal/roster ./internal/server ./internal/workspace
-  STORE_PACKAGES: ./internal/artifact ./internal/assignment ./internal/grant ./internal/host ./internal/person ./internal/project ./internal/repo ./internal/roster
+  STORE_PACKAGES: ./internal/artifact ./internal/assignment ./internal/grant ./internal/health ./internal/host ./internal/person ./internal/project ./internal/repo ./internal/roster
   POSTGRES_NAME: utena-next-test-postgres
   POSTGRES_IMAGE: postgres:18-alpine
   POSTGRES_PORT: '54329'
