@@ -3,6 +3,7 @@ package store
 
 import (
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 )
 
@@ -10,4 +11,5 @@ import (
 type Stores struct {
 	Work      *work.Store
 	Artifacts *artifacts.Store
+	Projects  *projects.Store
 }

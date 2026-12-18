@@ -22,7 +22,7 @@ func TestASecondCreateIsRefusedWhileOneIsInFlightAndTheAnswerFreesIt(t *testing.
 
 	created, ok := cmd().(work.Created)
 	require.True(t, ok)
-	assert.Equal(t, []string{"new a  "}, fake.Calls())
+	assert.Equal(t, []string{"new a "}, fake.Calls())
 	s, refresh := s.Update(created)
 	assert.NotNil(t, refresh, "the list is read again")
 	_, next := s.Create(api.NewWorkRequest{Title: "b"})

@@ -26,6 +26,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -195,7 +196,7 @@ func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 }
 
 func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 		return goalpage.New(id, s.Work, t)
 	}}})
 	sized(m, 80, 24)
@@ -213,7 +214,7 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 }
 
 func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 			return goalpage.New(id, s.Work, t)
 		},
@@ -288,7 +289,7 @@ func TestAPageThatIsFocusedGetsQAndQuestionMark(t *testing.T) {
 
 func TestQQuitsAndQuestionMarkOpensHelpOnPagesWithAnEmptyList(t *testing.T) {
 	w := &work.Store{}
-	for name, p := range map[string]common.Page{"worklist": worklist.New(w, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, tuitest.PlainTheme())} {
+	for name, p := range map[string]common.Page{"worklist": worklist.New(w, &projects.Store{}, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, tuitest.PlainTheme())} {
 		m := sized(New(Options{Root: func(*store.Stores, *theme.Theme) common.Page { return p }}), 80, 20)
 		send(m, "?")
 		assert.Len(t, m.overlays, 1, name)

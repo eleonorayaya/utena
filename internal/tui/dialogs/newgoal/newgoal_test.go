@@ -15,10 +15,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
-func items(first, second string) []api.WorkItem {
-	return []api.WorkItem{{ID: "g1", Projects: []string{first}}, {ID: "g2", Projects: []string{second}}}
-}
-
 // send gives the messages to the dialog one by one and returns it and what the last command sent.
 func send(d common.Overlay, msgs ...tea.Msg) (common.Overlay, tea.Cmd) {
 	var cmd tea.Cmd
@@ -54,7 +50,7 @@ func created(cmd tea.Cmd) (work.CreateMsg, bool) {
 }
 
 func TestEnterOnATitleAsksTheFrameToCreateAGoalInTheProjectItStartedOn(t *testing.T) {
-	d := newgoal.New(tuitest.PlainTheme(), items("ut", "other"), "other")
+	d := newgoal.New(tuitest.PlainTheme(), []string{"other", "ut"}, "other")
 	_, cmd := send(d, append(typed("Ship it"), tea.KeyPressMsg{Code: tea.KeyEnter})...)
 	got, ok := created(cmd)
 	require.True(t, ok)
@@ -62,14 +58,14 @@ func TestEnterOnATitleAsksTheFrameToCreateAGoalInTheProjectItStartedOn(t *testin
 }
 
 func TestAnEmptyTitleIsRefusedInPlace(t *testing.T) {
-	d, cmd := send(newgoal.New(tuitest.PlainTheme(), items("ut", "ut"), "ut"), tea.KeyPressMsg{Code: tea.KeyEnter})
+	d, cmd := send(newgoal.New(tuitest.PlainTheme(), []string{"ut"}, "ut"), tea.KeyPressMsg{Code: tea.KeyEnter})
 	_, ok := created(cmd)
 	assert.False(t, ok)
 	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "a title is needed")
 }
 
 func TestTheProjectIsAChoiceAmongTheKnownOnesAndLeftRightChangeIt(t *testing.T) {
-	var d common.Overlay = newgoal.New(tuitest.PlainTheme(), items("ut", "other"), "ut")
+	var d common.Overlay = newgoal.New(tuitest.PlainTheme(), []string{"other", "ut"}, "ut")
 	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "Project")
 	tab := tea.KeyPressMsg{Code: tea.KeyTab}
 	d, _ = send(d, typed("x")...)

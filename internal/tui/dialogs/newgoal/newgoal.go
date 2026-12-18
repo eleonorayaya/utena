@@ -4,7 +4,6 @@ package newgoal
 
 import (
 	"errors"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,18 +16,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// New is the dialog. The project is a choice among the projects of items, starting on project; with none known
-// the goal is made without one.
-func New(t *theme.Theme, items []api.WorkItem, project string) dialog.Model {
-	var projects []string
-	for _, it := range items {
-		for _, p := range it.Projects {
-			if !slices.Contains(projects, p) {
-				projects = append(projects, p)
-			}
-		}
-	}
-	slices.Sort(projects)
+// New is the dialog. The project is a choice among the project names, starting on project; with none given the
+// goal is made without one.
+func New(t *theme.Theme, projects []string, project string) dialog.Model {
 	title := func(v string) error {
 		if strings.TrimSpace(v) == "" {
 			return errors.New("a title is needed")

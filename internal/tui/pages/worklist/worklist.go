@@ -14,22 +14,26 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Page lists the open goals with their tasks. It holds the cursor, as an item ID.
 type Page struct {
-	keys   keys
-	work   *work.Store
-	theme  *theme.Theme
-	sel    string
-	width  int
-	height int
+	keys     keys
+	work     *work.Store
+	projects *projects.Store
+	theme    *theme.Theme
+	sel      string
+	width    int
+	height   int
 }
 
 // New is the work list page; it reads w and draws with t.
-func New(w *work.Store, t *theme.Theme) *Page { return &Page{keys: defaultKeys(), work: w, theme: t} }
+func New(w *work.Store, ps *projects.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), work: w, projects: ps, theme: t}
+}
 
 func (p *Page) Title() string { return "Work" }
 
@@ -61,7 +65,9 @@ func (p *Page) cursor(r []api.WorkItem) int {
 }
 
 func (p *Page) Focused() bool { return false }
-func (p *Page) Init() tea.Cmd { return nil }
+
+// Init asks for the projects the new-goal dialog offers.
+func (p *Page) Init() tea.Cmd { return func() tea.Msg { return projects.ListMsg{} } }
 
 // project is the first project of the selected item, or "".
 func (p *Page) project(r []api.WorkItem) string {
@@ -83,7 +89,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		r := p.rows()
 		if key.Matches(msg, p.keys.NewGoal) {
-			d := newgoal.New(p.theme, p.work.Items(), p.project(r))
+			d := newgoal.New(p.theme, p.projects.Names(), p.project(r))
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
 		}
 		if len(r) == 0 {

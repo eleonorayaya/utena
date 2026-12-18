@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -32,6 +33,8 @@ type Options struct {
 	Work work.Client
 	// Artifacts is the server of the artifacts store; with none, the store only applies the messages it is given.
 	Artifacts artifacts.Client
+	// Projects is the server of the projects store; with none, the store only applies the messages it is given.
+	Projects projects.Client
 	// Routes make the page for a common.OpenMsg, by route name, from the item's ID, the stores and the theme.
 	Routes map[string]func(id string, s *store.Stores, t *theme.Theme) common.Page
 }
@@ -57,8 +60,8 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	ws, as := work.New(opts.Work), artifacts.New(opts.Artifacts)
-	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	ws, as, ps := work.New(opts.Work), artifacts.New(opts.Artifacts), projects.New(opts.Projects)
+	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Projects: &ps}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	m.retheme()
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root(m.stores, m.theme)}
@@ -147,6 +150,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		p, cmd := m.page().Update(msg)
 		m.pages[len(m.pages)-1] = p
 		return m, cmd
+	case projects.ListMsg:
+		var cmd tea.Cmd
+		*m.stores.Projects, cmd = m.stores.Projects.List()
+		return m, cmd
+	case projects.Listed:
+		*m.stores.Projects, _ = m.stores.Projects.Update(msg)
+		return m, nil
 	case toasts.Toast:
 		var cmd tea.Cmd
 		m.toasts, cmd = m.toasts.Update(msg)

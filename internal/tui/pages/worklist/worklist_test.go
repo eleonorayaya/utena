@@ -17,6 +17,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
+	"github.com/eleonorayaya/utena/internal/tui/store"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -40,7 +42,8 @@ func storeWith(l api.WorkListResponse, err error) *work.Store {
 
 // host runs the page as a program on a work store; sent is every message the page asked the frame to send.
 func host(th *theme.Theme, s *work.Store, sent *[]tea.Msg) (*tuitest.Host, *worklist.Page) {
-	p := worklist.New(s, th)
+	ps := projects.New(nil)
+	p := worklist.New(s, &ps, th)
 	var page common.Page = p
 	return &tuitest.Host{
 		Theme: th,
@@ -123,20 +126,21 @@ func TestLoadingEmptyAndFailedAreShownPlainly(t *testing.T) {
 	assert.Equal(t, "Could not read the work list: down", got)
 }
 
-func TestNTitleEnterCreatesTheGoalInTheSelectedItemsProject(t *testing.T) {
+func TestNOffersTheServersProjectsAndTitleEnterCreatesTheGoal(t *testing.T) {
 	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal", Projects: []string{"ut"}},
 	}})
-	root := func(w *work.Store, th *theme.Theme) common.Page { return worklist.New(w, th) }
-	tm := teatest.NewTestModel(t, tui.New(tui.Options{Root: root, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 30))
+	root := func(s *store.Stores, th *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, th) }
+	tm := teatest.NewTestModel(t, tui.New(tui.Options{Root: root, Work: fake, Projects: tuitest.NewFakeProjects("ut", "other"), NoColor: true}), teatest.WithInitialTermSize(100, 30))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First goal"))
 	tm.Send(tuitest.Key('N'))
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New goal"))
+	// The dialog offers the projects the work list asked the server for, starting on the selected item's.
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◂ ut ▸"))
 	for _, r := range "Ship it" {
 		tm.Send(tuitest.Key(r))
 	}
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "new Ship it  ut") }, 2*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "new Ship it ") }, 2*time.Second, 10*time.Millisecond)
 	tm.Send(tea.QuitMsg{})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
@@ -146,8 +150,8 @@ func TestNOpensTheNewGoalDialogAndCreatedSelectsTheNewGoal(t *testing.T) {
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
 		{ID: "g2", Type: "goal", Status: "open", Title: "Second goal"},
 	}})
-	root := func(w *work.Store, th *theme.Theme) common.Page { return worklist.New(w, th) }
-	m := tui.New(tui.Options{Root: root, Work: fake, NoColor: true})
+	root := func(s *store.Stores, th *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, th) }
+	m := tui.New(tui.Options{Root: root, Work: fake, Projects: tuitest.NewFakeProjects("ut", "other"), NoColor: true})
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First goal"))
 	tm.Send(tuitest.Key('N'))
