@@ -148,13 +148,19 @@ func (p *Page) View() string {
 		acceptance = "" // the approval block shows it
 	}
 	var out []string
-	if awaiting {
+	if awaiting && p.form == nil {
 		out = append(out, p.approval(task), "")
 	}
 	if goal.ID != "" {
 		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), "")
 	}
 	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, p.width)), muted.Render(layout.Fit(task.Status, p.width)))
+	if p.form != nil {
+		out = append(out, "", p.form.View())
+		if awaiting { // the form comes before a block with no height limit
+			out = append(out, "", p.approval(task))
+		}
+	}
 	if a := p.attachments(); len(a) > 0 {
 		out = append(out, "", muted.Render("Attachments"))
 		for i, x := range a {
@@ -181,9 +187,6 @@ func (p *Page) View() string {
 			out = append(out, "", muted.Render(s.name), ansi.Wrap(s.text, p.width, ""))
 		}
 	}
-	if p.form != nil {
-		out = append(out, "", p.form.View())
-	}
 	return strings.Join(out, "\n")
 }
 
@@ -201,6 +204,9 @@ func (p *Page) approval(task api.WorkItem) string {
 	}
 	if task.Acceptance != "" {
 		out = append(out, "", muted.Render("Acceptance"), ansi.Wrap(task.Acceptance, p.width, ""))
+	}
+	if p.form != nil { // a and s type into the field
+		return strings.Join(out, "\n")
 	}
 	row := t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+p.keys.Approve.Help().Key+"  Approve ") +
 		t.Fg(theme.RoleTextSecondary).Render("   "+p.keys.SendBack.Help().Key+"  Send back")
