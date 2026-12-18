@@ -37,6 +37,15 @@ type Approved struct {
 	Err error
 }
 
+// SendBackMsg asks the frame to send the item with this ID back, with a reason, through the store.
+type SendBackMsg struct{ ID, Reason string }
+
+// SentBack answers SendBack: nil, or why the server refused, which the frame hands to the toasts store.
+type SentBack struct {
+	ID  string
+	Err error
+}
+
 // Polled is the tick of the poll.
 type Polled struct{}
 
@@ -87,16 +96,35 @@ func (s Store) Refresh() (Store, tea.Cmd) {
 // Approve approves the item with an optional text. The item is in flight until the server answers; then the list
 // is read again. While an action on the item is in flight, Approve does nothing.
 func (s Store) Approve(id, text string) (Store, tea.Cmd) {
-	if s.flying[id] || s.client == nil {
+	s, ok := s.start(id)
+	if !ok {
 		return s, nil
+	}
+	c := s.client
+	return s, func() tea.Msg { return Approved{ID: id, Err: c.Approve(context.Background(), id, text)} }
+}
+
+// SendBack sends the item back with a reason, in flight and refreshed as Approve is.
+func (s Store) SendBack(id, reason string) (Store, tea.Cmd) {
+	s, ok := s.start(id)
+	if !ok {
+		return s, nil
+	}
+	c := s.client
+	return s, func() tea.Msg { return SentBack{ID: id, Err: c.SendBack(context.Background(), id, reason)} }
+}
+
+// start marks the item in flight; false when there is no server or an action on it is already in flight.
+func (s Store) start(id string) (Store, bool) {
+	if s.flying[id] || s.client == nil {
+		return s, false
 	}
 	s.flying = maps.Clone(s.flying)
 	if s.flying == nil {
 		s.flying = map[string]bool{}
 	}
 	s.flying[id] = true
-	c := s.client
-	return s, func() tea.Msg { return Approved{ID: id, Err: c.Approve(context.Background(), id, text)} }
+	return s, true
 }
 
 // Update applies the answers to the store's calls and ignores every other message.
@@ -122,11 +150,19 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 			s.list, s.loaded, s.at = msg.List, true, time.Now()
 		}
 	case Approved:
-		s.flying = maps.Clone(s.flying)
-		delete(s.flying, msg.ID)
-		if msg.Err == nil {
-			return s.Refresh()
-		}
+		return s.finish(msg.ID, msg.Err)
+	case SentBack:
+		return s.finish(msg.ID, msg.Err)
+	}
+	return s, nil
+}
+
+// finish ends the action on the item and reads the list again when it worked.
+func (s Store) finish(id string, err error) (Store, tea.Cmd) {
+	s.flying = maps.Clone(s.flying)
+	delete(s.flying, id)
+	if err == nil {
+		return s.Refresh()
 	}
 	return s, nil
 }

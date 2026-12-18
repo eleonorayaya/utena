@@ -41,6 +41,8 @@ func (p *testPage) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: []key.Binding{next, open}, Full: [][]key.Binding{{next, open, approve}}}
 }
 
+func (p *testPage) Focused() bool { return false }
+
 func (p *testPage) setTheme(t *theme.Theme) { p.theme = t }
 
 func (p *testPage) View() string {
@@ -218,13 +220,13 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 
 type typing struct{ testPage }
 
-func (typing) Capturing() bool { return true }
+func (typing) Focused() bool { return true }
 func (p *typing) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	_, cmd := p.testPage.Update(msg)
 	return p, cmd
 }
 
-func TestACapturingPageGetsQAndQuestionMark(t *testing.T) {
+func TestAPageThatIsFocusedGetsQAndQuestionMark(t *testing.T) {
 	p := &typing{}
 	m := sized(New(Options{Root: root(p)}), 80, 20)
 	assert.Nil(t, send(m, "q"))
@@ -233,6 +235,20 @@ func TestACapturingPageGetsQAndQuestionMark(t *testing.T) {
 	assert.Equal(t, []string{"q", "?"}, p.got)
 	cmd := send(m, "ctrl+c")
 	require.NotNil(t, cmd)
+}
+
+func TestQQuitsAndQuestionMarkOpensHelpOnPagesWithAnEmptyList(t *testing.T) {
+	w := &work.Store{}
+	for name, p := range map[string]common.Page{"worklist": worklist.New(w, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, tuitest.PlainTheme())} {
+		m := sized(New(Options{Root: func(*work.Store, *theme.Theme) common.Page { return p }}), 80, 20)
+		send(m, "?")
+		assert.Len(t, m.overlays, 1, name)
+		m = sized(New(Options{Root: func(*work.Store, *theme.Theme) common.Page { return p }}), 80, 20)
+		cmd := send(m, "q")
+		require.NotNil(t, cmd, name)
+		_, quit := cmd().(tea.QuitMsg)
+		assert.True(t, quit, name)
+	}
 }
 
 func TestPushAndPop(t *testing.T) {
@@ -312,6 +328,7 @@ func (*goldenPage) Keys() keymap.KeyMap {
 	a, b, c := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("a", "approve", "a")
 	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
 }
+func (*goldenPage) Focused() bool                           { return false }
 func (p *goldenPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
 func (p *goldenPage) setTheme(t *theme.Theme)               { p.theme = t }
 func (p *goldenPage) View() string {
@@ -417,6 +434,18 @@ func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *test
 	assert.Equal(t, "Could not approve ut-1: refused", strings.TrimSpace(ls[len(ls)-2]))
 	assert.Contains(t, ls[0], "◆ 1 need you")
 	assert.NoError(t, final.work.Err(), "the refresh error is untouched")
+}
+
+func TestSendBackMsgSendsThroughTheServerAndARefusalIsAToast(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	m := sized(New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), 100, 20)
+	_, cmd := m.Update(work.SendBackMsg{ID: "ut-1", Reason: "no"})
+	require.NotNil(t, cmd)
+	assert.Equal(t, work.SentBack{ID: "ut-1"}, cmd())
+	assert.Equal(t, []string{"sendback ut-1 no"}, fake.Calls())
+	_, _ = m.Update(work.SentBack{ID: "ut-1", Err: errors.New("refused")})
+	ls := lines(m)
+	assert.Equal(t, "Could not send back ut-1: refused", strings.TrimSpace(ls[len(ls)-2]))
 }
 
 func TestApproveMsgApprovesThroughTheServerAndTheListIsReadAgain(t *testing.T) {

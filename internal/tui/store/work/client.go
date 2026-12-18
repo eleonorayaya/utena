@@ -14,6 +14,8 @@ type Client interface {
 	Whoami(ctx context.Context) (string, error)
 	// Approve approves the item, with an optional text.
 	Approve(ctx context.Context, id, text string) error
+	// SendBack sends the item back to its holder with a reason.
+	SendBack(ctx context.Context, id, reason string) error
 }
 
 type server struct{ c *api.Client }
@@ -28,6 +30,10 @@ func (s server) List(ctx context.Context) (api.WorkListResponse, error) {
 func (s server) Whoami(ctx context.Context) (string, error) {
 	who, err := s.c.Whoami(ctx)
 	return who.Principal, err
+}
+
+func (s server) SendBack(ctx context.Context, id, reason string) error {
+	return s.c.SendBackWork(ctx, id, reason)
 }
 
 func (s server) Approve(ctx context.Context, id, text string) error {

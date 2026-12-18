@@ -18,15 +18,13 @@ type Page interface {
 	// Keys are the page's keys: ShortHelp is the three or four keys of the key bar, FullHelp every key of the
 	// page for the ? overlay.
 	Keys() keymap.KeyMap
+	// Focused reports whether a form or input in the page has focus and takes every key, so the frame leaves q and ?
+	// to it.
+	Focused() bool
 	// Update gets every message the frame does not take itself, and the size of the body as a tea.WindowSizeMsg.
 	Update(msg tea.Msg) (Page, tea.Cmd)
 	// View draws the body, at most as wide as the last size it was given.
 	View() string
-}
-
-// Capturer is implemented by a page that is taking text, so q and ? reach it instead of the frame.
-type Capturer interface {
-	Capturing() bool
 }
 
 // Overlay is a dialog on top of the page: it takes the keys while it is open, draws in place of the body and
