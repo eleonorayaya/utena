@@ -176,6 +176,8 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 		return s.finish(msg.ID, msg.Err)
 	case Completed:
 		return s.finish(msg.ID, msg.Err)
+	case Edited:
+		return s.finish(msg.ID, msg.Err)
 	case Created:
 		s.creating = false
 		if msg.Err == nil {

@@ -118,7 +118,7 @@ func (m *Model) Init() tea.Cmd {
 // handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Completed, work.Created:
+	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Completed, work.Edited, work.Created:
 		var cmd tea.Cmd
 		*m.stores.Work, cmd = m.stores.Work.Update(msg)
 		switch a := msg.(type) {
@@ -147,6 +147,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p, pcmd := m.page().Update(msg)
 			m.pages[len(m.pages)-1] = p
 			return m, tea.Batch(cmd, pcmd)
+		case work.Edited:
+			if a.Err != nil {
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not edit " + a.ID, Err: a.Err})
+			}
 		case work.Created:
 			if a.Err != nil {
 				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not create the item", Err: a.Err})
@@ -189,6 +193,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case work.DoneMsg:
 		var cmd tea.Cmd
 		*m.stores.Work, cmd = m.stores.Work.Done(msg.ID)
+		return m, cmd
+	case work.EditMsg:
+		var cmd tea.Cmd
+		*m.stores.Work, cmd = m.stores.Work.Edit(msg)
 		return m, cmd
 	case work.CreateMsg:
 		var cmd tea.Cmd
