@@ -24,12 +24,12 @@ func TestLaunchScripts_ExportTheWorkspaceAndTheAgentBeforeTheProgram(t *testing.
 		"claude launch": {
 			script: func() string { s, _ := workspace.Claude{}.Launch("demo", "impl", "do it", "conv", opts); return s }(),
 			args:   func() []string { _, a := workspace.Claude{}.Launch("demo", "impl", "do it", "conv", opts); return a }(),
-			want:   []string{"demo", "impl", "do it", "conv", workspace.MoveProgram, "--model", "m", "--x"}, program: `claude "`,
+			want:   []string{"demo", "impl", "do it", "conv", "--model", "m", "--x"}, program: `claude "`,
 		},
 		"claude resume": {
 			script: func() string { s, _ := workspace.Claude{}.Resume("demo", "impl", "conv", opts); return s }(),
 			args:   func() []string { _, a := workspace.Claude{}.Resume("demo", "impl", "conv", opts); return a }(),
-			want:   []string{"demo", "impl", "conv", workspace.MoveProgram, "--model", "m", "--x"}, program: `claude "`,
+			want:   []string{"demo", "impl", "conv", "--model", "m", "--x"}, program: `claude "`,
 		},
 		"opencode launch": {
 			script: func() string { s, _ := oc.Launch("demo", "impl", "do it", "ses_1", opts); return s }(),
