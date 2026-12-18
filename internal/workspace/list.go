@@ -17,9 +17,10 @@ const (
 )
 
 type Entry struct {
-	Name  string
-	Host  string
-	State string
+	Name     string
+	Host     string
+	State    string
+	Endpoint string
 }
 
 type HostFailure struct {
@@ -76,7 +77,7 @@ func (s *Service) List(ctx context.Context, host string) ([]Entry, error) {
 					state = StateRunning
 				}
 			}
-			entries = append(entries, Entry{Name: w.Name, Host: name, State: state})
+			entries = append(entries, Entry{Name: w.Name, Host: name, State: state, Endpoint: w.Endpoint})
 		}
 	}
 	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })

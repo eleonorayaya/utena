@@ -137,12 +137,8 @@ func (r real) repos(ctx context.Context, req Request) ([]string, error) {
 }
 
 func (r real) List(ctx context.Context) ([]Agent, error) {
-	workspaces, err := r.api.ListWorkspaces(ctx)
-	if err != nil {
-		return nil, err
-	}
-	states, err := r.lister.List(ctx, "")
-	errs := []error{}
+	workspaces, err := r.lister.List(ctx, "")
+	var errs []error
 	if err != nil {
 		var hosts *workspace.HostsError
 		if !errors.As(err, &hosts) {
@@ -150,16 +146,12 @@ func (r real) List(ctx context.Context) ([]Agent, error) {
 		}
 		errs = append(errs, err)
 	}
-	running := map[string]bool{}
-	for _, e := range states {
-		running[e.Name] = e.State == workspace.StateRunning
-	}
 
 	found := make([][]Agent, len(workspaces))
 	failed := make([]error, len(workspaces))
 	var wg sync.WaitGroup
 	for i, w := range workspaces {
-		if !running[w.Name] {
+		if w.State != workspace.StateRunning {
 			continue
 		}
 		wg.Add(1)

@@ -12,8 +12,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/errline"
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
+	"github.com/eleonorayaya/utena/internal/tui/components/pane"
 	"github.com/eleonorayaya/utena/internal/tui/components/toast"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
@@ -59,6 +61,10 @@ type Model struct {
 	errline  errline.Model
 	toast    toast.Model
 	keybar   keybar.Model
+	pane     pane.Model
+	live     bool
+	paneOpen bool
+	goTo     bool
 	overlays []common.Overlay
 	warning  string
 }
@@ -94,11 +100,9 @@ func (m *Model) retheme() {
 func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
 // Init asks the terminal for its background so auto themes pick light or dark, starts the work store, and runs the
-// root page's Init.
+// root page's Init. The agents store starts when the pane is shown.
 func (m *Model) Init() tea.Cmd {
-	var agentsCmd tea.Cmd
-	*m.stores.Agents, agentsCmd = m.stores.Agents.Init()
-	return tea.Batch(tea.RequestBackgroundColor, m.stores.Work.Init(), agentsCmd, m.page().Init())
+	return tea.Batch(tea.RequestBackgroundColor, m.stores.Work.Init(), m.page().Init())
 }
 
 // Update gives the stores their messages (a key press also clears the toasts; a failed approve becomes one),
@@ -161,6 +165,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Already starting an agent"})
 		}
 		return m, cmd
+	case pane.Ticked:
+		var cmd tea.Cmd
+		m.pane, cmd = m.pane.Update(msg)
+		return m, cmd
 	case work.SendBackMsg:
 		var cmd tea.Cmd
 		*m.stores.Work, cmd = m.stores.Work.SendBack(msg.ID, msg.Reason)
@@ -207,6 +215,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case tea.KeyPressMsg:
 		m.toasts, _ = m.toasts.Update(msg)
+	}
+	switch msg.(type) {
+	case common.ShowMsg, common.PushMsg, common.PopMsg, common.OpenMsg, common.CloseOverlayMsg:
+		m.goTo = false
 	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -258,14 +270,24 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // bodySize is the space a page or an overlay gets: the column, and the height under the header.
 func (m *Model) bodySize() tea.WindowSizeMsg {
-	return tea.WindowSizeMsg{Width: ColumnWidth(m.width), Height: BodyHeight(m.height)}
+	return tea.WindowSizeMsg{Width: ColumnWidth(m.space()), Height: BodyHeight(m.height)}
+}
+
+func (m *Model) paneShown() bool { return m.paneOpen && m.width >= pane.Width+layout.NarrowWidth }
+
+func (m *Model) space() int {
+	if m.paneShown() {
+		return m.width - pane.Width
+	}
+	return m.width
 }
 
 // resize tells every part of the frame how much room it has: the one-line header, toast and key bar, and the pages
 // and overlays with the chrome taken off.
 func (m *Model) resize() tea.Cmd {
-	col := ColumnWidth(m.width)
+	col := ColumnWidth(m.space())
 	line := tea.WindowSizeMsg{Width: col, Height: 1}
+	m.pane, _ = m.pane.Update(tea.WindowSizeMsg{Width: pane.Width, Height: BodyHeight(m.height)})
 	m.header, _ = m.header.Update(line)
 	m.errline, _ = m.errline.Update(line)
 	m.toast, _ = m.toast.Update(line)
@@ -280,7 +302,23 @@ func (m *Model) resize() tea.Cmd {
 	for i, o := range m.overlays {
 		m.overlays[i], _ = o.Update(body)
 	}
-	return tea.Batch(cmds...)
+	return tea.Batch(append(cmds, m.syncPane())...)
+}
+
+func (m *Model) syncPane() tea.Cmd {
+	shown := m.paneShown()
+	if shown == m.live {
+		return nil
+	}
+	m.live = shown
+	if !shown {
+		*m.stores.Agents, m.pane = m.stores.Agents.Stop(), m.pane.Stop()
+		return nil
+	}
+	var read, spin tea.Cmd
+	*m.stores.Agents, read = m.stores.Agents.Start()
+	m.pane, spin = m.pane.Start()
+	return tea.Batch(read, spin)
 }
 
 func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
@@ -295,16 +333,38 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if m.page().Focused() {
 		return nil, false
 	}
+	if m.goTo {
+		m.goTo = false
+		return m.goToKey(msg.String()), true
+	}
 	switch {
 	case key.Matches(msg, m.keys.Retry) && m.stores.Err() != nil:
 		return m.stores.Retry(), true
 	case key.Matches(msg, m.keys.Help):
 		m.openHelp()
 		return nil, true
+	case key.Matches(msg, m.keys.Pane):
+		m.paneOpen = !m.paneOpen
+		return m.resize(), true
+	case key.Matches(msg, m.keys.GoTo):
+		m.goTo = true
+		return nil, true
 	case key.Matches(msg, m.keys.Quit):
 		return tea.Quit, true
 	}
 	return nil, false
+}
+
+func (m *Model) goToKey(k string) tea.Cmd {
+	switch k {
+	case "t":
+		m.pages, m.overlays = m.pages[:1], nil
+	case "g", "a":
+		m.pane = m.pane.Jump(map[string]pane.Section{"g": pane.Goals, "a": pane.Agents}[k])
+		m.paneOpen = true
+		return m.resize()
+	}
+	return nil
 }
 
 // openHelp puts the ? overlay for the page's and the frame's keys on the stack.
@@ -345,7 +405,7 @@ func (m *Model) render() string {
 	if w == 0 || h == 0 {
 		return ""
 	}
-	col := ColumnWidth(w)
+	col := ColumnWidth(m.space())
 	head := m.header.View(m.theme, m.page().Title(), *m.stores.Work)
 	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
@@ -359,5 +419,8 @@ func (m *Model) render() string {
 	if h < chromeLines+1 {
 		out = []string{head}
 	}
-	return center(strings.Join(out, "\n"), col, w)
+	if !m.paneShown() {
+		return center(strings.Join(out, "\n"), col, w)
+	}
+	return beside(m.pane.View(m.theme, *m.stores.Work, *m.stores.Agents), center(strings.Join(out, "\n"), col, m.space()), 2)
 }

@@ -626,15 +626,3 @@ func TestPushingAPageRunsItsInit(t *testing.T) {
 	require.NotNil(t, cmd)
 	assert.Equal(t, inited{}, cmd())
 }
-
-func TestTheAgentsStoreStartsWithTheFrameAndTheAnswerReachesIt(t *testing.T) {
-	a := agents.Agent{Workspace: "ws", Name: "impl", State: "blocked", Question: "ok?"}
-	fake := tuitest.NewFakeAgents(a)
-	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Agents: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
-	require.Eventually(t, func() bool { return fake.Calls() == 1 }, 5*time.Second, 10*time.Millisecond)
-	time.Sleep(50 * time.Millisecond)
-	tm.Send(tea.QuitMsg{})
-	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
-	require.True(t, ok)
-	assert.Equal(t, []agents.Agent{a}, final.stores.Agents.Items())
-}

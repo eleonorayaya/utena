@@ -14,8 +14,11 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-// PollEvery is the time between refreshes.
-const PollEvery = 5 * time.Second
+// PollEvery is the time between refreshes while the store is polling; ReadTimeout bounds one read.
+const (
+	PollEvery   = 5 * time.Second
+	ReadTimeout = 15 * time.Second
+)
 
 // Listed answers Refresh: the agents that could be read, and why the rest could not.
 type Listed struct {
@@ -23,8 +26,8 @@ type Listed struct {
 	Err    error
 }
 
-// Polled is the tick of the poll.
-type Polled struct{}
+// Polled is the tick of the poll; Gen is the run of the poll it belongs to.
+type Polled struct{ Gen int }
 
 // Request is a new agent for a goal: the workspace is created on Host, the agent of Kind and Name started in it
 // with Prompt, and Goal assigned to the agent.
@@ -60,22 +63,41 @@ type Store struct {
 	fetch    fetch.State
 	creating bool
 	goal     string // the goal of the create in flight
+	polling  bool
+	gen      int
+	flying   bool
 }
 
 // New is an empty store that reads through c; with a nil c it only applies the messages it is given.
 func New(c Client) Store { return Store{client: c} }
 
-// Init starts the refreshes: one now, then one every PollEvery.
-func (s Store) Init() (Store, tea.Cmd) { return s.poll() }
-
-// Refresh reads the agents again: one call of the client.
-func (s Store) Refresh() (Store, tea.Cmd) {
+// Start begins the refreshes: one now, then one every PollEvery until Stop. Starting again ends the earlier run.
+func (s Store) Start() (Store, tea.Cmd) {
 	if s.client == nil {
 		return s, nil
 	}
+	s.polling = true
+	s.gen++
+	return s.poll()
+}
+
+// Stop ends the refreshes; a read already under way still lands.
+func (s Store) Stop() Store {
+	s.polling = false
+	return s
+}
+
+// Refresh reads the agents again: one call of the client, unless a read is still under way.
+func (s Store) Refresh() (Store, tea.Cmd) {
+	if s.client == nil || s.flying {
+		return s, nil
+	}
+	s.flying = true
 	c := s.client
 	return s, func() tea.Msg {
-		list, err := c.List(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), ReadTimeout)
+		defer cancel()
+		list, err := c.List(ctx)
 		return Listed{Agents: list, Err: err}
 	}
 }
@@ -96,11 +118,15 @@ func (s Store) Create(req Request) (Store, tea.Cmd) {
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	switch msg := msg.(type) {
 	case Polled:
+		if !s.polling || msg.Gen != s.gen {
+			return s, nil
+		}
 		return s.poll()
 	case Created:
 		s.creating = false
 		return s.Refresh()
 	case Listed:
+		s.flying = false
 		if msg.Err != nil {
 			s.fetch = s.fetch.Fail(msg.Err)
 		} else {
@@ -115,10 +141,8 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 
 func (s Store) poll() (Store, tea.Cmd) {
 	s, refresh := s.Refresh()
-	if refresh == nil {
-		return s, nil
-	}
-	return s, tea.Batch(refresh, tea.Tick(PollEvery, func(time.Time) tea.Msg { return Polled{} }))
+	gen := s.gen
+	return s, tea.Batch(refresh, tea.Tick(PollEvery, func(time.Time) tea.Msg { return Polled{Gen: gen} }))
 }
 
 // Creating reports whether a Create is waiting on the client.

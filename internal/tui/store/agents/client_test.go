@@ -64,7 +64,7 @@ func server(t *testing.T) *api.Client {
 }
 
 func states(a, b, c string) []workspace.Entry {
-	return []workspace.Entry{{Name: "a", State: a}, {Name: "b", State: b}, {Name: "c", State: c}}
+	return []workspace.Entry{{Name: "a", State: a, Endpoint: "h1"}, {Name: "b", State: b, Endpoint: "h1"}, {Name: "c", State: c, Endpoint: "h2"}}
 }
 
 func TestTheClientReadsOnlyTheRunningWorkspacesAgentsWithTheirQuestion(t *testing.T) {

@@ -76,21 +76,12 @@ func TestAFailedProjectsReadIsReportedAndRetriedAlone(t *testing.T) {
 	assert.NoError(t, st.Err())
 }
 
-func TestAFailedAgentsReadIsReportedAndRetriedAlone(t *testing.T) {
-	w := tuitest.NewFakeWork(tuitest.Approvals(1))
-	fake := tuitest.NewFakeAgents()
-	st := build(w, tuitest.NewFakeArtifacts(nil))
-	*st.Agents = agents.New(fake)
+func TestAFailedAgentsReadIsLeftToThePane(t *testing.T) {
+	st := build(tuitest.NewFakeWork(tuitest.Approvals(1)), tuitest.NewFakeArtifacts(nil))
 	*st.Agents, _ = st.Agents.Update(agents.Listed{Err: down})
-	assert.Error(t, st.Err())
-	assert.True(t, st.Offline())
-
-	cmd := st.Retry()
-	require.NotNil(t, cmd)
-	msg := cmd()
-	require.IsType(t, agents.Listed{}, msg)
-	assert.Empty(t, w.Calls())
-	assert.Equal(t, 1, fake.Calls())
-	*st.Agents, _ = st.Agents.Update(msg)
+	assert.Error(t, st.Agents.Fetch().Err())
 	assert.NoError(t, st.Err())
+	assert.False(t, st.Offline())
+	assert.True(t, st.Updated().IsZero())
+	assert.Nil(t, st.Retry())
 }
