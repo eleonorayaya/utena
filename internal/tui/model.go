@@ -109,7 +109,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 	case work.CreateMsg:
-		o, _ := confirm.New("Create this item?", work.Command(msg.Req), work.CreateConfirmedMsg{Req: msg.Req}).Update(m.bodySize())
+		o, _ := confirm.New("Create this item?", work.Command(msg.Req), work.CreateConfirmedMsg(msg)).Update(m.bodySize())
 		m.overlays = append(m.overlays, o)
 		return m, nil
 	case work.CreateConfirmedMsg:
