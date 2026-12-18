@@ -30,10 +30,20 @@ type Assignments interface {
 	SetProjectOfGoal(ctx context.Context, goal, projectID string) error
 }
 
+type Roster interface {
+	ListWorkspaces(ctx context.Context) ([]api.Workspace, error)
+	ListAgents(ctx context.Context, workspace string) ([]api.Agent, error)
+	CheckToken(ctx context.Context, workspace, agent, presented string) (identity.Outcome, error)
+	Find(ctx context.Context, name string) (model.Workspace, error)
+	ByIDs(ctx context.Context, ids []string) (map[string]model.Workspace, error)
+}
+
+var _ Roster = (*roster.Service)(nil)
+
 type Service struct {
 	store    Assignments
 	hosts    *host.Service
-	roster   *roster.Service
+	roster   Roster
 	projects *project.Service
 	work     *work.Client
 	people   *person.Service
@@ -55,7 +65,7 @@ func (s *Service) WithArtifacts(a ArtifactLister) *Service {
 	return s
 }
 
-func NewService(store Assignments, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {
+func NewService(store Assignments, hosts *host.Service, rosters Roster, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {
 	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants, checker: checker, logger: slog.Default()}
 }
 
