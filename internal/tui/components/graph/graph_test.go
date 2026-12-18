@@ -28,6 +28,11 @@ func TestOrderPutsBlockersFirstAndKeepsTheRestInOrder(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(got))
 }
 
+func TestTasksWithNoDependenciesGoClosedThenInProgressThenBlocked(t *testing.T) {
+	got := graph.Order([]api.WorkItem{task("a", "blocked"), task("b", "open"), task("c", "in_progress"), task("d", "closed"), task("e", "open", "a")})
+	assert.Equal(t, []string{"d", "c", "a", "b", "e"}, ids(got))
+}
+
 func TestACycleDoesNotLoop(t *testing.T) {
 	assert.Len(t, graph.Order([]api.WorkItem{task("a", "open", "b"), task("b", "open", "a")}), 2)
 }
