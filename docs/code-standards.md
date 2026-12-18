@@ -32,7 +32,8 @@
 - Every dependency, including stores and config, is passed to the constructor. No setters after construction, no functional options, no package-level variables used as test hooks.
 - A constructor takes a few required arguments. Needing more than about four means the module does too much.
 - Constructors never build their own collaborators.
-- Modules pass each other concrete services. Interfaces exist only where there are real alternatives behind them.- The wiring chooses implementations from config, and that's the only place the choice is made.
+- Modules pass each other concrete services. Interfaces exist only where there are real alternatives behind them.
+- The wiring chooses implementations from config, and that's the only place the choice is made.
 - One ordered list of modules sets the start order. Stop runs in reverse.
 - Only a module that runs something has `Start` and `Stop`.
 
