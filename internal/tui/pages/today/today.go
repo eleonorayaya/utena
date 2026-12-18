@@ -59,7 +59,7 @@ func (p *Page) Keys() keymap.KeyMap {
 		k := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -147,11 +147,11 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 	if sel {
 		title = t.Bold(theme.RoleTextStrong)
 	}
-	glyph := status.Needs.Glyph(t)
+	bar := p.bar(sel)
 	if p.marked[it.ID] {
-		glyph = t.Fg(theme.RoleBrand).Render("◼")
+		bar = t.Fg(theme.RoleMark).Render("▍") + " "
 	}
-	left := p.bar(sel) + glyph + " " + title.Render(it.Title)
+	left := bar + status.Needs.Glyph(t) + " " + title.Render(it.Title)
 	note := work.DoneReason(it)
 	if it.Type == "goal" {
 		goal, note = "", fmt.Sprintf("All %d tasks done · add tasks or mark the goal done", tasks)

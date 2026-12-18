@@ -268,13 +268,20 @@ func TestSpaceMarksATaskThatNeedsMeAndTheKeyBarActsOnTheMarked(t *testing.T) {
 	page, _ = page.Update(space)
 	page, _ = page.Update(tuitest.Key('j'))
 	page, _ = page.Update(space)
-	assert.Equal(t, 2, strings.Count(ansi.Strip(page.View()), "◼"))
-	assert.Equal(t, []string{"space mark", "a approve 2", "s send back 2", "esc clear"}, helps(page))
+	assert.Equal(t, []string{"space select", "a approve 2", "s send back 2", "esc clear"}, helps(page))
 	page, _ = page.Update(space)
-	assert.Equal(t, 1, strings.Count(ansi.Strip(page.View()), "◼"), "space again unmarks")
+	assert.Contains(t, helps(page), "a approve 1", "space again unmarks")
 	page, _ = page.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	assert.NotContains(t, ansi.Strip(page.View()), "◼")
-	assert.NotContains(t, helps(page), "esc clear")
+	assert.Equal(t, []string{"j down", "k up", "enter open", "n next that needs you", "N new goal", "space select"}, helps(page))
+}
+
+func TestAMarkedRowHasABarInTheMarkRoleAndKeepsItsKindGlyph(t *testing.T) {
+	th := tuitest.RoleTheme()
+	frame, _ := run(t, th, storeWith(twoAwaiting()), &agents.Store{}, 60, 30, space, tuitest.Key('j'))
+	tuitest.RequireFg(t, th, frame, theme.RoleMark, "▍")
+	assert.Contains(t, ansi.Strip(frame), "▍ ◆ Build it")
+	frame, _ = run(t, th, storeWith(twoAwaiting()), &agents.Store{}, 60, 30, tuitest.Key('j'))
+	assert.NotContains(t, frame, th.Fg(theme.RoleMark).Render("▍"))
 }
 
 func TestAnItemThatDoesNotNeedMeIsNotMarked(t *testing.T) {
@@ -283,7 +290,7 @@ func TestAnItemThatDoesNotNeedMeIsNotMarked(t *testing.T) {
 		page, _ = page.Update(tuitest.Key('j'))
 	}
 	page, _ = page.Update(space)
-	assert.NotContains(t, ansi.Strip(page.View()), "◼")
+	assert.NotContains(t, helps(page), "esc clear")
 }
 
 func TestApproveSendsOneApproveForEachMarkedTaskAndClearsTheMarks(t *testing.T) {
@@ -294,7 +301,7 @@ func TestApproveSendsOneApproveForEachMarkedTaskAndClearsTheMarks(t *testing.T) 
 	page, _ = page.Update(space)
 	page, cmd := page.Update(tuitest.Key('a'))
 	assert.ElementsMatch(t, []tea.Msg{work.ApproveMsg{ID: "t1"}, work.ApproveMsg{ID: "t6"}}, batch(cmd))
-	assert.NotContains(t, ansi.Strip(page.View()), "◼")
+	assert.NotContains(t, helps(page), "esc clear")
 }
 
 func TestSendBackAsksOneReasonAndSendsItForEachMarkedTask(t *testing.T) {
@@ -305,7 +312,7 @@ func TestSendBackAsksOneReasonAndSendsItForEachMarkedTask(t *testing.T) {
 	_, cmd := page.Update(tuitest.Key('s'))
 	show, ok := cmd().(common.ShowMsg)
 	require.True(t, ok)
-	var o common.Overlay = show.Overlay
+	o := show.Overlay
 	assert.Contains(t, ansi.Strip(o.View(tuitest.PlainTheme())), "Send back 2 tasks")
 	var out tea.Cmd
 	for _, k := range []tea.Msg{tuitest.Key('n'), tuitest.Key('o'), tea.KeyPressMsg{Code: tea.KeyEnter}} {
@@ -320,7 +327,7 @@ func TestSendBackAsksOneReasonAndSendsItForEachMarkedTask(t *testing.T) {
 	require.NotNil(t, reason)
 	page, cmd = page.Update(reason)
 	assert.ElementsMatch(t, []tea.Msg{work.SendBackMsg{ID: "t1", Reason: "no"}, work.SendBackMsg{ID: "t6", Reason: "no"}}, batch(cmd))
-	assert.NotContains(t, ansi.Strip(page.View()), "◼")
+	assert.NotContains(t, helps(page), "esc clear")
 }
 
 func TestAMarkIsDroppedWhenTheTaskNoLongerNeedsMe(t *testing.T) {

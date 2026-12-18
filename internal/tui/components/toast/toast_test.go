@@ -45,6 +45,18 @@ func TestAFailureShowsTheTextThenTheReasonAfterAColon(t *testing.T) {
 	assert.Equal(t, "Could not approve ut-1: the server is not reachable", got)
 }
 
+func TestFailuresThatFitAreListedOnTheLine(t *testing.T) {
+	boom := errors.New("refused")
+	got := text(t, 80, toasts.Toast{Text: "Could not approve ut-1", Err: boom}, toasts.Toast{Text: "Could not approve ut-2", Err: boom})
+	assert.Equal(t, "Could not approve ut-1: refused  Could not approve ut-2: refused", got)
+}
+
+func TestFailuresThatDoNotFitAreCountedWithTheFirst(t *testing.T) {
+	boom := errors.New("refused")
+	got := text(t, 60, toasts.Toast{Text: "Could not approve ut-1", Err: boom}, toasts.Toast{Text: "Could not approve ut-2", Err: boom}, toasts.Toast{Text: "Could not approve ut-3", Err: boom})
+	assert.Equal(t, "3 failed: Could not approve ut-1: refused", got)
+}
+
 func TestTheTextIsInTheTextRoleAndTheReasonInTheErrorRole(t *testing.T) {
 	th := tuitest.RoleTheme()
 	h, ok := tuitest.Run(t, host(th, toasts.Toast{Text: "Could not approve ut-1", Err: errors.New("down")}), 80, 4).(*tuitest.Host)

@@ -3,9 +3,11 @@
 package toast
 
 import (
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
@@ -33,5 +35,9 @@ func (m Model) View(t *theme.Theme, s toasts.Store) string {
 		}
 		lines = append(lines, line)
 	}
-	return layout.Fit(strings.Join(lines, "  "), m.width)
+	line := strings.Join(lines, "  ")
+	if len(lines) > 1 && ansi.StringWidth(line) > m.width {
+		line = fmt.Sprintf("%d failed: %s", len(lines), lines[0])
+	}
+	return layout.Fit(line, m.width)
 }
