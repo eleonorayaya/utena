@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
@@ -31,22 +31,23 @@ import (
 
 // Page shows one task.
 type Page struct {
-	keys  keys
-	work  *work.Store
-	art   *artifacts.Store
-	cmts  *comments.Store
-	diff  *diff.Store
-	theme *theme.Theme
-	id    string
-	width int
-	sel   int            // the selected attachment
-	form  *form.Model    // the send-back reason, while it is open
-	view  viewport.Model // the whole page, so the frame never cuts it
+	keys         keys
+	work         *work.Store
+	art          *artifacts.Store
+	cmts         *comments.Store
+	diff         *diff.Store
+	theme        *theme.Theme
+	id           string
+	width        int
+	sel          int          // the selected attachment
+	form         *form.Model  // the send-back reason, while it is open
+	scroll       scroll.Model // the whole page, so the frame never cuts it
+	selAt, selTo int          // the lines of the selected row, or of the open form
 }
 
 // New is the page of the task with this ID; it reads w and a, hands c to the readers it opens and d to the diff, and draws with t.
 func New(id string, w *work.Store, a *artifacts.Store, c *comments.Store, d *diff.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), view: viewport.New(), id: id, work: w, art: a, cmts: c, diff: d, theme: t}
+	return &Page{keys: defaultKeys(), scroll: scroll.New(), id: id, work: w, art: a, cmts: c, diff: d, theme: t}
 }
 
 func (p *Page) Title() string { return "Task " + p.id }
@@ -65,7 +66,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.rows() > 0 {
 		k = append([]key.Binding{p.keys.Open, p.keys.Down, p.keys.Up}, k...)
 	}
-	k = append(k, p.keys.PageUp, p.keys.PageDown)
+	k = append(k, p.scroll.Keys()...)
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -76,52 +77,48 @@ func (p *Page) Init() tea.Cmd { return func() tea.Msg { return artifacts.ListMsg
 func (p *Page) Focused() bool { return p.form.Focused() }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	cmd := p.update(msg)
+	p.layout()
+	return p, cmd
+}
+
+func (p *Page) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
-		p.view.SetWidth(msg.Width)
-		p.view.SetHeight(max(msg.Height, 1))
+		p.scroll.Update(msg)
 		if p.form != nil {
-			return p, p.form.Update(msg)
+			return p.form.Update(msg)
 		}
-		return p, nil
+		return nil
 	case artifacts.Listed:
 		if msg.Item == p.id && p.hasDiff() {
-			return p, func() tea.Msg { return diff.FetchMsg{Item: p.id} }
+			return func() tea.Msg { return diff.FetchMsg{Item: p.id} }
 		}
-		return p, nil
+		return nil
 	case form.Submitted:
 		p.form = nil
-		return p, func() tea.Msg { return work.SendBackMsg{ID: p.id, Reason: strings.TrimSpace(msg.Values["reason"])} }
+		return func() tea.Msg { return work.SendBackMsg{ID: p.id, Reason: strings.TrimSpace(msg.Values["reason"])} }
 	case work.Approved:
 		if msg.ID == p.id && msg.Err == nil {
-			return p, func() tea.Msg { return common.PopMsg{} }
+			return func() tea.Msg { return common.PopMsg{} }
 		}
-		return p, nil
+		return nil
 	case form.Cancelled:
 		p.form = nil
-		return p, nil
+		return nil
 	}
-	if k, ok := msg.(tea.KeyPressMsg); ok && p.form == nil { // with the form open every key goes to it
-		switch {
-		case key.Matches(k, p.keys.PageUp):
-			p.view.SetContent(p.body())
-			p.view.PageUp()
-			return p, nil
-		case key.Matches(k, p.keys.PageDown):
-			p.view.SetContent(p.body())
-			p.view.PageDown()
-			return p, nil
-		}
+	if k, ok := msg.(tea.KeyPressMsg); ok && p.form == nil && p.scroll.Update(k) { // with the form open every key goes to it
+		return nil
 	}
 	if p.form != nil {
-		return p, p.form.Update(msg)
+		return p.form.Update(msg)
 	}
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, p.keys.Back):
-			return p, func() tea.Msg { return common.PopMsg{} }
+			return func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Down):
 			p.sel = min(p.sel+1, max(p.rows()-1, 0))
 		case key.Matches(msg, p.keys.Up):
@@ -129,22 +126,22 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		case key.Matches(msg, p.keys.Open):
 			if a := p.attachments(); p.sel < len(a) {
 				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme)
-				return p, func() tea.Msg { return common.ShowPanelMsg{Page: page} }
+				return func() tea.Msg { return common.ShowPanelMsg{Page: page} }
 			} else if p.hasDiff() && p.sel == len(a) {
-				return p, p.openDiff
+				return p.openDiff
 			}
 		case key.Matches(msg, p.keys.Edit):
 			if i := slices.IndexFunc(p.work.Items(), func(it api.WorkItem) bool { return it.ID == p.id }); i >= 0 {
 				o := edit.New(p.theme, p.work.Items()[i])
-				return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
+				return func() tea.Msg { return common.ShowMsg{Overlay: o} }
 			}
 		case key.Matches(msg, p.keys.Diff):
 			if p.hasDiff() {
-				return p, p.openDiff
+				return p.openDiff
 			}
 		case key.Matches(msg, p.keys.Approve):
 			if p.awaitingMe() {
-				return p, func() tea.Msg { return work.ApproveMsg{ID: p.id} }
+				return func() tea.Msg { return work.ApproveMsg{ID: p.id} }
 			}
 		case key.Matches(msg, p.keys.SendBack):
 			if p.awaitingMe() {
@@ -154,12 +151,12 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 					}
 					return nil
 				}})).WithLabels("Send back", "Cancel")
-				p.view.GotoTop() // the form is under the title
-				return p, p.form.Update(tea.WindowSizeMsg{Width: p.width})
+				p.scroll.Follow()
+				return p.form.Update(tea.WindowSizeMsg{Width: p.width})
 			}
 		}
 	}
-	return p, nil
+	return nil
 }
 
 // openDiff shows the diff in the side panel, or as a full page on a narrow terminal.
@@ -204,9 +201,20 @@ func (p *Page) awaitingMe() bool {
 	return slices.ContainsFunc(work.AwaitingMyApproval(*p.work), func(it api.WorkItem) bool { return it.ID == p.id })
 }
 
-func (p *Page) View() string {
-	p.view.SetContent(p.body())
-	return p.view.View()
+func (p *Page) View() string { return p.scroll.View() }
+
+func (p *Page) layout() {
+	p.selAt, p.selTo = 0, 0
+	body := p.body()
+	var sel scroll.Selection
+	switch {
+	case p.form != nil:
+		sel.ID = "form"
+	case p.rows() > 0:
+		sel.ID = fmt.Sprint(p.sel)
+	}
+	sel.From, sel.To = p.selAt, p.selTo
+	p.scroll.Layout(body, sel)
 }
 
 func (p *Page) body() string {
@@ -238,7 +246,9 @@ func (p *Page) body() string {
 	}
 	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, p.width)), muted.Render(layout.Fit(task.Status, p.width)))
 	if p.form != nil {
+		p.selAt = len(out) + 1
 		out = append(out, "", p.form.View())
+		p.selTo = p.selAt + strings.Count(p.form.View(), "\n")
 		if awaiting { // the form comes before a block with no height limit
 			out = append(out, "", p.approval(task))
 		}
@@ -249,6 +259,10 @@ func (p *Page) body() string {
 			mark, st := "  ", t.Fg(theme.RoleText)
 			if i == p.sel {
 				mark, st = "▸ ", t.Bold(theme.RoleTextStrong)
+			}
+			if i == p.sel && p.form == nil {
+				p.selAt = strings.Count(strings.Join(out, "\n"), "\n") + 1
+				p.selTo = p.selAt
 			}
 			out = append(out, layout.Fit(fmt.Sprintf("%s%s  %s", mark, st.Render(name), muted.Render(info)), p.width))
 		}

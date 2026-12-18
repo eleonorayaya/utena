@@ -1,6 +1,7 @@
 package taskpage_test
 
 import (
+	"fmt"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -31,7 +32,9 @@ func withAttachments(t *testing.T) (common.Page, *tuitest.FakeArtifacts) {
 	require.True(t, ok)
 	assert.Equal(t, "t2", req.Item)
 	a, call := a.List(req.Item)
-	a, _ = a.Update(call())
+	listed := call()
+	a, _ = a.Update(listed)
+	page, _ = page.Update(listed)
 	return page, f
 }
 
@@ -60,4 +63,28 @@ func TestWithoutAttachmentsEnterDoesNothing(t *testing.T) {
 	page := common.Page(taskpage.New("t2", &s, &a, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()))
 	_, cmd := page.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Nil(t, cmd)
+}
+
+func TestTheSelectedAttachmentStaysInViewWhenMovingDownAndUp(t *testing.T) {
+	var vs []tuitest.Version
+	for i := range 30 {
+		vs = append(vs, tuitest.Version{Name: fmt.Sprintf("file-%02d.md", i), Body: "x"})
+	}
+	f := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t2": vs})
+	a := artifacts.New(f)
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	page := common.Page(taskpage.New("t2", &s, &a, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()))
+	page, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 10})
+	a, call := a.List("t2")
+	listed := call()
+	a, _ = a.Update(listed)
+	page, _ = page.Update(listed)
+	for range 20 {
+		page, _ = page.Update(tuitest.Key('j'))
+	}
+	assert.Regexp(t, "(?m)^▸ file-20.md", ansi.Strip(page.View()))
+	for range 20 {
+		page, _ = page.Update(tuitest.Key('k'))
+	}
+	assert.Regexp(t, "(?m)^▸ file-00.md", ansi.Strip(page.View()))
 }
