@@ -2,6 +2,7 @@
 package worklist
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,6 +12,9 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -33,7 +37,7 @@ func New(w *work.Store, t *theme.Theme) *Page { return &Page{keys: defaultKeys()
 func (p *Page) Title() string { return "Work" }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Needs}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Needs, p.keys.NewGoal}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -62,15 +66,56 @@ func (p *Page) cursor(r []api.WorkItem) int {
 func (p *Page) Focused() bool { return false }
 func (p *Page) Init() tea.Cmd { return nil }
 
+// newGoalDialog is the dialog of a new goal: a title, an optional description and acceptance, and the project,
+// which starts as the selected item's and is a choice among the known ones when there is more than one.
+func (p *Page) newGoalDialog(r []api.WorkItem) common.Overlay {
+	var projects []string
+	for _, it := range p.work.Items() {
+		for _, pr := range it.Projects {
+			if !slices.Contains(projects, pr) {
+				projects = append(projects, pr)
+			}
+		}
+	}
+	slices.Sort(projects)
+	var selected string
+	if len(r) > 0 && len(r[p.cursor(r)].Projects) > 0 {
+		selected = r[p.cursor(r)].Projects[0]
+	}
+	title := func(v string) error {
+		if strings.TrimSpace(v) == "" {
+			return errors.New("a title is needed")
+		}
+		return nil
+	}
+	fields := []field.Field{
+		field.NewInput(p.theme, field.Options{Name: "title", Label: "Title", Validate: title}),
+		field.NewArea(p.theme, field.Options{Name: "description", Label: "Description"}),
+		field.NewArea(p.theme, field.Options{Name: "acceptance", Label: "Acceptance"}),
+	}
+	if len(projects) > 0 {
+		fields = append(fields, field.NewChoice(p.theme, field.Options{Name: "project", Label: "Project", Initial: selected}, projects))
+	}
+	return dialog.New("New goal", form.New("new goal", fields...), func(v map[string]string) tea.Msg {
+		return work.CreateMsg{Req: api.NewWorkRequest{Title: v["title"], Project: v["project"], Description: v["description"], Acceptance: v["acceptance"]}}
+	})
+}
+
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
+	case work.Created:
+		p.sel = msg.ID
 	case tea.KeyPressMsg:
 		if key.Matches(msg, p.keys.Needs) {
 			return p, func() tea.Msg { return common.OpenMsg{Route: "needs"} }
 		}
 		r := p.rows()
+		if key.Matches(msg, p.keys.NewGoal) {
+			d := p.newGoalDialog(r)
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
+		}
 		if len(r) == 0 {
 			return p, nil
 		}

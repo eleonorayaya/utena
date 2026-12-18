@@ -50,6 +50,17 @@ func TestOnlyAOneLineFieldSendsOnEnter(t *testing.T) {
 	assert.False(t, kinds[1](tuitest.PlainTheme(), field.Options{}).EnterSends())
 }
 
+func TestAChoiceStartsOnItsInitialValueAndLeftAndRightMoveRoundTheList(t *testing.T) {
+	f := field.NewChoice(tuitest.PlainTheme(), field.Options{Initial: "b"}, []string{"a", "b", "c"})
+	f.Focus()
+	assert.Equal(t, "b", f.Value())
+	f.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	f.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	assert.Equal(t, "a", f.Value())
+	f.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
+	assert.Equal(t, "c", f.Value())
+}
+
 func TestCheckKeepsTheReasonForTheView(t *testing.T) {
 	for _, kind := range kinds {
 		f := kind(tuitest.PlainTheme(), field.Options{Validate: func(v string) error {
