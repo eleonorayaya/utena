@@ -519,13 +519,16 @@ func TestTheHeaderCountComesFromTheWorkStoreAndFollowsThePoll(t *testing.T) {
 	assert.Equal(t, []string{"whoami", "list", "list"}, fake.Calls(), "who I am once, then one list per refresh")
 }
 
-func TestAToastShowsAboveTheKeyBarUntilTheNextKey(t *testing.T) {
+func TestAToastShowsAboveTheKeyBarUntilItExpires(t *testing.T) {
 	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
-	_, _ = m.Update(toasts.Toast{Text: "Approved ut-1"})
+	_, cmd := m.Update(toasts.Toast{Text: "Could not approve x"})
+	require.NotNil(t, cmd, "the frame starts the toast's timer")
 	ls := lines(m)
 	require.Len(t, ls, 20)
-	assert.Equal(t, "Approved ut-1", strings.TrimSpace(ls[len(ls)-2]))
+	assert.Equal(t, "Could not approve x", strings.TrimSpace(ls[len(ls)-2]))
 	send(m, "j")
+	assert.Equal(t, "Could not approve x", strings.TrimSpace(lines(m)[19-1]), "a key does not clear it")
+	_, _ = m.Update(m.toasts.Expiry()())
 	ls = lines(m)
 	assert.Equal(t, "", strings.TrimSpace(ls[len(ls)-2]))
 	assert.Contains(t, m.pages[0].(*testPage).got, "j", "the key still reaches the page")

@@ -121,6 +121,15 @@ func (m *Model) Init() tea.Cmd {
 // Update gives the stores their messages (a key press also clears the toasts; a failed approve becomes one),
 // handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	seen := m.toasts.Seq()
+	model, cmd := m.update(msg)
+	if m.toasts.Seq() != seen {
+		cmd = tea.Batch(cmd, m.toasts.Expiry())
+	}
+	return model, cmd
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Completed, work.Edited, work.Created:
 		var cmd tea.Cmd
@@ -128,7 +137,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch a := msg.(type) {
 		case work.Approved:
 			if a.Err != nil {
-				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + a.ID, Err: a.Err})
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + m.itemName(a.ID), Err: a.Err})
 				return m, cmd
 			}
 			// The task page goes back, and the goal under it selects the next task that needs the person.
@@ -141,11 +150,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmds...)
 		case work.SentBack:
 			if a.Err != nil {
-				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not send back " + a.ID, Err: a.Err})
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not send back " + m.itemName(a.ID), Err: a.Err})
 			}
 		case work.Completed:
 			if a.Err != nil {
-				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not mark " + a.ID + " done", Err: a.Err})
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not mark " + m.itemName(a.ID) + " done", Err: a.Err})
 			}
 		case work.Listed:
 			p, pcmd := m.page().Update(msg)
@@ -153,7 +162,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmd, pcmd)
 		case work.Edited:
 			if a.Err != nil {
-				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not edit " + a.ID, Err: a.Err})
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not edit " + m.itemName(a.ID), Err: a.Err})
 			}
 		case work.Created:
 			if a.Err != nil {
@@ -295,12 +304,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case projects.Listed:
 		*m.stores.Projects, _ = m.stores.Projects.Update(msg)
 		return m, nil
-	case toasts.Toast:
-		var cmd tea.Cmd
-		m.toasts, cmd = m.toasts.Update(msg)
-		return m, cmd
-	case tea.KeyPressMsg:
+	case toasts.Toast, toasts.Expired:
 		m.toasts, _ = m.toasts.Update(msg)
+		return m, nil
 	}
 	switch msg.(type) {
 	case common.ShowMsg, common.PushMsg, common.PopMsg, common.OpenMsg, common.CloseOverlayMsg:
@@ -376,6 +382,16 @@ func (m *Model) deliver(msg tea.Msg) tea.Cmd {
 	var pcmd tea.Cmd
 	m.panel, pcmd = m.panel.Update(msg)
 	return tea.Batch(cmd, pcmd)
+}
+
+// itemName is the title of the work item id, or the id when the list does not have it.
+func (m *Model) itemName(id string) string {
+	for _, it := range m.stores.Work.Items() {
+		if it.ID == id && it.Title != "" {
+			return it.Title
+		}
+	}
+	return id
 }
 
 // failed shows a toast for an action that failed with err.
