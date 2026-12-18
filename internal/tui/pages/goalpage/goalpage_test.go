@@ -57,11 +57,14 @@ func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *te
 	got, _ := text(t, "g1", tuitest.Key('j'))
 	assert.Equal(t, "First goal\nopen\n\nDescription\nMake it work.\n\nAcceptance\nIt works.\n\nTasks\n"+
 		"  ●     Build it\n"+
+		"  │\n"+
 		"  └─╮\n"+
 		"▌ ● │   Test it\n"+
+		"  │ │\n"+
 		"  └─┤\n"+
 		"    ○   Ship it\n"+
 		"    │   blocked by Build it, Test it   unblocks goal done\n"+
+		"    │\n"+
 		"    │\n"+
 		"    ◇   Goal done", tuitest.Trimmed(got))
 }

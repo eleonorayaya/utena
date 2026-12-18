@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
@@ -58,6 +59,7 @@ func TestACardShowsRoleDateAndDescriptionLine(t *testing.T) {
 	assert.Equal(t, []string{
 		"  ✓   Task a  designer                       Dec 8",
 		"  │   First line.",
+		"  │",
 		"  │",
 		"  ◇   Goal done",
 	}, lines(got))
@@ -249,7 +251,9 @@ func TestAChainIsOneColumnDownToGoalDone(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓   Task a",
 		"  │",
+		"  │",
 		"  ○   Task b",
+		"  │",
 		"  │",
 		"  ◇   Goal done",
 	}, task("a", "closed"), task("b", "open", "a"))
@@ -258,11 +262,14 @@ func TestAChainIsOneColumnDownToGoalDone(t *testing.T) {
 func TestARootStartsItsColumnAtItsMark(t *testing.T) {
 	assertRail(t, []string{
 		"  ○     Task a",
+		"  │",
 		"  └─╮",
 		"  ○ │   Task b",
 		"  │ │",
+		"  │ │",
 		"  │ ○   Task c",
 		"  │ │   blocked by Task a   unblocks goal done",
+		"  │ │",
 		"  ├─╯",
 		"  ◇     Goal done",
 	}, task("a", "open"), task("b", "open"), task("c", "open", "a"))
@@ -273,8 +280,10 @@ func TestACycleDrawsOneLineAndDoesNotLoop(t *testing.T) {
 		"  ○   Task a",
 		"  │   blocked by Task b   unblocks Task b",
 		"  │",
+		"  │",
 		"  ○   Task b",
 		"  │   blocked by Task a   unblocks Task a",
+		"  │",
 		"  │",
 		"  ◇   Goal done",
 	}, task("a", "open", "b"), task("b", "open", "a"))
@@ -284,6 +293,7 @@ func TestATaskThatWaitsOnItselfIsNotBlockedByItself(t *testing.T) {
 	assertRail(t, []string{
 		"  ○   Task a",
 		"  │",
+		"  │",
 		"  ◇   Goal done",
 	}, task("a", "open", "a"))
 }
@@ -291,13 +301,17 @@ func TestATaskThatWaitsOnItselfIsNotBlockedByItself(t *testing.T) {
 func TestDiamondKeepsTheLineFromEachBlockerToItsTask(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓     Task a",
+		"  │",
 		"  ├─╮",
 		"  ○ │   Task b",
 		"  │ │",
+		"  │ │",
 		"  │ ○   Task c",
+		"  │ │",
 		"  ├─╯",
 		"  ○     Task d",
 		"  │     blocked by Task b, Task c   unblocks goal done",
+		"  │",
 		"  │",
 		"  ◇     Goal done",
 	}, task("a", "closed"), task("b", "open", "a"), task("c", "open", "a"), task("d", "open", "b", "c"))
@@ -306,12 +320,16 @@ func TestDiamondKeepsTheLineFromEachBlockerToItsTask(t *testing.T) {
 func TestFanOutForksEveryTaskOutOfTheOneBelowItsCard(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
+		"  │",
 		"  ├─┬─╮",
 		"  ○ │ │   Task b",
 		"  │ │ │",
+		"  │ │ │",
 		"  │ ○ │   Task c",
 		"  │ │ │",
+		"  │ │ │",
 		"  │ │ ○   Task d",
+		"  │ │ │",
 		"  ├─┴─╯",
 		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "open", "a"), task("c", "open", "a"), task("d", "open", "a"))
@@ -320,15 +338,20 @@ func TestFanOutForksEveryTaskOutOfTheOneBelowItsCard(t *testing.T) {
 func TestABlockerAndAnIndependentTaskBothReachTheTaskAfterThem(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
+		"  │",
 		"  └─╮",
 		"  ✓ │     Task b",
+		"  │ │",
 		"  ├─╪─╮",
 		"  ├─┤ │",
 		"  │ ○ │   Task c",
 		"  │ │ │",
+		"  │ │ │",
 		"  ○ │ │   Task d",
 		"  │ │ │",
+		"  │ │ │",
 		"  │ │ ○   Task e",
+		"  │ │ │",
 		"  ├─┴─╯",
 		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "closed"), task("c", "open", "a", "b"), task("d", "open", "b"), task("e", "open", "b"))
@@ -337,15 +360,20 @@ func TestABlockerAndAnIndependentTaskBothReachTheTaskAfterThem(t *testing.T) {
 func TestSeveralBlockersWhoseColumnMovedOnEachKeepALine(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
+		"  │",
 		"  ├─╮",
 		"  ✓ │     Task b",
+		"  │ │",
 		"  ├─╪─╮",
 		"  ├─┤ │",
 		"  │ ○ │   Task c",
 		"  │ │ │",
+		"  │ │ │",
 		"  ○ │ │   Task d",
 		"  │ │ │",
+		"  │ │ │",
 		"  │ │ ○   Task e",
+		"  │ │ │",
 		"  ├─┴─╯",
 		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "closed", "a"), task("c", "open", "a", "b"), task("d", "open", "b"), task("e", "open", "b"))
@@ -354,13 +382,17 @@ func TestSeveralBlockersWhoseColumnMovedOnEachKeepALine(t *testing.T) {
 func TestALaterBlockerDoesNotCutTheLineOfAnEarlierOne(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
+		"  │",
 		"  └─┬─╮",
 		"  ○ │ │   Task x",
+		"  │ │ │",
 		"  └─╪─┤",
 		"    ○ │   Task b",
 		"    │ │",
+		"    │ │",
 		"    │ ○   Task c",
 		"    │ │   blocked by Task x   unblocks goal done",
+		"    │ │",
 		"    ├─╯",
 		"    ◇     Goal done",
 	}, task("a", "closed"), task("x", "open"), task("b", "open", "a"), task("c", "open", "x", "a"))
@@ -369,16 +401,21 @@ func TestALaterBlockerDoesNotCutTheLineOfAnEarlierOne(t *testing.T) {
 func TestTwoBlockersWithTasksBetweenEachKeepALine(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
+		"  │",
 		"  └─┬─╮",
 		"  ○ │ │   Task x",
+		"  │ │ │",
 		"  ├─╪─┤",
 		"  │ ○ │   Task b",
+		"  │ │ │",
 		"  │ │ │",
 		"  ○ │ │   Task y",
 		"  │ │ │   blocked by Task x   unblocks goal done",
 		"  │ │ │",
+		"  │ │ │",
 		"  │ │ ○   Task c",
 		"  │ │ │   blocked by Task x   unblocks goal done",
+		"  │ │ │",
 		"  ├─┴─╯",
 		"  ◇       Goal done",
 	}, task("a", "closed"), task("x", "open"), task("b", "open", "a"), task("y", "open", "x"), task("c", "open", "a", "x"))
@@ -408,4 +445,73 @@ func TestACardNamesWhatItIsBlockedByOnlyWhileItIsOpenAndWaits(t *testing.T) {
 
 func draw(tasks ...api.WorkItem) []string {
 	return lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order(tasks), "", 100, never)))
+}
+
+func TestCardTextBelowTheTitleWrapsToTheWidthLeftOfTheDate(t *testing.T) {
+	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.Local)
+	long := "Grants scoped to owned subtrees, and approval can be delegated on subtrees only, never upward."
+	a, b := task("a", "in_progress"), task("b", "open", "a")
+	a.ClosedAt, a.Description = &at, long
+	b.ClosedAt, b.Description = &at, long
+	b.Title = "Permission messages for every refusal"
+	for _, w := range []int{70, 44} {
+		got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order([]api.WorkItem{a, b}), "", w, never)))
+		dateCol := -1
+		for _, l := range got {
+			assert.LessOrEqual(t, ansi.StringWidth(l), w, "width %d: %q", w, l)
+			if i := strings.Index(l, "Dec 8"); i >= 0 {
+				dateCol = ansi.StringWidth(l[:i])
+				assert.Equal(t, w, ansi.StringWidth(l), "the date stays right-aligned at width %d", w)
+			}
+		}
+		assert.Positive(t, dateCol, "width %d", w)
+		for _, l := range got {
+			if !strings.Contains(l, "Dec 8") {
+				assert.LessOrEqual(t, ansi.StringWidth(l), dateCol-1, "width %d: text runs into the date column: %q", w, l)
+			}
+		}
+		var text []string
+		for _, l := range got {
+			if r := []rune(l); len(r) > 6 {
+				text = append(text, string(r[6:]))
+			}
+		}
+		words := strings.Join(strings.Fields(strings.Join(text, " ")), " ")
+		assert.Contains(t, words, "Grants scoped to owned", "width %d", w)
+		assert.Contains(t, words, "delegated on subtrees only, never upward.", "width %d", w)
+		assert.Contains(t, words, "blocked by Task a unblocks goal done", "width %d", w)
+	}
+}
+
+func TestCardStylesFollowTheMockup(t *testing.T) {
+	th := tuitest.Theme()
+	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.Local)
+	a, b := task("a", "in_progress"), task("b", "open", "a")
+	a.Assignee, a.ClosedAt, a.Description = "ws.designer", &at, "A description."
+	out := graph.Draw(th, []api.WorkItem{a, b}, "a", 80, never)
+	style := func(role theme.Role, text string) string { return th.Fg(role).Render(text) }
+	for _, want := range []string{
+		th.Bold(theme.RoleTextStrong).Render("Task a"),
+		style(theme.RoleTextMuted, "designer"),
+		style(theme.RoleTextMuted, "Dec 8"),
+		style(theme.RoleTextSecondary, "A description."),
+		style(theme.RoleTextStrong, "Task b"),
+		style(theme.RoleTextMuted, "blocked by ") + style(theme.RoleText, "Task a") + style(theme.RoleTextMuted, "   unblocks ") + style(theme.RoleText, "goal done"),
+		style(theme.RoleBrand, "●"),
+		style(theme.RoleTextMuted, "○"),
+	} {
+		assert.Contains(t, out, want)
+	}
+}
+
+func TestACardHasTwoBlankLinesBeforeTheNextOne(t *testing.T) {
+	got := draw(task("a", "open"), task("b", "open"))
+	blank := 0
+	for _, l := range got[1:] {
+		if strings.Contains(l, "Task") {
+			break
+		}
+		blank++
+	}
+	assert.Equal(t, 2, blank)
 }
