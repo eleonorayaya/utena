@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -29,6 +30,7 @@ type Page struct {
 	keys  keys
 	work  *work.Store
 	art   *artifacts.Store
+	cmts  *comments.Store
 	theme *theme.Theme
 	id    string
 	width int
@@ -36,9 +38,9 @@ type Page struct {
 	form  *form.Model // the send-back reason, while it is open
 }
 
-// New is the page of the task with this ID; it reads w and a and draws with t.
-func New(id string, w *work.Store, a *artifacts.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), id: id, work: w, art: a, theme: t}
+// New is the page of the task with this ID; it reads w and a, hands c to the readers it opens, and draws with t.
+func New(id string, w *work.Store, a *artifacts.Store, c *comments.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), id: id, work: w, art: a, cmts: c, theme: t}
 }
 
 func (p *Page) Title() string { return "Task " + p.id }
@@ -97,7 +99,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.sel = max(p.sel-1, 0)
 		case key.Matches(msg, p.keys.Open):
 			if a := p.attachments(); p.sel < len(a) {
-				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.theme)
+				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme)
 				return p, func() tea.Msg { return common.PushMsg{Page: page} }
 			}
 		case key.Matches(msg, p.keys.Approve):

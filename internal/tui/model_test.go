@@ -27,6 +27,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -220,7 +221,7 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 			return goalpage.New(id, s.Work, s.Agents, "", t)
 		},
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return taskpage.New(id, s.Work, s.Artifacts, t)
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
 		},
 	}})
 	sized(m, 80, 24)
@@ -246,7 +247,7 @@ func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *te
 			return goalpage.New(id, s.Work, s.Agents, "", t)
 		},
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return taskpage.New(id, s.Work, s.Artifacts, t)
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
 		},
 	}})
 	sized(m, 80, 24)
@@ -276,7 +277,7 @@ func TestNeedsYouOpensFromTheListEnterOpensTheTaskAndEscComesBack(t *testing.T) 
 	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"needs": func(_ string, s *store.Stores, t *theme.Theme) common.Page { return needspage.New(s.Work, t) },
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return taskpage.New(id, s.Work, s.Artifacts, t)
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
 		},
 	}})
 	sized(m, 80, 24)
@@ -612,6 +613,21 @@ func TestArtifactRequestsGoThroughTheFramesStoreAndItsAnswersToTheStore(t *testi
 	assert.False(t, got.Loading)
 	require.Len(t, got.Data, 1)
 	assert.Equal(t, []string{"list t1"}, fake.Calls())
+}
+
+func TestCommentRequestsGoThroughTheFramesStoreAndAFailedDraftIsAToast(t *testing.T) {
+	fake := tuitest.NewFakeComments()
+	fake.Fail = errors.New("nope")
+	m := New(Options{Comments: fake, NoColor: true})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	ref := comments.Ref{Item: "t1", Name: "a.txt", Version: 1}
+	_, cmd := m.Update(comments.ListMsg{Ref: ref})
+	require.NotNil(t, cmd)
+	m.Update(cmd())
+	_, cmd = m.Update(comments.AddMsg{Ref: ref, From: 1, To: 1, Body: "x"})
+	m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.View().Content), "Could not write the comment")
+	assert.Equal(t, []string{"list t1 a.txt 1", "add t1 a.txt 1 1-1 x"}, fake.Calls())
 }
 
 type initPage struct{ testPage }

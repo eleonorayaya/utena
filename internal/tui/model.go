@@ -19,6 +19,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -37,6 +38,8 @@ type Options struct {
 	Work work.Client
 	// Artifacts is the server of the artifacts store; with none, the store only applies the messages it is given.
 	Artifacts artifacts.Client
+	// Comments is the server of the comments store; with none, the store only applies the messages it is given.
+	Comments comments.Client
 	// Projects is the server of the projects store; with none, the store only applies the messages it is given.
 	Projects projects.Client
 	// Agents is the client of the agents store; with none, the store only applies the messages it is given.
@@ -71,8 +74,8 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	ws, as, ps, gs := work.New(opts.Work), artifacts.New(opts.Artifacts), projects.New(opts.Projects), agents.New(opts.Agents)
-	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Projects: &ps, Agents: &gs}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	ws, as, cs, ps, gs := work.New(opts.Work), artifacts.New(opts.Artifacts), comments.New(opts.Comments), projects.New(opts.Projects), agents.New(opts.Agents)
+	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Comments: &cs, Projects: &ps, Agents: &gs}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	m.retheme()
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root(m.stores, m.theme)}
@@ -202,6 +205,39 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		p, cmd := m.page().Update(msg)
 		m.pages[len(m.pages)-1] = p
 		return m, cmd
+	case comments.ListMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.List(msg.Ref)
+		return m, cmd
+	case comments.AddMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Add(msg.Ref, msg.From, msg.To, msg.Body)
+		return m, cmd
+	case comments.EditMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Edit(msg.Ref, msg.Number, msg.Body)
+		return m, cmd
+	case comments.DeleteMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Delete(msg.Ref, msg.Number)
+		return m, cmd
+	case comments.Added, comments.Edited, comments.Deleted:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Update(msg)
+		switch a := msg.(type) {
+		case comments.Added:
+			m.failed("Could not write the comment", a.Err)
+		case comments.Edited:
+			m.failed("Could not change the comment", a.Err)
+		case comments.Deleted:
+			m.failed("Could not delete the comment", a.Err)
+		}
+		return m, cmd
+	case comments.Listed:
+		*m.stores.Comments, _ = m.stores.Comments.Update(msg)
+		p, cmd := m.page().Update(msg)
+		m.pages[len(m.pages)-1] = p
+		return m, cmd
 	case projects.ListMsg:
 		var cmd tea.Cmd
 		*m.stores.Projects, cmd = m.stores.Projects.List()
@@ -266,6 +302,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	p, cmd := m.page().Update(msg)
 	m.pages[len(m.pages)-1] = p
 	return m, cmd
+}
+
+// failed shows a toast for an action that failed with err.
+func (m *Model) failed(text string, err error) {
+	if err != nil {
+		m.toasts, _ = m.toasts.Update(toasts.Toast{Text: text, Err: err})
+	}
 }
 
 // bodySize is the space a page or an overlay gets: the column, and the height under the header.
