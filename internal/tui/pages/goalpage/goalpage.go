@@ -2,7 +2,6 @@
 package goalpage
 
 import (
-	"errors"
 	"slices"
 	"strings"
 
@@ -12,9 +11,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
-	"github.com/eleonorayaya/utena/internal/tui/components/field"
-	"github.com/eleonorayaya/utena/internal/tui/components/form"
-	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -63,29 +60,6 @@ func (p *Page) cursor(tasks []api.WorkItem) int {
 
 func (p *Page) Focused() bool { return false }
 
-// newTask is the dialog that creates a task in this goal: the title is required, the description and the
-// acceptance are not.
-func (p *Page) newTask() common.Overlay {
-	f := form.New("new task",
-		field.NewInput(p.theme, field.Options{Name: "title", Label: "Title", Validate: func(s string) error {
-			if strings.TrimSpace(s) == "" {
-				return errors.New("the title is empty")
-			}
-			return nil
-		}}),
-		field.NewArea(p.theme, field.Options{Name: "description", Label: "Description"}),
-		field.NewArea(p.theme, field.Options{Name: "acceptance", Label: "Acceptance"}),
-	)
-	return dialog.New("New task", f, func(v map[string]string) tea.Msg {
-		return work.CreateMsg{Req: api.NewWorkRequest{
-			Title:       strings.TrimSpace(v["title"]),
-			Parent:      p.id,
-			Description: v["description"],
-			Acceptance:  v["acceptance"],
-		}}
-	})
-}
-
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case work.Created:
@@ -94,7 +68,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.width = msg.Width
 	case tea.KeyPressMsg:
 		if key.Matches(msg, p.keys.New) {
-			o := p.newTask()
+			o := newtask.New(p.theme, p.id)
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
 		}
 		if key.Matches(msg, p.keys.Back) {

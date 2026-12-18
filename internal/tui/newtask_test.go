@@ -59,13 +59,3 @@ func TestTOnTheGoalPageCreatesATaskInTheGoalAndSelectsIt(t *testing.T) {
 	assert.Empty(t, m.overlays)
 	assert.Contains(t, ansi.Strip(m.render()), "▸ New one")
 }
-
-func TestAnEmptyTitleIsRefusedInTheDialog(t *testing.T) {
-	tm, fake := goalFrame(t)
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	time.Sleep(200 * time.Millisecond)
-	m := finishGoal(t, tm)
-	assert.Len(t, m.overlays, 1)
-	assert.Contains(t, ansi.Strip(m.render()), "the title is empty")
-	assert.NotContains(t, fake.Calls(), "new ")
-}
