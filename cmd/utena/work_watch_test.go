@@ -417,7 +417,9 @@ func TestWorkWatch_AFailedPollIsReportedAndTriedAgain(t *testing.T) {
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyWhen(readyList, "", "refused", 1)
 	w := p.watch("--state", "ready")
-	require.Eventually(t, func() bool { return strings.Count(w.stderr.String(), "utena: work watch: poll failed, trying again in") >= 2 }, testsupport.PatientTimeout, 5*time.Millisecond)
+	require.Eventually(t, func() bool {
+		return strings.Count(w.stderr.String(), "utena: work watch: poll failed, trying again in") >= 2
+	}, testsupport.PatientTimeout, 5*time.Millisecond)
 	assert.False(t, w.exited())
 
 	p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
@@ -482,7 +484,7 @@ func TestWorkWatch_DoneWatchPrintsNothingForAnItemThatLeavesOrChangesInTheList(t
 	assert.Equal(t, 5, w.stop())
 }
 
-func TestWorkWatch_AClosedLookupThatFailsIsReportedAndTriedAgain(t *testing.T) {
+func TestWorkWatch_APollThatFailsForGoodEndsTheWatchWithItsExitCode(t *testing.T) {
 	t.Parallel()
 	p := newProjectWorld(t, "host-a")
 	p.shim.ReplyFor("show", "", "no issue found matching ut-1.1", 1)
@@ -491,10 +493,10 @@ func TestWorkWatch_AClosedLookupThatFailsIsReportedAndTriedAgain(t *testing.T) {
 	w.afterMorePolls()
 
 	p.shim.ReplyWhen(openList, "[]", "", 0)
-	require.Eventually(t, func() bool { return strings.Contains(w.stderr.String(), "poll failed, trying again in") }, testsupport.PatientTimeout, 5*time.Millisecond)
-	assert.False(t, w.exited())
+	require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
+	assert.Equal(t, 3, w.stop())
 	assert.Empty(t, w.stdout.String())
-	assert.Equal(t, 5, w.stop())
+	assert.NotContains(t, w.stderr.String(), "trying again")
 }
 
 func TestWorkWatch_ANoteOnlyChangeIsNotAnEvent(t *testing.T) {

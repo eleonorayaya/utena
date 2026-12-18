@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -138,6 +140,17 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity, timeout time.Duration)
 	return w.once, nil
 }
 
+// transientPollError is a failure the next poll may not meet again: a deadline, the network, or a server error.
+// Anything else (refused, not found, an expired login) needs a person and ends the watch.
+func transientPollError(err error) bool {
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) {
+		return apiErr.Status >= 500
+	}
+	var netErr net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr)
+}
+
 func newWorkWatch(e workCtx) *cobra.Command {
 	var c caller
 	var fl watchFlags
@@ -162,8 +175,11 @@ func newWorkWatch(e workCtx) *cobra.Command {
 				if err != nil && cmd.Context().Err() != nil {
 					return &exitCodeError{code: watchExitGaveUp}
 				}
+				if err != nil && !transientPollError(err) {
+					return repoFail(cmd, "work watch", err)
+				}
 				if err != nil {
-					// A poll that failed or timed out says so and is tried again on the next interval.
+					// A poll that timed out, lost the network or met a server error says so and is tried again on the next interval.
 					w.quiet = 0
 					printf(cmd.ErrOrStderr(), "utena: work watch: poll failed, trying again in %s: %v\n", interval, err)
 				}
