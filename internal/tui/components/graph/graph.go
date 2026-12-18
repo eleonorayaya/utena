@@ -5,6 +5,7 @@
 package graph
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -415,7 +416,7 @@ func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 // role and date (or that it needs the person), the first line of the description wrapped to at most two lines, the last ending in an ellipsis when it is cut, and, while the task waits, what it
 // is blocked by and unblocks. The date stays right-aligned on the title row, and the lines below it wrap to the width
 // left of the date column. The selected task has a bar at the left and a bold title.
-func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool, artifacts func(id string) []string) string {
+func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool, artifacts func(id string) []string, diffs func(id string) (added, removed int, ok bool)) string {
 	if len(tasks) == 0 {
 		return ""
 	}
@@ -491,15 +492,23 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			card = append(card, wrapSpans(b, text)...)
 		}
 		var last []span
+		add := func(s ...span) {
+			if len(last) > 0 {
+				last = append(last, span{"   ", muted})
+			}
+			last = append(last, s...)
+		}
+		if diffs != nil {
+			if a, r, ok := diffs(t.ID); ok {
+				add(span{fmt.Sprintf("+%d", a), th.Fg(theme.RoleAdded)}, span{" ", muted}, span{fmt.Sprintf("-%d", r), th.Fg(theme.RoleRemoved)})
+			}
+		}
 		if a := approval(t, time.Now()); a != "" {
-			last = append(last, span{a, muted})
+			add(span{a, muted})
 		}
 		if artifacts != nil {
 			for _, name := range artifacts(t.ID) {
-				if len(last) > 0 {
-					last = append(last, span{"   ", muted})
-				}
-				last = append(last, span{"▤ " + name, th.Fg(theme.RoleLink)})
+				add(span{"▤ " + name, th.Fg(theme.RoleLink)})
 			}
 		}
 		if len(last) > 0 {

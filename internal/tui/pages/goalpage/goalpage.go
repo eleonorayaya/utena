@@ -23,6 +23,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -42,12 +43,18 @@ type Page struct {
 	cardAt int
 	cardTo int
 	asked  map[string]string
+	counts map[ref][2]int
+}
+
+type ref struct {
+	item, name string
+	version    int
 }
 
 // New is the page of the goal with this ID; it reads w, art and a and draws with t. host is the host the new-agent form
 // starts with.
 func New(id string, w *work.Store, art *artifacts.Store, a *agents.Store, host string, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), scroll: scroll.New(), id: id, work: w, art: art, agents: a, host: host, theme: t, asked: map[string]string{}}
+	return &Page{keys: defaultKeys(), scroll: scroll.New(), id: id, work: w, art: art, agents: a, host: host, theme: t, asked: map[string]string{}, counts: map[ref][2]int{}}
 }
 
 // listArtifacts asks for the artifacts of each task that has not been asked for since it last changed.
@@ -66,6 +73,42 @@ func (p *Page) listArtifacts() tea.Cmd {
 		cmds = append(cmds, func() tea.Msg { return artifacts.ListMsg{Item: t.ID} })
 	}
 	return tea.Batch(cmds...)
+}
+
+// readDiffs asks for the body of the latest version of each diff artifact of the task; the store reads a version once.
+func (p *Page) readDiffs(item string) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, a := range p.art.Artifacts(item).Data {
+		if diff.Is(a) {
+			cmds = append(cmds, func() tea.Msg { return artifacts.ReadMsg{Item: item, Name: a.Name, Version: a.Version} })
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// diffSize is the lines added and removed in the latest diff of each repo of the task, summed. A version is counted
+// once, when its body has been read; ok is false when no diff has been read.
+func (p *Page) diffSize(item string) (added, removed int, ok bool) {
+	for _, a := range p.art.Artifacts(item).Data {
+		if !diff.Is(a) {
+			continue
+		}
+		k := ref{item, a.Name, a.Version}
+		n, seen := p.counts[k]
+		if !seen {
+			body := p.art.Body(item, a.Name, a.Version)
+			if !body.Loaded || body.Err != nil {
+				continue
+			}
+			for _, f := range diff.Parse(string(body.Data)) {
+				x, y := f.Counts()
+				n[0], n[1] = n[0]+x, n[1]+y
+			}
+			p.counts[k] = n
+		}
+		added, removed, ok = added+n[0], removed+n[1], true
+	}
+	return added, removed, ok
 }
 
 func (p *Page) Title() string { return "Goal " + p.id }
@@ -130,6 +173,8 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case work.Listed:
 		return p, p.listArtifacts()
+	case artifacts.Listed:
+		return p, p.readDiffs(msg.Item)
 	case work.Created:
 		p.sel = msg.ID
 		p.scroll.Follow()
@@ -217,7 +262,7 @@ func (p *Page) body() string {
 				names = append(names, a.Name)
 			}
 			return names
-		})
+		}, p.diffSize)
 		above := strings.Count(strings.Join(out, "\n"), "\n") + 1
 		p.cardAt, p.cardTo = above, above
 		first := true
