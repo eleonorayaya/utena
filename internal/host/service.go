@@ -10,11 +10,19 @@ import (
 	"github.com/eleonorayaya/utena/internal/model"
 )
 
-type Service struct {
-	store *Store
+type Hosts interface {
+	Create(ctx context.Context, h *model.Host) error
+	Get(ctx context.Context, name string) (model.Host, error)
+	ByIDs(ctx context.Context, ids []string) ([]model.Host, error)
+	List(ctx context.Context) ([]model.Host, error)
+	Delete(ctx context.Context, name string) error
 }
 
-func NewService(store *Store) *Service { return &Service{store: store} }
+type Service struct {
+	store Hosts
+}
+
+func NewService(store Hosts) *Service { return &Service{store: store} }
 
 func toAPI(h model.Host) api.Host { return api.Host{Name: h.Name, Endpoint: h.Endpoint} }
 
