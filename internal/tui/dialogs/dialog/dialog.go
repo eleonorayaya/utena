@@ -5,6 +5,7 @@ package dialog
 import (
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
@@ -44,11 +45,13 @@ func (m Model) Update(msg tea.Msg) (common.Overlay, tea.Cmd) {
 	return m, cmd
 }
 
-// View draws the title, the form and under it the row of the form's keys: the first (send) as the filled
-// primary action, the others as the key in muted text and then the label.
+// View draws the title, the form and under it the dialog's actions: send as the filled primary action and
+// cancel as the key in muted text and then the label, each with the wording the form was given. Moving
+// between fields is not an action of the dialog, so it is left to the key bar.
 func (m Model) View(t *theme.Theme) string {
+	short := m.form.Keys().ShortHelp()
 	var actions []string
-	for i, b := range m.form.Keys().ShortHelp() {
+	for i, b := range []key.Binding{short[0], short[len(short)-1]} {
 		h := b.Help()
 		if i == 0 {
 			actions = append(actions, t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+h.Key+"  "+h.Desc+" "))

@@ -113,7 +113,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 						return errors.New("a reason is needed")
 					}
 					return nil
-				}}))
+				}})).WithLabels("Send back", "Cancel")
 				return p, p.form.Update(tea.WindowSizeMsg{Width: p.width})
 			}
 		}

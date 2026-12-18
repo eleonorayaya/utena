@@ -39,7 +39,7 @@ func New(t *theme.Theme, goal, host string) common.Overlay {
 		field.NewChoice(t, field.Options{Name: "kind", Label: "Kind", Initial: DefaultKind}, []string{"claude", "opencode"}),
 		field.NewInput(t, field.Options{Name: "name", Label: "Agent name", Initial: DefaultName, Validate: required("name")}),
 		field.NewArea(t, field.Options{Name: "prompt", Label: "Prompt", Validate: required("prompt")}),
-	)
+	).WithLabels("Start", "Cancel")
 	return dialog.New("New agent", f, func(v map[string]string) tea.Msg {
 		return agents.CreateMsg{Req: agents.Request{
 			Goal:      goal,

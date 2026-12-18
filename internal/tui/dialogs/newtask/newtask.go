@@ -28,7 +28,7 @@ func New(t *theme.Theme, goal string) common.Overlay {
 		}}),
 		field.NewArea(t, field.Options{Name: "description", Label: "Description"}),
 		field.NewArea(t, field.Options{Name: "acceptance", Label: "Acceptance"}),
-	)
+	).WithLabels("Create", "Cancel")
 	return dialog.New("New task", f, func(v map[string]string) tea.Msg {
 		return work.CreateMsg{Req: api.NewWorkRequest{
 			Title:       strings.TrimSpace(v["title"]),

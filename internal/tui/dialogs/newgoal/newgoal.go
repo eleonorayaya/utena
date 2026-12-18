@@ -37,7 +37,7 @@ func New(t *theme.Theme, projects []string, project string) dialog.Model {
 		return nil
 	}
 	fields = append(fields, field.NewChoice(t, field.Options{Name: "project", Label: "Project", Initial: project, Validate: needed}, projects))
-	return dialog.New("New goal", form.New("new goal", fields...), func(v map[string]string) tea.Msg {
+	return dialog.New("New goal", form.New("new goal", fields...).WithLabels("Create", "Cancel"), func(v map[string]string) tea.Msg {
 		return work.CreateMsg{Req: api.NewWorkRequest{Title: v["title"], Project: v["project"], Description: v["description"], Acceptance: v["acceptance"]}}
 	})
 }
