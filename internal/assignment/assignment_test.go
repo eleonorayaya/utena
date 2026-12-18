@@ -88,7 +88,7 @@ func TestAssign_TheSameWorkspaceWithAnotherProjectUpdatesTheRow(t *testing.T) {
 	assert.EqualValues(t, 1, w.rows())
 }
 
-func TestAssign_ASecondWorkspaceGetsAConflictWhateverProjectItNames(t *testing.T) {
+func TestStore_Assign_ASecondWorkspaceGetsAConflictWhateverProjectItNames(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
@@ -104,7 +104,7 @@ func TestAssign_ASecondWorkspaceGetsAConflictWhateverProjectItNames(t *testing.T
 	assert.EqualValues(t, 1, w.rows())
 }
 
-func TestAssign_AfterAProjectChangeAnInterruptedMoveLeavesAnotherWorkspaceStillRefused(t *testing.T) {
+func TestStore_Assign_AfterAProjectChangeAnInterruptedMoveLeavesAnotherWorkspaceStillRefused(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
@@ -121,7 +121,7 @@ func TestAssign_AfterAProjectChangeAnInterruptedMoveLeavesAnotherWorkspaceStillR
 	assert.Equal(t, api.GoalHolder{ID: "ut-1", Project: "beta", Workspace: "ws-a"}, holder)
 }
 
-func TestAssign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.T) {
+func TestStore_Assign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	var wg sync.WaitGroup
@@ -147,7 +147,7 @@ func TestAssign_RacingWorkspacesEndWithOneHolderAndNeverAServerError(t *testing.
 	assert.EqualValues(t, 1, w.rows())
 }
 
-func TestAssign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *testing.T) {
+func TestStore_Assign_AUniqueViolationRaisedByTheIndexIsTheHolderNotAServerError(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	store := assignment.NewStore(w.utena.DB)
@@ -206,7 +206,7 @@ func TestAssign_TheProjectIsLookedUpByNameOnAnyHost(t *testing.T) {
 	assert.Equal(t, []api.Goal{{ID: "ut-1", Project: "solo"}}, goals)
 }
 
-func TestAssign_TheGoalIsUniquePerHostNotAcrossHosts(t *testing.T) {
+func TestStore_Assign_TheGoalIsUniquePerHostNotAcrossHosts(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
@@ -255,7 +255,7 @@ func TestRelease_ByAnotherWorkspaceIsNotFoundAndKeepsTheRow(t *testing.T) {
 	assert.Equal(t, apperror.NotFound, category(t, w.c.ReleaseGoal(ctx, "nows", "ut-1")))
 }
 
-func TestList_IsSortedByIdAndScopedToTheWorkspace(t *testing.T) {
+func TestStore_List_IsSortedByIdAndScopedToTheWorkspace(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
@@ -316,7 +316,7 @@ func TestSetProject_UnknownHostOrProjectIsNotFound(t *testing.T) {
 	assert.Equal(t, apperror.NotFound, category(t, w.c.SetGoalProject(ctx, "box", "ut-1", "nope")))
 }
 
-func TestRemove_AProjectOrAWorkspaceWithAGoalIsRefused(t *testing.T) {
+func TestStore_Remove_AProjectOrAWorkspaceWithAGoalIsRefused(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
@@ -337,7 +337,7 @@ func TestRemove_AProjectOrAWorkspaceWithAGoalIsRefused(t *testing.T) {
 	assert.NoError(t, w.c.RemoveWorkspace(ctx, "ws-a"))
 }
 
-func TestAssign_EightWorkspacesRacingForOneGoalEndWithOneHolderAndSevenHeldErrors(t *testing.T) {
+func TestStore_Assign_EightWorkspacesRacingForOneGoalEndWithOneHolderAndSevenHeldErrors(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
@@ -373,7 +373,7 @@ func TestAssign_EightWorkspacesRacingForOneGoalEndWithOneHolderAndSevenHeldError
 	assert.Less(t, time.Since(start), 5*time.Second, "inside the database timeout")
 }
 
-func TestAssign_TwentyDifferentGoalsAtOnceAllSucceed(t *testing.T) {
+func TestStore_Assign_TwentyDifferentGoalsAtOnceAllSucceed(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	const goals = 20

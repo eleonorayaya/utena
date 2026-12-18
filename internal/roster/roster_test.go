@@ -51,7 +51,7 @@ func TestWorkspaces_CreateGetAndListCarryTheHostNameAndEndpoint(t *testing.T) {
 	assert.Equal(t, []api.Workspace{want}, list)
 }
 
-func TestWorkspaces_CreateOfAnExistingNameIsAConflictAcrossHosts(t *testing.T) {
+func TestStore_Workspaces_CreateOfAnExistingNameIsAConflictAcrossHosts(t *testing.T) {
 	t.Parallel()
 	_, c := newClient(t)
 	ctx := context.Background()
@@ -104,7 +104,7 @@ func TestWorkspaces_AMissingWorkspaceIsNotFoundOnGetAndOnDelete(t *testing.T) {
 	assert.Equal(t, apperror.NotFound, category(t, err))
 }
 
-func TestWorkspaces_ListIsInByteOrderOfName(t *testing.T) {
+func TestStore_Workspaces_ListIsInByteOrderOfName(t *testing.T) {
 	t.Parallel()
 	_, c := newClient(t)
 	ctx := context.Background()
@@ -124,7 +124,7 @@ func TestWorkspaces_ListIsInByteOrderOfName(t *testing.T) {
 	assert.Equal(t, []string{"a", "a-2", "a1", "b"}, names)
 }
 
-func TestWorkspaces_DeletingOneDeletesItsAgentsAndNoOthers(t *testing.T) {
+func TestStore_Workspaces_DeletingOneDeletesItsAgentsAndNoOthers(t *testing.T) {
 	t.Parallel()
 	utena, c := newClient(t)
 	ctx := context.Background()
@@ -178,7 +178,7 @@ func TestAgents_CreateListAndDeleteByName(t *testing.T) {
 	assert.Len(t, list, 3)
 }
 
-func TestAgents_ADuplicateNameInOneWorkspaceIsAConflictButAnotherWorkspaceIsFine(t *testing.T) {
+func TestStore_Agents_ADuplicateNameInOneWorkspaceIsAConflictButAnotherWorkspaceIsFine(t *testing.T) {
 	t.Parallel()
 	_, c := newClient(t)
 	ctx := context.Background()
@@ -254,7 +254,7 @@ func TestAgents_LaunchIsStoredAsOpaqueJSONAndKeepsUnknownKeys(t *testing.T) {
 	assert.JSONEq(t, "{}", got["null"])
 }
 
-func TestHosts_ADeleteIsRefusedWhileAWorkspaceUsesIt(t *testing.T) {
+func TestStore_Hosts_ADeleteIsRefusedWhileAWorkspaceUsesIt(t *testing.T) {
 	t.Parallel()
 	_, c := newClient(t)
 	ctx := context.Background()

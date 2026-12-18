@@ -173,7 +173,7 @@ func TestController_ListIsEmptyWithNoRepos(t *testing.T) {
 	assert.JSONEq(t, `{"repos":[]}`, body)
 }
 
-func TestController_ListSortsByNameInByteOrder(t *testing.T) {
+func TestStore_Controller_ListSortsByNameInByteOrder(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	for _, name := range []string{"b", "a", "B", "A", "a-b", "a.b", "a1"} {
@@ -217,7 +217,7 @@ func TestController_RemoveDeletesAnUnusedRepo(t *testing.T) {
 	assert.Equal(t, []string{"web"}, h.utena.RepoNames(t))
 }
 
-func TestController_RemoveIsRefusedWhileWorkspacesUseTheRepoNamingThemSorted(t *testing.T) {
+func TestStore_Controller_RemoveIsRefusedWhileWorkspacesUseTheRepoNamingThemSorted(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	h.add("api", "/r/api")
@@ -320,7 +320,7 @@ func TestController_PutForAnUnknownRepoIs404AndLeavesNoRow(t *testing.T) {
 	assert.Empty(t, h.utena.Rows(t))
 }
 
-func TestController_PutIs404WhenTheRepoIsDeletedBetweenTheLookupAndTheInsert(t *testing.T) {
+func TestStore_Controller_PutIs404WhenTheRepoIsDeletedBetweenTheLookupAndTheInsert(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	h.add("api", "/r/api")
@@ -393,7 +393,7 @@ func TestController_ClearRejectsABadWorkspaceName(t *testing.T) {
 	assert.Equal(t, "invalid", cat)
 }
 
-func TestCheckoutStore_UpsertWithANonexistentRepoIDReturnsTheSentinel(t *testing.T) {
+func TestStore_Checkout_UpsertWithANonexistentRepoIDReturnsTheSentinel(t *testing.T) {
 	t.Parallel()
 	utena := testsupport.NewUtenaServer(t)
 

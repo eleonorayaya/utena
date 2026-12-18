@@ -64,7 +64,7 @@ func TestService_ASubjectGivesTheNameAndAnEmptyOneNeverErasesIt(t *testing.T) {
 	assert.Empty(t, name)
 }
 
-func TestService_TwoPeopleWithOneSubjectReadAsTheNewest(t *testing.T) {
+func TestStore_Service_TwoPeopleWithOneSubjectReadAsTheNewest(t *testing.T) {
 	t.Parallel()
 	db := testsupport.NewMigratedDB(t)
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)

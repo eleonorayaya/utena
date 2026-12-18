@@ -35,7 +35,7 @@ func TestService_NextGoalIDCountsPerPrefix(t *testing.T) {
 	assert.Equal(t, []string{"al-1", "al-2", "beta-1", "al-3"}, got)
 }
 
-func TestService_NextGoalIDGivesNoNumberTwiceUnderConcurrentCalls(t *testing.T) {
+func TestStore_Service_NextGoalIDGivesNoNumberTwiceUnderConcurrentCalls(t *testing.T) {
 	t.Parallel()
 	svc := newGoalIDs(t, map[string]string{"alpha": "al"})
 	const n = 24
