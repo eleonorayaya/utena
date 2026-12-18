@@ -119,11 +119,23 @@ func TestAddedAndRemovedLinesSitOnATintedBandOfTheirRoleAndContextDoesNot(t *tes
 	th := tuitest.RoleTheme()
 	f := open(t, th, diffs(map[string]string{"utena": text}))
 	view := f.page.View()
-	assert.Contains(t, view, band(th, theme.RoleAdded, "new line"))
-	assert.Contains(t, view, band(th, theme.RoleRemoved, "old line"))
+	assert.Contains(t, view, band(th, theme.RoleAdded, "new"))
+	assert.Contains(t, view, band(th, theme.RoleRemoved, "old"))
 	assert.NotEqual(t, diffpage.Tint(th, theme.RoleAdded), diffpage.Tint(th, theme.RoleRemoved))
 	assert.NotContains(t, view, band(th, theme.RoleAdded, "keep"))
 	assert.NotContains(t, view, band(th, theme.RoleRemoved, "keep"))
+}
+
+func TestCodeIsHighlightedByTheFilesLanguageOverTheTint(t *testing.T) {
+	th := tuitest.RoleTheme()
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-x\n+return 1\n"
+	f := open(t, th, diffs(map[string]string{"utena": body}))
+	on := func(role theme.Role, s string) string {
+		return lipgloss.NewStyle().Foreground(th.Color(role)).Background(diffpage.Tint(th, theme.RoleAdded)).Render(s)
+	}
+	view := f.page.View()
+	assert.Contains(t, view, on(theme.RoleMark, "return"), "a keyword has the keyword role, on the added tint")
+	assert.Contains(t, view, on(theme.RoleNeeds, "1"), "a number has the number role")
 }
 
 func TestALongLineWrapsOntoMoreRowsAndLosesNothing(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
@@ -15,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/highlight"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
@@ -288,12 +290,16 @@ func (p *Page) rows() string {
 				band = band.Background(c)
 			}
 			gutter := fmt.Sprintf("%4s %4s ", num(l.Old), num(l.New))
-			for i, r := range wrap(strings.ReplaceAll(l.Text, "\t", "    "), w) {
+			text := strings.ReplaceAll(l.Text, "\t", "    ")
+			spans := highlight.Line(f.Path, text)
+			for i, r := range wrap(text, w) {
+				var cut []highlight.Span
+				cut, spans = take(spans, utf8.RuneCountInString(r))
 				g, sg := gutter, sign
 				if i > 0 {
 					g, sg = strings.Repeat(" ", gutterWidth), "↪"
 				}
-				row := band.Foreground(t.Color(theme.RoleTextFaint)).Render(g) + band.Foreground(t.Color(role)).Render(sg) + band.Foreground(t.Color(theme.RoleText)).Render(r)
+				row := band.Foreground(t.Color(theme.RoleTextFaint)).Render(g) + band.Foreground(t.Color(role)).Render(sg) + code(t, band, cut)
 				if t.Plain() {
 					row = g + sg + r
 				}
@@ -305,6 +311,33 @@ func (p *Page) rows() string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// code draws spans on the band, each in the colour of its role: the highlighting sits over the tint.
+func code(t *theme.Theme, band lipgloss.Style, spans []highlight.Span) string {
+	var b strings.Builder
+	for _, s := range spans {
+		b.WriteString(band.Foreground(t.Color(s.Role)).Italic(s.Italic).Render(s.Text))
+	}
+	return b.String()
+}
+
+// take splits the first n runes off the spans.
+func take(spans []highlight.Span, n int) (head, rest []highlight.Span) {
+	for i, s := range spans {
+		k := utf8.RuneCountInString(s.Text)
+		if k <= n {
+			head, n = append(head, s), n-k
+			continue
+		}
+		if n > 0 {
+			r := []rune(s.Text)
+			head = append(head, highlight.Span{Text: string(r[:n]), Role: s.Role, Italic: s.Italic})
+			s.Text = string(r[n:])
+		}
+		return head, append([]highlight.Span{s}, spans[i+1:]...)
+	}
+	return head, nil
 }
 
 // wrap breaks s into rows of at most w cells; an empty s is one empty row.
