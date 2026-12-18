@@ -53,7 +53,7 @@ func TestTOnTheGoalPageCreatesATaskInTheGoalAndSelectsIt(t *testing.T) {
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Eventually(t, func() bool {
 		c := fake.Calls()
-		return slices.Contains(c, "new New one g1") && c[len(c)-1] == "list"
+		return slices.Contains(c, "new New one g1 ") && c[len(c)-1] == "list"
 	}, 2*time.Second, 10*time.Millisecond)
 	m := finishGoal(t, tm)
 	assert.Empty(t, m.overlays)

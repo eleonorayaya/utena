@@ -28,7 +28,7 @@ type FakeWork struct {
 // NewFakeWork answers List with l.
 func NewFakeWork(l api.WorkListResponse) *FakeWork { return &FakeWork{list: l} }
 
-// Calls are the calls made so far, in order: "whoami", "list", "approve ID", "sendback ID REASON", "new TITLE PARENT" (PARENT empty when the item has none).
+// Calls are the calls made so far, in order: "whoami", "list", "approve ID", "sendback ID REASON", "new TITLE PARENT PROJECT" (PARENT and PROJECT empty when the request has none).
 func (f *FakeWork) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -55,7 +55,7 @@ func (f *FakeWork) Whoami(context.Context) (string, error) {
 func (f *FakeWork) New(_ context.Context, req api.NewWorkRequest) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, "new "+req.Title+" "+req.Parent)
+	f.calls = append(f.calls, "new "+req.Title+" "+req.Parent+" "+req.Project)
 	if f.NewErr != nil {
 		return "", f.NewErr
 	}

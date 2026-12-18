@@ -2,6 +2,7 @@ package worklist_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +121,24 @@ func TestLoadingEmptyAndFailedAreShownPlainly(t *testing.T) {
 	assert.Equal(t, "No open goals.", got)
 	got, _ = text(t, storeWith(api.WorkListResponse{}, errors.New("down")))
 	assert.Equal(t, "Could not read the work list: down", got)
+}
+
+func TestNTitleEnterCreatesTheGoalInTheSelectedItemsProject(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal", Projects: []string{"ut"}},
+	}})
+	root := func(w *work.Store, th *theme.Theme) common.Page { return worklist.New(w, th) }
+	tm := teatest.NewTestModel(t, tui.New(tui.Options{Root: root, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 30))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First goal"))
+	tm.Send(tuitest.Key('N'))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New goal"))
+	for _, r := range "Ship it" {
+		tm.Send(tuitest.Key(r))
+	}
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "new Ship it  ut") }, 2*time.Second, 10*time.Millisecond)
+	tm.Send(tea.QuitMsg{})
+	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
 
 func TestNOpensTheNewGoalDialogAndCreatedSelectsTheNewGoal(t *testing.T) {
