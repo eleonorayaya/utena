@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -36,8 +39,12 @@ func (fl *watchFlags) validate(cmd *cobra.Command, step string) error {
 	return fl.filter.validate(cmd, step)
 }
 
+// watchQuietPolls is how many polls without an event or an error pass before the watch says on stderr that it is alive.
+const watchQuietPolls = 6
+
 type workWatch struct {
 	watchFlags
+	quiet    int
 	started  bool
 	seen     map[string]string
 	order    []string
@@ -55,7 +62,7 @@ func watchKey(it api.WorkItem) string {
 // like --state ready, its first poll's matches are events, so a task already held wakes it at once.
 func (f workFilter) held() bool { return f.assignee != "" && !f.done && !f.closed }
 
-func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.WorkItem) ([]api.WorkItem, error) {
+func (w *workWatch) events(ctx context.Context, client *api.Client, items []api.WorkItem) ([]api.WorkItem, error) {
 	current := make(map[string]string, len(items))
 	var order []string
 	for _, it := range items {
@@ -72,7 +79,7 @@ func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.W
 				if _, ok := current[id]; ok {
 					continue
 				}
-				shown, err := client.ShowWork(cmd.Context(), id)
+				shown, err := client.ShowWork(ctx, id)
 				if err != nil {
 					return nil, err
 				}
@@ -83,7 +90,8 @@ func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.W
 		}
 	case w.started || w.filter.ready || w.filter.held():
 		for _, it := range items {
-			if before, ok := w.seen[it.ID]; !ok || before != current[it.ID] {
+			// A done watch is woken by an item that enters the list, not by one that stays and changes.
+			if before, ok := w.seen[it.ID]; !ok || (before != current[it.ID] && !w.filter.done) {
 				events = append(events, it)
 			}
 		}
@@ -94,10 +102,13 @@ func (w *workWatch) events(cmd *cobra.Command, client *api.Client, items []api.W
 	return events, nil
 }
 
-func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
-	list, err := id.client.ListWork(cmd.Context(), w.filter.query())
+// poll is one pass, all of it under one deadline so that nothing in it can wait for ever.
+func (w *workWatch) poll(cmd *cobra.Command, id identity, timeout time.Duration) (bool, error) {
+	ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
+	defer cancel()
+	list, err := id.client.ListWork(ctx, w.filter.query())
 	if err != nil {
-		return false, repoFail(cmd, "work watch", err)
+		return false, err
 	}
 	if list.NoGoals && !w.noGoals {
 		w.noGoals = true
@@ -107,13 +118,18 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 		w.capNoted = true
 		printf(cmd.ErrOrStderr(), "utena: work watch: showing the first %d items\n", api.WorkListLimit)
 	}
-	events, err := w.events(cmd, id.client, list.Items)
+	events, err := w.events(ctx, id.client, list.Items)
 	if err != nil {
-		return false, repoFail(cmd, "work watch", err)
+		return false, err
 	}
 	if len(events) == 0 {
+		w.quiet++
+		if w.quiet%watchQuietPolls == 0 {
+			printf(cmd.ErrOrStderr(), "utena: work watch: still watching, no change in %d polls\n", w.quiet)
+		}
 		return false, nil
 	}
+	w.quiet = 0
 	if w.asJSON {
 		printJSON(cmd.OutOrStdout(), watchEvents{Items: events})
 	} else {
@@ -122,6 +138,17 @@ func (w *workWatch) poll(cmd *cobra.Command, id identity) (bool, error) {
 		}
 	}
 	return w.once, nil
+}
+
+// transientPollError is a failure the next poll may not meet again: a deadline, the network, or a server error.
+// Anything else (refused, not found, an expired login) needs a person and ends the watch.
+func transientPollError(err error) bool {
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) {
+		return apiErr.Status >= 500
+	}
+	var netErr net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr)
 }
 
 func newWorkWatch(e workCtx) *cobra.Command {
@@ -142,13 +169,22 @@ func newWorkWatch(e workCtx) *cobra.Command {
 			}
 			w := &workWatch{watchFlags: fl}
 			interval := e.lookup.env.watchIntervalValue()
+			timeout := e.lookup.env.watchPollTimeoutValue()
 			for {
-				done, err := w.poll(cmd, id)
+				done, err := w.poll(cmd, id, timeout)
 				if err != nil && cmd.Context().Err() != nil {
 					return &exitCodeError{code: watchExitGaveUp}
 				}
-				if err != nil || done {
-					return err
+				if err != nil && !transientPollError(err) {
+					return repoFail(cmd, "work watch", err)
+				}
+				if err != nil {
+					// A poll that timed out, lost the network or met a server error says so and is tried again on the next interval.
+					w.quiet = 0
+					printf(cmd.ErrOrStderr(), "utena: work watch: poll failed, trying again in %s: %v\n", interval, err)
+				}
+				if done {
+					return nil
 				}
 				timer := time.NewTimer(interval)
 				select {

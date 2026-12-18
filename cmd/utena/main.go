@@ -27,27 +27,29 @@ import (
 )
 
 type environment struct {
-	lookup        func(string) (string, bool)
-	userConfigDir func() (string, error)
-	userCacheDir  func() (string, error)
-	userHomeDir   func() (string, error)
-	lookPath      func(string) (string, error)
-	dial          func(ctx context.Context, addr string) error
-	sleep         func(ctx context.Context, d time.Duration) error
-	exec          func(dir, path string, argv, env []string) error
-	environ       func() []string
-	stdin         io.Reader
-	provider      *http.Client
-	now           func() time.Time
-	openURL       func(string) error
-	loginWait     time.Duration
-	watchInterval time.Duration
-	isTerminal    func() bool
+	lookup           func(string) (string, bool)
+	userConfigDir    func() (string, error)
+	userCacheDir     func() (string, error)
+	userHomeDir      func() (string, error)
+	lookPath         func(string) (string, error)
+	dial             func(ctx context.Context, addr string) error
+	sleep            func(ctx context.Context, d time.Duration) error
+	exec             func(dir, path string, argv, env []string) error
+	environ          func() []string
+	stdin            io.Reader
+	provider         *http.Client
+	now              func() time.Time
+	openURL          func(string) error
+	loginWait        time.Duration
+	watchInterval    time.Duration
+	watchPollTimeout time.Duration
+	isTerminal       func() bool
 }
 
 const (
-	defaultLoginWait     = 5 * time.Minute
-	defaultWatchInterval = 5 * time.Second
+	defaultLoginWait        = 5 * time.Minute
+	defaultWatchInterval    = 5 * time.Second
+	defaultWatchPollTimeout = 30 * time.Second
 )
 
 func (e environment) providerClient() *http.Client {
@@ -76,6 +78,13 @@ func (e environment) watchIntervalValue() time.Duration {
 		return defaultWatchInterval
 	}
 	return e.watchInterval
+}
+
+func (e environment) watchPollTimeoutValue() time.Duration {
+	if e.watchPollTimeout == 0 {
+		return defaultWatchPollTimeout
+	}
+	return e.watchPollTimeout
 }
 
 func osEnvironment(stdin io.Reader) environment {

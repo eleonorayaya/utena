@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -412,71 +416,100 @@ func TestWorkWatch_TheCapNoteIsPrintedOnce(t *testing.T) {
 	assert.Equal(t, 5, w.stop())
 }
 
-func TestWorkWatch_AFailedPollEndsTheWatchKeepingWhatWasPrinted(t *testing.T) {
-	t.Parallel()
-	failures := map[string]struct {
-		stdout, stderr string
-		status, want   int
-	}{
-		"output that is not a list": {"not json", "", 0, 4},
-		"bd refuses":                {"", "refused", 1, 1},
-	}
-	starts := map[string]string{
-		"on the first poll": "",
-		"after output":      taskCells("ut-1.1", "open"),
-	}
-	for failure, tc := range failures {
-		for start, printed := range starts {
-			t.Run(failure+" "+start, func(t *testing.T) {
-				t.Parallel()
-				p := newProjectWorld(t, "host-a")
-				if printed == "" {
-					p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
-				} else {
-					p.shim.ReplyWhen(readyList, list(task("ut-1.1", "open")), "", 0)
-				}
-				w := p.watch("--state", "ready")
-				if printed != "" {
-					w.waitOut(printed)
-					p.shim.ReplyWhen(readyList, tc.stdout, tc.stderr, tc.status)
-				}
-
-				require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
-				assert.Equal(t, tc.want, w.stop())
-				assert.Equal(t, printed, w.stdout.String())
-				assert.Contains(t, w.stderr.String(), "utena: work watch: ")
-			})
-		}
-	}
-}
-
-func TestWorkWatch_AClosedLookupThatFailsEndsTheWatch(t *testing.T) {
+func TestTransientPollError(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
-		stdout string
-		stderr string
-		status int
-		want   int
+		err  error
+		want bool
 	}{
-		"bd cannot find the item": {"", "no issue found matching ut-1.1", 1, 3},
-		"bd cannot run":           {"not json", "", 0, 4},
+		"a deadline":          {fmt.Errorf("call the utena server: %w", context.DeadlineExceeded), true},
+		"a network error":     {fmt.Errorf("call the utena server: %w", &net.OpError{Op: "dial", Err: errors.New("connection refused")}), true},
+		"a server error":      {&api.Error{Status: 500, Category: apperror.Internal}, true},
+		"server unavailable":  {&api.Error{Status: 503, Category: apperror.Internal}, true},
+		"refused":             {&api.Error{Status: 403, Category: apperror.Forbidden}, false},
+		"not found":           {&api.Error{Status: 404, Category: apperror.NotFound}, false},
+		"a bad request":       {&api.Error{Status: 400, Category: apperror.Invalid}, false},
+		"an expired login":    {&api.Error{Status: 401, Category: apperror.Unauthorized}, false},
+		"an unreadable reply": {errors.New("read the utena server's reply: bad"), false},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			p := newProjectWorld(t, "host-a")
-			p.shim.ReplyFor("show", tc.stdout, tc.stderr, tc.status)
-			p.shim.ReplyWhen(openList, list(task("ut-1.1", "open")), "", 0)
-			w := p.watch("--state", "closed")
-			w.afterMorePolls()
-
-			p.shim.ReplyWhen(openList, "[]", "", 0)
-
-			require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
-			assert.Equal(t, tc.want, w.stop())
-			assert.Empty(t, w.stdout.String())
+			assert.Equal(t, tc.want, transientPollError(tc.err))
 		})
 	}
+}
+
+func TestWorkWatch_AHungPollTimesOutIsReportedAndTriedAgain(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.BlockUntilKilled()
+	p.env.watchPollTimeout = 50 * time.Millisecond
+	w := p.watch()
+	require.Eventually(t, func() bool { return strings.Count(w.stderr.String(), "poll failed, trying again in") >= 2 }, testsupport.PatientTimeout, 5*time.Millisecond)
+	assert.Contains(t, w.stderr.String(), "deadline exceeded")
+	assert.False(t, w.exited())
+	assert.Equal(t, 5, w.stop())
+}
+
+func TestWorkWatch_AQuietWatchSaysItIsAlive(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("list", list(task("ut-1.1", "open")), "", 0)
+	w := p.watch()
+	require.Eventually(t, func() bool { return strings.Count(w.stderr.String(), "still watching, no change in") >= 2 }, testsupport.PatientTimeout, 5*time.Millisecond)
+	assert.Empty(t, w.stdout.String())
+	assert.Equal(t, 5, w.stop())
+}
+
+func TestWorkWatch_DoneWatchFiresForAnItemThatEntersTheListAfterTheFirstPoll(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	back := item("ut-1.1", "Tut-1.1", "task", "open", "", "ut-1", "project:alpha", "utena:done")
+	p.shim.ReplyFor("list", list(), "", 0)
+	w := p.watch("--approver", "me", "--state", "done", "--once")
+	w.afterMorePolls()
+	assert.False(t, w.exited())
+
+	p.shim.ReplyFor("list", list(back), "", 0)
+	require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
+	assert.Equal(t, 0, w.stop())
+	assert.Equal(t, taskCells("ut-1.1", "open"), w.stdout.String())
+}
+
+func TestWorkWatch_DoneWatchPrintsNothingForAnItemThatLeavesOrChangesInTheList(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	marked := item("ut-1.1", "Tut-1.1", "task", "open", "", "ut-1", "project:alpha", "utena:done")
+	changed := item("ut-1.1", "Tut-1.1", "task", "in_progress", "", "ut-1", "project:alpha", "utena:done")
+	p.shim.ReplyFor("list", list(marked), "", 0)
+	w := p.watch("--approver", "me", "--state", "done")
+	w.afterMorePolls()
+
+	p.shim.ReplyFor("list", list(changed), "", 0)
+	w.afterMorePolls()
+	p.shim.ReplyFor("list", list(), "", 0)
+	w.afterMorePolls()
+	w.waitOut("")
+
+	p.shim.ReplyFor("list", list(marked), "", 0)
+	w.waitOut(taskCells("ut-1.1", "open"))
+	assert.Equal(t, 5, w.stop())
+}
+
+func TestWorkWatch_APollThatFailsForGoodEndsTheWatchWithItsExitCode(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+	p.shim.ReplyFor("show", "", "no issue found matching ut-1.1", 1)
+	p.shim.ReplyWhen(openList, list(task("ut-1.1", "open")), "", 0)
+	w := p.watch("--state", "closed")
+	w.afterMorePolls()
+
+	p.shim.ReplyWhen(openList, "[]", "", 0)
+	require.Eventually(t, w.exited, testsupport.PatientTimeout, 5*time.Millisecond)
+	assert.Equal(t, 3, w.stop())
+	assert.Empty(t, w.stdout.String())
+	assert.NotContains(t, w.stderr.String(), "trying again")
 }
 
 func TestWorkWatch_ANoteOnlyChangeIsNotAnEvent(t *testing.T) {
