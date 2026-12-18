@@ -240,6 +240,38 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 	assert.Contains(t, ansi.Strip(m.render()), "▸ Test it")
 }
 
+func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *testing.T) {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return goalpage.New(id, s.Work, s.Agents, "", t)
+		},
+		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return taskpage.New(id, s.Work, s.Artifacts, t)
+		},
+	}})
+	sized(m, 80, 24)
+	list := func(t1 string) api.WorkListResponse {
+		return api.WorkListResponse{Items: []api.WorkItem{
+			{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+			{ID: "t1", Type: "task", Status: t1, Title: "Build it", Parent: "g1", Done: true, Approver: "owner"},
+			{ID: "t2", Type: "task", Status: "in_progress", Title: "Test it", Parent: "g1", Done: true, Approver: "owner"},
+		}}
+	}
+	_, _ = m.Update(work.Identified{Principal: "owner"})
+	_, _ = m.Update(work.Listed{List: list("in_progress")})
+	for range 2 { // the goal, then its first task that needs me
+		_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		_, _ = m.Update(cmd())
+	}
+	assert.Contains(t, ansi.Strip(m.render()), "Waiting for your approval")
+	_, _ = m.Update(work.Listed{List: list("closed")})
+	_, cmd := m.Update(work.Approved{ID: "t1"})
+	_, _ = m.Update(cmd())
+	got := ansi.Strip(m.render())
+	assert.NotContains(t, got, "Waiting for your approval")
+	assert.Contains(t, got, "▸ Test it")
+}
+
 func TestNeedsYouOpensFromTheListEnterOpensTheTaskAndEscComesBack(t *testing.T) {
 	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"needs": func(_ string, s *store.Stores, t *theme.Theme) common.Page { return needspage.New(s.Work, t) },

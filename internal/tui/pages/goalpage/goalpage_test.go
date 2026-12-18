@@ -74,6 +74,29 @@ func TestJAndKMoveOverTheTasksAndStopAtTheEnds(t *testing.T) {
 	assert.NotContains(t, got, "Other goal's task")
 }
 
+func awaitingPage() *goalpage.Page {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	it := items()
+	it[2].Done, it[2].Approver = true, "owner" // t2
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	p := goalpage.New("g1", &s, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 12})
+	return p
+}
+
+func TestTheHeaderCountsTheTasksAwaitingMeAndTheFirstIsSelectedAndMarked(t *testing.T) {
+	got := ansi.Strip(awaitingPage().View())
+	assert.Contains(t, got, "◆ 1 need you")
+	assert.Contains(t, selected(got), "Test it")
+	assert.Contains(t, selected(got), "◆ needs you")
+	assert.Equal(t, 1, strings.Count(got, "◆ needs you"))
+}
+
+func TestNothingIsMarkedWhenNothingAwaitsMe(t *testing.T) {
+	got, _ := text(t, "g1")
+	assert.NotContains(t, got, "◆")
+}
+
 func TestATaskNamesWhatItWaitsOn(t *testing.T) {
 	got, _ := text(t, "g1")
 	assert.Contains(t, got, "waits on t1, t2")

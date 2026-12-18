@@ -1,6 +1,7 @@
 package taskpage_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -26,7 +27,7 @@ func items() []api.WorkItem {
 		{ID: "t1", Type: "task", Status: "closed", Title: "Build it", Parent: "g1"},
 		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", After: []string{"t1"}, Description: "Run the tests.", Acceptance: "They pass."},
 		{ID: "t3", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t2"}},
-		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "1. Done: PR 13", Done: true, Approver: "owner"},
+		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "Done by ws.impl: PR 13", Done: true, Approver: "owner", Acceptance: "It is reviewed.", Links: []string{"https://example.test/pull/13"}},
 	}
 }
 
@@ -72,6 +73,10 @@ func TestTaskPageGolden(t *testing.T) {
 	tuitest.Golden(t, "task", host(tuitest.Theme(), "t2", nil), tea.WindowSizeMsg{Width: 80, Height: 28})
 }
 
+func TestTaskPageAwaitingApprovalGolden(t *testing.T) {
+	tuitest.Golden(t, "awaiting", host(tuitest.Theme(), "t4", nil), tea.WindowSizeMsg{Width: 80, Height: 28})
+}
+
 func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
 	got, _ := text(t, "t2")
 	assert.Contains(t, got, "Goal: First goal")
@@ -79,7 +84,26 @@ func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
 	assert.Contains(t, got, "Run the tests.")
 	assert.Contains(t, got, "They pass.")
 	got, _ = text(t, "t4")
-	assert.Contains(t, got, "Notes\n1. Done: PR 13")
+	assert.Contains(t, got, "Notes\nDone by ws.impl: PR 13")
+}
+
+func TestATaskAwaitingMeLeadsWithTheApprovalBlock(t *testing.T) {
+	got, _ := text(t, "t4")
+	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n"), got)
+	assert.Equal(t, 1, strings.Count(got, "It is reviewed."), "the acceptance is not shown twice")
+}
+
+func TestAnApprovedTaskGoesBackAndAFailedApproveStays(t *testing.T) {
+	_, sent := text(t, "t4", work.Approved{ID: "t4"})
+	assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
+	_, sent = text(t, "t4", work.Approved{ID: "t4", Err: errors.New("no")}, work.Approved{ID: "other"})
+	assert.Empty(t, sent)
+}
+
+func TestATaskNotAwaitingMeShowsNoApprovalBlock(t *testing.T) {
+	got, _ := text(t, "t2")
+	assert.NotContains(t, got, "Waiting for your approval")
+	assert.Contains(t, got, "They pass.")
 }
 
 func TestEscAndBGoBack(t *testing.T) {
@@ -114,7 +138,7 @@ var enter, esc = tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.
 func TestSOpensTheReasonFormAndEnterSendsTheTaskBackWithIt(t *testing.T) {
 	got, sent := text(t, "t4", append(append([]tea.Msg{tuitest.Key('s')}, typed("q ?")...), enter)...)
 	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t4", Reason: "q ?"}}, sent, "q and ? are text in the form")
-	assert.NotContains(t, got, "Send back")
+	assert.NotContains(t, got, "Send back: reason")
 
 	got, _ = text(t, "t4", tuitest.Key('s'))
 	assert.Contains(t, got, "Send back: reason")
@@ -131,7 +155,7 @@ func TestAResizeReachesTheOpenForm(t *testing.T) {
 func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 	got, sent := text(t, "t4", tuitest.Key('s'), esc)
 	assert.Empty(t, sent)
-	assert.NotContains(t, got, "Send back")
+	assert.NotContains(t, got, "Send back: reason")
 
 	got, sent = text(t, "t4", tuitest.Key('s'), enter)
 	assert.Empty(t, sent)
@@ -141,7 +165,7 @@ func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 func TestSDoesNothingOnOtherTasks(t *testing.T) {
 	got, sent := text(t, "t2", tuitest.Key('s'))
 	assert.Empty(t, sent)
-	assert.NotContains(t, got, "Send back")
+	assert.NotContains(t, got, "Send back: reason")
 }
 
 func TestTheKeyBarOffersApproveOnlyOnATaskAwaitingMe(t *testing.T) {

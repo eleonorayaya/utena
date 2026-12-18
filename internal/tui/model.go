@@ -112,7 +112,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case work.Approved:
 			if a.Err != nil {
 				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + a.ID, Err: a.Err})
+				return m, cmd
 			}
+			// The task page goes back, and the goal under it selects the next task that needs the person.
+			cmds := []tea.Cmd{cmd}
+			for i, p := range m.pages {
+				var pcmd tea.Cmd
+				m.pages[i], pcmd = p.Update(msg)
+				cmds = append(cmds, pcmd)
+			}
+			return m, tea.Batch(cmds...)
 		case work.SentBack:
 			if a.Err != nil {
 				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not send back " + a.ID, Err: a.Err})

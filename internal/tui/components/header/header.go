@@ -3,10 +3,9 @@
 package header
 
 import (
-	"strconv"
-
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -28,7 +27,7 @@ func (m Model) View(t *theme.Theme, title string, w work.Store) string {
 	left := t.Bold(theme.RoleTextStrong).Render(title)
 	right := ""
 	if n := work.NeedYou(w); n > 0 {
-		right = t.Fg(theme.RoleNeeds).Render("◆") + t.Fg(theme.RoleTextSecondary).Render(" "+strconv.Itoa(n)+" need you")
+		right = needsyou.Count(t, n)
 	}
 	return layout.Spread(left, right, m.width)
 }

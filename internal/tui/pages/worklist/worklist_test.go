@@ -73,6 +73,33 @@ func TestWorkListGolden(t *testing.T) {
 	tuitest.Golden(t, "goals-and-tasks", h, tea.WindowSizeMsg{Width: 80, Height: 8}, tuitest.Key('.'), tuitest.Key('j'))
 }
 
+func TestRowsThatNeedMeAreMarked(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	it := items()
+	it[3].Done, it[3].Approver = true, "owner" // t2
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	got, _ := text(t, &s, tuitest.Key('.'))
+	for _, l := range strings.Split(got, "\n") {
+		assert.Equal(t, strings.Contains(l, "First goal") || strings.Contains(l, "Test it"), strings.Contains(l, "◆"), l)
+	}
+	assert.Equal(t, 2, strings.Count(got, "◆"), "the goal with the task under it, and the task")
+}
+
+func TestTheMarkSurvivesALongTitleAtANarrowWidth(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	it := []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "Goal"},
+		{ID: "t1", Type: "task", Status: "in_progress", Title: strings.Repeat("long ", 20), Parent: "g1", Done: true, Approver: "owner"},
+	}
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	h, _ := host(tuitest.PlainTheme(), &s, nil)
+	got, ok := tuitest.Run(t, h, 46, 8, tea.WindowSizeMsg{Width: 46, Height: 8}, tuitest.Key('.')).(*tuitest.Host)
+	require.True(t, ok)
+	row := strings.Split(ansi.Strip(got.Frame()), "\n")[1]
+	assert.LessOrEqual(t, ansi.StringWidth(row), 46)
+	assert.True(t, strings.HasSuffix(row, "◆"), row)
+}
+
 func TestTasksAreHiddenUntilDotIsPressedAndClosedOnesStayHidden(t *testing.T) {
 	s := storeWith(api.WorkListResponse{Items: items()}, nil)
 	got, _ := text(t, s)
