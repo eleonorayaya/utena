@@ -58,7 +58,7 @@ func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 
 func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *testing.T) {
 	got, _ := text(t, "g1", tuitest.Key('j'))
-	assert.Equal(t, "First goal\nopen\n\nDescription\nMake it work.\n\nAcceptance\nIt works.\n\nTasks\n"+
+	assert.Equal(t, "First goal"+strings.Repeat(" ", 66)+"Open\nGoal\n\nMake it work.\n\nNow   ◐ 1 in progress   ! 1 blocked\n\n"+
 		"  ●     Build it\n"+
 		"  │\n"+
 		"  └─╮\n"+
@@ -69,7 +69,9 @@ func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *te
 		"    │   blocked by Build it, Test it   unblocks goal done\n"+
 		"    │\n"+
 		"    │\n"+
-		"    ◇   Goal done", tuitest.Trimmed(got))
+		"    ◇   Goal done\n\n"+
+		"        Goal acceptance criteria\n"+
+		"        ○ It works.", tuitest.Trimmed(got))
 }
 
 func selected(s string) string {
@@ -314,4 +316,90 @@ func TestTOffersOnlyTheGoalsOpenTasksAsBlockedByAndSendsThePickedOnes(t *testing
 		}
 	}
 	assert.Contains(t, sent, work.CreateMsg{Req: api.NewWorkRequest{Title: "x", Parent: "g1", After: []string{"t1", "t2"}}})
+}
+
+func finished() []api.WorkItem {
+	made := time.Date(2026, 12, 7, 9, 0, 0, 0, time.Local)
+	closed := time.Date(2026, 12, 14, 9, 20, 0, 0, time.Local)
+	return []api.WorkItem{
+		{
+			ID: "g1", Type: "goal", Status: "closed", Title: "Agent identity", Assignee: "ws-agent-identity.lead", CreatedAt: &made, ClosedAt: &closed,
+			Description: "Every agent acts under its own identity.", Acceptance: "- Each call carries its identity\n* An agent can't act outside its grants\n\nRefusals say who may act",
+		},
+		{ID: "t1", Type: "task", Status: "closed", Title: "Model", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "closed", Title: "Hook", Parent: "g1", After: []string{"t1"}},
+	}
+}
+
+func finishedPage(th *theme.Theme, width int) *goalpage.Page {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: finished()}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", th)
+	p.Update(tea.WindowSizeMsg{Width: width, Height: 60})
+	return p
+}
+
+func TestAFinishedGoalHasItsStateAtTheRightAndAGoalLineWithWorkspaceAndDates(t *testing.T) {
+	lines := strings.Split(ansi.Strip(finishedPage(tuitest.PlainTheme(), 60).View()), "\n")
+	assert.Equal(t, "Agent identity"+strings.Repeat(" ", 42)+"Done", lines[0])
+	assert.Equal(t, "Goal · ws-agent-identity · Dec 7 — Dec 14", strings.TrimSpace(lines[1]))
+	assert.Equal(t, "Every agent acts under its own identity.", strings.TrimSpace(lines[3]))
+	assert.Equal(t, "Now   ✓ 2 done", strings.TrimSpace(lines[5]))
+}
+
+func TestTheHeaderIsStyledByRole(t *testing.T) {
+	th := tuitest.Theme()
+	got := finishedPage(th, 60).View()
+	assert.Contains(t, got, th.Bold(theme.RoleTextStrong).Render("Agent identity"))
+	assert.Contains(t, got, th.Fg(theme.RoleDone).Render("Done"))
+	assert.Contains(t, got, th.Fg(theme.RoleTextMuted).Render("Goal · ws-agent-identity · Dec 7 — Dec 14"))
+	assert.Contains(t, got, th.Fg(theme.RoleTextMuted).Render("Now"))
+	assert.Contains(t, got, th.Fg(theme.RoleTextMuted).Render("Goal acceptance criteria"))
+}
+
+func TestTheAcceptanceCriteriaFollowTheGoalDoneNodeEachMarkedMetOnceTheGoalIsDone(t *testing.T) {
+	th := tuitest.Theme()
+	got := finishedPage(th, 60).View()
+	plain := ansi.Strip(got)
+	i := strings.Index(plain, "Goal done")
+	require.Positive(t, i)
+	after := plain[i:]
+	for _, l := range []string{"✓ Each call carries its identity", "✓ An agent can't act outside its grants", "✓ Refusals say who may act", "Marked done · 09:20"} {
+		assert.Contains(t, after, l)
+	}
+	assert.Equal(t, 3, strings.Count(after, "✓"), "one ✓ per criterion")
+	assert.Contains(t, got, th.Fg(theme.RoleDone).Render("✓")+" "+th.Fg(theme.RoleText).Render("Refusals say who may act"))
+	assert.NotContains(t, plain, "- Each")
+}
+
+func TestTheAcceptanceIsAlignedWithTheCardsTextAndWrapsUnderItsMark(t *testing.T) {
+	lines := strings.Split(ansi.Strip(finishedPage(tuitest.PlainTheme(), 34).View()), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	col := func(l, s string) int { return ansi.StringWidth(l[:strings.Index(l, s)]) }
+	var at int
+	for i, l := range lines {
+		if strings.HasSuffix(l, "Goal done") {
+			at = col(l, "Goal done")
+		}
+		if strings.Contains(l, "Each call") {
+			assert.Equal(t, at+2, col(l, "Each"), l)
+			assert.Equal(t, at, col(l, "✓"), l)
+			assert.Equal(t, "identity", strings.TrimSpace(lines[i+1]))
+			assert.Equal(t, at+2, col(lines[i+1], "identity"))
+		}
+	}
+	assert.Positive(t, at)
+}
+
+func TestWhatUtenaHasNoDataForIsLeftOut(t *testing.T) {
+	g := []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "Bare"}, {ID: "t1", Type: "task", Status: "open", Title: "Only", Parent: "g1"}}
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: g}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	got := ansi.Strip(p.View())
+	for _, no := range []string{"Now", "acceptance", "Marked done", "#", " · "} {
+		assert.NotContains(t, got, no)
+	}
+	assert.Equal(t, "Goal", strings.TrimSpace(strings.Split(got, "\n")[1]))
 }
