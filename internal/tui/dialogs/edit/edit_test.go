@@ -67,6 +67,31 @@ func TestAnUnchangedEditIsRefusedInTheForm(t *testing.T) {
 	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "nothing changed")
 }
 
+func TestTabsInATextAreNotRewrittenByAnEditOfTheTitle(t *testing.T) {
+	tabbed := api.WorkItem{ID: "ut-2", Title: "Old", Description: "a\tb", Acceptance: "c\td"}
+	d := edit.New(tuitest.PlainTheme(), tabbed)
+	_, cmd := send(d, enter())
+	_, ok := edited(cmd)
+	assert.False(t, ok, "untouched: nothing changed")
+
+	_, cmd = send(edit.New(tuitest.PlainTheme(), tabbed), tuitest.Key('!'), enter())
+	got, ok := edited(cmd)
+	require.True(t, ok)
+	title := "Old!"
+	assert.Equal(t, work.EditMsg{ID: "ut-2", Title: &title}, got, "the title only")
+}
+
+func TestARealChangeToATextWithTabsIsSent(t *testing.T) {
+	tabbed := api.WorkItem{ID: "ut-2", Title: "Old", Description: "a\tb"}
+	_, cmd := send(edit.New(tuitest.PlainTheme(), tabbed), tea.KeyPressMsg{Code: tea.KeyTab}, tuitest.Key('x'), tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	got, ok := edited(cmd)
+	require.True(t, ok)
+	require.NotNil(t, got.Description)
+	assert.Contains(t, *got.Description, "x")
+	assert.Nil(t, got.Title)
+	assert.Nil(t, got.Acceptance)
+}
+
 func TestATrailingSpaceInTheTitleIsNoEdit(t *testing.T) {
 	d, cmd := send(edit.New(tuitest.PlainTheme(), item), tuitest.Key(' '), enter())
 	_, ok := edited(cmd)

@@ -19,22 +19,26 @@ import (
 // New is the dialog for editing the item, drawn with t. The form refuses an empty title and an edit that
 // changes nothing; the message it sends has only the fields that changed.
 func New(t *theme.Theme, item api.WorkItem) dialog.Model {
+	// The textarea rewrites a tab as spaces, so a text is compared with what its field held when built, not
+	// with the item's text: an untouched text is never sent.
+	var d0, a0 string
 	// The server refuses an empty text, so a text that changed must pass api.ValidateBody.
-	body := func(what, initial string) func(string) error {
+	body := func(what string, initial *string) func(string) error {
 		return func(s string) error {
-			if s == initial {
+			if s == *initial {
 				return nil
 			}
 			return api.ValidateBody(what, s)
 		}
 	}
-	desc := field.NewArea(t, field.Options{Name: "description", Label: "Description", Initial: item.Description, Validate: body("description", item.Description)})
-	acc := field.NewArea(t, field.Options{Name: "acceptance", Label: "Acceptance", Initial: item.Acceptance, Validate: body("acceptance", item.Acceptance)})
+	desc := field.NewArea(t, field.Options{Name: "description", Label: "Description", Initial: item.Description, Validate: body("description", &d0)})
+	acc := field.NewArea(t, field.Options{Name: "acceptance", Label: "Acceptance", Initial: item.Acceptance, Validate: body("acceptance", &a0)})
+	d0, a0 = desc.Value(), acc.Value()
 	title := field.NewInput(t, field.Options{Name: "title", Label: "Title", Initial: item.Title, Validate: func(s string) error {
 		switch {
 		case strings.TrimSpace(s) == "":
 			return errors.New("a title is needed")
-		case strings.TrimSpace(s) == item.Title && desc.Value() == item.Description && acc.Value() == item.Acceptance:
+		case strings.TrimSpace(s) == item.Title && desc.Value() == d0 && acc.Value() == a0:
 			return errors.New("nothing changed")
 		}
 		return nil
@@ -44,10 +48,10 @@ func New(t *theme.Theme, item api.WorkItem) dialog.Model {
 		if title := strings.TrimSpace(v["title"]); title != item.Title {
 			e.Title = &title
 		}
-		if d := v["description"]; d != item.Description {
+		if d := v["description"]; d != d0 {
 			e.Description = &d
 		}
-		if a := v["acceptance"]; a != item.Acceptance {
+		if a := v["acceptance"]; a != a0 {
 			e.Acceptance = &a
 		}
 		return e
