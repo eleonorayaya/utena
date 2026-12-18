@@ -12,7 +12,7 @@ import (
 
 func TestWhoami_APersonIsPersonAndTheirName(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newFakeWorld(t)
 
 	out, err := w.c.AsUser("ann").Whoami(context.Background())
 
@@ -22,8 +22,8 @@ func TestWhoami_APersonIsPersonAndTheirName(t *testing.T) {
 
 func TestWhoami_TheOwnerAliasNamesTheLegacyOwner(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
-	w.utena.Work.Client.WithOwnerAlias("person:ann")
+	w := newFakeWorld(t)
+	w.work.Client.WithOwnerAlias("person:ann")
 
 	out, err := w.c.Whoami(context.Background())
 
@@ -33,7 +33,7 @@ func TestWhoami_TheOwnerAliasNamesTheLegacyOwner(t *testing.T) {
 
 func TestWhoami_AnAgentIsWorkspaceDotName(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newFakeWorld(t)
 	w.agent("ws-a", "impl")
 
 	out, err := w.c.As("ws-a", "impl", "").Whoami(context.Background())
@@ -44,7 +44,7 @@ func TestWhoami_AnAgentIsWorkspaceDotName(t *testing.T) {
 
 func TestWhoami_ACallerWithNoNameIsTheOwner(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newFakeWorld(t)
 
 	out, err := w.c.Whoami(context.Background())
 
@@ -54,7 +54,7 @@ func TestWhoami_ACallerWithNoNameIsTheOwner(t *testing.T) {
 
 func TestWhoami_AnUnknownAgentIsNotFound(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newFakeWorld(t)
 
 	_, err := w.c.As("ws-a", "ghost", "").Whoami(context.Background())
 
