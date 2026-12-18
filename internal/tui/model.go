@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -44,6 +45,8 @@ type Options struct {
 	Projects projects.Client
 	// Agents is the client of the agents store; with none, the store only applies the messages it is given.
 	Agents agents.Client
+	// Diff is the server of the diff store; with none, the store only applies the messages it is given.
+	Diff diff.Client
 	// Routes make the page for a common.OpenMsg, by route name, from the item's ID, the stores and the theme.
 	Routes map[string]func(id string, s *store.Stores, t *theme.Theme) common.Page
 }
@@ -80,8 +83,8 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	ws, as, cs, ps, gs := work.New(opts.Work), artifacts.New(opts.Artifacts), comments.New(opts.Comments), projects.New(opts.Projects), agents.New(opts.Agents)
-	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Comments: &cs, Projects: &ps, Agents: &gs}, warning: opts.Warning, keys: DefaultGlobalKeys(), panelKeys: DefaultPanelKeys(), pages: []common.Page{emptyPage{}}}
+	ws, as, cs, ps, gs, ds := work.New(opts.Work), artifacts.New(opts.Artifacts), comments.New(opts.Comments), projects.New(opts.Projects), agents.New(opts.Agents), diff.New(opts.Diff)
+	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Comments: &cs, Projects: &ps, Agents: &gs, Diff: &ds}, warning: opts.Warning, keys: DefaultGlobalKeys(), panelKeys: DefaultPanelKeys(), pages: []common.Page{emptyPage{}}}
 	m.retheme()
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root(m.stores, m.theme)}
@@ -218,6 +221,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		*m.stores.Artifacts, cmd = m.stores.Artifacts.Read(msg.Item, msg.Name, msg.Version)
 		return m, cmd
+	case diff.FetchMsg:
+		var cmd tea.Cmd
+		*m.stores.Diff, cmd = m.stores.Diff.Fetch(msg.Item)
+		return m, cmd
+	case diff.Fetched:
+		*m.stores.Diff, _ = m.stores.Diff.Update(msg)
+		return m, m.deliver(msg)
 	case artifacts.Listed, artifacts.VersionsListed, artifacts.BodyRead:
 		*m.stores.Artifacts, _ = m.stores.Artifacts.Update(msg)
 		return m, m.deliver(msg)

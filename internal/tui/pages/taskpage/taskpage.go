@@ -22,6 +22,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -53,6 +54,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	k := []key.Binding{p.keys.Edit, p.keys.Back}
 	if p.awaitingMe() {
 		k = []key.Binding{p.keys.Approve, p.keys.SendBack, p.keys.Edit, p.keys.Back}
+	}
+	if p.hasDiff() {
+		k = append([]key.Binding{p.keys.Diff}, k...)
 	}
 	if len(p.attachments()) > 0 {
 		k = append([]key.Binding{p.keys.Open, p.keys.Down, p.keys.Up}, k...)
@@ -108,6 +112,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 				o := edit.New(p.theme, p.work.Items()[i])
 				return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
 			}
+		case key.Matches(msg, p.keys.Diff):
+			if p.hasDiff() {
+				return p, func() tea.Msg { return common.OpenMsg{Route: "diff", ID: p.id} }
+			}
 		case key.Matches(msg, p.keys.Approve):
 			if p.awaitingMe() {
 				return p, func() tea.Msg { return work.ApproveMsg{ID: p.id} }
@@ -126,6 +134,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	}
 	return p, nil
 }
+
+// hasDiff reports whether the task has a diff artifact to show.
+func (p *Page) hasDiff() bool { return slices.ContainsFunc(p.attachments(), diff.Is) }
 
 func (p *Page) attachments() []api.Artifact { return p.art.Artifacts(p.id).Data }
 

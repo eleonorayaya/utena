@@ -9,6 +9,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/fetch"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -22,6 +23,7 @@ type Stores struct {
 	Comments  *comments.Store
 	Projects  *projects.Store
 	Agents    *agents.Store
+	Diff      *diff.Store
 }
 
 func (s Stores) states() []fetch.State {
