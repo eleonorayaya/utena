@@ -75,11 +75,18 @@ func TestTabMovesFocusBetweenFieldsAndShiftTabBack(t *testing.T) {
 	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "13", "b": "25", "c": "4"}}, send(f, ctrlS()))
 }
 
-func TestEnterIsANewlineInAMultilineFieldAndCtrlSSends(t *testing.T) {
+func TestEnterSendsFromAMultilineFieldAndShiftOrAltEnterAreANewline(t *testing.T) {
+	shiftEnter := tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}
+	altEnter := tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt}
 	f := form.New("t", area("a"))
-	assert.Nil(t, send(f, append(typed("a"), enter())...))
-	got := send(f, append(typed("b"), ctrlS())...)
-	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "a\nb"}}, got)
+	assert.Nil(t, send(f, append(typed("a"), shiftEnter)...))
+	assert.Nil(t, send(f, append(typed("b"), altEnter)...))
+	got := send(f, append(typed("c"), enter())...)
+	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "a\nb\nc"}}, got)
+}
+
+func TestCtrlSStillSends(t *testing.T) {
+	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "x"}}, send(form.New("t", area("a")), tuitest.Key('x'), ctrlS()))
 }
 
 func TestAFormWithARefusedFieldStaysOpenAndFocusesTheFirstRefused(t *testing.T) {
@@ -125,7 +132,7 @@ func TestKeysAreSendTabAndCancel(t *testing.T) {
 	one := form.New("t", text("a", field.Options{}))
 	many := form.New("t", area("a"), text("b", field.Options{}))
 	assert.Equal(t, []string{"enter", "esc"}, keys(one))
-	assert.Equal(t, []string{"ctrl+s", "tab", "esc"}, keys(many))
+	assert.Equal(t, []string{"enter", "shift+enter", "tab", "esc"}, keys(many))
 	send(many, tab())
 	assert.Equal(t, []string{"enter", "tab", "esc"}, keys(many))
 }

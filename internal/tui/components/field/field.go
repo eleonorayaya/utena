@@ -22,7 +22,7 @@ type Field interface {
 	Check() bool                // runs Validate, keeps its error for View, says whether the value is accepted
 	Update(msg tea.Msg) tea.Cmd // gives the message to the input and returns the command it asks for
 	View() string               // the label, the input and the reason of a refusal
-	EnterSends() bool           // whether enter sends the form; otherwise it is a new line in the input
+	Multiline() bool            // whether shift+enter and alt+enter are a new line in the input; enter sends the form either way
 }
 
 // Options says what a field asks for.

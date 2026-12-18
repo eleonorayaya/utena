@@ -26,12 +26,12 @@ func NewInput(t *theme.Theme, o Options) *Input {
 	return f
 }
 
-func (f *Input) Value() string    { return f.in.Value() }
-func (f *Input) Focus()           { f.focused = true; f.in.Focus() }
-func (f *Input) Blur()            { f.focused = false; f.in.Blur() }
-func (f *Input) EnterSends() bool { return true }
-func (f *Input) Check() bool      { return f.check(f.Value()) }
-func (f *Input) View() string     { return f.view(f.in.View()) }
+func (f *Input) Value() string   { return f.in.Value() }
+func (f *Input) Focus()          { f.focused = true; f.in.Focus() }
+func (f *Input) Blur()           { f.focused = false; f.in.Blur() }
+func (f *Input) Multiline() bool { return false }
+func (f *Input) Check() bool     { return f.check(f.Value()) }
+func (f *Input) View() string    { return f.view(f.in.View()) }
 
 func (f *Input) SetWidth(width int) {
 	f.width = width
