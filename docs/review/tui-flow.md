@@ -1,11 +1,10 @@
 # Review: TUI flow
 
-- [ ] Standard Bubble Tea only: every Update returns (Model, tea.Cmd), with no wrapper type over commands or messages (no Action struct). Why: any Bubble Tea reader can follow the flow.
+- [ ] Standard Bubble Tea only: every Update returns (Model, tea.Cmd), with no wrapper type over commands or messages. Why: any Bubble Tea reader can follow the flow.
 - [ ] An overlay closes by sending a close message through its command. Why: the frame needs no special return type to learn it.
 - [ ] The frame owns every store (one per data type) and applies the stores' answer messages. Why: one place changes data, so pages cannot disagree.
 - [ ] A page gets the store pointers it reads at construction and only reads them; it never calls a store's Update, fetch or mutate methods. Why: the frame is the only caller, so every call and answer passes through it.
-- [ ] To change or fetch data, a page sends a request message (like work.ApproveMsg) that the frame turns into the store call. Why: a page stays testable without a server.
-- [ ] A message type lives with the store or component that handles it; common holds only the page-frame contract. Why: adding a feature does not touch common.
+- [ ] To change or fetch data, a page sends a request message (for example, a request to approve an item) that the frame turns into the store call. Why: a page stays testable without a server.
 - [ ] Key order in the frame: always-on keys (ctrl+c), then the top overlay, then the page's Focused(); q and ? only when the page is not focused; every other key goes to the page and its focused component. Why: a focused input must receive every key.
 - [ ] components/form holds the fields, one type per field kind with no flag branching. Why: a new kind is a new type, not a new branch in every field.
 - [ ] A form is inline in a page or inside the generic dialog, and reports its outcome after Update; commands are only for the runtime. Why: the caller and a test see the outcome without running a command.
