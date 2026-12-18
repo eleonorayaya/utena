@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,7 +67,7 @@ func (e workCtx) captureDiffs(ctx context.Context, client *api.Client, id string
 	}
 	root := filepath.Join(home, "utena", "workspaces", ws)
 	entries, err := os.ReadDir(root)
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("capture the diffs: %v", err)
 	}
 	listed, err := client.ListArtifacts(ctx, id)

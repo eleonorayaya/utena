@@ -155,6 +155,16 @@ func TestWorkDone_ACaptureFailureExitsOneNamingTheRepo(t *testing.T) {
 	}
 }
 
+func TestWorkDone_AWorkspaceFolderThatIsNotThereHasNoCheckouts(t *testing.T) {
+	t.Parallel()
+	d := newDiffWorld(t, true)
+	require.NoError(t, os.RemoveAll(filepath.Join(d.home, "utena", "workspaces")))
+
+	code, _, stderr := d.done()
+
+	assert.Equal(t, 0, code, stderr)
+}
+
 func TestWorkDone_APersonAndAGoalCaptureNothing(t *testing.T) {
 	t.Parallel()
 	d := newDiffWorld(t, true)
