@@ -1,23 +1,36 @@
-// Package toasts is the store of toasts: what to tell the person, a result ("Approved ut-1") or an error. It is a
-// data type of its own and calls no server. A component or a page dispatches a toast by returning a command that
-// yields a Toast; the next key press clears it.
+// Package toasts is the store of toasts: what failed and why. It is a data type of its own and calls no server.
+// A component or a page dispatches a toast by returning a command that yields a Toast; the frame runs Expiry for
+// each new one, and they clear themselves when the newest one's time is up.
 package toasts
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Lifetime is how long a toast stays.
+const Lifetime = 4 * time.Second
 
 // Toast is one thing to tell, and the message that shows it.
 type Toast struct {
 	Text string
-	// Err is why something failed; nil for a result.
+	// Err is why something failed.
 	Err error
 }
 
-// Store holds the toasts shown: the newest since the last key press, and the failures right before it, so that
-// several actions of one key press that fail are all listed.
-type Store struct{ shown []Toast }
+// Expired ends the toasts as of the one numbered seq, unless a newer one has come.
+type Expired struct{ seq int }
 
-// Update shows a Toast in place of the one shown, or after it when both are failures, and clears them on a key
-// press.
+// Store holds the toasts shown: the newest, and the failures right before it, so that several actions that fail
+// together are all listed.
+type Store struct {
+	shown []Toast
+	seq   int
+}
+
+// Update shows a Toast in place of the ones shown, or after them when both are failures, and clears them when the
+// Expired of the newest arrives.
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	switch msg := msg.(type) {
 	case Toast:
@@ -26,8 +39,11 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 		} else {
 			s.shown = []Toast{msg}
 		}
-	case tea.KeyPressMsg:
-		s = Store{}
+		s.seq++
+	case Expired:
+		if msg.seq == s.seq {
+			s.shown = nil
+		}
 	}
 	return s, nil
 }
@@ -42,3 +58,12 @@ func (s Store) Toast() (Toast, bool) {
 
 // All are the toasts shown, oldest first.
 func (s Store) All() []Toast { return s.shown }
+
+// Seq counts the toasts shown so far; the frame asks for Expiry when it changes.
+func (s Store) Seq() int { return s.seq }
+
+// Expiry is the command that yields Expired for the newest toast, after Lifetime.
+func (s Store) Expiry() tea.Cmd {
+	e := Expired{seq: s.seq}
+	return tea.Tick(Lifetime, func(time.Time) tea.Msg { return e })
+}

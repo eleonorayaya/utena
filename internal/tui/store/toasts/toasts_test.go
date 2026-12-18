@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -27,7 +28,7 @@ func TestANewToastReplacesTheOneShown(t *testing.T) {
 	assert.Equal(t, toasts.Toast{Text: "Could not approve ut-2", Err: boom}, got)
 }
 
-func TestFailuresOfOneKeyPressAreListedTogether(t *testing.T) {
+func TestFailuresShownTogetherAreListedAndASuccessReplacesThem(t *testing.T) {
 	boom := errors.New("boom")
 	s := update(toasts.Store{}, toasts.Toast{Text: "one", Err: boom}, toasts.Toast{Text: "two", Err: boom})
 	assert.Len(t, s.All(), 2)
@@ -35,10 +36,34 @@ func TestFailuresOfOneKeyPressAreListedTogether(t *testing.T) {
 	assert.Equal(t, []toasts.Toast{{Text: "Approved ut-1"}}, s.All())
 }
 
-func TestAKeyPressClearsTheToast(t *testing.T) {
-	s := update(toasts.Store{}, toasts.Toast{Text: "Approved ut-1"}, tuitest.Key('j'))
+func TestAKeyPressKeepsTheToastUntilItExpires(t *testing.T) {
+	s := update(toasts.Store{}, toasts.Toast{Text: "Could not approve ut-1"}, tuitest.Key('j'))
 	_, ok := s.Toast()
+	assert.True(t, ok)
+	cmd := s.Expiry()
+	require.NotNil(t, cmd)
+}
+
+func TestAToastExpiresButNotWhenANewerOneReplacedIt(t *testing.T) {
+	s := update(toasts.Store{}, toasts.Toast{Text: "one"})
+	first := s.Expiry()
+	s = update(s, toasts.Toast{Text: "two"})
+	// The tick for "one" is for an older toast: "two" stays.
+	s = update(s, expired(t, first))
+	got, ok := s.Toast()
+	assert.True(t, ok)
+	assert.Equal(t, "two", got.Text)
+	s = update(s, expired(t, s.Expiry()))
+	_, ok = s.Toast()
 	assert.False(t, ok)
+}
+
+// expired runs the expiry command with no wait and gives its message.
+func expired(t *testing.T, cmd tea.Cmd) tea.Msg {
+	t.Helper()
+	msg := cmd()
+	require.NotNil(t, msg)
+	return msg
 }
 
 func TestOtherMessagesChangeNothing(t *testing.T) {

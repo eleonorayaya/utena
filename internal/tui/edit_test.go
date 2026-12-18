@@ -88,6 +88,6 @@ func TestARefusedEditShowsAToast(t *testing.T) {
 	tm := editFrame(t, goalPage, fake)
 	typeText(tm, "!")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Could not edit g1: refused"))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Could not edit A goal: refused"))
 	finishGoal(t, tm)
 }

@@ -42,7 +42,16 @@ func drain(m *Model, cmd tea.Cmd) {
 	if cmd == nil {
 		return
 	}
-	switch msg := cmd().(type) {
+	// A command that waits (a toast's timer) is not a result to deliver.
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	var got tea.Msg
+	select {
+	case got = <-done:
+	case <-time.After(300 * time.Millisecond):
+		return
+	}
+	switch msg := got.(type) {
 	case nil:
 	case tea.BatchMsg:
 		for _, c := range msg {
