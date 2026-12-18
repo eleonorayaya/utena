@@ -210,8 +210,9 @@
 - Names are `TestType_Behaviour`.
 - A table test whenever cases differ only in inputs and outputs.
 - Tests run in parallel by default (`t.Parallel()`).
-- Each test gets its own fresh database from one shared test-database helper. Per-package setup returns a harness struct.
-- The suite runs once per supported database; `task test` runs them all.
+- A test gets a database only when it tests SQL: a store, a migration, a query. It gets its own fresh database from one shared test-database helper, and per-package setup returns a harness struct. Why: a migrated database per test is the suite's cost, and logic that does not depend on SQL does not need one.
+- `task test` is the fast suite and needs no database: a test that asks for a database skips when `UTENA_TEST_DATABASE` is unset. Only the db suite runs once per supported database (`task test:db`, `task test:db:postgres`), and the integration suite (`internal/e2e` and `cmd/utena`, `task test:integration`) runs once, on SQLite. Why: running everything on both databases doubled the time to prove the same logic.
+- Put a test in the cheapest suite that can prove it: fast, then db, then integration.
 - Every interface has a hand-written fake that can inject errors and record calls.
 - Async work is awaited with `Eventually`, or driven directly through the fake clock and worker system. Never bare sleeps.
 - Shared test helpers live in one test-support package, not copied between packages.
@@ -229,9 +230,9 @@
 ## Tooling
 
 - Task is the only way to build, run, test, format and lint. Nobody runs `go` directly.
-- `task test` runs with the race detector.
+- `task test` runs with the race detector until a measured saving says otherwise; CI always runs it.
 - `task fmt` and `task lint` both run through golangci-lint.
-- CI runs on PRs into `next`: `task lint` (which also checks formatting), `task test:sqlite`, `task test:postgres`, `task build` with `CGO_ENABLED=0`, a start-and-health check of the server on each database, and a build-and-health check of the image. Run by hand only what CI can't: checks specific to a task (such as greps), the private-name scan, and anything needing a real Rex, agent or OIDC provider.
+- CI runs on PRs into `next`: `task lint` (which also checks formatting), `task test` (fast), `task test:db` on SQLite, `task test:db:postgres`, `task test:integration` and `task build` with `CGO_ENABLED=0`, a start-and-health check of the server on each database, and a build-and-health check of the image. Run by hand only what CI can't: checks specific to a task (such as greps), the private-name scan, and anything needing a real Rex, agent or OIDC provider.
 - `task install` builds and installs `utena-server` and `utena`.
 - Dependency versions are pinned. Tools such as golangci-lint are pinned with `go tool` in a separate `tools/go.mod`, so their dependencies stay out of the main module, and are never installed globally.
 - No per-package `CLAUDE.md` files. The root `CLAUDE.md` and this doc are the guidance.

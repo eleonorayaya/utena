@@ -41,6 +41,23 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      # Same pin as the Dockerfile; change both together
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+
+      - run: task test
+
+  test-db:
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -58,8 +75,46 @@ jobs:
       # Same pin as the Dockerfile; change both together
       - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
-      # On postgres this starts the container through postgres:up
-      - run: task test:${{ matrix.database }}
+      - run: task test:db${{ matrix.database == 'postgres' && ':postgres' || '' }}
+
+  test-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      # Same pin as the Dockerfile; change both together
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+
+      - run: task test:integration
+
+  server-check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      # Same pin as the Dockerfile; change both together
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+
+      - if: matrix.database == 'postgres'
+        run: task postgres:up
 
       - run: task build
         env:

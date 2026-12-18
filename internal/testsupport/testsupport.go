@@ -85,11 +85,14 @@ func ParseTestDatabase(value string) (database.Dialect, error) {
 	case string(database.Postgres):
 		return database.Postgres, nil
 	}
-	return "", fmt.Errorf("%s must be sqlite or postgres, got %q; run the tests with task test", EnvDatabase, value)
+	return "", fmt.Errorf("%s must be sqlite or postgres, got %q; run the tests with task test:db, task test:db:postgres or task test:integration", EnvDatabase, value)
 }
 
 func runDialect(t testing.TB) database.Dialect {
 	t.Helper()
+	if os.Getenv(EnvDatabase) == "" {
+		t.Skip("needs a database; run it with task test:db, task test:db:postgres or task test:integration")
+	}
 	d, err := ParseTestDatabase(os.Getenv(EnvDatabase))
 	require.NoError(t, err)
 	return d
@@ -101,7 +104,7 @@ func NewDatabaseURL(t testing.TB) string {
 		return filepath.Join(t.TempDir(), "record.db")
 	}
 	admin := os.Getenv(EnvDatabaseURL)
-	require.NotEmpty(t, admin, "%s must be set; run the tests with task test", EnvDatabaseURL)
+	require.NotEmpty(t, admin, "%s must be set; run the tests with task test:db:postgres", EnvDatabaseURL)
 
 	b := make([]byte, 8)
 	_, err := rand.Read(b)
@@ -322,7 +325,7 @@ func (f *Forwarder) pipe(from, to net.Conn) {
 func PostgresConnections(t testing.TB, databaseURL string) int {
 	t.Helper()
 	admin := os.Getenv(EnvDatabaseURL)
-	require.NotEmpty(t, admin, "%s must be set; run the tests with task test", EnvDatabaseURL)
+	require.NotEmpty(t, admin, "%s must be set; run the tests with task test:db:postgres", EnvDatabaseURL)
 	u, err := url.Parse(databaseURL)
 	require.NoError(t, err)
 	conn, err := sql.Open("pgx", admin)
