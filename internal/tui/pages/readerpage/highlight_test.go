@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -100,26 +101,44 @@ func TestMarkdownStyleFollowsTheThemeRoles(t *testing.T) {
 	}
 }
 
-func TestFencesInListsAndQuotesHighlight(t *testing.T) {
+func TestFencesHighlightWhereverTheySit(t *testing.T) {
 	th := theme.New(config.Theme{}, false, false)
-	for name, body := range map[string]string{
-		"braces":   "```{.go}\npackage main\n```\n",
-		"list":     "- item\n\n  ```go\n  package main\n  ```\n",
-		"quote":    "> ```go\n> package main\n> ```\n",
-		"numbered": "1. item\n\n   ```go\n   package main\n   ```\n",
+	const after = "\n\n**after**\n"
+	for name, tc := range map[string]struct {
+		body      string
+		highlight bool
+		shows     []string
+	}{
+		"braces":              {"```{.go}\npackage main\n```" + after, true, nil},
+		"list":                {"- item\n\n  ```go\n  package main\n  ```" + after, true, nil},
+		"numbered":            {"1. item\n\n   ```go\n   package main\n   ```" + after, true, nil},
+		"quote":               {"> ```go\n> package main\n> ```" + after, true, nil},
+		"quote in list":       {"- item\n\n  > ```go\n  > package main\n  > ```" + after, true, nil},
+		"tildes":              {"~~~go\npackage main\n~~~" + after, true, nil},
+		"longer closing":      {"```go\npackage main\n`````" + after, true, nil},
+		"unclosed":            {"```go\npackage main\n", true, nil},
+		"unclosed no lang":    {"```\nfunc main() {}\n", false, []string{"func main"}},
+		"indented fence line": {"```md\n    ```\n```" + after + "\n```go\npackage main\n```\n", true, nil},
+		"indented opener":     {"   ```go\npackage main\n      ```\nstill code\n   ```" + after, true, []string{"still code"}},
+		"marker line opener":  {"- ```go\n  package main\n  - ```\n  still code\n  ```" + after, true, []string{"still code"}},
+		"quote opener":        {"> ```go\n> package main\n> > ```\n> still code\n> ```" + after, true, []string{"still code"}},
+		"no language in list": {"- item\n\n  ```\n  package main\n  ```" + after, false, nil},
+		"unknown language":    {"~~~nosuchlang\npackage main\n~~~" + after, false, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Contains(t, shown(t, th, body), sgr(th, theme.RoleMark))
+			raw := shown(t, th, tc.body)
+			assert.Equal(t, tc.highlight, strings.Contains(raw, sgr(th, theme.RoleMark)))
+			got := ansi.Strip(raw)
+			assert.NotContains(t, got, "text\n")
+			assert.NotContains(t, got, "```text")
+			assert.NotContains(t, got, "~~~text")
+			for _, s := range tc.shows {
+				assert.Contains(t, got, s)
+			}
+			if strings.Contains(tc.body, "**after**") {
+				assert.Contains(t, got, "after")
+				assert.NotContains(t, got, "**after**", "the text after the block is a paragraph")
+			}
 		})
 	}
-	got := shown(t, th, "- item\n\n  ```\n  package main\n  ```\n")
-	assert.NotContains(t, got, sgr(th, theme.RoleMark))
-}
-
-func TestIndentedFenceInsideACodeBlockDoesNotCloseIt(t *testing.T) {
-	th := theme.New(config.Theme{}, false, false)
-	got := shown(t, th, "```md\n    ```\n```\n\nafter the block `inline`\n\n```go\npackage main\n```\n")
-	assert.Contains(t, got, sgr(th, theme.RoleMark), "the later go fence still highlights")
-	assert.Contains(t, got, "after the block")
-	assert.Contains(t, got, sgr(th, theme.RoleCode)+";48", "text after the block is a paragraph with inline code")
 }

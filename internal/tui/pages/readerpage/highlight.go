@@ -7,6 +7,9 @@ import (
 	"charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
 	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -101,71 +104,50 @@ func styleConfig(t *theme.Theme) ansi.StyleConfig {
 	return cfg
 }
 
-// plainUnknown rewrites the opening fence of every code block, in lists and block quotes too, to its trimmed
-// language, or to "text" when the language is missing or has no lexer, so glamour does not guess a language
-// from the code and the block stays plain.
+// plainUnknown rewrites the info string of every fenced code block to its language trimmed of braces and dots, or to
+// "text" when the language is missing or has no lexer, so glamour does not guess a language from the code and the
+// block stays plain. The blocks come from goldmark's parse of the document, wherever they sit, and only their info
+// strings change.
 func plainUnknown(md string) string {
-	lines := strings.Split(md, "\n")
-	var mark byte
-	var size, openLead, openIndent int
-	for i, line := range lines {
-		lead := containerPrefix(line)
-		if mark != 0 && openLead == 0 {
-			lead = 0
+	src := []byte(md)
+	type edit struct {
+		at, end int
+		lang    string
+	}
+	var edits []edit
+	doc := goldmark.DefaultParser().Parse(text.NewReader(src))
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		fence, ok := n.(*ast.FencedCodeBlock)
+		if !entering || !ok {
+			return ast.WalkContinue, nil
 		}
-		indent := len(line[lead:]) - len(strings.TrimLeft(line[lead:], " "))
-		body := line[lead+indent:]
-		if len(body) < 3 || (body[0] != '`' && body[0] != '~') {
-			continue
+		lang := ""
+		if fence.Info != nil {
+			lang, _, _ = strings.Cut(string(fence.Info.Segment.Value(src)), " ")
+			lang = strings.Trim(lang, "{}.")
 		}
-		n := len(body) - len(strings.TrimLeft(body, string(body[0])))
-		if n < 3 {
-			continue
-		}
-		rest := strings.TrimSpace(body[n:])
-		if mark != 0 {
-			if body[0] == mark && n >= size && rest == "" && indent <= openIndent+3 {
-				mark = 0
-			}
-			continue
-		}
-		if body[0] == '`' && strings.Contains(rest, "`") {
-			continue
-		}
-		mark, size, openLead, openIndent = body[0], n, lead, indent
-		lang, _, _ := strings.Cut(rest, " ")
-		lang = strings.Trim(lang, "{}.")
 		if lang == "" || lexers.Get(lang) == nil {
 			lang = plainLanguage
 		}
-		lines[i] = line[:lead+indent+n] + lang
-	}
-	return strings.Join(lines, "\n")
-}
-
-// containerPrefix is the length of the block quote markers and list markers that open a line.
-func containerPrefix(line string) int {
-	i := 0
-	for {
-		j := i
-		for j < len(line) && line[j] == ' ' {
-			j++
-		}
 		switch {
-		case j < len(line) && line[j] == '>':
-			i = j + 1
-		case j+1 < len(line) && strings.IndexByte("-*+", line[j]) >= 0 && line[j+1] == ' ':
-			i = j + 2
-		default:
-			k := j
-			for k < len(line) && line[k] >= '0' && line[k] <= '9' {
-				k++
+		case fence.Info != nil:
+			edits = append(edits, edit{fence.Info.Segment.Start, fence.Info.Segment.Stop, lang})
+		case fence.Lines().Len() > 0:
+			end := fence.Lines().At(0).Start
+			for end > 0 && src[end-1] != '\n' {
+				end--
 			}
-			if k > j && k+1 < len(line) && (line[k] == '.' || line[k] == ')') && line[k+1] == ' ' {
-				i = k + 2
-				continue
+			end--
+			if end > 0 && src[end-1] == '\r' {
+				end--
 			}
-			return i
+			edits = append(edits, edit{end, end, lang})
 		}
+		return ast.WalkContinue, nil
+	})
+	for i := len(edits) - 1; i >= 0; i-- {
+		e := edits[i]
+		src = append(src[:e.at:e.at], append([]byte(e.lang), src[e.end:]...)...)
 	}
+	return string(src)
 }
