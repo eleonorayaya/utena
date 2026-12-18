@@ -36,8 +36,11 @@ type Page struct {
 	height  int
 	sel     int // the selected file, counted over the files of all repos
 	view    viewport.Model
-	hunks   []int // the row of the viewport each hunk of the selected file starts at
-	bracket rune  // "[" or "]" typed and waiting for its f or c, else 0
+	path    string   // the selected file's path, which names its lexer
+	laid    []drow   // the rows of the selected file
+	drawn   []string // laid[i] drawn, once it has been in view; "" before
+	hunks   []int    // the row of the viewport each hunk of the selected file starts at
+	bracket rune     // "[" or "]" typed and waiting for its f or c, else 0
 }
 
 // New is the page of the diff of the item with this ID; it reads d and draws with t.
@@ -60,7 +63,14 @@ func (p *Page) Init() tea.Cmd { return p.fetch() }
 
 func (p *Page) Focused() bool { return false }
 
+// Update applies the message, then draws the rows now in view, so View only reads.
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	page, cmd := p.update(msg)
+	p.drawVisible()
+	return page, cmd
+}
+
+func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
@@ -166,7 +176,9 @@ func (p *Page) move(d int) {
 func (p *Page) fill() {
 	p.view.SetWidth(p.width)
 	p.view.SetHeight(max(p.height-len(p.top()), 1))
-	p.view.SetContent(p.rows())
+	p.laid = p.rows()
+	p.drawn = make([]string, len(p.laid))
+	p.view.SetContentLines(p.drawn)
 	p.view.GotoTop()
 }
 
@@ -257,60 +269,88 @@ func tint(t *theme.Theme, r theme.Role) color.Color {
 	return color.RGBA{mix(ar, br), mix(ag, bg), mix(ab, bb), 255}
 }
 
+// drow is one row of the viewport, laid out but not yet drawn: only the rows in view are lexed and styled.
+type drow struct {
+	raw    string // the row as it is drawn, for a header or a message; empty for a line of code
+	kind   diff.Kind
+	gutter string
+	sign   string
+	text   string // what this row shows of the line
+	line   string // the whole line, tabs expanded, which the lexer needs to see
+	off    int    // the runes of line before text
+}
+
 // rows lays the hunks of the selected file out as the rows of the viewport and notes the row each hunk starts at.
-// A header, a line and its wrapped rest are cut into rows at the width, so nothing is lost off the right edge. An
-// added or removed line is drawn on a tinted band across the width.
-func (p *Page) rows() string {
+// A header, a line and its wrapped rest are cut into rows at the width, so nothing is lost off the right edge.
+func (p *Page) rows() []drow {
 	p.hunks = nil
 	files := p.files()
 	if p.sel >= len(files) {
-		return ""
+		return nil
 	}
 	f := files[p.sel].file
 	t := p.theme
+	p.path = f.Path
 	if f.Binary {
-		return t.Fg(theme.RoleTextMuted).Render("Binary file.")
+		return []drow{{raw: t.Fg(theme.RoleTextMuted).Render("Binary file.")}}
 	}
 	w := max(p.width-gutterWidth-1, 1)
-	var out []string
+	var out []drow
 	for _, h := range f.Hunks {
 		p.hunks = append(p.hunks, len(out))
 		for _, r := range wrap(h.Header, p.width) {
-			out = append(out, t.Fg(theme.RoleTextMuted).Render(r))
+			out = append(out, drow{raw: t.Fg(theme.RoleTextMuted).Render(r)})
 		}
 		for _, l := range h.Lines {
-			sign, role, band := " ", theme.RoleText, lipgloss.NewStyle()
+			sign := " "
 			switch l.Kind {
 			case diff.Add:
-				sign, role = "+", theme.RoleAdded
+				sign = "+"
 			case diff.Del:
-				sign, role = "-", theme.RoleRemoved
-			}
-			if c := tint(t, role); c != nil && l.Kind != diff.Context {
-				band = band.Background(c)
+				sign = "-"
 			}
 			gutter := fmt.Sprintf("%4s %4s ", num(l.Old), num(l.New))
 			text := strings.ReplaceAll(l.Text, "\t", "    ")
-			spans := highlight.Line(f.Path, text)
+			off := 0
 			for i, r := range wrap(text, w) {
-				var cut []highlight.Span
-				cut, spans = take(spans, utf8.RuneCountInString(r))
 				g, sg := gutter, sign
 				if i > 0 {
 					g, sg = strings.Repeat(" ", gutterWidth), "↪"
 				}
-				row := band.Foreground(t.Color(theme.RoleTextFaint)).Render(g) + band.Foreground(t.Color(role)).Render(sg) + code(t, band, cut)
-				if t.Plain() {
-					row = g + sg + r
-				}
-				if l.Kind != diff.Context && !t.Plain() {
-					row += band.Render(strings.Repeat(" ", max(p.width-ansi.StringWidth(g+sg+r), 0)))
-				}
-				out = append(out, row)
+				out = append(out, drow{kind: l.Kind, gutter: g, sign: sg, text: r, line: text, off: off})
+				off += utf8.RuneCountInString(r)
 			}
 		}
 	}
-	return strings.Join(out, "\n")
+	return out
+}
+
+// draw is row i drawn: a line of code on its band, with the highlighting over the tint.
+func (p *Page) draw(r drow) string {
+	if r.raw != "" {
+		return r.raw
+	}
+	t := p.theme
+	if t.Plain() {
+		return r.gutter + r.sign + r.text
+	}
+	role, band := theme.RoleText, lipgloss.NewStyle()
+	switch r.kind {
+	case diff.Add:
+		role = theme.RoleAdded
+	case diff.Del:
+		role = theme.RoleRemoved
+	}
+	if c := tint(t, role); c != nil && r.kind != diff.Context {
+		band = band.Background(c)
+	}
+	_, rest := take(highlight.Line(p.path, r.line), r.off)
+	cut, _ := take(rest, utf8.RuneCountInString(r.text))
+	row := band.Foreground(t.Color(theme.RoleTextFaint)).Render(r.gutter) + band.Foreground(t.Color(role)).Render(r.sign) + code(t, band, cut)
+	if r.kind != diff.Context {
+		row += band.Render(strings.Repeat(" ", max(p.width-ansi.StringWidth(r.gutter+r.sign+r.text), 0)))
+	}
+	return row
 }
 
 // code draws spans on the band, each in the colour of its role: the highlighting sits over the tint.
@@ -350,6 +390,24 @@ func num(n int) string {
 	return strconv.Itoa(n)
 }
 
+// drawVisible draws the rows in view that are not drawn yet.
+func (p *Page) drawVisible() {
+	top := p.view.YOffset()
+	for n := top; n < min(top+p.view.Height(), len(p.laid)); n++ {
+		if p.drawn[n] == "" {
+			p.drawn[n] = p.draw(p.laid[n])
+		}
+	}
+}
+
+// View is the list and the rows in view as Update drew them; it changes nothing.
 func (p *Page) View() string {
-	return strings.Join(append(p.top(), p.view.View()), "\n")
+	top := p.view.YOffset()
+	lines := make([]string, p.view.Height())
+	for i := range lines {
+		if n := top + i; n < len(p.laid) {
+			lines[i] = p.drawn[n]
+		}
+	}
+	return strings.Join(append(p.top(), lines...), "\n")
 }
