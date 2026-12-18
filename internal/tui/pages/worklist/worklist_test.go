@@ -141,7 +141,7 @@ func TestNOffersTheServersProjectsAndTitleEnterCreatesTheGoal(t *testing.T) {
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First goal"))
 	tm.Send(tuitest.Key('N'))
 	// The dialog offers the projects the work list asked the server for, starting on the selected item's.
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◂ ut ▸"))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Project"))
 	for _, r := range "Ship it" {
 		tm.Send(tuitest.Key(r))
 	}

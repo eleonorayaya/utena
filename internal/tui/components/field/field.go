@@ -3,8 +3,11 @@
 package field
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -30,17 +33,35 @@ type Options struct {
 	Validate func(string) error // refuses a value; nil accepts all
 }
 
-// prompt is the bar before the text; promptWidth is its width.
+// indent is the margin of a value, where the bar of the focused field stands; bar is that bar.
 const (
-	prompt      = "▌ "
-	promptWidth = 2
+	indent = "  "
+	bar    = "▎"
 )
 
 // base is what both kinds share.
 type base struct {
-	opts Options
-	t    *theme.Theme
-	err  error
+	opts    Options
+	t       *theme.Theme
+	err     error
+	focused bool
+	width   int
+}
+
+// band puts the focused field's background band under s; an unfocused field or a plain theme has none.
+func (b *base) band(s lipgloss.Style) lipgloss.Style {
+	if !b.focused {
+		return s
+	}
+	return b.raised(s)
+}
+
+// raised is s on the raised background; a plain theme has none.
+func (b *base) raised(s lipgloss.Style) lipgloss.Style {
+	if b.t.Plain() {
+		return s
+	}
+	return s.Background(b.t.Color(theme.RoleBgRaised))
 }
 
 func (b *base) Name() string { return b.opts.Name }
@@ -54,11 +75,23 @@ func (b *base) check(value string) bool {
 	return b.err == nil
 }
 
-// view is the label, the drawn input and the error, one under the other.
-func (b *base) view(input string) string {
-	lines := []string{b.t.Fg(theme.RoleTextSecondary).Render(b.opts.Label), input}
-	if b.err != nil {
-		lines = append(lines, b.t.Fg(theme.RoleError).Render(b.err.Error()))
+// view is the label on its own line, the value lines under it and the error under them. A value line starts with
+// the margin, or with the brand bar while the field is focused, and a focused field's lines are padded to the
+// width so the band runs across it.
+func (b *base) view(value string) string {
+	lines := []string{b.t.Fg(theme.RoleTextMuted).Render(b.opts.Label)}
+	margin := indent
+	if b.focused {
+		margin = b.band(b.t.Fg(theme.RoleBrand)).Render(bar) + b.band(lipgloss.NewStyle()).Render(" ")
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+	for _, l := range strings.Split(value, "\n") {
+		if pad := b.width - ansi.StringWidth(l) - len(indent); b.focused && pad > 0 {
+			l += b.band(lipgloss.NewStyle()).Render(strings.Repeat(" ", pad))
+		}
+		lines = append(lines, margin+l)
+	}
+	if b.err != nil {
+		lines = append(lines, indent+b.t.Fg(theme.RoleError).Render(b.err.Error()))
+	}
+	return strings.Join(lines, "\n")
 }

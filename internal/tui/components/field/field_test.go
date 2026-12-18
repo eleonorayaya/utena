@@ -33,8 +33,26 @@ func TestTypingFillsTheFocusedFieldUnderItsLabel(t *testing.T) {
 		typed(f, "abc")
 		assert.Equal(t, "abc", f.Value())
 		assert.Contains(t, ansi.Strip(f.View()), "Reason")
-		assert.Contains(t, ansi.Strip(f.View()), "▌ abc")
+		assert.Contains(t, ansi.Strip(f.View()), "▎ abc")
 	}
+}
+
+func TestAFieldIsTheLabelThenTheValueIndentedAndOnlyTheFocusedOneHasTheBar(t *testing.T) {
+	for _, kind := range kinds {
+		f := kind(tuitest.PlainTheme(), field.Options{Label: "Reason", Initial: "abc"})
+		lines := strings.Split(ansi.Strip(f.View()), "\n")
+		assert.Equal(t, "Reason", lines[0])
+		assert.Equal(t, "  abc", strings.TrimRight(lines[1], " "))
+		f.Focus()
+		assert.Equal(t, "▎ abc", strings.TrimRight(strings.Split(ansi.Strip(f.View()), "\n")[1], " "))
+	}
+}
+
+func TestAChoiceShowsPlainTextAndArrowsOnlyWhileFocused(t *testing.T) {
+	f := field.NewChoice(tuitest.PlainTheme(), field.Options{Label: "Project"}, []string{"a", "b"})
+	assert.Equal(t, "Project\n  a", ansi.Strip(f.View()))
+	f.Focus()
+	assert.Equal(t, "Project\n▎ ◂ a ▸", ansi.Strip(f.View()))
 }
 
 func TestABlurredFieldTakesNoKeys(t *testing.T) {
@@ -118,10 +136,9 @@ func TestTheFieldDrawsWithTheThemeRoles(t *testing.T) {
 		f.Focus()
 		f.Check()
 		got := f.View()
-		textStart := strings.TrimSuffix(th.Fg(theme.RoleText).Render("x"), "x\x1b[m")
-		assert.Contains(t, got, th.Fg(theme.RoleTextSecondary).Render("Reason"), "label")
-		assert.Contains(t, got, th.Fg(theme.RoleBrand).Render("▌ "), "prompt")
-		assert.Contains(t, got, textStart+"abc", "text")
+		assert.Contains(t, got, th.Fg(theme.RoleTextMuted).Render("Reason"), "label")
+		assert.Contains(t, got, th.Fg(theme.RoleBrand).Background(th.Color(theme.RoleBgRaised)).Render("▎"), "bar")
+		assert.Contains(t, got, "abc", "text")
 		assert.Contains(t, got, th.Fg(theme.RoleCursor).Reverse(true).Render(" "), "cursor")
 		assert.Contains(t, got, th.Fg(theme.RoleError).Render("no"), "error")
 	}

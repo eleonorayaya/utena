@@ -13,7 +13,6 @@ type Choice struct {
 	base
 	choices []string
 	at      int
-	focused bool
 }
 
 // NewChoice is a field over choices (none is allowed: its value is then "", for Validate to refuse), starting on o.Initial or else the first.
@@ -28,11 +27,11 @@ func (f *Choice) Value() string {
 	return f.choices[f.at]
 }
 
-func (f *Choice) Focus()           { f.focused = true }
-func (f *Choice) Blur()            { f.focused = false }
-func (f *Choice) EnterSends() bool { return true }
-func (f *Choice) SetWidth(int)     {}
-func (f *Choice) Check() bool      { return f.check(f.Value()) }
+func (f *Choice) Focus()             { f.focused = true }
+func (f *Choice) Blur()              { f.focused = false }
+func (f *Choice) SetWidth(width int) { f.width = width }
+func (f *Choice) EnterSends() bool   { return true }
+func (f *Choice) Check() bool        { return f.check(f.Value()) }
 
 func (f *Choice) Update(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok && f.focused && len(f.choices) > 1 {
@@ -47,16 +46,12 @@ func (f *Choice) Update(msg tea.Msg) tea.Cmd {
 }
 
 func (f *Choice) View() string {
-	role := theme.RoleTextFaint
-	if f.focused {
-		role = theme.RoleBrand
-	}
 	text := f.Value()
 	if text == "" {
 		text = "none"
 	}
-	if len(f.choices) > 1 {
+	if f.focused && len(f.choices) > 1 {
 		text = "◂ " + text + " ▸"
 	}
-	return f.view(f.t.Fg(role).Render(prompt) + f.t.Fg(theme.RoleText).Render(text))
+	return f.view(f.band(f.t.Fg(theme.RoleText)).Render(text))
 }

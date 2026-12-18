@@ -3,7 +3,10 @@ package dialog_test
 import (
 	"testing"
 
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -54,6 +57,12 @@ func TestSendingClosesTheDialogAndSendsTheValues(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Contains(t, got, common.CloseOverlayMsg{})
 	assert.Contains(t, got, sent{"ab"})
+}
+
+func TestTheViewIsTitleFieldsAndTheRowOfKeysWithTheFirstFilled(t *testing.T) {
+	f := form.New("t", field.NewInput(tuitest.PlainTheme(), field.Options{Name: "title", Label: "Title"}))
+	got := ansi.Strip(dialog.New("New", f, nil).View(tuitest.PlainTheme()))
+	assert.Equal(t, "New\n\nTitle\n▎ \n\n enter  send    esc cancel", strings.ReplaceAll(got, " \n", "\n"), got)
 }
 
 func TestCancellingOnlyClosesTheDialog(t *testing.T) {

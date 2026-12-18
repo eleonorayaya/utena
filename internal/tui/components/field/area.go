@@ -17,25 +17,29 @@ type Area struct {
 func NewArea(t *theme.Theme, o Options) *Area {
 	f := &Area{base: base{opts: o, t: t}, in: textarea.New()}
 	f.in.ShowLineNumbers = false
-	f.in.Prompt = prompt
+	f.in.Prompt = ""
 	f.in.SetHeight(4)
 	text := t.Fg(theme.RoleText)
+	raised := f.raised(text)
 	f.in.SetStyles(textarea.Styles{
-		Focused: textarea.StyleState{Text: text, CursorLine: text, Prompt: t.Fg(theme.RoleBrand), Placeholder: t.Fg(theme.RoleTextFaint)},
-		Blurred: textarea.StyleState{Text: text, Prompt: t.Fg(theme.RoleTextFaint), Placeholder: t.Fg(theme.RoleTextFaint)},
+		Focused: textarea.StyleState{Base: raised, Text: raised, CursorLine: raised, EndOfBuffer: raised, Placeholder: f.raised(t.Fg(theme.RoleTextFaint))},
+		Blurred: textarea.StyleState{Text: text, Placeholder: t.Fg(theme.RoleTextFaint)},
 		Cursor:  textarea.CursorStyle{Color: t.Color(theme.RoleCursor), Shape: tea.CursorBlock},
 	})
 	f.in.SetValue(o.Initial)
 	return f
 }
 
-func (f *Area) Value() string      { return f.in.Value() }
-func (f *Area) Focus()             { f.in.Focus() }
-func (f *Area) Blur()              { f.in.Blur() }
-func (f *Area) EnterSends() bool   { return false }
-func (f *Area) Check() bool        { return f.check(f.Value()) }
-func (f *Area) View() string       { return f.view(f.in.View()) }
-func (f *Area) SetWidth(width int) { f.in.SetWidth(width) }
+func (f *Area) Value() string    { return f.in.Value() }
+func (f *Area) Focus()           { f.focused = true; f.in.Focus() }
+func (f *Area) Blur()            { f.focused = false; f.in.Blur() }
+func (f *Area) EnterSends() bool { return false }
+func (f *Area) Check() bool      { return f.check(f.Value()) }
+func (f *Area) View() string     { return f.view(f.in.View()) }
+func (f *Area) SetWidth(width int) {
+	f.width = width
+	f.in.SetWidth(max(width-len(indent), 1))
+}
 
 func (f *Area) Update(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd

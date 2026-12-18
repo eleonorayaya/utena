@@ -3,6 +3,8 @@
 package dialog
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
@@ -42,7 +44,17 @@ func (m Model) Update(msg tea.Msg) (common.Overlay, tea.Cmd) {
 	return m, cmd
 }
 
-// View draws the title and the form.
+// View draws the title, the form and under it the row of the form's keys: the first (send) as the filled
+// primary action, the others as the key in muted text and then the label.
 func (m Model) View(t *theme.Theme) string {
-	return t.Bold(theme.RoleTextStrong).Render(m.Title) + "\n\n" + m.form.View()
+	var actions []string
+	for i, b := range m.form.Keys().ShortHelp() {
+		h := b.Help()
+		if i == 0 {
+			actions = append(actions, t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+h.Key+"  "+h.Desc+" "))
+			continue
+		}
+		actions = append(actions, t.Fg(theme.RoleTextMuted).Render(h.Key)+" "+t.Fg(theme.RoleText).Render(h.Desc))
+	}
+	return t.Bold(theme.RoleTextStrong).Render(m.Title) + "\n\n" + m.form.View() + "\n\n" + strings.Join(actions, "   ")
 }
