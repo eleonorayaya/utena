@@ -13,11 +13,26 @@ import (
 
 const closed = "closed"
 
-// Order puts every task after the tasks it waits on; tasks of the same depth keep the given order.
+// Order puts every task after the tasks it waits on. Tasks with nothing to wait on go closed, in_progress, blocked,
+// then the rest; all other ties keep the given order.
 func Order(tasks []api.WorkItem) []api.WorkItem {
 	out := slices.Clone(tasks)
-	slices.SortStableFunc(out, func(a, b api.WorkItem) int { return depth(tasks, a, nil) - depth(tasks, b, nil) })
+	slices.SortStableFunc(out, func(a, b api.WorkItem) int {
+		da, db := depth(tasks, a, nil), depth(tasks, b, nil)
+		if da == 0 && db == 0 {
+			return rank(a.Status) - rank(b.Status)
+		}
+		return da - db
+	})
 	return out
+}
+
+// rank is where a status sorts among tasks with no dependencies.
+func rank(status string) int {
+	if i := slices.Index([]string{closed, "in_progress", "blocked"}, status); i >= 0 {
+		return i
+	}
+	return 3
 }
 
 func depth(tasks []api.WorkItem, t api.WorkItem, seen []string) int {
