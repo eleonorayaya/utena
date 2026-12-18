@@ -62,7 +62,7 @@ func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *te
 		"  ●     Build it\n"+
 		"  │\n"+
 		"  └─╮\n"+
-		"▌ ● │   Test it\n"+
+		"▍ ● │   Test it\n"+
 		"  │ │\n"+
 		"  └─┤\n"+
 		"    ○   Ship it\n"+
@@ -74,7 +74,7 @@ func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *te
 
 func selected(s string) string {
 	for _, l := range strings.Split(s, "\n") {
-		if strings.HasPrefix(l, "▌ ") {
+		if strings.HasPrefix(l, "▍ ") {
 			return l
 		}
 	}

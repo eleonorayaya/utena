@@ -14,6 +14,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	selrow "github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/format"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -520,16 +521,12 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 	goal[r.col[r.goal]] = cell{glyph: th.Fg(theme.RoleDone).Render("◇"), fill: " ", styled: true}
 	rows = append(rows, row{cells: goal, text: th.Bold(theme.RoleTextStrong).Render("Goal done")})
 
-	faint, brand := th.Fg(theme.RoleTextFaint), th.Fg(theme.RoleBrand)
+	faint := th.Fg(theme.RoleTextFaint)
 	cw := max(w-4-2*r.width, 0)
 	lines := make([]string, len(rows))
 	for i, rw := range rows {
 		var b strings.Builder
-		if rw.bar {
-			b.WriteString(brand.Render("▌") + " ")
-		} else {
-			b.WriteString("  ")
-		}
+		b.WriteString(selrow.Bar(th, rw.bar))
 		for _, x := range rw.cells {
 			if !x.styled && x.glyph != " " {
 				x.glyph = faint.Render(x.glyph)

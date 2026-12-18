@@ -17,6 +17,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/components/status"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
@@ -98,7 +99,14 @@ func (p *Page) blocks() (needs []block, all []block) {
 			progress = append(progress, block{id: g.ID, item: g, draw: func(sel bool) []string { return p.progressRow(g, kids[g.ID], sel) }})
 			continue
 		}
-		rest = append(rest, block{id: g.ID, item: g, draw: func(sel bool) []string { return []string{p.restRow(g, "", sel)} }})
+		// A blank line sets one goal, with its tasks, apart from the one before it.
+		gap := len(rest) > 0
+		rest = append(rest, block{id: g.ID, item: g, draw: func(sel bool) []string {
+			if gap {
+				return []string{"", p.restRow(g, "", sel)}
+			}
+			return []string{p.restRow(g, "", sel)}
+		}})
 		for _, task := range graph.Order(kids[g.ID]) {
 			if task.Status != "closed" && !waiting[task.ID] {
 				rest = append(rest, block{id: task.ID, item: task, draw: func(sel bool) []string { return []string{p.restRow(task, "  ", sel)} }})
@@ -110,7 +118,7 @@ func (p *Page) blocks() (needs []block, all []block) {
 		bs   []block
 	}{{"Needs you", needs}, {"In progress", progress}, {"Open goals", rest}} {
 		if len(s.bs) > 0 {
-			head := t.Bold(theme.RoleTextStrong).Render(s.name)
+			head := row.Section(t, s.name)
 			all = append(all, block{draw: func(bool) []string { return []string{head, ""} }})
 			all = append(all, s.bs...)
 		}
@@ -134,22 +142,12 @@ func age(it api.WorkItem) string {
 	return format.Age(time.Since(*it.UpdatedAt))
 }
 
-func (p *Page) bar(selected bool) string {
-	if selected {
-		return p.theme.Fg(theme.RoleBrand).Render("▍") + " "
-	}
-	return "  "
-}
-
 func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []string {
 	t := p.theme
-	title := t.Fg(theme.RoleTextStrong)
-	if sel {
-		title = t.Bold(theme.RoleTextStrong)
-	}
-	bar := p.bar(sel)
+	title := row.Title(t, sel, theme.RoleTextStrong)
+	bar := row.Bar(t, sel)
 	if p.marked[it.ID] {
-		bar = t.Fg(theme.RoleMark).Render("▍") + " "
+		bar = row.Marked(t)
 	}
 	left := bar + status.Needs.Glyph(t) + " " + title.Render(it.Title)
 	note := work.DoneReason(it)
@@ -172,17 +170,14 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 
 func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []string {
 	t := p.theme
-	title := t.Fg(theme.RoleText)
-	if sel {
-		title = t.Bold(theme.RoleTextStrong)
-	}
+	title := row.Title(t, sel, theme.RoleText)
 	closed := 0
 	for _, k := range tasks {
 		if k.Status == "closed" {
 			closed++
 		}
 	}
-	left := p.bar(sel) + status.Progress.Glyph(t) + " " + title.Render(g.Title)
+	left := row.Bar(t, sel) + status.Progress.Glyph(t) + " " + title.Render(g.Title)
 	count := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, len(tasks)))
 	lines := []string{layout.Spread(left, count, p.width)}
 	if task, ok := inProgress(tasks); ok {
@@ -204,17 +199,14 @@ func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []str
 
 func (p *Page) restRow(it api.WorkItem, indent string, sel bool) string {
 	t := p.theme
-	kind, text, title := status.Of(*p.work, it), it.Title, t.Fg(theme.RoleText)
+	kind, text, role := status.Of(*p.work, it), it.Title, theme.RoleText
 	switch {
 	case it.Status == "paused":
-		kind, text, title = status.Paused, text+" · paused", t.Fg(theme.RoleTextFaint)
+		kind, text, role = status.Paused, text+" · paused", theme.RoleTextFaint
 	case indent != "":
-		title = t.Fg(theme.RoleTextSecondary)
+		role = theme.RoleTextSecondary
 	}
-	if sel {
-		title = t.Bold(theme.RoleTextStrong)
-	}
-	return layout.Fit(p.bar(sel)+indent+kind.Glyph(t)+" "+title.Render(text), p.width)
+	return layout.Fit(row.Bar(t, sel)+indent+kind.Glyph(t)+" "+row.Title(t, sel, role).Render(text), p.width)
 }
 
 // cursor is the index of the selected item in ids; the first when the selected item is gone.
