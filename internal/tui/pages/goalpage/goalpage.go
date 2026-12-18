@@ -252,7 +252,7 @@ func (p *Page) body() string {
 		p.cardAt, p.cardTo = above, above
 		first := true
 		for i, l := range strings.Split(drawn, "\n") {
-			if strings.HasPrefix(ansi.Strip(l), "▌ ") {
+			if strings.HasPrefix(ansi.Strip(l), row.Mark) {
 				if first {
 					p.cardAt, first = above+i, false
 				}
