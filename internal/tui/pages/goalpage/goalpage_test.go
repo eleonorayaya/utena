@@ -1,6 +1,7 @@
 package goalpage_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -48,7 +49,7 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
 	var sent []tea.Msg
-	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 14, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 12}}, msgs...)...).(*tuitest.Host)
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 14, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 30}}, msgs...)...).(*tuitest.Host)
 	require.True(t, ok)
 	return ansi.Strip(got.Frame()), sent
 }
@@ -92,7 +93,7 @@ func awaitingPage() *goalpage.Page {
 	it[2].Done, it[2].Approver = true, "owner" // t2
 	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
 	p := goalpage.New("g1", &s, &agents.Store{}, "", tuitest.PlainTheme())
-	p.Update(tea.WindowSizeMsg{Width: 80, Height: 12})
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	return p
 }
 
@@ -135,7 +136,7 @@ func allDone() []api.WorkItem {
 func TestAGoalWithAllTasksDoneSaysSoAndDMarksItDone(t *testing.T) {
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: allDone()}})
 	p := goalpage.New("g1", &s, &agents.Store{}, "", tuitest.PlainTheme())
-	p.Update(tea.WindowSizeMsg{Width: 80})
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	assert.Contains(t, ansi.Strip(p.View()), "All 2 tasks done")
 	_, cmd := p.Update(tuitest.Key('d'))
 	require.NotNil(t, cmd)
@@ -150,7 +151,7 @@ func TestDDoesNothingWhileATaskIsOpen(t *testing.T) {
 
 func TestAGoalTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
 	got, _ := text(t, "gone")
-	assert.Equal(t, "No goal gone.", got)
+	assert.Equal(t, "No goal gone.", tuitest.Trimmed(got))
 }
 
 func pressA(t *testing.T, goal api.WorkItem) []tea.Msg {
@@ -180,7 +181,59 @@ func TestTheGoalPageSaysWhileAnAgentIsBeingStartedForIt(t *testing.T) {
 	a, _ := agents.New(tuitest.NewFakeAgents()).Create(agents.Request{Goal: "g1"})
 	for goal, want := range map[string]bool{"g1": true, "g2": false} {
 		p := goalpage.New(goal, &s, &a, "", tuitest.PlainTheme())
-		p.Update(tea.WindowSizeMsg{Width: 80})
+		p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 		assert.Equal(t, want, strings.Contains(ansi.Strip(p.View()), "Starting an agent"), goal)
 	}
+}
+
+func manyTasks(n int) []api.WorkItem {
+	out := []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "Big goal"}}
+	for i := 1; i <= n; i++ {
+		out = append(out, api.WorkItem{ID: fmt.Sprintf("t%d", i), Type: "task", Status: "open", Title: fmt.Sprintf("Task number %d", i), Parent: "g1"})
+	}
+	return out
+}
+
+func scrolled(t *testing.T, msgs ...tea.Msg) string {
+	t.Helper()
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: manyTasks(20)}})
+	var page common.Page = goalpage.New("g1", &s, &agents.Store{}, "", tuitest.PlainTheme())
+	h := &tuitest.Host{
+		Theme: tuitest.PlainTheme(),
+		OnMsg: func(msg tea.Msg) tea.Cmd { page, _ = page.Update(msg); return nil },
+		Draw:  func(*theme.Theme) string { return page.View() },
+	}
+	got, ok := tuitest.Run(t, h, 60, 10, append([]tea.Msg{tea.WindowSizeMsg{Width: 60, Height: 8}}, msgs...)...).(*tuitest.Host)
+	require.True(t, ok)
+	return ansi.Strip(got.Frame())
+}
+
+func TestJAndKKeepTheSelectedCardInViewOnATallGoal(t *testing.T) {
+	var keys []tea.Msg
+	for range 12 {
+		keys = append(keys, tuitest.Key('j'))
+	}
+	got := scrolled(t, keys...)
+	assert.Contains(t, selected(got), "Task number 13")
+	assert.NotContains(t, got, "Big goal")
+	keys = nil
+	for range 12 {
+		keys = append(keys, tuitest.Key('k'))
+	}
+	got = scrolled(t, append(append([]tea.Msg{}, keys...), keys...)...)
+	assert.Contains(t, got, "Big goal")
+	assert.Contains(t, selected(got), "Task number 1")
+}
+
+func TestPageKeysScrollTheGoalPage(t *testing.T) {
+	assert.Contains(t, scrolled(t), "Big goal")
+	for _, k := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}} {
+		got := scrolled(t, k)
+		assert.NotContains(t, got, "Big goal")
+		assert.Contains(t, got, "Task number")
+	}
+	got := scrolled(t, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	assert.Contains(t, got, "Big goal")
+	got = scrolled(t, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	assert.Contains(t, got, "Big goal")
 }

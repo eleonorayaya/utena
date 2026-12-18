@@ -165,7 +165,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pages[len(m.pages)-1] = p
 			return m, tea.Batch(cmd, pcmd)
 		}
-		return m, cmd
+		return m, tea.Batch(cmd, m.deliver(msg))
 	case agents.Listed, agents.Polled, agents.Created, agents.ScreenRead, agents.Answered:
 		var cmd tea.Cmd
 		*m.stores.Agents, cmd = m.stores.Agents.Update(msg)
@@ -181,14 +181,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			*m.stores.Work, wcmd = m.stores.Work.Refresh()
 			cmd = tea.Batch(cmd, wcmd)
 		}
-		return m, cmd
+		return m, tea.Batch(cmd, m.deliver(msg))
 	case agents.CreateMsg:
 		var cmd tea.Cmd
 		*m.stores.Agents, cmd = m.stores.Agents.Create(msg.Req)
 		if cmd == nil && m.stores.Agents.Creating() {
 			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Already starting an agent"})
 		}
-		return m, cmd
+		return m, tea.Batch(cmd, m.deliver(msg))
 	case agents.ReadMsg:
 		var cmd tea.Cmd
 		*m.stores.Agents, cmd = m.stores.Agents.Read(msg.Agent)
