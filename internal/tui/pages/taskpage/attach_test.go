@@ -38,7 +38,7 @@ func TestTheTaskListsItsAttachmentsAboveItsDescription(t *testing.T) {
 	page, f := withAttachments(t)
 	assert.Equal(t, []string{"list t2"}, f.Calls())
 	got := ansi.Strip(page.View())
-	assert.Regexp(t, "(?s)Attachments\n▸ plan.md +v2 of 2.*\n  notes.txt.*Description", got)
+	assert.Regexp(t, "(?s)Attachments *\n▸ plan.md +v2 of 2.*\n  notes.txt.*Description", got)
 }
 
 func TestEnterOpensTheSelectedAttachmentInTheReader(t *testing.T) {

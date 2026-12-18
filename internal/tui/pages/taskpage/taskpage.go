@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -36,13 +37,14 @@ type Page struct {
 	theme *theme.Theme
 	id    string
 	width int
-	sel   int         // the selected attachment
-	form  *form.Model // the send-back reason, while it is open
+	sel   int            // the selected attachment
+	form  *form.Model    // the send-back reason, while it is open
+	view  viewport.Model // the whole page, so the frame never cuts it
 }
 
 // New is the page of the task with this ID; it reads w and a, hands c to the readers it opens, and draws with t.
 func New(id string, w *work.Store, a *artifacts.Store, c *comments.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), id: id, work: w, art: a, cmts: c, theme: t}
+	return &Page{keys: defaultKeys(), view: viewport.New(), id: id, work: w, art: a, cmts: c, theme: t}
 }
 
 func (p *Page) Title() string { return "Task " + p.id }
@@ -61,6 +63,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	if len(p.attachments()) > 0 {
 		k = append([]key.Binding{p.keys.Open, p.keys.Down, p.keys.Up}, k...)
 	}
+	k = append(k, p.keys.PageUp, p.keys.PageDown)
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -74,6 +77,8 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
+		p.view.SetWidth(msg.Width)
+		p.view.SetHeight(max(msg.Height, 1))
 		if p.form != nil {
 			return p, p.form.Update(msg)
 		}
@@ -89,6 +94,18 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	case form.Cancelled:
 		p.form = nil
 		return p, nil
+	}
+	if k, ok := msg.(tea.KeyPressMsg); ok && p.form == nil { // with the form open every key goes to it
+		switch {
+		case key.Matches(k, p.keys.PageUp):
+			p.view.SetContent(p.body())
+			p.view.PageUp()
+			return p, nil
+		case key.Matches(k, p.keys.PageDown):
+			p.view.SetContent(p.body())
+			p.view.PageDown()
+			return p, nil
+		}
 	}
 	if p.form != nil {
 		return p, p.form.Update(msg)
@@ -128,6 +145,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 					}
 					return nil
 				}})).WithLabels("Send back", "Cancel")
+				p.view.GotoTop() // the form is under the title
 				return p, p.form.Update(tea.WindowSizeMsg{Width: p.width})
 			}
 		}
@@ -145,6 +163,11 @@ func (p *Page) awaitingMe() bool {
 }
 
 func (p *Page) View() string {
+	p.view.SetContent(p.body())
+	return p.view.View()
+}
+
+func (p *Page) body() string {
 	t := p.theme
 	muted := t.Fg(theme.RoleTextMuted)
 	var task, goal api.WorkItem
