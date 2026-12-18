@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -34,12 +35,16 @@ type Page struct {
 	sel    string
 	width  int
 	host   string
+	view   viewport.Model
+	follow bool
+	cardAt int
+	cardTo int
 }
 
 // New is the page of the goal with this ID; it reads w and a and draws with t. host is the host the new-agent form
 // starts with.
 func New(id string, w *work.Store, a *agents.Store, host string, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), id: id, work: w, agents: a, host: host, theme: t}
+	return &Page{keys: defaultKeys(), view: viewport.New(), follow: true, id: id, work: w, agents: a, host: host, theme: t}
 }
 
 func (p *Page) Title() string { return "Goal " + p.id }
@@ -52,7 +57,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.canStartAgent() {
 		k = append(k, p.keys.Agent)
 	}
-	k = append(k, p.keys.Back)
+	k = append(k, p.keys.PageUp, p.keys.PageDown, p.keys.Back)
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -97,13 +102,28 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case work.Created:
 		p.sel = msg.ID
+		p.follow = true
 	case work.Approved:
 		if msg.Err == nil {
 			p.sel = "" // the next task that needs the person
+			p.follow = true
 		}
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
+		p.view.SetWidth(msg.Width)
+		p.view.SetHeight(max(msg.Height, 1))
+		p.follow = true
 	case tea.KeyPressMsg:
+		switch {
+		case key.Matches(msg, p.keys.PageUp):
+			p.view.SetContent(p.body())
+			p.view.PageUp()
+			return p, nil
+		case key.Matches(msg, p.keys.PageDown):
+			p.view.SetContent(p.body())
+			p.view.PageDown()
+			return p, nil
+		}
 		if key.Matches(msg, p.keys.New) {
 			o := newtask.New(p.theme, p.id)
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
@@ -130,8 +150,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		switch {
 		case key.Matches(msg, p.keys.Down):
 			p.sel = tasks[min(i+1, len(tasks)-1)].ID
+			p.follow = true
 		case key.Matches(msg, p.keys.Up):
 			p.sel = tasks[max(i-1, 0)].ID
+			p.follow = true
 		case key.Matches(msg, p.keys.Open):
 			id := tasks[i].ID
 			return p, func() tea.Msg { return common.OpenMsg{Route: "task", ID: id} }
@@ -141,6 +163,21 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 }
 
 func (p *Page) View() string {
+	p.view.SetContent(p.body())
+	if h := p.view.Height(); p.follow && h > 0 {
+		p.follow = false
+		switch {
+		case p.cardAt < p.view.YOffset():
+			p.view.SetYOffset(p.cardAt)
+		case p.cardTo >= p.view.YOffset()+h:
+			p.view.SetYOffset(min(p.cardTo-h+1, p.cardAt))
+		}
+	}
+	return p.view.View()
+}
+
+func (p *Page) body() string {
+	p.cardAt, p.cardTo = 0, 0
 	t := p.theme
 	g, tasks, ok := p.goal()
 	if !ok {
@@ -169,7 +206,19 @@ func (p *Page) View() string {
 		out = append(out, t.Fg(theme.RoleTextMuted).Render("No tasks."))
 	}
 	if len(tasks) > 0 {
-		out = append(out, graph.Draw(t, tasks, tasks[p.cursor(tasks)].ID, p.width, func(id string) bool { return needsyou.Is(p.work, id) }))
+		drawn := graph.Draw(t, tasks, tasks[p.cursor(tasks)].ID, p.width, func(id string) bool { return needsyou.Is(p.work, id) })
+		above := strings.Count(strings.Join(out, "\n"), "\n") + 1
+		p.cardAt, p.cardTo = above, above
+		first := true
+		for i, l := range strings.Split(drawn, "\n") {
+			if strings.HasPrefix(ansi.Strip(l), "▌ ") {
+				if first {
+					p.cardAt, first = above+i, false
+				}
+				p.cardTo = above + i
+			}
+		}
+		out = append(out, drawn)
 	}
 	return strings.Join(out, "\n")
 }
