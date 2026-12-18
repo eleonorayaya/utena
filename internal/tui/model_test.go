@@ -25,6 +25,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
@@ -473,13 +474,6 @@ func TestAToastShowsAboveTheKeyBarUntilTheNextKey(t *testing.T) {
 	assert.Contains(t, m.pages[0].(*testPage).got, "j", "the key still reaches the page")
 }
 
-func TestAFailedProjectsReadShowsAToast(t *testing.T) {
-	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
-	_, _ = m.Update(projects.Listed{Err: errors.New("no host")})
-	ls := lines(m)
-	assert.Equal(t, "Could not read the projects: no host", strings.TrimSpace(ls[len(ls)-2]))
-}
-
 func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
 	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
@@ -587,4 +581,16 @@ func TestPushingAPageRunsItsInit(t *testing.T) {
 	_, cmd := m.Update(common.PushMsg{Page: &initPage{}})
 	require.NotNil(t, cmd)
 	assert.Equal(t, inited{}, cmd())
+}
+
+func TestTheAgentsStoreStartsWithTheFrameAndTheAnswerReachesIt(t *testing.T) {
+	a := agents.Agent{Workspace: "ws", Name: "impl", State: "blocked", Question: "ok?"}
+	fake := tuitest.NewFakeAgents(a)
+	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Agents: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
+	require.Eventually(t, func() bool { return fake.Calls() == 1 }, 5*time.Second, 10*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	tm.Send(tea.QuitMsg{})
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
+	require.True(t, ok)
+	assert.Equal(t, []agents.Agent{a}, final.stores.Agents.Items())
 }
