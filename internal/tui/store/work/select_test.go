@@ -42,6 +42,20 @@ func TestAwaitingMyApprovalIsDoneNotClosedAndMine(t *testing.T) {
 	assert.Equal(t, []string{"a1"}, ids, "not a2 (closed), a3 (another approver), a4 (not marked done) or a5 (a goal)")
 }
 
+func TestDoneReasonIsTheLastDoneNoteUnlessItWasSentBackAfter(t *testing.T) {
+	for name, c := range map[string]struct{ notes, want string }{
+		"done":                  {"Lead: hi\nDone by a.b: PR 1", "Done by a.b: PR 1"},
+		"done, sent back, done": {"Done by a.b: PR 1\nSent back by me: no\nDone by a.b: PR 2", "Done by a.b: PR 2"},
+		"sent back after":       {"Done by a.b: PR 1\nSent back by me: no", ""},
+		"the same reason twice": {"Done by a.b: PR 1\nSent back by me: no\nDone by a.b: PR 1", "Done by a.b: PR 1"},
+		"no reason given":       {"Lead: hi", ""},
+		"a later lead note":     {"Done by a.b: PR 1\nLead: please hurry", "Done by a.b: PR 1"},
+		"Done by inside a note": {"Lead: it was Done by a.b: PR 1", ""},
+	} {
+		assert.Equal(t, c.want, work.DoneReason(api.WorkItem{Notes: c.notes}), name)
+	}
+}
+
 func TestNothingAwaitsMeWhileIDoNotKnowWhoIAm(t *testing.T) {
 	s, _ := work.New(nil).Update(work.Listed{List: workList()})
 	assert.Empty(t, work.AwaitingMyApproval(s))

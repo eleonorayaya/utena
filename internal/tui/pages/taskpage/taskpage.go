@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
+	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
@@ -73,6 +74,11 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	case form.Submitted:
 		p.form = nil
 		return p, func() tea.Msg { return work.SendBackMsg{ID: p.id, Reason: strings.TrimSpace(msg.Values["reason"])} }
+	case work.Approved:
+		if msg.ID == p.id && msg.Err == nil {
+			return p, func() tea.Msg { return common.PopMsg{} }
+		}
+		return p, nil
 	case form.Cancelled:
 		p.form = nil
 		return p, nil
@@ -134,7 +140,15 @@ func (p *Page) View() string {
 	if i := slices.IndexFunc(items, func(it api.WorkItem) bool { return it.ID == task.Parent }); i >= 0 {
 		goal = items[i]
 	}
+	awaiting := p.awaitingMe()
+	acceptance := task.Acceptance
+	if awaiting {
+		acceptance = "" // the approval block shows it
+	}
 	var out []string
+	if awaiting {
+		out = append(out, p.approval(task), "")
+	}
 	if goal.ID != "" {
 		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), "")
 	}
@@ -157,7 +171,7 @@ func (p *Page) View() string {
 	}
 	for _, s := range []struct{ name, text string }{
 		{"Description", task.Description},
-		{"Acceptance", task.Acceptance},
+		{"Acceptance", acceptance},
 		{"Notes", task.Notes},
 		{"Blocked by", strings.Join(blocking, "\n")},
 	} {
@@ -169,6 +183,26 @@ func (p *Page) View() string {
 		out = append(out, "", p.form.View())
 	}
 	return strings.Join(out, "\n")
+}
+
+// approval is the block a task awaiting the person leads with: what was done and where to see it, what to check
+// it against, and the keys.
+func (p *Page) approval(task api.WorkItem) string {
+	t := p.theme
+	muted := t.Fg(theme.RoleTextMuted)
+	out := []string{needsyou.Mark(t) + " " + t.Bold(theme.RoleTextStrong).Render("Waiting for your approval")}
+	if r := work.DoneReason(task); r != "" {
+		out = append(out, ansi.Wrap(r, p.width, ""))
+	}
+	for _, l := range task.Links {
+		out = append(out, t.Fg(theme.RoleLink).Render(layout.Fit(l, p.width)))
+	}
+	if task.Acceptance != "" {
+		out = append(out, "", muted.Render("Acceptance"), ansi.Wrap(task.Acceptance, p.width, ""))
+	}
+	row := t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+p.keys.Approve.Help().Key+"  Approve ") +
+		t.Fg(theme.RoleTextSecondary).Render("   "+p.keys.SendBack.Help().Key+"  Send back")
+	return strings.Join(append(out, "", layout.Fit(row, p.width)), "\n")
 }
 
 func attachmentInfo(a api.Artifact) string {

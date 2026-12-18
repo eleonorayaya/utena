@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -73,8 +74,12 @@ func (p *Page) allDone() bool {
 	return ok && g.Status != "closed" && g.TasksClosed
 }
 
-// cursor is the index of the selected task; the first when the selected task is gone.
+// cursor is the index of the selected task. With none selected it is the first task that needs the person, else
+// the first task; when the selected task is gone, the first task.
 func (p *Page) cursor(tasks []api.WorkItem) int {
+	if p.sel == "" {
+		return max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return needsyou.Is(p.work, t.ID) }), 0)
+	}
 	return max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return t.ID == p.sel }), 0)
 }
 
@@ -91,6 +96,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case work.Created:
 		p.sel = msg.ID
+	case work.Approved:
+		if msg.Err == nil {
+			p.sel = "" // the next task that needs the person
+		}
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
 	case tea.KeyPressMsg:
@@ -139,6 +148,9 @@ func (p *Page) View() string {
 	if p.agents != nil && p.agents.Starting(p.id) {
 		out = append(out, t.Fg(theme.RoleTextMuted).Render(layout.Fit("Starting an agent…", p.width)))
 	}
+	if n := needsyou.Tasks(p.work, p.id); n > 0 {
+		out = append(out, needsyou.Count(t, n))
+	}
 	for _, s := range []struct{ name, text string }{{"Description", g.Description}, {"Acceptance", g.Acceptance}} {
 		if s.text != "" {
 			out = append(out, "", t.Fg(theme.RoleTextMuted).Render(s.name), ansi.Wrap(s.text, p.width, ""))
@@ -152,7 +164,7 @@ func (p *Page) View() string {
 		out = append(out, t.Fg(theme.RoleTextMuted).Render("No tasks."))
 	}
 	if len(tasks) > 0 {
-		out = append(out, graph.Draw(t, tasks, tasks[p.cursor(tasks)].ID, p.width))
+		out = append(out, graph.Draw(t, tasks, tasks[p.cursor(tasks)].ID, p.width, func(id string) bool { return needsyou.Is(p.work, id) }))
 	}
 	return strings.Join(out, "\n")
 }

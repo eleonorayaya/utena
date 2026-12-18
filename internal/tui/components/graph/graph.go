@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -57,20 +58,23 @@ func Waiting(tasks []api.WorkItem, t api.WorkItem) []string {
 }
 
 // Draw is one line per task of the ordered tasks, w wide: a marker, the indent, the title, and on the right the
-// status, or what the task waits on. The selected task is marked and bold.
-func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int) string {
+// status, or what the task waits on; a task that needs the person says so instead. The selected task is marked
+// and bold.
+func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool) string {
 	lines := make([]string, len(tasks))
 	for i, t := range tasks {
 		mark, title := "  ", th.Fg(theme.RoleText)
 		if t.ID == sel {
 			mark, title = "▸ ", th.Bold(theme.RoleTextStrong)
 		}
-		right := t.Status
-		if wait := Waiting(tasks, t); len(wait) > 0 {
-			right = "waits on " + strings.Join(wait, ", ")
+		right := th.Fg(theme.RoleTextMuted).Render(t.Status)
+		if needs(t.ID) {
+			right = needsyou.Label(th)
+		} else if wait := Waiting(tasks, t); len(wait) > 0 {
+			right = th.Fg(theme.RoleTextMuted).Render("waits on " + strings.Join(wait, ", "))
 		}
 		left := mark + strings.Repeat("  ", depth(tasks, t, nil)) + title.Render(t.Title)
-		lines[i] = layout.Spread(left, th.Fg(theme.RoleTextMuted).Render(right), w)
+		lines[i] = layout.Spread(left, right, w)
 	}
 	return strings.Join(lines, "\n")
 }

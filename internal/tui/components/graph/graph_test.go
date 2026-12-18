@@ -39,13 +39,19 @@ func TestACycleDoesNotLoop(t *testing.T) {
 
 func TestDiamondIndentsByDepthAndNamesWhatIsWaitedOn(t *testing.T) {
 	tasks := graph.Order([]api.WorkItem{task("a", "closed"), task("b", "in_progress", "a"), task("c", "open", "a"), task("d", "open", "b", "c")})
-	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "b", 40))
+	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "b", 40, func(string) bool { return false }))
 	assert.Equal(t, []string{
 		"  Task a                          closed",
 		"▸   Task b                   in_progress",
 		"    Task c                          open",
 		"      Task d               waits on b, c",
 	}, lines(got))
+}
+
+func TestATaskThatNeedsMeSaysSoInsteadOfItsStatus(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "in_progress")})
+	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "a", 40, func(id string) bool { return id == "a" }))
+	assert.Equal(t, "▸ Task a                     ◆ needs you", got)
 }
 
 func TestAClosedBlockerIsNotWaitedOn(t *testing.T) {
