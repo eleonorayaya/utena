@@ -1,0 +1,101 @@
+package inlinecomment_test
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/eleonorayaya/utena/internal/tui/components/inlinecomment"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+var (
+	enter      = tea.KeyPressMsg{Code: tea.KeyEnter}
+	shiftEnter = tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}
+	esc        = tea.KeyPressMsg{Code: tea.KeyEscape}
+)
+
+func newModel(initial string) *inlinecomment.Model {
+	return inlinecomment.New(tuitest.PlainTheme(), 20, initial)
+}
+
+func typeIn(m *inlinecomment.Model, s string) {
+	for _, c := range s {
+		m.Update(tuitest.Key(c))
+	}
+}
+
+func text(m *inlinecomment.Model) string { return ansi.Strip(strings.Join(m.Lines(), "\n")) }
+
+func TestTheBoxIsBorderedAndExactlyAsWideAsAsked(t *testing.T) {
+	m := newModel("hello")
+	rows := strings.Split(text(m), "\n")
+	assert.Greater(t, len(rows), 2)
+	for _, r := range rows {
+		assert.Equal(t, 20, ansi.StringWidth(r), r)
+	}
+	assert.True(t, strings.HasPrefix(rows[0], "╭"))
+	assert.True(t, strings.HasPrefix(rows[len(rows)-1], "╰"))
+	assert.Contains(t, rows[1], "hello")
+	m.SetWidth(30)
+	assert.Equal(t, 30, ansi.StringWidth(strings.Split(text(m), "\n")[0]))
+}
+
+func TestEnterSavesTheTypedText(t *testing.T) {
+	m := newModel("")
+	typeIn(m, "  why  ")
+	m.Update(enter)
+	assert.Equal(t, inlinecomment.Saved, m.State())
+	assert.Equal(t, "why", m.Body())
+}
+
+func TestShiftEnterAndAltEnterStartANewLine(t *testing.T) {
+	m := newModel("")
+	typeIn(m, "a")
+	m.Update(shiftEnter)
+	typeIn(m, "b")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
+	typeIn(m, "c")
+	assert.Equal(t, inlinecomment.Editing, m.State())
+	m.Update(enter)
+	assert.Equal(t, "a\nb\nc", m.Body())
+}
+
+func TestEscCancels(t *testing.T) {
+	m := newModel("keep")
+	m.Update(esc)
+	assert.Equal(t, inlinecomment.Cancelled, m.State())
+}
+
+func TestAnEmptyCommentIsRefusedUntilThereIsText(t *testing.T) {
+	m := newModel("  ")
+	m.Update(enter)
+	assert.Equal(t, inlinecomment.Editing, m.State())
+	assert.Contains(t, text(m), "the comment is empty")
+	typeIn(m, "x")
+	assert.NotContains(t, text(m), "the comment is empty")
+	m.Update(enter)
+	assert.Equal(t, inlinecomment.Saved, m.State())
+}
+
+func TestTheBoxGrowsWithTheTextUpToALimit(t *testing.T) {
+	m := newModel("")
+	before := len(m.Lines())
+	for range 20 {
+		m.Update(shiftEnter)
+	}
+	after := len(m.Lines())
+	assert.Greater(t, after, before)
+	assert.LessOrEqual(t, after, 10)
+}
+
+func TestKeysNameSaveNewlineAndCancel(t *testing.T) {
+	var helps []string
+	for _, k := range newModel("").Keys() {
+		helps = append(helps, k.Help().Key+" "+k.Help().Desc)
+	}
+	assert.Equal(t, []string{"enter save", "shift+enter newline", "esc cancel"}, helps)
+}

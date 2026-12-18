@@ -1004,9 +1004,11 @@ func TestCommentKeysAndEscGoToTheReaderInThePanelWhileItSelectsLines(t *testing.
 	bar := lines(m)[len(lines(m))-1]
 	assert.NotContains(t, bar, "esc close", "esc ends the selection, it does not close the panel")
 	deliverAll(m, send(m, "c"))
-	require.Len(t, m.overlays, 1)
+	assert.Empty(t, m.overlays, "the editor is inline, not a dialog")
+	assert.Contains(t, strings.Join(lines(m), "\n"), "╭")
+	assert.Contains(t, lines(m)[len(lines(m))-1], "enter save")
 	deliverAll(m, send(m, "esc"))
-	assert.Empty(t, m.overlays)
+	assert.NotContains(t, strings.Join(lines(m), "\n"), "╭")
 	require.NotNil(t, m.panel)
 	deliverAll(m, send(m, "esc"))
 	require.NotNil(t, m.panel, "the second esc leaves the line mode")
