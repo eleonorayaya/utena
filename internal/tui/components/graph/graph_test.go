@@ -47,7 +47,7 @@ func TestAClosedBlockerIsNotWaitedOn(t *testing.T) {
 
 func TestATaskThatNeedsMeSaysSoWhereTheDateGoes(t *testing.T) {
 	tasks := graph.Order([]api.WorkItem{task("a", "in_progress")})
-	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "a", 40, func(id string) bool { return id == "a" }))
+	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "a", 40, func(id string) bool { return id == "a" }, nil))
 	assert.Equal(t, "▌ ●   Task a                 ◆ needs you", lines(got)[0])
 }
 
@@ -55,7 +55,7 @@ func TestACardShowsRoleDateAndDescriptionLine(t *testing.T) {
 	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.Local)
 	it := task("a", "closed")
 	it.Assignee, it.ClosedAt, it.Description = "ws.designer", &at, "\nFirst line.\nSecond."
-	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{it}, "", 50, never))
+	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{it}, "", 50, never, nil))
 	assert.Equal(t, []string{
 		"  ✓   Task a  designer                       Dec 8",
 		"  │   First line.",
@@ -66,9 +66,9 @@ func TestACardShowsRoleDateAndDescriptionLine(t *testing.T) {
 }
 
 func TestTheMarkIsFilledForTheSelectedTaskAndEmptyOtherwise(t *testing.T) {
-	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{task("a", "open")}, "a", 30, never))
+	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{task("a", "open")}, "a", 30, never, nil))
 	assert.Contains(t, got, "●   Task a")
-	got = ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{task("a", "open")}, "", 30, never))
+	got = ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{task("a", "open")}, "", 30, never, nil))
 	assert.Contains(t, got, "○   Task a")
 }
 
@@ -190,7 +190,7 @@ func assertRail(t *testing.T, want []string, tasks ...api.WorkItem) {
 func checkRail(t *testing.T, tasks ...api.WorkItem) []string {
 	t.Helper()
 	ordered := graph.Order(tasks)
-	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), ordered, "", 100, never)))
+	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), ordered, "", 100, never, nil)))
 	var grid [][]rune
 	for _, l := range got {
 		grid = append(grid, []rune(l))
@@ -444,7 +444,7 @@ func TestACardNamesWhatItIsBlockedByOnlyWhileItIsOpenAndWaits(t *testing.T) {
 }
 
 func draw(tasks ...api.WorkItem) []string {
-	return lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order(tasks), "", 100, never)))
+	return lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order(tasks), "", 100, never, nil)))
 }
 
 func TestCardTextBelowTheTitleWrapsToTheWidthLeftOfTheDate(t *testing.T) {
@@ -455,7 +455,7 @@ func TestCardTextBelowTheTitleWrapsToTheWidthLeftOfTheDate(t *testing.T) {
 	b.ClosedAt, b.Description = &at, long
 	b.Title = "Permission messages for every refusal"
 	for _, w := range []int{70, 44} {
-		got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order([]api.WorkItem{a, b}), "", w, never)))
+		got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order([]api.WorkItem{a, b}), "", w, never, nil)))
 		dateCol := -1
 		for _, l := range got {
 			assert.LessOrEqual(t, ansi.StringWidth(l), w, "width %d: %q", w, l)
@@ -492,7 +492,7 @@ func TestCardStylesFollowTheMockup(t *testing.T) {
 	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.Local)
 	a, b := task("a", "in_progress"), task("b", "open", "a")
 	a.Assignee, a.ClosedAt, a.Description = "ws.designer", &at, "A description."
-	out := graph.Draw(th, []api.WorkItem{a, b}, "a", 80, never)
+	out := graph.Draw(th, []api.WorkItem{a, b}, "a", 80, never, nil)
 	style := func(role theme.Role, text string) string { return th.Fg(role).Render(text) }
 	for _, want := range []string{
 		th.Bold(theme.RoleTextStrong).Render("Task a"),
@@ -514,7 +514,7 @@ func TestADescriptionIsCappedAtTwoLinesEndingInAnEllipsis(t *testing.T) {
 	for _, w := range []int{60, 30} {
 		a := task("a", "open")
 		a.Description = long
-		got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{a}, "", w, never)))
+		got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{a}, "", w, never, nil)))
 		assert.Len(t, got[1:len(got)-3], 2, "width %d: %q", w, got)
 		assert.True(t, strings.HasSuffix(got[2], "…"), "width %d: %q", w, got[2])
 		assert.NotContains(t, got[1], "…")
@@ -523,7 +523,7 @@ func TestADescriptionIsCappedAtTwoLinesEndingInAnEllipsis(t *testing.T) {
 	}
 	a := task("a", "open")
 	a.Description = short
-	got := strings.Join(lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{a}, "", 60, never))), "\n")
+	got := strings.Join(lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{a}, "", 60, never, nil))), "\n")
 	assert.Contains(t, got, short)
 	assert.NotContains(t, got, "…")
 }
@@ -568,9 +568,21 @@ func TestSentBackAndApproverLinesFollowTheMockupStyles(t *testing.T) {
 	at := time.Date(2026, 12, 11, 15, 4, 0, 0, time.Local)
 	a := task("a", "closed")
 	a.Notes, a.CloseReason, a.ClosedAt = "Sent back by ws.reviewer: cached.", "approved by ws.reviewer", &at
-	out := graph.Draw(th, []api.WorkItem{a}, "", 80, never)
+	out := graph.Draw(th, []api.WorkItem{a}, "", 80, never, nil)
 	assert.Contains(t, out, th.Fg(theme.RoleSentBack).Render("↺ sent back:")+th.Fg(theme.RoleTextSecondary).Render(" cached."))
 	assert.Contains(t, out, th.Fg(theme.RoleTextMuted).Render("approved by reviewer · Fri 11 Dec"))
+}
+
+func TestArtifactsShareTheApproverLineOrStandAlone(t *testing.T) {
+	at := time.Date(2026, 12, 11, 15, 4, 0, 0, time.Local)
+	a, b := task("a", "closed"), task("b", "open")
+	a.CloseReason, a.ClosedAt = "approved by ws.reviewer", &at
+	names := func(id string) []string {
+		return map[string][]string{"a": {"model.md", "plan.md"}, "b": {"notes.md"}}[id]
+	}
+	got := strings.Join(lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order([]api.WorkItem{a, b}), "", 80, never, names))), "\n")
+	assert.Contains(t, got, "approved by reviewer · Fri 11 Dec   ▤ model.md   ▤ plan.md\n")
+	assert.Contains(t, got, "│   ▤ notes.md")
 }
 
 func TestACardHasTwoBlankLinesBeforeTheNextOne(t *testing.T) {

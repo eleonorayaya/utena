@@ -21,6 +21,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
+	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -29,6 +30,7 @@ import (
 type Page struct {
 	keys   keys
 	work   *work.Store
+	art    *artifacts.Store
 	agents *agents.Store
 	theme  *theme.Theme
 	id     string
@@ -40,12 +42,31 @@ type Page struct {
 	follow bool
 	cardAt int
 	cardTo int
+	asked  map[string]string
 }
 
-// New is the page of the goal with this ID; it reads w and a and draws with t. host is the host the new-agent form
+// New is the page of the goal with this ID; it reads w, art and a and draws with t. host is the host the new-agent form
 // starts with.
-func New(id string, w *work.Store, a *agents.Store, host string, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), view: viewport.New(), follow: true, id: id, work: w, agents: a, host: host, theme: t}
+func New(id string, w *work.Store, art *artifacts.Store, a *agents.Store, host string, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), view: viewport.New(), follow: true, id: id, work: w, art: art, agents: a, host: host, theme: t, asked: map[string]string{}}
+}
+
+// listArtifacts asks for the artifacts of each task that has not been asked for since it last changed.
+func (p *Page) listArtifacts() tea.Cmd {
+	_, tasks, _ := p.goal()
+	var cmds []tea.Cmd
+	for _, t := range tasks {
+		stamp := ""
+		if t.UpdatedAt != nil {
+			stamp = t.UpdatedAt.String()
+		}
+		if v, ok := p.asked[t.ID]; ok && v == stamp {
+			continue
+		}
+		p.asked[t.ID] = stamp
+		cmds = append(cmds, func() tea.Msg { return artifacts.ListMsg{Item: t.ID} })
+	}
+	return tea.Batch(cmds...)
 }
 
 func (p *Page) Title() string { return "Goal " + p.id }
@@ -97,7 +118,7 @@ func (p *Page) canStartAgent() bool {
 }
 
 func (p *Page) Focused() bool { return false }
-func (p *Page) Init() tea.Cmd { return nil }
+func (p *Page) Init() tea.Cmd { return p.listArtifacts() }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	_, cmd := p.update(msg)
@@ -107,6 +128,8 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 
 func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
+	case work.Listed:
+		return p, p.listArtifacts()
 	case work.Created:
 		p.sel = msg.ID
 		p.follow = true
@@ -217,7 +240,13 @@ func (p *Page) body() string {
 		out = append(out, t.Fg(theme.RoleTextMuted).Render("No tasks."))
 	}
 	if len(tasks) > 0 {
-		drawn := graph.Draw(t, tasks, tasks[p.cursor(tasks)].ID, p.width, func(id string) bool { return needsyou.Is(p.work, id) })
+		drawn := graph.Draw(t, tasks, tasks[p.cursor(tasks)].ID, p.width, func(id string) bool { return needsyou.Is(p.work, id) }, func(id string) []string {
+			var names []string
+			for _, a := range p.art.Artifacts(id).Data {
+				names = append(names, a.Name)
+			}
+			return names
+		})
 		above := strings.Count(strings.Join(out, "\n"), "\n") + 1
 		p.cardAt, p.cardTo = above, above
 		first := true

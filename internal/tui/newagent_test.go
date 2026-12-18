@@ -23,7 +23,7 @@ func agentFrame(t *testing.T, fake *tuitest.FakeAgents) *teatest.TestModel {
 	t.Helper()
 	work := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "A goal"}}})
 	root := func(s *store.Stores, th *theme.Theme) common.Page {
-		return goalpage.New("g1", s.Work, s.Agents, "h1", th)
+		return goalpage.New("g1", s.Work, s.Artifacts, s.Agents, "h1", th)
 	}
 	tm := teatest.NewTestModel(t, New(Options{Root: root, Work: work, Agents: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("A goal"))
@@ -85,7 +85,7 @@ func TestTheWorkListIsReadAgainWhenTheAgentRuns(t *testing.T) {
 	fake := tuitest.NewFakeAgents()
 	work := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "A goal"}}})
 	root := func(s *store.Stores, th *theme.Theme) common.Page {
-		return goalpage.New("g1", s.Work, s.Agents, "h1", th)
+		return goalpage.New("g1", s.Work, s.Artifacts, s.Agents, "h1", th)
 	}
 	tm := teatest.NewTestModel(t, New(Options{Root: root, Work: work, Agents: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("A goal"))
