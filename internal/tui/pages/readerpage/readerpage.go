@@ -93,7 +93,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		return p, cmd
 	case tea.PasteMsg:
 		if p.edit != nil {
-			return p, p.edit.m.Update(msg)
+			cmd := p.edit.m.Update(msg)
+			p.fill()
+			return p, cmd
 		}
 	case tea.KeyPressMsg:
 		if p.lineMode {
@@ -140,7 +142,11 @@ func (p *Page) show(n int) tea.Cmd {
 	p.version, p.cur, p.anchor = n, 1, 0
 	read := func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
 	list := func() tea.Msg { return comments.ListMsg{Ref: p.ref()} }
-	return tea.Batch(read, list)
+	cmds := []tea.Cmd{read, list}
+	if prev, ok := p.previous(); ok {
+		cmds = append(cmds, func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: prev} })
+	}
+	return tea.Batch(cmds...)
 }
 
 // fill puts what the page has to show into the viewport, from the top.
@@ -234,8 +240,8 @@ func (p *Page) View() string {
 	head := p.name
 	if v := p.versions(); p.version != 0 {
 		head += fmt.Sprintf("  v%d of %d  %d%%", p.version, len(v), int(p.view.ScrollPercent()*100))
-		if n := len(p.threads()); n > 0 {
-			head += fmt.Sprintf("  %d comments", n)
+		if open, all := p.resolved(); all > 0 {
+			head += fmt.Sprintf("  %d of %d comments resolved", open, all)
 		}
 		if p.cmts.InFlight(p.ref()) || p.cmts.Sending(p.item) {
 			head += "  saving…"
