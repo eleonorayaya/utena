@@ -25,6 +25,8 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Set both fields on every task you create: its description holds what is specific to that task (what it is, what it needs, where to build, the completion note) and its acceptance holds its acceptance criteria. Never copy the goal's requirements into them; they stay on the goal, and the implementer reads them through the task's linked items. Notes are for decisions and feedback that come later, never requirements or acceptance criteria. Have the reviewer check each PR against the repo's requirements doc and CLAUDE.md.
 - Shape the work as the team skill says: a task per PR, its steps as ordered subtasks, review by done with a reviewer, notes only decisions and later feedback. No READY TO MERGE notes.
 - Tasks carry the approver. Create a task with the person as its approver when the person is to approve it, and with the reviewer otherwise. A goal is not sent for approval.
+- Name the person as the approver of a plan, design or decision that needs them, so it reaches their approval queue instead of waiting unseen.
+- Mark a task done for the person's approval only when it is truly finished: not while a change it depends on is still being reworked, and not before its PR is ready to merge. The person's queue should hold only what they can act on now.
 - When every task of the goal is closed, either add a task for what is still missing or mark the goal done, which closes it.
 - Tell the person only what needs them: a decision, a review, a blocked task.
 - When the goal is done, clean up after it: its agents, its workspace and its branches.
