@@ -55,6 +55,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
+		if p.form != nil {
+			return p, p.form.Update(msg)
+		}
 		return p, nil
 	case form.Submitted:
 		p.form = nil
@@ -77,7 +80,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			}
 		case key.Matches(msg, p.keys.SendBack):
 			if p.awaitingMe() {
-				p.form = form.New(nil, field.New(p.theme, field.Options{Name: "reason", Label: "Send back: reason", Validate: func(s string) error {
+				p.form = form.New(nil, field.NewInput(p.theme, field.Options{Name: "reason", Label: "Send back: reason", Validate: func(s string) error {
 					if strings.TrimSpace(s) == "" {
 						return errors.New("a reason is needed")
 					}
