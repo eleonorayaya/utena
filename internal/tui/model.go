@@ -143,6 +143,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.Update(common.PushMsg{Page: route(msg.ID, m.work, m.theme)})
 		}
 		return m, nil
+	case common.CloseOverlayMsg:
+		if len(m.overlays) > 0 {
+			m.overlays = m.overlays[:len(m.overlays)-1]
+		}
+		return m, nil
 	case common.ShowMsg:
 		o, _ := msg.Overlay.Update(m.bodySize())
 		m.overlays = append(m.overlays, o)
@@ -164,9 +169,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if top := len(m.overlays) - 1; top >= 0 {
 		// A paste and the answers of an overlay's own commands belong to the overlay, not the page under it.
-		var act common.Action
-		m.overlays[top], act = m.overlays[top].Update(msg)
-		return m, m.apply(act)
+		var cmd tea.Cmd
+		m.overlays[top], cmd = m.overlays[top].Update(msg)
+		return m, cmd
 	}
 	p, cmd := m.page().Update(msg)
 	m.pages[len(m.pages)-1] = p
@@ -204,9 +209,9 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return tea.Quit, true
 	}
 	if top := len(m.overlays) - 1; top >= 0 {
-		var act common.Action
-		m.overlays[top], act = m.overlays[top].Update(msg)
-		return m.apply(act), true
+		var cmd tea.Cmd
+		m.overlays[top], cmd = m.overlays[top].Update(msg)
+		return cmd, true
 	}
 	if m.page().Focused() {
 		return nil, false
@@ -219,18 +224,6 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return tea.Quit, true
 	}
 	return nil, false
-}
-
-// apply does what the top overlay asked: close it, and send its message on.
-func (m *Model) apply(act common.Action) tea.Cmd {
-	if act.Close && len(m.overlays) > 0 {
-		m.overlays = m.overlays[:len(m.overlays)-1]
-	}
-	if act.Msg == nil {
-		return act.Cmd
-	}
-	msg := act.Msg
-	return tea.Batch(act.Cmd, func() tea.Msg { return msg })
 }
 
 // openHelp puts the ? overlay for the page's and the frame's keys on the stack.

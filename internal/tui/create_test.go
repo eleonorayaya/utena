@@ -3,7 +3,6 @@ package tui
 import (
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -35,14 +34,17 @@ func (p *createPage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.sel = msg.ID
 	case tea.KeyPressMsg:
 		if msg.String() == "n" {
-			f := form.New("new", field.NewInput(tuitest.PlainTheme(), field.Options{Name: "title"}))
-			d := dialog.New("New task", f, func(v map[string]string) tea.Msg {
-				return work.CreateMsg{Req: api.NewWorkRequest{Title: v["title"], Parent: "g1"}}
-			})
-			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: newDialog()} }
 		}
 	}
 	return p, nil
+}
+
+func newDialog() common.Overlay {
+	f := form.New("new", field.NewInput(tuitest.PlainTheme(), field.Options{Name: "title"}))
+	return dialog.New("New task", f, func(v map[string]string) tea.Msg {
+		return work.CreateMsg{Req: api.NewWorkRequest{Title: v["title"], Parent: "g1"}}
+	})
 }
 
 // run starts the frame on the page, opens the dialog and types the title; it returns once the dialog shows.
@@ -94,11 +96,12 @@ func TestAPasteIntoTheDialogReachesTheFormAndIsCreated(t *testing.T) {
 
 func TestEscClosesTheDialogWithoutCreating(t *testing.T) {
 	fake := tuitest.NewFakeWork(api.WorkListResponse{})
-	tm, _ := run(t, fake)
-	tm.Send(tuitest.Key(tea.KeyEscape))
-	m := finish(t, tm)
+	m := sized(New(Options{Root: root(&createPage{}), Work: fake, NoColor: true}), 100, 20)
+	_, _ = m.Update(common.ShowMsg{Overlay: newDialog()})
+	require.Len(t, m.overlays, 1)
+	deliver(m, send(m, "esc"))
 	assert.Empty(t, m.overlays)
-	assert.NotContains(t, strings.Join(fake.Calls(), ","), "new")
+	assert.Empty(t, fake.Calls())
 }
 
 func TestARefusedCreateShowsAToastAndSelectsNothing(t *testing.T) {

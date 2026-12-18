@@ -28,17 +28,18 @@ func (m Model) Keys() keymap.KeyMap { return m.form.Keys() }
 
 // Update gives every message to the form and reads where the form is afterwards. A form that was sent closes the
 // dialog and its values go on as the message OnSubmit makes; one that was cancelled only closes it. The form's
-// command is the frame's to run, so while the form is being edited (a paste, a cursor blink) it is returned
+// command is the runtime's to run, so while the form is being edited (a paste, a cursor blink) it is returned
 // as it is; once the form is done its command only says what the state already does.
-func (m Model) Update(msg tea.Msg) (common.Overlay, common.Action) {
+func (m Model) Update(msg tea.Msg) (common.Overlay, tea.Cmd) {
 	cmd := m.form.Update(msg)
 	switch m.form.State() {
 	case form.Sent:
-		return m, common.Action{Close: true, Msg: m.onSubmit(m.form.Values())}
+		values := m.form.Values()
+		return m, tea.Batch(common.CloseOverlay, func() tea.Msg { return m.onSubmit(values) })
 	case form.Closed:
-		return m, common.Action{Close: true}
+		return m, common.CloseOverlay
 	}
-	return m, common.Action{Cmd: cmd}
+	return m, cmd
 }
 
 // View draws the title and the form.

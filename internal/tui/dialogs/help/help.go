@@ -36,19 +36,19 @@ func (m Model) Keys() keymap.KeyMap {
 }
 
 // Update takes the width from a tea.WindowSizeMsg and answers the keys; every other key is swallowed.
-func (m Model) Update(msg tea.Msg) (common.Overlay, common.Action) {
+func (m Model) Update(msg tea.Msg) (common.Overlay, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, m.Close):
-			return m, common.Action{Close: true}
+			return m, common.CloseOverlay
 		case key.Matches(msg, m.Quit):
-			return m, common.Action{Msg: tea.QuitMsg{}}
+			return m, tea.Quit
 		}
 	}
-	return m, common.Action{}
+	return m, nil
 }
 
 // View draws the overlay; each line is fitted to the width.

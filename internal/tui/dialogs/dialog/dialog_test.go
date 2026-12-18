@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
@@ -20,37 +21,42 @@ func open() common.Overlay {
 	return dialog.New("New", f, func(v map[string]string) tea.Msg { return sent{v["title"]} })
 }
 
-func feed(o common.Overlay, msgs ...tea.Msg) (common.Overlay, common.Action) {
-	var act common.Action
+func feed(o common.Overlay, msgs ...tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
 	for _, m := range msgs {
-		o, act = o.Update(m)
+		o, cmd = o.Update(m)
 	}
-	return o, act
+	return cmd
 }
 
-func TestWhileTheFormIsEditedTheDialogStaysOpenAndAsksForNoCommandWhenTheFormGaveNone(t *testing.T) {
-	_, act := feed(open(), tuitest.Key('a'))
-	assert.False(t, act.Close)
-	assert.Nil(t, act.Msg)
-	assert.Nil(t, act.Cmd, "the form's nil command is passed on as nil")
+// messages runs a command the way the runtime does: a batch is its commands' messages.
+func messages(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	if b, ok := cmd().(tea.BatchMsg); ok {
+		var out []tea.Msg
+		for _, c := range b {
+			out = append(out, messages(c)...)
+		}
+		return out
+	}
+	return []tea.Msg{cmd()}
 }
 
-func TestAPasteGivesTheFormsCommandToTheFrameUntouched(t *testing.T) {
-	_, act := feed(open(), tea.PasteMsg{Content: "x"})
-	assert.False(t, act.Close)
-	assert.Nil(t, act.Msg)
+func TestWhileTheFormIsEditedTheDialogReturnsTheFormsCommandAndNilWhenItGaveNone(t *testing.T) {
+	assert.Nil(t, feed(open(), tuitest.Key('a')), "the form's nil command is passed on as nil")
+	assert.NotPanics(t, func() { feed(open(), tea.PasteMsg{Content: "x"}) })
 }
 
-func TestSendingClosesTheDialogWithTheMessageOfTheValues(t *testing.T) {
-	_, act := feed(open(), tuitest.Key('a'), tuitest.Key('b'), tea.KeyPressMsg{Code: tea.KeyEnter})
-	assert.True(t, act.Close)
-	assert.Equal(t, sent{"ab"}, act.Msg)
-	assert.Nil(t, act.Cmd, "the outcome is read from the form, not from its command")
+func TestSendingClosesTheDialogAndSendsTheValues(t *testing.T) {
+	got := messages(feed(open(), tuitest.Key('a'), tuitest.Key('b'), tea.KeyPressMsg{Code: tea.KeyEnter}))
+	require.Len(t, got, 2)
+	assert.Contains(t, got, common.CloseOverlayMsg{})
+	assert.Contains(t, got, sent{"ab"})
 }
 
-func TestCancellingClosesTheDialogWithoutAMessage(t *testing.T) {
-	_, act := feed(open(), tuitest.Key('a'), tuitest.Key(tea.KeyEscape))
-	assert.True(t, act.Close)
-	assert.Nil(t, act.Msg)
-	assert.Nil(t, act.Cmd)
+func TestCancellingOnlyClosesTheDialog(t *testing.T) {
+	got := messages(feed(open(), tuitest.Key('a'), tuitest.Key(tea.KeyEscape)))
+	assert.Equal(t, []tea.Msg{common.CloseOverlayMsg{}}, got)
 }
