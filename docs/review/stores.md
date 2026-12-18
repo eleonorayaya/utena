@@ -9,4 +9,4 @@
 - [ ] No optimistic updates and no undo: an action shows in flight until the server confirms.
 - [ ] One API call per refresh.
 - [ ] Request ordering is handled only where a test shows the race.
-- [ ] A store imports api only, among the TUI packages; only the work store and the fake import api.
+- [ ] A store imports no other TUI package. It reaches the server through its own Client interface and its own client; only the work store and the fake import api, and the agents client also imports workspace, which reads agent state through Rex.

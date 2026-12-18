@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -11,6 +12,8 @@ type AgentEntry struct {
 	Name  string
 	Kind  string
 	State string
+	// Question is what a blocked agent asks.
+	Question string
 }
 
 func checkNames(ws string, names ...string) error {
@@ -103,6 +106,9 @@ func (s *Service) ListAgents(ctx context.Context, server, ws string) ([]AgentEnt
 			}
 			if status, ok := rex.Root(statuses); ok {
 				entry.State = status.State
+				if status.State == "blocked" {
+					entry.Question = strings.TrimSpace(status.Kind + " " + status.Msg)
+				}
 			}
 			break
 		}
