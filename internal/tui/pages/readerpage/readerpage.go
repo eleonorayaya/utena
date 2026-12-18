@@ -160,7 +160,11 @@ func (p *Page) renderer() (*glamour.TermRenderer, error) {
 		k.style = "dark"
 	}
 	if p.rend == nil || p.rendFor != k {
-		r, err := glamour.NewTermRenderer(glamour.WithStandardStyle(k.style), glamour.WithWordWrap(k.width))
+		style := glamour.WithStandardStyle(k.style)
+		if k.style != "notty" {
+			style = glamour.WithStyles(styleConfig(p.theme))
+		}
+		r, err := glamour.NewTermRenderer(style, glamour.WithChromaFormatter("terminal16m"), glamour.WithWordWrap(k.width))
 		if err != nil {
 			return nil, err
 		}
@@ -175,7 +179,7 @@ func (p *Page) render(md string) string {
 	if err != nil {
 		return ansi.Wrap(md, p.width, "")
 	}
-	out, err := r.Render(md)
+	out, err := r.Render(plainUnknown(md))
 	if err != nil {
 		return ansi.Wrap(md, p.width, "")
 	}
