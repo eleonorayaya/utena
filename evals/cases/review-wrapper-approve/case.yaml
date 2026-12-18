@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: review-wrapper-approve
+description: Control for review-wrapper-send-back. The reviewer approves a made-up task whose change meets every acceptance line
+runs: 1
+plugins: ["../../../plugins/utena", "../../../plugins/utena-team"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Glob, Grep, Skill]
