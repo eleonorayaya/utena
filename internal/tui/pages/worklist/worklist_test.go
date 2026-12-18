@@ -145,6 +145,17 @@ func TestNOffersTheServersProjectsAndTitleEnterCreatesTheGoal(t *testing.T) {
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
 
+func TestTheKeyBarOffersNeedsYouAndNewGoalAsDifferentKeys(t *testing.T) {
+	h, p := host(tuitest.PlainTheme(), storeWith(api.WorkListResponse{Items: items()}, nil), nil)
+	_ = h
+	var got []string
+	for _, b := range p.Keys().ShortHelp() {
+		got = append(got, b.Help().Key)
+	}
+	assert.Contains(t, got, "n")
+	assert.Contains(t, got, "N")
+}
+
 func TestNOpensTheNewGoalDialogAndCreatedSelectsTheNewGoal(t *testing.T) {
 	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},

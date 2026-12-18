@@ -240,7 +240,7 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 }
 
 func TestNeedsYouOpensFromTheListEnterOpensTheTaskAndEscComesBack(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"needs": func(_ string, s *store.Stores, t *theme.Theme) common.Page { return needspage.New(s.Work, t) },
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 			return taskpage.New(id, s.Work, s.Artifacts, t)
