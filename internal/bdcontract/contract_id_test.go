@@ -23,9 +23,14 @@ import (
 
 func (r *rig) post(id string) (int, string) {
 	r.t.Helper()
+	return r.postWith(id, false)
+}
+
+func (r *rig) postWith(id string, force bool) (int, string) {
+	r.t.Helper()
 	tok, err := os.ReadFile(config.WorkTokenPath(r.work.Dir))
 	require.NoError(r.t, err)
-	body, _ := json.Marshal(map[string]any{"id": id, "title": "t " + id, "issue_type": "task", "priority": 2, "actor": "owner"})
+	body, _ := json.Marshal(map[string]any{"id": id, "title": "t " + id, "issue_type": "task", "priority": 2, "actor": "owner", "force_id_prefix": force})
 	req, _ := http.NewRequest(http.MethodPost, "http://"+r.work.ServeAddr+"/v0/beads/issues", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(tok)))
 	req.Header.Set("Content-Type", "application/json")
@@ -36,24 +41,18 @@ func (r *rig) post(id string) (int, string) {
 	return resp.StatusCode, string(out)
 }
 
-func TestContract_CreateTakesAnIdOnlyInAnAllowedPrefixAndRefusesADuplicate(t *testing.T) {
+func TestContract_ForceIdPrefixCreatesAnUnlistedPrefixAndStillRefusesADuplicate(t *testing.T) {
 	r := newRig(t)
 
 	status, body := r.post("ut-77")
 	assert.Equal(t, http.StatusOK, status, body)
-	status, body = r.post("p1-1")
+	status, body = r.postWith("zz-1", false)
 	assert.Equal(t, http.StatusBadRequest, status, body)
 	assert.Contains(t, body, "force_id_prefix")
-
-	out, err := r.cliRun("owner", "config", "set", "allowed_prefixes", "ut,p1")
-	require.NoError(t, err, out)
-
-	status, body = r.post("p1-1")
+	status, body = r.postWith("zz-1", true)
 	assert.Equal(t, http.StatusOK, status, body)
-	assert.Contains(t, body, `"id":"p1-1"`)
-	status, body = r.post("zz-1")
-	assert.Equal(t, http.StatusBadRequest, status, body)
-	status, body = r.post("p1-1")
+	assert.Contains(t, body, `"id":"zz-1"`)
+	status, body = r.postWith("zz-1", true)
 	assert.Equal(t, http.StatusConflict, status, body)
 	assert.Contains(t, body, "already_exists")
 }
@@ -66,16 +65,11 @@ func TestContract_NewGoalTakesNumbersOfItsPrefixAndSkipsAnIdThatExists(t *testin
 	store := project.NewStore(db)
 	require.NoError(t, store.Create(context.Background(), &model.Project{Name: "p1", Prefix: "p1", HostID: h.ID}, nil))
 	wc := work.NewClient(r.api, time.Minute)
-	svc := project.NewService(store, nil, nil, wc, nil).WithPrefixRegistrar(func(ctx context.Context, prefixes []string) error {
-		_, err := r.cli.Run(ctx, "owner", []string{"config", "set", "allowed_prefixes", strings.Join(prefixes, ",")})
-		return err
-	})
+	svc := project.NewService(store, nil, nil, wc, nil)
 	wc.WithGoalIDs(svc.NextGoalID)
 	ctx := context.Background()
 	// p1-1 is taken by hand, so the first number the counter gives is skipped.
-	out, err := r.cliRun("owner", "config", "set", "allowed_prefixes", "ut,p1")
-	require.NoError(t, err, out)
-	status, body := r.post("p1-1")
+	status, body := r.postWith("p1-1", true)
 	require.Equal(t, http.StatusOK, status, body)
 
 	first, err := wc.NewGoal(ctx, "owner", "first", "p1", "owner", nil, nil)

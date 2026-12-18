@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -197,22 +196,6 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			grantStore := grant.NewStore(db)
 			checker := grant.NewChecker(grantStore, grant.Mode(s.Permissions), logger)
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient, grantStore)
-			bdPath := ""
-			if env.lookPath != nil {
-				bdPath, _ = env.lookPath("bd")
-			}
-			var baseEnv []string
-			if env.environ != nil {
-				baseEnv = env.environ()
-			}
-			prefixRunner, err := bd.NewExec(bdPath, workSettings, baseEnv, env.dial)
-			if err != nil {
-				return fail(exitcode.Usage, "work: %v", err)
-			}
-			projects.WithPrefixRegistrar(func(ctx context.Context, prefixes []string) error {
-				_, err := prefixRunner.Run(ctx, "owner", []string{"config", "set", "allowed_prefixes", strings.Join(prefixes, ",")})
-				return err
-			})
 			workClient.WithGoalIDs(projects.NextGoalID)
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people, grantStore, checker).WithLogger(logger).WithAgentTokens(agentid.Mode(s.AgentTokens))
 			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue(), grantStore)

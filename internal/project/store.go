@@ -135,17 +135,6 @@ func (s *Store) NextSeq(ctx context.Context, name string) (string, int64, error)
 	return out.Prefix, out.LastSeq, nil
 }
 
-// Prefixes lists the goal-id prefixes of all projects, sorted.
-func (s *Store) Prefixes(ctx context.Context) ([]string, error) {
-	ctx, cancel := s.db.Context(ctx)
-	defer cancel()
-	var out []string
-	if err := s.db.Gorm().WithContext(ctx).Model(&model.Project{}).Where("prefix <> ''").Distinct().Order("prefix").Pluck("prefix", &out).Error; err != nil {
-		return nil, fmt.Errorf("list project prefixes: %w", err)
-	}
-	return out, nil
-}
-
 func (s *Store) ByIDs(ctx context.Context, ids []string) ([]model.Project, error) {
 	if len(ids) == 0 {
 		return nil, nil

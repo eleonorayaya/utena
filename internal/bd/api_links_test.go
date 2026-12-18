@@ -27,7 +27,7 @@ func TestAPI_ACreateWithAnIdSendsIt(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "alpha-4\n", out)
-	assert.JSONEq(t, `{"id":"alpha-4","title":"Goal","issue_type":"epic","priority":2,"actor":"w.a","metadata":{"creator":"w.a"}}`, one(t, f).Body)
+	assert.JSONEq(t, `{"id":"alpha-4","force_id_prefix":true,"title":"Goal","issue_type":"epic","priority":2,"actor":"w.a","metadata":{"creator":"w.a"}}`, one(t, f).Body)
 }
 
 func TestAPI_ACreateWithMetadataThatIsNotAnObjectIsRefused(t *testing.T) {

@@ -233,6 +233,7 @@ func (a *API) create(ctx context.Context, who string, c *call) ([]byte, error) {
 	}
 	if id != "" {
 		body["id"] = id
+		body["force_id_prefix"] = true
 	}
 	if len(deps) > 0 {
 		body["dependencies"] = deps
