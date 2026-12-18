@@ -10,7 +10,7 @@ type keys struct{ Back, Next, Prev, NextHunk, PrevHunk, PageUp, PageDown, Retry 
 
 func defaultKeys() keys {
 	return keys{
-		Back:     keymap.Bind("esc", "back", "esc", "b"),
+		Back:     keymap.Bind("esc", "back", "esc"),
 		Next:     keymap.Bind("n", "next file", "n", "tab"),
 		Prev:     keymap.Bind("p", "previous file", "p", "shift+tab"),
 		NextHunk: keymap.Bind("]c", "next hunk"),

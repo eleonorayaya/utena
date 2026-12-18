@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
@@ -43,7 +44,7 @@ type Page struct {
 	view  viewport.Model // the whole page, so the frame never cuts it
 }
 
-// New is the page of the task with this ID; it reads w and a, hands c to the readers it opens, and draws with t.
+// New is the page of the task with this ID; it reads w and a, hands c to the readers it opens and d to the diff, and draws with t.
 func New(id string, w *work.Store, a *artifacts.Store, c *comments.Store, d *diff.Store, t *theme.Theme) *Page {
 	return &Page{keys: defaultKeys(), view: viewport.New(), id: id, work: w, art: a, cmts: c, diff: d, theme: t}
 }
@@ -161,7 +162,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
-func (p *Page) openDiff() tea.Msg { return common.OpenMsg{Route: "diff", ID: p.id} }
+// openDiff shows the diff in the side panel, or as a full page on a narrow terminal.
+func (p *Page) openDiff() tea.Msg {
+	return common.ShowPanelMsg{Page: diffpage.New(p.id, p.diff, p.theme)}
+}
 
 // hasDiff reports whether the task has a diff artifact to show.
 func (p *Page) hasDiff() bool { return slices.ContainsFunc(p.art.Artifacts(p.id).Data, diff.Is) }
