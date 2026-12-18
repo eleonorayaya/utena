@@ -21,9 +21,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
-	needspage "github.com/eleonorayaya/utena/internal/tui/pages/needs"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
-	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
+	"github.com/eleonorayaya/utena/internal/tui/pages/today"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
@@ -200,7 +199,7 @@ func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 }
 
 func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 		return goalpage.New(id, s.Work, s.Agents, "", t)
 	}}})
 	sized(m, 80, 24)
@@ -214,11 +213,11 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 	assert.Contains(t, ansi.Strip(m.render()), "Why.")
 	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	_, _ = m.Update(cmd())
-	assert.Contains(t, ansi.Strip(m.render()), "▸ Second goal")
+	assert.Contains(t, ansi.Strip(m.render()), "▍ ○ Second goal")
 }
 
 func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 			return goalpage.New(id, s.Work, s.Agents, "", t)
 		},
@@ -244,7 +243,7 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 }
 
 func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 			return goalpage.New(id, s.Work, s.Agents, "", t)
 		},
@@ -262,6 +261,8 @@ func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *te
 	}
 	_, _ = m.Update(work.Identified{Principal: "owner"})
 	_, _ = m.Update(work.Listed{List: list("in_progress")})
+	send(m, "j")
+	send(m, "j")
 	for range 2 { // the goal, then its first task that needs me
 		_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		_, _ = m.Update(cmd())
@@ -275,9 +276,8 @@ func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *te
 	assert.Contains(t, got, "●   Test it")
 }
 
-func TestNeedsYouOpensFromTheListEnterOpensTheTaskAndEscComesBack(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
-		"needs": func(_ string, s *store.Stores, t *theme.Theme) common.Page { return needspage.New(s.Work, t) },
+func TestEnterOnANeedsYouRowOpensTheTaskAndEscComesBack(t *testing.T) {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
 		},
@@ -288,20 +288,13 @@ func TestNeedsYouOpensFromTheListEnterOpensTheTaskAndEscComesBack(t *testing.T) 
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
 		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1", Done: true, Approver: "owner", Description: "Built."},
 	}}})
-	send(m, ".")
-	send(m, "j")
-	assert.Contains(t, ansi.Strip(m.render()), "n needs you")
-	_, cmd := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-	_, _ = m.Update(cmd())
-	assert.Contains(t, ansi.Strip(m.render()), "Build it")
-	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Contains(t, ansi.Strip(m.render()), "n next that needs you")
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_, _ = m.Update(cmd())
 	assert.Contains(t, ansi.Strip(m.render()), "Built.")
-	for range 2 {
-		_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-		_, _ = m.Update(cmd())
-	}
-	assert.Contains(t, ansi.Strip(m.render()), "▸   Build it")
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	_, _ = m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.render()), "▍ ◆ Build it")
 }
 
 type typing struct{ testPage }
@@ -326,7 +319,7 @@ func TestAPageThatIsFocusedGetsQAndQuestionMark(t *testing.T) {
 
 func TestQQuitsAndQuestionMarkOpensHelpOnPagesWithAnEmptyList(t *testing.T) {
 	w := &work.Store{}
-	for name, p := range map[string]common.Page{"worklist": worklist.New(w, &projects.Store{}, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, &agents.Store{}, "", tuitest.PlainTheme())} {
+	for name, p := range map[string]common.Page{"today": today.New(w, &agents.Store{}, &projects.Store{}, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, &agents.Store{}, "", tuitest.PlainTheme())} {
 		m := sized(New(Options{Root: func(*store.Stores, *theme.Theme) common.Page { return p }}), 80, 20)
 		send(m, "?")
 		assert.Len(t, m.overlays, 1, name)
@@ -978,17 +971,4 @@ func TestThePaneIsOnTheLeftOfThePageAndThePanelOnTheRight(t *testing.T) {
 		assert.Contains(t, r, "│", r)
 	}
 	assert.Equal(t, "b back   [ older   tab switch side   f fullscreen   esc close   ? more", strings.TrimSpace(got[23]))
-}
-
-func TestTheFrameHandsEachListToThePageSoANewArrivalIsMarked(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return needspage.New(s.Work, t) }})
-	sized(m, 80, 24)
-	task := func(id string) api.WorkItem {
-		return api.WorkItem{ID: id, Type: "task", Status: "in_progress", Title: "Task " + id, Done: true, Approver: "owner"}
-	}
-	_, _ = m.Update(work.Identified{Principal: "owner"})
-	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{task("a")}}})
-	assert.NotContains(t, ansi.Strip(m.render()), "new\n")
-	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{task("a"), task("b")}}})
-	assert.Contains(t, ansi.Strip(m.render()), "Task b  new")
 }
