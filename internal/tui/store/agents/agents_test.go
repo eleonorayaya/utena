@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
@@ -149,3 +150,75 @@ type listFunc func(context.Context) ([]agents.Agent, error)
 func (f listFunc) List(ctx context.Context) ([]agents.Agent, error) { return f(ctx) }
 
 func (f listFunc) Create(context.Context, agents.Request) error { return nil }
+
+func (f listFunc) Screen(context.Context, agents.Agent) (string, error) { return "", nil }
+
+func (f listFunc) Send(context.Context, agents.Agent, string) error { return nil }
+
+func TestReadKeepsTheScreenOfTheAgentAndItsError(t *testing.T) {
+	fake := tuitest.NewFakeAgents(blocked)
+	fake.SetScreen("Proceed? y/n")
+	s, cmd := agents.New(fake).Read(blocked)
+	assert.False(t, s.ScreenOf(blocked).Read)
+	s, _ = s.Update(cmd())
+	assert.Equal(t, agents.Screen{Text: "Proceed? y/n", Read: true}, s.ScreenOf(blocked))
+	assert.False(t, s.ScreenOf(idle).Read)
+
+	fake.ScreenErr = errors.New("rex down")
+	s, cmd = s.Read(blocked)
+	s, _ = s.Update(cmd())
+	assert.EqualError(t, s.ScreenOf(blocked).Err, "rex down")
+}
+
+func TestASendIsInFlightUntilTheClientAnswersAndChangesNoState(t *testing.T) {
+	fake := tuitest.NewFakeAgents(blocked)
+	fake.HoldSend = make(chan struct{})
+	s, _ := agents.New(fake).Refresh()
+	s, _ = s.Update(agents.Listed{Agents: []agents.Agent{blocked}})
+	s, cmd := s.Send(blocked, "1")
+	require.NotNil(t, cmd)
+	assert.True(t, s.Sending(blocked))
+	assert.False(t, s.Sending(idle))
+	assert.Equal(t, []agents.Agent{blocked}, s.Items(), "no optimistic update")
+
+	_, again := s.Send(blocked, "2")
+	assert.Nil(t, again, "one send at a time for an agent")
+
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	require.Eventually(t, func() bool { return len(fake.Sent()) == 1 }, 5*time.Second, time.Millisecond)
+	close(fake.HoldSend)
+	msg := <-done
+	assert.Equal(t, agents.Answered{Agent: blocked, Text: "1"}, msg)
+	assert.Equal(t, []string{"ws-a.impl 1"}, fake.Sent())
+	assert.True(t, s.Sending(blocked), "until the answer is applied")
+
+	s, cmd = s.Update(msg)
+	assert.False(t, s.Sending(blocked))
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	assert.Len(t, batch, 2, "the agents and the screen are read again")
+}
+
+func TestAFailedSendIsReportedAndReadsNothingAgain(t *testing.T) {
+	fake := tuitest.NewFakeAgents(blocked)
+	fake.SendErr = errors.New("typed but not submitted")
+	s, cmd := agents.New(fake).Send(blocked, "m")
+	msg := cmd()
+	answered, ok := msg.(agents.Answered)
+	require.True(t, ok)
+	assert.EqualError(t, answered.Err, "typed but not submitted")
+	assert.Equal(t, "Could not send the answer to ws-a.impl", answered.Message())
+	s, cmd = s.Update(msg)
+	assert.Nil(t, cmd)
+	assert.False(t, s.Sending(blocked))
+}
+
+func TestFindReturnsTheAgentOfTheLastList(t *testing.T) {
+	s, _ := agents.New(nil).Update(agents.Listed{Agents: []agents.Agent{idle, blocked}})
+	got, ok := s.Find("ws-a", "impl")
+	assert.True(t, ok)
+	assert.Equal(t, blocked, got)
+	_, ok = s.Find("ws-a", "none")
+	assert.False(t, ok)
+}

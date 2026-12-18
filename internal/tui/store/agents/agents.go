@@ -6,6 +6,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -55,6 +56,44 @@ func (c Created) Message() string {
 	return "Could not start " + c.Req.Name + " in " + c.Req.Workspace
 }
 
+// ReadMsg asks the frame to read what the agent's pane shows through the store.
+type ReadMsg struct{ Agent Agent }
+
+// AnswerMsg asks the frame to send the agent a text, an answer to what it asks, through the store.
+type AnswerMsg struct {
+	Agent Agent
+	Text  string
+}
+
+// Screen is the last read of an agent's pane: what it showed, or why it could not be read. Read is false before the
+// first answer.
+type Screen struct {
+	Text string
+	Err  error
+	Read bool
+}
+
+// ScreenRead answers a read of the agent's pane.
+type ScreenRead struct {
+	Agent Agent
+	Screen
+}
+
+// Answered answers Send: the agent and text, and why it failed, nil when the agent took it. The frame hands a
+// failure to the toasts store.
+type Answered struct {
+	Agent Agent
+	Text  string
+	Err   error
+}
+
+// Message is the line for the toasts store.
+func (a Answered) Message() string {
+	return "Could not send the answer to " + a.Agent.Workspace + "." + a.Agent.Name
+}
+
+func key(a Agent) string { return a.Workspace + "." + a.Name }
+
 // Store holds the agents. It is a value owned by the frame; Refresh returns the new store and the command that
 // calls the client, and Update applies the answer.
 type Store struct {
@@ -66,6 +105,8 @@ type Store struct {
 	polling  bool
 	gen      int
 	flying   bool
+	screens  map[string]Screen
+	sending  map[string]bool
 }
 
 // New is an empty store that reads through c; with a nil c it only applies the messages it is given.
@@ -113,6 +154,38 @@ func (s Store) Create(req Request) (Store, tea.Cmd) {
 	return s, func() tea.Msg { return Created{Req: req, Err: c.Create(context.Background(), req)} }
 }
 
+// Read reads what the agent's pane shows: one call of the client.
+func (s Store) Read(a Agent) (Store, tea.Cmd) {
+	if s.client == nil {
+		return s, nil
+	}
+	c := s.client
+	return s, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), ReadTimeout)
+		defer cancel()
+		text, err := c.Screen(ctx, a)
+		return ScreenRead{Agent: a, Screen: Screen{Text: text, Err: err, Read: true}}
+	}
+}
+
+// Send types text into the agent's pane. It is in flight until the client answers; then the list and the screen
+// are read again. While one is in flight for the agent, Send does nothing.
+func (s Store) Send(a Agent, text string) (Store, tea.Cmd) {
+	if s.client == nil || s.sending[key(a)] {
+		return s, nil
+	}
+	s.sending = with(s.sending, key(a), true)
+	c := s.client
+	return s, func() tea.Msg { return Answered{Agent: a, Text: text, Err: c.Send(context.Background(), a, text)} }
+}
+
+func with[V any](m map[string]V, k string, v V) map[string]V {
+	out := make(map[string]V, len(m)+1)
+	maps.Copy(out, m)
+	out[k] = v
+	return out
+}
+
 // Update applies the answers to the store's calls and ignores every other message. A failed read that still
 // returned agents keeps them, with the error.
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
@@ -125,6 +198,16 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	case Created:
 		s.creating = false
 		return s.Refresh()
+	case ScreenRead:
+		s.screens = with(s.screens, key(msg.Agent), msg.Screen)
+	case Answered:
+		s.sending = with(s.sending, key(msg.Agent), false)
+		if msg.Err != nil {
+			return s, nil
+		}
+		s, refresh := s.Refresh()
+		s, read := s.Read(msg.Agent)
+		return s, tea.Batch(refresh, read)
 	case Listed:
 		s.flying = false
 		if msg.Err != nil {
@@ -147,6 +230,22 @@ func (s Store) poll() (Store, tea.Cmd) {
 
 // Creating reports whether a Create is waiting on the client.
 func (s Store) Creating() bool { return s.creating }
+
+// Sending reports whether a Send to the agent is waiting on the client.
+func (s Store) Sending(a Agent) bool { return s.sending[key(a)] }
+
+// ScreenOf is the last read of the agent's pane.
+func (s Store) ScreenOf(a Agent) Screen { return s.screens[key(a)] }
+
+// Find is the agent of the last list with this workspace and name.
+func (s Store) Find(ws, name string) (Agent, bool) {
+	for _, a := range s.list {
+		if a.Workspace == ws && a.Name == name {
+			return a, true
+		}
+	}
+	return Agent{}, false
+}
 
 // Starting reports whether a Create for the goal is waiting on the client.
 func (s Store) Starting(goal string) bool { return s.creating && s.goal == goal }

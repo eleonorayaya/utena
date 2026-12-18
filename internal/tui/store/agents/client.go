@@ -13,8 +13,9 @@ import (
 )
 
 // Agent is one agent of a workspace as the TUI shows it. State is the state Rex reports for its pane (idle, working,
-// blocked, done, error, stuck), "stopped" when it has no pane and "unknown" when Rex reports none; Question is what a blocked agent asks, empty otherwise.
+// blocked, done, error, stuck), "stopped" when it has no pane and "unknown" when Rex reports none; Question is what a blocked agent asks, empty otherwise. Server is the Rex server of its workspace.
 type Agent struct {
+	Server    string
 	Workspace string
 	Name      string
 	Kind      string
@@ -30,12 +31,18 @@ type Client interface {
 	// Create creates the request's workspace on its host, starts the agent in it with the prompt and assigns it
 	// the goal.
 	Create(ctx context.Context, req Request) error
+	// Screen reads what the agent's pane shows.
+	Screen(ctx context.Context, a Agent) (string, error)
+	// Send types text into the agent's pane, as utena agent send does, and returns once the agent has taken it.
+	Send(ctx context.Context, a Agent, text string) error
 }
 
 // Lister is the workspace service as the client uses it: which workspaces run, and one workspace's agents.
 type Lister interface {
 	List(ctx context.Context, host string) ([]workspace.Entry, error)
 	ListAgents(ctx context.Context, server, ws string) ([]workspace.AgentEntry, error)
+	AgentLog(ctx context.Context, server, ws, name string) (string, error)
+	SendAgent(ctx context.Context, server, ws, name, prompt string, opts workspace.FollowOptions) (workspace.Turn, error)
 }
 
 // Starter is what Create needs: the workspace service, the Rex server of a host (empty for this machine's own)
@@ -136,6 +143,15 @@ func (r real) repos(ctx context.Context, req Request) ([]string, error) {
 	return out, nil
 }
 
+func (r real) Screen(ctx context.Context, a Agent) (string, error) {
+	return r.lister.AgentLog(ctx, a.Server, a.Workspace, a.Name)
+}
+
+func (r real) Send(ctx context.Context, a Agent, text string) error {
+	_, err := r.lister.SendAgent(ctx, a.Server, a.Workspace, a.Name, text, workspace.FollowOptions{NoWait: true})
+	return err
+}
+
 func (r real) List(ctx context.Context) ([]Agent, error) {
 	workspaces, err := r.lister.List(ctx, "")
 	var errs []error
@@ -160,7 +176,7 @@ func (r real) List(ctx context.Context) ([]Agent, error) {
 			entries, err := r.lister.ListAgents(ctx, w.Endpoint, w.Name)
 			failed[i] = err
 			for _, e := range entries {
-				found[i] = append(found[i], Agent{Workspace: w.Name, Name: e.Name, Kind: e.Kind, State: e.State, Question: e.Question})
+				found[i] = append(found[i], Agent{Server: w.Endpoint, Workspace: w.Name, Name: e.Name, Kind: e.Kind, State: e.State, Question: e.Question})
 			}
 		}()
 	}
