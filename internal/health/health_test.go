@@ -117,7 +117,7 @@ func TestController_HealthzIs503WithTheConnectionClosed(t *testing.T) {
 	assert.Contains(t, body, `"category":"unavailable"`)
 }
 
-func TestController_HealthzIs503WithinTheTimeoutWhenTheDatabaseNeverAnswers(t *testing.T) {
+func TestStore_HealthzIs503WithinTheTimeoutWhenTheDatabaseNeverAnswers(t *testing.T) {
 	t.Parallel()
 	var db *database.DB
 	testsupport.OnDialect(t, testsupport.NewDB(t), testsupport.Arms{
