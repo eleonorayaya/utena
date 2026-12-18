@@ -22,6 +22,8 @@ type Store struct {
 	db *database.DB
 }
 
+var _ Assignments = (*Store)(nil)
+
 func NewStore(db *database.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Assign(ctx context.Context, a model.Assignment) error {

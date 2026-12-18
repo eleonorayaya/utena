@@ -84,6 +84,7 @@
 ## Interfaces
 
 - An interface exists only where there are real alternatives. It's defined in the package that owns the concept, and each implementation lives in its own package.
+- A store a service depends on is the one case with its interface and both implementations in one package: the service takes a small interface defined by what it calls, and the SQL store and its in-memory fake in `testing.go` implement it. Why: a service test on the fake needs no database, and a database per test was the suite's cost.
 - No adapter structs bridging one module's service to another module's interface.
 - A capability only some implementations have is its own small interface, checked by type assertion. It's never used to grow an interface.
 - Each implementation has a compile-time check: `var _ command.Runner = (*Exec)(nil)`.
@@ -215,7 +216,7 @@
 - `task test` is the fast suite and needs no database: a test that asks for a database skips when `UTENA_TEST_DATABASE` is unset. The db suite (`task test:db`) runs on SQLite. Postgres (`task test:db:postgres`) runs only the dialect surface: everything in `internal/database` and the store tests of the other packages, picked by the name prefix `TestStore_` (`go test -run ^TestStore_`). A test gets that prefix only when it tests SQL or a migration: a constraint, a transaction, concurrency in SQL, ordering or a dialect difference. The integration suite (`internal/e2e`, `internal/sidecare2e` and `cmd/utena`, `task test:integration`) runs once, on SQLite. Why: running the tests of 13 packages on both databases proved the same logic twice; only SQL can differ between them. A prefix by name keeps a store test next to its package's other tests, where moving them into store-only files would have split every package's helpers.
 - Put a test in the cheapest suite that can prove it: fast, then db, then integration.
 - A test script that must run (a bd shim, a stub of rex) is written with `execfile.Write` and finds its state from its own path (`${0%/*}`), not from text baked into it. Why: macOS checks a new executable the first time it runs, about 4 s each, so a script per test cost minutes; `execfile.Write` links one copy per content, which is checked once.
-- Every interface has a hand-written fake that can inject errors and record calls.
+- Every interface has a hand-written fake that can inject errors and record calls, in the `testing.go` of the package that owns the interface. A fake of a store has a contract test: one set of cases in the package's tests that runs against the fake and against the real store (the real one as a `TestStore_` test), so the fake cannot drift from the SQL. `internal/assignment` (`FakeStore`, `store_contract_test.go`) is the pattern to copy. Why: a fake that nothing checks passes tests the real store would fail.
 - Async work is awaited with `Eventually`, or driven directly through the fake clock and worker system. Never bare sleeps.
 - Shared test helpers live in one test-support package, not copied between packages.
 - HTTP tests use `httptest` against the module's routes. A fake of another process's HTTP API (bd serve) is one exported fake in `testing.go` (`bd.FakeServe`), used by every package that needs it.

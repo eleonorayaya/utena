@@ -20,8 +20,18 @@ import (
 	"github.com/eleonorayaya/utena/internal/work"
 )
 
+type Assignments interface {
+	Assign(ctx context.Context, a model.Assignment) error
+	Delete(ctx context.Context, workspaceID, hostID, goal string) error
+	ByWorkspace(ctx context.Context, workspaceID string) ([]model.Assignment, error)
+	Holder(ctx context.Context, hostID, goal string) (model.Assignment, error)
+	SetProject(ctx context.Context, hostID, goal, projectID string) error
+	ByGoal(ctx context.Context, goal string) (model.Assignment, error)
+	SetProjectOfGoal(ctx context.Context, goal, projectID string) error
+}
+
 type Service struct {
-	store    *Store
+	store    Assignments
 	hosts    *host.Service
 	roster   *roster.Service
 	projects *project.Service
@@ -45,7 +55,7 @@ func (s *Service) WithArtifacts(a ArtifactLister) *Service {
 	return s
 }
 
-func NewService(store *Store, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {
+func NewService(store Assignments, hosts *host.Service, rosters *roster.Service, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {
 	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants, checker: checker, logger: slog.Default()}
 }
 
