@@ -43,13 +43,13 @@ func text(t *testing.T, title string, need, width int) string {
 func TestTheLocationIsOnTheLeftAndTheCountOnTheRightEdge(t *testing.T) {
 	got := text(t, "Today", 5, 80)
 	assert.Equal(t, 80, ansi.StringWidth(got))
-	assert.True(t, strings.HasPrefix(got, "Today "), got)
+	assert.True(t, strings.HasPrefix(got, "utena  Today "), got)
 	assert.True(t, strings.HasSuffix(got, "  ◆ 5 need you"), got)
 }
 
 func TestALongLocationIsCutWithAnEllipsisAndTheCountStaysWhole(t *testing.T) {
 	got := text(t, "A very long location that has to give way to the count", 12, 46)
-	assert.Equal(t, "A very long location that has t… ◆ 12 need you", got)
+	assert.Equal(t, "utena  A very long location tha… ◆ 12 need you", got)
 }
 
 func TestTheLocationIsStrongAndTheCountIsTheNeedsYouCount(t *testing.T) {
@@ -57,10 +57,12 @@ func TestTheLocationIsStrongAndTheCountIsTheNeedsYouCount(t *testing.T) {
 	h, ok := tuitest.Run(t, host(th, "Today", 5), 80, 4).(*tuitest.Host)
 	require.True(t, ok)
 	tuitest.RequireBold(t, th, h.Frame(), theme.RoleTextStrong, "Today")
+	tuitest.RequireBold(t, th, h.Frame(), theme.RoleBrand, "utena")
 	assert.Contains(t, h.Frame(), needsyou.Count(th, 5))
 }
 
 func TestTheCountIsWhatAwaitsTheCallerInTheWorkStore(t *testing.T) {
-	assert.Equal(t, "Today", text(t, "Today", 0, 40))
-	assert.Equal(t, "Today                  ◆ 12 need you", text(t, "Today", 12, 36))
+	assert.Equal(t, "utena  Today", text(t, "Today", 0, 40))
+	assert.Equal(t, "utena  Today           ◆ 12 need you", text(t, "Today", 12, 36))
+	assert.Equal(t, "utena", text(t, "", 0, 40))
 }
