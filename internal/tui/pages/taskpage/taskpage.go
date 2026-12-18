@@ -34,6 +34,7 @@ type Page struct {
 	work  *work.Store
 	art   *artifacts.Store
 	cmts  *comments.Store
+	diff  *diff.Store
 	theme *theme.Theme
 	id    string
 	width int
@@ -43,8 +44,8 @@ type Page struct {
 }
 
 // New is the page of the task with this ID; it reads w and a, hands c to the readers it opens, and draws with t.
-func New(id string, w *work.Store, a *artifacts.Store, c *comments.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), view: viewport.New(), id: id, work: w, art: a, cmts: c, theme: t}
+func New(id string, w *work.Store, a *artifacts.Store, c *comments.Store, d *diff.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), view: viewport.New(), id: id, work: w, art: a, cmts: c, diff: d, theme: t}
 }
 
 func (p *Page) Title() string { return "Task " + p.id }
@@ -60,7 +61,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.hasDiff() {
 		k = append([]key.Binding{p.keys.Diff}, k...)
 	}
-	if len(p.attachments()) > 0 {
+	if p.rows() > 0 {
 		k = append([]key.Binding{p.keys.Open, p.keys.Down, p.keys.Up}, k...)
 	}
 	k = append(k, p.keys.PageUp, p.keys.PageDown)
@@ -81,6 +82,11 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.view.SetHeight(max(msg.Height, 1))
 		if p.form != nil {
 			return p, p.form.Update(msg)
+		}
+		return p, nil
+	case artifacts.Listed:
+		if msg.Item == p.id && p.hasDiff() {
+			return p, func() tea.Msg { return diff.FetchMsg{Item: p.id} }
 		}
 		return p, nil
 	case form.Submitted:
@@ -116,13 +122,15 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		case key.Matches(msg, p.keys.Back):
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Down):
-			p.sel = min(p.sel+1, max(len(p.attachments())-1, 0))
+			p.sel = min(p.sel+1, max(p.rows()-1, 0))
 		case key.Matches(msg, p.keys.Up):
 			p.sel = max(p.sel-1, 0)
 		case key.Matches(msg, p.keys.Open):
 			if a := p.attachments(); p.sel < len(a) {
 				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme)
 				return p, func() tea.Msg { return common.ShowPanelMsg{Page: page} }
+			} else if p.hasDiff() && p.sel == len(a) {
+				return p, p.openDiff
 			}
 		case key.Matches(msg, p.keys.Edit):
 			if i := slices.IndexFunc(p.work.Items(), func(it api.WorkItem) bool { return it.ID == p.id }); i >= 0 {
@@ -131,7 +139,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			}
 		case key.Matches(msg, p.keys.Diff):
 			if p.hasDiff() {
-				return p, func() tea.Msg { return common.OpenMsg{Route: "diff", ID: p.id} }
+				return p, p.openDiff
 			}
 		case key.Matches(msg, p.keys.Approve):
 			if p.awaitingMe() {
@@ -153,10 +161,40 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
-// hasDiff reports whether the task has a diff artifact to show.
-func (p *Page) hasDiff() bool { return slices.ContainsFunc(p.attachments(), diff.Is) }
+func (p *Page) openDiff() tea.Msg { return common.OpenMsg{Route: "diff", ID: p.id} }
 
-func (p *Page) attachments() []api.Artifact { return p.art.Artifacts(p.id).Data }
+// hasDiff reports whether the task has a diff artifact to show.
+func (p *Page) hasDiff() bool { return slices.ContainsFunc(p.art.Artifacts(p.id).Data, diff.Is) }
+
+// attachments are the task's artifacts that the reader opens: the diffs of its repos are not among them.
+func (p *Page) attachments() []api.Artifact {
+	return slices.DeleteFunc(slices.Clone(p.art.Artifacts(p.id).Data), diff.Is)
+}
+
+// rows is the number of selectable rows: the attachments, then the diff.
+func (p *Page) rows() int {
+	n := len(p.attachments())
+	if p.hasDiff() {
+		n++
+	}
+	return n
+}
+
+// diffRow is the row that opens the diff page: Diff, with the lines added and removed over all repos once known.
+func (p *Page) diffRow() string {
+	s := "Diff"
+	var add, del int
+	for _, r := range p.diff.Of(p.id).Repos {
+		for _, f := range r.Files {
+			a, d := f.Counts()
+			add, del = add+a, del+d
+		}
+	}
+	if p.diff.Of(p.id).Loaded {
+		s += fmt.Sprintf(" +%d −%d", add, del)
+	}
+	return s
+}
 
 func (p *Page) awaitingMe() bool {
 	return slices.ContainsFunc(work.AwaitingMyApproval(*p.work), func(it api.WorkItem) bool { return it.ID == p.id })
@@ -201,14 +239,20 @@ func (p *Page) body() string {
 			out = append(out, "", p.approval(task))
 		}
 	}
-	if a := p.attachments(); len(a) > 0 {
+	if a := p.attachments(); p.rows() > 0 {
 		out = append(out, "", muted.Render("Attachments"))
-		for i, x := range a {
-			mark, name := "  ", t.Fg(theme.RoleText)
+		line := func(i int, name, info string) {
+			mark, st := "  ", t.Fg(theme.RoleText)
 			if i == p.sel {
-				mark, name = "▸ ", t.Bold(theme.RoleTextStrong)
+				mark, st = "▸ ", t.Bold(theme.RoleTextStrong)
 			}
-			out = append(out, layout.Fit(fmt.Sprintf("%s%s  %s", mark, name.Render(x.Name), muted.Render(attachmentInfo(x))), p.width))
+			out = append(out, layout.Fit(fmt.Sprintf("%s%s  %s", mark, st.Render(name), muted.Render(info)), p.width))
+		}
+		for i, x := range a {
+			line(i, x.Name, attachmentInfo(x))
+		}
+		if p.hasDiff() {
+			line(len(a), p.diffRow(), "")
 		}
 	}
 	var blocking []string

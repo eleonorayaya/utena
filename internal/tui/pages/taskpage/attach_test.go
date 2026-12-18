@@ -14,6 +14,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -22,7 +23,7 @@ func withAttachments(t *testing.T) (common.Page, *tuitest.FakeArtifacts) {
 	f := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t2": {{Name: "plan.md", Body: "# One"}, {Name: "plan.md", Body: "# Two"}, {Name: "notes.txt", Body: "hi"}}})
 	a := artifacts.New(f)
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
-	page := common.Page(taskpage.New("t2", &s, &a, &comments.Store{}, tuitest.PlainTheme()))
+	page := common.Page(taskpage.New("t2", &s, &a, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()))
 	cmd := page.Init()
 	require.NotNil(t, cmd)
 	page, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 28})
@@ -56,7 +57,7 @@ func TestEnterOpensTheSelectedAttachmentInTheReader(t *testing.T) {
 func TestWithoutAttachmentsEnterDoesNothing(t *testing.T) {
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
 	a := artifacts.New(nil)
-	page := common.Page(taskpage.New("t2", &s, &a, &comments.Store{}, tuitest.PlainTheme()))
+	page := common.Page(taskpage.New("t2", &s, &a, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()))
 	_, cmd := page.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Nil(t, cmd)
 }

@@ -222,7 +222,7 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 			return goalpage.New(id, s.Work, s.Artifacts, s.Agents, "", t)
 		},
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, s.Diff, t)
 		},
 	}})
 	sized(m, 80, 24)
@@ -248,7 +248,7 @@ func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *te
 			return goalpage.New(id, s.Work, s.Artifacts, s.Agents, "", t)
 		},
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, s.Diff, t)
 		},
 	}})
 	sized(m, 80, 24)
@@ -279,7 +279,7 @@ func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *te
 func TestEnterOnANeedsYouRowOpensTheTaskAndEscComesBack(t *testing.T) {
 	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, s.Diff, t)
 		},
 	}})
 	sized(m, 80, 24)
@@ -966,7 +966,7 @@ func openAttachment(t *testing.T, w int) *Model {
 	fake := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t2": {{Name: "plan.md", Body: "# Old heading"}, {Name: "plan.md", Body: "# Plan heading"}}})
 	m := New(Options{Artifacts: fake, NoColor: true, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, s.Diff, t)
 		},
 	}})
 	sized(m, w, 30)

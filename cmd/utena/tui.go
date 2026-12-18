@@ -68,7 +68,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, service *w
 				return diffpage.New(id, s.Diff, t)
 			},
 			"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-				return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
+				return taskpage.New(id, s.Work, s.Artifacts, s.Comments, s.Diff, t)
 			},
 		},
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -41,7 +42,7 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
 	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
 	art := artifacts.Store{}
-	var page common.Page = taskpage.New(id, &s, &art, &comments.Store{}, th)
+	var page common.Page = taskpage.New(id, &s, &art, &comments.Store{}, &diff.Store{}, th)
 	return &tuitest.Host{
 		Theme: th,
 		OnMsg: func(msg tea.Msg) tea.Cmd {
@@ -122,7 +123,7 @@ func TestPageKeysScrollSoTheLastLineIsReachableAndNothingIsCut(t *testing.T) {
 
 func TestTheKeyBarListsTheScrollKeys(t *testing.T) {
 	var names []string
-	for _, b := range taskpage.New("t2", &work.Store{}, &artifacts.Store{}, &comments.Store{}, tuitest.PlainTheme()).Keys().ShortHelp() {
+	for _, b := range taskpage.New("t2", &work.Store{}, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()).Keys().ShortHelp() {
 		names = append(names, b.Help().Key)
 	}
 	assert.Contains(t, names, "pgup")
@@ -288,7 +289,7 @@ func TestTheKeyBarOffersApproveOnlyOnATaskAwaitingMe(t *testing.T) {
 		s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
 		s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
 		var names []string
-		for _, b := range taskpage.New(id, &s, &artifacts.Store{}, &comments.Store{}, tuitest.PlainTheme()).Keys().ShortHelp() {
+		for _, b := range taskpage.New(id, &s, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()).Keys().ShortHelp() {
 			names = append(names, b.Help().Desc)
 		}
 		assert.Equal(t, want, slices.Contains(names, "approve"), id)

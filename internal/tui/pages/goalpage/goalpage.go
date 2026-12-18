@@ -259,7 +259,9 @@ func (p *Page) body() string {
 		drawn := graph.Draw(t, tasks, tasks[p.cursor(tasks)].ID, p.width, func(id string) bool { return needsyou.Is(p.work, id) }, func(id string) []string {
 			var names []string
 			for _, a := range p.art.Artifacts(id).Data {
-				names = append(names, a.Name)
+				if !diff.Is(a) {
+					names = append(names, a.Name)
+				}
 			}
 			return names
 		}, p.diffSize)
