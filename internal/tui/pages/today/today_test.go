@@ -144,10 +144,11 @@ func TestAnItemThatArrivesNeedingMeIsMarkedNewUntilSelected(t *testing.T) {
 	}
 	list(task("a"))
 	assert.NotContains(t, page.View(), "new", "the first read marks nothing")
-	list(task("a"), task("b"))
+	list(task("b"), task("a"))
 	assert.Regexp(t, "Task b +new", page.View())
 	assert.NotRegexp(t, "Task a +new", page.View())
-	page, _ = page.Update(tuitest.Key('j'))
+	assert.Contains(t, ansi.Strip(page.View()), "▍ ◆ Task a", "B sorts first, the bar stays on A")
+	page, _ = page.Update(tuitest.Key('k'))
 	assert.NotContains(t, page.View(), "new", "selecting it clears the mark")
 }
 
@@ -166,6 +167,8 @@ func TestTheAgentLineNamesTheRunningTasksAgentAndMarksItBlocked(t *testing.T) {
 	assert.Contains(t, got, "  ws-lead.lead on Run")
 	assert.NotContains(t, got, "! ws-lead.lead")
 	assert.Equal(t, 2, strings.Count(got, "◐"), "two goals in progress, the first with two running tasks")
+	got, _ = run(t, tuitest.PlainTheme(), storeWith([]api.WorkItem{{ID: "g", Type: "goal", Status: "open", Title: "G"}, {ID: "t", Type: "task", Status: "in_progress", Title: "Run", Parent: "g"}}), &a, 60, 30)
+	assert.Contains(t, ansi.Strip(got), "\n    on Run", "no assignee, no leading space")
 }
 
 func TestTheOpenGoalsTasksAreInTheOrderOfTheGoalPage(t *testing.T) {

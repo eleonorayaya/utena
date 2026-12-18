@@ -170,7 +170,10 @@ func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []str
 	count := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, len(tasks)))
 	lines := []string{layout.Spread(left, count, p.width)}
 	if task, ok := inProgress(tasks); ok {
-		line := task.Assignee + " on " + task.Title
+		line := "on " + task.Title
+		if task.Assignee != "" {
+			line = task.Assignee + " " + line
+		}
 		if a := age(task); a != "" {
 			line += " · " + a
 		}
@@ -219,6 +222,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.sel = msg.ID
 	case work.Listed:
 		if msg.Err == nil {
+			_, all := p.blocks()
+			if list := ids(all); len(list) > 0 {
+				p.sel = list[p.cursor(list)] // stays on its item when others sort before it
+			}
 			p.arrived()
 		}
 	case tea.KeyPressMsg:
