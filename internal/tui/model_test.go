@@ -59,6 +59,13 @@ func (p *testPage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
+// deliver runs the command of a key as the runtime would and hands its message back to the frame.
+func deliver(m *Model, cmd tea.Cmd) {
+	if cmd != nil {
+		_, _ = m.Update(cmd())
+	}
+}
+
 func sized(m *Model, w, h int) *Model {
 	_, _ = m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return m
@@ -148,12 +155,12 @@ func TestQuestionMarkOpensAndClosesTheOverlay(t *testing.T) {
 	assert.Contains(t, body, "theme.json: 2 values ignored")
 	send(m, "n")
 	assert.Empty(t, p.got, "keys do not reach the page under the overlay")
-	send(m, "esc")
+	deliver(m, send(m, "esc"))
 	assert.Empty(t, m.overlays)
 	send(m, "n")
 	assert.Equal(t, []string{"n"}, p.got)
 	send(m, "?")
-	send(m, "?")
+	deliver(m, send(m, "?"))
 	assert.Empty(t, m.overlays)
 }
 
@@ -316,7 +323,7 @@ func TestAnOverlayIsAStackThatEscClosesOneAtATime(t *testing.T) {
 	m := sized(New(Options{Root: root(&testPage{})}), 100, 24)
 	send(m, "?")
 	require.Len(t, m.overlays, 1)
-	send(m, "esc")
+	deliver(m, send(m, "esc"))
 	assert.Empty(t, m.overlays)
 }
 

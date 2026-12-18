@@ -32,16 +32,16 @@ func pageKeys() keymap.KeyMap {
 
 var globalKeys = keymap.PageKeys{Full: [][]key.Binding{{keymap.Bind("?", "show or hide all keys", "?"), quitKey}}}
 
-// host runs the overlay for the page's keys as a program and records what it asked of the frame.
-func host(th *theme.Theme, page keymap.KeyMap, warning string, acts *[]common.Action) *tuitest.Host {
+// host runs the overlay for the page's keys as a program and records the messages its commands send the frame.
+func host(th *theme.Theme, page keymap.KeyMap, warning string, sent *[]tea.Msg) *tuitest.Host {
 	var o common.Overlay = help.New(page, globalKeys, warning, closeKey, quitKey)
 	return &tuitest.Host{
 		Theme: th,
 		OnMsg: func(msg tea.Msg) tea.Cmd {
-			var act common.Action
-			o, act = o.Update(msg)
-			if act != (common.Action{}) {
-				*acts = append(*acts, act)
+			var cmd tea.Cmd
+			o, cmd = o.Update(msg)
+			if cmd != nil {
+				*sent = append(*sent, cmd())
 			}
 			return nil
 		},
@@ -50,26 +50,26 @@ func host(th *theme.Theme, page keymap.KeyMap, warning string, acts *[]common.Ac
 }
 
 func TestHelpGolden(t *testing.T) {
-	var acts []common.Action
+	var acts []tea.Msg
 	tuitest.Golden(t, "sections", host(tuitest.Theme(), pageKeys(), "", &acts))
 	assert.Empty(t, acts)
 }
 
 func TestTheWarningIsListedAfterTheKeys(t *testing.T) {
-	var acts []common.Action
+	var acts []tea.Msg
 	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), pageKeys(), "theme.json: 2 values ignored", &acts), 80, 20).(*tuitest.Host)
 	require.True(t, ok)
 	assert.True(t, strings.HasSuffix(ansi.Strip(h.Frame()), "! theme.json: 2 values ignored"))
 }
 
 func TestHelpClosesOnItsCloseKeysAndQuitsOnQuit(t *testing.T) {
-	var acts []common.Action
+	var acts []tea.Msg
 	h := host(tuitest.PlainTheme(), pageKeys(), "", &acts)
 	tuitest.Run(t, h, 80, 20, tuitest.Key('?'), tuitest.Key(tea.KeyEscape), tuitest.Key('q'), tuitest.Key('n'))
 	require.Len(t, acts, 3, "the other key is swallowed")
-	assert.Equal(t, common.Action{Close: true}, acts[0])
-	assert.Equal(t, common.Action{Close: true}, acts[1])
-	assert.Equal(t, common.Action{Msg: tea.QuitMsg{}}, acts[2])
+	assert.Equal(t, common.CloseOverlayMsg{}, acts[0])
+	assert.Equal(t, common.CloseOverlayMsg{}, acts[1])
+	assert.Equal(t, tea.QuitMsg{}, acts[2])
 }
 
 func TestHelpKeyBarIsCloseAndQuit(t *testing.T) {
@@ -78,7 +78,7 @@ func TestHelpKeyBarIsCloseAndQuit(t *testing.T) {
 }
 
 func TestAPageWithNoKeysHasNoKeysSection(t *testing.T) {
-	var acts []common.Action
+	var acts []tea.Msg
 	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), keymap.NoKeys, "", &acts), 80, 20).(*tuitest.Host)
 	require.True(t, ok)
 	assert.True(t, strings.HasPrefix(ansi.Strip(h.Frame()), "Everywhere"))

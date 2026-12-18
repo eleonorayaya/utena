@@ -16,6 +16,8 @@ type Client interface {
 	Approve(ctx context.Context, id, text string) error
 	// SendBack sends the item back to its holder with a reason.
 	SendBack(ctx context.Context, id, reason string) error
+	// New creates an item and answers its ID.
+	New(ctx context.Context, req api.NewWorkRequest) (string, error)
 }
 
 type server struct{ c *api.Client }
@@ -34,6 +36,10 @@ func (s server) Whoami(ctx context.Context) (string, error) {
 
 func (s server) SendBack(ctx context.Context, id, reason string) error {
 	return s.c.SendBackWork(ctx, id, reason)
+}
+
+func (s server) New(ctx context.Context, req api.NewWorkRequest) (string, error) {
+	return s.c.NewWork(ctx, req)
 }
 
 func (s server) Approve(ctx context.Context, id, text string) error {

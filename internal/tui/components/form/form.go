@@ -26,8 +26,18 @@ type Model struct {
 	tag    any
 	fields []field.Field
 	focus  int
-	done   bool
+	state  State
+	values map[string]string
 }
+
+// State is where a form is: still being edited, sent, or cancelled.
+type State int
+
+const (
+	Editing State = iota
+	Sent
+	Closed
+)
 
 // New is a form of the fields, the first one focused. Tag comes back in Submitted and Cancelled, so a page can
 // host several forms.
@@ -49,7 +59,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, cancel):
-			m.done = true
+			m.state = Closed
 			return func() tea.Msg { return Cancelled{m.tag} }
 		case key.Matches(msg, next):
 			m.move(1)
@@ -85,17 +95,25 @@ func (m *Model) submit() tea.Cmd {
 		m.fields[m.focus].Focus()
 		return nil
 	}
-	values := make(map[string]string, len(m.fields))
+	m.values = make(map[string]string, len(m.fields))
 	for _, f := range m.fields {
-		values[f.Name()] = f.Value()
+		m.values[f.Name()] = f.Value()
 	}
-	m.done = true
+	m.state = Sent
+	values := m.values
 	return func() tea.Msg { return Submitted{m.tag, values} }
 }
 
 // Focused is whether the form takes the keys: true from New until it sends or cancels, and false on a nil
 // form, so a page can ask it without checking whether one is open.
-func (m *Model) Focused() bool { return m != nil && !m.done }
+func (m *Model) Focused() bool { return m != nil && m.state == Editing }
+
+// State is where the form is after the last Update. Sent and Closed are final; a caller that reads the outcome
+// here need not run the command Update returned.
+func (m *Model) State() State { return m.state }
+
+// Values are the values of each field by name, once the form is Sent; nil before.
+func (m *Model) Values() map[string]string { return m.values }
 
 // View is the fields one under the other.
 func (m *Model) View() string {
