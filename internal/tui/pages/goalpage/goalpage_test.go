@@ -59,7 +59,7 @@ func TestGoalPageGolden(t *testing.T) {
 
 func selected(s string) string {
 	for _, l := range strings.Split(s, "\n") {
-		if strings.HasPrefix(l, "▸ ") {
+		if strings.HasPrefix(l, "▌ ") {
 			return l
 		}
 	}
@@ -97,9 +97,9 @@ func TestNothingIsMarkedWhenNothingAwaitsMe(t *testing.T) {
 	assert.NotContains(t, got, "◆")
 }
 
-func TestATaskNamesWhatItWaitsOn(t *testing.T) {
+func TestATaskNamesWhatItIsBlockedBy(t *testing.T) {
 	got, _ := text(t, "g1")
-	assert.Contains(t, got, "waits on t1, t2")
+	assert.Contains(t, got, "blocked by Build it, Test it")
 }
 
 func TestEnterAsksTheFrameToOpenTheSelectedTask(t *testing.T) {

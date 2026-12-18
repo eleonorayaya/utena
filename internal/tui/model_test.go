@@ -240,7 +240,7 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 	assert.Contains(t, ansi.Strip(m.render()), "Run them.")
 	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	_, _ = m.Update(cmd())
-	assert.Contains(t, ansi.Strip(m.render()), "▸ Test it")
+	assert.Contains(t, ansi.Strip(m.render()), "●   Test it")
 }
 
 func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *testing.T) {
@@ -272,7 +272,7 @@ func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *te
 	_, _ = m.Update(cmd())
 	got := ansi.Strip(m.render())
 	assert.NotContains(t, got, "Waiting for your approval")
-	assert.Contains(t, got, "▸ Test it")
+	assert.Contains(t, got, "●   Test it")
 }
 
 func TestNeedsYouOpensFromTheListEnterOpensTheTaskAndEscComesBack(t *testing.T) {
