@@ -125,3 +125,23 @@ func TestKeysAreSendTabAndCancel(t *testing.T) {
 	send(many, tab())
 	assert.Equal(t, []string{"enter", "tab", "esc"}, keys(many))
 }
+
+func TestAFormIsFocusedUntilItSendsOrCancels(t *testing.T) {
+	var none *form.Model
+	assert.False(t, none.Focused())
+
+	f := form.New("t", text("a", field.Options{}))
+	assert.True(t, f.Focused())
+	send(f, typed("x")...)
+	assert.True(t, f.Focused())
+	send(f, enter())
+	assert.False(t, f.Focused())
+
+	g := form.New("t", text("a", field.Options{}))
+	send(g, escape())
+	assert.False(t, g.Focused())
+
+	h := form.New("t", text("a", field.Options{Validate: func(string) error { return errors.New("no") }}))
+	send(h, enter())
+	assert.True(t, h.Focused(), "a refused send leaves the form open")
+}

@@ -26,6 +26,7 @@ type Model struct {
 	tag    any
 	fields []*field.Model
 	focus  int
+	done   bool
 }
 
 // New is a form of the fields, the first one focused. Tag comes back in Submitted and Cancelled, so a page can
@@ -48,6 +49,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, cancel):
+			m.done = true
 			return func() tea.Msg { return Cancelled{m.tag} }
 		case key.Matches(msg, next):
 			m.move(1)
@@ -87,8 +89,13 @@ func (m *Model) submit() tea.Cmd {
 	for _, f := range m.fields {
 		values[f.Name()] = f.Value()
 	}
+	m.done = true
 	return func() tea.Msg { return Submitted{m.tag, values} }
 }
+
+// Focused is whether the form takes the keys: true from New until it sends or cancels, and false on a nil
+// form, so a page can ask it without checking whether one is open.
+func (m *Model) Focused() bool { return m != nil && !m.done }
 
 // View is the fields one under the other.
 func (m *Model) View() string {
