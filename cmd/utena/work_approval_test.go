@@ -33,7 +33,7 @@ func TestWorkNew_TheApproverIsALabelAtCreate(t *testing.T) {
 
 			assert.Equal(t, 0, code, stderr)
 			assert.Equal(t, "ut-9\n", stdout)
-			assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", tc.label, "--silent")}, p.args())
+			assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", tc.label, "--silent", "--id=ut-1")}, p.args())
 		})
 	}
 }

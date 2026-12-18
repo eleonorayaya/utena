@@ -36,7 +36,7 @@ func newFixture(t *testing.T, timeout time.Duration) *fixture {
 	require.NoError(t, os.WriteFile(filepath.Join(w.Dir, ".beads", "metadata.json"), []byte(`{"dolt_database":"ut"}`), 0o600))
 	x, err := bd.NewExec(shim.Path(), w, []string{"PATH=" + os.Getenv("PATH")}, nil)
 	require.NoError(t, err)
-	return &fixture{shim: shim, client: work.NewClient(x, timeout), work: w}
+	return &fixture{shim: shim, client: work.NewClient(x, timeout).WithGoalIDs(counter("g")), work: w}
 }
 
 func (f *fixture) prefix() []string { return []string{"--actor", "owner", "-C", f.work.Dir} }

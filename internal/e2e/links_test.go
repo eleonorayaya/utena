@@ -25,7 +25,7 @@ func init() {
 
 		require.Equal(t, 0, res.Code, res.Stderr)
 		assert.Equal(t, "ut-1\n", res.Stdout)
-		assert.Equal(t, [][]string{e.BdCall(osActor(t), "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`)}, e.BdCalls())
+		assert.Equal(t, [][]string{e.BdCall(osActor(t), "create", "--title=Ship it", "-t", "epic", "-l", "project:alpha,utena:approver:"+osActor(t), "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`, "--id=ut-1")}, e.BdCalls())
 	})
 
 	// Log: the create metadata shape; work new --link under enforce runs in daily_flows_test.go.

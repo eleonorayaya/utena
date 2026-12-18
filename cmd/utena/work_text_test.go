@@ -24,7 +24,7 @@ func TestWorkNew_DescriptionAndAcceptanceGoToBdCreate(t *testing.T) {
 
 	require.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p1\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--description="+aDescription, "--acceptance="+anAcceptance)}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--description="+aDescription, "--acceptance="+anAcceptance, "--id=ut-1")}, p.args())
 }
 
 func TestWorkNew_ATaskTakesOnlyAnAcceptance(t *testing.T) {

@@ -196,6 +196,7 @@ func newServer(stderr io.Writer, env environment) *cobra.Command {
 			grantStore := grant.NewStore(db)
 			checker := grant.NewChecker(grantStore, grant.Mode(s.Permissions), logger)
 			projects := project.NewService(project.NewStore(db), hosts, repos, workClient, grantStore)
+			workClient.WithGoalIDs(projects.NextGoalID)
 			assignments := assignment.NewService(assignment.NewStore(db), hosts, rosters, projects, workClient, people, grantStore, checker).WithLogger(logger).WithAgentTokens(agentid.Mode(s.AgentTokens))
 			artifacts := artifact.NewService(artifact.NewStore(db), objects, assignments, artifactSettings.MaxSizeValue(), grantStore)
 			assignments.WithArtifacts(artifacts)

@@ -115,7 +115,7 @@ func TestWorkNew_AGoalIsAnEpicWithTheProjectLabel(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p1\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--id=ut-1")}, p.args())
 }
 
 func TestWorkNew_AGoalCanWaitForOtherWork(t *testing.T) {
@@ -128,7 +128,7 @@ func TestWorkNew_AGoalCanWaitForOtherWork(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p2\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "--deps", "ut-p1,ut-3", "-l", "project:alpha,utena:approver:owner", "--silent")}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "--deps", "ut-p1,ut-3", "-l", "project:alpha,utena:approver:owner", "--silent", "--id=ut-1")}, p.args())
 }
 
 func TestWorkEdit_AGoalCanWaitButNotForItsOwnTasks(t *testing.T) {

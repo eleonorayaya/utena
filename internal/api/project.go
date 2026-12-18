@@ -60,6 +60,32 @@ func ValidateProjectPrefix(prefix string) error {
 	return nil
 }
 
+// FallbackProjectPrefix picks a valid prefix for a project whose name is not one: the name cut to
+// fit, else p and the first number that taken does not refuse.
+func FallbackProjectPrefix(name string, taken func(prefix string) bool) string {
+	cand := name
+	if len(cand) > 20 {
+		cand = cand[:20]
+	}
+	for cand != "" && ValidateProjectPrefix(cand) != nil {
+		if strings.HasSuffix(cand, "-") {
+			cand = strings.TrimRight(cand, "-")
+		} else if loc := projectPrefixCounterTail.FindStringIndex(cand); loc != nil {
+			cand = cand[:loc[0]]
+		} else {
+			break
+		}
+	}
+	if cand != "" && ValidateProjectPrefix(cand) == nil && !taken(cand) {
+		return cand
+	}
+	for n := 1; ; n++ {
+		if p := fmt.Sprintf("p%d", n); !taken(p) {
+			return p
+		}
+	}
+}
+
 func DefaultProjectPrefix(name string) string {
 	if name == UtenaProjectName {
 		return UtenaProjectPrefix

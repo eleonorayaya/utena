@@ -128,7 +128,7 @@ func TestClient_NewTaskAndGoalPutTheLinksInTheCreateMetadata(t *testing.T) {
 
 	got := f.args()
 	assert.Equal(t, []string{"create", "--title=T", "-t", "task", "--parent", "t-1.1", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`}, got[1])
-	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/1"]}`}, got[2])
+	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/1"]}`, "--id=g-1"}, got[2])
 }
 
 func TestClient_NewWithABadLinkMakesNoCreateCall(t *testing.T) {
@@ -149,5 +149,5 @@ func TestClient_NewWithNoLinksSendsNoMetadata(t *testing.T) {
 	_, err := f.client.NewGoal(context.Background(), "owner", "G", "alpha", "owner", nil, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent"}, f.args()[0])
+	assert.Equal(t, []string{"create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--id=g-1"}, f.args()[0])
 }
