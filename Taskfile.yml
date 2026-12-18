@@ -1,6 +1,7 @@
 version: '3'
 
 vars:
+  DB_PACKAGES: ./internal/api ./internal/artifact ./internal/assignment ./internal/database ./internal/grant ./internal/health ./internal/host ./internal/person ./internal/project ./internal/repo ./internal/roster ./internal/server ./internal/workspace
   POSTGRES_NAME: utena-next-test-postgres
   POSTGRES_IMAGE: postgres:18-alpine
   POSTGRES_PORT: '54329'
@@ -13,12 +14,19 @@ tasks:
 
   test:
     cmds:
-      - task: test:sqlite
-      - task: test:postgres
-
-  test:sqlite:
-    cmds:
       - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
+    env:
+      UTENA_TEST_DATABASE: ''
+
+  test:db:
+    cmds:
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}{{.DB_PACKAGES}}{{end}}
+    env:
+      UTENA_TEST_DATABASE: sqlite
+
+  test:integration:
+    cmds:
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./cmd/utena ./internal/e2e{{end}}
     env:
       UTENA_TEST_DATABASE: sqlite
 
@@ -29,10 +37,10 @@ tasks:
       UTENA_CONTRACT: '1'
       UTENA_TEST_DATABASE: sqlite
 
-  test:postgres:
+  test:db:postgres:
     cmds:
       - task: postgres:up
-      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}{{.DB_PACKAGES}}{{end}}
     env:
       UTENA_TEST_DATABASE: postgres
       UTENA_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'

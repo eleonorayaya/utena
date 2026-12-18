@@ -15,7 +15,8 @@ utena drives coding agents that run in Rex panes. Read before changing anything:
 ## Building
 
 - Use `task <target>` from the repo root for everything. Never run `go` directly.
-- Tests may run from several workspaces at once on one shared Postgres container: never run `task postgres:down`.
+- Run `task test` (the fast suite, no database) while you work and before you hand over. Run `task test:db` only when the change touches a store, migration or SQL, and `task test:integration` only when it changes CLI behaviour end to end. CI runs every suite on the PR, so you don't run them to be sure. Why: the whole suite takes 10 to 15 minutes, and running it two or three times per task made agents slow.
+- Tests may run from several workspaces at once on one shared Postgres container (`task test:db:postgres`): never run `task postgres:down`.
 - A change that adds, renames or removes a command, flag, exit code or environment variable is not done until the skills in `plugins/utena/skills` say so, and the plugin version in `plugins/utena/.claude-plugin/plugin.json` is raised. The skill tests fail on a command or flag a skill names that doesn't exist, and on a new command no skill owns. Mark a command that deletes, stops or moves something with `markDestructive`.
 - The utena skills teach how to use utena and nothing about how a team splits work. That lives in the `utena-team` plugin (`plugins/utena-team`), which names no utena commands.
 
