@@ -33,6 +33,8 @@ type Page struct {
 	projects *projects.Store
 	theme    *theme.Theme
 	sel      string
+	known    map[string]bool // the ids that needed me at the last read
+	fresh    map[string]bool // those that arrived since, until selected
 	width    int
 	height   int
 }
@@ -141,7 +143,11 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 	if goal != "" {
 		left += "   " + t.Fg(theme.RoleTextMuted).Render(goal)
 	}
-	lines := []string{layout.Spread(left, t.Fg(theme.RoleTextMuted).Render(age(it)), p.width)}
+	right := t.Fg(theme.RoleTextMuted).Render(age(it))
+	if p.fresh[it.ID] {
+		right = strings.TrimSpace(t.Fg(theme.RoleNew).Render("new") + "  " + right)
+	}
+	lines := []string{layout.Spread(left, right, p.width)}
 	if note != "" {
 		lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextSecondary).Render(note), p.width))
 	}
@@ -163,16 +169,13 @@ func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []str
 	left := p.bar(sel) + status.Progress.Glyph(t) + " " + title.Render(g.Title)
 	count := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, len(tasks)))
 	lines := []string{layout.Spread(left, count, p.width)}
-	if g.Assignee != "" {
-		line := g.Assignee
-		if task, ok := inProgress(tasks); ok {
-			line += " on " + task.Title
-			if a := age(task); a != "" {
-				line += " · " + a
-			}
+	if task, ok := inProgress(tasks); ok {
+		line := task.Assignee + " on " + task.Title
+		if a := age(task); a != "" {
+			line += " · " + a
 		}
 		glyph := "  "
-		if slices.ContainsFunc(agents.Blocked(*p.agents), func(a agents.Agent) bool { return a.Workspace+"."+a.Name == g.Assignee }) {
+		if slices.ContainsFunc(agents.Blocked(*p.agents), func(a agents.Agent) bool { return a.Workspace+"."+a.Name == task.Assignee }) {
 			glyph = status.Blocked.Glyph(t) + " "
 		}
 		lines = append(lines, layout.Fit("  "+glyph+t.Fg(theme.RoleTextMuted).Render(line), p.width))
@@ -214,6 +217,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.width, p.height = msg.Width, msg.Height
 	case work.Created:
 		p.sel = msg.ID
+	case work.Listed:
+		if msg.Err == nil {
+			p.arrived()
+		}
 	case tea.KeyPressMsg:
 		needs, all := p.blocks()
 		list := ids(all)
@@ -233,12 +240,14 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		i := p.cursor(list)
 		switch {
 		case key.Matches(msg, p.keys.Down):
-			p.sel = list[min(i+1, len(list)-1)]
+			p.selectID(list[min(i+1, len(list)-1)])
 		case key.Matches(msg, p.keys.Up):
-			p.sel = list[max(i-1, 0)]
+			p.selectID(list[max(i-1, 0)])
 		case key.Matches(msg, p.keys.Next):
 			if n := ids(needs); len(n) > 0 {
-				p.sel = n[(slices.Index(n, list[i])+1)%len(n)]
+				p.selectID(n[(slices.Index(n, list[i])+1)%len(n)])
+				it := p.current(all, list)
+				return p, func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }
 			}
 		case key.Matches(msg, p.keys.Open):
 			it := p.current(all, list)
@@ -246,6 +255,26 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 	}
 	return p, nil
+}
+
+func (p *Page) selectID(id string) {
+	p.sel = id
+	delete(p.fresh, id)
+}
+
+// arrived marks what needs me now and did not at the last read; the first read marks nothing. A mark stays until
+// the item is selected.
+func (p *Page) arrived() {
+	needs, _ := p.blocks()
+	first := p.known == nil
+	here, fresh := map[string]bool{}, map[string]bool{}
+	for _, id := range ids(needs) {
+		here[id] = true
+		if !first && !p.known[id] || p.fresh[id] {
+			fresh[id] = true
+		}
+	}
+	p.known, p.fresh = here, fresh
 }
 
 func (p *Page) current(all []block, list []string) api.WorkItem {
