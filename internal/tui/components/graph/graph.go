@@ -5,9 +5,12 @@
 package graph
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
@@ -146,6 +149,9 @@ func newRail(tasks []api.WorkItem) *rail {
 				continue
 			}
 			r.segs = append(r.segs, seg{r.col[t], gap(b), 2 * t})
+			if len(r.forks[b]) == 0 {
+				r.segs = append(r.segs, seg{r.col[b], 2 * b, gap(b)})
+			}
 			if !slices.Contains(r.forks[b], r.col[t]) {
 				r.forks[b] = append(r.forks[b], r.col[t])
 			}
@@ -270,6 +276,72 @@ func titles(tasks []api.WorkItem, ids []string, self string) string {
 	return strings.Join(out, ", ")
 }
 
+// span is a piece of card text with the style it is drawn in.
+type span struct {
+	text  string
+	style interface{ Render(...string) string }
+}
+
+// wrapSpans breaks the spans into lines at most width wide, at spaces where it can, and draws each run of words of
+// one style as one piece, so that a style never runs over a line break.
+func wrapSpans(spans []span, width int) []string {
+	type run struct {
+		style interface{ Render(...string) string }
+		text  string
+	}
+	var out []string
+	var runs []run
+	used, pending := 0, ""
+	var pendingStyle interface{ Render(...string) string }
+	add := func(style interface{ Render(...string) string }, text string) {
+		if n := len(runs); n > 0 && runs[n-1].style.Render("x") == style.Render("x") {
+			runs[n-1].text += text
+			return
+		}
+		runs = append(runs, run{style, text})
+	}
+	flush := func() {
+		var b strings.Builder
+		for _, r := range runs {
+			b.WriteString(r.style.Render(r.text))
+		}
+		out = append(out, b.String())
+		runs, used, pending = nil, 0, ""
+	}
+	words := regexp.MustCompile(`\s+|\S+`)
+	for _, s := range spans {
+		for _, tok := range words.FindAllString(s.text, -1) {
+			if strings.TrimSpace(tok) == "" {
+				if used > 0 {
+					pending, pendingStyle = pending+tok, s.style
+				}
+				continue
+			}
+			for tok != "" {
+				if used > 0 && used+len(pending)+ansi.StringWidth(tok) > width {
+					flush()
+				}
+				piece := tok
+				if ansi.StringWidth(piece) > width {
+					piece = ansi.Cut(tok, 0, width)
+				}
+				if used > 0 && pending != "" {
+					add(pendingStyle, pending)
+					used += len(pending)
+				}
+				add(s.style, piece)
+				used += ansi.StringWidth(piece)
+				pending = ""
+				tok = tok[len(piece):]
+			}
+		}
+	}
+	if used > 0 || len(out) == 0 {
+		flush()
+	}
+	return out
+}
+
 func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 	switch {
 	case t.Status == closed:
@@ -280,18 +352,37 @@ func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 	return th.Fg(theme.RoleTextMuted).Render("○")
 }
 
-// Draw is the rail and a card per task of the ordered tasks, w wide, then the Goal done node. A card is the title,
-// its role and date (or that it needs the person), the first line of the description, and, while the task waits, what it is blocked by and
-// unblocks. The selected task has a bar at the left and a bold title.
+// Draw is the rail and a card per task of the ordered tasks, w wide, then the Goal done node. A card is the title, its
+// role and date (or that it needs the person), the first line of the description, and, while the task waits, what it
+// is blocked by and unblocks. The date stays right-aligned on the title row, and the lines below it wrap to the width
+// left of the date column. The selected task has a bar at the left and a bold title.
 func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool) string {
 	if len(tasks) == 0 {
 		return ""
 	}
 	r := newRail(tasks)
 	muted := th.Fg(theme.RoleTextMuted)
+	side := func(t api.WorkItem) string {
+		switch {
+		case needs(t.ID):
+			return needsyou.Label(th)
+		case date(t) != "":
+			return muted.Render(date(t))
+		}
+		return ""
+	}
+	dates := 0
+	for _, t := range tasks {
+		dates = max(dates, ansi.StringWidth(side(t)))
+	}
+	text := max(w-4-2*r.width-dates, 1)
+	if dates > 0 {
+		text = max(text-2, 1)
+	}
 	var rows []row
 	for i, t := range tasks {
 		if i > 0 {
+			rows = append(rows, row{cells: r.plain(2 * (i - 1))})
 			if f := r.forkRows(i - 1); len(f) > 0 {
 				for _, cells := range f {
 					rows = append(rows, row{cells: cells})
@@ -301,7 +392,7 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			}
 		}
 		isSel := t.ID == sel
-		title := th.Fg(theme.RoleText)
+		title := th.Fg(theme.RoleTextStrong)
 		if isSel {
 			title = th.Bold(theme.RoleTextStrong)
 		}
@@ -310,8 +401,10 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			head += "  " + muted.Render(role(t.Assignee))
 		}
 		card := []string{head}
+		normal := th.Fg(theme.RoleText)
+		var below [][]span
 		if d := firstLine(t.Description); d != "" {
-			card = append(card, th.Fg(theme.RoleTextSecondary).Render(d))
+			below = append(below, []span{{d, th.Fg(theme.RoleTextSecondary)}})
 		}
 		if blocked := titles(tasks, Waiting(tasks, t), t.ID); blocked != "" {
 			var unblocks []string
@@ -324,23 +417,22 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			if len(unblocks) > 0 {
 				next = titles(tasks, unblocks, t.ID)
 			}
-			card = append(card, muted.Render("blocked by "+blocked+"   unblocks "+next))
+			below = append(below, []span{{"blocked by ", muted}, {blocked, normal}, {"   unblocks ", muted}, {next, normal}})
+		}
+		for _, b := range below {
+			card = append(card, wrapSpans(b, text)...)
 		}
 		for j, text := range card {
 			c := row{cells: r.plain(2 * i), bar: isSel, text: text}
 			if j == 0 {
 				c.cells[r.col[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
-				switch {
-				case needs(t.ID):
-					c.right = needsyou.Label(th)
-				case date(t) != "":
-					c.right = muted.Render(date(t))
-				}
+				c.right = side(t)
 			}
 			rows = append(rows, c)
 		}
 	}
 	last := gap(len(tasks) - 1)
+	rows = append(rows, row{cells: r.plain(2 * (len(tasks) - 1))})
 	if len(r.ends) > 0 {
 		rows = append(rows, row{cells: r.connect(last, r.col[r.goal], r.ends, true, true)})
 	} else {
