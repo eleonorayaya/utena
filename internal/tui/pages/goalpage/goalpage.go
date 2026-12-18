@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/components/row"
+	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
@@ -38,9 +38,7 @@ type Page struct {
 	sel    string
 	width  int
 	host   string
-	view   viewport.Model
-	last   string
-	follow bool
+	scroll scroll.Model
 	cardAt int
 	cardTo int
 	asked  map[string]string
@@ -49,7 +47,7 @@ type Page struct {
 // New is the page of the goal with this ID; it reads w, art and a and draws with t. host is the host the new-agent form
 // starts with.
 func New(id string, w *work.Store, art *artifacts.Store, a *agents.Store, host string, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), view: viewport.New(), follow: true, id: id, work: w, art: art, agents: a, host: host, theme: t, asked: map[string]string{}}
+	return &Page{keys: defaultKeys(), scroll: scroll.New(), id: id, work: w, art: art, agents: a, host: host, theme: t, asked: map[string]string{}}
 }
 
 // listArtifacts asks for the artifacts of each task that has not been asked for since it last changed.
@@ -80,7 +78,8 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.canStartAgent() {
 		k = append(k, p.keys.Agent)
 	}
-	k = append(k, p.keys.PageUp, p.keys.PageDown, p.keys.Back)
+	k = append(k, p.scroll.Keys()...)
+	k = append(k, p.keys.Back)
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -133,24 +132,17 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		return p, p.listArtifacts()
 	case work.Created:
 		p.sel = msg.ID
-		p.follow = true
+		p.scroll.Follow()
 	case work.Approved:
 		if msg.Err == nil {
 			p.sel = "" // the next task that needs the person
-			p.follow = true
+			p.scroll.Follow()
 		}
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
-		p.view.SetWidth(msg.Width)
-		p.view.SetHeight(max(msg.Height, 1))
-		p.follow = true
+		p.scroll.Update(msg)
 	case tea.KeyPressMsg:
-		switch {
-		case key.Matches(msg, p.keys.PageUp):
-			p.view.PageUp()
-			return p, nil
-		case key.Matches(msg, p.keys.PageDown):
-			p.view.PageDown()
+		if p.scroll.Update(msg) {
 			return p, nil
 		}
 		if key.Matches(msg, p.keys.New) {
@@ -180,10 +172,8 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		switch {
 		case key.Matches(msg, p.keys.Down):
 			p.sel = tasks[min(i+1, len(tasks)-1)].ID
-			p.follow = true
 		case key.Matches(msg, p.keys.Up):
 			p.sel = tasks[max(i-1, 0)].ID
-			p.follow = true
 		case key.Matches(msg, p.keys.Open):
 			id := tasks[i].ID
 			return p, func() tea.Msg { return common.OpenMsg{Route: "task", ID: id} }
@@ -192,24 +182,17 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
-func (p *Page) View() string { return p.view.View() }
+func (p *Page) View() string { return p.scroll.View() }
 
 func (p *Page) layout() {
-	p.view.SetContent(p.body())
+	body := p.body()
 	_, tasks, _ := p.goal()
-	cur := ""
+	sel := scroll.Selection{From: p.cardAt, To: p.cardTo}
 	if len(tasks) > 0 {
-		cur = tasks[p.cursor(tasks)].ID
+		i := p.cursor(tasks)
+		sel.ID, sel.Last = tasks[i].ID, i == len(tasks)-1
 	}
-	if h := p.view.Height(); (p.follow || cur != p.last) && h > 0 {
-		p.follow, p.last = false, cur
-		switch {
-		case p.cardAt < p.view.YOffset():
-			p.view.SetYOffset(p.cardAt)
-		case p.cardTo >= p.view.YOffset()+h:
-			p.view.SetYOffset(min(p.cardTo-h+1, p.cardAt))
-		}
-	}
+	p.scroll.Layout(body, sel)
 }
 
 func (p *Page) body() string {

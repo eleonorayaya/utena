@@ -2,6 +2,7 @@ package goalpage_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -402,4 +403,74 @@ func TestWhatUtenaHasNoDataForIsLeftOut(t *testing.T) {
 		assert.NotContains(t, got, no)
 	}
 	assert.Equal(t, "Goal", strings.TrimSpace(strings.Split(got, "\n")[1]))
+}
+
+func longGoal(n int) []api.WorkItem {
+	l := []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "Long goal", Description: "Make it work.", Acceptance: "It works."}}
+	for i := 1; i <= n; i++ {
+		l = append(l, api.WorkItem{ID: fmt.Sprintf("t%d", i), Type: "task", Status: "open", Title: fmt.Sprintf("Task %d", i), Parent: "g1"})
+	}
+	return l
+}
+
+func shortPage(height int, keys ...tea.Msg) string {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: longGoal(8)}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: height})
+	for _, k := range keys {
+		p.Update(k)
+	}
+	return ansi.Strip(p.View())
+}
+
+func presses(k rune, n int) []tea.Msg {
+	l := make([]tea.Msg, n)
+	for i := range l {
+		l[i] = tuitest.Key(k)
+	}
+	return l
+}
+
+func TestGoalPage_SelectingTheLastTaskShowsTheEndOfThePage(t *testing.T) {
+	t.Parallel()
+	for _, h := range []int{6, 8, 12} {
+		got := shortPage(h, presses('j', 7)...)
+		assert.Contains(t, got, "Task 8", "height %d", h)
+		assert.Contains(t, got, "Goal done", "height %d", h)
+		assert.Contains(t, selected(got), "Task 8", "height %d", h)
+	}
+}
+
+func TestGoalPage_MovingDownKeepsTheSelectionAndSomeContextBelowItInView(t *testing.T) {
+	t.Parallel()
+	got := shortPage(10, presses('j', 3)...)
+	l := strings.Split(got, "\n")
+	at := slices.IndexFunc(l, func(s string) bool { return strings.HasPrefix(s, "▍ ") })
+	assert.Contains(t, l[at], "Task 4")
+	assert.GreaterOrEqual(t, len(l)-1-at, 2)
+}
+
+func TestGoalPage_MovingBackUpBringsTheSelectionBackIntoView(t *testing.T) {
+	t.Parallel()
+	got := shortPage(8, append(presses('j', 7), presses('k', 7)...)...)
+	assert.Contains(t, selected(got), "Task 1")
+}
+
+func TestGoalPage_PageDownScrollsAndPageUpComesBack(t *testing.T) {
+	t.Parallel()
+	top := shortPage(8)
+	down := shortPage(8, tea.KeyPressMsg{Code: tea.KeyPgDown})
+	assert.NotEqual(t, top, down)
+	assert.Equal(t, top, shortPage(8, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp}))
+}
+
+func TestGoalPage_TheScrollKeysAreInTheKeyHelp(t *testing.T) {
+	t.Parallel()
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	var helps []string
+	for _, b := range goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Keys().ShortHelp() {
+		helps = append(helps, b.Help().Key)
+	}
+	assert.Contains(t, helps, "pgup")
+	assert.Contains(t, helps, "pgdn")
 }
