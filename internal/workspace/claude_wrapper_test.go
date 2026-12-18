@@ -270,14 +270,14 @@ func TestClaudeWrapper_AParkedAgentCanParkAgainAfterTheWake(t *testing.T) {
 	assert.Equal(t, 2, utenaCalls(e.log()))
 }
 
-func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDTheMoveProgramThenOptions(t *testing.T) {
+func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDThenOptions(t *testing.T) {
 	t.Parallel()
 
 	_, launch := workspace.Claude{}.Launch("demo", "impl", "start", "conv-1", workspace.LaunchOptions{Model: "m", Args: []string{"--verbose"}})
 	_, resume := workspace.Claude{}.Resume("demo", "impl", "conv-1", workspace.LaunchOptions{Model: "m", Args: []string{"--verbose"}})
 
-	assert.Equal(t, []string{"demo", "impl", "start", "conv-1", workspace.MoveProgram, "--model", "m", "--verbose"}, launch)
-	assert.Equal(t, []string{"demo", "impl", "conv-1", workspace.MoveProgram, "--model", "m", "--verbose"}, resume)
+	assert.Equal(t, []string{"demo", "impl", "start", "conv-1", "--model", "m", "--verbose"}, launch)
+	assert.Equal(t, []string{"demo", "impl", "conv-1", "--model", "m", "--verbose"}, resume)
 }
 
 // utenaCalls counts the calls of the utena stub in a log.

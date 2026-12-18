@@ -30,18 +30,15 @@ const rexGuard = `{ x=${UTENA_REX:-$(command -v rex)}; [ -n "$x" ] && grep -q ut
 // workspace start and checkout write (settings.sh). cc runs claude with one --add-dir per checkout: the
 // permissions.additionalDirectories setting would not load a checkout's CLAUDE.md and skills and asks for trust.
 // The flags come before "$@", so arguments after -- to agent new still reach claude.
-//
-// cm moves the conversation file of an agent that an earlier utena started in a checkout to the root's Claude
-// folder (move.pl). $pv is that program, handed to the script as an argument like the trust program.
-const claudeFuncs = `cc() { ` + claudeEachCheckout + `set -- --add-dir "${_d%/}" "$@"; done; claude "$@"; }; cm() { set --; ` + claudeEachCheckout + `set -- "$@" "${_d%/}"; done; perl -e "$pv" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" "$i" "$PWD" "$@" 2>/dev/null; true; }; `
+const claudeFuncs = `cc() { ` + claudeEachCheckout + `set -- --add-dir "${_d%/}" "$@"; done; claude "$@"; }; `
 
-const claudeParkFuncs = claudeFuncs + `rc() { q=$1; shift; cm; cc "$@" --resume "$i" ${q:+-- "$q"}; c=$?; [ "$c" -eq 0 ] || [ -f "$f" ] || { cc "$@" --session-id "$i" ${q:+-- "$q"}; c=$?; }; }; pw() { m=$(wc -l <"$f"); m=$((m-1)); set --; k=0; { while [ "$k" -lt "$m" ]; do IFS= read -r l; set -- "$@" "$l"; k=$((k+1)); done; IFS= read -r wp; } <"$f"; printf 'parked %s: waiting for: %s\n' "$UTENA_AGENT" "$*"; while :; do utena work watch --once "$@"; s=$?; case $s in 0) break ;; 4|5) sleep 30 ;; *) wp="park: work watch exited $s; the condition was not met. $wp"; break ;; esac; done; rm -f "$f"; }; `
+const claudeParkFuncs = claudeFuncs + `rc() { q=$1; shift; cc "$@" --resume "$i" ${q:+-- "$q"}; c=$?; [ "$c" -eq 0 ] || [ -f "$f" ] || { cc "$@" --session-id "$i" ${q:+-- "$q"}; c=$?; }; }; pw() { m=$(wc -l <"$f"); m=$((m-1)); set --; k=0; { while [ "$k" -lt "$m" ]; do IFS= read -r l; set -- "$@" "$l"; k=$((k+1)); done; IFS= read -r wp; } <"$f"; printf 'parked %s: waiting for: %s\n' "$UTENA_AGENT" "$*"; while :; do utena work watch --once "$@"; s=$?; case $s in 0) break ;; 4|5) sleep 30 ;; *) wp="park: work watch exited $s; the condition was not met. $wp"; break ;; esac; done; rm -f "$f"; }; `
 
 const claudeParkLoop = `while [ -f "$f" ]; do pw; rc "$wp" "$@"; done; exit "$c"`
 
-const claudeScript = claudeDir + `; cd "$w" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && ur=$w && ` + rexGuard + ` && f=$w/.utena/park/$2 && rm -f "$f" && p=$3 && i=$4 && pv=$5 && shift 5 && { ` + claudeParkFuncs + `cc --session-id "$i" "$@" ${p:+-- "$p"}; c=$?; ` + claudeParkLoop + `; }`
+const claudeScript = claudeDir + `; cd "$w" && export UTENA_WORKSPACE=$1 UTENA_AGENT=$2 && ur=$w && ` + rexGuard + ` && f=$w/.utena/park/$2 && rm -f "$f" && p=$3 && i=$4 && shift 4 && { ` + claudeParkFuncs + `cc --session-id "$i" "$@" ${p:+-- "$p"}; c=$?; ` + claudeParkLoop + `; }`
 
-const claudeResumeScript = claudeDir + `; cd "$w" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; ur=$w; ` + rexGuard + `; f=$w/.utena/park/$2; rm -f "$f"; i=$3; pv=$4; shift 4; ` + claudeParkFuncs + `rc "" "$@"; ` + claudeParkLoop
+const claudeResumeScript = claudeDir + `; cd "$w" || exit 1; export UTENA_WORKSPACE=$1 UTENA_AGENT=$2; ur=$w; ` + rexGuard + `; f=$w/.utena/park/$2; rm -f "$f"; i=$3; shift 3; ` + claudeParkFuncs + `rc "" "$@"; ` + claudeParkLoop
 
 const trustMsg = "trust this folder"
 
@@ -62,9 +59,6 @@ var TrustProgram string
 
 //go:embed merge.pl
 var MergeProgram string
-
-//go:embed move.pl
-var MoveProgram string
 
 type Claude struct{}
 
@@ -91,11 +85,11 @@ func claudeOptionArgs(opts LaunchOptions) []string {
 }
 
 func (Claude) Launch(ws, name, prompt, id string, opts LaunchOptions) (string, []string) {
-	return claudeScript, append([]string{ws, name, prompt, id, MoveProgram}, claudeOptionArgs(opts)...)
+	return claudeScript, append([]string{ws, name, prompt, id}, claudeOptionArgs(opts)...)
 }
 
 func (Claude) Resume(ws, name, id string, opts LaunchOptions) (string, []string) {
-	return claudeResumeScript, append([]string{ws, name, id, MoveProgram}, claudeOptionArgs(opts)...)
+	return claudeResumeScript, append([]string{ws, name, id}, claudeOptionArgs(opts)...)
 }
 
 func (Claude) CheckOptions(LaunchOptions) error {

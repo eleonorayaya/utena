@@ -642,7 +642,7 @@ func resumeRuns(runner *rex.FakeRunner) [][]string {
 	var out [][]string
 	for _, call := range callsOf(runner, "run") {
 		if !slices.Contains(call, "--wait") {
-			out = append(out, withoutPrograms(call))
+			out = append(out, call)
 		}
 	}
 	return out

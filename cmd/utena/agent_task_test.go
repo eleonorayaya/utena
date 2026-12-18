@@ -91,7 +91,7 @@ func TestAgentNewTask_ARefusedAssignFailsLikeWorkAssignAndLeavesTheAgentRunning(
 	assert.Contains(t, stderr, "utena: work assign: ")
 	assert.Contains(t, stderr, "ut-1.2 is not ready: it waits for ut-1.1 (open)")
 	assert.Equal(t, []string{"impl"}, agentNames(t, p), "the agent row stays")
-	assert.NotNil(t, rawPaneRun(runner), "the agent was started")
+	assert.NotNil(t, paneRun(runner), "the agent was started")
 	assert.Empty(t, p.writes())
 }
 
