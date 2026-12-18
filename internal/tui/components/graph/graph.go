@@ -450,9 +450,13 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			}
 		}
 		isSel := t.ID == sel
+		needsYou := needs(t.ID)
 		title := th.Fg(theme.RoleTextStrong)
-		if isSel {
-			title = th.Bold(theme.RoleTextStrong)
+		if len(Waiting(tasks, t)) > 0 && !needsYou {
+			title = th.Fg(theme.RoleTextMuted)
+		}
+		if isSel || needsYou {
+			title = title.Bold(true)
 		}
 		head := title.Render(t.Title)
 		if t.Assignee != "" {
@@ -480,7 +484,7 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		}
 		card = append(card, desc...)
 		if reason := sentBack(t.Notes); reason != "" {
-			card = append(card, wrapSpans([]span{{"↺ sent back:", th.Fg(theme.RoleSentBack)}, {" " + reason, th.Fg(theme.RoleTextSecondary)}}, text)...)
+			card = append(card, capLines(th.Fg(theme.RoleTextSecondary), wrapSpans([]span{{"↺ sent back:", th.Fg(theme.RoleSentBack)}, {" " + reason, th.Fg(theme.RoleTextSecondary)}}, text), descLines)...)
 		}
 		for _, b := range below {
 			card = append(card, wrapSpans(b, text)...)

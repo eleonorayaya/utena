@@ -2,6 +2,8 @@ package graph_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -9,8 +11,10 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -499,13 +503,53 @@ func TestCardStylesFollowTheMockup(t *testing.T) {
 		style(theme.RoleTextMuted, "designer"),
 		style(theme.RoleTextMuted, "Dec 8"),
 		style(theme.RoleTextSecondary, "A description."),
-		style(theme.RoleTextStrong, "Task b"),
+		style(theme.RoleTextMuted, "Task b"),
 		style(theme.RoleTextMuted, "blocked by ") + style(theme.RoleText, "Task a") + style(theme.RoleTextMuted, "   unblocks ") + style(theme.RoleText, "goal done"),
 		style(theme.RoleBrand, "●"),
 		style(theme.RoleTextMuted, "○"),
 	} {
 		assert.Contains(t, out, want)
 	}
+}
+
+func TestCardTitleIsStrongBoldWhenSelectedOrNeedingYouAndMutedWhileWaiting(t *testing.T) {
+	th := tuitest.Theme()
+	a, b, c := task("a", "in_progress"), task("b", "open", "a"), task("c", "open")
+	tasks := []api.WorkItem{a, b, c}
+	out := graph.Draw(th, tasks, "c", 80, never, nil)
+	assert.Contains(t, out, th.Fg(theme.RoleTextStrong).Render("Task a"))
+	assert.Contains(t, out, th.Fg(theme.RoleTextMuted).Render("Task b"))
+	assert.Contains(t, out, th.Bold(theme.RoleTextStrong).Render("Task c"))
+	out = graph.Draw(th, tasks, "", 80, func(id string) bool { return id == "a" || id == "b" }, nil)
+	assert.Contains(t, out, th.Bold(theme.RoleTextStrong).Render("Task a"))
+	assert.Contains(t, out, th.Bold(theme.RoleTextStrong).Render("Task b"))
+	assert.Contains(t, graph.Draw(th, tasks, "b", 80, never, nil), th.Bold(theme.RoleTextMuted).Render("Task b"))
+	a.Status = "closed"
+	assert.Contains(t, graph.Draw(th, []api.WorkItem{a, b}, "", 80, never, nil), th.Fg(theme.RoleTextStrong).Render("Task b"))
+}
+
+func TestTheTitleIsDrawnInTextStrongOfAThemeFileLoadedLikeTheTUI(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "theme.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"name":"moonblast","base":"dark","tokens":{"text":"#a6accd","muted":"#8a90ac","text-strong":"#d3d5e6","text-secondary":"#8a90ac","text-muted":"#8a90ac","brand":"#fcc5e9","unknown-token":"#ffffff"}}`), 0o600))
+	file, _ := config.LoadTheme(path)
+	th := theme.New(file, true, false)
+	a, b := task("a", "open"), task("b", "open", "a")
+	out := graph.Draw(th, []api.WorkItem{a, b}, "a", 60, never, nil)
+	assert.Contains(t, out, "\x1b[1;38;2;211;213;230mTask a\x1b[m")
+	assert.Contains(t, out, "\x1b[38;2;138;144;172mTask b\x1b[m")
+	a.Description = "desc"
+	assert.Contains(t, graph.Draw(th, []api.WorkItem{a}, "", 60, never, nil), "\x1b[38;2;211;213;230mTask a\x1b[m")
+}
+
+func TestASentBackReasonIsCappedAtTwoLinesEndingInAnEllipsis(t *testing.T) {
+	a := task("a", "open")
+	a.Notes = "Sent back by ws.reviewer: " + strings.Repeat("word ", 60)
+	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{a}, "", 50, never, nil)))
+	assert.Len(t, got[1:len(got)-3], 2, "%q", got)
+	assert.Contains(t, got[1], "↺ sent back: word")
+	assert.True(t, strings.HasSuffix(got[2], "…"), "%q", got[2])
+	a.Notes = "Sent back by ws.reviewer: short reason"
+	assert.NotContains(t, strings.Join(draw(a), "\n"), "…")
 }
 
 func TestADescriptionIsCappedAtTwoLinesEndingInAnEllipsis(t *testing.T) {
