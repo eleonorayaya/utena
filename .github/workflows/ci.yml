@@ -29,6 +29,16 @@ jobs:
 
       - run: task lint
 
+  plugin-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # The base is the PR's base branch, which is another branch on a stacked PR
+      - run: sh .github/ci/plugin-version.sh "origin/${{ github.base_ref }}"
+
   test:
     runs-on: ubuntu-latest
     strategy:
