@@ -26,18 +26,19 @@ func New(title string, f *form.Model, onSubmit func(values map[string]string) te
 // Keys are the keys of the form.
 func (m Model) Keys() keymap.KeyMap { return m.form.Keys() }
 
-// Update gives every message to the form. When the form has sent or been cancelled the dialog closes, and a
-// sent form's values go on as the message OnSubmit makes. Until then the form's own command (a paste, a cursor blink)
-// is what the dialog asks the frame to run.
+// Update gives every message to the form and reads where the form is afterwards. A form that was sent closes the
+// dialog and its values go on as the message OnSubmit makes; one that was cancelled only closes it. The form's
+// command is the frame's to run, so while the form is being edited (a paste, a cursor blink) it is returned
+// as it is; once the form is done its command only says what the state already does.
 func (m Model) Update(msg tea.Msg) (common.Overlay, common.Action) {
 	cmd := m.form.Update(msg)
-	if m.form.Focused() {
-		return m, common.Action{Cmd: cmd}
+	switch m.form.State() {
+	case form.Sent:
+		return m, common.Action{Close: true, Msg: m.onSubmit(m.form.Values())}
+	case form.Closed:
+		return m, common.Action{Close: true}
 	}
-	if s, ok := cmd().(form.Submitted); ok {
-		return m, common.Action{Close: true, Msg: m.onSubmit(s.Values)}
-	}
-	return m, common.Action{Close: true}
+	return m, common.Action{Cmd: cmd}
 }
 
 // View draws the title and the form.

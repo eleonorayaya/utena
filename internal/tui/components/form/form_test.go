@@ -130,6 +130,21 @@ func TestKeysAreSendTabAndCancel(t *testing.T) {
 	assert.Equal(t, []string{"enter", "tab", "esc"}, keys(many))
 }
 
+func TestTheStateAndTheValuesAreReadableWithoutRunningTheCommand(t *testing.T) {
+	f := form.New("t", text("a", field.Options{}))
+	assert.Equal(t, form.Editing, f.State())
+	assert.Nil(t, f.Values())
+	f.Update(tuitest.Key('x'))
+	assert.NotNil(t, f.Update(enter()))
+	assert.Equal(t, form.Sent, f.State())
+	assert.Equal(t, map[string]string{"a": "x"}, f.Values())
+
+	g := form.New("t", text("a", field.Options{}))
+	g.Update(escape())
+	assert.Equal(t, form.Closed, g.State())
+	assert.Nil(t, g.Values())
+}
+
 func TestAFormIsFocusedUntilItSendsOrCancels(t *testing.T) {
 	var none *form.Model
 	assert.False(t, none.Focused())

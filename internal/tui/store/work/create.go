@@ -18,16 +18,13 @@ type Created struct {
 	Err error
 }
 
-// creating is the key of a create in flight in the store's flying set; it is no item ID.
-const creating = ""
-
 // Create creates the item. It is in flight until the server answers; then the list is read again. While one is
 // in flight, Create does nothing.
 func (s Store) Create(req api.NewWorkRequest) (Store, tea.Cmd) {
-	s, ok := s.start(creating)
-	if !ok {
+	if s.creating || s.client == nil {
 		return s, nil
 	}
+	s.creating = true
 	c := s.client
 	return s, func() tea.Msg {
 		id, err := c.New(context.Background(), req)

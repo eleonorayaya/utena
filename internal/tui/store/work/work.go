@@ -52,16 +52,17 @@ type Polled struct{}
 // Store holds the work items. It is a value owned by the frame; its methods return the new store and the command
 // that calls the server, and Update applies the answer.
 type Store struct {
-	client  Client
-	me      string
-	list    api.WorkListResponse
-	loading bool
-	loaded  bool
-	at      time.Time
-	err     error
-	sent    uint64          // refreshes sent
-	applied uint64          // the refresh whose answer is applied
-	flying  map[string]bool // the items with an action in flight
+	client   Client
+	me       string
+	list     api.WorkListResponse
+	loading  bool
+	loaded   bool
+	at       time.Time
+	err      error
+	sent     uint64          // refreshes sent
+	applied  uint64          // the refresh whose answer is applied
+	flying   map[string]bool // the items with an action in flight
+	creating bool            // a create in flight
 }
 
 // New is an empty store that calls the server through c; with a nil c it only applies the messages it is given.
@@ -154,7 +155,11 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	case SentBack:
 		return s.finish(msg.ID, msg.Err)
 	case Created:
-		return s.finish(creating, msg.Err)
+		s.creating = false
+		if msg.Err == nil {
+			return s.Refresh()
+		}
+		return s, nil
 	}
 	return s, nil
 }
