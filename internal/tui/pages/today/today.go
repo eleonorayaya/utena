@@ -1,0 +1,288 @@
+// Package today is the page the TUI starts on: what needs the person, the goals in progress, and the other open
+// goals with their tasks.
+package today
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
+	"github.com/eleonorayaya/utena/internal/tui/format"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
+
+// Page is the Today page. It holds the cursor, as an item ID.
+type Page struct {
+	keys     keys
+	work     *work.Store
+	agents   *agents.Store
+	projects *projects.Store
+	theme    *theme.Theme
+	sel      string
+	width    int
+	height   int
+}
+
+// New is the Today page; it reads the stores and draws with t.
+func New(w *work.Store, a *agents.Store, ps *projects.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), work: w, agents: a, projects: ps, theme: t}
+}
+
+func (p *Page) Title() string { return "Today" }
+
+func (p *Page) Keys() keymap.KeyMap {
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal}
+	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+}
+
+func (p *Page) Focused() bool { return false }
+
+// Init asks for the projects the new-goal dialog offers.
+func (p *Page) Init() tea.Cmd { return func() tea.Msg { return projects.ListMsg{} } }
+
+// block is a header or one selectable item; draw gives its lines.
+type block struct {
+	id   string // empty for a header
+	item api.WorkItem
+	draw func(selected bool) []string
+}
+
+// blocks are the three sections: what needs the person, the goals in progress, and the other open goals with their tasks.
+func (p *Page) blocks() (needs []block, all []block) {
+	t := p.theme
+	byID := map[string]api.WorkItem{}
+	kids := map[string][]api.WorkItem{}
+	for _, it := range p.work.Items() {
+		byID[it.ID] = it
+		kids[it.Parent] = append(kids[it.Parent], it)
+	}
+	waiting := map[string]bool{}
+	for _, it := range work.NeedsMe(*p.work) {
+		waiting[it.ID] = true
+		needs = append(needs, block{id: it.ID, item: it, draw: func(sel bool) []string { return p.needsRow(it, byID[it.Parent].Title, len(kids[it.ID]), sel) }})
+	}
+	var progress, rest []block
+	for _, g := range p.work.Items() {
+		if g.Type != "goal" || g.Status == "closed" || waiting[g.ID] {
+			continue
+		}
+		if _, running := inProgress(kids[g.ID]); g.Status != "paused" && (g.Status == "in_progress" || running) {
+			progress = append(progress, block{id: g.ID, item: g, draw: func(sel bool) []string { return p.progressRow(g, kids[g.ID], sel) }})
+			continue
+		}
+		rest = append(rest, block{id: g.ID, item: g, draw: func(sel bool) []string { return []string{p.restRow(g, "", sel)} }})
+		for _, task := range graph.Order(kids[g.ID]) {
+			if task.Status != "closed" && !waiting[task.ID] {
+				rest = append(rest, block{id: task.ID, item: task, draw: func(sel bool) []string { return []string{p.restRow(task, "  ", sel)} }})
+			}
+		}
+	}
+	for _, s := range []struct {
+		name string
+		bs   []block
+	}{{"Needs you", needs}, {"In progress", progress}, {"Open goals", rest}} {
+		if len(s.bs) > 0 {
+			head := t.Bold(theme.RoleTextStrong).Render(s.name)
+			all = append(all, block{draw: func(bool) []string { return []string{head, ""} }})
+			all = append(all, s.bs...)
+		}
+	}
+	return needs, all
+}
+
+// inProgress is the first task of the list that an agent is working on: in progress and not done.
+func inProgress(tasks []api.WorkItem) (api.WorkItem, bool) {
+	i := slices.IndexFunc(tasks, func(it api.WorkItem) bool { return it.Type != "goal" && it.Status == "in_progress" && !it.Done })
+	if i < 0 {
+		return api.WorkItem{}, false
+	}
+	return tasks[i], true
+}
+
+func age(it api.WorkItem) string {
+	if it.UpdatedAt == nil {
+		return ""
+	}
+	return format.Age(time.Since(*it.UpdatedAt))
+}
+
+func (p *Page) bar(selected bool) string {
+	if selected {
+		return p.theme.Fg(theme.RoleBrand).Render("▍") + " "
+	}
+	return "  "
+}
+
+func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []string {
+	t := p.theme
+	title := t.Fg(theme.RoleTextStrong)
+	if sel {
+		title = t.Bold(theme.RoleTextStrong)
+	}
+	left := p.bar(sel) + status.Needs.Glyph(t) + " " + title.Render(it.Title)
+	note := work.DoneReason(it)
+	if it.Type == "goal" {
+		goal, note = "", fmt.Sprintf("All %d tasks done · add tasks or mark the goal done", tasks)
+	}
+	if goal != "" {
+		left += "   " + t.Fg(theme.RoleTextMuted).Render(goal)
+	}
+	lines := []string{layout.Spread(left, t.Fg(theme.RoleTextMuted).Render(age(it)), p.width)}
+	if note != "" {
+		lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextSecondary).Render(note), p.width))
+	}
+	return append(lines, "")
+}
+
+func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []string {
+	t := p.theme
+	title := t.Fg(theme.RoleText)
+	if sel {
+		title = t.Bold(theme.RoleTextStrong)
+	}
+	closed := 0
+	for _, k := range tasks {
+		if k.Status == "closed" {
+			closed++
+		}
+	}
+	left := p.bar(sel) + status.Progress.Glyph(t) + " " + title.Render(g.Title)
+	count := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, len(tasks)))
+	lines := []string{layout.Spread(left, count, p.width)}
+	if g.Assignee != "" {
+		line := g.Assignee
+		if task, ok := inProgress(tasks); ok {
+			line += " on " + task.Title
+			if a := age(task); a != "" {
+				line += " · " + a
+			}
+		}
+		glyph := "  "
+		if slices.ContainsFunc(agents.Blocked(*p.agents), func(a agents.Agent) bool { return a.Workspace+"."+a.Name == g.Assignee }) {
+			glyph = status.Blocked.Glyph(t) + " "
+		}
+		lines = append(lines, layout.Fit("  "+glyph+t.Fg(theme.RoleTextMuted).Render(line), p.width))
+	}
+	return append(lines, "")
+}
+
+func (p *Page) restRow(it api.WorkItem, indent string, sel bool) string {
+	t := p.theme
+	kind, text, title := status.Of(*p.work, it), it.Title, t.Fg(theme.RoleText)
+	switch {
+	case it.Status == "paused":
+		kind, text, title = status.Paused, text+" · paused", t.Fg(theme.RoleTextFaint)
+	case indent != "":
+		title = t.Fg(theme.RoleTextSecondary)
+	}
+	if sel {
+		title = t.Bold(theme.RoleTextStrong)
+	}
+	return layout.Fit(p.bar(sel)+indent+kind.Glyph(t)+" "+title.Render(text), p.width)
+}
+
+// cursor is the index of the selected item in ids; the first when the selected item is gone.
+func (p *Page) cursor(ids []string) int { return max(slices.Index(ids, p.sel), 0) }
+
+func ids(bs []block) []string {
+	var out []string
+	for _, b := range bs {
+		if b.id != "" {
+			out = append(out, b.id)
+		}
+	}
+	return out
+}
+
+func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		p.width, p.height = msg.Width, msg.Height
+	case work.Created:
+		p.sel = msg.ID
+	case tea.KeyPressMsg:
+		needs, all := p.blocks()
+		list := ids(all)
+		if key.Matches(msg, p.keys.NewGoal) {
+			project := ""
+			if len(list) > 0 {
+				if cur := p.current(all, list); len(cur.Projects) > 0 {
+					project = cur.Projects[0]
+				}
+			}
+			d := newgoal.New(p.theme, p.projects.Names(), project)
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
+		}
+		if len(list) == 0 {
+			return p, nil
+		}
+		i := p.cursor(list)
+		switch {
+		case key.Matches(msg, p.keys.Down):
+			p.sel = list[min(i+1, len(list)-1)]
+		case key.Matches(msg, p.keys.Up):
+			p.sel = list[max(i-1, 0)]
+		case key.Matches(msg, p.keys.Next):
+			if n := ids(needs); len(n) > 0 {
+				p.sel = n[(slices.Index(n, list[i])+1)%len(n)]
+			}
+		case key.Matches(msg, p.keys.Open):
+			it := p.current(all, list)
+			return p, func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }
+		}
+	}
+	return p, nil
+}
+
+func (p *Page) current(all []block, list []string) api.WorkItem {
+	return all[slices.IndexFunc(all, func(b block) bool { return b.id == list[p.cursor(list)] })].item
+}
+
+func (p *Page) View() string {
+	t := p.theme
+	if !p.work.Loaded() {
+		if p.work.Fetch().Err() == nil {
+			return t.Fg(theme.RoleTextMuted).Render("Loading…")
+		}
+		return ""
+	}
+	_, all := p.blocks()
+	list := ids(all)
+	if len(list) == 0 {
+		return t.Fg(theme.RoleTextMuted).Render("No open goals.")
+	}
+	cur := list[p.cursor(list)]
+	lines := make([][]string, len(all))
+	sel := 0
+	for i, b := range all {
+		lines[i] = b.draw(b.id == cur)
+		if b.id == cur {
+			sel = i
+		}
+	}
+	// The selected item is the last one that fits: take the blocks above it while they fit the height.
+	first, used := sel, len(lines[sel])
+	for first > 0 && used+len(lines[first-1]) <= p.height {
+		first--
+		used += len(lines[first])
+	}
+	var out []string
+	for _, l := range lines[first:] {
+		out = append(out, l...)
+	}
+	return strings.Join(out, "\n")
+}
