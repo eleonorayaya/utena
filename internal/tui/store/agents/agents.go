@@ -47,11 +47,15 @@ type Created struct {
 }
 
 // Message is the line for the toasts store: that the agent runs without the goal, when the server refused the
-// assignment, else that it did not start.
+// assignment, then that the agent may be starting, when its pane started but was not ready, else that it did not start.
 func (c Created) Message() string {
 	var refused *workspace.AssignRefused
 	if errors.As(c.Err, &refused) {
 		return c.Req.Name + " runs in " + c.Req.Workspace + " but " + c.Req.Goal + " was not assigned to it"
+	}
+	var left *workspace.LeftRunning
+	if errors.As(c.Err, &left) {
+		return c.Req.Name + " may be starting in " + c.Req.Workspace
 	}
 	return "Could not start " + c.Req.Name + " in " + c.Req.Workspace
 }
