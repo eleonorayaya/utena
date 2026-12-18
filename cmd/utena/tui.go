@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
+	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -36,13 +37,13 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
 	}
 	opts := tui.Options{
-		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) },
-		Routes: map[string]func(string, *work.Store, *artifacts.Store, *theme.Theme) common.Page{
-			"goal": func(id string, w *work.Store, _ *artifacts.Store, t *theme.Theme) common.Page {
-				return goalpage.New(id, w, t)
+		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) },
+		Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+			"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+				return goalpage.New(id, s.Work, t)
 			},
-			"task": func(id string, w *work.Store, a *artifacts.Store, t *theme.Theme) common.Page {
-				return taskpage.New(id, w, a, t)
+			"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+				return taskpage.New(id, s.Work, s.Artifacts, t)
 			},
 		},
 	}

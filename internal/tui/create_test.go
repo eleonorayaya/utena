@@ -78,7 +78,7 @@ func TestSubmittingTheDialogCreatesTheItemReadsTheListAgainAndSelectsIt(t *testi
 	}, 2*time.Second, 10*time.Millisecond)
 	m := finish(t, tm)
 	assert.Equal(t, "ut-new", p.sel)
-	assert.Equal(t, "ut-new", m.work.Items()[0].ID)
+	assert.Equal(t, "ut-new", m.stores.Work.Items()[0].ID)
 	assert.Empty(t, m.overlays)
 }
 

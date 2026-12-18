@@ -14,7 +14,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
-	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -25,7 +25,7 @@ func goalFrame(t *testing.T) (*teatest.TestModel, *tuitest.FakeWork) {
 		{ID: "g1", Type: "goal", Status: "open", Title: "A goal"},
 		{ID: "t1", Type: "task", Status: "open", Title: "First", Parent: "g1"},
 	}})
-	root := func(w *work.Store, th *theme.Theme) common.Page { return goalpage.New("g1", w, th) }
+	root := func(s *store.Stores, th *theme.Theme) common.Page { return goalpage.New("g1", s.Work, th) }
 	tm := teatest.NewTestModel(t, New(Options{Root: root, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First"))
 	tm.Send(tuitest.Key('t'))

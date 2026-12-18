@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/toast"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -25,43 +26,42 @@ type Options struct {
 	NoColor bool
 	// Warning is a theme-file problem, shown under ?.
 	Warning string
-	// Root makes the first page, from the store and theme the frame keeps current; an empty page when nil.
-	Root func(*work.Store, *theme.Theme) common.Page
+	// Root makes the first page, from the stores and theme the frame keeps current; an empty page when nil.
+	Root func(*store.Stores, *theme.Theme) common.Page
 	// Work is the server of the work store; with none, the store only applies the messages it is given.
 	Work work.Client
 	// Artifacts is the server of the artifacts store; with none, the store only applies the messages it is given.
 	Artifacts artifacts.Client
 	// Routes make the page for a common.OpenMsg, by route name, from the item's ID, the stores and the theme.
-	Routes map[string]func(id string, w *work.Store, a *artifacts.Store, t *theme.Theme) common.Page
+	Routes map[string]func(id string, s *store.Stores, t *theme.Theme) common.Page
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the stack of overlays; it sends each
 // part the space left for it as a tea.WindowSizeMsg.
 type Model struct {
-	opts      Options
-	theme     *theme.Theme
-	termDark  bool
-	width     int
-	height    int
-	pages     []common.Page
-	work      *work.Store
-	artifacts *artifacts.Store
-	toasts    toasts.Store
-	keys      GlobalKeys
-	header    header.Model
-	toast     toast.Model
-	keybar    keybar.Model
-	overlays  []common.Overlay
-	warning   string
+	opts     Options
+	theme    *theme.Theme
+	termDark bool
+	width    int
+	height   int
+	pages    []common.Page
+	stores   *store.Stores
+	toasts   toasts.Store
+	keys     GlobalKeys
+	header   header.Model
+	toast    toast.Model
+	keybar   keybar.Model
+	overlays []common.Overlay
+	warning  string
 }
 
 // New builds the frame.
 func New(opts Options) *Model {
 	ws, as := work.New(opts.Work), artifacts.New(opts.Artifacts)
-	m := &Model{opts: opts, work: &ws, artifacts: &as, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	m.retheme()
 	if opts.Root != nil {
-		m.pages = []common.Page{opts.Root(m.work, m.theme)}
+		m.pages = []common.Page{opts.Root(m.stores, m.theme)}
 	}
 	return m
 }
@@ -86,7 +86,7 @@ func (m *Model) retheme() {
 func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
 // Init asks the terminal for its background so auto themes pick light or dark, and starts the work store.
-func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.work.Init()) }
+func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.stores.Work.Init()) }
 
 // Update gives the stores their messages (a key press also clears the toasts; a failed approve becomes one),
 // handles the frame's messages and keys, and hands the rest to the page.
@@ -94,7 +94,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Created:
 		var cmd tea.Cmd
-		*m.work, cmd = m.work.Update(msg)
+		*m.stores.Work, cmd = m.stores.Work.Update(msg)
 		switch a := msg.(type) {
 		case work.Approved:
 			if a.Err != nil {
@@ -117,30 +117,30 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case work.SendBackMsg:
 		var cmd tea.Cmd
-		*m.work, cmd = m.work.SendBack(msg.ID, msg.Reason)
+		*m.stores.Work, cmd = m.stores.Work.SendBack(msg.ID, msg.Reason)
 		return m, cmd
 	case work.CreateMsg:
 		var cmd tea.Cmd
-		*m.work, cmd = m.work.Create(msg.Req)
+		*m.stores.Work, cmd = m.stores.Work.Create(msg.Req)
 		return m, cmd
 	case work.ApproveMsg:
 		var cmd tea.Cmd
-		*m.work, cmd = m.work.Approve(msg.ID, "")
+		*m.stores.Work, cmd = m.stores.Work.Approve(msg.ID, "")
 		return m, cmd
 	case artifacts.ListMsg:
 		var cmd tea.Cmd
-		*m.artifacts, cmd = m.artifacts.List(msg.Item)
+		*m.stores.Artifacts, cmd = m.stores.Artifacts.List(msg.Item)
 		return m, cmd
 	case artifacts.VersionsMsg:
 		var cmd tea.Cmd
-		*m.artifacts, cmd = m.artifacts.Versions(msg.Item, msg.Name)
+		*m.stores.Artifacts, cmd = m.stores.Artifacts.Versions(msg.Item, msg.Name)
 		return m, cmd
 	case artifacts.ReadMsg:
 		var cmd tea.Cmd
-		*m.artifacts, cmd = m.artifacts.Read(msg.Item, msg.Name, msg.Version)
+		*m.stores.Artifacts, cmd = m.stores.Artifacts.Read(msg.Item, msg.Name, msg.Version)
 		return m, cmd
 	case artifacts.Listed, artifacts.VersionsListed, artifacts.BodyRead:
-		*m.artifacts, _ = m.artifacts.Update(msg)
+		*m.stores.Artifacts, _ = m.stores.Artifacts.Update(msg)
 		p, cmd := m.page().Update(msg)
 		m.pages[len(m.pages)-1] = p
 		return m, cmd
@@ -161,7 +161,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case common.OpenMsg:
 		if route, ok := m.opts.Routes[msg.Route]; ok {
-			return m.Update(common.PushMsg{Page: route(msg.ID, m.work, m.artifacts, m.theme)})
+			return m.Update(common.PushMsg{Page: route(msg.ID, m.stores, m.theme)})
 		}
 		return m, nil
 	case common.CloseOverlayMsg:
@@ -266,7 +266,7 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	head := m.header.View(m.theme, m.page().Title(), *m.work)
+	head := m.header.View(m.theme, m.page().Title(), *m.stores.Work)
 	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)
