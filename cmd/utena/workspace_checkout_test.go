@@ -37,7 +37,7 @@ func TestWorkspaceCheckout_RunsInTheWorkspaceSessionWhenItIsRunning(t *testing.T
 	equal(t, "~/utena/workspaces/demo/r\n", stdout)
 	equal(t, "", stderr)
 	calls := runner.Calls()
-	equal(t, []string{"ls", "run"}, verbs(calls))
+	equal(t, []string{"ls", "run", "run"}, verbs(calls))
 	script := scriptOf(t, calls[1])
 	equal(t, []string{"--autostart=false", "run", "-s", "session:b", "--wait", "--focus=false", "--", "sh", "-c", script, "sh", "demo", "https://h/o/r.git", "r", "demo", ""}, calls[1])
 	if !strings.Contains(script, "clone -q --bare -- ") {
@@ -62,8 +62,8 @@ func TestWorkspaceCheckout_OpensAShortLivedSessionWhenNoneIsRunning(t *testing.T
 		equal(t, 0, code, name+": "+stderr)
 		equal(t, "~/utena/workspaces/demo/r\n", stdout, name)
 		calls := runner.Calls()
-		equal(t, []string{"ls", "new", "run", "kill"}, verbs(calls), name)
-		equal(t, []string{stepID}, runTargets(calls), name)
+		equal(t, []string{"ls", "new", "run", "run", "kill"}, verbs(calls), name)
+		equal(t, []string{stepID, stepID}, runTargets(calls), name)
 		equal(t, []string{stepID}, killed(calls), name)
 		equal(t, []string{"--autostart=false", "new", "UTENA-STEP-t0", "--json", "--", "sh", "-c", "true", "sh"}, calls[1], name)
 	}
@@ -75,8 +75,8 @@ func TestWorkspaceCheckout_TwoSessionsWithTheWorkspaceLabelRunInTheEarliest(t *t
 	runner := stepFake{ls: withNames("demo", "boot", "demo")}.runner()
 	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
 	equal(t, 0, code, stderr)
-	equal(t, []string{"ls", "run"}, verbs(runner.Calls()))
-	equal(t, []string{"session:a"}, runTargets(runner.Calls()))
+	equal(t, []string{"ls", "run", "run"}, verbs(runner.Calls()))
+	equal(t, []string{"session:a", "session:a"}, runTargets(runner.Calls()))
 }
 
 func TestWorkspaceCheckout_ListFailureMapsLikeStartAndRunsNothing(t *testing.T) {
@@ -112,7 +112,7 @@ func TestWorkspaceCheckout_PassesServerAndFlagsUnchanged(t *testing.T) {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
 		calls := runner.Calls()
-		equal(t, []string{"ls", "run"}, verbs(calls))
+		equal(t, []string{"ls", "run", "run"}, verbs(calls))
 		equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock", "ls", "--json"}, calls[0])
 		want := []string{"--autostart=false", "-S", "unix:///x/r.sock", "run", "-s", "session:a", "--wait", "--focus=false", "--", "sh", "-c", scriptOf(t, calls[1]), "sh", "demo", "/abs/r", "r", "x", "dev"}
 		equal(t, want, calls[1])
@@ -192,7 +192,7 @@ func TestWorkspaceCheckout_AcceptsRepoFormsAndNamesThem(t *testing.T) {
 		equal(t, 0, code, stderr)
 		equal(t, "~/utena/workspaces/demo/"+tt.name+"\n", stdout)
 		calls := runner.Calls()
-		equal(t, []string{"ls", "new", "run", "kill"}, verbs(calls))
+		equal(t, []string{"ls", "new", "run", "run", "kill"}, verbs(calls))
 		equal(t, tt.name, calls[2][len(calls[2])-3])
 	}
 }

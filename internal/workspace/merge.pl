@@ -1,10 +1,13 @@
-# Prints the one --settings value: every checkout's .claude/settings.json, merged, plus "tui":"default".
-# Arguments: the checkout paths. Run as: perl -e "$program" CHECKOUT...
+# Writes the workspace's settings file: every checkout's .claude/settings.json, merged, plus utena's fixed part.
+# Arguments: the fixed part as JSON (env and hooks), the file to write, the checkout paths.
+# Run as: perl -e "$program" FIXED FILE CHECKOUT...
 use strict; use warnings;
 use JSON::PP;
 use Cwd ();
 
 my $c = JSON::PP->new->canonical;
+my $fixed = decode_json(shift @ARGV);
+my $dest = shift @ARGV;
 my (%leaf, @order);
 
 # A few safety keys take the stricter value when checkouts disagree; every other
@@ -163,10 +166,35 @@ for my $key (sort keys %leaf) {
     $h->{$path[-1]} = $c->decode($pick)->[0] if ref $h eq 'HASH';
 }
 
-# utena's own hook, after the checkouts' own: it fetches the agent's identity token when a session starts.
+# The fixed part: its hooks follow the checkouts' own (utena's SessionStart hook fetches the agent's identity
+# token when a session starts) and its env wins. The checkouts are not listed as additionalDirectories: that
+# would not load their CLAUDE.md and skills and would ask for trust; the launch passes --add-dir instead.
 my $hooks = $out->{hooks} = ref $out->{hooks} eq 'HASH' ? $out->{hooks} : {};
-$hooks->{SessionStart} = [] unless ref $hooks->{SessionStart} eq 'ARRAY';
-push @{ $hooks->{SessionStart} }, { hooks => [ { type => 'command', command => 'utena hook session-start' } ] };
+for my $event (sort keys %{ $fixed->{hooks} // {} }) {
+    $hooks->{$event} = [] unless ref $hooks->{$event} eq 'ARRAY';
+    push @{ $hooks->{$event} }, @{ $fixed->{hooks}{$event} };
+}
+$out->{env} = {} unless ref $out->{env} eq 'HASH';
+$out->{env}{$_} = $fixed->{env}{$_} for keys %{ $fixed->{env} // {} };
+$out->{permissions} = {} unless ref $out->{permissions} eq 'HASH';
+
+# The file is utena's: an agent may not write it, by a permission rule and by the sandbox. It takes
+# effect at the next start; the file an agent could change is the one the next agent reads.
+my $self = $dest;
+utf8::decode($self);
+$out->{permissions}{deny} = [] unless ref $out->{permissions}{deny} eq 'ARRAY';
+push @{ $out->{permissions}{deny} }, "Edit(/$self)";
+$out->{sandbox} = {} unless ref $out->{sandbox} eq 'HASH';
+my $fs = $out->{sandbox}{filesystem} = ref $out->{sandbox}{filesystem} eq 'HASH' ? $out->{sandbox}{filesystem} : {};
+$fs->{denyWrite} = [] unless ref $fs->{denyWrite} eq 'ARRAY';
+push @{ $fs->{denyWrite} }, $self;
 
 $out->{tui} = 'default';
-print encode_json($out);
+
+# Written to a temporary file in the same folder and renamed, so a launch never reads half a file.
+my $tmp = "$dest.$$";
+open my $fh, '>', $tmp or exit 22;
+my $ok = print $fh encode_json($out);
+$ok &&= close $fh;
+$ok &&= rename $tmp, $dest;
+unless ($ok) { unlink $tmp; exit 22 }

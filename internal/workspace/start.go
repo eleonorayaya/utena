@@ -71,6 +71,13 @@ func (s *Service) startSession(ctx context.Context, target rex.Target, name stri
 	sessionTarget := rex.Target{Session: id, Server: target.Server}
 	err = s.client.RunScript(ctx, sessionTarget, startCheckScript, []string{name})
 	if err == nil {
+		// The settings file is written before any agent resumes, so every launch finds it.
+		if err = writeSettings(ctx, s.client, sessionTarget, name); err != nil {
+			if killErr := s.client.KillSession(ctx, target, id); killErr != nil {
+				return "", &Error{Code: codeOf(err), Err: fmt.Errorf("%w; session %s was left: %v", err, id, killErr)}
+			}
+			return "", err
+		}
 		return id, s.resumeAgents(ctx, sessionTarget, name, records)
 	}
 	checkErr := classifyCheck(name, err)

@@ -1,7 +1,6 @@
 package workspace_test
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
@@ -45,46 +44,6 @@ func checkoutOpts() workspace.LaunchOptions {
 	return workspace.LaunchOptions{Model: "m", Args: []string{"--x"}}
 }
 
-// launched is what the stub claude was given, split into the parts the tests compare.
-type launched struct {
-	settings map[string]any
-	dirs     []string
-	rest     []string
-}
-
-func (e *wrapperEnv) launched(n int) launched {
-	e.t.Helper()
-	args := e.claudeArgs(n)
-	var out launched
-	for i := 0; i < len(args); i++ {
-		switch {
-		case args[i] == "--settings" && i+1 < len(args):
-			if out.settings != nil {
-				e.t.Fatalf("more than one --settings in %v", args)
-			}
-			if err := json.Unmarshal([]byte(args[i+1]), &out.settings); err != nil {
-				e.t.Fatalf("--settings %q: %v", args[i+1], err)
-			}
-			if _, plain := out.settings["hooks"]; plain {
-				out.settings = withoutUtenaHook(e.t, out.settings)
-			}
-			i++
-		case args[i] == "--add-dir" && i+1 < len(args):
-			out.dirs = append(out.dirs, args[i+1])
-			i++
-		default:
-			out.rest = append(out.rest, args[i])
-		}
-	}
-	sort.Strings(out.dirs)
-	return out
-}
-
-func (f checkoutFixture) settings(dir, text string) {
-	f.t.Helper()
-	writeSettings(f.t, dir, text)
-}
-
 func scriptFor(kind string) (string, []string, []string) {
 	if kind == "launch" {
 		script, args := workspace.Claude{}.Launch("demo", "impl", "start", "conv-1", checkoutOpts())
@@ -94,82 +53,59 @@ func scriptFor(kind string) (string, []string, []string) {
 	return script, args, []string{"--model", "m", "--x", "--resume", "conv-1"}
 }
 
-func worktreeSettings(home string, dirs []string) map[string]any {
-	settings := map[string]any{"tui": "default"}
-	if len(dirs) == 0 {
-		return settings
-	}
-	var allow, deny []any
-	for _, dir := range dirs {
-		name := filepath.Base(dir)
-		common := filepath.Join(home, "utena", "repos", name+".git")
-		allow = append(allow, common)
-		deny = append(deny, common+"/hooks", common+"/config", common+"/worktrees/"+name+"/config.worktree")
-	}
-	settings["sandbox"] = map[string]any{"filesystem": map[string]any{"allowWrite": allow, "denyWrite": deny}}
-	return settings
-}
-
-func TestClaudeScripts_StartInTheRootWithOneSettingsAndOneAddDirPerCheckout(t *testing.T) {
+// The checkouts' settings and the env vars are in the workspace's settings file (settings.sh), so claude gets
+// neither on its command line nor in its environment; it gets one --add-dir per checkout.
+func TestClaudeScripts_StartInTheRootWithOneAddDirPerCheckoutAndNothingElse(t *testing.T) {
 	t.Parallel()
-	cases := map[string]struct {
-		setup func(f checkoutFixture) []string
-	}{
-		"no checkout": {func(checkoutFixture) []string { return nil }},
-		"one worktree": {func(f checkoutFixture) []string {
-			return []string{f.worktree("demo", "api", "api")}
-		}},
-		"worktrees beside docs, a dot folder and a user-made clone": {func(f checkoutFixture) []string {
+	cases := map[string]func(f checkoutFixture) []string{
+		"no checkout": func(checkoutFixture) []string { return nil },
+		"worktrees beside docs, a dot folder and a user-made clone": func(f checkoutFixture) []string {
 			f.dir("demo", "docs")
 			f.dir("demo", ".utena")
 			f.clone("demo", "mine")
 			return []string{f.worktree("demo", "api", "api")}
-		}},
-		"two worktrees": {func(f checkoutFixture) []string {
+		},
+		"two worktrees": func(f checkoutFixture) []string {
 			return []string{f.worktree("demo", "web", "web"), f.worktree("demo", "api", "api")}
-		}},
-		"three worktrees": {func(f checkoutFixture) []string {
-			return []string{f.worktree("demo", "a", "a"), f.worktree("demo", "b", "b"), f.worktree("demo", "c", "c")}
-		}},
+		},
 	}
-	for name, tc := range cases {
+	for name, setup := range cases {
 		for _, kind := range []string{"launch", "resume"} {
 			t.Run(name+"/"+kind, func(t *testing.T) {
 				t.Parallel()
 				e := newWrapperEnv(t, "run 0\n", "0\n")
-				want := tc.setup(e.fixture())
+				want := setup(e.fixture())
 				sort.Strings(want)
 				script, args, rest := scriptFor(kind)
 
 				assert.Equal(t, 0, e.run(script, args))
 
-				got := e.launched(1)
-				assert.Equal(t, worktreeSettings(e.home, want), got.settings)
-				assert.Equal(t, want, got.dirs)
-				assert.Equal(t, rest, got.rest)
+				dirs, got := splitAddDirs(e.claudeArgs(1))
+				assert.Equal(t, want, dirs)
+				assert.Equal(t, rest, got)
+				assert.Contains(t, e.log(), "env   \n", "no env var is set by the launch")
 				assert.Equal(t, []string{e.ws}, e.cwds())
 			})
 		}
 	}
 }
 
-func TestClaudeScripts_EveryCheckoutsSettingsReachClaudeAsOneValue(t *testing.T) {
-	t.Parallel()
-	e := newWrapperEnv(t, "run 0\n", "0\n")
-	f := e.fixture()
-	f.settings(f.worktree("demo", "api", "api"), `{"permissions":{"allow":["Bash(a)"]},"sandbox":{"excludedCommands":["docker *"]}}`)
-	f.settings(f.worktree("demo", "web", "web"), `{"permissions":{"allow":["Bash(b)"]},"sandbox":{"excludedCommands":["git *"]}}`)
-	script, args, _ := scriptFor("launch")
-
-	assert.Equal(t, 0, e.run(script, args))
-
-	got := e.launched(1)
-	assert.Equal(t, []string{"Bash(a)", "Bash(b)"}, listOf(t, at(t, got.settings, "permissions", "allow")))
-	assert.Equal(t, []string{"docker *", "git *"}, listOf(t, at(t, got.settings, "sandbox", "excludedCommands")))
-	assert.Equal(t, "default", got.settings["tui"])
+// splitAddDirs returns the directories given by --add-dir, sorted, and the other arguments.
+func splitAddDirs(args []string) ([]string, []string) {
+	var dirs, rest []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--add-dir" && i+1 < len(args) {
+			dirs = append(dirs, args[i+1])
+			i++
+			continue
+		}
+		rest = append(rest, args[i])
+	}
+	sort.Strings(dirs)
+	return dirs, rest
 }
 
-func TestClaudeScripts_TheCheckoutsAreReadAgainAtTheFallbackAndAtAWake(t *testing.T) {
+func TestClaudeScripts_TheFallbackAndAWakeKeepTheAddDirs(t *testing.T) {
 	t.Parallel()
 	e := newWrapperEnv(t, "run 1\nrun 0\n", "0\n")
 	api := e.fixture().worktree("demo", "api", "api")
@@ -177,69 +113,16 @@ func TestClaudeScripts_TheCheckoutsAreReadAgainAtTheFallbackAndAtAWake(t *testin
 
 	assert.Equal(t, 0, e.run(script, args))
 
-	for n := 1; n <= 2; n++ {
-		got := e.launched(n)
-		assert.Equal(t, []string{api}, got.dirs, "call %d", n)
-		assert.Equal(t, worktreeSettings(e.home, []string{api}), got.settings, "call %d", n)
-	}
-	assert.Contains(t, e.claudeArgs(1), "--resume")
-	assert.Contains(t, e.claudeArgs(2), "--session-id")
+	assert.Equal(t, []string{"--add-dir", api, "--model", "m", "--x", "--resume", "conv-1"}, e.claudeArgs(1))
+	assert.Equal(t, []string{"--add-dir", api, "--model", "m", "--x", "--session-id", "conv-1"}, e.claudeArgs(2))
 
 	e = newWrapperEnv(t, "park 143\nrun 0\n", "0\n")
-	f := e.fixture()
-	api = f.worktree("demo", "api", "api")
+	api = e.fixture().worktree("demo", "api", "api")
 	script, args, _ = scriptFor("launch")
-	f.settings(api, `{"model":"late"}`)
-
-	assert.Equal(t, 0, e.run(script, args))
-
-	assert.Equal(t, []string{api}, e.launched(2).dirs)
-	assert.Equal(t, "late", e.launched(2).settings["model"])
-}
-
-func TestClaudeScripts_NoPerlGivesThePlainValueAndALine(t *testing.T) {
-	t.Parallel()
-	e := newWrapperEnv(t, "run 0\n", "0\n")
-	api := e.fixture().worktree("demo", "api", "api")
-	e.noPerl = true
-	script, args, _ := scriptFor("launch")
-
-	assert.Equal(t, 0, e.run(script, args))
-
-	got := e.launched(1)
-	assert.Equal(t, map[string]any{"tui": "default"}, got.settings)
-	assert.Equal(t, []string{api}, got.dirs)
-	assert.Contains(t, e.output, "the checkouts' settings are not applied")
-}
-
-func TestClaudeWrapper_AParkRequestIsFoundInTheRootAndTheWakeStartsThereToo(t *testing.T) {
-	t.Parallel()
-	for name, build := range wrapperScripts() {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			e := newWrapperEnv(t, "park 143\nrun 0\n", "0\n")
-			api := e.fixture().worktree("demo", "api", "api")
-			script, args := build()
-
-			assert.Equal(t, 0, e.run(script, args))
-
-			assert.Equal(t, []string{e.ws, e.ws}, e.cwds())
-			assert.NoFileExists(t, e.request())
-			second := e.claudeArgs(2)
-			assert.Equal(t, []string{"--add-dir", api}, second[2:4], "after --settings V")
-			assert.Equal(t, []string{"--resume", "conv-1", "--", "wake it"}, second[len(second)-4:])
-		})
-	}
-}
-
-func TestClaudeWrapper_AParkRequestFromAWorkspaceWithNoCheckoutAddsNothing(t *testing.T) {
-	t.Parallel()
-	e := newWrapperEnv(t, "park 143\nrun 0\n", "0\n")
-	script, args, _ := scriptFor("launch")
 
 	assert.Equal(t, 0, e.run(script, args))
 
 	assert.Equal(t, []string{e.ws, e.ws}, e.cwds())
 	assert.NoFileExists(t, e.request())
-	assert.NotContains(t, e.claudeArgs(2), "--add-dir")
+	assert.Equal(t, []string{"--add-dir", api, "--model", "m", "--x", "--resume", "conv-1", "--", "wake it"}, e.claudeArgs(2))
 }

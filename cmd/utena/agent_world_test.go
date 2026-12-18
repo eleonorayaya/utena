@@ -288,11 +288,11 @@ func runWithUtena(t *testing.T, rw *utenaWorld, runner *rex.FakeRunner, files *w
 	return code, stdout.String(), stderr.String()
 }
 
-// withoutPrograms drops the two embedded Claude programs (merge.pl and move.pl) from a run call, so
+// withoutPrograms drops the embedded Claude program (move.pl) from a run call, so
 // tests that count arguments see the workspace, the name, the prompt and the ID as before.
 func withoutPrograms(call []string) []string {
 	return slices.DeleteFunc(slices.Clone(call), func(arg string) bool {
-		return arg == workspace.MergeProgram || arg == workspace.MoveProgram
+		return arg == workspace.MoveProgram
 	})
 }
 

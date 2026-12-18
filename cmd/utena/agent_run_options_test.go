@@ -20,7 +20,7 @@ func runTail(t *testing.T, run []string) []string {
 	return run[i+2:]
 }
 
-func TestAgentRunClaude_TheMergeAndMoveProgramsAreArgumentsAndNotScriptText(t *testing.T) {
+func TestAgentRunClaude_TheMoveProgramIsAnArgumentAndNotScriptText(t *testing.T) {
 	t.Parallel()
 
 	rw := newUtenaWorld(t, "", "demo")
@@ -33,7 +33,7 @@ func TestAgentRunClaude_TheMergeAndMoveProgramsAreArgumentsAndNotScriptText(t *t
 	script := run[slices.Index(run, "-c")+1]
 	tail := run[slices.Index(run, "-c")+2:]
 	equal(t, []string{"sh", "demo", "agent1", "go"}, tail[:4])
-	equal(t, []string{workspace.MergeProgram, workspace.MoveProgram}, tail[5:7])
+	equal(t, []string{workspace.MoveProgram}, tail[5:6])
 	if strings.Contains(script, "JSON::PP") || strings.Contains(script, "realpath") {
 		t.Errorf("a program is in the script text: %q", script)
 	}
