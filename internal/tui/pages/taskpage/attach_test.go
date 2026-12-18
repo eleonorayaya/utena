@@ -46,9 +46,9 @@ func TestEnterOpensTheSelectedAttachmentInTheReader(t *testing.T) {
 	page, _ = page.Update(tuitest.Key('j'))
 	_, cmd := page.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.NotNil(t, cmd)
-	push, ok := cmd().(common.PushMsg)
+	show, ok := cmd().(common.ShowPanelMsg)
 	require.True(t, ok)
-	r, ok := push.Page.(*readerpage.Page)
+	r, ok := show.Page.(*readerpage.Page)
 	require.True(t, ok)
 	assert.Equal(t, "t2 notes.txt", r.Title())
 }

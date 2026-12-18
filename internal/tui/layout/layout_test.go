@@ -31,6 +31,22 @@ func TestSpreadKeepsOnlyTheRightWhenItFillsTheLine(t *testing.T) {
 	assert.Equal(t, "a long right…", Spread("left", "a long right piece", 13))
 }
 
+func TestPanelWideFrom140(t *testing.T) {
+	assert.False(t, PanelWide(139))
+	assert.True(t, PanelWide(140))
+}
+
+func TestSplitGivesTheLeftSideMoreAndKeepsTheGap(t *testing.T) {
+	l, r := Split(132)
+	assert.Equal(t, 132-PanelGap, l+r)
+	assert.Greater(t, l, r)
+}
+
+func TestSideBySideFitsEachSideAndPadsTheLeft(t *testing.T) {
+	got := SideBySide("ab\ncd", "xyz", 4, 2, "|")
+	assert.Equal(t, "ab  |x…\ncd  |", got)
+}
+
 func TestPadRight(t *testing.T) {
 	assert.Equal(t, "ab    ", PadRight("ab", 6))
 	assert.Equal(t, "abcdef ", PadRight("abcdef", 6))

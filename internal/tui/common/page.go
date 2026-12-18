@@ -55,6 +55,10 @@ type ShowMsg struct{ Overlay Overlay }
 // not know opens nothing.
 type OpenMsg struct{ Route, ID string }
 
+type ShowPanelMsg struct{ Page Page }
+
+type ClosePanelMsg struct{}
+
 // PushMsg opens a page above the current one; PopMsg returns to the one below.
 type (
 	PushMsg struct{ Page Page }

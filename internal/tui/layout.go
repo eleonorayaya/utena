@@ -15,9 +15,9 @@ const (
 	chromeLines = 4
 )
 
-// ColumnWidth is the width of the one reading column: min(100, width-8), never wider than the screen.
+// ColumnWidth is the width of the one reading column: min(100, width-layout.Gutter), never wider than the screen.
 func ColumnWidth(width int) int {
-	c := min(maxColumn, width-8)
+	c := min(maxColumn, width-layout.Gutter)
 	if c < minColumn {
 		c = min(width, minColumn)
 	}
