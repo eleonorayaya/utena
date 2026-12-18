@@ -60,6 +60,13 @@ func TestListsTasksAwaitingMyApprovalEachWithItsGoal(t *testing.T) {
 	assert.Equal(t, "▸ Build it\n  First goal\n  Test it\n  First goal", got)
 }
 
+func TestAGoalWithAllTasksDoneIsListedAfterTheTasks(t *testing.T) {
+	l := append(items(), api.WorkItem{ID: "g2", Type: "goal", Status: "open", Title: "Finished goal", TasksClosed: true})
+	got, sent := text(t, storeWith(l), tuitest.Key('j'), tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Contains(t, got, "▸ Finished goal")
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "goal", ID: "g2"}}, sent)
+}
+
 func TestTheHeaderCountIsTheNumberOfRows(t *testing.T) {
 	assert.Equal(t, 2, work.NeedYou(*storeWith(items())))
 }

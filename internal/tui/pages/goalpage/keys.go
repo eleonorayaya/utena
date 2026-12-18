@@ -6,7 +6,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 )
 
-type keys struct{ Down, Up, Open, Back, New key.Binding }
+type keys struct{ Down, Up, Open, Back, New, Done key.Binding }
 
 func defaultKeys() keys {
 	return keys{
@@ -15,5 +15,6 @@ func defaultKeys() keys {
 		Open: keymap.Bind("enter", "open", "enter"),
 		Back: keymap.Bind("esc", "back", "esc"),
 		New:  keymap.Bind("t", "new task", "t"),
+		Done: keymap.Bind("d", "mark goal done", "d"),
 	}
 }

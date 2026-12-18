@@ -47,6 +47,15 @@ type SentBack struct {
 	Err error
 }
 
+// DoneMsg asks the frame to mark the item with this ID done through the store.
+type DoneMsg struct{ ID string }
+
+// Completed answers Done: nil, or why the server refused, which the frame hands to the toasts store.
+type Completed struct {
+	ID  string
+	Err error
+}
+
 // Polled is the tick of the poll.
 type Polled struct{}
 
@@ -115,6 +124,16 @@ func (s Store) SendBack(id, reason string) (Store, tea.Cmd) {
 	return s, func() tea.Msg { return SentBack{ID: id, Err: c.SendBack(context.Background(), id, reason)} }
 }
 
+// Done marks the item done, in flight and refreshed as Approve is.
+func (s Store) Done(id string) (Store, tea.Cmd) {
+	s, ok := s.start(id)
+	if !ok {
+		return s, nil
+	}
+	c := s.client
+	return s, func() tea.Msg { return Completed{ID: id, Err: c.Done(context.Background(), id)} }
+}
+
 // start marks the item in flight; false when there is no server or an action on it is already in flight.
 func (s Store) start(id string) (Store, bool) {
 	if s.flying[id] || s.client == nil {
@@ -154,6 +173,8 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	case Approved:
 		return s.finish(msg.ID, msg.Err)
 	case SentBack:
+		return s.finish(msg.ID, msg.Err)
+	case Completed:
 		return s.finish(msg.ID, msg.Err)
 	case Created:
 		s.creating = false

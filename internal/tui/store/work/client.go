@@ -16,6 +16,8 @@ type Client interface {
 	Approve(ctx context.Context, id, text string) error
 	// SendBack sends the item back to its holder with a reason.
 	SendBack(ctx context.Context, id, reason string) error
+	// Done marks the item done.
+	Done(ctx context.Context, id string) error
 	// New creates an item and answers its ID.
 	New(ctx context.Context, req api.NewWorkRequest) (string, error)
 }
@@ -37,6 +39,8 @@ func (s server) Whoami(ctx context.Context) (string, error) {
 func (s server) SendBack(ctx context.Context, id, reason string) error {
 	return s.c.SendBackWork(ctx, id, reason)
 }
+
+func (s server) Done(ctx context.Context, id string) error { return s.c.DoneWork(ctx, id, "") }
 
 func (s server) New(ctx context.Context, req api.NewWorkRequest) (string, error) {
 	return s.c.NewWork(ctx, req)
