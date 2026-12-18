@@ -122,7 +122,7 @@ func (e workCtx) captureAll(ctx context.Context, client *api.Client, id string) 
 // have), else the upstream of the current branch, else the repo's default branch. The last two are said in the
 // header, never silent.
 func checkoutBase(ctx context.Context, home, dir, repo string) (base, source string, err error) {
-	if gitDir, err := gitLine(ctx, dir, "rev-parse", "--absolute-git-dir"); err == nil {
+	if gitDir, err := gitLine(ctx, dir, "rev-parse", "--absolute-git-dir"); err == nil && filepath.IsAbs(gitDir) {
 		if b, err := os.ReadFile(filepath.Join(gitDir, "utenabase")); err == nil && strings.TrimSpace(string(b)) != "" {
 			return strings.TrimSpace(string(b)), "", nil
 		}

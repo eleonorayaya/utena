@@ -68,7 +68,32 @@ func recordBase(t *testing.T, checkout, base string) {
 	t.Helper()
 	out, err := exec.Command("git", "-C", checkout, "rev-parse", "--absolute-git-dir").Output()
 	require.NoError(t, err)
-	writeFile(t, filepath.Join(strings.TrimSpace(string(out)), "utenabase"), base)
+	gitDir := strings.TrimSpace(string(out))
+	require.True(t, filepath.IsAbs(gitDir), "git dir %q", gitDir)
+	writeFile(t, filepath.Join(gitDir, "utenabase"), base)
+}
+
+// noisyGit is a PATH with a git first that warns on stderr before it runs the real one.
+func noisyGit(t *testing.T) string {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	script := "#!/bin/sh\necho \"git: error: couldn't create cache file 'x' (errno=1)\" >&2\nexec " + real + " \"$@\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o700))
+	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
+}
+
+func TestCheckoutBase_AGitWarningOnStderrDoesNotChangeThePath(t *testing.T) {
+	d := newDiffWorld(t, false)
+	recordBase(t, d.checkout, "origin/next\n")
+	t.Setenv("PATH", noisyGit(t))
+
+	base, source, err := checkoutBase(t.Context(), d.home, d.checkout, "r")
+
+	require.NoError(t, err)
+	assert.Equal(t, "origin/next", base)
+	assert.Empty(t, source)
 }
 
 func (d *diffWorld) done() (int, string, string) {
