@@ -1,7 +1,6 @@
 package readerpage
 
 import (
-	"fmt"
 	"strings"
 
 	"charm.land/glamour/v2/ansi"
@@ -12,29 +11,13 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 
+	"github.com/eleonorayaya/utena/internal/tui/highlight"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 const plainLanguage = "text"
 
 var fenceParser = goldmark.New(goldmark.WithExtensions(extension.GFM, extension.DefinitionList)).Parser()
-
-func hex(t *theme.Theme, r theme.Role) *string {
-	cr, cg, cb, _ := t.Color(r).RGBA()
-	s := fmt.Sprintf("#%02x%02x%02x", cr>>8, cg>>8, cb>>8)
-	return &s
-}
-
-func tokenStyle(t *theme.Theme, r theme.Role) ansi.StylePrimitive {
-	return ansi.StylePrimitive{Color: hex(t, r)}
-}
-
-func italicStyle(t *theme.Theme, r theme.Role) ansi.StylePrimitive {
-	on := true
-	s := tokenStyle(t, r)
-	s.Italic = &on
-	return s
-}
 
 // styleConfig is glamour's built-in style for the theme's mode, with its text, heading, link and code colours taken
 // from the theme's roles and no block around the first-level heading.
@@ -44,66 +27,26 @@ func styleConfig(t *theme.Theme) ansi.StyleConfig {
 		cfg = styles.DarkStyleConfig
 	}
 	on, off := true, false
-	cfg.Document.Color = hex(t, theme.RoleText)
+	cfg.Document.Color = highlight.Hex(t, theme.RoleText)
 	for _, h := range []*ansi.StyleBlock{&cfg.Heading, &cfg.H1, &cfg.H2, &cfg.H3, &cfg.H4, &cfg.H5, &cfg.H6} {
-		h.Color = hex(t, theme.RoleHeading)
+		h.Color = highlight.Hex(t, theme.RoleHeading)
 		h.BackgroundColor = nil
 		h.Bold = &on
 	}
 	cfg.H1.Prefix, cfg.H1.Suffix = "", ""
 	cfg.H6.Bold = &off
-	cfg.Link.Color = hex(t, theme.RoleLink)
+	cfg.Link.Color = highlight.Hex(t, theme.RoleLink)
 	cfg.Link.Underline = &on
-	cfg.LinkText.Color = hex(t, theme.RoleLink)
+	cfg.LinkText.Color = highlight.Hex(t, theme.RoleLink)
 	cfg.LinkText.Bold = &on
-	cfg.Image.Color = hex(t, theme.RoleLink)
-	cfg.ImageText.Color = hex(t, theme.RoleTextFaint)
-	cfg.HorizontalRule.Color = hex(t, theme.RoleTextFaint)
-	cfg.Code.Color = hex(t, theme.RoleCode)
-	cfg.Code.BackgroundColor = hex(t, theme.RoleBgRaised)
-	cfg.CodeBlock.Color = hex(t, theme.RoleText)
+	cfg.Image.Color = highlight.Hex(t, theme.RoleLink)
+	cfg.ImageText.Color = highlight.Hex(t, theme.RoleTextFaint)
+	cfg.HorizontalRule.Color = highlight.Hex(t, theme.RoleTextFaint)
+	cfg.Code.Color = highlight.Hex(t, theme.RoleCode)
+	cfg.Code.BackgroundColor = highlight.Hex(t, theme.RoleBgRaised)
+	cfg.CodeBlock.Color = highlight.Hex(t, theme.RoleText)
 
-	keyword := tokenStyle(t, theme.RoleMark)
-	name := tokenStyle(t, theme.RoleLink)
-	str := tokenStyle(t, theme.RoleDone)
-	number := tokenStyle(t, theme.RoleNeeds)
-	comment := italicStyle(t, theme.RoleTextFaint)
-	punct := tokenStyle(t, theme.RoleTextSecondary)
-	text := tokenStyle(t, theme.RoleText)
-	errStyle := tokenStyle(t, theme.RoleError)
-
-	cfg.CodeBlock.Chroma = &ansi.Chroma{
-		Text:                text,
-		Error:               errStyle,
-		Comment:             comment,
-		CommentPreproc:      comment,
-		Keyword:             keyword,
-		KeywordReserved:     keyword,
-		KeywordNamespace:    keyword,
-		KeywordType:         tokenStyle(t, theme.RoleHeading),
-		Operator:            punct,
-		Punctuation:         punct,
-		Name:                text,
-		NameBuiltin:         name,
-		NameTag:             keyword,
-		NameAttribute:       name,
-		NameClass:           tokenStyle(t, theme.RoleHeading),
-		NameConstant:        number,
-		NameDecorator:       name,
-		NameException:       errStyle,
-		NameFunction:        name,
-		NameOther:           text,
-		Literal:             str,
-		LiteralNumber:       number,
-		LiteralDate:         number,
-		LiteralString:       str,
-		LiteralStringEscape: number,
-		GenericDeleted:      tokenStyle(t, theme.RoleRemoved),
-		GenericInserted:     tokenStyle(t, theme.RoleAdded),
-		GenericEmph:         italicStyle(t, theme.RoleText),
-		GenericStrong:       tokenStyle(t, theme.RoleTextStrong),
-		GenericSubheading:   tokenStyle(t, theme.RoleHeading),
-	}
+	cfg.CodeBlock.Chroma = highlight.Chroma(t)
 	return cfg
 }
 

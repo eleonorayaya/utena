@@ -52,6 +52,25 @@ func (f File) Counts() (added, removed int) {
 	return added, removed
 }
 
+// Header is what the capture writes above the diff: "# base: BRANCH SHA (merge-base)" and "# head: SHA".
+type Header struct{ Base, Head string }
+
+// ParseHeader reads the comment lines at the top of a diff artifact; without them both fields are empty.
+func ParseHeader(text string) Header {
+	var h Header
+	for _, ln := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(ln, "#") {
+			break
+		}
+		if v, ok := strings.CutPrefix(ln, "# base: "); ok {
+			h.Base = strings.TrimSuffix(strings.TrimSpace(v), " (merge-base)")
+		} else if v, ok := strings.CutPrefix(ln, "# head: "); ok {
+			h.Head = strings.TrimSpace(v)
+		}
+	}
+	return h
+}
+
 // Parse reads a unified diff, in git's form or the plain one. Text it does not understand is skipped.
 func Parse(text string) []File {
 	var files []File
