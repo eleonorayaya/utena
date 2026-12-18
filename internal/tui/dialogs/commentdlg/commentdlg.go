@@ -51,6 +51,26 @@ func Edit(t *theme.Theme, v comments.Ref, number int, body string) common.Overla
 	})
 }
 
+const (
+	commentOnly = "comment only"
+	sendBack    = "send back"
+)
+
+// Send is the dialog that sends the drafts on the item as one review: left and right pick whether the item goes
+// back or only the comments are sent, and the reason is needed to send it back.
+func Send(t *theme.Theme, item string) common.Overlay {
+	mode := field.NewChoice(t, field.Options{Name: "mode", Label: "Send"}, []string{commentOnly, sendBack})
+	reason := field.NewArea(t, field.Options{Name: "reason", Label: "Reason", Validate: func(s string) error {
+		if mode.Value() == sendBack && strings.TrimSpace(s) == "" {
+			return errors.New("the reason is empty")
+		}
+		return nil
+	}})
+	return dialog.New("Send review on "+item, form.New("review", mode, reason).WithLabels("Send", "Cancel"), func(vals map[string]string) tea.Msg {
+		return comments.SendMsg{Item: item, Body: strings.TrimSpace(vals["reason"]), SendBack: vals["mode"] == sendBack}
+	})
+}
+
 type confirm struct {
 	title, text string
 	ref         comments.Ref

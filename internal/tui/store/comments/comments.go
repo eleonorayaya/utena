@@ -66,6 +66,20 @@ type DeleteMsg struct {
 	Number int
 }
 
+// SendMsg asks the frame to send the drafts on an item as one review; with SendBack the item goes back, Body being
+// the reason.
+type SendMsg struct {
+	Item, Body string
+	SendBack   bool
+}
+
+// Sent answers Send.
+type Sent struct {
+	Item     string
+	SendBack bool
+	Err      error
+}
+
 // Entry is what the store holds for one version: its threads and why the last read failed.
 type Entry struct {
 	Data []api.Comment
@@ -77,7 +91,8 @@ type Entry struct {
 type Store struct {
 	client  Client
 	lists   map[Ref]Entry
-	pending map[Ref]int // the drafts of each version waiting on the server
+	pending map[Ref]int     // the drafts of each version waiting on the server
+	sending map[string]bool // the items whose review waits on the server
 	fetch   fetch.State
 }
 
@@ -117,6 +132,19 @@ func (s Store) Delete(v Ref, number int) (Store, tea.Cmd) {
 	})
 }
 
+// Send sends the drafts on the item as one review, unless one is already on its way.
+func (s Store) Send(item, body string, sendBack bool) (Store, tea.Cmd) {
+	c := s.client
+	if c == nil || s.sending[item] {
+		return s, nil
+	}
+	s.sending = set(s.sending, item, true)
+	return s, func() tea.Msg {
+		_, err := c.Send(context.Background(), item, body, sendBack)
+		return Sent{Item: item, SendBack: sendBack, Err: err}
+	}
+}
+
 // start marks a draft of the version as waiting on the server, when there is a server to answer.
 func (s Store) start(v Ref) Store {
 	if s.client == nil {
@@ -133,6 +161,20 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	case Listed:
 		s.lists = set(s.lists, msg.Ref, Entry{Data: msg.Comments, Err: msg.Err})
 		return s.settle(msg.Err), nil
+	case Sent:
+		s.sending = set(s.sending, msg.Item, false)
+		if msg.Err != nil {
+			return s, nil
+		}
+		var cmds []tea.Cmd
+		var cmd tea.Cmd
+		for v := range s.lists {
+			if v.Item == msg.Item {
+				s, cmd = s.List(v)
+				cmds = append(cmds, cmd)
+			}
+		}
+		return s, tea.Batch(cmds...)
 	case Added:
 		return s.finish(msg.Ref, msg.Err)
 	case Edited:
@@ -183,6 +225,9 @@ func (s Store) Retry() (Store, tea.Cmd) {
 
 // Fetch is how the reads went: the last error and the last good time.
 func (s Store) Fetch() fetch.State { return s.fetch }
+
+// Sending reports whether the review of the item is waiting on the server.
+func (s Store) Sending(item string) bool { return s.sending[item] }
 
 // InFlight reports whether a draft of the version is waiting on the server.
 func (s Store) InFlight(v Ref) bool { return s.pending[v] > 0 }

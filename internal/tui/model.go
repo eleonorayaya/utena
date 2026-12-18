@@ -259,6 +259,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.Delete(msg.Ref, msg.Number)
 		return m, cmd
+	case comments.SendMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Send(msg.Item, msg.Body, msg.SendBack)
+		return m, cmd
+	case comments.Sent:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Update(msg)
+		m.failed("Could not send the review", msg.Err)
+		if msg.Err == nil && msg.SendBack {
+			var refresh tea.Cmd
+			*m.stores.Work, refresh = m.stores.Work.Refresh()
+			cmd = tea.Batch(cmd, refresh)
+		}
+		return m, cmd
 	case comments.Added, comments.Edited, comments.Deleted:
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.Update(msg)
