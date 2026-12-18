@@ -1,0 +1,50 @@
+package graph_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+func task(id, status string, after ...string) api.WorkItem {
+	return api.WorkItem{ID: id, Title: "Task " + id, Status: status, After: after}
+}
+
+func ids(tasks []api.WorkItem) (out []string) {
+	for _, t := range tasks {
+		out = append(out, t.ID)
+	}
+	return out
+}
+
+func TestOrderPutsBlockersFirstAndKeepsTheRestInOrder(t *testing.T) {
+	got := graph.Order([]api.WorkItem{task("d", "open", "b", "c"), task("b", "open", "a"), task("c", "open", "a"), task("a", "closed")})
+	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(got))
+}
+
+func TestACycleDoesNotLoop(t *testing.T) {
+	assert.Len(t, graph.Order([]api.WorkItem{task("a", "open", "b"), task("b", "open", "a")}), 2)
+}
+
+func TestDiamondIndentsByDepthAndNamesWhatIsWaitedOn(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "closed"), task("b", "in_progress", "a"), task("c", "open", "a"), task("d", "open", "b", "c")})
+	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "b", 40))
+	assert.Equal(t, []string{
+		"  Task a                          closed",
+		"▸   Task b                   in_progress",
+		"    Task c                          open",
+		"      Task d               waits on b, c",
+	}, lines(got))
+}
+
+func TestAClosedBlockerIsNotWaitedOn(t *testing.T) {
+	assert.Empty(t, graph.Waiting([]api.WorkItem{task("a", "closed"), task("b", "open", "a")}, task("b", "open", "a")))
+}
+
+func lines(s string) []string { return strings.Split(s, "\n") }
