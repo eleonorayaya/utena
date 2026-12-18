@@ -10,7 +10,7 @@ import (
 // emptyPage is the root page when none is given.
 type emptyPage struct{}
 
-func (emptyPage) Title() string                                           { return "utena" }
-func (emptyPage) Keys() keymap.KeyMap                                     { return keymap.NoKeys }
-func (p emptyPage) Update(tea.Msg, common.Context) (common.Page, tea.Cmd) { return p, nil }
-func (emptyPage) View(common.Context) string                              { return "" }
+func (emptyPage) Title() string                           { return "utena" }
+func (emptyPage) Keys() keymap.KeyMap                     { return keymap.NoKeys }
+func (p emptyPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
+func (emptyPage) View() string                            { return "" }

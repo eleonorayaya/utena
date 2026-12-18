@@ -13,18 +13,23 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Page shows one task.
 type Page struct {
 	keys  keys
+	work  *work.Store
+	theme *theme.Theme
 	id    string
 	width int
 }
 
-// New is the page of the task with this ID.
-func New(id string) *Page { return &Page{keys: defaultKeys(), id: id} }
+// New is the page of the task with this ID; it reads w and draws with t.
+func New(id string, w *work.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), id: id, work: w, theme: t}
+}
 
 func (p *Page) Title() string { return "Task " + p.id }
 
@@ -33,7 +38,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
-func (p *Page) Update(msg tea.Msg, _ common.Context) (common.Page, tea.Cmd) {
+func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
@@ -45,12 +50,12 @@ func (p *Page) Update(msg tea.Msg, _ common.Context) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
-func (p *Page) View(c common.Context) string {
-	t := c.Theme
+func (p *Page) View() string {
+	t := p.theme
 	muted := t.Fg(theme.RoleTextMuted)
 	var task, goal api.WorkItem
 	var found bool
-	items := c.Work.Items()
+	items := p.work.Items()
 	if i := slices.IndexFunc(items, func(it api.WorkItem) bool { return it.ID == p.id }); i >= 0 {
 		task, found = items[i], true
 	}

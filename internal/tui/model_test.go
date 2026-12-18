@@ -29,8 +29,9 @@ import (
 )
 
 type testPage struct {
-	got  []string
-	size tea.WindowSizeMsg
+	theme *theme.Theme
+	got   []string
+	size  tea.WindowSizeMsg
 }
 
 func (p *testPage) Title() string { return "Today" }
@@ -39,11 +40,13 @@ func (p *testPage) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: []key.Binding{next, open}, Full: [][]key.Binding{{next, open, approve}}}
 }
 
-func (p *testPage) View(c common.Context) string {
-	return c.Theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60))
+func (p *testPage) setTheme(t *theme.Theme) { p.theme = t }
+
+func (p *testPage) View() string {
+	return p.theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60))
 }
 
-func (p *testPage) Update(msg tea.Msg, _ common.Context) (common.Page, tea.Cmd) {
+func (p *testPage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		p.got = append(p.got, msg.String())
@@ -92,7 +95,7 @@ func TestColumnWidth(t *testing.T) {
 func TestFrameNeverOverflowsFrom46To210(t *testing.T) {
 	for w := 46; w <= 210; w++ {
 		for _, overlay := range []bool{false, true} {
-			m := sized(New(Options{Root: &testPage{}}), w, 30)
+			m := sized(New(Options{Root: root(&testPage{})}), w, 30)
 			needs(m, 5)
 			if overlay {
 				send(m, "?")
@@ -107,7 +110,7 @@ func TestFrameNeverOverflowsFrom46To210(t *testing.T) {
 }
 
 func TestColumnIsCentred(t *testing.T) {
-	m := sized(New(Options{Root: &testPage{}}), 210, 20)
+	m := sized(New(Options{Root: root(&testPage{})}), 210, 20)
 	needs(m, 5)
 	first := lines(m)[0]
 	assert.Equal(t, 55, len(first)-len(strings.TrimLeft(first, " ")))
@@ -115,7 +118,7 @@ func TestColumnIsCentred(t *testing.T) {
 }
 
 func TestHeaderShowsLocationAndCountOnlyWhenSomethingNeedsYou(t *testing.T) {
-	m := sized(New(Options{Root: &testPage{}}), 100, 20)
+	m := sized(New(Options{Root: root(&testPage{})}), 100, 20)
 	assert.Contains(t, lines(m)[0], "Today")
 	assert.NotContains(t, lines(m)[0], "need you")
 	needs(m, 3)
@@ -123,7 +126,7 @@ func TestHeaderShowsLocationAndCountOnlyWhenSomethingNeedsYou(t *testing.T) {
 }
 
 func TestKeyBarShowsPageKeysAndMore(t *testing.T) {
-	m := sized(New(Options{Root: &testPage{}}), 100, 20)
+	m := sized(New(Options{Root: root(&testPage{})}), 100, 20)
 	ls := lines(m)
 	bar := ls[len(ls)-1]
 	assert.Contains(t, bar, "n next")
@@ -134,7 +137,7 @@ func TestKeyBarShowsPageKeysAndMore(t *testing.T) {
 
 func TestQuestionMarkOpensAndClosesTheOverlay(t *testing.T) {
 	p := &testPage{}
-	m := sized(New(Options{Root: p, Warning: "theme.json: 2 values ignored"}), 100, 24)
+	m := sized(New(Options{Root: root(p), Warning: "theme.json: 2 values ignored"}), 100, 24)
 	send(m, "?")
 	body := strings.Join(lines(m), "\n")
 	assert.Contains(t, body, "approve")
@@ -166,7 +169,7 @@ func TestQuitKeys(t *testing.T) {
 
 func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 	var opened string
-	m := New(Options{Routes: map[string]func(string) common.Page{"goal": func(id string) common.Page { opened = id; return &testPage{} }}})
+	m := New(Options{Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{"goal": func(id string, _ *work.Store, t *theme.Theme) common.Page { opened = id; return &testPage{theme: t} }}})
 	_, _ = m.Update(common.OpenMsg{Route: "task", ID: "t1"})
 	assert.Len(t, m.pages, 1)
 	_, _ = m.Update(common.OpenMsg{Route: "goal", ID: "g1"})
@@ -175,7 +178,7 @@ func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 }
 
 func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
-	m := New(Options{Root: worklist.New(), Routes: map[string]func(string) common.Page{"goal": func(id string) common.Page { return goalpage.New(id) }}})
+	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) }}})
 	sized(m, 80, 24)
 	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
@@ -191,9 +194,9 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 }
 
 func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
-	m := New(Options{Root: worklist.New(), Routes: map[string]func(string) common.Page{
-		"goal": func(id string) common.Page { return goalpage.New(id) },
-		"task": func(id string) common.Page { return taskpage.New(id) },
+	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{
+		"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) },
+		"task": func(id string, w *work.Store, t *theme.Theme) common.Page { return taskpage.New(id, w, t) },
 	}})
 	sized(m, 80, 24)
 	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
@@ -215,14 +218,14 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 type typing struct{ testPage }
 
 func (typing) Capturing() bool { return true }
-func (p *typing) Update(msg tea.Msg, _ common.Context) (common.Page, tea.Cmd) {
-	_, cmd := p.testPage.Update(msg, common.Context{})
+func (p *typing) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	_, cmd := p.testPage.Update(msg)
 	return p, cmd
 }
 
 func TestACapturingPageGetsQAndQuestionMark(t *testing.T) {
 	p := &typing{}
-	m := sized(New(Options{Root: p}), 80, 20)
+	m := sized(New(Options{Root: root(p)}), 80, 20)
 	assert.Nil(t, send(m, "q"))
 	send(m, "?")
 	assert.Empty(t, m.overlays)
@@ -233,7 +236,7 @@ func TestACapturingPageGetsQAndQuestionMark(t *testing.T) {
 
 func TestPushAndPop(t *testing.T) {
 	m := sized(New(Options{}), 80, 20)
-	_, _ = m.Update(common.PushMsg{Page: &testPage{}})
+	_, _ = m.Update(common.PushMsg{Page: &testPage{theme: m.theme}})
 	assert.Contains(t, lines(m)[0], "Today")
 	_, _ = m.Update(common.PopMsg{})
 	assert.Contains(t, lines(m)[0], "utena")
@@ -243,7 +246,7 @@ func TestPushAndPop(t *testing.T) {
 
 func TestTinyScreensDoNotPanic(t *testing.T) {
 	for _, s := range [][2]int{{0, 0}, {1, 1}, {10, 3}, {20, 4}, {46, 5}} {
-		m := sized(New(Options{Root: &testPage{}}), s[0], s[1])
+		m := sized(New(Options{Root: root(&testPage{})}), s[0], s[1])
 		_ = m.render()
 	}
 }
@@ -253,7 +256,7 @@ var sgrColourRE = regexp.MustCompile("\x1b\\[[0-9;]*[34]8;2;(\\d+);(\\d+);(\\d+)
 func TestEveryColourDrawnIsAThemeToken(t *testing.T) {
 	file := config.Theme{Tokens: map[string]config.ThemeColor{"brand": {Light: "#010203", Dark: "#040506"}}}
 	for _, dark := range []bool{false, true} {
-		m := New(Options{Root: &testPage{}, Theme: file})
+		m := New(Options{Root: root(&testPage{}), Theme: file})
 		m.termDark = dark
 		m.retheme()
 		sized(m, 100, 20)
@@ -272,7 +275,7 @@ func TestEveryColourDrawnIsAThemeToken(t *testing.T) {
 }
 
 func TestNoColorPaintsNothing(t *testing.T) {
-	m := sized(New(Options{Root: &testPage{}, NoColor: true}), 100, 20)
+	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
 	needs(m, 2)
 	out := m.render()
 	assert.NotRegexp(t, "[34]8;[25];", out)
@@ -281,10 +284,10 @@ func TestNoColorPaintsNothing(t *testing.T) {
 
 func TestThePageGetsTheSpaceLeftAfterTheChromeAsAWindowSizeMsg(t *testing.T) {
 	p := &testPage{}
-	sized(New(Options{Root: p}), 100, 30)
+	sized(New(Options{Root: root(p)}), 100, 30)
 	assert.Equal(t, tea.WindowSizeMsg{Width: 92, Height: 26}, p.size)
 	q := &testPage{}
-	m := sized(New(Options{Root: p}), 46, 20)
+	m := sized(New(Options{Root: root(p)}), 46, 20)
 	_, _ = m.Update(common.PushMsg{Page: q})
 	assert.Equal(t, tea.WindowSizeMsg{Width: 38, Height: 16}, q.size, "a pushed page is sized before its first View")
 	_, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
@@ -293,7 +296,7 @@ func TestThePageGetsTheSpaceLeftAfterTheChromeAsAWindowSizeMsg(t *testing.T) {
 }
 
 func TestAnOverlayIsAStackThatEscClosesOneAtATime(t *testing.T) {
-	m := sized(New(Options{Root: &testPage{}}), 100, 24)
+	m := sized(New(Options{Root: root(&testPage{})}), 100, 24)
 	send(m, "?")
 	require.Len(t, m.overlays, 1)
 	send(m, "esc")
@@ -301,16 +304,26 @@ func TestAnOverlayIsAStackThatEscClosesOneAtATime(t *testing.T) {
 }
 
 // goldenPage is the page the frame is driven with: two bar keys, one more under ?.
-type goldenPage struct{}
+type goldenPage struct{ theme *theme.Theme }
 
-func (goldenPage) Title() string { return "Today" }
-func (goldenPage) Keys() keymap.KeyMap {
+func (*goldenPage) Title() string { return "Today" }
+func (*goldenPage) Keys() keymap.KeyMap {
 	a, b, c := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("a", "approve", "a")
 	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
 }
-func (p goldenPage) Update(tea.Msg, common.Context) (common.Page, tea.Cmd) { return p, nil }
-func (goldenPage) View(c common.Context) string {
-	return c.Theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60)) + "\n" + c.Theme.Bold(theme.RoleBrand).Render("Needs you")
+func (p *goldenPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
+func (p *goldenPage) setTheme(t *theme.Theme)               { p.theme = t }
+func (p *goldenPage) View() string {
+	return p.theme.Fg(theme.RoleText).Render(strings.Repeat("word ", 60)) + "\n" + p.theme.Bold(theme.RoleBrand).Render("Needs you")
+}
+
+// root gives the frame a test page, which draws with the theme the frame keeps current.
+func root(p interface {
+	common.Page
+	setTheme(*theme.Theme)
+},
+) func(*work.Store, *theme.Theme) common.Page {
+	return func(_ *work.Store, t *theme.Theme) common.Page { p.setTheme(t); return p }
 }
 
 // drive runs the frame as a program at the given size, sends the messages and returns the frame as it was
@@ -328,7 +341,7 @@ func drive(t *testing.T, opts Options, need, w, h int, msgs ...tea.Msg) string {
 // the page and the ? overlay at 80 columns, and the page at 46 where the column narrows. Run with -update to
 // write them again on purpose.
 func TestFrameGolden(t *testing.T) {
-	opts := Options{Root: goldenPage{}, Theme: config.Theme{Base: "light"}, Warning: "theme.json: 2 values ignored"}
+	opts := Options{Root: root(&goldenPage{}), Theme: config.Theme{Base: "light"}, Warning: "theme.json: 2 values ignored"}
 	for _, c := range []struct {
 		name string
 		w    int
@@ -345,7 +358,7 @@ func TestFrameGolden(t *testing.T) {
 }
 
 func TestKeysDriveTheFrame(t *testing.T) {
-	tm := teatest.NewTestModel(t, New(Options{Root: goldenPage{}, NoColor: true}), teatest.WithInitialTermSize(100, 24))
+	tm := teatest.NewTestModel(t, New(Options{Root: root(&goldenPage{}), NoColor: true}), teatest.WithInitialTermSize(100, 24))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("n next"))
 	tm.Send(tuitest.Key('?'))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Everywhere"))
@@ -358,14 +371,14 @@ func TestKeysDriveTheFrame(t *testing.T) {
 }
 
 func TestCtrlCQuitsFromTheOverlay(t *testing.T) {
-	final, ok := tuitest.Run(t, New(Options{Root: goldenPage{}, NoColor: true}), 80, 20, tuitest.Key('?'), tuitest.CtrlC()).(*Model)
+	final, ok := tuitest.Run(t, New(Options{Root: root(&goldenPage{}), NoColor: true}), 80, 20, tuitest.Key('?'), tuitest.CtrlC()).(*Model)
 	require.True(t, ok)
 	assert.Len(t, final.overlays, 1)
 }
 
 func TestTheHeaderCountComesFromTheWorkStoreAndFollowsThePoll(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(3))
-	tm := teatest.NewTestModel(t, New(Options{Root: &testPage{}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
+	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 3 need you"))
 	fake.Set(tuitest.Approvals(1), nil)
 	tm.Send(work.Polled{})
@@ -379,7 +392,7 @@ func TestTheHeaderCountComesFromTheWorkStoreAndFollowsThePoll(t *testing.T) {
 }
 
 func TestAToastShowsAboveTheKeyBarUntilTheNextKey(t *testing.T) {
-	m := sized(New(Options{Root: &testPage{}, NoColor: true}), 100, 20)
+	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
 	_, _ = m.Update(toasts.Toast{Text: "Approved ut-1"})
 	ls := lines(m)
 	require.Len(t, ls, 20)
@@ -392,7 +405,7 @@ func TestAToastShowsAboveTheKeyBarUntilTheNextKey(t *testing.T) {
 
 func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
-	tm := teatest.NewTestModel(t, New(Options{Root: &testPage{}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
+	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 1 need you"))
 	tm.Send(work.Approved{ID: "ut-1", Err: errors.New("refused")})
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Could not approve ut-1: refused"))

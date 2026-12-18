@@ -13,19 +13,24 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Page shows one goal and its tasks. It holds the goal's ID and the cursor, as a task ID.
 type Page struct {
 	keys  keys
+	work  *work.Store
+	theme *theme.Theme
 	id    string
 	sel   string
 	width int
 }
 
-// New is the page of the goal with this ID.
-func New(id string) *Page { return &Page{keys: defaultKeys(), id: id} }
+// New is the page of the goal with this ID; it reads w and draws with t.
+func New(id string, w *work.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), id: id, work: w, theme: t}
+}
 
 func (p *Page) Title() string { return "Goal " + p.id }
 
@@ -35,8 +40,8 @@ func (p *Page) Keys() keymap.KeyMap {
 }
 
 // goal is the goal and its tasks in store order; ok is false when the store has no such goal.
-func (p *Page) goal(c common.Context) (g api.WorkItem, tasks []api.WorkItem, ok bool) {
-	for _, it := range c.Work.Items() {
+func (p *Page) goal() (g api.WorkItem, tasks []api.WorkItem, ok bool) {
+	for _, it := range p.work.Items() {
 		switch {
 		case it.ID == p.id:
 			g, ok = it, true
@@ -52,7 +57,7 @@ func (p *Page) cursor(tasks []api.WorkItem) int {
 	return max(slices.IndexFunc(tasks, func(it api.WorkItem) bool { return it.ID == p.sel }), 0)
 }
 
-func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
+func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
@@ -60,7 +65,7 @@ func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
 		if key.Matches(msg, p.keys.Back) {
 			return p, func() tea.Msg { return common.PopMsg{} }
 		}
-		_, tasks, _ := p.goal(c)
+		_, tasks, _ := p.goal()
 		if len(tasks) == 0 {
 			return p, nil
 		}
@@ -78,9 +83,9 @@ func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
-func (p *Page) View(c common.Context) string {
-	t := c.Theme
-	g, tasks, ok := p.goal(c)
+func (p *Page) View() string {
+	t := p.theme
+	g, tasks, ok := p.goal()
 	if !ok {
 		return t.Fg(theme.RoleTextMuted).Render(layout.Fit("No goal "+p.id+".", p.width))
 	}
