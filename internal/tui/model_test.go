@@ -44,6 +44,7 @@ func (p *testPage) Keys() keymap.KeyMap {
 }
 
 func (p *testPage) Focused() bool { return false }
+func (p *testPage) Init() tea.Cmd { return nil }
 
 func (p *testPage) setTheme(t *theme.Theme) { p.theme = t }
 
@@ -239,6 +240,7 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 type typing struct{ testPage }
 
 func (typing) Focused() bool { return true }
+func (typing) Init() tea.Cmd { return nil }
 func (p *typing) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	_, cmd := p.testPage.Update(msg)
 	return p, cmd
@@ -347,6 +349,7 @@ func (*goldenPage) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
 }
 func (*goldenPage) Focused() bool                           { return false }
+func (*goldenPage) Init() tea.Cmd                           { return nil }
 func (p *goldenPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
 func (p *goldenPage) setTheme(t *theme.Theme)               { p.theme = t }
 func (p *goldenPage) View() string {
@@ -490,4 +493,17 @@ func TestArtifactRequestsGoThroughTheFramesStoreAndItsAnswersToTheStore(t *testi
 	assert.False(t, got.Loading)
 	require.Len(t, got.Data, 1)
 	assert.Equal(t, []string{"list t1"}, fake.Calls())
+}
+
+type initPage struct{ testPage }
+
+type inited struct{}
+
+func (*initPage) Init() tea.Cmd { return func() tea.Msg { return inited{} } }
+
+func TestPushingAPageRunsItsInit(t *testing.T) {
+	m := New(Options{})
+	_, cmd := m.Update(common.PushMsg{Page: &initPage{}})
+	require.NotNil(t, cmd)
+	assert.Equal(t, inited{}, cmd())
 }

@@ -32,7 +32,6 @@ type Page struct {
 	id    string
 	width int
 	sel   int         // the selected attachment
-	read  bool        // the attachments were asked for
 	form  *form.Model // the send-back reason, while it is open
 }
 
@@ -57,6 +56,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
+// Init asks for the task's attachments.
+func (p *Page) Init() tea.Cmd { return func() tea.Msg { return artifacts.ListMsg{Item: p.id} } }
+
 // Focused is true while the reason form is open.
 func (p *Page) Focused() bool { return p.form.Focused() }
 
@@ -64,15 +66,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
-		var cmd tea.Cmd
-		if !p.read {
-			p.read = true
-			cmd = func() tea.Msg { return artifacts.ListMsg{Item: p.id} }
-		}
 		if p.form != nil {
-			cmd = tea.Batch(cmd, p.form.Update(msg))
+			return p, p.form.Update(msg)
 		}
-		return p, cmd
+		return p, nil
 	case form.Submitted:
 		p.form = nil
 		return p, func() tea.Msg { return work.SendBackMsg{ID: p.id, Reason: strings.TrimSpace(msg.Values["reason"])} }

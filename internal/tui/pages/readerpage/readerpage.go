@@ -30,7 +30,6 @@ type Page struct {
 	item    string
 	name    string
 	version int // 0 until the versions arrive
-	started bool
 	width   int
 	rend    *glamour.TermRenderer // for the width and style it was built for
 	rendFor renderKey
@@ -49,6 +48,11 @@ func (p *Page) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
+// Init asks for the versions of the artifact.
+func (p *Page) Init() tea.Cmd {
+	return func() tea.Msg { return artifacts.VersionsMsg{Item: p.item, Name: p.name} }
+}
+
 func (p *Page) Focused() bool { return false }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
@@ -57,13 +61,8 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.width = msg.Width
 		p.view.SetWidth(msg.Width)
 		p.view.SetHeight(max(msg.Height-2, 1))
-		var cmd tea.Cmd
-		if !p.started {
-			p.started = true
-			cmd = func() tea.Msg { return artifacts.VersionsMsg{Item: p.item, Name: p.name} }
-		}
 		p.fill()
-		return p, cmd
+		return p, nil
 	case artifacts.VersionsListed, artifacts.BodyRead:
 		var cmd tea.Cmd
 		if v := p.versions(); p.version == 0 && len(v) > 0 {

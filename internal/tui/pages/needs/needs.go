@@ -37,6 +37,7 @@ func (p *Page) Keys() keymap.KeyMap {
 }
 
 func (p *Page) Focused() bool { return false }
+func (p *Page) Init() tea.Cmd { return nil }
 
 // cursor is the index of the selected row; the first row when the selected item is gone.
 func (p *Page) cursor(r []api.WorkItem) int {

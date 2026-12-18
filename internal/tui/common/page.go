@@ -18,6 +18,9 @@ type Page interface {
 	// Keys are the page's keys: ShortHelp is the three or four keys of the key bar, FullHelp every key of the
 	// page for the ? overlay.
 	Keys() keymap.KeyMap
+	// Init is the command a page runs when the frame opens it, for what it needs to ask for (a request message);
+	// nil when it needs nothing.
+	Init() tea.Cmd
 	// Focused reports whether a form or input in the page has focus and takes every key, so the frame leaves q and ?
 	// to it.
 	Focused() bool

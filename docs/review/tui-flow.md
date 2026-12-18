@@ -4,6 +4,8 @@
 - [ ] An overlay closes by sending a close message through its command. Why: the frame needs no special return type to learn it.
 - [ ] The frame owns every store (one per data type) and applies the stores' answer messages. Why: one place changes data, so pages cannot disagree.
 - [ ] A page gets the store pointers it reads at construction and only reads them; it never calls a store's Update, fetch or mutate methods. Why: the frame is the only caller, so every call and answer passes through it.
+- [ ] A page asks for what it needs in Init, as a request message the frame runs when it opens the page. Why: the page needs no flag to ask once.
+- [ ] A page asks for what it needs in Init, as a request message the frame runs when it opens the page. Why: the page needs no flag to ask once.
 - [ ] To change or fetch data, a page sends a request message (for example, a request to approve an item) that the frame turns into the store call. Why: a page stays testable without a server.
 - [ ] Key order in the frame: always-on keys (ctrl+c), then the top overlay, then the page's Focused(); q and ? only when the page is not focused; every other key goes to the page and its focused component. Why: a focused input must receive every key.
 - [ ] components/form holds the fields, one type per field kind with no flag branching. Why: a new kind is a new type, not a new branch in every field.

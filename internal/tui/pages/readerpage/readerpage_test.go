@@ -27,6 +27,10 @@ type reader struct {
 func (r *reader) send(msg tea.Msg) {
 	var cmd tea.Cmd
 	r.page, cmd = r.page.Update(msg)
+	r.run(cmd)
+}
+
+func (r *reader) run(cmd tea.Cmd) {
 	for cmd != nil {
 		out := cmd()
 		var call tea.Cmd
@@ -55,6 +59,7 @@ func open(t *testing.T, name string, versions ...tuitest.Version) (*reader, *tui
 	f := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": versions})
 	a := artifacts.New(f)
 	r := &reader{t: t, art: &a, page: readerpage.New("t1", name, &a, tuitest.PlainTheme())}
+	r.run(r.page.Init())
 	r.send(tea.WindowSizeMsg{Width: 40, Height: 8})
 	return r, f
 }

@@ -85,8 +85,11 @@ func (m *Model) retheme() {
 
 func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
 
-// Init asks the terminal for its background so auto themes pick light or dark, and starts the work store.
-func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.stores.Work.Init()) }
+// Init asks the terminal for its background so auto themes pick light or dark, starts the work store, and runs the
+// root page's Init.
+func (m *Model) Init() tea.Cmd {
+	return tea.Batch(tea.RequestBackgroundColor, m.stores.Work.Init(), m.page().Init())
+}
 
 // Update gives the stores their messages (a key press also clears the toasts; a failed approve becomes one),
 // handles the frame's messages and keys, and hands the rest to the page.
@@ -177,7 +180,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.overlays = nil
 		page, cmd := msg.Page.Update(m.bodySize())
 		m.pages = append(m.pages, page)
-		return m, cmd
+		return m, tea.Batch(msg.Page.Init(), cmd)
 	case common.PopMsg:
 		if len(m.pages) > 1 {
 			m.pages = m.pages[:len(m.pages)-1]

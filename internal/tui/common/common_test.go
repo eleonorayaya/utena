@@ -17,6 +17,7 @@ func (typing) Keys() keymap.KeyMap                     { return keymap.NoKeys }
 func (p typing) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
 func (p typing) View() string                          { return "text" }
 func (typing) Focused() bool                           { return false }
+func (typing) Init() tea.Cmd                           { return nil }
 
 func TestPushAndPopCarryThePage(t *testing.T) {
 	var m tea.Msg = common.PushMsg{Page: typing{}}
