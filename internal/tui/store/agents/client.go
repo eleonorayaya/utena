@@ -71,7 +71,7 @@ func NewClient(c *api.Client, l Lister, s Starter) Client { return real{api: c, 
 // task, as the CLI does; it does not wait for the agent's turn. A workspace of this name on this host that an
 // earlier try left is used as it is, and a repo it already has is skipped, so a failed Create can be tried again.
 // Nothing is created before the goal's repos are known. A refused assignment returns *workspace.AssignRefused with
-// the agent running.
+// the agent running; a pane that started but did not get ready returns *workspace.LeftRunning, which no retry fixes.
 func (r real) Create(ctx context.Context, req Request) error {
 	kind, ok := workspace.KindNamed(req.Kind)
 	if !ok {
@@ -109,7 +109,8 @@ func (r real) Create(ctx context.Context, req Request) error {
 	}
 	_, _, err = r.starter.Service.RunAgent(ctx, server, req.Workspace, req.Name, req.Prompt, req.Goal, kind, workspace.LaunchOptions{}, nil, r.starter.Claims, nil)
 	var refused *workspace.AssignRefused
-	if err != nil && !errors.As(err, &refused) {
+	var left *workspace.LeftRunning
+	if err != nil && !errors.As(err, &refused) && !errors.As(err, &left) {
 		return retry(err)
 	}
 	return err

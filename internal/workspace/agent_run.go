@@ -154,8 +154,16 @@ func readyError(ctx, waitCtx context.Context, name, id string, err error) error 
 	if ctx.Err() == nil && errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out waiting for %s", name)
 	}
-	return &Error{Code: ExitRex, Err: fmt.Errorf("%s: %w (pane %s, %s, was left running)", step, err, name, id)}
+	return &Error{Code: ExitRex, Err: &LeftRunning{Err: fmt.Errorf("%s: %w (pane %s, %s, was left running)", step, err, name, id)}}
 }
+
+// LeftRunning is the error inside what RunAgent returns when its pane started but did not get ready: the
+// pane was left running, so the agent may still come up and starting it again cannot work.
+type LeftRunning struct{ Err error }
+
+func (e *LeftRunning) Error() string { return e.Err.Error() }
+
+func (e *LeftRunning) Unwrap() error { return e.Err }
 
 func hasSession(sessions []rex.Session, label string) bool {
 	for _, session := range sessions {

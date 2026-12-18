@@ -256,6 +256,15 @@ func TestARefusedAssignmentIsReportedAsSuchAndNeedsNoRetry(t *testing.T) {
 	assert.Equal(t, "Could not start lead in w", agents.Created{Req: req, Err: errors.New("x")}.Message())
 }
 
+func TestAPaneThatStartedButWasNotReadyIsNotToldToSubmitAgain(t *testing.T) {
+	w := newWorld()
+	w.runErr = &workspace.Error{Code: workspace.ExitRex, Err: &workspace.LeftRunning{Err: errors.New("ready: timed out")}}
+	err := w.client(t, nil).Create(t.Context(), req)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "submit again")
+	assert.Equal(t, "lead may be starting in w", agents.Created{Req: req, Err: err}.Message())
+}
+
 func TestAnUnknownKindIsRefusedBeforeAnythingIsDone(t *testing.T) {
 	w := newWorld()
 	bad := req
