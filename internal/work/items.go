@@ -606,11 +606,7 @@ func (c *Client) NewGoal(ctx context.Context, who, title, project, approver stri
 	args = append(append(args, "-l", l+","+al, "--silent"), textOf(text).args()...)
 	args = append(args, extra...)
 	if c.goalID == nil {
-		out, err := c.write(ctx, who, args...)
-		if err != nil {
-			return "", fmt.Errorf("create the goal: %w", err)
-		}
-		return createdID(out)
+		return "", errors.New("create the goal: the client has no goal id counter")
 	}
 	var taken string
 	for range goalIDTries {

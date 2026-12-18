@@ -145,6 +145,25 @@ func TestProjectNew_PrefixIsGivenByFlagOrDefaultsToTheNameAndUtenaIsUt(t *testin
 	assert.Equal(t, map[string]string{"9lives": "nl", "utena": "ut", "tools": "tools"}, got)
 }
 
+func TestProjectNew_ANameThatIsNoPrefixGetsAnUnusedOneAndExitsZero(t *testing.T) {
+	t.Parallel()
+	p := newProjectWorld(t, "host-a")
+
+	for _, name := range []string{"9lives", "web-2"} {
+		code, stdout, stderr := p.run("project", "new", name)
+		assert.Equal(t, 0, code, stderr)
+		assert.Empty(t, stdout)
+	}
+
+	list, err := p.client.ListProjects(context.Background(), "host-a")
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, pr := range list {
+		got[pr.Name] = pr.Prefix
+	}
+	assert.Equal(t, map[string]string{"9lives": "p1", "web-2": "web"}, got)
+}
+
 func TestProjectNew_Refusals(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
@@ -158,7 +177,6 @@ func TestProjectNew_Refusals(t *testing.T) {
 		"an unknown repo": {"host-a", []string{"project", "new", "fresh", "--repo", "ghost"}, 3, "repo ghost is not known"},
 		"no client.host":  {"", []string{"project", "new", "fresh"}, 2, "no host for the project: run utena config set host NAME"},
 		"no NAME":         {"host-a", []string{"project", "new"}, 2, "NAME"},
-		"a digit name":    {"host-a", []string{"project", "new", "9lives"}, 2, "--prefix"},
 		"a bad prefix":    {"host-a", []string{"project", "new", "fresh", "--prefix", "Fr-1"}, 2, "PREFIX"},
 		"a taken prefix":  {"host-a", []string{"project", "new", "fresh", "--prefix", "taken"}, 1, "already used by project taken"},
 		"ut is utena's":   {"host-a", []string{"project", "new", "fresh", "--prefix", "ut"}, 1, "reserved"},

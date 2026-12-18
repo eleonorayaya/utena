@@ -2,6 +2,7 @@ package testsupport
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -59,6 +61,14 @@ type WorkOptions struct {
 	Dial       func(ctx context.Context, addr string) error
 }
 
+// fakeGoalIDs numbers goals ut-1, ut-2 and so on, the way the project counter does.
+func fakeGoalIDs() func(context.Context, string) (string, error) {
+	var n atomic.Int64
+	return func(context.Context, string) (string, error) {
+		return fmt.Sprintf("ut-%d", n.Add(1)), nil
+	}
+}
+
 func NewWork(t testing.TB) *Work { return NewWorkWith(t, WorkOptions{}) }
 
 func NewWorkWith(t testing.TB, o WorkOptions) *Work {
@@ -79,7 +89,7 @@ func NewWorkWith(t testing.TB, o WorkOptions) *Work {
 	}
 	x, err := bd.NewExec(shim.Path(), w.Resolve(""), []string{"PATH=" + os.Getenv("PATH")}, dial)
 	require.NoError(t, err)
-	return &Work{Shim: shim, Settings: w.Resolve(""), Exec: x, Client: work.NewClient(x, w.TimeoutValue())}
+	return &Work{Shim: shim, Settings: w.Resolve(""), Exec: x, Client: work.NewClient(x, w.TimeoutValue()).WithGoalIDs(fakeGoalIDs())}
 }
 
 type UtenaServer struct {

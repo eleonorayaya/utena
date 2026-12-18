@@ -52,7 +52,7 @@ func (m migration) form() error {
 	switch {
 	case len(m.portable) > 0 && pair:
 		return fmt.Errorf("migration %s has both portable and per-database statements", m.version)
-	case len(m.portable) == 0 && (len(m.postgres) == 0 || len(m.sqlite) == 0):
+	case len(m.portable) == 0 && (len(m.postgres) == 0 || len(m.sqlite) == 0) && m.after == nil:
 		return fmt.Errorf("migration %s needs portable statements or both postgres and sqlite statements", m.version)
 	case m.sqliteRebuild && !pair:
 		return fmt.Errorf("migration %s sets sqliteRebuild without the pair form", m.version)
@@ -315,6 +315,10 @@ var migrations = []migration{
 			)`,
 		},
 		after: backfillProjectPrefixes,
+	},
+	{
+		version: "0014_project_prefix_all",
+		after:   backfillMissingPrefixes,
 	},
 }
 

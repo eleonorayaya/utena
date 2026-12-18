@@ -20,7 +20,7 @@ func TestWorkNew_LinksGoIntoTheCreateMetadata(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Equal(t, "ut-p1\n", stdout)
-	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`)}, p.args())
+	assert.Equal(t, [][]string{p.call("owner", "create", "--title=A goal", "-t", "epic", "-l", "project:alpha,utena:approver:owner", "--silent", "--metadata", `{"links":["https://a.example/1","https://a.example/2"]}`, "--id=ut-1")}, p.args())
 }
 
 func TestWorkNew_ATaskTakesLinksToo(t *testing.T) {

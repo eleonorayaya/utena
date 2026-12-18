@@ -47,10 +47,10 @@ func TestApprover_LabelsAreWrittenAtCreate(t *testing.T) {
 	require.ErrorIs(t, err, work.ErrInvalid)
 
 	assert.Equal(t, [][]string{
-		append(f.prefix(), "create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:person:ann", "--silent"),
+		append(f.prefix(), "create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:person:ann", "--silent", "--id=g-1"),
 		append(f.prefix(), "show", "ut-1", "--json", "--readonly"),
 		append(f.prefix(), "create", "--title=T", "-t", "task", "--parent", "ut-1", "--deps", "ut-0", "-l", "project:alpha,utena:approver:none,role:x", "--silent"),
-		append(f.prefix(), "create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:ws.impl", "--silent"),
+		append(f.prefix(), "create", "--title=G", "-t", "epic", "-l", "project:alpha,utena:approver:ws.impl", "--silent", "--id=g-2"),
 	}, argsOf(f))
 }
 

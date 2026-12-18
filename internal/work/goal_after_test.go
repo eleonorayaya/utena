@@ -65,7 +65,7 @@ func TestClient_NewGoalWithAfterSendsDeps(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "g-5", id)
-	assert.Equal(t, [][]string{{"create", "--title=T", "-t", "epic", "--deps", "g-1,t-2", "-l", "project:p,utena:approver:owner", "--silent"}}, f.args())
+	assert.Equal(t, [][]string{{"create", "--title=T", "-t", "epic", "--deps", "g-1,t-2", "-l", "project:p,utena:approver:owner", "--silent", "--id=g-1"}}, f.args())
 }
 
 func TestClient_GoalWaitSaysWhichOpenItemTheGoalWaitsFor(t *testing.T) {

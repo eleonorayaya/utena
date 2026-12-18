@@ -99,7 +99,7 @@ func TestWorkNew_LinksGoIntoTheCreateCallAndABadOneIs400(t *testing.T) {
 	assert.Equal(t, "ut-5", id)
 	calls := shim.Calls()
 	require.Len(t, calls, 1)
-	assert.Equal(t, []string{"--metadata", `{"links":["https://a.example/1"]}`}, calls[0].Args[len(calls[0].Args)-2:])
+	assert.Equal(t, []string{"--metadata", `{"links":["https://a.example/1"]}`, "--id=ut-1"}, calls[0].Args[len(calls[0].Args)-3:])
 
 	var apiErr *api.Error
 	require.ErrorAs(t, func() error {

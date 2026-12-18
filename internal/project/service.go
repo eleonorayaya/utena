@@ -76,11 +76,33 @@ func (s *Service) Create(ctx context.Context, creator, hostName, name, prefix st
 	return api.Project{Name: name, Prefix: prefix, Host: hostName, Repos: names}, nil
 }
 
+// fallbackPrefix gives a project whose name is not a valid prefix one that is: the one it has
+// already, else an unused one.
+func (s *Service) fallbackPrefix(ctx context.Context, name string) (string, error) {
+	if p, err := s.store.ByName(ctx, name); err == nil && p.Prefix != "" {
+		return p.Prefix, nil
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
+		return "", err
+	}
+	var failed error
+	prefix := api.FallbackProjectPrefix(name, func(p string) bool {
+		if p == api.UtenaProjectPrefix {
+			return true
+		}
+		_, err := s.store.ByPrefix(ctx, p)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			failed = err
+		}
+		return err == nil
+	})
+	return prefix, failed
+}
+
 func (s *Service) resolvePrefix(ctx context.Context, name, prefix string) (string, error) {
 	if prefix == "" {
 		prefix = api.DefaultProjectPrefix(name)
 		if err := api.ValidateProjectPrefix(prefix); err != nil {
-			return "", apperror.New(apperror.Invalid, fmt.Sprintf("NAME %q cannot be the prefix (%s): pass --prefix PREFIX", name, err))
+			return s.fallbackPrefix(ctx, name)
 		}
 	} else if err := api.ValidateProjectPrefix(prefix); err != nil {
 		return "", apperror.Wrap(apperror.Invalid, err.Error(), err)

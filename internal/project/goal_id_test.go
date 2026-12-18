@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/project"
 )
 
@@ -62,14 +61,11 @@ func TestService_NextGoalIDGivesNoNumberTwiceUnderConcurrentCalls(t *testing.T) 
 	assert.Len(t, seen, n)
 }
 
-func TestService_NextGoalIDRefusesAProjectWithNoPrefix(t *testing.T) {
+func TestService_NextGoalIDOfAnUnknownProjectIsNotFound(t *testing.T) {
 	t.Parallel()
-	svc := newGoalIDs(t, map[string]string{"9lives": ""})
+	svc := newGoalIDs(t, map[string]string{})
 
-	_, err := svc.NextGoalID(context.Background(), "9lives")
+	_, err := svc.NextGoalID(context.Background(), "ghost")
 
-	var app *apperror.Error
-	require.ErrorAs(t, err, &app)
-	assert.Equal(t, apperror.Invalid, app.Category)
-	assert.Contains(t, app.Message, "project 9lives has no goal-id prefix")
+	require.ErrorIs(t, err, project.ErrNotFound)
 }

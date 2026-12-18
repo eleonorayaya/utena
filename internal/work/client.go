@@ -36,7 +36,7 @@ type Client struct {
 }
 
 // WithGoalIDs makes NewGoal create each goal under the id that next returns for its project
-// (PREFIX-N); without it bd chooses the id.
+// (PREFIX-N). bd never chooses a goal's id, so NewGoal fails on a client without it.
 func (c *Client) WithGoalIDs(next func(ctx context.Context, project string) (string, error)) *Client {
 	c.goalID = next
 	return c
