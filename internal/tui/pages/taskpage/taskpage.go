@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
@@ -47,8 +48,8 @@ func (p *Page) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
-// Takes is true while the reason form is open: it takes every key.
-func (p *Page) Takes(tea.KeyPressMsg) bool { return p.form != nil }
+// Focused is true while the reason form is open.
+func (p *Page) Focused() bool { return p.form.Focused() }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -57,7 +58,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		return p, nil
 	case form.Submitted:
 		p.form = nil
-		return p, func() tea.Msg { return work.SendBackMsg{ID: p.id, Reason: strings.TrimSpace(msg.Value)} }
+		return p, func() tea.Msg { return work.SendBackMsg{ID: p.id, Reason: strings.TrimSpace(msg.Values["reason"])} }
 	case form.Cancelled:
 		p.form = nil
 		return p, nil
@@ -76,12 +77,13 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			}
 		case key.Matches(msg, p.keys.SendBack):
 			if p.awaitingMe() {
-				p.form = form.New(p.theme, form.Options{Title: "Send back: reason", Validate: func(s string) error {
+				p.form = form.New(nil, field.New(p.theme, field.Options{Name: "reason", Label: "Send back: reason", Validate: func(s string) error {
 					if strings.TrimSpace(s) == "" {
 						return errors.New("a reason is needed")
 					}
 					return nil
-				}})
+				}}))
+				return p, p.form.Update(tea.WindowSizeMsg{Width: p.width})
 			}
 		}
 	}

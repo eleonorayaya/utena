@@ -41,7 +41,7 @@ func (p *testPage) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: []key.Binding{next, open}, Full: [][]key.Binding{{next, open, approve}}}
 }
 
-func (p *testPage) Takes(tea.KeyPressMsg) bool { return false }
+func (p *testPage) Focused() bool { return false }
 
 func (p *testPage) setTheme(t *theme.Theme) { p.theme = t }
 
@@ -220,13 +220,13 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 
 type typing struct{ testPage }
 
-func (typing) Takes(tea.KeyPressMsg) bool { return true }
+func (typing) Focused() bool { return true }
 func (p *typing) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	_, cmd := p.testPage.Update(msg)
 	return p, cmd
 }
 
-func TestAPageThatTakesTheKeyGetsQAndQuestionMark(t *testing.T) {
+func TestAPageThatIsFocusedGetsQAndQuestionMark(t *testing.T) {
 	p := &typing{}
 	m := sized(New(Options{Root: root(p)}), 80, 20)
 	assert.Nil(t, send(m, "q"))
@@ -328,7 +328,7 @@ func (*goldenPage) Keys() keymap.KeyMap {
 	a, b, c := keymap.Bind("n", "next", "n"), keymap.Bind("enter", "open", "enter"), keymap.Bind("a", "approve", "a")
 	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
 }
-func (*goldenPage) Takes(tea.KeyPressMsg) bool              { return false }
+func (*goldenPage) Focused() bool                           { return false }
 func (p *goldenPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
 func (p *goldenPage) setTheme(t *theme.Theme)               { p.theme = t }
 func (p *goldenPage) View() string {

@@ -18,8 +18,9 @@ type Page interface {
 	// Keys are the page's keys: ShortHelp is the three or four keys of the key bar, FullHelp every key of the
 	// page for the ? overlay.
 	Keys() keymap.KeyMap
-	// Takes reports whether the page takes this key itself (it is typing in a form), so the frame leaves q and ? to it.
-	Takes(msg tea.KeyPressMsg) bool
+	// Focused reports whether a form or input in the page has focus and takes every key, so the frame leaves q and ?
+	// to it.
+	Focused() bool
 	// Update gets every message the frame does not take itself, and the size of the body as a tea.WindowSizeMsg.
 	Update(msg tea.Msg) (Page, tea.Cmd)
 	// View draws the body, at most as wide as the last size it was given.

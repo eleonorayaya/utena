@@ -14,4 +14,4 @@ func (emptyPage) Title() string                           { return "utena" }
 func (emptyPage) Keys() keymap.KeyMap                     { return keymap.NoKeys }
 func (p emptyPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
 func (emptyPage) View() string                            { return "" }
-func (emptyPage) Takes(tea.KeyPressMsg) bool              { return false }
+func (emptyPage) Focused() bool                           { return false }

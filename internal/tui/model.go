@@ -185,7 +185,7 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		m.overlays[top], act = m.overlays[top].Update(msg)
 		return m.apply(act), true
 	}
-	if m.page().Takes(msg) {
+	if m.page().Focused() {
 		return nil, false
 	}
 	switch {
