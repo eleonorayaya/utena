@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/eleonorayaya/utena/internal/execfile"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -72,7 +73,7 @@ func newWrapperEnv(t *testing.T, claudePlan, utenaPlan string) *wrapperEnv {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{"claude": stubClaude, "utena": stubUtena, "sleep": stubSleep} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(text), 0o700); err != nil {
+		if err := execfile.Write(filepath.Join(bin, name), []byte(text)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,7 +92,7 @@ func (e *wrapperEnv) run(script string, args []string) int {
 	e.t.Helper()
 	cmd := exec.Command("sh", append([]string{"-c", script, "sh"}, args...)...)
 	if e.noPerl {
-		if err := os.WriteFile(filepath.Join(e.dir, "bin", "perl"), []byte("#!/bin/sh\nexit 127\n"), 0o700); err != nil {
+		if err := execfile.Write(filepath.Join(e.dir, "bin", "perl"), []byte("#!/bin/sh\nexit 127\n")); err != nil {
 			e.t.Fatal(err)
 		}
 	}
@@ -224,7 +225,7 @@ func TestClaudeWrapper_QuotesAndSpacesArriveAsSingleArgumentsWithoutEval(t *test
 	script, args := workspace.Claude{}.Resume("demo", "impl", "conv-1", workspace.LaunchOptions{})
 	hostile := "it's \"q\" $(touch " + filepath.Join(e.dir, "pwned") + ") `x`"
 	stub := strings.Replace(stubClaude, "'wake it'", "'it'\\''s \"q\" $(touch "+filepath.Join(e.dir, "pwned")+") `x`'", 1)
-	if err := os.WriteFile(filepath.Join(e.dir, "bin", "claude"), []byte(stub), 0o700); err != nil {
+	if err := execfile.Write(filepath.Join(e.dir, "bin", "claude"), []byte(stub)); err != nil {
 		t.Fatal(err)
 	}
 

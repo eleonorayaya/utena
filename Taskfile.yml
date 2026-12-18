@@ -26,7 +26,7 @@ tasks:
 
   test:integration:
     cmds:
-      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./cmd/utena ./internal/e2e{{end}}
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./cmd/utena ./internal/e2e ./internal/sidecare2e{{end}}
     env:
       UTENA_TEST_DATABASE: sqlite
 
