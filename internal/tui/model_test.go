@@ -25,6 +25,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
@@ -579,4 +580,16 @@ func TestPushingAPageRunsItsInit(t *testing.T) {
 	_, cmd := m.Update(common.PushMsg{Page: &initPage{}})
 	require.NotNil(t, cmd)
 	assert.Equal(t, inited{}, cmd())
+}
+
+func TestTheAgentsStoreStartsWithTheFrameAndTheAnswerReachesIt(t *testing.T) {
+	a := agents.Agent{Workspace: "ws", Name: "impl", State: "blocked", Question: "ok?"}
+	fake := tuitest.NewFakeAgents(a)
+	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Agents: fake, NoColor: true}), teatest.WithInitialTermSize(100, 24))
+	require.Eventually(t, func() bool { return fake.Calls() == 1 }, 5*time.Second, 10*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	tm.Send(tea.QuitMsg{})
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*Model)
+	require.True(t, ok)
+	assert.Equal(t, []agents.Agent{a}, final.stores.Agents.Items())
 }

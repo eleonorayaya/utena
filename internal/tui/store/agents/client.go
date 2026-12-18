@@ -10,8 +10,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-// Agent is one agent of a workspace as the TUI shows it. State is the Rex state of its pane (idle, blocked, error,
-// stuck, unknown or stopped); Question is what a blocked agent asks, empty otherwise.
+// Agent is one agent of a workspace as the TUI shows it. State is the state Rex reports for its pane (idle, working,
+// blocked, done, error, stuck), "stopped" when it has no pane and "unknown" when Rex reports none; Question is what a blocked agent asks, empty otherwise.
 type Agent struct {
 	Workspace string
 	Name      string
