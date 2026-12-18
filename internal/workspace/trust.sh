@@ -4,7 +4,8 @@ command -v perl >/dev/null && perl -MJSON::PP -MTime::HiRes -e1 2>/dev/null || e
 f=${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json
 perl -e "$1" "$f" "$P" || exit $?
 [ -n "$2" ] || exit 0
-for c in "$HOME/utena/workspaces/$2"/*/; do
-  [ -f "${c}.git" ] || continue
+w=$HOME/utena/workspaces/$2
+for c in "$w"/ "$w"/*/; do
+  [ "$c" = "$w"/ ] && [ -d "$c" ] || [ -f "${c}.git" ] || continue
   perl -e "$1" "$f" "$(cd "$c" && pwd -P)" || exit $?
 done

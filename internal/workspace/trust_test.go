@@ -401,11 +401,26 @@ func TestTrustScript_TrustsEachCheckoutOfTheWorkspaceOnly(t *testing.T) {
 	equal(t, true, e.trusted(a))
 	equal(t, true, e.trusted(b))
 	equal(t, true, e.trusted(e.utena()))
+	equal(t, true, e.trusted(filepath.Join(e.utena(), "workspaces", "ws")))
 	equal(t, false, e.trusted(other))
 	equal(t, false, e.trusted(filepath.Join(e.utena(), "workspaces", "ws", "docs")))
 	before := e.read()
 	equal(t, 0, e.runWith(e.path, "ws", nil))
 	equal(t, before, e.read())
+}
+
+func TestTrustScript_TrustsTheWorkspaceRootWithoutCheckoutsAndNotAMissingOne(t *testing.T) {
+	t.Parallel()
+
+	e := newTrustEnv(t, sampleFile)
+	root := filepath.Join(e.utena(), "workspaces", "empty")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, 0, e.runWith(e.path, "empty", nil))
+	equal(t, true, e.trusted(root))
+	equal(t, 0, e.runWith(e.path, "missing", nil))
+	equal(t, false, e.trusted(filepath.Join(e.utena(), "workspaces", "missing")))
 }
 
 func TestTrustScript_ClaudeConfigDirHoldsTheFile(t *testing.T) {
@@ -426,7 +441,7 @@ func TestTrustScript_ClaudeConfigDirHoldsTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "\""+a+"\": {") {
+	if !strings.Contains(string(data), "\""+a+"\": {") || !strings.Contains(string(data), "\""+filepath.Join(e.utena(), "workspaces", "ws")+"\": {") {
 		t.Errorf("got %q", data)
 	}
 }
