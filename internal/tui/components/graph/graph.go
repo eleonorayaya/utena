@@ -1,6 +1,7 @@
-// Package graph draws the tasks of a goal as a rail beside one card per task. Every task has a column of its own,
-// in order, and a line runs from each blocker inside the goal down to its task. The columns that are not waited on
-// run on to the Goal done node.
+// Package graph draws the tasks of a goal as a rail beside one card per task. A task sits in a column of the rail
+// that is free from the first line running into it, so a chain is one column and the rail is as wide as the tasks
+// that run side by side. A line runs from each blocker inside the goal down to its task, and the columns nothing
+// waits on run on to the Goal done node. A line that crosses another column is drawn ╪, so it does not read as a join.
 package graph
 
 import (
@@ -86,10 +87,11 @@ var glyphs = map[arms]string{
 	{up: true, down: true, left: true, right: true}: "┼",
 }
 
-// rail gives every task a column. A column is busy from a task's row down to the row of the last task that waits
-// on it, or down to Goal done when nothing waits on it; a task takes the lowest column that is free. A line runs from
-// each blocker inside the goal to its task: down the column when they share one, else across the row below the
-// blocker's card and down the task's column.
+// rail gives every task a column. A column is busy from the first line that runs into it down to the row below the
+// task's card, where its lines to other columns leave, and further down to a dependant that continues it; nothing
+// waits on a task whose column runs to Goal done. A task takes the lowest free column, or continues the column of a
+// blocker that has not been continued. A line runs from each blocker inside the goal to its task: down the column
+// when they share one, else across the row below the blocker's card and down the task's column.
 type rail struct {
 	col   []int
 	segs  []seg
@@ -111,22 +113,30 @@ func newRail(tasks []api.WorkItem) *rail {
 			}
 		}
 	}
-	first, last := make([]int, n), make([]int, n)
-	for t := range tasks {
-		first[t], last[t] = 2*t, 2*n+1
-		for _, b := range blockers[t] {
-			first[t] = min(first[t], gap(b))
-		}
-		if len(succ[t]) > 0 {
-			last[t] = 2 * slices.Max(succ[t])
-		}
-	}
 	r := &rail{col: make([]int, n), forks: make([][]int, n), runs: make([]bool, n), goal: -1}
+	var until, tail []int
 	for t := range tasks {
-		for !r.free(t, first, last, blockers) {
-			r.col[t]++
+		first := 2 * t
+		for _, b := range blockers[t] {
+			first = min(first, gap(b))
 		}
-		r.width = max(r.width, r.col[t]+1)
+		c := 0
+		for ; c < len(until); c++ {
+			x := tail[c]
+			continues := slices.Contains(blockers[t], x) && until[c] == gap(x) && first >= 2*x
+			if until[c] < first || continues {
+				break
+			}
+		}
+		if c == len(until) {
+			until, tail = append(until, 0), append(tail, 0)
+		}
+		r.col[t], tail[c] = c, t
+		until[c] = 2*n + 1
+		if len(succ[t]) > 0 {
+			until[c] = gap(t)
+		}
+		r.width = max(r.width, c+1)
 	}
 	for t := range tasks {
 		for _, b := range blockers[t] {
@@ -157,19 +167,27 @@ func newRail(tasks []api.WorkItem) *rail {
 	return r
 }
 
-// free reports whether the column t is trying can hold it: no earlier task in it is busy where t's lines run,
-// except a blocker whose last dependant is t, whose column t continues below its mark.
-func (r *rail) free(t int, first, last []int, blockers [][]int) bool {
-	for x := range t {
-		if r.col[x] != r.col[t] || first[x] > last[t] || first[t] > last[x] {
-			continue
+// forkRows are the rows below the card of task b where its lines leave for other columns: one row for the lines that
+// start new columns, then one row for each line that joins a column that already carries a line. A row never runs past
+// the column it joins, so a junction is never a crossing.
+func (r *rail) forkRows(b int) [][]cell {
+	at := gap(b)
+	var starts, joins []int
+	for _, c := range r.forks[b] {
+		if r.carries(c, at) {
+			joins = append(joins, c)
+		} else {
+			starts = append(starts, c)
 		}
-		if slices.Contains(blockers[t], x) && last[x] == 2*t && first[t] >= 2*x {
-			continue
-		}
-		return false
 	}
-	return true
+	var out [][]cell
+	if len(starts) > 0 {
+		out = append(out, r.connect(at, r.col[b], starts, false, r.runs[b] || len(joins) > 0))
+	}
+	for i, c := range joins {
+		out = append(out, r.connect(at, r.col[b], []int{c}, false, r.runs[b] || i < len(joins)-1))
+	}
+	return out
 }
 
 // carries reports whether column c already has a line coming down into position at.
@@ -198,7 +216,7 @@ func (r *rail) connect(at, from int, to []int, up, runsOn bool) []cell {
 	out := r.plain(at)
 	lo, hi := min(from, slices.Min(to)), max(from, slices.Max(to))
 	for c := lo; c <= hi; c++ {
-		a := arms{left: c > lo, right: c < hi}
+		a, crossing := arms{left: c > lo, right: c < hi}, false
 		switch {
 		case c == from:
 			a.up, a.down = true, runsOn
@@ -206,12 +224,16 @@ func (r *rail) connect(at, from int, to []int, up, runsOn bool) []cell {
 			a.up, a.down = up || r.carries(c, at), !up
 		case r.active(c, at):
 			a.up, a.down = true, true
+			crossing = true
 		}
 		fill := "─"
 		if c == hi {
 			fill = " "
 		}
 		out[c] = cell{glyphs[a], fill, false}
+		if crossing {
+			out[c].glyph = "╪"
+		}
 	}
 	return out
 }
@@ -270,8 +292,10 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 	var rows []row
 	for i, t := range tasks {
 		if i > 0 {
-			if f := r.forks[i-1]; len(f) > 0 {
-				rows = append(rows, row{cells: r.connect(gap(i-1), r.col[i-1], f, false, r.runs[i-1])})
+			if f := r.forkRows(i - 1); len(f) > 0 {
+				for _, cells := range f {
+					rows = append(rows, row{cells: cells})
+				}
 			} else {
 				rows = append(rows, row{cells: r.plain(gap(i - 1))})
 			}
