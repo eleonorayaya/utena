@@ -227,3 +227,110 @@ func TestTheSelectedItemStaysInViewAndTheSectionsAreDrawnInTheirRoles(t *testing
 	tuitest.RequireFg(t, th, frame, theme.RoleTextMuted, "Review goal")
 	tuitest.RequireFg(t, th, frame, theme.RoleTextFaint, "Paused goal · paused")
 }
+
+var space = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+
+func twoAwaiting() []api.WorkItem {
+	return append(items(), api.WorkItem{ID: "t6", Type: "task", Status: "in_progress", Title: "Also done", Parent: "g1", Done: true, Approver: "owner"})
+}
+
+// batch is the messages a command sends: one, or those of a batch.
+func batch(cmd tea.Cmd) []tea.Msg {
+	msg := cmd()
+	if b, ok := msg.(tea.BatchMsg); ok {
+		var out []tea.Msg
+		for _, c := range b {
+			out = append(out, c())
+		}
+		return out
+	}
+	return []tea.Msg{msg}
+}
+
+func newPage(l []api.WorkItem) common.Page {
+	ps := projects.New(nil)
+	var page common.Page = today.New(storeWith(l), &agents.Store{}, &ps, tuitest.PlainTheme())
+	page, _ = page.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	return page
+}
+
+func helps(p common.Page) []string {
+	var out []string
+	for _, b := range p.Keys().ShortHelp() {
+		out = append(out, b.Help().Key+" "+b.Help().Desc)
+	}
+	return out
+}
+
+func TestSpaceMarksATaskThatNeedsMeAndTheKeyBarActsOnTheMarked(t *testing.T) {
+	page := newPage(twoAwaiting())
+	assert.NotContains(t, helps(page), "a approve 1")
+	page, _ = page.Update(space)
+	page, _ = page.Update(tuitest.Key('j'))
+	page, _ = page.Update(space)
+	assert.Equal(t, 2, strings.Count(ansi.Strip(page.View()), "◼"))
+	assert.Equal(t, []string{"space mark", "a approve 2", "s send back 2", "esc clear"}, helps(page))
+	page, _ = page.Update(space)
+	assert.Equal(t, 1, strings.Count(ansi.Strip(page.View()), "◼"), "space again unmarks")
+	page, _ = page.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.NotContains(t, ansi.Strip(page.View()), "◼")
+	assert.NotContains(t, helps(page), "esc clear")
+}
+
+func TestAnItemThatDoesNotNeedMeIsNotMarked(t *testing.T) {
+	page := newPage(twoAwaiting())
+	for range 3 {
+		page, _ = page.Update(tuitest.Key('j'))
+	}
+	page, _ = page.Update(space)
+	assert.NotContains(t, ansi.Strip(page.View()), "◼")
+}
+
+func TestApproveSendsOneApproveForEachMarkedTaskAndClearsTheMarks(t *testing.T) {
+	page := newPage(twoAwaiting())
+	page, _ = page.Update(tuitest.Key('a'))
+	page, _ = page.Update(space)
+	page, _ = page.Update(tuitest.Key('j'))
+	page, _ = page.Update(space)
+	page, cmd := page.Update(tuitest.Key('a'))
+	assert.ElementsMatch(t, []tea.Msg{work.ApproveMsg{ID: "t1"}, work.ApproveMsg{ID: "t6"}}, batch(cmd))
+	assert.NotContains(t, ansi.Strip(page.View()), "◼")
+}
+
+func TestSendBackAsksOneReasonAndSendsItForEachMarkedTask(t *testing.T) {
+	page := newPage(twoAwaiting())
+	page, _ = page.Update(space)
+	page, _ = page.Update(tuitest.Key('j'))
+	page, _ = page.Update(space)
+	_, cmd := page.Update(tuitest.Key('s'))
+	show, ok := cmd().(common.ShowMsg)
+	require.True(t, ok)
+	var o common.Overlay = show.Overlay
+	assert.Contains(t, ansi.Strip(o.View(tuitest.PlainTheme())), "Send back 2 tasks")
+	var out tea.Cmd
+	for _, k := range []tea.Msg{tuitest.Key('n'), tuitest.Key('o'), tea.KeyPressMsg{Code: tea.KeyEnter}} {
+		o, out = o.Update(k)
+	}
+	var reason tea.Msg
+	for _, m := range batch(out) {
+		if _, closing := m.(common.CloseOverlayMsg); !closing {
+			reason = m
+		}
+	}
+	require.NotNil(t, reason)
+	page, cmd = page.Update(reason)
+	assert.ElementsMatch(t, []tea.Msg{work.SendBackMsg{ID: "t1", Reason: "no"}, work.SendBackMsg{ID: "t6", Reason: "no"}}, batch(cmd))
+	assert.NotContains(t, ansi.Strip(page.View()), "◼")
+}
+
+func TestAMarkIsDroppedWhenTheTaskNoLongerNeedsMe(t *testing.T) {
+	s := storeWith(twoAwaiting())
+	ps := projects.New(nil)
+	var page common.Page = today.New(s, &agents.Store{}, &ps, tuitest.PlainTheme())
+	page, _ = page.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	page, _ = page.Update(space)
+	l := work.Listed{List: api.WorkListResponse{Items: items()[2:]}}
+	*s, _ = s.Update(l)
+	page, _ = page.Update(l)
+	assert.NotContains(t, helps(page), "esc clear")
+}

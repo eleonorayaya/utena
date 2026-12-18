@@ -12,22 +12,33 @@ type Toast struct {
 	Err error
 }
 
-// Store holds the toast shown, if any: the newest since the last key press.
-type Store struct {
-	toast Toast
-	shown bool
-}
+// Store holds the toasts shown: the newest since the last key press, and the failures right before it, so that
+// several actions of one key press that fail are all listed.
+type Store struct{ shown []Toast }
 
-// Update shows a Toast in place of the one shown, and clears it on a key press.
+// Update shows a Toast in place of the one shown, or after it when both are failures, and clears them on a key
+// press.
 func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	switch msg := msg.(type) {
 	case Toast:
-		s.toast, s.shown = msg, true
+		if n := len(s.shown); msg.Err != nil && n > 0 && s.shown[n-1].Err != nil {
+			s.shown = append(s.shown[:n:n], msg)
+		} else {
+			s.shown = []Toast{msg}
+		}
 	case tea.KeyPressMsg:
 		s = Store{}
 	}
 	return s, nil
 }
 
-// Toast is the toast shown; false when there is none.
-func (s Store) Toast() (Toast, bool) { return s.toast, s.shown }
+// Toast is the newest toast shown; false when there is none.
+func (s Store) Toast() (Toast, bool) {
+	if len(s.shown) == 0 {
+		return Toast{}, false
+	}
+	return s.shown[len(s.shown)-1], true
+}
+
+// All are the toasts shown, oldest first.
+func (s Store) All() []Toast { return s.shown }

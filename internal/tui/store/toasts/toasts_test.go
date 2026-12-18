@@ -27,6 +27,14 @@ func TestANewToastReplacesTheOneShown(t *testing.T) {
 	assert.Equal(t, toasts.Toast{Text: "Could not approve ut-2", Err: boom}, got)
 }
 
+func TestFailuresOfOneKeyPressAreListedTogether(t *testing.T) {
+	boom := errors.New("boom")
+	s := update(toasts.Store{}, toasts.Toast{Text: "one", Err: boom}, toasts.Toast{Text: "two", Err: boom})
+	assert.Len(t, s.All(), 2)
+	s = update(s, toasts.Toast{Text: "Approved ut-1"})
+	assert.Equal(t, []toasts.Toast{{Text: "Approved ut-1"}}, s.All())
+}
+
 func TestAKeyPressClearsTheToast(t *testing.T) {
 	s := update(toasts.Store{}, toasts.Toast{Text: "Approved ut-1"}, tuitest.Key('j'))
 	_, ok := s.Toast()
