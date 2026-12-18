@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eleonorayaya/utena/internal/execfile"
 )
 
 const (
@@ -41,7 +43,7 @@ func RunAllowing(m *testing.M, allowed ...string) int {
 	for _, name := range names {
 		logs[name] = filepath.Join(dir, name+"-calls.log")
 		stubs[name] = filepath.Join(dir, name)
-		if err := os.WriteFile(stubs[name], []byte(stubScript(name, logs[name])), 0o700); err != nil {
+		if err := execfile.Write(stubs[name], []byte(stubScript(name))); err != nil {
 			fmt.Fprintln(os.Stderr, "norex: write stub:", err)
 			return 1
 		}
@@ -80,9 +82,9 @@ func RunAllowing(m *testing.M, allowed ...string) int {
 	return code
 }
 
-func stubScript(name, log string) string {
+func stubScript(name string) string {
 	return "#!/bin/sh\n" + sentinel + "\n" +
-		"printf '%s\\n' \"$*\" >> '" + strings.ReplaceAll(log, "'", "'\\''") + "'\n" +
+		"printf '%s\\n' \"$*\" >> \"${0%/*}/" + name + "-calls.log\"\n" +
 		"echo 'tests must not run " + name + "' >&2\n" +
 		fmt.Sprintf("exit %d\n", exitCode)
 }

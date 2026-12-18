@@ -54,7 +54,7 @@ func NewShim(t T) *Shim {
 		t.Errorf("bd shim: %v", err)
 		return s
 	}
-	if err := execfile.Write(s.path, []byte(shimScript(s.state))); err != nil {
+	if err := execfile.Write(s.path, []byte(shimScript())); err != nil {
 		t.Errorf("bd shim: %v", err)
 	}
 	t.Cleanup(func() {
@@ -235,12 +235,11 @@ func (s *Shim) writeState(name, content string) {
 	}
 }
 
-func shimScript(state string) string {
-	quoted := "'" + strings.ReplaceAll(state, "'", "'\\''") + "'"
+func shimScript() string {
 	return `#!/bin/sh
 # utena bd shim: never runs a real bd
 PATH=/usr/bin:/bin
-D=` + quoted + `
+D=${0%/*}/state
 RE='(^|[:=[:space:]])3308([^0-9]|$)'
 refuse() {
 	printf '%s\n' "$1" >> "$D/refusals"

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -33,9 +34,10 @@ const (
 	clientTimeout = "60s"
 	// maxParallelCases is how many cases run at once, so a full suite does not
 	// start every server, database and bd process together.
-	maxParallelCases = 6
-	hostName         = "host-a"
+	hostName = "host-a"
 )
+
+var maxParallelCases = runtime.NumCPU()
 
 // allowedEnv are the only names a case may add with Env (CLAUDE_ENV_FILE is the one a Claude Code hook is given).
 var allowedEnv = []string{"UTENA_WORKSPACE", "UTENA_AGENT", "UTENA_AGENT_TOKEN", "UTENA_TIMEOUT", "CLAUDE_ENV_FILE"}

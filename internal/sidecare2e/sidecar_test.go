@@ -99,6 +99,9 @@ func e2eEventually(t *testing.T, what string, ready func() bool) {
 }
 
 func TestServerBD_EndToEnd_TheSidecarWaitsForADoltStartedAfterIt(t *testing.T) {
+	if os.Getenv(testsupport.EnvDatabase) == "" {
+		t.Skip("this runs a real bd and dolt; it is in the integration suite: task test:integration")
+	}
 	bdPath, err := exec.LookPath("bd")
 	if err != nil {
 		t.Skip("bd is not on the PATH")

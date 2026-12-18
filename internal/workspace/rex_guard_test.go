@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/eleonorayaya/utena/internal/execfile"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -39,11 +40,11 @@ func newGuardWorld(t *testing.T, withRex bool) *guardWorld {
 		noError(t, os.MkdirAll(d, 0o700))
 	}
 	for _, name := range []string{"claude", "opencode"} {
-		noError(t, os.WriteFile(filepath.Join(bin, name), []byte(probeProgram), 0o700))
+		noError(t, execfile.Write(filepath.Join(bin, name), []byte(probeProgram)))
 	}
 	g.path = bin + ":/usr/bin:/bin"
 	if withRex {
-		noError(t, os.WriteFile(filepath.Join(g.real, "rex"), []byte("#!/bin/sh\necho realrex\n"), 0o700))
+		noError(t, execfile.Write(filepath.Join(g.real, "rex"), []byte("#!/bin/sh\necho realrex\n")))
 		g.path = g.real + ":" + g.path
 	}
 	return g
@@ -102,7 +103,7 @@ func TestLaunchScripts_AnInheritedUtenaRexIsKept(t *testing.T) {
 	t.Parallel()
 	g := newGuardWorld(t, true)
 	other := filepath.Join(g.real, "other")
-	noError(t, os.WriteFile(other, []byte("#!/bin/sh\necho other\n"), 0o700))
+	noError(t, execfile.Write(other, []byte("#!/bin/sh\necho other\n")))
 	l := launchers()[0]
 
 	out, _ := g.run(t, l.script, l.args, "UTENA_REX="+other)
