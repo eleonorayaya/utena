@@ -112,6 +112,23 @@ func TestTasksAreHiddenUntilDotIsPressedAndClosedOnesStayHidden(t *testing.T) {
 	assert.NotContains(t, got, "Build it")
 }
 
+func TestTasksUnderAGoalAreInTheOrderOfTheGoalPage(t *testing.T) {
+	l := api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "Goal"},
+		{ID: "d", Type: "task", Status: "open", Title: "last", Parent: "g1", After: []string{"b"}},
+		{ID: "o", Type: "task", Status: "open", Title: "plain", Parent: "g1"},
+		{ID: "b", Type: "task", Status: "open", Title: "second", Parent: "g1", After: []string{"a"}},
+		{ID: "p", Type: "task", Status: "in_progress", Title: "running", Parent: "g1"},
+		{ID: "a", Type: "task", Status: "closed", Title: "done", Parent: "g1"},
+	}}
+	got, _ := text(t, storeWith(l, nil), tuitest.Key('.'))
+	var titles []string
+	for _, line := range strings.Split(got, "\n") {
+		titles = append(titles, strings.Fields(strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "▸")), ""))[0])
+	}
+	assert.Equal(t, []string{"Goal", "running", "plain", "second", "last"}, titles)
+}
+
 func TestJAndKMoveTheSelectionAndStopAtTheEnds(t *testing.T) {
 	s := storeWith(api.WorkListResponse{Items: items()}, nil)
 	got, _ := text(t, s, tuitest.Key('.'), tuitest.Key('j'), tuitest.Key('j'))
