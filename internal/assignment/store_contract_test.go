@@ -2,7 +2,9 @@ package assignment_test
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -102,6 +104,64 @@ func runStoreContract(t *testing.T, newStore func(t *testing.T) assignment.Assig
 			assert.Equal(t, "p2", a.ProjectID)
 			assert.Equal(t, "w1", a.WorkspaceID)
 		},
+		"delete is scoped to the host": func(t *testing.T, s assignment.Assignments) {
+			ctx := context.Background()
+			require.NoError(t, s.Assign(ctx, row("h1", "w1", "p1", "ut-1")))
+			assert.ErrorIs(t, s.Delete(ctx, "w1", "h2", "ut-1"), assignment.ErrNotFound)
+			_, err := s.Holder(ctx, "h1", "ut-1")
+			require.NoError(t, err)
+		},
+		"set project is scoped to the host": func(t *testing.T, s assignment.Assignments) {
+			ctx := context.Background()
+			require.NoError(t, s.Assign(ctx, row("h1", "w1", "p1", "ut-1")))
+			require.NoError(t, s.Assign(ctx, row("h2", "w3", "p3", "ut-1")))
+			require.NoError(t, s.SetProject(ctx, "h1", "ut-1", "p2"))
+			a, err := s.Holder(ctx, "h2", "ut-1")
+			require.NoError(t, err)
+			assert.Equal(t, "p3", a.ProjectID)
+		},
+		"set project of goal changes every host's row": func(t *testing.T, s assignment.Assignments) {
+			ctx := context.Background()
+			require.NoError(t, s.Assign(ctx, row("h1", "w1", "p1", "ut-1")))
+			require.NoError(t, s.Assign(ctx, row("h2", "w3", "p3", "ut-1")))
+			require.NoError(t, s.SetProjectOfGoal(ctx, "ut-1", "p2"))
+			for _, h := range []string{"h1", "h2"} {
+				a, err := s.Holder(ctx, h, "ut-1")
+				require.NoError(t, err)
+				assert.Equal(t, "p2", a.ProjectID, h)
+			}
+		},
+		"by goal is the first holder when two hosts hold it": func(t *testing.T, s assignment.Assignments) {
+			ctx := context.Background()
+			require.NoError(t, s.Assign(ctx, row("h2", "w3", "p3", "ut-1")))
+			time.Sleep(10 * time.Millisecond)
+			require.NoError(t, s.Assign(ctx, row("h1", "w1", "p1", "ut-1")))
+			a, err := s.ByGoal(ctx, "ut-1")
+			require.NoError(t, err)
+			assert.Equal(t, "w3", a.WorkspaceID)
+		},
+		"a refused assign leaves the row as it was": func(t *testing.T, s assignment.Assignments) {
+			ctx := context.Background()
+			require.NoError(t, s.Assign(ctx, row("h1", "w1", "p1", "ut-1")))
+			require.Error(t, s.Assign(ctx, row("h1", "w2", "p2", "ut-1")))
+			a, err := s.Holder(ctx, "h1", "ut-1")
+			require.NoError(t, err)
+			assert.Equal(t, "p1", a.ProjectID)
+			rows, err := s.ByWorkspace(ctx, "w2")
+			require.NoError(t, err)
+			assert.Empty(t, rows)
+		},
+		"assign gives the row an id and keeps it on update": func(t *testing.T, s assignment.Assignments) {
+			ctx := context.Background()
+			require.NoError(t, s.Assign(ctx, row("h1", "w1", "p1", "ut-1")))
+			first, err := s.Holder(ctx, "h1", "ut-1")
+			require.NoError(t, err)
+			require.NotEmpty(t, first.ID)
+			require.NoError(t, s.Assign(ctx, row("h1", "w1", "p2", "ut-1")))
+			second, err := s.Holder(ctx, "h1", "ut-1")
+			require.NoError(t, err)
+			assert.Equal(t, first.ID, second.ID)
+		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -132,4 +192,22 @@ func TestStore_Contract(t *testing.T) {
 		}
 		return assignment.NewStore(db)
 	})
+}
+
+func TestFakeStore_FailMakesEveryCallReturnTheErrorAndCallsAreRecorded(t *testing.T) {
+	t.Parallel()
+	f := assignment.NewFakeStore()
+	boom := errors.New("boom")
+	f.Fail(boom)
+	ctx := context.Background()
+
+	assert.ErrorIs(t, f.Assign(ctx, model.Assignment{HostID: "h1", WorkspaceID: "w1", Goal: "ut-1"}), boom)
+	_, err := f.Holder(ctx, "h1", "ut-1")
+	assert.ErrorIs(t, err, boom)
+	_, err = f.ByWorkspace(ctx, "w1")
+	assert.ErrorIs(t, err, boom)
+	assert.Equal(t, []string{"assign", "holder", "byworkspace"}, f.Calls())
+
+	f.Fail(nil)
+	require.NoError(t, f.Assign(ctx, model.Assignment{HostID: "h1", WorkspaceID: "w1", Goal: "ut-1"}))
 }

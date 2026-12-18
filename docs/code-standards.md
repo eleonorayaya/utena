@@ -32,8 +32,7 @@
 - Every dependency, including stores and config, is passed to the constructor. No setters after construction, no functional options, no package-level variables used as test hooks.
 - A constructor takes a few required arguments. Needing more than about four means the module does too much.
 - Constructors never build their own collaborators.
-- Modules pass each other concrete services. Interfaces exist only where there are real alternatives behind them. A store a service depends on is such a case once it has an in-memory fake: the service takes a small interface, defined in its own package by what the service calls, and the SQL store and the fake are its two implementations. Why: a service test on a fake needs no database, and a database per test was the suite's cost.
-- The wiring chooses implementations from config, and that's the only place the choice is made.
+- Modules pass each other concrete services. Interfaces exist only where there are real alternatives behind them.- The wiring chooses implementations from config, and that's the only place the choice is made.
 - One ordered list of modules sets the start order. Stop runs in reverse.
 - Only a module that runs something has `Start` and `Stop`.
 
@@ -83,7 +82,8 @@
 
 ## Interfaces
 
-- An interface exists only where there are real alternatives (a store and its in-memory fake count). It's defined in the package that owns the concept, and each implementation lives in its own package.
+- An interface exists only where there are real alternatives. It's defined in the package that owns the concept, and each implementation lives in its own package.
+- A store a service depends on is the one case with its interface and both implementations in one package: the service takes a small interface defined by what it calls, and the SQL store and its in-memory fake in `testing.go` implement it. Why: a service test on the fake needs no database, and a database per test was the suite's cost.
 - No adapter structs bridging one module's service to another module's interface.
 - A capability only some implementations have is its own small interface, checked by type assertion. It's never used to grow an interface.
 - Each implementation has a compile-time check: `var _ command.Runner = (*Exec)(nil)`.
