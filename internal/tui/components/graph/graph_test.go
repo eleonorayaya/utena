@@ -478,7 +478,11 @@ func TestCardTextBelowTheTitleWrapsToTheWidthLeftOfTheDate(t *testing.T) {
 		}
 		words := strings.Join(strings.Fields(strings.Join(text, " ")), " ")
 		assert.Contains(t, words, "Grants scoped to owned", "width %d", w)
-		assert.Contains(t, words, "delegated on subtrees only, never upward.", "width %d", w)
+		if w == 44 {
+			assert.Contains(t, words, "…", "width %d", w)
+		} else {
+			assert.Contains(t, words, "delegated on subtrees only, never upward.", "width %d", w)
+		}
 		assert.Contains(t, words, "blocked by Task a unblocks goal done", "width %d", w)
 	}
 }
@@ -502,6 +506,26 @@ func TestCardStylesFollowTheMockup(t *testing.T) {
 	} {
 		assert.Contains(t, out, want)
 	}
+}
+
+func TestADescriptionIsCappedAtTwoLinesEndingInAnEllipsis(t *testing.T) {
+	long := "Grants scoped to owned subtrees, and approval can be delegated on subtrees only, never upward, and never past the goal."
+	short := "Grants scoped to owned subtrees."
+	for _, w := range []int{60, 30} {
+		a := task("a", "open")
+		a.Description = long
+		got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{a}, "", w, never)))
+		assert.Len(t, got[1:len(got)-3], 2, "width %d: %q", w, got)
+		assert.True(t, strings.HasSuffix(got[2], "…"), "width %d: %q", w, got[2])
+		assert.NotContains(t, got[1], "…")
+		assert.LessOrEqual(t, ansi.StringWidth(got[2]), w)
+		assert.True(t, strings.HasPrefix(strings.Join(strings.Fields(got[1]+" "+got[2]), " "), "│ Grants scoped to owned"), "width %d: %q", w, got)
+	}
+	a := task("a", "open")
+	a.Description = short
+	got := strings.Join(lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{a}, "", 60, never))), "\n")
+	assert.Contains(t, got, short)
+	assert.NotContains(t, got, "…")
 }
 
 func TestACardHasTwoBlankLinesBeforeTheNextOne(t *testing.T) {

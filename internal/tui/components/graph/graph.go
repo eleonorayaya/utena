@@ -342,6 +342,25 @@ func wrapSpans(spans []span, width int) []string {
 	return out
 }
 
+const descLines = 2
+
+// capLines keeps the first n of the wrapped lines. When some are cut, the last one kept ends in an ellipsis drawn in
+// style, shortened so the ellipsis fits the width of the longest line.
+func capLines(style interface{ Render(...string) string }, lines []string, n int) []string {
+	if len(lines) <= n {
+		return lines
+	}
+	width := 0
+	for _, l := range lines {
+		width = max(width, ansi.StringWidth(l))
+	}
+	last := strings.TrimRight(ansi.Strip(lines[n-1]), " ")
+	if ansi.StringWidth(last)+1 > width {
+		last = strings.TrimRight(ansi.Truncate(last, width-1, ""), " ")
+	}
+	return append(slices.Clone(lines[:n-1]), style.Render(last+"…"))
+}
+
 func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 	switch {
 	case t.Status == closed:
@@ -353,7 +372,7 @@ func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 }
 
 // Draw is the rail and a card per task of the ordered tasks, w wide, then the Goal done node. A card is the title, its
-// role and date (or that it needs the person), the first line of the description, and, while the task waits, what it
+// role and date (or that it needs the person), the first line of the description wrapped to at most two lines, the last ending in an ellipsis when it is cut, and, while the task waits, what it
 // is blocked by and unblocks. The date stays right-aligned on the title row, and the lines below it wrap to the width
 // left of the date column. The selected task has a bar at the left and a bold title.
 func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool) string {
@@ -403,8 +422,9 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		card := []string{head}
 		normal := th.Fg(theme.RoleText)
 		var below [][]span
+		var desc []string
 		if d := firstLine(t.Description); d != "" {
-			below = append(below, []span{{d, th.Fg(theme.RoleTextSecondary)}})
+			desc = capLines(th.Fg(theme.RoleTextSecondary), wrapSpans([]span{{d, th.Fg(theme.RoleTextSecondary)}}, text), descLines)
 		}
 		if blocked := titles(tasks, Waiting(tasks, t), t.ID); blocked != "" {
 			var unblocks []string
@@ -419,6 +439,7 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			}
 			below = append(below, []span{{"blocked by ", muted}, {blocked, normal}, {"   unblocks ", muted}, {next, normal}})
 		}
+		card = append(card, desc...)
 		for _, b := range below {
 			card = append(card, wrapSpans(b, text)...)
 		}
