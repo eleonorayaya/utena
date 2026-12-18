@@ -37,7 +37,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
-// rows are the open goals, each followed by its tasks.
+// rows are the open goals, each followed by its open tasks.
 func (p *Page) rows() []api.WorkItem {
 	var out []api.WorkItem
 	for _, g := range p.work.Items() {
@@ -46,7 +46,7 @@ func (p *Page) rows() []api.WorkItem {
 		}
 		out = append(out, g)
 		for _, it := range p.work.Items() {
-			if it.Parent == g.ID {
+			if it.Parent == g.ID && it.Status != "closed" {
 				out = append(out, it)
 			}
 		}
