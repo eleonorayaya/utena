@@ -219,25 +219,11 @@ func (p *Page) body() string {
 	if !ok {
 		return t.Fg(theme.RoleTextMuted).Render(layout.Fit("No goal "+p.id+".", p.width))
 	}
-	out := []string{
-		row.Section(t, layout.Fit(g.Title, p.width)),
-		t.Fg(theme.RoleTextMuted).Render(layout.Fit(g.Status, p.width)),
-	}
-	if p.agents != nil && p.agents.Starting(p.id) {
-		out = append(out, t.Fg(theme.RoleTextMuted).Render(layout.Fit("Starting an agent…", p.width)))
-	}
-	if n := needsyou.Tasks(p.work, p.id); n > 0 {
-		out = append(out, needsyou.Count(t, n))
-	}
-	for _, s := range []struct{ name, text string }{{"Description", g.Description}, {"Acceptance", g.Acceptance}} {
-		if s.text != "" {
-			out = append(out, "", row.Section(t, s.name), ansi.Wrap(s.text, p.width, ""))
-		}
-	}
+	out := p.header(g, tasks)
 	if p.allDone() {
 		out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
 	}
-	out = append(out, "", row.Section(t, "Tasks"))
+	out = append(out, "")
 	if len(tasks) == 0 {
 		out = append(out, t.Fg(theme.RoleTextMuted).Render("No tasks."))
 	}
@@ -261,6 +247,7 @@ func (p *Page) body() string {
 			}
 		}
 		out = append(out, drawn)
+		out = append(out, p.acceptance(g, drawn)...)
 	}
 	return strings.Join(out, "\n")
 }

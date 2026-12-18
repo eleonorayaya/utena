@@ -1,0 +1,186 @@
+package goalpage
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	"github.com/eleonorayaya/utena/internal/tui/components/row"
+	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
+
+const doneNode = "Goal done"
+
+func stateRole(k status.Kind) theme.Role {
+	switch k {
+	case status.Done:
+		return theme.RoleDone
+	case status.Progress:
+		return theme.RoleProgress
+	case status.Needs:
+		return theme.RoleNeeds
+	case status.Blocked:
+		return theme.RoleBlocked
+	}
+	return theme.RoleTextMuted
+}
+
+func day(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.Local().Format("Jan 2")
+}
+
+// workspace is the workspace of the goal's assignee, the part of its label before the dot.
+func workspace(assignee string) string {
+	ws, _, _ := strings.Cut(assignee, ".")
+	return ws
+}
+
+// goalLine is "Goal · WORKSPACE · first date — last date", leaving out what the goal does not have.
+func goalLine(g api.WorkItem) string {
+	parts := []string{"Goal"}
+	if ws := workspace(g.Assignee); ws != "" {
+		parts = append(parts, ws)
+	}
+	last := g.ClosedAt
+	if last == nil {
+		last = g.UpdatedAt
+	}
+	first, to := day(g.CreatedAt), day(last)
+	switch {
+	case first != "" && to != "" && first != to:
+		parts = append(parts, first+" — "+to)
+	case first != "":
+		parts = append(parts, first)
+	case to != "":
+		parts = append(parts, to)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// nowLine is "Now" and the counts of the goal's tasks: done, in progress, blocked and awaiting the person; empty
+// when no count is above zero.
+func (p *Page) nowLine(tasks []api.WorkItem) string {
+	t := p.theme
+	var done, active, blocked int
+	for _, x := range tasks {
+		switch {
+		case x.Status == "closed":
+			done++
+		case len(graph.Waiting(tasks, x)) > 0:
+			blocked++
+		case x.Status == "in_progress":
+			active++
+		}
+	}
+	var counts []string
+	add := func(k status.Kind, n int, words string) {
+		if n > 0 {
+			counts = append(counts, k.Glyph(t)+t.Fg(theme.RoleTextSecondary).Render(" "+strconv.Itoa(n)+" "+words))
+		}
+	}
+	add(status.Done, done, "done")
+	add(status.Progress, active, "in progress")
+	add(status.Blocked, blocked, "blocked")
+	if n := needsyou.Tasks(p.work, p.id); n > 0 {
+		counts = append(counts, needsyou.Count(t, n))
+	}
+	if len(counts) == 0 {
+		return ""
+	}
+	return t.Fg(theme.RoleTextMuted).Render("Now") + "   " + strings.Join(counts, "   ")
+}
+
+// header is the title with the state at the right, the goal line, the description and the Now counts.
+func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
+	t := p.theme
+	muted := t.Fg(theme.RoleTextMuted)
+	k := status.Of(*p.work, g)
+	state := t.Fg(stateRole(k)).Render(strings.ToUpper(k.Word()[:1]) + k.Word()[1:])
+	out := []string{
+		layout.Spread(row.Section(t, layout.Fit(g.Title, p.width-12)), state, p.width),
+		muted.Render(layout.Fit(goalLine(g), p.width)),
+	}
+	if p.agents != nil && p.agents.Starting(p.id) {
+		out = append(out, muted.Render(layout.Fit("Starting an agent…", p.width)))
+	}
+	if g.Description != "" {
+		out = append(out, "", ansi.Wrap(g.Description, p.width, ""))
+	}
+	if now := p.nowLine(tasks); now != "" {
+		out = append(out, "", layout.Fit(now, p.width))
+	}
+	return out
+}
+
+// criteria are the lines of the goal's acceptance, without a list marker.
+func criteria(acceptance string) []string {
+	var out []string
+	for _, l := range strings.Split(acceptance, "\n") {
+		l = strings.TrimSpace(l)
+		for _, m := range []string{"- ", "* "} {
+			l = strings.TrimSpace(strings.TrimPrefix(l, m))
+		}
+		if l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// indentOf is the width of what comes before the Goal done title in the drawn graph, the column the cards' text starts at.
+func indentOf(drawn string) int {
+	lines := strings.Split(ansi.Strip(drawn), "\n")
+	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasSuffix(l, doneNode) })
+	if i < 0 {
+		return 0
+	}
+	return ansi.StringWidth(strings.TrimSuffix(lines[i], doneNode))
+}
+
+// acceptance is the Goal acceptance criteria after the Goal done node, each line marked ✓ once the goal is closed
+// and ○ before, at the column of the cards' text, then when the goal was marked done.
+func (p *Page) acceptance(g api.WorkItem, drawn string) []string {
+	lines := criteria(g.Acceptance)
+	if len(lines) == 0 && g.Status != "closed" {
+		return nil
+	}
+	t := p.theme
+	muted := t.Fg(theme.RoleTextMuted)
+	pad := strings.Repeat(" ", min(indentOf(drawn), max(p.width-20, 0)))
+	out := []string{""}
+	if len(lines) > 0 {
+		met, glyph := g.Status == "closed", t.Fg(theme.RoleTextMuted).Render("○")
+		if met {
+			glyph = t.Fg(theme.RoleDone).Render("✓")
+		}
+		out = append(out, pad+muted.Render("Goal acceptance criteria"))
+		for _, l := range lines {
+			wrapped := strings.Split(ansi.Wrap(l, max(p.width-len(pad)-2, 1), ""), "\n")
+			for i, w := range wrapped {
+				lead := "  "
+				if i == 0 {
+					lead = glyph + " "
+				}
+				out = append(out, pad+lead+t.Fg(theme.RoleText).Render(w))
+			}
+		}
+	}
+	if g.Status == "closed" && g.ClosedAt != nil {
+		if len(lines) > 0 {
+			out = append(out, "")
+		}
+		out = append(out, pad+muted.Render("Marked done · "+g.ClosedAt.Local().Format("15:04")))
+	}
+	return out
+}
