@@ -7,6 +7,6 @@ for d in "$w"/*/; do
   [ -f "${d}.git" ] && set -- "$@" "${d%/}"
 done
 mkdir -p "$w/.claude" || exit 22
-t=$w/.claude/settings.json.$$
-perl -e "$p" "$j" "$@" >"$t" && [ -s "$t" ] || { rm -f "$t"; exit 21; }
-mv -f "$t" "$w/.claude/settings.json" || { rm -f "$t"; exit 22; }
+perl -e "$p" "$j" "$w/.claude/settings.json" "$@"
+c=$?
+[ "$c" -eq 0 ] || { [ "$c" -eq 22 ] && exit 22; exit 21; }
