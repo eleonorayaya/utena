@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -72,29 +71,18 @@ func (e *mergeEnv) settingsFile() string {
 }
 
 // merge runs the embedded merge program and returns the decoded file without the fixed part (the env, utena's hook,
-// the checkouts as additional directories and the rules that deny writing the file itself), and stderr.
+// the rules that deny writing the file itself), and stderr.
 func (e *mergeEnv) merge(dirs ...string) (map[string]any, string) {
 	e.t.Helper()
 	got, stderr := e.mergeRaw(dirs...)
-	return e.withoutFixed(got, dirs), stderr
+	return e.withoutFixed(got), stderr
 }
 
-func (e *mergeEnv) withoutFixed(got map[string]any, dirs []string) map[string]any {
+func (e *mergeEnv) withoutFixed(got map[string]any) map[string]any {
 	e.t.Helper()
 	got = withoutUtenaHook(e.t, got)
 	delete(got, "env")
 	perm, _ := got["permissions"].(map[string]any)
-	sorted := slices.Sorted(slices.Values(dirs))
-	if len(sorted) == 0 {
-		sorted = []string{}
-	}
-	extra := listOf(e.t, perm["additionalDirectories"])
-	assert.Equal(e.t, sorted, extra[len(extra)-len(sorted):], "every checkout is an additional directory, after the checkouts' own")
-	if len(extra) == len(sorted) {
-		delete(perm, "additionalDirectories")
-	} else {
-		perm["additionalDirectories"] = perm["additionalDirectories"].([]any)[:len(extra)-len(sorted)]
-	}
 	deny := listOf(e.t, perm["deny"])
 	assert.Equal(e.t, "Edit(/"+e.settingsFile()+")", deny[len(deny)-1], "the file denies writing itself")
 	if len(deny) == 1 {
@@ -544,7 +532,7 @@ func TestMergeProgram_TwoWorktreesOfOneRepoShareOneSetOfEntries(t *testing.T) {
 	assert.Empty(t, stderr)
 }
 
-func TestMergeProgram_TheFixedPartsEnvWinsItsHooksFollowAndCheckoutsAreAdditionalDirectories(t *testing.T) {
+func TestMergeProgram_TheFixedPartsEnvWinsItsHooksFollowAndTheCheckoutsAreNotAdditionalDirectories(t *testing.T) {
 	t.Parallel()
 	e := newMergeEnv(t)
 	a := e.checkout("aa", `{"env":{"A":"1","DISABLE_TELEMETRY":"0"},"permissions":{"additionalDirectories":["/extra"],"deny":["Bash(x)"]}}`)
@@ -558,7 +546,7 @@ func TestMergeProgram_TheFixedPartsEnvWinsItsHooksFollowAndCheckoutsAreAdditiona
 		"DISABLE_TELEMETRY":                            "1",
 		"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
 	}, got["env"])
-	assert.Equal(t, []string{"/extra", a, b}, listOf(t, at(t, got, "permissions", "additionalDirectories")))
+	assert.Equal(t, []string{"/extra"}, listOf(t, at(t, got, "permissions", "additionalDirectories")), "only the checkout's own: a checkout listed here would ask for trust and not load its CLAUDE.md")
 	assert.Equal(t, []string{"Bash(x)", "Edit(/" + e.settingsFile() + ")"}, listOf(t, at(t, got, "permissions", "deny")))
 	assert.Equal(t, []string{e.settingsFile()}, listOf(t, at(t, got, "sandbox", "filesystem", "denyWrite")))
 	assert.Equal(t, "default", got["tui"])

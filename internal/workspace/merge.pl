@@ -167,7 +167,8 @@ for my $key (sort keys %leaf) {
 }
 
 # The fixed part: its hooks follow the checkouts' own (utena's SessionStart hook fetches the agent's identity
-# token when a session starts), its env wins, and every checkout is an additional directory.
+# token when a session starts) and its env wins. The checkouts are not listed as additionalDirectories: that
+# would not load their CLAUDE.md and skills and would ask for trust; the launch passes --add-dir instead.
 my $hooks = $out->{hooks} = ref $out->{hooks} eq 'HASH' ? $out->{hooks} : {};
 for my $event (sort keys %{ $fixed->{hooks} // {} }) {
     $hooks->{$event} = [] unless ref $hooks->{$event} eq 'ARRAY';
@@ -175,11 +176,7 @@ for my $event (sort keys %{ $fixed->{hooks} // {} }) {
 }
 $out->{env} = {} unless ref $out->{env} eq 'HASH';
 $out->{env}{$_} = $fixed->{env}{$_} for keys %{ $fixed->{env} // {} };
-my @dirs = sort @ARGV;
-utf8::decode($_) for @dirs;
 $out->{permissions} = {} unless ref $out->{permissions} eq 'HASH';
-my $extra = $out->{permissions}{additionalDirectories};
-$out->{permissions}{additionalDirectories} = merge(ref $extra eq 'ARRAY' ? $extra : [], \@dirs);
 
 # The file is utena's: an agent may not write it, by a permission rule and by the sandbox. It takes
 # effect at the next start; the file an agent could change is the one the next agent reads.

@@ -68,8 +68,8 @@ func (e *settingsEnv) read() map[string]any {
 func TestSettingsScript_WritesTheFixedPartTheCheckoutsAndTheirDirectories(t *testing.T) {
 	t.Parallel()
 	e := newSettingsEnv(t)
-	a := e.checkout("aa", `{"permissions":{"allow":["Bash(ls)"]},"env":{"X":"1","DISABLE_TELEMETRY":"0"}}`)
-	b := e.checkout("bb", "")
+	e.checkout("aa", `{"permissions":{"allow":["Bash(ls)"]},"env":{"X":"1","DISABLE_TELEMETRY":"0"}}`)
+	e.checkout("bb", "")
 	require(t, os.MkdirAll(filepath.Join(e.dir, "docs", "sub"), 0o700))
 	require(t, os.MkdirAll(filepath.Join(e.dir, "clone", ".git"), 0o700))
 
@@ -84,7 +84,7 @@ func TestSettingsScript_WritesTheFixedPartTheCheckoutsAndTheirDirectories(t *tes
 		"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
 		"X": "1",
 	}, got["env"])
-	assert.Equal(t, []string{a, b}, listOf(t, at(t, got, "permissions", "additionalDirectories")), "checkouts only, not docs or a clone")
+	assert.Nil(t, at(t, got, "permissions", "additionalDirectories"), "the checkouts are --add-dir of the launch")
 	assert.Equal(t, []string{"Bash(ls)"}, listOf(t, at(t, got, "permissions", "allow")))
 	assert.Equal(t, []any{utenaHook}, at(t, got, "hooks", "SessionStart"))
 	assert.Equal(t, "default", got["tui"])

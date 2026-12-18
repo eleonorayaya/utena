@@ -3,6 +3,7 @@ package workspace_test
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -52,21 +53,20 @@ func scriptFor(kind string) (string, []string, []string) {
 	return script, args, []string{"--model", "m", "--x", "--resume", "conv-1"}
 }
 
-// The checkouts' settings, their directories and the env vars are in the workspace's settings file (settings.sh),
-// so claude gets none of them on its command line or in its environment.
-func TestClaudeScripts_StartInTheRootWithPlainArguments(t *testing.T) {
+// The checkouts' settings and the env vars are in the workspace's settings file (settings.sh), so claude gets
+// neither on its command line nor in its environment; it gets one --add-dir per checkout.
+func TestClaudeScripts_StartInTheRootWithOneAddDirPerCheckoutAndNothingElse(t *testing.T) {
 	t.Parallel()
-	cases := map[string]func(f checkoutFixture){
-		"no checkout": func(checkoutFixture) {},
-		"worktrees beside docs, a dot folder and a user-made clone": func(f checkoutFixture) {
+	cases := map[string]func(f checkoutFixture) []string{
+		"no checkout": func(checkoutFixture) []string { return nil },
+		"worktrees beside docs, a dot folder and a user-made clone": func(f checkoutFixture) []string {
 			f.dir("demo", "docs")
 			f.dir("demo", ".utena")
 			f.clone("demo", "mine")
-			f.worktree("demo", "api", "api")
+			return []string{f.worktree("demo", "api", "api")}
 		},
-		"two worktrees": func(f checkoutFixture) {
-			f.worktree("demo", "web", "web")
-			f.worktree("demo", "api", "api")
+		"two worktrees": func(f checkoutFixture) []string {
+			return []string{f.worktree("demo", "web", "web"), f.worktree("demo", "api", "api")}
 		},
 	}
 	for name, setup := range cases {
@@ -74,12 +74,15 @@ func TestClaudeScripts_StartInTheRootWithPlainArguments(t *testing.T) {
 			t.Run(name+"/"+kind, func(t *testing.T) {
 				t.Parallel()
 				e := newWrapperEnv(t, "run 0\n", "0\n")
-				setup(e.fixture())
+				want := setup(e.fixture())
+				sort.Strings(want)
 				script, args, rest := scriptFor(kind)
 
 				assert.Equal(t, 0, e.run(script, args))
 
-				assert.Equal(t, rest, e.claudeArgs(1))
+				dirs, got := splitAddDirs(e.claudeArgs(1))
+				assert.Equal(t, want, dirs)
+				assert.Equal(t, rest, got)
 				assert.Contains(t, e.log(), "env   \n", "no env var is set by the launch")
 				assert.Equal(t, []string{e.ws}, e.cwds())
 			})
@@ -87,24 +90,39 @@ func TestClaudeScripts_StartInTheRootWithPlainArguments(t *testing.T) {
 	}
 }
 
-func TestClaudeScripts_TheFallbackAndAWakeAreAsPlain(t *testing.T) {
+// splitAddDirs returns the directories given by --add-dir, sorted, and the other arguments.
+func splitAddDirs(args []string) ([]string, []string) {
+	var dirs, rest []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--add-dir" && i+1 < len(args) {
+			dirs = append(dirs, args[i+1])
+			i++
+			continue
+		}
+		rest = append(rest, args[i])
+	}
+	sort.Strings(dirs)
+	return dirs, rest
+}
+
+func TestClaudeScripts_TheFallbackAndAWakeKeepTheAddDirs(t *testing.T) {
 	t.Parallel()
 	e := newWrapperEnv(t, "run 1\nrun 0\n", "0\n")
-	e.fixture().worktree("demo", "api", "api")
+	api := e.fixture().worktree("demo", "api", "api")
 	script, args, _ := scriptFor("resume")
 
 	assert.Equal(t, 0, e.run(script, args))
 
-	assert.Equal(t, []string{"--model", "m", "--x", "--resume", "conv-1"}, e.claudeArgs(1))
-	assert.Equal(t, []string{"--model", "m", "--x", "--session-id", "conv-1"}, e.claudeArgs(2))
+	assert.Equal(t, []string{"--add-dir", api, "--model", "m", "--x", "--resume", "conv-1"}, e.claudeArgs(1))
+	assert.Equal(t, []string{"--add-dir", api, "--model", "m", "--x", "--session-id", "conv-1"}, e.claudeArgs(2))
 
 	e = newWrapperEnv(t, "park 143\nrun 0\n", "0\n")
-	e.fixture().worktree("demo", "api", "api")
+	api = e.fixture().worktree("demo", "api", "api")
 	script, args, _ = scriptFor("launch")
 
 	assert.Equal(t, 0, e.run(script, args))
 
 	assert.Equal(t, []string{e.ws, e.ws}, e.cwds())
 	assert.NoFileExists(t, e.request())
-	assert.Equal(t, []string{"--model", "m", "--x", "--resume", "conv-1", "--", "wake it"}, e.claudeArgs(2))
+	assert.Equal(t, []string{"--add-dir", api, "--model", "m", "--x", "--resume", "conv-1", "--", "wake it"}, e.claudeArgs(2))
 }

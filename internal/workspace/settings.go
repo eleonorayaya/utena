@@ -25,7 +25,7 @@ var SettingsScript string
 
 // SettingsFixed is the part of the workspace's settings that utena decides and the host does not
 // read: the env vars of every Claude agent and utena's SessionStart hook. merge.pl adds the
-// checkouts' settings, the checkouts as additional directories, a rule that denies writing the file
+// checkouts' settings, the a rule that denies writing the file
 // itself and the tui setting.
 func SettingsFixed() string {
 	fixed := map[string]any{

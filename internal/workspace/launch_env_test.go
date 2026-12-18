@@ -72,7 +72,6 @@ func TestClaudeResumeScript_ExportsBeforeTheFirstClaudeSoItAppliesToBoth(t *test
 	script, _ := workspace.Claude{}.Resume("demo", "impl", "conv", workspace.LaunchOptions{})
 
 	assert.NotContains(t, script, "--settings", "the settings are in the workspace's file")
-	assert.NotContains(t, script, "--add-dir")
 	assert.Less(t, strings.Index(script, exportsPrefix), strings.Index(script, `rc "" `))
 	assert.Equal(t, 1, strings.Count(script, exportsPrefix))
 }
