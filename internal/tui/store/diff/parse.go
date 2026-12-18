@@ -17,16 +17,19 @@ const (
 )
 
 // Line is one line of a hunk, without its leading space, plus or minus. Old is its line number in the old file
-// and New in the new one; 0 where the line is not in that file.
+// and New in the new one; 0 where the line is not in that file. At is its line in the text that was parsed,
+// counting from 1, which is the line a comment on the artifact names.
 type Line struct {
 	Kind     Kind
 	Old, New int
+	At       int
 	Text     string
 }
 
 // Hunk is one @@ block.
 type Hunk struct {
 	Header string // the line as written, "@@ -1,3 +1,4 @@ func"
+	At     int    // the line of the header in the text that was parsed, counting from 1
 	Lines  []Line
 }
 
@@ -96,15 +99,15 @@ func Parse(text string) []File {
 			switch {
 			case strings.HasPrefix(ln, "\\"):
 			case strings.HasPrefix(ln, "+"):
-				hunk.Lines = append(hunk.Lines, Line{Kind: Add, New: new, Text: ln[1:]})
+				hunk.Lines = append(hunk.Lines, Line{Kind: Add, New: new, At: i + 1, Text: ln[1:]})
 				new++
 				newLeft--
 			case strings.HasPrefix(ln, "-"):
-				hunk.Lines = append(hunk.Lines, Line{Kind: Del, Old: old, Text: ln[1:]})
+				hunk.Lines = append(hunk.Lines, Line{Kind: Del, Old: old, At: i + 1, Text: ln[1:]})
 				old++
 				oldLeft--
 			default:
-				hunk.Lines = append(hunk.Lines, Line{Kind: Context, Old: old, New: new, Text: strings.TrimPrefix(ln, " ")})
+				hunk.Lines = append(hunk.Lines, Line{Kind: Context, Old: old, New: new, At: i + 1, Text: strings.TrimPrefix(ln, " ")})
 				old, new = old+1, new+1
 				oldLeft, newLeft = oldLeft-1, newLeft-1
 			}
@@ -129,7 +132,7 @@ func Parse(text string) []File {
 			flush()
 			var ok bool
 			if old, oldLeft, new, newLeft, ok = hunkRange(ln); ok {
-				hunk = &Hunk{Header: ln}
+				hunk = &Hunk{Header: ln, At: i + 1}
 			}
 		case strings.HasPrefix(ln, "Binary files ") || strings.HasPrefix(ln, "GIT binary patch"):
 			if cur != nil {
