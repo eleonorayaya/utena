@@ -17,6 +17,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -286,6 +287,20 @@ func TestACardShowsTheNamesOfItsTasksArtifactsInTheLinkColour(t *testing.T) {
 	assert.Contains(t, ansi.Strip(got), "▤ plan.md   ▤ notes.md")
 	assert.Equal(t, 1, strings.Count(ansi.Strip(got), "plan.md"))
 	assert.Contains(t, got, th.Fg(theme.RoleLink).Render("▤ plan.md"))
+}
+
+func TestACardLeavesOutTheDiffArtifacts(t *testing.T) {
+	fake := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {{Name: "plan.md", Body: "v1"}, {Name: "diff-utena", Body: "d", ContentType: diff.ContentType}}})
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	as := artifacts.New(fake)
+	var cmd tea.Cmd
+	as, cmd = as.List("t1")
+	as, _ = as.Update(cmd())
+	p := goalpage.New("g1", &s, &as, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	got := ansi.Strip(p.View())
+	assert.Contains(t, got, "▤ plan.md")
+	assert.NotContains(t, got, "diff-utena")
 }
 
 func TestTOffersOnlyTheGoalsOpenTasksAsBlockedByAndSendsThePickedOnes(t *testing.T) {

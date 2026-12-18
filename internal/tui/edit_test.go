@@ -60,7 +60,7 @@ func TestEOnTheGoalPageEditsTheGoalAndTheNewTitleShowsAfterTheRead(t *testing.T)
 func TestEOnTheTaskPageEditsTheTask(t *testing.T) {
 	fake := editFake()
 	tm := teatest.NewTestModel(t, New(Options{Root: func(s *store.Stores, th *theme.Theme) common.Page {
-		return taskpage.New("t1", s.Work, s.Artifacts, s.Comments, th)
+		return taskpage.New("t1", s.Work, s.Artifacts, s.Comments, s.Diff, th)
 	}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First"))
 	tm.Send(tuitest.Key('e'))
