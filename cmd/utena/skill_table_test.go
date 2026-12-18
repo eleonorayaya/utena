@@ -39,13 +39,13 @@ var skills = []skillDef{
 		dir:         "agents",
 		description: "Set up a utena workspace and start agents in it; give an agent a task and wait without blocking; read an agent's screen and answer a blocked agent; recover and clean up: workspace new/checkout/start/rm, agent new/send/park/log/rm.",
 		owns:        []string{"agent", "workspace", "project ls", "repo ls", "host ls"},
-		cap:         13700,
+		cap:         13800,
 	},
 }
 
 // skillLeftOut are the commands, by path, that no skill teaches. A command that is neither here nor in a
 // skill's owns fails TestSkillTable_EveryLeafHasOneOwner.
-var skillLeftOut = []string{"completion", "config", "help", "host new", "host rm", "login", "logout", "project new", "project rm", "repo new", "repo rm", "server", "tui"}
+var skillLeftOut = []string{"completion", "config", "help", "host new", "host rm", "login", "logout", "project edit", "project new", "project rm", "repo new", "repo rm", "server", "tui"}
 
 func destructive(c *cobra.Command) bool {
 	return c.Annotations[destructiveKey] == "true"

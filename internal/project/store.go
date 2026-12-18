@@ -50,6 +50,19 @@ func (s *Store) Create(ctx context.Context, p *model.Project, repoIDs []string) 
 	return nil
 }
 
+func (s *Store) SetBase(ctx context.Context, hostID, name, base string) error {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	res := s.db.Gorm().WithContext(ctx).Model(&model.Project{}).Where("host_id = ? AND name = ?", hostID, name).Update("base", base)
+	if res.Error != nil {
+		return fmt.Errorf("set project base: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) ListByHost(ctx context.Context, hostID string) ([]model.Project, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()

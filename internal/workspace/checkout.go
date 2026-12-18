@@ -41,7 +41,6 @@ G=$(git -C "$HOME/utena/workspaces/$1/$3" rev-parse --absolute-git-dir 2>/dev/nu
 [ "${G#/}" != "$G" ] && [ -d "$G" ] && echo "origin/$B" > "$G/utenabase" || exit 13`
 
 var (
-	refPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`)
 	repoPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 	scpPattern  = regexp.MustCompile(`^[^/:@\s]+@[^/:\s]+:(.*)$`)
 )
@@ -68,14 +67,14 @@ func (s *Service) Checkout(ctx context.Context, server string, opts CheckoutOpti
 	if opts.Branch != nil {
 		branch = *opts.Branch
 	}
-	if !validRef(branch) {
-		return "", usageError("--branch %q must match %s, with no .., //, /., trailing / or ., and no component ending in .lock", branch, refPattern)
+	if !api.ValidRef(branch) {
+		return "", usageError("--branch %q must match %s, with no .., //, /., trailing / or ., and no component ending in .lock", branch, api.RefPattern)
 	}
 	base := ""
 	if opts.Base != nil {
 		base = *opts.Base
-		if !validRef(base) {
-			return "", usageError("--base %q must match %s, with no .., //, /., trailing / or ., and no component ending in .lock", base, refPattern)
+		if !api.ValidRef(base) {
+			return "", usageError("--base %q must match %s, with no .., //, /., trailing / or ., and no component ending in .lock", base, api.RefPattern)
 		}
 	}
 	byName := repoPattern.MatchString(opts.Repo)
@@ -95,6 +94,11 @@ func (s *Service) Checkout(ctx context.Context, server string, opts CheckoutOpti
 	repoURL, name, err := s.recordCheckout(ctx, opts, byName, repoURL, name)
 	if err != nil {
 		return "", err
+	}
+	if opts.Base == nil {
+		if base, err = s.projectBase(ctx, opts.Workspace, name); err != nil {
+			return "", err
+		}
 	}
 	if !repoPattern.MatchString(name) || strings.Contains(name, "..") || name == "docs" {
 		return "", &Error{Code: ExitRex, Err: fmt.Errorf("checkout: the utena server's repo name %q must match %s, with no .. and not docs", name, repoPattern)}
@@ -150,26 +154,31 @@ func (s *Service) recordCheckout(ctx context.Context, opts CheckoutOptions, byNa
 	return repo.URL, repo.Name, nil
 }
 
-func usageError(format string, args ...any) error {
-	return &Error{Code: ExitUsage, Err: fmt.Errorf(format, args...)}
-}
-
-func validRef(ref string) bool {
-	if !refPattern.MatchString(ref) {
-		return false
+// projectBase is the working base of the first project on the workspace's host, by name, that uses the repo and has
+// one set, or "" when none does: the checkout is then made from the repo's default branch.
+func (s *Service) projectBase(ctx context.Context, workspace, repo string) (string, error) {
+	ws, err := s.api.GetWorkspace(ctx, workspace)
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) && apiErr.Category == apperror.NotFound {
+		return "", nil
 	}
-	if strings.Contains(ref, "..") || strings.Contains(ref, "//") || strings.Contains(ref, "/.") {
-		return false
+	if err != nil {
+		return "", serverError("checkout", err)
 	}
-	if strings.HasSuffix(ref, "/") || strings.HasSuffix(ref, ".") {
-		return false
+	projects, err := s.api.ListProjects(ctx, ws.Host)
+	if err != nil {
+		return "", serverError("checkout", err)
 	}
-	for _, part := range strings.Split(ref, "/") {
-		if strings.HasSuffix(part, ".lock") {
-			return false
+	for _, p := range projects {
+		if p.Base != "" && slices.Contains(p.Repos, repo) {
+			return p.Base, nil
 		}
 	}
-	return true
+	return "", nil
+}
+
+func usageError(format string, args ...any) error {
+	return &Error{Code: ExitUsage, Err: fmt.Errorf(format, args...)}
 }
 
 func repoName(repo string) (string, error) {

@@ -13,7 +13,7 @@ import (
 func newProject(stderr io.Writer, client *api.Client, lookup hostLookup) *cobra.Command {
 	group := &cobra.Command{Use: "project", Short: "Name the projects work belongs to"}
 	groupOnly(group, stderr)
-	group.AddCommand(newProjectNew(client, lookup), newProjectLs(client, lookup), newProjectRm(client, lookup))
+	group.AddCommand(newProjectNew(client, lookup), newProjectEdit(client, lookup), newProjectLs(client, lookup), newProjectRm(client, lookup))
 	return group
 }
 
@@ -33,9 +33,9 @@ func projectHost(cmd *cobra.Command, client *api.Client, lookup hostLookup) (str
 
 func newProjectNew(client *api.Client, lookup hostLookup) *cobra.Command {
 	var repos []string
-	var prefix string
+	var prefix, base string
 	cmd := &cobra.Command{
-		Use:   "new NAME [--prefix PREFIX] [--repo REPO]...",
+		Use:   "new NAME [--prefix PREFIX] [--base B] [--repo REPO]...",
 		Short: "Name a project on this host, with the repos it uses",
 		Args:  exactlyOne("NAME"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -43,14 +43,39 @@ func newProjectNew(client *api.Client, lookup hostLookup) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := client.AddProject(cmd.Context(), host, args[0], prefix, repos); err != nil {
+			if _, err := client.AddProject(cmd.Context(), host, args[0], prefix, base, repos); err != nil {
 				return repoFail(cmd, "project new", err)
 			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&prefix, "prefix", "", "the prefix of the project's goal ids (default NAME; utena is ut)")
+	cmd.Flags().StringVar(&base, "base", "", "the project's working base: the branch workspace new and checkout make checkouts from when they get no --base")
 	cmd.Flags().StringArrayVar(&repos, "repo", nil, "a known repo the project uses (repeatable)")
+	return cmd
+}
+
+func newProjectEdit(client *api.Client, lookup hostLookup) *cobra.Command {
+	var base string
+	cmd := &cobra.Command{
+		Use:   "edit NAME [--base B]",
+		Short: "Change a project's working base; --base \"\" clears it",
+		Args:  exactlyOne("NAME"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !cmd.Flags().Changed("base") {
+				return usageFail(cmd, "edit", "give --base")
+			}
+			host, err := projectHost(cmd, client, lookup)
+			if err != nil {
+				return err
+			}
+			if _, err := client.EditProject(cmd.Context(), host, args[0], api.EditProjectRequest{Base: &base}); err != nil {
+				return repoFail(cmd, "project edit", err)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&base, "base", "", "the project's working base, \"\" to clear it")
 	return cmd
 }
 
@@ -86,9 +111,13 @@ func newProjectLs(client *api.Client, lookup hostLookup) *cobra.Command {
 					if list.WorkError == "" && p.Open != nil && p.Ready != nil && p.Blocked != nil {
 						open, ready, blocked = fmt.Sprint(*p.Open), fmt.Sprint(*p.Ready), fmt.Sprint(*p.Blocked)
 					}
-					rows = append(rows, []string{p.Name, open, ready, blocked, joinOrDash(p.Repos)})
+					base := "-"
+					if p.Base != "" {
+						base = p.Base
+					}
+					rows = append(rows, []string{p.Name, open, ready, blocked, joinOrDash(p.Repos), base})
 				}
-				printTable(cmd.OutOrStdout(), []string{"NAME", "OPEN", "READY", "BLOCKED", "REPOS"}, rows)
+				printTable(cmd.OutOrStdout(), []string{"NAME", "OPEN", "READY", "BLOCKED", "REPOS", "BASE"}, rows)
 			}
 			if list.WorkError != "" {
 				printf(cmd.ErrOrStderr(), "utena: project ls: work counts unavailable: %s\n", list.WorkError)

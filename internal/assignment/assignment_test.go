@@ -39,7 +39,7 @@ func newWorld(t *testing.T) *world {
 		require.NoError(t, err)
 	}
 	for _, p := range [][2]string{{"alpha", "box"}, {"beta", "box"}, {"gamma", "other"}, {"solo", "other"}} {
-		_, err := w.c.AddProject(ctx, p[1], p[0], "", nil)
+		_, err := w.c.AddProject(ctx, p[1], p[0], "", "", nil)
 		require.NoError(t, err)
 	}
 	utena.Work.Shim.ReplyFor("count", `{"groups":[],"total":0}`, "", 0)

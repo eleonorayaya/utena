@@ -27,7 +27,10 @@ func NewService(store *Store, hosts *host.Service, repos *repo.Service, work *wo
 	return &Service{store: store, hosts: hosts, repos: repos, work: work, grants: grants}
 }
 
-func (s *Service) Create(ctx context.Context, creator, hostName, name, prefix string, repoNames []string) (api.Project, error) {
+func (s *Service) Create(ctx context.Context, creator, hostName, name, prefix, base string, repoNames []string) (api.Project, error) {
+	if base != "" && !api.ValidRef(base) {
+		return api.Project{}, apperror.New(apperror.Invalid, fmt.Sprintf("BASE %q is not a branch name", base))
+	}
 	if err := api.ValidateProjectName(name); err != nil {
 		return api.Project{}, apperror.Wrap(apperror.Invalid, err.Error(), err)
 	}
@@ -60,7 +63,7 @@ func (s *Service) Create(ctx context.Context, creator, hostName, name, prefix st
 	for i, n := range names {
 		ids[i] = found[n].ID
 	}
-	p := &model.Project{Name: name, Prefix: prefix, HostID: h.ID}
+	p := &model.Project{Name: name, Prefix: prefix, Base: base, HostID: h.ID}
 	if err := s.store.Create(ctx, p, ids); err != nil {
 		if errors.Is(err, ErrExists) {
 			if owner, perr := s.store.ByPrefix(ctx, prefix); perr == nil && owner.Name != name {
@@ -73,7 +76,36 @@ func (s *Service) Create(ctx context.Context, creator, hostName, name, prefix st
 	if err := s.grants.ProjectCreated(ctx, creator, name); err != nil {
 		return api.Project{}, err
 	}
-	return api.Project{Name: name, Prefix: prefix, Host: hostName, Repos: names}, nil
+	return api.Project{Name: name, Prefix: prefix, Host: hostName, Repos: names, Base: base}, nil
+}
+
+// Edit changes the fields of a project that req sets, and lists the project as it is after.
+func (s *Service) Edit(ctx context.Context, hostName, name string, req api.EditProjectRequest) (api.Project, error) {
+	h, err := s.hosts.Lookup(ctx, hostName)
+	if err != nil {
+		return api.Project{}, err
+	}
+	if req.Base != nil {
+		if *req.Base != "" && !api.ValidRef(*req.Base) {
+			return api.Project{}, apperror.New(apperror.Invalid, fmt.Sprintf("BASE %q is not a branch name", *req.Base))
+		}
+		err := s.store.SetBase(ctx, h.ID, name, *req.Base)
+		if errors.Is(err, ErrNotFound) {
+			return api.Project{}, apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, hostName))
+		}
+		if err != nil {
+			return api.Project{}, err
+		}
+	}
+	projects, err := s.list(ctx, hostName)
+	if err != nil {
+		return api.Project{}, err
+	}
+	i := slices.IndexFunc(projects, func(p api.Project) bool { return p.Name == name })
+	if i < 0 {
+		return api.Project{}, apperror.New(apperror.NotFound, fmt.Sprintf("project %s is not known on host %s", name, hostName))
+	}
+	return projects[i], nil
 }
 
 // fallbackPrefix gives a project whose name is not a valid prefix one that is: the one it has
@@ -194,7 +226,7 @@ func (s *Service) list(ctx context.Context, hostName string) ([]api.Project, err
 			names = []string{}
 		}
 		slices.Sort(names)
-		out = append(out, api.Project{Name: p.Name, Prefix: p.Prefix, Host: hostName, Repos: names})
+		out = append(out, api.Project{Name: p.Name, Prefix: p.Prefix, Host: hostName, Repos: names, Base: p.Base})
 	}
 	slices.SortFunc(out, func(a, b api.Project) int {
 		switch {

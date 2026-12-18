@@ -10,6 +10,7 @@ type Project struct {
 	ID        string `gorm:"primaryKey"`
 	Name      string
 	Prefix    string
+	Base      string // the branch the project's work is made from, empty when not set
 	HostID    string
 	CreatedAt time.Time
 	UpdatedAt time.Time

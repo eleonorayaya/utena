@@ -29,6 +29,7 @@ func (c *Controller) Routes() chi.Router {
 	r := chi.NewRouter()
 	r.Post("/hosts/{host}/projects", c.CreateProject)
 	r.Get("/hosts/{host}/projects", c.ListProjects)
+	r.Patch("/hosts/{host}/projects/{name}", c.EditProject)
 	r.Delete("/hosts/{host}/projects/{name}", c.DeleteProject)
 	return r
 }
@@ -46,12 +47,28 @@ func (c *Controller) CreateProject(w http.ResponseWriter, r *http.Request) {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return
 	}
-	p, err := c.service.Create(r.Context(), creator, chi.URLParam(r, "host"), req.Name, req.Prefix, req.Repos)
+	p, err := c.service.Create(r.Context(), creator, chi.URLParam(r, "host"), req.Name, req.Prefix, req.Base, req.Repos)
 	if err != nil {
 		apperror.Render(r.Context(), c.logger, w, err)
 		return
 	}
 	render.JSON(w, http.StatusCreated, api.ProjectResponse{Project: p})
+}
+
+func (c *Controller) EditProject(w http.ResponseWriter, r *http.Request) {
+	var req api.EditProjectRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		apperror.Render(r.Context(), c.logger, w, apperror.New(apperror.Invalid, "the body must be a JSON object with base"))
+		return
+	}
+	p, err := c.service.Edit(r.Context(), chi.URLParam(r, "host"), chi.URLParam(r, "name"), req)
+	if err != nil {
+		apperror.Render(r.Context(), c.logger, w, err)
+		return
+	}
+	render.JSON(w, http.StatusOK, api.ProjectResponse{Project: p})
 }
 
 func (c *Controller) ListProjects(w http.ResponseWriter, r *http.Request) {

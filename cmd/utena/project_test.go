@@ -83,7 +83,7 @@ func (p *projectWorld) watchAs(ws, agent string, args ...string) *watching {
 
 func (p *projectWorld) add(host, name string, repos ...string) {
 	p.t.Helper()
-	_, err := p.client.AddProject(context.Background(), host, name, "", repos)
+	_, err := p.client.AddProject(context.Background(), host, name, "", "", repos)
 	require.NoError(p.t, err)
 }
 

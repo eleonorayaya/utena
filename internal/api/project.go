@@ -14,6 +14,7 @@ type Project struct {
 	Prefix  string   `json:"prefix"`
 	Host    string   `json:"host"`
 	Repos   []string `json:"repos"`
+	Base    string   `json:"base,omitempty"`
 	Open    *int     `json:"open,omitempty"`
 	Ready   *int     `json:"ready,omitempty"`
 	Blocked *int     `json:"blocked,omitempty"`
@@ -23,6 +24,12 @@ type CreateProjectRequest struct {
 	Name   string   `json:"name"`
 	Prefix string   `json:"prefix,omitempty"`
 	Repos  []string `json:"repos"`
+	Base   string   `json:"base,omitempty"`
+}
+
+// EditProjectRequest changes a project; a field left out stays as it is, and a base of "" clears it.
+type EditProjectRequest struct {
+	Base *string `json:"base,omitempty"`
 }
 
 type ProjectResponse struct {
@@ -101,13 +108,23 @@ func projectsPath(host string) (string, error) {
 	return path + "/projects", nil
 }
 
-func (c *Client) AddProject(ctx context.Context, host, name, prefix string, repos []string) (Project, error) {
+func (c *Client) AddProject(ctx context.Context, host, name, prefix, base string, repos []string) (Project, error) {
 	path, err := projectsPath(host)
 	if err != nil {
 		return Project{}, err
 	}
 	var out ProjectResponse
-	err = c.do(ctx, http.MethodPost, path, CreateProjectRequest{Name: name, Prefix: prefix, Repos: repos}, &out)
+	err = c.do(ctx, http.MethodPost, path, CreateProjectRequest{Name: name, Prefix: prefix, Repos: repos, Base: base}, &out)
+	return out.Project, err
+}
+
+func (c *Client) EditProject(ctx context.Context, host, name string, req EditProjectRequest) (Project, error) {
+	path, err := projectsPath(host)
+	if err != nil {
+		return Project{}, err
+	}
+	var out ProjectResponse
+	err = c.do(ctx, http.MethodPatch, path+"/"+url.PathEscape(name), req, &out)
 	return out.Project, err
 }
 

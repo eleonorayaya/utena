@@ -320,6 +320,10 @@ var migrations = []migration{
 		version: "0014_project_prefix_all",
 		after:   backfillMissingPrefixes,
 	},
+	{
+		version:  "0015_project_base",
+		portable: []string{`ALTER TABLE projects ADD COLUMN base text NOT NULL DEFAULT ''`},
+	},
 }
 
 func (d *DB) Migrate(ctx context.Context, logger *slog.Logger) error {
