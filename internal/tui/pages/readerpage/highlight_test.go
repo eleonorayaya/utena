@@ -123,6 +123,7 @@ func TestFencesHighlightWhereverTheySit(t *testing.T) {
 		"marker line opener":  {"- ```go\n  package main\n  - ```\n  still code\n  ```" + after, true, []string{"still code"}},
 		"quote opener":        {"> ```go\n> package main\n> > ```\n> still code\n> ```" + after, true, []string{"still code"}},
 		"no language in list": {"- item\n\n  ```\n  package main\n  ```" + after, false, nil},
+		"definition list":     {"Term\n: ```go\n  package main\n  ```" + after, true, nil},
 		"unknown language":    {"~~~nosuchlang\npackage main\n~~~" + after, false, nil},
 	} {
 		t.Run(name, func(t *testing.T) {

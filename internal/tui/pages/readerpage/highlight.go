@@ -9,12 +9,15 @@ import (
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 const plainLanguage = "text"
+
+var fenceParser = goldmark.New(goldmark.WithExtensions(extension.GFM, extension.DefinitionList)).Parser()
 
 func hex(t *theme.Theme, r theme.Role) *string {
 	cr, cg, cb, _ := t.Color(r).RGBA()
@@ -115,7 +118,7 @@ func plainUnknown(md string) string {
 		lang    string
 	}
 	var edits []edit
-	doc := goldmark.DefaultParser().Parse(text.NewReader(src))
+	doc := fenceParser.Parse(text.NewReader(src))
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		fence, ok := n.(*ast.FencedCodeBlock)
 		if !entering || !ok {
