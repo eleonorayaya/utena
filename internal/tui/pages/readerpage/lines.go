@@ -63,28 +63,35 @@ func (p *Page) previous() (int, bool) {
 	return v[i-1].Version, true
 }
 
-// changed is the lines of src, from 1, that the previous version does not have; empty while that version is not
-// loaded or when there is none.
-func (p *Page) changed(src []string) map[int]bool {
+// mark works out the lines of the version on the page that the previous version does not have, once both are
+// loaded; it does nothing again until the version on the page changes.
+func (p *Page) mark() {
 	prev, ok := p.previous()
-	if !ok {
-		return nil
+	if !ok || p.markedFor == (versionPair{p.version, prev}) {
+		return
 	}
-	e := p.art.Body(p.item, p.name, prev)
-	if !e.Loaded || e.Err != nil || !utf8.Valid(e.Data) {
-		return nil
+	cur, old := p.art.Body(p.item, p.name, p.version), p.art.Body(p.item, p.name, prev)
+	if !cur.Loaded || !old.Loaded || cur.Err != nil || old.Err != nil || !utf8.Valid(cur.Data) || !utf8.Valid(old.Data) {
+		return
 	}
-	old := strings.Split(strings.TrimSuffix(string(e.Data), "\n"), "\n")
-	if len(old)*len(src) > maxDiffCells {
+	p.markedFor, p.marked = versionPair{p.version, prev}, p.diff(splitLines(old.Data), splitLines(cur.Data))
+}
+
+func splitLines(b []byte) []string { return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") }
+
+// lineDiff is the lines of cur, from 1, that old does not have: those outside a longest common subsequence of
+// the two. A pair too large to compare is left unmarked.
+func lineDiff(old, cur []string) map[int]bool {
+	if len(old)*len(cur) > maxDiffCells {
 		return nil
 	}
 	same := make([][]int, len(old)+1)
 	for i := range same {
-		same[i] = make([]int, len(src)+1)
+		same[i] = make([]int, len(cur)+1)
 	}
 	for i := len(old) - 1; i >= 0; i-- {
-		for j := len(src) - 1; j >= 0; j-- {
-			if old[i] == src[j] {
+		for j := len(cur) - 1; j >= 0; j-- {
+			if old[i] == cur[j] {
 				same[i][j] = same[i+1][j+1] + 1
 			} else {
 				same[i][j] = max(same[i+1][j], same[i][j+1])
@@ -92,9 +99,9 @@ func (p *Page) changed(src []string) map[int]bool {
 		}
 	}
 	out := map[int]bool{}
-	for i, j := 0, 0; j < len(src); {
+	for i, j := 0, 0; j < len(cur); {
 		switch {
-		case i < len(old) && old[i] == src[j]:
+		case i < len(old) && old[i] == cur[j]:
 			i, j = i+1, j+1
 		case i < len(old) && same[i+1][j] >= same[i][j+1]:
 			i++
@@ -193,7 +200,6 @@ func (p *Page) linesView(src []string) string {
 		at[line] = append(at[line], p.thread(c, max(rightW, 1))...)
 	}
 	lo, hi := p.selection()
-	changed := p.changed(src)
 	p.rowOf = make([]int, len(src)+len(loose)+1)
 	p.editEnd = -1
 	var out []string
@@ -201,7 +207,7 @@ func (p *Page) linesView(src []string) string {
 		n := i + 1
 		p.rowOf[n] = len(out)
 		mark, num := " ", t.Fg(theme.RoleTextMuted).Render(pad(strconv.Itoa(n), numW, true))
-		if changed[n] {
+		if p.marked[n] {
 			mark = t.Fg(theme.RoleModified).Render("+")
 		}
 		if lo <= n && n <= hi {

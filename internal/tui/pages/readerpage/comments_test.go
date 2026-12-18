@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -365,6 +366,19 @@ func TestLinesThatChangedSinceThePreviousVersionAreMarked(t *testing.T) {
 	assert.Contains(t, got, " 1  alpha")
 	assert.Contains(t, got, " 4  delta")
 	assert.NotContains(t, got, "beta")
+}
+
+func TestTheChangedLinesAreWorkedOutOnceNotOnEveryKey(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
+	var n int
+	r.page.(*readerpage.Page).CountDiffs(&n)
+	r.send(tea.WindowSizeMsg{Width: 40, Height: 8})
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('k'))
+	assert.Contains(t, r.text(), "+2  new")
+	assert.Equal(t, 1, n, "one run for the version on the page")
+	r.keys(tuitest.Key('['), tuitest.Key(']'))
+	assert.Equal(t, 1, n, "a version read again is not compared again")
 }
 
 func TestTheFirstVersionHasNoChangedLines(t *testing.T) {
