@@ -247,7 +247,6 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 			p.anchor = p.cur
 		}
 	case key.Matches(msg, p.keys.Review):
-		p.fill()
 		return p, p.review()
 	case key.Matches(msg, p.keys.Comment):
 		if p.cur <= len(src) {

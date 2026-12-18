@@ -654,6 +654,47 @@ func TestCommentRequestsGoThroughTheFramesStoreAndAFailedDraftIsAToast(t *testin
 	assert.Equal(t, []string{"list t1 a.txt 1", "add t1 a.txt 1 1-1 x"}, fake.Calls())
 }
 
+// runCmd runs cmd and the commands of any batch it returns, and gives back the messages they made.
+func runCmd(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	if b, ok := cmd().(tea.BatchMsg); ok {
+		var out []tea.Msg
+		for _, c := range b {
+			out = append(out, runCmd(c)...)
+		}
+		return out
+	}
+	return nil
+}
+
+func TestAFailedReviewIsAToastWithTheServersReason(t *testing.T) {
+	fake := tuitest.NewFakeComments()
+	fake.Fail = errors.New("no drafts to send")
+	m := New(Options{Comments: fake, NoColor: true})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	_, cmd := m.Update(comments.SendMsg{Item: "t1", Body: "x"})
+	m.Update(cmd())
+	got := ansi.Strip(m.View().Content)
+	assert.Contains(t, got, "Could not send the review")
+	assert.Contains(t, got, "no drafts to send")
+}
+
+func TestASentBackReviewRefreshesTheWorkListAndACommentOnlyOneDoesNot(t *testing.T) {
+	for _, sendBack := range []bool{true, false} {
+		work := tuitest.NewFakeWork(api.WorkListResponse{})
+		m := New(Options{Work: work, Comments: tuitest.NewFakeComments(), NoColor: true})
+		_, cmd := m.Update(comments.Sent{Item: "t1", SendBack: sendBack})
+		runCmd(cmd)
+		if sendBack {
+			assert.Equal(t, []string{"list"}, work.Calls())
+		} else {
+			assert.Empty(t, work.Calls())
+		}
+	}
+}
+
 type initPage struct{ testPage }
 
 type inited struct{}
