@@ -22,8 +22,8 @@ type Page struct {
 	work   *work.Store
 	theme  *theme.Theme
 	sel    string
-	known  map[string]bool // the IDs the page has listed
-	fresh  map[string]bool // the IDs that arrived after the first list and have not been selected yet
+	known  map[string]bool
+	fresh  map[string]bool
 	width  int
 	height int
 }
@@ -46,8 +46,6 @@ func (p *Page) cursor(r []api.WorkItem) int {
 	return max(slices.IndexFunc(r, func(it api.WorkItem) bool { return it.ID == p.sel }), 0)
 }
 
-// arrived pins the selection to its item, so rows arriving above do not move it, marks the rows that were not in
-// the page before (none on the first list), and forgets the marks of rows that left.
 func (p *Page) arrived(r []api.WorkItem) {
 	if len(r) > 0 {
 		p.sel = r[p.cursor(r)].ID
@@ -61,7 +59,6 @@ func (p *Page) arrived(r []api.WorkItem) {
 			fresh[it.ID] = true
 		}
 	}
-	delete(fresh, p.sel)
 	p.known, p.fresh = here, fresh
 }
 
