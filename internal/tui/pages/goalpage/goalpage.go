@@ -153,7 +153,8 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			return p, nil
 		}
 		if key.Matches(msg, p.keys.New) {
-			o := newtask.New(p.theme, p.id)
+			_, tasks, _ := p.goal()
+			o := newtask.New(p.theme, p.id, slices.DeleteFunc(tasks, func(t api.WorkItem) bool { return t.Status == "closed" }))
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
 		}
 		if g, _, ok := p.goal(); ok && key.Matches(msg, p.keys.Edit) {
