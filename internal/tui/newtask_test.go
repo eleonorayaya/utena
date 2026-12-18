@@ -59,5 +59,5 @@ func TestTOnTheGoalPageCreatesATaskInTheGoalAndSelectsIt(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 	m := finishGoal(t, tm)
 	assert.Empty(t, m.overlays)
-	assert.Contains(t, ansi.Strip(m.render()), "▸ New one")
+	assert.Contains(t, ansi.Strip(m.render()), "●   New one")
 }
