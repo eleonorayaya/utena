@@ -30,12 +30,27 @@ func italicStyle(t *theme.Theme, r theme.Role) ansi.StylePrimitive {
 	return s
 }
 
-// styleConfig is glamour's built-in style for the theme's mode, with the code colours taken from the theme's roles.
+// styleConfig is glamour's built-in style for the theme's mode, with its text, heading, link and code colours taken
+// from the theme's roles and no block around the first-level heading.
 func styleConfig(t *theme.Theme) ansi.StyleConfig {
 	cfg := styles.LightStyleConfig
 	if t.Dark() {
 		cfg = styles.DarkStyleConfig
 	}
+	on, off := true, false
+	cfg.Document.Color = hex(t, theme.RoleText)
+	for _, h := range []*ansi.StyleBlock{&cfg.Heading, &cfg.H1, &cfg.H2, &cfg.H3, &cfg.H4, &cfg.H5, &cfg.H6} {
+		h.Color = hex(t, theme.RoleHeading)
+		h.BackgroundColor = nil
+		h.Bold = &on
+	}
+	cfg.H1.Prefix, cfg.H1.Suffix = "", ""
+	cfg.H6.Bold = &off
+	cfg.Link.Color = hex(t, theme.RoleLink)
+	cfg.Link.Underline = &on
+	cfg.LinkText.Color = hex(t, theme.RoleLink)
+	cfg.LinkText.Bold = &on
+	cfg.HorizontalRule.Color = hex(t, theme.RoleTextFaint)
 	cfg.Code.Color = hex(t, theme.RoleCode)
 	cfg.Code.BackgroundColor = hex(t, theme.RoleBgRaised)
 	cfg.CodeBlock.Color = hex(t, theme.RoleText)
@@ -84,15 +99,17 @@ func styleConfig(t *theme.Theme) ansi.StyleConfig {
 	return cfg
 }
 
-// plainUnknown rewrites the opening fence of every code block whose language is missing or has no lexer to
-// "text", so glamour does not guess a language from the code and the block stays plain.
+// plainUnknown rewrites the opening fence of every code block, in lists and block quotes too, to its trimmed
+// language, or to "text" when the language is missing or has no lexer, so glamour does not guess a language
+// from the code and the block stays plain.
 func plainUnknown(md string) string {
 	lines := strings.Split(md, "\n")
 	var mark byte
 	var size int
 	for i, line := range lines {
-		body := strings.TrimLeft(line, " ")
-		if len(line)-len(body) > 3 || len(body) < 3 || (body[0] != '`' && body[0] != '~') {
+		lead := containerPrefix(line)
+		body := strings.TrimLeft(line[lead:], " ")
+		if len(body) < 3 || (body[0] != '`' && body[0] != '~') {
 			continue
 		}
 		n := len(body) - len(strings.TrimLeft(body, string(body[0])))
@@ -113,8 +130,36 @@ func plainUnknown(md string) string {
 		lang, _, _ := strings.Cut(rest, " ")
 		lang = strings.Trim(lang, "{}.")
 		if lang == "" || lexers.Get(lang) == nil {
-			lines[i] = line[:len(line)-len(body)+n] + plainLanguage
+			lang = plainLanguage
 		}
+		lines[i] = line[:len(line)-len(body)+n] + lang
 	}
 	return strings.Join(lines, "\n")
+}
+
+// containerPrefix is the length of the block quote markers and list markers that open a line.
+func containerPrefix(line string) int {
+	i := 0
+	for {
+		j := i
+		for j < len(line) && line[j] == ' ' {
+			j++
+		}
+		switch {
+		case j < len(line) && line[j] == '>':
+			i = j + 1
+		case j+1 < len(line) && strings.IndexByte("-*+", line[j]) >= 0 && line[j+1] == ' ':
+			i = j + 2
+		default:
+			k := j
+			for k < len(line) && line[k] >= '0' && line[k] <= '9' {
+				k++
+			}
+			if k > j && k+1 < len(line) && (line[k] == '.' || line[k] == ')') && line[k+1] == ' ' {
+				i = k + 2
+				continue
+			}
+			return i
+		}
+	}
 }

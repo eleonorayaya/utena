@@ -83,3 +83,35 @@ func TestHighlightedMarkdownGolden(t *testing.T) {
 	r, _ := openIn(t, tuitest.Theme(), 80, 40, "doc.md", tuitest.Version{Name: "doc.md", Body: highlighted})
 	tuitest.Golden(t, "highlight", &tuitest.Host{Theme: tuitest.Theme(), Draw: func(*theme.Theme) string { return r.page.View() }})
 }
+
+func TestMarkdownStyleFollowsTheThemeRoles(t *testing.T) {
+	for name, th := range map[string]*theme.Theme{
+		"light": theme.New(config.Theme{}, false, false),
+		"dark":  theme.New(config.Theme{}, true, false),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := shown(t, th, "# Title\n\n## Sub\n\nbody text with a [link](https://example.com).\n")
+			for _, role := range []theme.Role{theme.RoleHeading, theme.RoleLink, theme.RoleText} {
+				assert.Contains(t, got, sgr(th, role), "role %s", role)
+			}
+			assert.NotContains(t, got, "48;", "no heading block")
+			assert.NotContains(t, got, "38;5;", "no built-in 256-colour")
+		})
+	}
+}
+
+func TestFencesInListsAndQuotesHighlight(t *testing.T) {
+	th := theme.New(config.Theme{}, false, false)
+	for name, body := range map[string]string{
+		"braces":   "```{.go}\npackage main\n```\n",
+		"list":     "- item\n\n  ```go\n  package main\n  ```\n",
+		"quote":    "> ```go\n> package main\n> ```\n",
+		"numbered": "1. item\n\n   ```go\n   package main\n   ```\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Contains(t, shown(t, th, body), sgr(th, theme.RoleMark))
+		})
+	}
+	got := shown(t, th, "- item\n\n  ```\n  package main\n  ```\n")
+	assert.NotContains(t, got, sgr(th, theme.RoleMark))
+}
