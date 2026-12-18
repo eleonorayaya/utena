@@ -203,6 +203,9 @@ func (p *Page) approval(task api.WorkItem) string {
 	if task.Acceptance != "" {
 		out = append(out, "", muted.Render("Acceptance"), ansi.Wrap(task.Acceptance, p.width, ""))
 	}
+	if p.form != nil { // a and s type into the field
+		return strings.Join(out, "\n")
+	}
 	row := t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+p.keys.Approve.Help().Key+"  Approve ") +
 		t.Fg(theme.RoleTextSecondary).Render("   "+p.keys.SendBack.Help().Key+"  Send back")
 	return strings.Join(append(out, "", layout.Fit(row, p.width)), "\n")

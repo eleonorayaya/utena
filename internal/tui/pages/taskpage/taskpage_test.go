@@ -185,9 +185,16 @@ func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t
 	}
 }
 
-func TestTheApprovalBlockLeadsWhileNoFormIsOpen(t *testing.T) {
+func TestTheApprovalBlockLeadsWhileNoFormIsOpenAndHasTheKeysOnlyThen(t *testing.T) {
 	got, _ := text(t, "t5")
 	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval"), got)
+	assert.Contains(t, got, "a  Approve")
+	assert.Contains(t, got, "s  Send back")
+
+	got, _ = text(t, "t5", tuitest.Key('s'))
+	assert.Contains(t, got, "Waiting for your approval")
+	assert.NotContains(t, got, "a  Approve")
+	assert.NotContains(t, got, "s  Send back")
 }
 
 func TestSDoesNothingOnOtherTasks(t *testing.T) {
