@@ -1,32 +1,21 @@
-// Package form is an inline form of one field: a title line, a one-line textinput or a multi-line textarea,
-// and an error line when the value is refused. A page holds a *Model while the form is open, sends it every
-// message and reads the result from the Submitted or Cancelled message that Update returns as a command.
+// Package form is an inline form: one or more fields, focus moving between them, and the keys that send or
+// close it. A page holds a *Model while the form is open, sends it every message and reads the result from the
+// Submitted or Cancelled message that Update returns as a command.
 package form
 
 import (
 	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/textarea"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
-	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// Options says what the form asks for.
-type Options struct {
-	Tag       any                // comes back in Submitted and Cancelled, so a page can host several forms
-	Title     string             // the line above the field
-	Initial   string             // the text the field starts with
-	Multiline bool               // a textarea, sent with ctrl+s; otherwise a textinput, sent with enter
-	Validate  func(string) error // refuses a value: its error is shown and the form stays open; nil accepts all
-}
-
-// Submitted is the message of a form that was sent.
+// Submitted is the message of a form that was sent: the value of each field by its name.
 type Submitted struct {
-	Tag   any
-	Value string
+	Tag    any
+	Values map[string]string
 }
 
 // Cancelled is the message of a form that was closed with esc.
@@ -34,95 +23,102 @@ type Cancelled struct{ Tag any }
 
 // Model is the form.
 type Model struct {
-	opts   Options
-	t      *theme.Theme
-	one    textinput.Model
-	many   textarea.Model
-	err    error
-	submit key.Binding
-	cancel key.Binding
+	tag    any
+	fields []*field.Model
+	focus  int
 }
 
-// New is a form with its field focused.
-func New(t *theme.Theme, o Options) *Model {
-	m := &Model{opts: o, t: t, cancel: keymap.Bind("esc", "cancel", "esc")}
-	text := t.Fg(theme.RoleText)
-	prompt := t.Fg(theme.RoleBrand)
-	hint := t.Fg(theme.RoleTextFaint)
-	if o.Multiline {
-		m.submit = keymap.Bind("ctrl+s", "send", "ctrl+s")
-		m.many = textarea.New()
-		m.many.ShowLineNumbers = false
-		m.many.Prompt = "▌ "
-		m.many.SetHeight(4)
-		m.many.SetStyles(textarea.Styles{
-			Focused: textarea.StyleState{Text: text, Prompt: prompt, Placeholder: hint},
-			Cursor:  textarea.CursorStyle{Color: t.Color(theme.RoleCursor), Shape: tea.CursorBlock},
-		})
-		m.many.SetValue(o.Initial)
-		m.many.Focus()
-		return m
-	}
-	m.submit = keymap.Bind("enter", "send", "enter")
-	m.one = textinput.New()
-	m.one.Prompt = "▌ "
-	m.one.SetStyles(textinput.Styles{
-		Focused: textinput.StyleState{Text: text, Prompt: prompt, Placeholder: hint},
-		Cursor:  textinput.CursorStyle{Color: t.Color(theme.RoleCursor), Shape: tea.CursorBlock},
-	})
-	m.one.SetValue(o.Initial)
-	m.one.Focus()
-	return m
+// New is a form of the fields, the first one focused. Tag comes back in Submitted and Cancelled, so a page can
+// host several forms.
+func New(tag any, fields ...*field.Model) *Model {
+	fields[0].Focus()
+	return &Model{tag: tag, fields: fields}
 }
 
-// value is what the field holds.
-func (m *Model) value() string {
-	if m.opts.Multiline {
-		return m.many.Value()
-	}
-	return m.one.Value()
-}
-
-// Update takes every message, not only keys, so a paste reaches the field. The submit key sends the value if
-// Validate accepts it, esc cancels; the command it returns carries the result, or is what the field wants run.
+// Update takes every message, not only keys, so a paste reaches the focused field. A tea.WindowSizeMsg sizes
+// the fields. Tab and shift+tab move the focus; the send key sends the values if every field accepts its own;
+// esc cancels. The command it returns carries the result, or is what the field wants run.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
-	if k, ok := msg.(tea.KeyPressMsg); ok {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		for _, f := range m.fields {
+			f.SetWidth(msg.Width)
+		}
+		return nil
+	case tea.KeyPressMsg:
 		switch {
-		case key.Matches(k, m.cancel):
-			return func() tea.Msg { return Cancelled{m.opts.Tag} }
-		case key.Matches(k, m.submit):
-			v := m.value()
-			if m.opts.Validate != nil {
-				if m.err = m.opts.Validate(v); m.err != nil {
-					return nil
-				}
-			}
-			return func() tea.Msg { return Submitted{m.opts.Tag, v} }
+		case key.Matches(msg, cancel):
+			return func() tea.Msg { return Cancelled{m.tag} }
+		case key.Matches(msg, next):
+			m.move(1)
+			return nil
+		case key.Matches(msg, prev):
+			m.move(-1)
+			return nil
+		case key.Matches(msg, m.send()):
+			return m.submit()
 		}
 	}
-	var cmd tea.Cmd
-	if m.opts.Multiline {
-		m.many, cmd = m.many.Update(msg)
-	} else {
-		m.one, cmd = m.one.Update(msg)
-	}
-	return cmd
+	return m.fields[m.focus].Update(msg)
 }
 
-// View is the title, the field and, if the last send was refused, the reason.
+func (m *Model) move(by int) {
+	m.fields[m.focus].Blur()
+	m.focus = (m.focus + by + len(m.fields)) % len(m.fields)
+	m.fields[m.focus].Focus()
+}
+
+// submit checks every field so each shows its own reason, focuses the first that refuses, and sends the values
+// if none did.
+func (m *Model) submit() tea.Cmd {
+	refused := -1
+	for i, f := range m.fields {
+		if !f.Check() && refused < 0 {
+			refused = i
+		}
+	}
+	if refused >= 0 {
+		m.fields[m.focus].Blur()
+		m.focus = refused
+		m.fields[m.focus].Focus()
+		return nil
+	}
+	values := make(map[string]string, len(m.fields))
+	for _, f := range m.fields {
+		values[f.Name()] = f.Value()
+	}
+	return func() tea.Msg { return Submitted{m.tag, values} }
+}
+
+// View is the fields one under the other.
 func (m *Model) View() string {
-	field := m.one.View()
-	if m.opts.Multiline {
-		field = m.many.View()
+	views := make([]string, len(m.fields))
+	for i, f := range m.fields {
+		views[i] = f.View()
 	}
-	lines := []string{m.t.Fg(theme.RoleTextSecondary).Render(m.opts.Title), field}
-	if m.err != nil {
-		lines = append(lines, m.t.Fg(theme.RoleError).Render(m.err.Error()))
+	return lipgloss.JoinVertical(lipgloss.Left, views...)
+}
+
+var (
+	cancel = keymap.Bind("esc", "cancel", "esc")
+	next   = keymap.Bind("tab", "next field", "tab")
+	prev   = keymap.Bind("shift+tab", "previous field", "shift+tab")
+)
+
+// send is enter while the focused field is one line, and ctrl+s otherwise.
+func (m *Model) send() key.Binding {
+	if m.fields[m.focus].Multiline() {
+		return keymap.Bind("ctrl+s", "send", "ctrl+s")
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+	return keymap.Bind("enter", "send", "enter", "ctrl+s")
 }
 
 // Keys are the keys of the form, for the key bar.
 func (m *Model) Keys() keymap.KeyMap {
-	return keymap.PageKeys{Short: []key.Binding{m.submit, m.cancel}, Full: [][]key.Binding{{m.submit, m.cancel}}}
+	short := []key.Binding{m.send()}
+	if len(m.fields) > 1 {
+		short = append(short, next)
+	}
+	short = append(short, cancel)
+	return keymap.PageKeys{Short: short, Full: [][]key.Binding{short}}
 }
