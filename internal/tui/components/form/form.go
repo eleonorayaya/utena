@@ -1,0 +1,131 @@
+// Package form is an inline form: one or more fields, focus moving between them, and the keys that send or
+// close it. A page holds a *Model while the form is open, sends it every message and reads the result from the
+// Submitted or Cancelled message that Update returns as a command.
+package form
+
+import (
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
+)
+
+// Submitted is the message of a form that was sent: the value of each field by its name.
+type Submitted struct {
+	Tag    any
+	Values map[string]string
+}
+
+// Cancelled is the message of a form that was closed with esc.
+type Cancelled struct{ Tag any }
+
+// Model is the form.
+type Model struct {
+	tag    any
+	fields []field.Field
+	focus  int
+	done   bool
+}
+
+// New is a form of the fields, the first one focused. Tag comes back in Submitted and Cancelled, so a page can
+// host several forms.
+func New(tag any, fields ...field.Field) *Model {
+	fields[0].Focus()
+	return &Model{tag: tag, fields: fields}
+}
+
+// Update takes every message, not only keys, so a paste reaches the focused field. A tea.WindowSizeMsg sizes
+// the fields. Tab and shift+tab move the focus; the send key sends the values if every field accepts its own;
+// esc cancels. The command it returns carries the result, or is what the field wants run.
+func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		for _, f := range m.fields {
+			f.SetWidth(msg.Width)
+		}
+		return nil
+	case tea.KeyPressMsg:
+		switch {
+		case key.Matches(msg, cancel):
+			m.done = true
+			return func() tea.Msg { return Cancelled{m.tag} }
+		case key.Matches(msg, next):
+			m.move(1)
+			return nil
+		case key.Matches(msg, prev):
+			m.move(-1)
+			return nil
+		case key.Matches(msg, m.send()):
+			return m.submit()
+		}
+	}
+	return m.fields[m.focus].Update(msg)
+}
+
+func (m *Model) move(by int) {
+	m.fields[m.focus].Blur()
+	m.focus = (m.focus + by + len(m.fields)) % len(m.fields)
+	m.fields[m.focus].Focus()
+}
+
+// submit checks every field so each shows its own reason, focuses the first that refuses, and sends the values
+// if none did.
+func (m *Model) submit() tea.Cmd {
+	refused := -1
+	for i, f := range m.fields {
+		if !f.Check() && refused < 0 {
+			refused = i
+		}
+	}
+	if refused >= 0 {
+		m.fields[m.focus].Blur()
+		m.focus = refused
+		m.fields[m.focus].Focus()
+		return nil
+	}
+	values := make(map[string]string, len(m.fields))
+	for _, f := range m.fields {
+		values[f.Name()] = f.Value()
+	}
+	m.done = true
+	return func() tea.Msg { return Submitted{m.tag, values} }
+}
+
+// Focused is whether the form takes the keys: true from New until it sends or cancels, and false on a nil
+// form, so a page can ask it without checking whether one is open.
+func (m *Model) Focused() bool { return m != nil && !m.done }
+
+// View is the fields one under the other.
+func (m *Model) View() string {
+	views := make([]string, len(m.fields))
+	for i, f := range m.fields {
+		views[i] = f.View()
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, views...)
+}
+
+var (
+	cancel = keymap.Bind("esc", "cancel", "esc")
+	next   = keymap.Bind("tab", "next field", "tab")
+	prev   = keymap.Bind("shift+tab", "previous field", "shift+tab")
+)
+
+// send is enter while the focused field is one line, and ctrl+s otherwise.
+func (m *Model) send() key.Binding {
+	if !m.fields[m.focus].EnterSends() {
+		return keymap.Bind("ctrl+s", "send", "ctrl+s")
+	}
+	return keymap.Bind("enter", "send", "enter", "ctrl+s")
+}
+
+// Keys are the keys of the form, for the key bar.
+func (m *Model) Keys() keymap.KeyMap {
+	short := []key.Binding{m.send()}
+	if len(m.fields) > 1 {
+		short = append(short, next)
+	}
+	short = append(short, cancel)
+	return keymap.PageKeys{Short: short, Full: [][]key.Binding{short}}
+}

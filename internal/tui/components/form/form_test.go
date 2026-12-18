@@ -1,0 +1,151 @@
+package form_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+func enter() tea.Msg   { return tea.KeyPressMsg{Code: tea.KeyEnter} }
+func ctrlS() tea.Msg   { return tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl} }
+func tab() tea.Msg     { return tea.KeyPressMsg{Code: tea.KeyTab} }
+func backTab() tea.Msg { return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift} }
+func escape() tea.Msg  { return tuitest.Key(tea.KeyEscape) }
+
+func text(name string, o field.Options) field.Field {
+	o.Name = name
+	return field.NewInput(tuitest.PlainTheme(), o)
+}
+
+func area(name string) field.Field {
+	return field.NewArea(tuitest.PlainTheme(), field.Options{Name: name})
+}
+
+func typed(s string) []tea.Msg {
+	var msgs []tea.Msg
+	for _, r := range s {
+		msgs = append(msgs, tuitest.Key(r))
+	}
+	return msgs
+}
+
+// send sends the messages to the form and returns what the last one asked for.
+func send(f *form.Model, msgs ...tea.Msg) tea.Msg {
+	var cmd tea.Cmd
+	for _, m := range msgs {
+		cmd = f.Update(m)
+	}
+	if cmd == nil {
+		return nil
+	}
+	return cmd()
+}
+
+func TestEnterSendsTheValuesByFieldNameWithTheTag(t *testing.T) {
+	f := form.New("t1", text("reason", field.Options{Initial: "ab"}))
+	got := send(f, append(typed("c"), enter())...)
+	assert.Equal(t, form.Submitted{Tag: "t1", Values: map[string]string{"reason": "abc"}}, got)
+}
+
+func TestEscCancelsWithTheTag(t *testing.T) {
+	assert.Equal(t, form.Cancelled{Tag: "t1"}, send(form.New("t1", text("a", field.Options{})), escape()))
+}
+
+func TestTabMovesFocusBetweenFieldsAndShiftTabBack(t *testing.T) {
+	f := form.New("t", text("a", field.Options{}), area("b"), text("c", field.Options{}))
+	send(f, typed("1")...)
+	send(f, tab())
+	send(f, typed("2")...)
+	send(f, tab(), tab()) // past the last field: round to the first
+	send(f, typed("3")...)
+	send(f, backTab()) // the first field back to the last
+	send(f, typed("4")...)
+	got := send(f, ctrlS())
+	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "13", "b": "2", "c": "4"}}, got)
+	send(f, backTab())
+	send(f, typed("5")...)
+	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "13", "b": "25", "c": "4"}}, send(f, ctrlS()))
+}
+
+func TestEnterIsANewlineInAMultilineFieldAndCtrlSSends(t *testing.T) {
+	f := form.New("t", area("a"))
+	assert.Nil(t, send(f, append(typed("a"), enter())...))
+	got := send(f, append(typed("b"), ctrlS())...)
+	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "a\nb"}}, got)
+}
+
+func TestAFormWithARefusedFieldStaysOpenAndFocusesTheFirstRefused(t *testing.T) {
+	refuse := func(v string) error {
+		if v == "" {
+			return errors.New("needed")
+		}
+		return nil
+	}
+	f := form.New("t", text("a", field.Options{Initial: "x"}), text("b", field.Options{Validate: refuse}), text("c", field.Options{Validate: refuse}))
+	assert.Nil(t, send(f, enter()))
+	assert.Equal(t, 2, strings.Count(ansi.Strip(f.View()), "needed"), "each refused field shows its reason")
+	got := send(f, append(typed("y"), tab(), enter())...)
+	assert.Nil(t, got, "c is still empty")
+	got = send(f, append(typed("z"), enter())...)
+	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "x", "b": "y", "c": "z"}}, got)
+}
+
+func TestAPasteReachesTheFocusedField(t *testing.T) {
+	f := form.New("t", text("a", field.Options{}))
+	f.Update(tea.PasteMsg{Content: "pasted"})
+	assert.Contains(t, ansi.Strip(f.View()), "pasted")
+}
+
+func TestTheSizeSetsTheWidthOfEveryField(t *testing.T) {
+	f := form.New("t", text("a", field.Options{}), text("b", field.Options{}))
+	f.Update(tea.WindowSizeMsg{Width: 20, Height: 10})
+	send(f, typed(strings.Repeat("x", 100))...)
+	send(f, tab())
+	send(f, typed(strings.Repeat("y", 100))...)
+	for _, line := range strings.Split(ansi.Strip(f.View()), "\n") {
+		assert.LessOrEqual(t, ansi.StringWidth(line), 20)
+	}
+}
+
+func TestKeysAreSendTabAndCancel(t *testing.T) {
+	keys := func(f *form.Model) (out []string) {
+		for _, b := range f.Keys().ShortHelp() {
+			out = append(out, b.Help().Key)
+		}
+		return out
+	}
+	one := form.New("t", text("a", field.Options{}))
+	many := form.New("t", area("a"), text("b", field.Options{}))
+	assert.Equal(t, []string{"enter", "esc"}, keys(one))
+	assert.Equal(t, []string{"ctrl+s", "tab", "esc"}, keys(many))
+	send(many, tab())
+	assert.Equal(t, []string{"enter", "tab", "esc"}, keys(many))
+}
+
+func TestAFormIsFocusedUntilItSendsOrCancels(t *testing.T) {
+	var none *form.Model
+	assert.False(t, none.Focused())
+
+	f := form.New("t", text("a", field.Options{}))
+	assert.True(t, f.Focused())
+	send(f, typed("x")...)
+	assert.True(t, f.Focused())
+	send(f, enter())
+	assert.False(t, f.Focused())
+
+	g := form.New("t", text("a", field.Options{}))
+	send(g, escape())
+	assert.False(t, g.Focused())
+
+	h := form.New("t", text("a", field.Options{Validate: func(string) error { return errors.New("no") }}))
+	send(h, enter())
+	assert.True(t, h.Focused(), "a refused send leaves the form open")
+}
