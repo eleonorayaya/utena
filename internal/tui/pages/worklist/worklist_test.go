@@ -2,7 +2,6 @@ package worklist_test
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,56 +122,20 @@ func TestLoadingEmptyAndFailedAreShownPlainly(t *testing.T) {
 	assert.Equal(t, "Could not read the work list: down", got)
 }
 
-// frameWith runs the work list in the frame on a fake server whose items belong to the projects.
-func frameWith(t *testing.T, fake *tuitest.FakeWork) *teatest.TestModel {
-	t.Helper()
+func TestNOpensTheNewGoalDialogAndCreatedSelectsTheNewGoal(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "g2", Type: "goal", Status: "open", Title: "Second goal"},
+	}})
 	root := func(w *work.Store, th *theme.Theme) common.Page { return worklist.New(w, th) }
-	tm := teatest.NewTestModel(t, tui.New(tui.Options{Root: root, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 30))
+	m := tui.New(tui.Options{Root: root, Work: fake, NoColor: true})
+	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First goal"))
-	return tm
-}
-
-func projectItems(first, second string) api.WorkListResponse {
-	return api.WorkListResponse{Items: []api.WorkItem{
-		{ID: "g1", Type: "goal", Status: "open", Title: "First goal", Projects: []string{first}},
-		{ID: "g2", Type: "goal", Status: "open", Title: "Second goal", Projects: []string{second}},
-	}}
-}
-
-func typeText(tm *teatest.TestModel, s string) {
-	for _, r := range s {
-		tm.Send(tuitest.Key(r))
-	}
-}
-
-func TestNOpensTheDialogOverTheListAndEnterCreatesTheGoalInTheSelectedItemsProject(t *testing.T) {
-	fake := tuitest.NewFakeWork(projectItems("ut", "ut"))
-	tm := frameWith(t, fake)
 	tm.Send(tuitest.Key('N'))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New goal"))
-	typeText(tm, "Ship it")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Eventually(t, func() bool {
-		c := fake.Calls()
-		return slices.Contains(c, "new Ship it") && c[len(c)-1] == "list"
-	}, 2*time.Second, 10*time.Millisecond)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEscape})
+	tm.Send(work.Created{ID: "g2"})
 	tm.Send(tea.QuitMsg{})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
-}
-
-func TestAnEmptyTitleIsRefusedInTheDialogAndNothingIsCreated(t *testing.T) {
-	fake := tuitest.NewFakeWork(projectItems("ut", "ut"))
-	tm := frameWith(t, fake)
-	tm.Send(tuitest.Key('N'))
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New goal"))
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("a title is needed"))
-	assert.NotContains(t, strings.Join(fake.Calls(), ","), "new")
-}
-
-func TestTheDialogOffersTheKnownProjectsAsAChoiceStartingOnTheSelectedItemsWhenThereAreSeveral(t *testing.T) {
-	fake := tuitest.NewFakeWork(projectItems("ut", "other"))
-	tm := frameWith(t, fake)
-	tm.Send(tuitest.Key('N'))
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◂ ut ▸"))
+	assert.Contains(t, ansi.Strip(m.View().Content), "▸ Second goal")
 }
