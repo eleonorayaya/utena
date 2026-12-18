@@ -244,10 +244,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, false
 	}
 	switch {
-	case key.Matches(msg, m.keys.Retry) && m.work.Err() != nil:
-		var cmd tea.Cmd
-		*m.work, cmd = m.work.Refresh()
-		return cmd, true
+	case key.Matches(msg, m.keys.Retry) && m.stores.Err() != nil:
+		return m.stores.Retry(), true
 	case key.Matches(msg, m.keys.Help):
 		m.openHelp()
 		return nil, true
@@ -265,13 +263,22 @@ func (m *Model) openHelp() {
 
 // offline is the key bar's status: "offline · updated HH:MM" while the server cannot be reached, else nothing.
 func (m *Model) offline() string {
-	if !m.work.Offline() {
+	if !m.stores.Offline() {
 		return ""
 	}
-	if at := m.work.Refreshed(); !at.IsZero() {
+	if at := m.stores.Updated(); !at.IsZero() {
 		return "offline · updated " + at.Format("15:04")
 	}
 	return "offline"
+}
+
+// failure is the error line's text: the first fetch error, unless the server is unreachable, which the key bar
+// shows.
+func (m *Model) failure() string {
+	if err := m.stores.Err(); err != nil && !m.stores.Offline() {
+		return err.Error()
+	}
+	return ""
 }
 
 // View draws header, body and key bar in the centred column.
@@ -296,7 +303,7 @@ func (m *Model) render() string {
 		body = m.page().View()
 		keys = m.keybar.View(m.theme, m.offline(), m.page().Keys(), m.keys)
 	}
-	out := []string{head, m.errline.View(m.theme, *m.work), fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
+	out := []string{head, m.errline.View(m.theme, m.failure()), fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {
 		out = []string{head}
 	}

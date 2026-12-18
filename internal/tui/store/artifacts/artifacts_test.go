@@ -52,3 +52,28 @@ func TestAFailedReadIsKeptAndReadAgain(t *testing.T) {
 	_, cmd = s.Read("t1", "plan.md", 9)
 	assert.NotNil(t, cmd)
 }
+
+func TestAFailedCallIsTheFetchErrorUntilNothingIsFailedAndRetryAsksOnlyAgainForTheFailedOnes(t *testing.T) {
+	f := fake()
+	s, bad := artifacts.New(f).Read("t1", "plan.md", 9)
+	s, _ = s.Update(bad())
+	assert.Error(t, s.Fetch().Err())
+
+	s, cmd := s.List("t1")
+	s, _ = s.Update(cmd())
+	assert.Error(t, s.Fetch().Err(), "a good call does not clear the error of a failed one")
+	assert.True(t, s.Fetch().At().IsZero())
+
+	s, retry := s.Retry()
+	require.NotNil(t, retry)
+	s, _ = s.Update(retry())
+	assert.Equal(t, []string{"read t1 plan.md 9", "list t1", "read t1 plan.md 9"}, f.Calls(), "the list is not read again")
+	assert.Error(t, s.Fetch().Err(), "the version still does not exist")
+}
+
+func TestAGoodCallWithNothingFailedIsAGoodFetch(t *testing.T) {
+	s, cmd := artifacts.New(fake()).List("t1")
+	s, _ = s.Update(cmd())
+	assert.NoError(t, s.Fetch().Err())
+	assert.False(t, s.Fetch().At().IsZero())
+}

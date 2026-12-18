@@ -456,7 +456,7 @@ func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *test
 	ls := strings.Split(ansi.Strip(final.render()), "\n")
 	assert.Equal(t, "Could not approve ut-1: refused", strings.TrimSpace(ls[len(ls)-2]))
 	assert.Contains(t, ls[0], "◆ 1 need you")
-	assert.NoError(t, final.stores.Work.Err(), "the refresh error is untouched")
+	assert.NoError(t, final.stores.Err(), "the refresh error is untouched")
 }
 
 func TestSendBackMsgSendsThroughTheServerAndARefusalIsAToast(t *testing.T) {
@@ -489,7 +489,7 @@ func TestAFailedApproveIsAToastAndLeavesTheErrorLineAlone(t *testing.T) {
 	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
 	_, _ = m.Update(work.Approved{ID: "ut-1", Err: errors.New("refused")})
 	assert.Equal(t, "", strings.TrimSpace(lines(m)[1]))
-	assert.NoError(t, m.work.Err())
+	assert.NoError(t, m.stores.Err())
 }
 
 func TestOfflineShowsAtTheRightOfTheKeyBarWithTheLastUpdateAndKeepsTheData(t *testing.T) {
@@ -500,7 +500,7 @@ func TestOfflineShowsAtTheRightOfTheKeyBarWithTheLastUpdateAndKeepsTheData(t *te
 	ls := lines(m)
 	bar := ls[len(ls)-1]
 	assert.Contains(t, bar, "? more")
-	assert.True(t, strings.HasSuffix(strings.TrimSpace(bar), "offline · updated "+m.work.Refreshed().Format("15:04")), bar)
+	assert.True(t, strings.HasSuffix(strings.TrimSpace(bar), "offline · updated "+m.stores.Updated().Format("15:04")), bar)
 	assert.Equal(t, "", strings.TrimSpace(ls[1]), "offline is on the key bar, not the error line")
 	assert.Contains(t, ls[0], "◆ 3 need you", "the data stays")
 
