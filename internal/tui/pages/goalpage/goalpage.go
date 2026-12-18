@@ -36,6 +36,7 @@ type Page struct {
 	width  int
 	host   string
 	view   viewport.Model
+	last   string
 	follow bool
 	cardAt int
 	cardTo int
@@ -99,6 +100,12 @@ func (p *Page) Focused() bool { return false }
 func (p *Page) Init() tea.Cmd { return nil }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	_, cmd := p.update(msg)
+	p.layout()
+	return p, cmd
+}
+
+func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case work.Created:
 		p.sel = msg.ID
@@ -116,11 +123,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, p.keys.PageUp):
-			p.view.SetContent(p.body())
 			p.view.PageUp()
 			return p, nil
 		case key.Matches(msg, p.keys.PageDown):
-			p.view.SetContent(p.body())
 			p.view.PageDown()
 			return p, nil
 		}
@@ -162,10 +167,17 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
-func (p *Page) View() string {
+func (p *Page) View() string { return p.view.View() }
+
+func (p *Page) layout() {
 	p.view.SetContent(p.body())
-	if h := p.view.Height(); p.follow && h > 0 {
-		p.follow = false
+	_, tasks, _ := p.goal()
+	cur := ""
+	if len(tasks) > 0 {
+		cur = tasks[p.cursor(tasks)].ID
+	}
+	if h := p.view.Height(); (p.follow || cur != p.last) && h > 0 {
+		p.follow, p.last = false, cur
 		switch {
 		case p.cardAt < p.view.YOffset():
 			p.view.SetYOffset(p.cardAt)
@@ -173,7 +185,6 @@ func (p *Page) View() string {
 			p.view.SetYOffset(min(p.cardTo-h+1, p.cardAt))
 		}
 	}
-	return p.view.View()
 }
 
 func (p *Page) body() string {
