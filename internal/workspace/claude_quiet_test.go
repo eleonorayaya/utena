@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestClaudeScripts_RunClaudeQuietWithAnEmptyStrictMCPConfig(t *testing.T) {
+func TestClaudeScripts_RunClaudeQuietAndLeaveMCPToTheUser(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"launch", "resume"} {
 		t.Run(kind, func(t *testing.T) {
@@ -22,8 +22,8 @@ func TestClaudeScripts_RunClaudeQuietWithAnEmptyStrictMCPConfig(t *testing.T) {
 			assert.Equal(t, 0, e.run(script, args))
 
 			got := e.launched(1)
-			assert.True(t, got.strict)
-			assert.Equal(t, []string{`{"mcpServers":{}}`}, got.mcp)
+			assert.NotContains(t, e.claudeArgs(1), "--strict-mcp-config")
+			assert.NotContains(t, e.claudeArgs(1), "--mcp-config")
 			assert.Contains(t, got.rest, "--x", "arguments after -- still reach claude")
 			assert.Equal(t, starts, strings.Count(e.log(), "env 1 1 1\n"), "the env is set on every claude start, the fallback too")
 		})
@@ -38,5 +38,5 @@ func TestClaudeScripts_TheParkWakeStaysQuiet(t *testing.T) {
 	assert.Equal(t, 0, e.run(script, args))
 
 	assert.Equal(t, 2, strings.Count(e.log(), "env 1 1 1\n"))
-	assert.Contains(t, e.claudeArgs(2), "--strict-mcp-config")
+	assert.NotContains(t, e.claudeArgs(2), "--strict-mcp-config")
 }
