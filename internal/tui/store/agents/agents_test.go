@@ -57,6 +57,20 @@ func TestAFailedRefreshKeepsTheListAndTheNextOneClearsTheError(t *testing.T) {
 	assert.Equal(t, []agents.Agent{idle}, s.Items())
 }
 
+func TestAPartialListIsKeptWithTheErrorAndTheLastGoodTimeStays(t *testing.T) {
+	fake := tuitest.NewFakeAgents(idle, blocked)
+	s, cmd := agents.New(fake).Refresh()
+	s, _ = s.Update(cmd())
+	at := s.Refreshed()
+
+	fake.Set(errors.New("ws-b: rex down"), idle)
+	s, cmd = s.Refresh()
+	s, _ = s.Update(cmd())
+	assert.EqualError(t, s.Err(), "ws-b: rex down")
+	assert.Equal(t, []agents.Agent{idle}, s.Items(), "the workspaces that answered are shown")
+	assert.Equal(t, at, s.Refreshed())
+}
+
 func TestAnAnswerOlderThanTheOneAppliedIsDropped(t *testing.T) {
 	fake := tuitest.NewFakeAgents(idle, blocked)
 	s, first := agents.New(fake).Refresh()

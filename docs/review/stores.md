@@ -7,6 +7,6 @@
 - [ ] Methods return the store and a tea.Cmd; each call has one concrete result message; Update is a plain switch.
 - [ ] No marker interfaces, and no Verb or Target helpers.
 - [ ] No optimistic updates and no undo: an action shows in flight until the server confirms.
-- [ ] One API call per refresh.
+- [ ] One refresh is one call of the store's client. The client may read several sources for it, in parallel, and skips what is known to be stopped.
 - [ ] Request ordering is handled only where a test shows the race.
 - [ ] A store imports no other TUI package. It reaches the server through its own Client interface and its own client; only the work store and the fake import api, and the agents client also imports workspace, which reads agent state through Rex.

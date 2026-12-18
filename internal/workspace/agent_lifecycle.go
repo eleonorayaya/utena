@@ -9,10 +9,9 @@ import (
 )
 
 type AgentEntry struct {
-	Name  string
-	Kind  string
-	State string
-	// Question is what a blocked agent asks.
+	Name     string
+	Kind     string
+	State    string
 	Question string
 }
 

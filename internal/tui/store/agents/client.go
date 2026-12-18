@@ -3,30 +3,27 @@ package agents
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
-// Agent is one agent of a workspace as the TUI shows it.
 type Agent struct {
 	Workspace string
 	Name      string
 	Kind      string
-	// State is the Rex state of the agent's pane: running, idle, blocked, error, stuck, unknown or stopped.
-	State string
-	// Question is what a blocked agent asks; empty when it is not blocked.
-	Question string
+	State     string
+	Question  string
 }
 
-// Client is what the store needs from the server and Rex. NewClient is the real one; tests use tuitest.FakeAgents.
 type Client interface {
-	// List reads the agents of every running workspace.
 	List(ctx context.Context) ([]Agent, error)
 }
 
-// Lister reads one workspace's agents and their state through Rex, as utena agent ls does.
 type Lister interface {
+	List(ctx context.Context, host string) ([]workspace.Entry, error)
 	ListAgents(ctx context.Context, server, ws string) ([]workspace.AgentEntry, error)
 }
 
@@ -35,7 +32,6 @@ type real struct {
 	lister Lister
 }
 
-// NewClient is the Client that lists the server's workspaces and reads each one's agents through l.
 func NewClient(c *api.Client, l Lister) Client { return real{api: c, lister: l} }
 
 func (r real) List(ctx context.Context) ([]Agent, error) {
@@ -43,21 +39,37 @@ func (r real) List(ctx context.Context) ([]Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []Agent
-	var errs []error
-	for _, w := range workspaces {
-		entries, err := r.lister.ListAgents(ctx, w.Endpoint, w.Name)
-		var werr *workspace.Error
-		if errors.As(err, &werr) && werr.Code == workspace.ExitNoHost {
-			continue
+	states, err := r.lister.List(ctx, "")
+	errs := []error{}
+	if err != nil {
+		var hosts *workspace.HostsError
+		if !errors.As(err, &hosts) {
+			return nil, err
 		}
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		for _, e := range entries {
-			out = append(out, Agent{Workspace: w.Name, Name: e.Name, Kind: e.Kind, State: e.State, Question: e.Question})
-		}
+		errs = append(errs, err)
 	}
-	return out, errors.Join(errs...)
+	running := map[string]bool{}
+	for _, e := range states {
+		running[e.Name] = e.State == workspace.StateRunning
+	}
+
+	found := make([][]Agent, len(workspaces))
+	failed := make([]error, len(workspaces))
+	var wg sync.WaitGroup
+	for i, w := range workspaces {
+		if !running[w.Name] {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			entries, err := r.lister.ListAgents(ctx, w.Endpoint, w.Name)
+			failed[i] = err
+			for _, e := range entries {
+				found[i] = append(found[i], Agent{Workspace: w.Name, Name: e.Name, Kind: e.Kind, State: e.State, Question: e.Question})
+			}
+		}()
+	}
+	wg.Wait()
+	return slices.Concat(found...), errors.Join(append(errs, failed...)...)
 }
