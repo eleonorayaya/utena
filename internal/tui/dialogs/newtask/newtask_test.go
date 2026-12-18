@@ -97,9 +97,8 @@ func TestPickedTasksAreSentAsAfterAndNoneIsNoAfter(t *testing.T) {
 	down := tea.KeyPressMsg{Code: tea.KeyDown}
 	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	msgs := append(typed("x"), tab, space, down, down, space, space, space, enter)
-	o, cmd := feedWith(open, msgs...)
+	_, cmd := feedWith(open, msgs...)
 	assert.Contains(t, messages(cmd), work.CreateMsg{Req: api.NewWorkRequest{Title: "x", Parent: "g1", After: []string{"t1", "t3"}}})
-	_ = o
 	_, cmd = feedWith(open, append(typed("x"), enter)...)
 	assert.Contains(t, messages(cmd), work.CreateMsg{Req: api.NewWorkRequest{Title: "x", Parent: "g1"}})
 }

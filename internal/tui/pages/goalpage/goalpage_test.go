@@ -284,3 +284,34 @@ func TestACardShowsTheNamesOfItsTasksArtifactsInTheLinkColour(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(ansi.Strip(got), "plan.md"))
 	assert.Contains(t, got, th.Fg(theme.RoleLink).Render("▤ plan.md"))
 }
+
+func TestTOffersOnlyTheGoalsOpenTasksAsBlockedByAndSendsThePickedOnes(t *testing.T) {
+	its := append(items(), api.WorkItem{ID: "t5", Type: "task", Status: "closed", Title: "Done already", Parent: "g1"})
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: its}})
+	_, cmd := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Update(tuitest.Key('t'))
+	require.NotNil(t, cmd)
+	show, ok := cmd().(common.ShowMsg)
+	require.True(t, ok)
+	th := tuitest.PlainTheme()
+	o, _ := show.Overlay.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	for _, m := range []tea.Msg{tuitest.Key('x'), tea.KeyPressMsg{Code: tea.KeyTab}, tuitest.Key(' '), tea.KeyPressMsg{Code: tea.KeyDown}, tuitest.Key(' ')} {
+		o, _ = o.Update(m)
+	}
+	v := ansi.Strip(o.View(th))
+	assert.Contains(t, v, "Blocked by")
+	for _, title := range []string{"Build it", "Test it", "Ship it"} {
+		assert.Contains(t, v, title)
+	}
+	assert.NotContains(t, v, "Done already")
+	assert.NotContains(t, v, "Other goal's task")
+
+	_, cmd = o.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	var sent []tea.Msg
+	if b, ok := cmd().(tea.BatchMsg); ok {
+		for _, c := range b {
+			sent = append(sent, c())
+		}
+	}
+	assert.Contains(t, sent, work.CreateMsg{Req: api.NewWorkRequest{Title: "x", Parent: "g1", After: []string{"t1", "t2"}}})
+}
