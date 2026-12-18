@@ -528,6 +528,51 @@ func TestADescriptionIsCappedAtTwoLinesEndingInAnEllipsis(t *testing.T) {
 	assert.NotContains(t, got, "…")
 }
 
+func TestACardShowsTheLastSentBackReasonFromItsNotes(t *testing.T) {
+	a := task("a", "in_progress")
+	a.Notes = "Handed over.\nSent back by person:eleonora: first reason\nWorked on it.\nSent back by ws.reviewer: token cached: past session end."
+	got := strings.Join(draw(a), "\n")
+	assert.Contains(t, got, "↺ sent back: token cached: past session end.")
+	assert.NotContains(t, got, "first reason")
+	for _, notes := range []string{"", "Handed over.", "Sent back by someone", "I Sent back by x: no"} {
+		a.Notes = notes
+		assert.NotContains(t, strings.Join(draw(a), "\n"), "sent back", "notes %q", notes)
+	}
+}
+
+func TestASentBackReasonWrapsWithItsLabel(t *testing.T) {
+	a := task("a", "open")
+	a.Notes = "Sent back by ws.reviewer: " + strings.Repeat("word ", 20)
+	got := draw(a)
+	assert.Contains(t, got[1], "↺ sent back: word")
+	assert.Greater(t, len(got), 3)
+}
+
+func TestAClosedTaskShowsWhoApprovedItAndWhen(t *testing.T) {
+	at := time.Date(2026, 12, 11, 15, 4, 0, 0, time.Local)
+	a, b, c := task("a", "closed"), task("b", "closed"), task("c", "open")
+	a.CloseReason, a.ClosedAt = "approved by ws.reviewer", &at
+	b.CloseReason, b.ClosedAt = "approved by person:eleonora: looks right", &at
+	c.CloseReason = "approved by ws.reviewer"
+	assert.Contains(t, strings.Join(draw(a), "\n"), "approved by reviewer · Fri 11 Dec")
+	got := strings.Join(draw(b), "\n")
+	assert.Contains(t, got, "approved by you · Fri 11 Dec")
+	assert.NotContains(t, got, "looks right")
+	assert.NotContains(t, strings.Join(draw(c), "\n"), "approved by")
+	a.CloseReason = "wontfix"
+	assert.NotContains(t, strings.Join(draw(a), "\n"), "approved by")
+}
+
+func TestSentBackAndApproverLinesFollowTheMockupStyles(t *testing.T) {
+	th := tuitest.Theme()
+	at := time.Date(2026, 12, 11, 15, 4, 0, 0, time.Local)
+	a := task("a", "closed")
+	a.Notes, a.CloseReason, a.ClosedAt = "Sent back by ws.reviewer: cached.", "approved by ws.reviewer", &at
+	out := graph.Draw(th, []api.WorkItem{a}, "", 80, never)
+	assert.Contains(t, out, th.Fg(theme.RoleSentBack).Render("↺ sent back:")+th.Fg(theme.RoleTextSecondary).Render(" cached."))
+	assert.Contains(t, out, th.Fg(theme.RoleTextMuted).Render("approved by reviewer · Fri 11 Dec"))
+}
+
 func TestACardHasTwoBlankLinesBeforeTheNextOne(t *testing.T) {
 	got := draw(task("a", "open"), task("b", "open"))
 	blank := 0

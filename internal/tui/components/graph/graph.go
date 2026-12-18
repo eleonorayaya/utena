@@ -14,6 +14,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	"github.com/eleonorayaya/utena/internal/tui/format"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -361,6 +362,44 @@ func capLines(style interface{ Render(...string) string }, lines []string, n int
 	return append(slices.Clone(lines[:n-1]), style.Render(last+"…"))
 }
 
+// sentBack is the reason of the last "Sent back by WHO: REASON" note, the note that utena's send-back adds
+// (internal/work/approval.go, SendBack), one per line of the item's notes.
+func sentBack(notes string) string {
+	for _, l := range slices.Backward(api.NoteLines(notes)) {
+		if rest, ok := strings.CutPrefix(l, "Sent back by "); ok {
+			if _, reason, ok := strings.Cut(rest, ": "); ok {
+				return strings.TrimSpace(reason)
+			}
+		}
+	}
+	return ""
+}
+
+// approval is the approver line of a closed task: the close reason "approved by WHO[: TEXT]" that utena's approve sets
+// (internal/work/approval.go, Approve) and the time it closed. An agent approver is shown by its role and the person
+// as "you".
+func approval(t api.WorkItem, now time.Time) string {
+	rest, ok := strings.CutPrefix(t.CloseReason, "approved by ")
+	if t.Status != closed || !ok {
+		return ""
+	}
+	who, _, _ := strings.Cut(rest, ": ")
+	who = strings.TrimSpace(who)
+	if who == "" {
+		return ""
+	}
+	if strings.Contains(who, ".") {
+		who = role(who)
+	} else {
+		who = "you"
+	}
+	out := "approved by " + who
+	if t.ClosedAt != nil {
+		out += " · " + format.SinceText(*t.ClosedAt, now)
+	}
+	return out
+}
+
 func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 	switch {
 	case t.Status == closed:
@@ -440,8 +479,14 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			below = append(below, []span{{"blocked by ", muted}, {blocked, normal}, {"   unblocks ", muted}, {next, normal}})
 		}
 		card = append(card, desc...)
+		if reason := sentBack(t.Notes); reason != "" {
+			card = append(card, wrapSpans([]span{{"↺ sent back:", th.Fg(theme.RoleSentBack)}, {" " + reason, th.Fg(theme.RoleTextSecondary)}}, text)...)
+		}
 		for _, b := range below {
 			card = append(card, wrapSpans(b, text)...)
+		}
+		if a := approval(t, time.Now()); a != "" {
+			card = append(card, wrapSpans([]span{{a, muted}}, text)...)
 		}
 		for j, text := range card {
 			c := row{cells: r.plain(2 * i), bar: isSel, text: text}
