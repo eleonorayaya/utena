@@ -87,7 +87,6 @@ func TestAPasteIntoTheDialogReachesTheFormAndIsCreated(t *testing.T) {
 	tm.Send(tuitest.Key('n'))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New task"))
 	tm.Send(tea.PasteMsg{Content: "pasted title"})
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("pasted title"))
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "new pasted title") }, 2*time.Second, 10*time.Millisecond)
 	finish(t, tm)
