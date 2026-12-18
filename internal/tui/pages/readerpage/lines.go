@@ -1,0 +1,286 @@
+package readerpage
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/commentdlg"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
+
+// wideWidth is the width from which threads sit beside their lines; narrower, they sit under them.
+const wideWidth = 90
+
+func (p *Page) ref() comments.Ref {
+	return comments.Ref{Item: p.item, Name: p.name, Version: p.version}
+}
+
+func (p *Page) threads() []api.Comment { return p.cmts.Of(p.ref()).Data }
+
+// source is the lines of the version on the page, counted as the server counts them; false while the version is
+// not loaded, is not text or has no lines.
+func (p *Page) source() ([]string, bool) {
+	if p.version == 0 {
+		return nil, false
+	}
+	e := p.art.Body(p.item, p.name, p.version)
+	if !e.Loaded || e.Err != nil || !utf8.Valid(e.Data) || len(e.Data) == 0 {
+		return nil, false
+	}
+	return strings.Split(strings.TrimSuffix(string(e.Data), "\n"), "\n"), true
+}
+
+// place is the lines a thread covers in the version on the page; false when it has none there, which is
+// when it is outdated.
+func (p *Page) place(c api.Comment) (from, to int, ok bool) {
+	switch {
+	case c.Version == p.version:
+		return c.LineFrom, c.LineTo, true
+	case c.CurVersion == p.version && c.CurFrom != nil && c.CurTo != nil:
+		return *c.CurFrom, *c.CurTo, true
+	}
+	return 0, 0, false
+}
+
+// selection is the lines from the anchor to the cursor, or the cursor's line alone.
+func (p *Page) selection() (lo, hi int) {
+	if p.anchor == 0 {
+		return p.cur, p.cur
+	}
+	return min(p.anchor, p.cur), max(p.anchor, p.cur)
+}
+
+// loose are the threads with no lines in the version on the page, which has n lines: the outdated ones. They
+// follow the source lines as further positions of the cursor.
+func (p *Page) loose(n int) []api.Comment {
+	var out []api.Comment
+	for _, c := range p.threads() {
+		if from, to, ok := p.place(c); !ok || from < 1 || to > n {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// draftAtCursor is the draft whose lines hold the cursor, or the outdated draft the cursor is on.
+func (p *Page) draftAtCursor(n int) (api.Comment, bool) {
+	if p.cur > n {
+		if l := p.loose(n); p.cur-n <= len(l) && !l[p.cur-n-1].Sent {
+			return l[p.cur-n-1], true
+		}
+		return api.Comment{}, false
+	}
+	for _, c := range p.threads() {
+		if from, to, ok := p.place(c); ok && !c.Sent && from <= p.cur && p.cur <= to {
+			return c, true
+		}
+	}
+	return api.Comment{}, false
+}
+
+// linesView draws the source with a gutter, and the threads beside their lines when the page is wide and under
+// them when it is not; threads with no lines in this version come last.
+func (p *Page) linesView(src []string) string {
+	t := p.theme
+	wide := p.width >= wideWidth
+	numW := len(strconv.Itoa(len(src)))
+	leftW, rightW := p.width, p.width-numW-3
+	if wide {
+		leftW = p.width * 3 / 5
+		rightW = p.width - leftW - 1
+	}
+	textW := max(leftW-numW-3, 1)
+	at := map[int][]string{}
+	loose := p.loose(len(src))
+	for _, c := range p.threads() {
+		from, to, ok := p.place(c)
+		if !ok || from < 1 || to > len(src) {
+			continue
+		}
+		line := to
+		if wide {
+			line = from
+		}
+		at[line] = append(at[line], p.thread(c, max(rightW, 1))...)
+	}
+	lo, hi := p.selection()
+	p.rowOf = make([]int, len(src)+len(loose)+1)
+	var out []string
+	for i, text := range src {
+		n := i + 1
+		p.rowOf[n] = len(out)
+		mark, num := " ", t.Fg(theme.RoleTextMuted).Render(pad(strconv.Itoa(n), numW, true))
+		if lo <= n && n <= hi {
+			mark = t.Fg(theme.RoleBrand).Render("▌")
+			num = t.Bold(theme.RoleTextStrong).Render(pad(strconv.Itoa(n), numW, true))
+		}
+		body := strings.Split(ansi.Wrap(text, textW, ""), "\n")
+		left := make([]string, len(body))
+		for j, b := range body {
+			gutter := strings.Repeat(" ", numW)
+			if j == 0 {
+				gutter = num
+			}
+			left[j] = mark + gutter + "  " + b
+		}
+		if wide {
+			out = append(out, beside(left, at[n], leftW)...)
+		} else {
+			out = append(out, left...)
+			for _, l := range at[n] {
+				out = append(out, strings.Repeat(" ", numW+3)+l)
+			}
+		}
+	}
+	if len(loose) > 0 {
+		out = append(out, "", t.Bold(theme.RoleTextStrong).Render("Outdated"))
+		for i, c := range loose {
+			p.rowOf[len(src)+i+1] = len(out)
+			mark := " "
+			if p.cur == len(src)+i+1 {
+				mark = t.Fg(theme.RoleBrand).Render("▌")
+			}
+			out = append(out, mark+t.Fg(theme.RoleTextMuted).Render("> "+firstLine(c.Quote)))
+			out = append(out, p.thread(c, max(p.width-2, 1))...)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func firstLine(s string) string { return strings.SplitN(s, "\n", 2)[0] }
+
+func pad(s string, w int, left bool) string {
+	gap := strings.Repeat(" ", max(w-ansi.StringWidth(s), 0))
+	if left {
+		return gap + s
+	}
+	return s + gap
+}
+
+// beside puts the right lines next to the left ones, the left column leftW wide.
+func beside(left, right []string, leftW int) []string {
+	out := make([]string, max(len(left), len(right)))
+	for i := range out {
+		l, r := "", ""
+		if i < len(left) {
+			l = left[i]
+		}
+		if i < len(right) {
+			r = right[i]
+		}
+		out[i] = pad(l, leftW, false)
+		if r != "" {
+			out[i] += " " + r
+		}
+	}
+	return out
+}
+
+// thread is the lines of one thread: who wrote it and what state it is in, the text, and the replies.
+func (p *Page) thread(c api.Comment, w int) []string {
+	t := p.theme
+	head := "#" + strconv.Itoa(c.Number) + " " + c.Author
+	var tags []string
+	if !c.Sent {
+		tags = append(tags, "draft")
+	}
+	if c.Outdated {
+		tags = append(tags, "outdated")
+	}
+	if c.Resolved != nil {
+		tags = append(tags, "resolved")
+	}
+	if len(tags) > 0 {
+		head += " [" + strings.Join(tags, ", ") + "]"
+	}
+	role := theme.RoleMark
+	if !c.Sent {
+		role = theme.RoleSentBack
+	}
+	out := strings.Split(ansi.Wrap(head, w, ""), "\n")
+	for i := range out {
+		out[i] = t.Fg(role).Render(out[i])
+	}
+	out = slices.Concat(out, strings.Split(ansi.Wrap(c.Body, w, ""), "\n"))
+	for _, r := range c.Replies {
+		out = slices.Concat(out, strings.Split(ansi.Wrap("↳ "+r.Author+": "+r.Body, w, ""), "\n"))
+	}
+	return out
+}
+
+// lineKey is a key press while the lines are numbered: it moves the cursor and the range, and opens the dialogs of
+// the drafts; esc ends the range, then the mode.
+func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
+	src, ok := p.source()
+	if !ok {
+		p.lineMode = false
+		p.fill()
+		return p, nil
+	}
+	var open common.Overlay
+	switch {
+	case key.Matches(msg, p.keys.Back):
+		if p.anchor != 0 {
+			p.anchor = 0
+		} else {
+			p.lineMode = false
+		}
+	case key.Matches(msg, p.keys.Down):
+		p.cur = min(p.cur+1, len(src)+len(p.loose(len(src))))
+		if p.cur > len(src) {
+			p.anchor = 0
+		}
+	case key.Matches(msg, p.keys.Up):
+		p.cur = max(p.cur-1, 1)
+	case key.Matches(msg, p.keys.Mark):
+		if p.cur <= len(src) {
+			p.anchor = p.cur
+		}
+	case key.Matches(msg, p.keys.Comment):
+		if p.cur <= len(src) {
+			lo, hi := p.selection()
+			open = commentdlg.New(p.theme, p.ref(), lo, hi)
+		}
+	case key.Matches(msg, p.keys.Edit):
+		if c, ok := p.draftAtCursor(len(src)); ok {
+			open = commentdlg.Edit(p.theme, p.ref(), c.Number, c.Body)
+		}
+	case key.Matches(msg, p.keys.Delete):
+		if c, ok := p.draftAtCursor(len(src)); ok {
+			from, to, placed := p.place(c)
+			if !placed {
+				from, to = c.LineFrom, c.LineTo
+			}
+			open = commentdlg.Delete(p.ref(), c, from, to)
+		}
+	}
+	p.fill()
+	if open == nil {
+		return p, nil
+	}
+	return p, func() tea.Msg { return common.ShowMsg{Overlay: open} }
+}
+
+// reveal scrolls so the cursor's line is on screen.
+func (p *Page) reveal() {
+	if p.cur < 1 || p.cur >= len(p.rowOf) {
+		return
+	}
+	row := p.rowOf[p.cur]
+	switch {
+	case row < p.view.YOffset():
+		p.view.SetYOffset(row)
+	case row >= p.view.YOffset()+p.view.Height():
+		p.view.SetYOffset(row - p.view.Height() + 1)
+	}
+}

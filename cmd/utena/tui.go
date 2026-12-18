@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -45,7 +46,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, service *w
 	lookup := hostLookup{stderr: stderr, env: env}
 	host, _ := lookup.ownHost()
 	opts := tui.Options{
-		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Projects: projects.NewClient(client, host),
+		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Comments: comments.NewClient(client), Projects: projects.NewClient(client, host),
 		Agents: agents.NewClient(client, service, agents.Starter{
 			Service: service,
 			Server: func(ctx context.Context, h string) (string, error) {
@@ -60,7 +61,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, service *w
 				return goalpage.New(id, s.Work, s.Agents, host, t)
 			},
 			"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-				return taskpage.New(id, s.Work, s.Artifacts, t)
+				return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
 			},
 		},
 	}

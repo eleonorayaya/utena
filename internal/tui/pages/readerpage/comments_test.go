@@ -1,0 +1,278 @@
+package readerpage_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+const doc = "alpha\nbeta\ngamma\ndelta"
+
+func ptr(n int) *int { return &n }
+
+func thread(n int, from, to int, body string) api.Comment {
+	return api.Comment{
+		Number: n, Artifact: "a.txt", Version: 1, LineFrom: from, LineTo: to, Author: "ann", Body: body,
+		Sent: true, CurVersion: 1, CurFrom: ptr(from), CurTo: ptr(to), CreatedAt: time.Now(),
+	}
+}
+
+func draft(n, from, to int, body string) api.Comment {
+	c := thread(n, from, to, body)
+	c.Sent = false
+	return c
+}
+
+func ctrlS() tea.Msg { return tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl} }
+
+// dialog is the overlay the page last asked the frame to show, sized and ready for keys.
+func (r *reader) dialog() common.Overlay {
+	for i := len(r.sent) - 1; i >= 0; i-- {
+		if show, ok := r.sent[i].(common.ShowMsg); ok {
+			o, _ := show.Overlay.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
+			r.sent = nil
+			return o
+		}
+	}
+	r.t.Fatal("the page opened no dialog")
+	return nil
+}
+
+func (r *reader) answer(o common.Overlay, msgs ...tea.Msg) {
+	for _, m := range msgs {
+		var cmd tea.Cmd
+		o, cmd = o.Update(m)
+		r.run(cmd)
+	}
+}
+
+func typed(s string) []tea.Msg {
+	var out []tea.Msg
+	for _, c := range s {
+		out = append(out, tuitest.Key(c))
+	}
+	return out
+}
+
+func TestVNumbersTheLinesAndTheCursorMovesWithJAndK(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	got := r.text()
+	assert.Contains(t, got, "▌1  alpha")
+	assert.Contains(t, got, " 2  beta")
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('k'))
+	got = r.text()
+	assert.Contains(t, got, "▌2  beta")
+	assert.NotContains(t, got, "▌1")
+}
+
+func TestCWritesADraftOnTheLineUnderTheCursor(t *testing.T) {
+	r, _, fc := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('c'))
+	r.answer(r.dialog(), append(typed("why"), ctrlS())...)
+	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 2-2 why")
+	assert.Equal(t, "list t1 a.txt 1", fc.Calls()[len(fc.Calls())-1], "the version is read again")
+	assert.Contains(t, r.text(), "[draft]")
+	assert.Contains(t, r.text(), "why")
+}
+
+func TestASecondVStartsARangeThatCCommentsOn(t *testing.T) {
+	r, _, fc := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('j'))
+	got := r.text()
+	assert.Contains(t, got, "▌2  beta")
+	assert.Contains(t, got, "▌3  gamma")
+	assert.NotContains(t, got, "▌4")
+	r.send(tuitest.Key('c'))
+	r.answer(r.dialog(), append(typed("x"), ctrlS())...)
+	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 2-3 x")
+}
+
+func TestAnEmptyCommentIsNotSent(t *testing.T) {
+	r, _, fc := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('c'))
+	r.answer(r.dialog(), ctrlS())
+	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "add")
+}
+
+func TestEscEndsTheRangeThenTheModeThenLeavesThePage(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	esc := tea.KeyPressMsg{Code: tea.KeyEscape}
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('j'))
+	r.send(esc)
+	assert.NotContains(t, r.text(), "▌1", "the range is gone")
+	assert.Contains(t, r.text(), "▌2")
+	r.send(esc)
+	assert.NotContains(t, r.text(), "▌")
+	assert.Empty(t, r.sent)
+	r.send(esc)
+	assert.Equal(t, []tea.Msg{common.PopMsg{}}, r.sent)
+}
+
+func TestEEditsTheDraftUnderTheCursor(t *testing.T) {
+	r, _, fc := openWith(t, 40, []api.Comment{draft(3, 2, 2, "first")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('e'))
+	assert.Empty(t, r.sent, "line 1 has no draft")
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('e'))
+	r.answer(r.dialog(), append(typed("!"), ctrlS())...)
+	assert.Contains(t, fc.Calls(), "edit t1 3 first!")
+	assert.Contains(t, r.text(), "first!")
+}
+
+func TestDNamesTheDraftAndEnterDeletesItWhileEscKeepsIt(t *testing.T) {
+	r, _, fc := openWith(t, 40, []api.Comment{draft(3, 1, 1, "mine"), thread(4, 1, 1, "sent")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('d'))
+	o := r.dialog()
+	view := ansi.Strip(o.View(tuitest.PlainTheme()))
+	assert.Contains(t, view, "Draft 3 on line 1")
+	assert.Contains(t, view, "mine")
+	assert.NotContains(t, view, "utena comment")
+	r.answer(o, tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "delete")
+	r.send(tuitest.Key('d'))
+	r.answer(r.dialog(), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Contains(t, fc.Calls(), "delete t1 3")
+	assert.NotContains(t, r.text(), "mine")
+	assert.Contains(t, r.text(), "sent", "a sent comment stays")
+	r.sent = nil
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('d'))
+	assert.Empty(t, r.sent, "a line with no draft has nothing to delete")
+}
+
+func TestTheDeleteConfirmNamesTheLinesTheDraftIsOnInThisVersion(t *testing.T) {
+	moved := draft(7, 1, 1, "followed")
+	moved.CurVersion, moved.CurFrom, moved.CurTo = 2, ptr(3), ptr(4)
+	r, _, _ := openWith(t, 50, []api.Comment{moved}, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('d'))
+	view := ansi.Strip(r.dialog().View(tuitest.PlainTheme()))
+	assert.Contains(t, view, "Draft 7 on lines 3-4")
+	assert.NotContains(t, view, "line 1")
+}
+
+func TestThreadsSitBesideTheirLinesWhenWide(t *testing.T) {
+	c := thread(1, 2, 2, "needs a source")
+	c.Replies = []api.CommentReply{{Number: 2, Author: "bo", Body: "agreed"}}
+	r, _, _ := openWith(t, 100, []api.Comment{c}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	var row string
+	for _, l := range strings.Split(r.text(), "\n") {
+		if strings.Contains(l, "beta") {
+			row = l
+		}
+	}
+	assert.Contains(t, row, "#1 ann")
+	assert.Contains(t, r.text(), "↳ bo: agreed")
+}
+
+func TestThreadsSitUnderTheirLinesWhenNarrow(t *testing.T) {
+	r, _, _ := openWith(t, 50, []api.Comment{thread(1, 2, 3, "needs a source")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	rows := strings.Split(r.text(), "\n")
+	at := func(s string) int {
+		for i, l := range rows {
+			if strings.Contains(l, s) {
+				return i
+			}
+		}
+		return -1
+	}
+	require.NotEqual(t, -1, at("#1 ann"))
+	assert.Greater(t, at("#1 ann"), at("gamma"), "after the last line of the range")
+	assert.Less(t, at("#1 ann"), at("delta"))
+}
+
+func TestAThreadFollowsItsLinesToALaterVersionOrShowsAsOutdated(t *testing.T) {
+	moved := thread(1, 1, 1, "moved")
+	moved.CurVersion, moved.CurFrom, moved.CurTo = 2, ptr(3), ptr(3)
+	gone := thread(2, 2, 2, "gone")
+	gone.CurVersion, gone.CurFrom, gone.CurTo, gone.Outdated, gone.Quote = 2, nil, nil, true, "beta"
+	r, _, _ := openWith(t, 50, []api.Comment{moved, gone}, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
+	r.send(tea.WindowSizeMsg{Width: 50, Height: 20})
+	r.send(tuitest.Key('v'))
+	rows := strings.Split(r.text(), "\n")
+	idx := func(s string) int {
+		for i, l := range rows {
+			if strings.Contains(l, s) {
+				return i
+			}
+		}
+		return -1
+	}
+	assert.Greater(t, idx("#1 ann"), idx("gamma"), "the moved thread sits at its new line")
+	assert.Less(t, idx("#1 ann"), idx("delta"))
+	assert.Contains(t, r.text(), "[outdated]")
+	assert.Contains(t, r.text(), "Outdated")
+}
+
+func TestADraftWaitingOnTheServerShowsAsSaving(t *testing.T) {
+	r, _, _ := openWith(t, 50, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	assert.NotContains(t, r.text(), "saving")
+	*r.cmts, _ = r.cmts.Add(comments.Ref{Item: "t1", Name: "a.txt", Version: 1}, 1, 1, "y")
+	assert.Contains(t, r.text(), "saving…")
+}
+
+func TestOutdatedDraftsAreReachedByJPastTheLastLineAndEditedOrDeleted(t *testing.T) {
+	gone := draft(5, 2, 2, "lost")
+	gone.CurVersion, gone.CurFrom, gone.CurTo, gone.Outdated, gone.Quote = 2, nil, nil, true, "beta"
+	kept := thread(6, 2, 2, "sent")
+	kept.CurVersion, kept.CurFrom, kept.CurTo, kept.Outdated, kept.Quote = 2, nil, nil, true, "beta"
+	r, _, fc := openWith(t, 50, []api.Comment{kept, gone}, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
+	r.send(tea.WindowSizeMsg{Width: 50, Height: 20})
+	r.send(tuitest.Key('v'))
+	for range 4 {
+		r.send(tuitest.Key('j'))
+	}
+	r.send(tuitest.Key('c'))
+	assert.Empty(t, r.sent, "there is no line to comment on there")
+	r.send(tuitest.Key('e'))
+	assert.Empty(t, r.sent, "a sent comment is not edited")
+	r.send(tuitest.Key('j'))
+	assert.Contains(t, r.text(), "▌> beta")
+	r.send(tuitest.Key('e'))
+	r.answer(r.dialog(), append(typed("!"), ctrlS())...)
+	assert.Contains(t, fc.Calls(), "edit t1 5 lost!")
+	r.send(tuitest.Key('d'))
+	r.answer(r.dialog(), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Contains(t, fc.Calls(), "delete t1 5")
+}
+
+func TestTheHeadCountsTheComments(t *testing.T) {
+	r, _, _ := openWith(t, 50, []api.Comment{thread(1, 1, 1, "a"), thread(2, 2, 2, "b")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	assert.Contains(t, r.text(), "2 comments")
+}
+
+func TestVDoesNothingOnAFileThatIsNotText(t *testing.T) {
+	r, _, _ := openWith(t, 50, nil, "a.bin", tuitest.Version{Name: "a.bin", Body: "\xff\xfe"})
+	r.send(tuitest.Key('v'))
+	assert.Contains(t, r.text(), "Not text")
+}

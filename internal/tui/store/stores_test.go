@@ -10,6 +10,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -18,8 +19,8 @@ import (
 var down = tuitest.ClosedPortError()
 
 func build(w *tuitest.FakeWork, a *tuitest.FakeArtifacts) store.Stores {
-	ws, as, ps, gs := work.New(w), artifacts.New(a), projects.New(tuitest.NewFakeProjects("ut")), agents.New(tuitest.NewFakeAgents())
-	return store.Stores{Work: &ws, Artifacts: &as, Projects: &ps, Agents: &gs}
+	ws, as, cs, ps, gs := work.New(w), artifacts.New(a), comments.New(tuitest.NewFakeComments()), projects.New(tuitest.NewFakeProjects("ut")), agents.New(tuitest.NewFakeAgents())
+	return store.Stores{Work: &ws, Artifacts: &as, Comments: &cs, Projects: &ps, Agents: &gs}
 }
 
 func TestStoresReportTheFirstErrorOfflineAndTheLatestGoodRead(t *testing.T) {
@@ -56,6 +57,25 @@ func TestRetryReadsAgainOnlyInTheStoresThatFailed(t *testing.T) {
 	assert.Equal(t, []string{"list t1"}, a.Calls())
 	require.IsType(t, artifacts.Listed{}, msg)
 	*st.Artifacts, _ = st.Artifacts.Update(msg)
+	assert.NoError(t, st.Err())
+}
+
+func TestAFailedCommentsReadIsReportedAndRetriedAlone(t *testing.T) {
+	w := tuitest.NewFakeWork(tuitest.Approvals(1))
+	fc := tuitest.NewFakeComments()
+	st := build(w, tuitest.NewFakeArtifacts(nil))
+	*st.Comments = comments.New(fc)
+	ref := comments.Ref{Item: "t1", Name: "a.txt", Version: 1}
+	*st.Comments, _ = st.Comments.Update(comments.Listed{Ref: ref, Err: errors.New("500")})
+	assert.EqualError(t, st.Err(), "500")
+
+	cmd := st.Retry()
+	require.NotNil(t, cmd)
+	msg := cmd()
+	require.IsType(t, comments.Listed{}, msg)
+	assert.Empty(t, w.Calls())
+	assert.Equal(t, []string{"list t1 a.txt 1"}, fc.Calls())
+	*st.Comments, _ = st.Comments.Update(msg)
 	assert.NoError(t, st.Err())
 }
 

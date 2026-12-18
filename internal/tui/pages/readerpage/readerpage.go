@@ -19,32 +19,42 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Page reads one artifact of one item, at one of its versions: the latest until the person switches.
 type Page struct {
-	keys    keys
-	art     *artifacts.Store
-	theme   *theme.Theme
-	item    string
-	name    string
-	version int // 0 until the versions arrive
-	width   int
-	rend    *glamour.TermRenderer // for the width and style it was built for
-	rendFor renderKey
-	view    viewport.Model
+	keys     keys
+	art      *artifacts.Store
+	cmts     *comments.Store
+	theme    *theme.Theme
+	item     string
+	name     string
+	version  int // 0 until the versions arrive
+	width    int
+	rend     *glamour.TermRenderer // for the width and style it was built for
+	rendFor  renderKey
+	view     viewport.Model
+	lineMode bool  // the source with line numbers, to comment on
+	cur      int   // the line under the cursor, from 1
+	anchor   int   // where a range started, 0 for none
+	rowOf    []int // the row of the viewport each line starts at
 }
 
-// New is the page of the artifact with this name on the item; it reads a and draws with t.
-func New(item, name string, a *artifacts.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), art: a, theme: t, item: item, name: name, view: viewport.New()}
+// New is the page of the artifact with this name on the item; it reads a and c and draws with t.
+func New(item, name string, a *artifacts.Store, c *comments.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), art: a, cmts: c, theme: t, item: item, name: name, view: viewport.New()}
 }
 
 func (p *Page) Title() string { return p.item + " " + p.name }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer}
+	if p.lineMode {
+		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Back}
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	}
+	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer, p.keys.Select}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -63,6 +73,11 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.view.SetHeight(max(msg.Height-2, 1))
 		p.fill()
 		return p, nil
+	case comments.Listed:
+		if p.lineMode {
+			p.fill()
+		}
+		return p, nil
 	case artifacts.VersionsListed, artifacts.BodyRead:
 		var cmd tea.Cmd
 		if v := p.versions(); p.version == 0 && len(v) > 0 {
@@ -71,7 +86,16 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.fill()
 		return p, cmd
 	case tea.KeyPressMsg:
+		if p.lineMode {
+			return p.lineKey(msg)
+		}
 		switch {
+		case key.Matches(msg, p.keys.Select):
+			if _, ok := p.source(); ok {
+				p.lineMode, p.cur, p.anchor = true, 1, 0
+				p.fill()
+			}
+			return p, nil
 		case key.Matches(msg, p.keys.Back):
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Older):
@@ -101,12 +125,19 @@ func (p *Page) step(d int) tea.Cmd {
 
 // show makes version n the one on the page and reads it.
 func (p *Page) show(n int) tea.Cmd {
-	p.version = n
-	return func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
+	p.version, p.cur, p.anchor = n, 1, 0
+	read := func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
+	list := func() tea.Msg { return comments.ListMsg{Ref: p.ref()} }
+	return tea.Batch(read, list)
 }
 
 // fill puts what the page has to show into the viewport, from the top.
 func (p *Page) fill() {
+	if src, ok := p.source(); ok && p.lineMode {
+		p.view.SetContent(p.linesView(src))
+		p.reveal()
+		return
+	}
 	p.view.SetContent(p.text())
 	p.view.GotoTop()
 }
@@ -191,6 +222,12 @@ func (p *Page) View() string {
 	head := p.name
 	if v := p.versions(); p.version != 0 {
 		head += fmt.Sprintf("  v%d of %d  %d%%", p.version, len(v), int(p.view.ScrollPercent()*100))
+		if n := len(p.threads()); n > 0 {
+			head += fmt.Sprintf("  %d comments", n)
+		}
+		if p.cmts.InFlight(p.ref()) {
+			head += "  saving…"
+		}
 	}
 	return t.Bold(theme.RoleTextStrong).Render(layout.Fit(head, p.width)) + "\n\n" + p.view.View()
 }
