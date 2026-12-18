@@ -2,6 +2,7 @@ package needs_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -167,4 +168,38 @@ func TestWhenTheSelectedRowLeavesAndRowZeroIsANewArrivalItKeepsItsMark(t *testin
 	page, _ = page.Update(tuitest.Key('j'))
 	page, _ = page.Update(tuitest.Key('k'))
 	assert.Contains(t, ansi.Strip(page.View()), "▸ Arrived\n", "moving onto the row clears it")
+}
+
+func arrivalAmong(t *testing.T, at int, keys ...rune) string {
+	t.Helper()
+	s := storeWith(items()[:3])
+	var page common.Page = needs.New(s, tuitest.PlainTheme())
+	list := func(l []api.WorkItem) {
+		*s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+		page, _ = page.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+	}
+	page, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
+	list(items()[:3])
+	arrival := api.WorkItem{ID: "t0", Type: "task", Status: "in_progress", Title: "Arrived", Parent: "g1", Done: true, Approver: "owner"}
+	l := slices.Insert(slices.Clone(items()[1:3]), at, arrival)
+	list(l)
+	require.Contains(t, ansi.Strip(page.View()), "Arrived  new")
+	for _, k := range keys {
+		page, _ = page.Update(tuitest.Key(k))
+	}
+	return ansi.Strip(page.View())
+}
+
+func TestMovingDownOntoANewRowClearsItsMark(t *testing.T) {
+	assert.NotContains(t, arrivalAmong(t, 2, 'j', 'j'), "new")
+}
+
+func TestNextOntoANewRowClearsItsMark(t *testing.T) {
+	assert.NotContains(t, arrivalAmong(t, 1, 'n'), "new")
+}
+
+func TestARowArrivingAboveLeavesTheSelectionOnTheOldTopRowWithoutAKeyPress(t *testing.T) {
+	got := arrivalAmong(t, 0)
+	assert.Contains(t, got, "▸ Build it")
+	assert.Contains(t, got, "  Arrived  new")
 }
