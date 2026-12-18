@@ -306,3 +306,15 @@ func TestALongListScrollsWithTheSelection(t *testing.T) {
 	assert.Contains(t, got, "▸ f8")
 	assert.NotContains(t, got, "f1\n")
 }
+
+func TestViewChangesNoState(t *testing.T) {
+	f := open(t, tuitest.Theme(), diffs(map[string]string{"utena": text}))
+	first := f.page.View()
+	assert.Equal(t, first, f.page.View())
+	assert.Equal(t, first, f.page.View(), "a second View of the same page draws the same")
+	assert.Equal(t, 1, strings.Count(ansi.Strip(first), "+new line"))
+	before := diffpage.DrawnCount(f.page)
+	f.page.View()
+	assert.Equal(t, before, diffpage.DrawnCount(f.page))
+	assert.NotZero(t, before)
+}

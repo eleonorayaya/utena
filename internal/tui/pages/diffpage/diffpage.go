@@ -63,7 +63,14 @@ func (p *Page) Init() tea.Cmd { return p.fetch() }
 
 func (p *Page) Focused() bool { return false }
 
+// Update applies the message, then draws the rows now in view, so View only reads.
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	page, cmd := p.update(msg)
+	p.drawVisible()
+	return page, cmd
+}
+
+func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
@@ -383,16 +390,22 @@ func num(n int) string {
 	return strconv.Itoa(n)
 }
 
-// View draws the list and the rows in view; the viewport only keeps the scroll position, so a row off screen costs
-// nothing.
+// drawVisible draws the rows in view that are not drawn yet.
+func (p *Page) drawVisible() {
+	top := p.view.YOffset()
+	for n := top; n < min(top+p.view.Height(), len(p.laid)); n++ {
+		if p.drawn[n] == "" {
+			p.drawn[n] = p.draw(p.laid[n])
+		}
+	}
+}
+
+// View is the list and the rows in view as Update drew them; it changes nothing.
 func (p *Page) View() string {
 	top := p.view.YOffset()
 	lines := make([]string, p.view.Height())
 	for i := range lines {
 		if n := top + i; n < len(p.laid) {
-			if p.drawn[n] == "" {
-				p.drawn[n] = p.draw(p.laid[n])
-			}
 			lines[i] = p.drawn[n]
 		}
 	}
