@@ -22,7 +22,7 @@ utena drives coding agents that run in Rex panes. Read before changing anything:
 
 - PRs go into `next`. No direct pushes to `next`.
 - A PR is merged once its review passes on the current head, its CI checks pass, and `next` hasn't moved since.
-- Don't add a package outside the approved list in `docs/requirements.md` without the person's approval.
+- Don't add a module to go.mod, direct or indirect, without the person's approval (`docs/requirements.md`).
 - `docs/requirements.md` changes only with the person's approval.
 - Reviewers check a PR against the checklists in `docs/review` that apply to what it touches.
 - Use utena to build utena. Where it can't yet do something, do it by hand.
