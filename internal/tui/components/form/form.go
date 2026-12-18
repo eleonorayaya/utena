@@ -4,9 +4,10 @@
 package form
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -115,13 +116,13 @@ func (m *Model) State() State { return m.state }
 // Values are the values of each field by name, once the form is Sent; nil before.
 func (m *Model) Values() map[string]string { return m.values }
 
-// View is the fields one under the other.
+// View is the fields one under the other, a blank line between.
 func (m *Model) View() string {
 	views := make([]string, len(m.fields))
 	for i, f := range m.fields {
 		views[i] = f.View()
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, views...)
+	return strings.Join(views, "\n\n")
 }
 
 var (

@@ -12,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
@@ -81,4 +82,19 @@ func TestTheProjectIsAChoiceAmongTheKnownOnesAndLeftRightChangeIt(t *testing.T) 
 	got, ok := created(cmd)
 	require.True(t, ok)
 	assert.Equal(t, "other", got.Req.Project, "the projects are other, ut: right from ut wraps round")
+}
+
+func TestNewGoalGolden(t *testing.T) {
+	th := tuitest.Theme()
+	var o common.Overlay = newgoal.New(th, []string{"ut", "other"}, "ut")
+	h := &tuitest.Host{
+		Theme: th,
+		OnMsg: func(msg tea.Msg) tea.Cmd {
+			var cmd tea.Cmd
+			o, cmd = o.Update(msg)
+			return cmd
+		},
+		Draw: func(t *theme.Theme) string { return o.View(t) },
+	}
+	tuitest.Golden(t, "title-focused", h, tea.WindowSizeMsg{Width: 60, Height: 30}, tuitest.Key('S'), tuitest.Key('h'), tuitest.Key('i'), tuitest.Key('p'))
 }
