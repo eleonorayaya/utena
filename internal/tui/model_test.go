@@ -461,7 +461,7 @@ func TestThePageIsCutToTheNarrowerColumnAt46Columns(t *testing.T) {
 	assert.Equal(t, "    Today                     ◆ 5 need you", got[0])
 	assert.Equal(t, "    word word word word word word word wo…", got[2])
 	assert.Equal(t, "    Needs you", got[3])
-	assert.Equal(t, "    n next   enter open   ? more …", got[23])
+	assert.Equal(t, "    n next   enter open …   ? more", got[23])
 }
 
 func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *testing.T) {
