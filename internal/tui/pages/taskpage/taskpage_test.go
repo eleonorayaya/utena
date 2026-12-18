@@ -174,7 +174,9 @@ func TestTheReasonFormIsInViewUnderTheTitleBlockWithItsErrorUnderTheField(t *tes
 		got, ok := tuitest.Run(t, h, size[0], size[1], tea.WindowSizeMsg{Width: size[0], Height: size[1] - 2}, tuitest.Key('s'), enter).(*tuitest.Host)
 		require.True(t, ok)
 		lines := strings.Split(ansi.Strip(got.Frame()), "\n")
-		at := func(s string) int { return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, s) }) }
+		at := func(s string) int {
+			return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, s) })
+		}
 		title, label, errLine, notes := at("Long one"), at("Send back: reason"), at("a reason is needed"), at("Notes")
 		assert.Greater(t, label, title, size)
 		assert.Greater(t, errLine, label, size)
