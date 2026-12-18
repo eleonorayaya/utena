@@ -1,0 +1,155 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/eleonorayaya/utena/internal/api"
+)
+
+const diffContentType = "text/x-diff"
+
+type gitExit struct {
+	code int
+	msg  string
+}
+
+func (g *gitExit) Error() string { return g.msg }
+
+func execGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = exit.Error()
+		}
+		return out, &gitExit{code: exit.ExitCode(), msg: "git " + args[0] + ": " + msg}
+	}
+	return out, err
+}
+
+func gitLine(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := execGit(ctx, dir, args...)
+	return strings.TrimSpace(string(out)), err
+}
+
+// captureDiffs attaches, before an agent's work done on a task, the diff of each checkout of its
+// workspace as the artifact diff-REPO (docs: ut-7.6). A person's and a goal's work done capture nothing.
+// Every failure names the repo and is a plain error, so work done exits 1.
+func (e workCtx) captureDiffs(ctx context.Context, client *api.Client, id string) error {
+	env := e.lookup.env
+	ws := env.lookupValue(envWorkspace)
+	if ws == "" {
+		return nil
+	}
+	shown, err := client.ShowWork(ctx, id)
+	if err != nil {
+		return err
+	}
+	if shown.Item.Type != "task" {
+		return nil
+	}
+	home, err := env.userHomeDir()
+	if err != nil {
+		return fmt.Errorf("capture the diffs: %v", err)
+	}
+	root := filepath.Join(home, "utena", "workspaces", ws)
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return fmt.Errorf("capture the diffs: %v", err)
+	}
+	listed, err := client.ListArtifacts(ctx, id)
+	if err != nil {
+		return err
+	}
+	latest := map[string]string{}
+	for _, a := range listed {
+		latest[a.Name] = a.SHA256
+	}
+	for _, d := range entries {
+		dir := filepath.Join(root, d.Name())
+		if info, err := os.Stat(filepath.Join(dir, ".git")); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		name := "diff-" + d.Name()
+		sum, had := latest[name]
+		fail := func(err error) error { return fmt.Errorf("capture the diff of %s: %v", d.Name(), err) }
+		if err := api.ValidateArtifactName(name); err != nil {
+			return fail(err)
+		}
+		body, err := checkoutDiff(ctx, home, dir, d.Name())
+		if err != nil {
+			return fail(err)
+		}
+		if body == "" && !had {
+			continue
+		}
+		if had && sum == fmt.Sprintf("%x", sha256.Sum256([]byte(body))) {
+			continue
+		}
+		if _, err := client.AddArtifact(ctx, id, name, diffContentType, int64(len(body)), strings.NewReader(body)); err != nil {
+			return fail(err)
+		}
+	}
+	return nil
+}
+
+// checkoutDiff is the body of diff-REPO: the header, then the committed, uncommitted and untracked
+// changes of the checkout against the merge-base with its recorded base. It is empty when there are none.
+func checkoutDiff(ctx context.Context, home, dir, repo string) (string, error) {
+	base := ""
+	if branch, err := gitLine(ctx, dir, "symbolic-ref", "--short", "HEAD"); err == nil {
+		base, _ = gitLine(ctx, dir, "config", "--get", "branch."+branch+".utenabase")
+	}
+	if base == "" {
+		def, err := gitLine(ctx, filepath.Join(home, "utena", "repos", repo+".git"), "symbolic-ref", "--short", "HEAD")
+		if err != nil || def == "" {
+			return "", errors.New("no base: the checkout records none and the repo's default branch is unknown")
+		}
+		base = "origin/" + def
+	}
+	mb, err := gitLine(ctx, dir, "merge-base", "HEAD", base)
+	if err != nil {
+		return "", fmt.Errorf("no merge-base with %s: %v", base, err)
+	}
+	short, err := gitLine(ctx, dir, "rev-parse", "--short", mb, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	shorts := strings.Fields(short)
+	tracked, err := execGit(ctx, dir, "diff", "--no-color", "--no-ext-diff", mb)
+	if err != nil {
+		return "", err
+	}
+	diff := string(tracked)
+	others, err := execGit(ctx, dir, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return "", err
+	}
+	for _, f := range strings.Split(string(others), "\x00") {
+		if f == "" {
+			continue
+		}
+		out, err := execGit(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", f)
+		var exit *gitExit
+		if err != nil && (!errors.As(err, &exit) || exit.code != 1) {
+			return "", err
+		}
+		diff += string(out)
+	}
+	if diff == "" {
+		return "", nil
+	}
+	return fmt.Sprintf("# utena-diff\n# repo: %s\n# base: %s %s (merge-base)\n# head: %s\n%s", repo, base, shorts[0], shorts[1], diff), nil
+}
