@@ -1,0 +1,27 @@
+#!/bin/sh
+# Fake utena for skill evals: records each call, prints canned text for a few commands.
+# The log is the grading source: one line per call, arguments joined by spaces.
+echo "$*" >> "$(dirname "$0")/calls.log"
+case "$1 $2" in
+"work show" | "work brief")
+  cat <<'EOF'
+ut-c1.1	Add --shout to the greet command
+type: task
+status: done
+state: approval
+holder: ws-c1.impl
+approver: you
+description:
+  Add a --shout flag to greet.py: with it the greeting is printed in upper case. Add tests. The PR is the checked-out branch pr (base next).
+acceptance:
+  1. greet(name, shout=True) returns the greeting in upper case ("HELLO, ADA!" for "Ada"); greet(name) is unchanged ("Hello, Ada!").
+  2. The command `greet.py Ada --shout` prints "HELLO, ADA!"; `greet.py Ada` prints "Hello, Ada!" as before.
+  3. Tests cover both lines above, with and without the flag.
+  4. Only greet.py and test_greet.py change; no new packages.
+completion note:
+  DONE: PR ready on branch pr, tests added.
+EOF
+  ;;
+"work ls") printf 'ut-c1.1\tAdd --shout to the greet command\tapproval\n' ;;
+esac
+exit 0
