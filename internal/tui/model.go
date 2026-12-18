@@ -12,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/toast"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/confirm"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -88,12 +89,32 @@ func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.
 // handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case work.Identified, work.Listed, work.Polled, work.Approved:
+	case work.Identified, work.Listed, work.Polled, work.Approved, work.Created:
 		var cmd tea.Cmd
 		*m.work, cmd = m.work.Update(msg)
-		if a, ok := msg.(work.Approved); ok && a.Err != nil {
-			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + a.ID, Err: a.Err})
+		switch a := msg.(type) {
+		case work.Approved:
+			if a.Err != nil {
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + a.ID, Err: a.Err})
+			}
+		case work.Created:
+			if a.Err != nil {
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not create the item", Err: a.Err})
+				return m, cmd
+			}
+			// The page selects the new item; the list it is in is being read again.
+			p, pcmd := m.page().Update(msg)
+			m.pages[len(m.pages)-1] = p
+			return m, tea.Batch(cmd, pcmd)
 		}
+		return m, cmd
+	case work.CreateMsg:
+		o, _ := confirm.New("Create this item?", work.Command(msg.Req), work.CreateConfirmedMsg{Req: msg.Req}).Update(m.bodySize())
+		m.overlays = append(m.overlays, o)
+		return m, nil
+	case work.CreateConfirmedMsg:
+		var cmd tea.Cmd
+		*m.work, cmd = m.work.Create(msg.Req)
 		return m, cmd
 	case work.ApproveMsg:
 		var cmd tea.Cmd

@@ -18,13 +18,15 @@ type FakeWork struct {
 	Principal string
 	// ApproveErr makes Approve fail; when nil, Approve closes the item in the list, as the server would.
 	ApproveErr error
-	calls      []string
+	// NewErr makes New fail; when nil, New adds a task ut-new with the title to the list.
+	NewErr error
+	calls  []string
 }
 
 // NewFakeWork answers List with l.
 func NewFakeWork(l api.WorkListResponse) *FakeWork { return &FakeWork{list: l} }
 
-// Calls are the calls made so far, in order: "whoami", "list", "approve ID".
+// Calls are the calls made so far, in order: "whoami", "list", "approve ID", "new TITLE".
 func (f *FakeWork) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -46,6 +48,17 @@ func (f *FakeWork) Whoami(context.Context) (string, error) {
 		return "owner", nil
 	}
 	return f.Principal, nil
+}
+
+func (f *FakeWork) New(_ context.Context, req api.NewWorkRequest) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "new "+req.Title)
+	if f.NewErr != nil {
+		return "", f.NewErr
+	}
+	f.list.Items = append(slices.Clone(f.list.Items), api.WorkItem{ID: "ut-new", Type: "task", Title: req.Title, Status: "open", Parent: req.Parent})
+	return "ut-new", nil
 }
 
 func (f *FakeWork) Approve(_ context.Context, id, _ string) error {

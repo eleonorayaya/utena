@@ -90,13 +90,23 @@ func (s Store) Approve(id, text string) (Store, tea.Cmd) {
 	if s.flying[id] || s.client == nil {
 		return s, nil
 	}
+	s = s.fly(id, true)
+	c := s.client
+	return s, func() tea.Msg { return Approved{ID: id, Err: c.Approve(context.Background(), id, text)} }
+}
+
+// fly marks the item (or, as "", a create) as in flight or not.
+func (s Store) fly(id string, on bool) Store {
 	s.flying = maps.Clone(s.flying)
 	if s.flying == nil {
 		s.flying = map[string]bool{}
 	}
-	s.flying[id] = true
-	c := s.client
-	return s, func() tea.Msg { return Approved{ID: id, Err: c.Approve(context.Background(), id, text)} }
+	if on {
+		s.flying[id] = true
+	} else {
+		delete(s.flying, id)
+	}
+	return s
 }
 
 // Update applies the answers to the store's calls and ignores every other message.
@@ -122,8 +132,12 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 			s.list, s.loaded, s.at = msg.List, true, time.Now()
 		}
 	case Approved:
-		s.flying = maps.Clone(s.flying)
-		delete(s.flying, msg.ID)
+		s = s.fly(msg.ID, false)
+		if msg.Err == nil {
+			return s.Refresh()
+		}
+	case Created:
+		s = s.fly(creating, false)
 		if msg.Err == nil {
 			return s.Refresh()
 		}
