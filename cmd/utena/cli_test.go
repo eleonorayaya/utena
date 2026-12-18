@@ -58,7 +58,7 @@ func TestCLI_CheckoutTellsSetFromUnsetBranchAndBase(t *testing.T) {
 			code, _, stderr := runCLI(t, runner, append([]string{"workspace", "checkout", "-w", "demo", "/a/r"}, tt.flags...)...)
 			equal(t, 0, code, stderr)
 			calls := runner.Calls()
-			equal(t, []string{"ls", "run"}, verbs(calls))
+			equal(t, []string{"ls", "run", "run"}, verbs(calls))
 			equal(t, tt.want, calls[1][len(calls[1])-2:])
 		})
 	}

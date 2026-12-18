@@ -8,6 +8,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/fetch"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 )
 
@@ -15,10 +16,11 @@ import (
 type Stores struct {
 	Work      *work.Store
 	Artifacts *artifacts.Store
+	Projects  *projects.Store
 }
 
 func (s Stores) states() []fetch.State {
-	return []fetch.State{s.Work.Fetch(), s.Artifacts.Fetch()}
+	return []fetch.State{s.Work.Fetch(), s.Artifacts.Fetch(), s.Projects.Fetch()}
 }
 
 // Err is the first error among the stores' reads; nil when none failed.
@@ -62,6 +64,10 @@ func (s Stores) Retry() tea.Cmd {
 	}
 	if s.Artifacts.Fetch().Err() != nil {
 		*s.Artifacts, cmd = s.Artifacts.Retry()
+		cmds = append(cmds, cmd)
+	}
+	if s.Projects.Fetch().Err() != nil {
+		*s.Projects, cmd = s.Projects.List()
 		cmds = append(cmds, cmd)
 	}
 	return tea.Batch(cmds...)

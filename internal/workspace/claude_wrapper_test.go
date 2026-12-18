@@ -140,7 +140,7 @@ func TestClaudeWrapper_WithNoRequestItRunsClaudeOnceAndExitsWithItsCode(t *testi
 
 			assert.Equal(t, 0, code)
 			assert.Equal(t, 1, strings.Count(e.log(), "claude "))
-			assert.NotContains(t, strings.ReplaceAll(e.log(), "utena hook session-start", ""), "utena ", "no utena call but the hook claude is given")
+			assert.NotContains(t, e.log(), "utena ")
 		})
 	}
 }
@@ -252,7 +252,7 @@ func TestClaudeWrapper_AStaleRequestIsRemovedAtStart(t *testing.T) {
 
 			assert.Equal(t, 0, code)
 			assert.Equal(t, 1, strings.Count(e.log(), "claude "))
-			assert.NotContains(t, strings.ReplaceAll(e.log(), "utena hook session-start", ""), "utena ", "no utena call but the hook claude is given")
+			assert.NotContains(t, e.log(), "utena ")
 			assert.NoFileExists(t, e.request())
 		})
 	}
@@ -270,17 +270,17 @@ func TestClaudeWrapper_AParkedAgentCanParkAgainAfterTheWake(t *testing.T) {
 	assert.Equal(t, 2, utenaCalls(e.log()))
 }
 
-func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDTheProgramsThenOptions(t *testing.T) {
+func TestClaude_ScriptArgumentsAreWorkspaceNamePromptIDThenOptions(t *testing.T) {
 	t.Parallel()
 
 	_, launch := workspace.Claude{}.Launch("demo", "impl", "start", "conv-1", workspace.LaunchOptions{Model: "m", Args: []string{"--verbose"}})
 	_, resume := workspace.Claude{}.Resume("demo", "impl", "conv-1", workspace.LaunchOptions{Model: "m", Args: []string{"--verbose"}})
 
-	assert.Equal(t, []string{"demo", "impl", "start", "conv-1", workspace.MergeProgram, workspace.MoveProgram, "--model", "m", "--verbose"}, launch)
-	assert.Equal(t, []string{"demo", "impl", "conv-1", workspace.MergeProgram, workspace.MoveProgram, "--model", "m", "--verbose"}, resume)
+	assert.Equal(t, []string{"demo", "impl", "start", "conv-1", "--model", "m", "--verbose"}, launch)
+	assert.Equal(t, []string{"demo", "impl", "conv-1", "--model", "m", "--verbose"}, resume)
 }
 
-// utenaCalls counts the calls of the utena stub in a log, not the hook that is one of claude's arguments.
+// utenaCalls counts the calls of the utena stub in a log.
 func utenaCalls(log string) int {
-	return strings.Count(strings.ReplaceAll(log, "utena hook session-start", ""), "utena ")
+	return strings.Count(log, "utena ")
 }

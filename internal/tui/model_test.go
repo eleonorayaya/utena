@@ -21,10 +21,12 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
+	needspage "github.com/eleonorayaya/utena/internal/tui/pages/needs"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -194,7 +196,7 @@ func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 }
 
 func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 		return goalpage.New(id, s.Work, t)
 	}}})
 	sized(m, 80, 24)
@@ -212,7 +214,7 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 }
 
 func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
-	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 			return goalpage.New(id, s.Work, t)
 		},
@@ -237,6 +239,34 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 	assert.Contains(t, ansi.Strip(m.render()), "▸ Test it")
 }
 
+func TestNeedsYouOpensFromTheListEnterOpensTheTaskAndEscComesBack(t *testing.T) {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+		"needs": func(_ string, s *store.Stores, t *theme.Theme) common.Page { return needspage.New(s.Work, t) },
+		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return taskpage.New(id, s.Work, s.Artifacts, t)
+		},
+	}})
+	sized(m, 80, 24)
+	_, _ = m.Update(work.Identified{Principal: "owner"})
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1", Done: true, Approver: "owner", Description: "Built."},
+	}}})
+	send(m, "j")
+	assert.Contains(t, ansi.Strip(m.render()), "n needs you")
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	_, _ = m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.render()), "Build it")
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, _ = m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.render()), "Built.")
+	for range 2 {
+		_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+		_, _ = m.Update(cmd())
+	}
+	assert.Contains(t, ansi.Strip(m.render()), "▸   Build it")
+}
+
 type typing struct{ testPage }
 
 func (typing) Focused() bool { return true }
@@ -259,7 +289,7 @@ func TestAPageThatIsFocusedGetsQAndQuestionMark(t *testing.T) {
 
 func TestQQuitsAndQuestionMarkOpensHelpOnPagesWithAnEmptyList(t *testing.T) {
 	w := &work.Store{}
-	for name, p := range map[string]common.Page{"worklist": worklist.New(w, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, tuitest.PlainTheme())} {
+	for name, p := range map[string]common.Page{"worklist": worklist.New(w, &projects.Store{}, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, tuitest.PlainTheme())} {
 		m := sized(New(Options{Root: func(*store.Stores, *theme.Theme) common.Page { return p }}), 80, 20)
 		send(m, "?")
 		assert.Len(t, m.overlays, 1, name)
@@ -440,6 +470,13 @@ func TestAToastShowsAboveTheKeyBarUntilTheNextKey(t *testing.T) {
 	ls = lines(m)
 	assert.Equal(t, "", strings.TrimSpace(ls[len(ls)-2]))
 	assert.Contains(t, m.pages[0].(*testPage).got, "j", "the key still reaches the page")
+}
+
+func TestAFailedProjectsReadShowsAToast(t *testing.T) {
+	m := sized(New(Options{Root: root(&testPage{}), NoColor: true}), 100, 20)
+	_, _ = m.Update(projects.Listed{Err: errors.New("no host")})
+	ls := lines(m)
+	assert.Equal(t, "Could not read the projects: no host", strings.TrimSpace(ls[len(ls)-2]))
 }
 
 func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *testing.T) {

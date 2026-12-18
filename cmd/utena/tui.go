@@ -13,10 +13,12 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
+	"github.com/eleonorayaya/utena/internal/tui/pages/needs"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -36,9 +38,13 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 	if env.isTerminal == nil || !env.isTerminal() || env.lookupValue("TERM") == "dumb" {
 		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
 	}
+	// Without a host the projects cannot be read: the read fails and the frame shows why.
+	host, _ := hostLookup{stderr: stderr, env: env}.ownHost()
 	opts := tui.Options{
-		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) },
+		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Projects: projects.NewClient(client, host),
+		Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, s.Projects, t) },
 		Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+			"needs": func(_ string, s *store.Stores, t *theme.Theme) common.Page { return needs.New(s.Work, t) },
 			"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 				return goalpage.New(id, s.Work, t)
 			},

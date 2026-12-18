@@ -11,29 +11,34 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Page lists the open goals with their tasks. It holds the cursor, as an item ID.
 type Page struct {
-	keys   keys
-	work   *work.Store
-	theme  *theme.Theme
-	sel    string
-	width  int
-	height int
+	keys     keys
+	work     *work.Store
+	projects *projects.Store
+	theme    *theme.Theme
+	sel      string
+	width    int
+	height   int
 }
 
 // New is the work list page; it reads w and draws with t.
-func New(w *work.Store, t *theme.Theme) *Page { return &Page{keys: defaultKeys(), work: w, theme: t} }
+func New(w *work.Store, ps *projects.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), work: w, projects: ps, theme: t}
+}
 
 func (p *Page) Title() string { return "Work" }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Needs, p.keys.NewGoal}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -60,14 +65,33 @@ func (p *Page) cursor(r []api.WorkItem) int {
 }
 
 func (p *Page) Focused() bool { return false }
-func (p *Page) Init() tea.Cmd { return nil }
+
+// Init asks for the projects the new-goal dialog offers.
+func (p *Page) Init() tea.Cmd { return func() tea.Msg { return projects.ListMsg{} } }
+
+// project is the first project of the selected item, or "".
+func (p *Page) project(r []api.WorkItem) string {
+	if len(r) > 0 && len(r[p.cursor(r)].Projects) > 0 {
+		return r[p.cursor(r)].Projects[0]
+	}
+	return ""
+}
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
+	case work.Created:
+		p.sel = msg.ID
 	case tea.KeyPressMsg:
+		if key.Matches(msg, p.keys.Needs) {
+			return p, func() tea.Msg { return common.OpenMsg{Route: "needs"} }
+		}
 		r := p.rows()
+		if key.Matches(msg, p.keys.NewGoal) {
+			d := newgoal.New(p.theme, p.projects.Names(), p.project(r))
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
+		}
 		if len(r) == 0 {
 			return p, nil
 		}

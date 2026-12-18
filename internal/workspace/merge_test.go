@@ -65,26 +65,68 @@ func withoutUtenaHook(t testing.TB, settings map[string]any) map[string]any {
 	return settings
 }
 
-// merge runs the embedded merge program and returns the decoded value without utena's hook, and stderr.
+// settingsFile is where merge.pl is told to write.
+func (e *mergeEnv) settingsFile() string {
+	return filepath.Join(e.root, "ws", ".claude", "settings.json")
+}
+
+// merge runs the embedded merge program and returns the decoded file without the fixed part (the env, utena's hook,
+// the rules that deny writing the file itself), and stderr.
 func (e *mergeEnv) merge(dirs ...string) (map[string]any, string) {
 	e.t.Helper()
 	got, stderr := e.mergeRaw(dirs...)
-	return withoutUtenaHook(e.t, got), stderr
+	return e.withoutFixed(got), stderr
 }
 
-// mergeRaw is merge with the value as the program printed it.
+func (e *mergeEnv) withoutFixed(got map[string]any) map[string]any {
+	e.t.Helper()
+	got = withoutUtenaHook(e.t, got)
+	delete(got, "env")
+	perm, _ := got["permissions"].(map[string]any)
+	deny := listOf(e.t, perm["deny"])
+	assert.Equal(e.t, "Edit(/"+e.settingsFile()+")", deny[len(deny)-1], "the file denies writing itself")
+	if len(deny) == 1 {
+		delete(perm, "deny")
+	} else {
+		perm["deny"] = perm["deny"].([]any)[:len(deny)-1]
+	}
+	if len(perm) == 0 {
+		delete(got, "permissions")
+	}
+	filesystem := at(e.t, got, "sandbox", "filesystem").(map[string]any)
+	denyWrite := listOf(e.t, filesystem["denyWrite"])
+	assert.Equal(e.t, e.settingsFile(), denyWrite[len(denyWrite)-1], "the sandbox denies writing the file")
+	if len(denyWrite) == 1 {
+		delete(filesystem, "denyWrite")
+	} else {
+		filesystem["denyWrite"] = filesystem["denyWrite"].([]any)[:len(denyWrite)-1]
+	}
+	if len(filesystem) == 0 {
+		delete(got["sandbox"].(map[string]any), "filesystem")
+	}
+	if len(got["sandbox"].(map[string]any)) == 0 {
+		delete(got, "sandbox")
+	}
+	return got
+}
+
+// mergeRaw is merge with the file as the program wrote it.
 func (e *mergeEnv) mergeRaw(dirs ...string) (map[string]any, string) {
 	e.t.Helper()
-	cmd := exec.Command("perl", append([]string{"-e", workspace.MergeProgram}, dirs...)...)
+	require(e.t, os.MkdirAll(filepath.Dir(e.settingsFile()), 0o700))
+	cmd := exec.Command("perl", append([]string{"-e", workspace.MergeProgram, workspace.SettingsFixed(), e.settingsFile()}, dirs...)...)
 	cmd.Env = append(os.Environ(), "HOME="+e.home)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		e.t.Fatalf("%v: %s", err, stderr.String())
 	}
+	assert.Empty(e.t, stdout.String(), "the program prints nothing")
+	data, err := os.ReadFile(e.settingsFile())
+	require(e.t, err)
 	var got map[string]any
-	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
-		e.t.Fatalf("%v: %s", err, stdout.String())
+	if err := json.Unmarshal(data, &got); err != nil {
+		e.t.Fatalf("%v: %s", err, data)
 	}
 	return got, stderr.String()
 }
@@ -488,4 +530,40 @@ func TestMergeProgram_TwoWorktreesOfOneRepoShareOneSetOfEntries(t *testing.T) {
 	assert.Equal(t, []string{bare}, allow)
 	assert.Equal(t, []string{bare + "/hooks", bare + "/config", gitA + "/config.worktree", gitB + "/config.worktree"}, deny)
 	assert.Empty(t, stderr)
+}
+
+func TestMergeProgram_TheFixedPartsEnvWinsItsHooksFollowAndTheCheckoutsAreNotAdditionalDirectories(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	a := e.checkout("aa", `{"env":{"A":"1","DISABLE_TELEMETRY":"0"},"permissions":{"additionalDirectories":["/extra"],"deny":["Bash(x)"]}}`)
+	b := e.checkout("bb", "")
+
+	got, _ := e.mergeRaw(b, a)
+
+	assert.Equal(t, map[string]any{
+		"A": "1",
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":     "1",
+		"DISABLE_TELEMETRY":                            "1",
+		"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
+	}, got["env"])
+	assert.Equal(t, []string{"/extra"}, listOf(t, at(t, got, "permissions", "additionalDirectories")), "only the checkout's own: a checkout listed here would ask for trust and not load its CLAUDE.md")
+	assert.Equal(t, []string{"Bash(x)", "Edit(/" + e.settingsFile() + ")"}, listOf(t, at(t, got, "permissions", "deny")))
+	assert.Equal(t, []string{e.settingsFile()}, listOf(t, at(t, got, "sandbox", "filesystem", "denyWrite")))
+	assert.Equal(t, "default", got["tui"])
+}
+
+func TestMergeProgram_ALeftoverTemporaryFileIsNeverLeftAndAnUnwritableFolderExitsTwentyTwo(t *testing.T) {
+	t.Parallel()
+	e := newMergeEnv(t)
+	e.mergeRaw()
+	entries, err := os.ReadDir(filepath.Dir(e.settingsFile()))
+	require(t, err)
+	assert.Len(t, entries, 1)
+
+	cmd := exec.Command("perl", "-e", workspace.MergeProgram, workspace.SettingsFixed(), filepath.Join(e.root, "nowhere", "settings.json"))
+	err = cmd.Run()
+	var exitErr *exec.ExitError
+	if assert.ErrorAs(t, err, &exitErr) {
+		assert.Equal(t, 22, exitErr.ExitCode())
+	}
 }

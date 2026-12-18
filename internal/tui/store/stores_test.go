@@ -9,6 +9,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -16,8 +17,8 @@ import (
 var down = tuitest.ClosedPortError()
 
 func build(w *tuitest.FakeWork, a *tuitest.FakeArtifacts) store.Stores {
-	ws, as := work.New(w), artifacts.New(a)
-	return store.Stores{Work: &ws, Artifacts: &as}
+	ws, as, ps := work.New(w), artifacts.New(a), projects.New(tuitest.NewFakeProjects("ut"))
+	return store.Stores{Work: &ws, Artifacts: &as, Projects: &ps}
 }
 
 func TestStoresReportTheFirstErrorOfflineAndTheLatestGoodRead(t *testing.T) {
@@ -54,5 +55,22 @@ func TestRetryReadsAgainOnlyInTheStoresThatFailed(t *testing.T) {
 	assert.Equal(t, []string{"list t1"}, a.Calls())
 	require.IsType(t, artifacts.Listed{}, msg)
 	*st.Artifacts, _ = st.Artifacts.Update(msg)
+	assert.NoError(t, st.Err())
+}
+
+func TestAFailedProjectsReadIsReportedAndRetriedAlone(t *testing.T) {
+	w := tuitest.NewFakeWork(tuitest.Approvals(1))
+	st := build(w, tuitest.NewFakeArtifacts(nil))
+	*st.Work, _ = st.Work.Update(work.Listed{List: tuitest.Approvals(1)})
+	*st.Projects, _ = st.Projects.Update(projects.Listed{Err: down})
+	assert.Error(t, st.Err())
+	assert.True(t, st.Offline())
+
+	cmd := st.Retry()
+	require.NotNil(t, cmd)
+	msg := cmd()
+	require.IsType(t, projects.Listed{}, msg)
+	assert.Empty(t, w.Calls())
+	*st.Projects, _ = st.Projects.Update(msg)
 	assert.NoError(t, st.Err())
 }
