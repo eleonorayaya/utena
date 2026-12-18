@@ -52,7 +52,7 @@ Don't poll. `utena work watch` (`--assignee me`, `--state ready`, `-p PROJECT`, 
 Exit 0: an event. Exit 5: nothing matched or your kill: run again. Exit 4: the server: say so.
 
 ## Finishing a goal
-- `utena work done GOAL` once its tasks are all closed: it closes at once. On `all tasks closed`: add a task or mark done. To cancel an open or in-progress task, see below. Cancel superseded or abandoned work at once; an agent asks the person.
+- `utena work done GOAL` once its tasks are all closed: it closes, for its holder or whoever manages it. On `all tasks closed`: add a task or mark done. To cancel a task, see below. Cancel superseded work at once; an agent asks the person.
 - A goal assigned to a workspace (a lead's): `utena work release GOAL` before removing the workspace.
 - A task's pull request is a draft (`gh pr create --draft`); whoever asked marks it ready.
 

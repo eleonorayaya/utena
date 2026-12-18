@@ -139,7 +139,8 @@ func (c *Client) shown(ctx context.Context, who, id string) (Item, error) {
 	return it, nil
 }
 
-// Done marks a task done for its approver, or closes it when it has none. A goal closes at once.
+// Done marks a task done for its approver, or closes it when it has none. A goal closes at once. Only the assignee
+// can do it, except that a goal can also be closed by someone with manage on it (see ByManage).
 func (c *Client) Done(ctx context.Context, who, id, reason string) error {
 	if err := validateFeedback("REASON", reason); err != nil {
 		return err
@@ -151,7 +152,7 @@ func (c *Client) Done(ctx context.Context, who, id, reason string) error {
 	switch {
 	case it.Marked():
 		return &RuleError{Msg: id + " is already done and awaits approval"}
-	case it.Assignee != who:
+	case it.Assignee != who && (it.Type != goalType || !byManage(ctx)):
 		holder := it.Assignee
 		if holder == "" {
 			holder = "nobody"
@@ -188,6 +189,16 @@ func (c *Client) Done(ctx context.Context, who, id, reason string) error {
 	}
 	return nil
 }
+
+type byManageKey struct{}
+
+// ByManage marks a request whose right to close a goal was decided by a manage grant, so the goal's holder no
+// longer limits it. Done ignores it for a task.
+func ByManage(ctx context.Context) context.Context {
+	return context.WithValue(ctx, byManageKey{}, true)
+}
+
+func byManage(ctx context.Context) bool { return ctx.Value(byManageKey{}) == true }
 
 type byGrantKey struct{}
 

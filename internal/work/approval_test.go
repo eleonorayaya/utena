@@ -341,6 +341,47 @@ func TestDone_AGoalClosesAtOnceWhateverItsApprover(t *testing.T) {
 	assert.Equal(t, [][]string{{"--actor", "ws.a", "-C", f.work.Dir, "close", "ut-1", "--reason=done by ws.a: all merged"}}, writes(f))
 }
 
+func TestDone_AGoalHeldByAnotherClosesOnlyByManage(t *testing.T) {
+	t.Parallel()
+	goal := approvalItem("ut-1", "epic", "in_progress", "ws.a", "owner", "utena:approver:owner")
+	done := array(approvalItem("ut-1.1", "task", "closed", "", "owner"))
+	open := array(approvalItem("ut-1.1", "task", "open", "", "owner"))
+	manage := work.ByManage(context.Background())
+
+	t.Run("a manager closes it", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, time.Minute)
+		f.shim.ReplyFor("show", array(goal), "", 0)
+		f.shim.ReplyFor("children", done, "", 0)
+		require.NoError(t, f.client.Done(manage, "person:eleonora", "ut-1", ""))
+		assert.Equal(t, [][]string{{"--actor", "person:eleonora", "-C", f.work.Dir, "close", "ut-1", "--reason=done by person:eleonora"}}, writes(f))
+	})
+	t.Run("without manage it is refused", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, time.Minute)
+		f.shim.ReplyFor("show", array(goal), "", 0)
+		f.shim.ReplyFor("children", done, "", 0)
+		requireRule(t, f.client.Done(context.Background(), "ws.b", "ut-1", ""), "held by ws.a, not ws.b")
+		assert.Empty(t, writes(f))
+	})
+	t.Run("open tasks still refuse a manager", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, time.Minute)
+		f.shim.ReplyFor("show", array(goal), "", 0)
+		f.shim.ReplyFor("children", open, "", 0)
+		requireRule(t, f.client.Done(manage, "person:eleonora", "ut-1", ""), "has open tasks (ut-1.1)")
+		assert.Empty(t, writes(f))
+	})
+	t.Run("a task is unchanged", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, time.Minute)
+		f.shim.ReplyFor("show", array(approvalItem("ut-1.1", "task", "in_progress", "ws.a", "owner", "utena:approver:owner")), "", 0)
+		f.shim.ReplyFor("children", "[]", "", 0)
+		requireRule(t, f.client.Done(manage, "person:eleonora", "ut-1.1", ""), "held by ws.a, not person:eleonora")
+		assert.Empty(t, writes(f))
+	})
+}
+
 func TestApprove_AGoalAlreadyMarkedStillCloses(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, time.Minute)
