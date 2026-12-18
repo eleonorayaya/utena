@@ -73,47 +73,119 @@ type row struct {
 // A position is a place in the vertical order: card i is 2i, and the connector row below it is 2i+1.
 func gap(i int) int { return 2*i + 1 }
 
-// rail is the column of every task: where its line starts and ends, as positions, and the columns that join at the end.
+type seg struct{ col, from, to int }
+
+type arms struct{ up, down, left, right bool }
+
+var glyphs = map[arms]string{
+	{up: true, down: true}: "│", {left: true, right: true}: "─",
+	{up: true, right: true}: "└", {up: true, left: true}: "╯",
+	{down: true, right: true}: "╭", {down: true, left: true}: "╮",
+	{up: true, down: true, right: true}: "├", {up: true, down: true, left: true}: "┤",
+	{left: true, right: true, down: true}: "┬", {left: true, right: true, up: true}: "┴",
+	{up: true, down: true, left: true, right: true}: "┼",
+}
+
+// rail gives every task a column. A column is busy from a task's row down to the row of the last task that waits
+// on it, or down to Goal done when nothing waits on it; a task takes the lowest column that is free. A line runs from
+// each blocker inside the goal to its task: down the column when they share one, else across the row below the
+// blocker's card and down the task's column.
 type rail struct {
-	start, end []int
-	succ       [][]int
-	goal       int
-	ends       []int
+	col   []int
+	segs  []seg
+	forks [][]int
+	runs  []bool
+	goal  int
+	ends  []int
+	width int
 }
 
 func newRail(tasks []api.WorkItem) *rail {
 	n := len(tasks)
-	r := &rail{start: make([]int, n), end: make([]int, n), succ: make([][]int, n)}
+	blockers, succ := make([][]int, n), make([][]int, n)
 	for j, t := range tasks {
-		r.start[j] = 2 * j
 		for i := range j {
 			if tasks[i].ID != t.ID && slices.Contains(t.After, tasks[i].ID) {
-				r.succ[i] = append(r.succ[i], j)
-				r.start[j] = min(r.start[j], gap(i))
+				blockers[j] = append(blockers[j], i)
+				succ[i] = append(succ[i], j)
 			}
 		}
 	}
-	r.goal = -1
-	for i := range tasks {
-		switch {
-		case len(r.succ[i]) > 0:
-			r.end[i] = gap(i)
-		case r.goal < 0:
-			r.goal = i
-		default:
-			r.ends = append(r.ends, i)
-			r.end[i] = gap(n - 1)
+	first, last := make([]int, n), make([]int, n)
+	for t := range tasks {
+		first[t], last[t] = 2*t, 2*n+1
+		for _, b := range blockers[t] {
+			first[t] = min(first[t], gap(b))
+		}
+		if len(succ[t]) > 0 {
+			last[t] = 2 * slices.Max(succ[t])
 		}
 	}
-	r.end[r.goal] = 2 * n
+	r := &rail{col: make([]int, n), forks: make([][]int, n), runs: make([]bool, n), goal: -1}
+	for t := range tasks {
+		for !r.free(t, first, last, blockers) {
+			r.col[t]++
+		}
+		r.width = max(r.width, r.col[t]+1)
+	}
+	for t := range tasks {
+		for _, b := range blockers[t] {
+			if r.col[b] == r.col[t] {
+				r.runs[b] = true
+				r.segs = append(r.segs, seg{r.col[t], 2 * b, 2 * t})
+				continue
+			}
+			r.segs = append(r.segs, seg{r.col[t], gap(b), 2 * t})
+			if !slices.Contains(r.forks[b], r.col[t]) {
+				r.forks[b] = append(r.forks[b], r.col[t])
+			}
+		}
+		if len(succ[t]) == 0 && (r.goal < 0 || r.col[t] < r.col[r.goal]) {
+			r.goal = t
+		}
+	}
+	for t := range tasks {
+		switch {
+		case len(succ[t]) > 0:
+		case t == r.goal:
+			r.segs = append(r.segs, seg{r.col[t], 2 * t, 2 * n})
+		default:
+			r.ends = append(r.ends, r.col[t])
+			r.segs = append(r.segs, seg{r.col[t], 2 * t, gap(n - 1)})
+		}
+	}
 	return r
 }
 
+// free reports whether the column t is trying can hold it: no earlier task in it is busy where t's lines run,
+// except a blocker whose last dependant is t, whose column t continues below its mark.
+func (r *rail) free(t int, first, last []int, blockers [][]int) bool {
+	for x := range t {
+		if r.col[x] != r.col[t] || first[x] > last[t] || first[t] > last[x] {
+			continue
+		}
+		if slices.Contains(blockers[t], x) && last[x] == 2*t && first[t] >= 2*x {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// carries reports whether column c already has a line coming down into position at.
+func (r *rail) carries(c, at int) bool {
+	return slices.ContainsFunc(r.segs, func(s seg) bool { return s.col == c && s.from < at && at <= s.to })
+}
+
+func (r *rail) active(c, at int) bool {
+	return slices.ContainsFunc(r.segs, func(s seg) bool { return s.col == c && s.from <= at && at <= s.to })
+}
+
 func (r *rail) plain(at int) []cell {
-	out := make([]cell, len(r.start))
+	out := make([]cell, r.width)
 	for c := range out {
 		out[c] = cell{" ", " ", false}
-		if r.start[c] <= at && at <= r.end[c] {
+		if r.active(c, at) {
 			out[c] = cell{"│", " ", false}
 		}
 	}
@@ -121,39 +193,25 @@ func (r *rail) plain(at int) []cell {
 }
 
 // connect is the row at position at that runs a line from column from to each of the columns to, or, when up is
-// true, joins them into from. The column from ends here unless it runs on.
+// true, joins them into from. The column from runs on below the row when runsOn is true.
 func (r *rail) connect(at, from int, to []int, up, runsOn bool) []cell {
 	out := r.plain(at)
-	hi := slices.Max(to)
-	for c := from; c <= hi; c++ {
-		fill, glyph := "─", "─"
+	lo, hi := min(from, slices.Min(to)), max(from, slices.Max(to))
+	for c := lo; c <= hi; c++ {
+		a := arms{left: c > lo, right: c < hi}
+		switch {
+		case c == from:
+			a.up, a.down = true, runsOn
+		case slices.Contains(to, c):
+			a.up, a.down = up || r.carries(c, at), !up
+		case r.active(c, at):
+			a.up, a.down = true, true
+		}
+		fill := "─"
 		if c == hi {
 			fill = " "
 		}
-		switch {
-		case c == from && runsOn:
-			glyph = "├"
-		case c == from:
-			glyph = "└"
-		case slices.Contains(to, c):
-			switch {
-			case !up && r.start[c] < at && c == hi:
-				glyph = "┤"
-			case !up && r.start[c] < at:
-				glyph = "┼"
-			case c != hi && up:
-				glyph = "┴"
-			case c != hi:
-				glyph = "┬"
-			case up:
-				glyph = "╯"
-			default:
-				glyph = "╮"
-			}
-		case out[c].glyph == "│":
-			glyph = "┼"
-		}
-		out[c] = cell{glyph, fill, false}
+		out[c] = cell{glyphs[a], fill, false}
 	}
 	return out
 }
@@ -212,8 +270,8 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 	var rows []row
 	for i, t := range tasks {
 		if i > 0 {
-			if s := r.succ[i-1]; len(s) > 0 {
-				rows = append(rows, row{cells: r.connect(gap(i-1), i-1, s, false, false)})
+			if f := r.forks[i-1]; len(f) > 0 {
+				rows = append(rows, row{cells: r.connect(gap(i-1), r.col[i-1], f, false, r.runs[i-1])})
 			} else {
 				rows = append(rows, row{cells: r.plain(gap(i - 1))})
 			}
@@ -247,7 +305,7 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		for j, text := range card {
 			c := row{cells: r.plain(2 * i), bar: isSel, text: text}
 			if j == 0 {
-				c.cells[i] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
+				c.cells[r.col[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
 				switch {
 				case needs(t.ID):
 					c.right = needsyou.Label(th)
@@ -260,16 +318,16 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 	}
 	last := gap(len(tasks) - 1)
 	if len(r.ends) > 0 {
-		rows = append(rows, row{cells: r.connect(last, r.goal, r.ends, true, true)})
+		rows = append(rows, row{cells: r.connect(last, r.col[r.goal], r.ends, true, true)})
 	} else {
 		rows = append(rows, row{cells: r.plain(last)})
 	}
 	goal := r.plain(2 * len(tasks))
-	goal[r.goal] = cell{glyph: th.Fg(theme.RoleDone).Render("◇"), fill: " ", styled: true}
+	goal[r.col[r.goal]] = cell{glyph: th.Fg(theme.RoleDone).Render("◇"), fill: " ", styled: true}
 	rows = append(rows, row{cells: goal, text: th.Bold(theme.RoleTextStrong).Render("Goal done")})
 
 	faint, brand := th.Fg(theme.RoleTextFaint), th.Fg(theme.RoleBrand)
-	cw := max(w-4-2*len(tasks), 0)
+	cw := max(w-4-2*r.width, 0)
 	lines := make([]string, len(rows))
 	for i, rw := range rows {
 		var b strings.Builder

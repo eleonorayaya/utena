@@ -1,6 +1,7 @@
 package graph_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -26,10 +27,6 @@ func ids(tasks []api.WorkItem) (out []string) {
 }
 
 func never(string) bool { return false }
-
-func draw(tasks ...api.WorkItem) []string {
-	return lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order(tasks), "", 100, never)))
-}
 
 func lines(s string) []string { return strings.Split(s, "\n") }
 
@@ -73,54 +70,11 @@ func TestTheMarkIsFilledForTheSelectedTaskAndEmptyOtherwise(t *testing.T) {
 	assert.Contains(t, got, "○   Task a")
 }
 
-func TestAChainRunsDownToGoalDone(t *testing.T) {
-	assert.Equal(t, []string{
-		"  ✓     Task a",
-		"  └─╮",
-		"    ○   Task b",
-		"    │",
-		"    ◇   Goal done",
-	}, draw(task("a", "closed"), task("b", "open", "a")))
-}
-
-func TestARootStartsItsColumnAtItsMark(t *testing.T) {
-	assert.Equal(t, []string{
-		"  ○       Task a",
-		"  └───╮",
-		"    ○ │   Task b",
-		"    │ │",
-		"    │ ○   Task c",
-		"    │ │   blocked by Task a   unblocks goal done",
-		"    ├─╯",
-		"    ◇     Goal done",
-	}, draw(task("a", "open"), task("b", "open"), task("c", "open", "a")))
-}
-
-func TestATaskThatWaitsOnItselfIsNotBlockedByItself(t *testing.T) {
-	assert.Equal(t, []string{
-		"  ○   Task a",
-		"  │",
-		"  ◇   Goal done",
-	}, draw(task("a", "open", "a")))
-}
-
-func TestACycleDrawsOneLineAndDoesNotLoop(t *testing.T) {
-	assert.Equal(t, []string{
-		"  ○     Task a",
-		"  │     blocked by Task b   unblocks Task b",
-		"  └─╮",
-		"    ○   Task b",
-		"    │   blocked by Task a   unblocks Task a",
-		"    │",
-		"    ◇   Goal done",
-	}, draw(task("a", "open", "b"), task("b", "open", "a")))
-}
-
 type arms struct{ up, down, left, right bool }
 
 var glyphs = map[rune]arms{
 	'│': {up: true, down: true}, '─': {left: true, right: true},
-	'└': {up: true, right: true}, '╮': {left: true, down: true}, '╯': {left: true, up: true},
+	'└': {up: true, right: true}, '╮': {left: true, down: true}, '╭': {right: true, down: true}, '╯': {left: true, up: true},
 	'├': {up: true, down: true, right: true}, '┤': {up: true, down: true, left: true},
 	'┬': {left: true, right: true, down: true}, '┴': {left: true, right: true, up: true},
 	'┼': {up: true, down: true, left: true, right: true},
@@ -160,7 +114,7 @@ func follows(grid [][]rune, from, to [2]int) bool {
 			return false
 		}
 		seen[state{next, dir}] = true
-		if r == '┼' && next[1] != to[1] {
+		if r == '┼' && next[1] != to[1] && next[1] != from[1] {
 			return walk(next, dir)
 		}
 		for d, has := range dirs {
@@ -175,12 +129,18 @@ func follows(grid [][]rune, from, to [2]int) bool {
 
 func marks(grid [][]rune, ordered []api.WorkItem) map[string][2]int {
 	out := map[string][2]int{}
-	for i, t := range ordered {
-		for r, line := range grid {
-			if c := 2 + 2*i; c < len(line) && isMark(line[c]) && strings.Contains(string(line), t.Title) {
-				out[t.ID] = [2]int{r, c}
-				break
+	for r, line := range grid {
+		for c, ch := range line {
+			if !isMark(ch) {
+				continue
 			}
+			rest := strings.TrimLeft(string(line[c+1:]), " │─")
+			for _, t := range ordered {
+				if rest == t.Title || strings.HasPrefix(rest, t.Title+" ") {
+					out[t.ID] = [2]int{r, c}
+				}
+			}
+			break
 		}
 	}
 	return out
@@ -188,9 +148,15 @@ func marks(grid [][]rune, ordered []api.WorkItem) map[string][2]int {
 
 func assertRail(t *testing.T, want []string, tasks ...api.WorkItem) {
 	t.Helper()
+	got := checkRail(t, tasks...)
+	assert.Equal(t, want, got)
+}
+
+// checkRail draws the tasks and fails when a blocker's line does not reach its task; it returns the drawn lines.
+func checkRail(t *testing.T, tasks ...api.WorkItem) []string {
+	t.Helper()
 	ordered := graph.Order(tasks)
 	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), ordered, "", 100, never)))
-	assert.Equal(t, want, got)
 	var grid [][]rune
 	for _, l := range got {
 		grid = append(grid, []rune(l))
@@ -203,98 +169,184 @@ func assertRail(t *testing.T, want []string, tasks ...api.WorkItem) {
 			}
 		}
 	}
+	return got
+}
+
+// railWidth is the number of columns the rail takes: the Goal done row starts after the bar, the rail and a gap.
+func railWidth(lines []string) int {
+	last := []rune(lines[len(lines)-1])
+	return (slices.Index(last, 'G') - 4) / 2
+}
+
+func tasksNamed(n int, name func(i int) string, after func(i int) []string, status string) (out []api.WorkItem) {
+	for i := range n {
+		out = append(out, task(name(i), status, after(i)...))
+	}
+	return out
+}
+
+func TestALongChainStaysOneColumn(t *testing.T) {
+	tasks := tasksNamed(60, func(i int) string { return fmt.Sprintf("c%02d", i) }, func(i int) []string {
+		if i == 0 {
+			return nil
+		}
+		return []string{fmt.Sprintf("c%02d", i-1)}
+	}, "open")
+	assert.Equal(t, 1, railWidth(checkRail(t, tasks...)))
+}
+
+func TestAWideFanOutAndAChainAfterItKeepTheRailAsWideAsTheFanOut(t *testing.T) {
+	var tasks []api.WorkItem
+	tasks = append(tasks, task("root", "closed"))
+	var ids []string
+	for i := range 20 {
+		id := fmt.Sprintf("f%02d", i)
+		ids = append(ids, id)
+		tasks = append(tasks, task(id, "open", "root"))
+	}
+	tasks = append(tasks, task("join", "open", ids...))
+	prev := "join"
+	for i := range 40 {
+		id := fmt.Sprintf("c%02d", i)
+		tasks = append(tasks, task(id, "open", prev))
+		prev = id
+	}
+	assert.LessOrEqual(t, railWidth(checkRail(t, tasks...)), 20)
+}
+
+func TestAChainIsOneColumnDownToGoalDone(t *testing.T) {
+	assertRail(t, []string{
+		"  ✓   Task a",
+		"  │",
+		"  ○   Task b",
+		"  │",
+		"  ◇   Goal done",
+	}, task("a", "closed"), task("b", "open", "a"))
+}
+
+func TestARootStartsItsColumnAtItsMark(t *testing.T) {
+	assertRail(t, []string{
+		"  ○     Task a",
+		"  │",
+		"  │ ○   Task b",
+		"  │ │",
+		"  ○ │   Task c",
+		"  │ │   blocked by Task a   unblocks goal done",
+		"  ├─╯",
+		"  ◇     Goal done",
+	}, task("a", "open"), task("b", "open"), task("c", "open", "a"))
+}
+
+func TestACycleDrawsOneLineAndDoesNotLoop(t *testing.T) {
+	assertRail(t, []string{
+		"  ○   Task a",
+		"  │   blocked by Task b   unblocks Task b",
+		"  │",
+		"  ○   Task b",
+		"  │   blocked by Task a   unblocks Task a",
+		"  │",
+		"  ◇   Goal done",
+	}, task("a", "open", "b"), task("b", "open", "a"))
+}
+
+func TestATaskThatWaitsOnItselfIsNotBlockedByItself(t *testing.T) {
+	assertRail(t, []string{
+		"  ○   Task a",
+		"  │",
+		"  ◇   Goal done",
+	}, task("a", "open", "a"))
 }
 
 func TestDiamondKeepsTheLineFromEachBlockerToItsTask(t *testing.T) {
 	assertRail(t, []string{
-		"  ✓         Task a",
-		"  └─┬─╮",
-		"    ○ │     Task b",
-		"    └─┼─╮",
-		"      ○ │   Task c",
-		"      └─┤",
-		"        ○   Task d",
-		"        │   blocked by Task b, Task c   unblocks goal done",
-		"        │",
-		"        ◇   Goal done",
+		"  ✓     Task a",
+		"  ├─╮",
+		"  │ ○   Task b",
+		"  │ │",
+		"  ○ │   Task c",
+		"  └─┤",
+		"    ○   Task d",
+		"    │   blocked by Task b, Task c   unblocks goal done",
+		"    │",
+		"    ◇   Goal done",
 	}, task("a", "closed"), task("b", "open", "a"), task("c", "open", "a"), task("d", "open", "b", "c"))
 }
 
 func TestFanOutForksEveryTaskOutOfTheOneBelowItsCard(t *testing.T) {
 	assertRail(t, []string{
-		"  ✓         Task a",
-		"  └─┬─┬─╮",
-		"    ○ │ │   Task b",
-		"    │ │ │",
-		"    │ ○ │   Task c",
-		"    │ │ │",
-		"    │ │ ○   Task d",
-		"    ├─┴─╯",
-		"    ◇       Goal done",
+		"  ✓       Task a",
+		"  ├─┬─╮",
+		"  │ ○ │   Task b",
+		"  │ │ │",
+		"  │ │ ○   Task c",
+		"  │ │ │",
+		"  ○ │ │   Task d",
+		"  ├─┴─╯",
+		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "open", "a"), task("c", "open", "a"), task("d", "open", "a"))
 }
 
 func TestABlockerAndAnIndependentTaskBothReachTheTaskAfterThem(t *testing.T) {
 	assertRail(t, []string{
-		"  ✓           Task a",
-		"  └───╮",
-		"    ✓ │       Task b",
-		"    └─┼─┬─╮",
-		"      ○ │ │   Task c",
-		"      │ │ │",
-		"      │ ○ │   Task d",
-		"      │ │ │",
-		"      │ │ ○   Task e",
-		"      ├─┴─╯",
-		"      ◇       Goal done",
+		"  ✓       Task a",
+		"  │",
+		"  │ ✓     Task b",
+		"  ├─┼─╮",
+		"  ○ │ │   Task c",
+		"  │ │ │",
+		"  │ │ ○   Task d",
+		"  │ │ │",
+		"  │ ○ │   Task e",
+		"  ├─┴─╯",
+		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "closed"), task("c", "open", "a", "b"), task("d", "open", "b"), task("e", "open", "b"))
 }
 
 func TestSeveralBlockersWhoseColumnMovedOnEachKeepALine(t *testing.T) {
 	assertRail(t, []string{
-		"  ✓           Task a",
-		"  └─┬─╮",
-		"    ✓ │       Task b",
-		"    └─┼─┬─╮",
-		"      ○ │ │   Task c",
-		"      │ │ │",
-		"      │ ○ │   Task d",
-		"      │ │ │",
-		"      │ │ ○   Task e",
-		"      ├─┴─╯",
-		"      ◇       Goal done",
+		"  ✓       Task a",
+		"  ├─╮",
+		"  │ ✓     Task b",
+		"  ├─┼─╮",
+		"  ○ │ │   Task c",
+		"  │ │ │",
+		"  │ │ ○   Task d",
+		"  │ │ │",
+		"  │ ○ │   Task e",
+		"  ├─┴─╯",
+		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "closed", "a"), task("c", "open", "a", "b"), task("d", "open", "b"), task("e", "open", "b"))
 }
 
 func TestALaterBlockerDoesNotCutTheLineOfAnEarlierOne(t *testing.T) {
 	assertRail(t, []string{
-		"  ✓         Task a",
-		"  └───┬─╮",
-		"    ○ │ │   Task x",
-		"    └─┼─┤",
-		"      ○ │   Task b",
-		"      │ │",
-		"      │ ○   Task c",
-		"      │ │   blocked by Task x   unblocks goal done",
-		"      ├─╯",
-		"      ◇     Goal done",
+		"  ✓       Task a",
+		"  ├───╮",
+		"  │ ○ │   Task x",
+		"  ├─╯ │",
+		"  │   ○   Task b",
+		"  │   │",
+		"  ○   │   Task c",
+		"  │   │   blocked by Task x   unblocks goal done",
+		"  ├───╯",
+		"  ◇       Goal done",
 	}, task("a", "closed"), task("x", "open"), task("b", "open", "a"), task("c", "open", "x", "a"))
 }
 
 func TestTwoBlockersWithTasksBetweenEachKeepALine(t *testing.T) {
 	assertRail(t, []string{
-		"  ✓           Task a",
-		"  └───┬───╮",
-		"    ○ │   │   Task x",
-		"    └─┼─┬─┤",
-		"      ○ │ │   Task b",
-		"      │ │ │",
-		"      │ ○ │   Task y",
-		"      │ │ │   blocked by Task x   unblocks goal done",
-		"      │ │ │",
-		"      │ │ ○   Task c",
-		"      │ │ │   blocked by Task x   unblocks goal done",
-		"      ├─┴─╯",
-		"      ◇       Goal done",
+		"  ✓         Task a",
+		"  ├───╮",
+		"  │ ○ │     Task x",
+		"  ├─┴─┼─╮",
+		"  │   ○ │   Task b",
+		"  │   │ │",
+		"  │   │ ○   Task y",
+		"  │   │ │   blocked by Task x   unblocks goal done",
+		"  │   │ │",
+		"  ○   │ │   Task c",
+		"  │   │ │   blocked by Task x   unblocks goal done",
+		"  ├───┴─╯",
+		"  ◇         Goal done",
 	}, task("a", "closed"), task("x", "open"), task("b", "open", "a"), task("y", "open", "x"), task("c", "open", "a", "x"))
 }
