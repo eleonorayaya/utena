@@ -36,7 +36,10 @@ func (s *Store) Create(ctx context.Context, p *model.Project, repoIDs []string) 
 				return err
 			}
 		}
-		return nil
+		if p.Prefix == "" {
+			return nil
+		}
+		return tx.Exec("INSERT INTO id_counters (prefix, last_seq) VALUES (?, 0) ON CONFLICT (prefix) DO NOTHING", p.Prefix).Error
 	})
 	if database.IsDuplicate(err) {
 		return ErrExists
@@ -96,6 +99,40 @@ func (s *Store) ByName(ctx context.Context, name string) (model.Project, error) 
 		return model.Project{}, fmt.Errorf("get project by name: %w", err)
 	}
 	return p, nil
+}
+
+func (s *Store) ByPrefix(ctx context.Context, prefix string) (model.Project, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var p model.Project
+	err := s.db.Gorm().WithContext(ctx).Where("prefix = ?", prefix).Take(&p).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.Project{}, ErrNotFound
+	}
+	if err != nil {
+		return model.Project{}, fmt.Errorf("get project by prefix: %w", err)
+	}
+	return p, nil
+}
+
+func (s *Store) NextSeq(ctx context.Context, name string) (string, int64, error) {
+	ctx, cancel := s.db.Context(ctx)
+	defer cancel()
+	var out struct {
+		Prefix  string
+		LastSeq int64
+	}
+	res := s.db.Gorm().WithContext(ctx).Raw(
+		`UPDATE id_counters SET last_seq = last_seq + 1
+		WHERE prefix = (SELECT prefix FROM projects WHERE name = ? AND prefix <> '' ORDER BY created_at, id LIMIT 1)
+		RETURNING prefix, last_seq`, name).Scan(&out)
+	if res.Error != nil {
+		return "", 0, fmt.Errorf("take the next id of project %s: %w", name, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return "", 0, ErrNotFound
+	}
+	return out.Prefix, out.LastSeq, nil
 }
 
 func (s *Store) ByIDs(ctx context.Context, ids []string) ([]model.Project, error) {

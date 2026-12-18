@@ -71,7 +71,7 @@ func TestProjectLs_JSONIsTheListResponse(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, `{"projects":[{"name":"alpha","host":"host-a","repos":["api","web"],"open":3,"ready":1,"blocked":1},{"name":"zeta","host":"host-a","repos":["web"],"open":3,"ready":1,"blocked":1}]}`+"\n", stdout)
+	assert.Equal(t, `{"projects":[{"name":"alpha","prefix":"alpha","host":"host-a","repos":["api","web"],"open":3,"ready":1,"blocked":1},{"name":"zeta","prefix":"zeta","host":"host-a","repos":["web"],"open":3,"ready":1,"blocked":1}]}`+"\n", stdout)
 }
 
 func TestProjectLs_JSONWhenTheCountsCannotBeHadOmitsThemSetsWorkErrorAndExitsFour(t *testing.T) {

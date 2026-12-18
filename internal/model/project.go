@@ -9,6 +9,7 @@ import (
 type Project struct {
 	ID        string `gorm:"primaryKey"`
 	Name      string
+	Prefix    string
 	HostID    string
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -19,6 +20,11 @@ func (p *Project) BeforeCreate(*gorm.DB) error {
 		p.ID = NewID()
 	}
 	return nil
+}
+
+type IDCounter struct {
+	Prefix  string `gorm:"primaryKey"`
+	LastSeq int64
 }
 
 type ProjectRepo struct {

@@ -73,11 +73,11 @@ func TestController_CreatesAProjectWithAndWithoutRepos(t *testing.T) {
 
 	status, body := h.create("box", `{"name":"alpha","repos":["web","api"]}`)
 	assert.Equal(t, http.StatusCreated, status, body)
-	assert.JSONEq(t, `{"project":{"name":"alpha","host":"box","repos":["api","web"]}}`, body)
+	assert.JSONEq(t, `{"project":{"name":"alpha","prefix":"alpha","host":"box","repos":["api","web"]}}`, body)
 
 	status, body = h.create("box", `{"name":"tools","repos":[]}`)
 	assert.Equal(t, http.StatusCreated, status, body)
-	assert.JSONEq(t, `{"project":{"name":"tools","host":"box","repos":[]}}`, body)
+	assert.JSONEq(t, `{"project":{"name":"tools","prefix":"tools","host":"box","repos":[]}}`, body)
 
 	status, body = h.create("box", `{"name":"bare"}`)
 	assert.Equal(t, http.StatusCreated, status, body)
@@ -147,7 +147,7 @@ func TestController_RepeatsOfARepoCountOnce(t *testing.T) {
 	status, body := h.create("box", `{"name":"alpha","repos":["api","api","web","api"]}`)
 
 	assert.Equal(t, http.StatusCreated, status, body)
-	assert.JSONEq(t, `{"project":{"name":"alpha","host":"box","repos":["api","web"]}}`, body)
+	assert.JSONEq(t, `{"project":{"name":"alpha","prefix":"alpha","host":"box","repos":["api","web"]}}`, body)
 	assert.Equal(t, int64(2), h.count("project_repos"))
 }
 
@@ -181,10 +181,10 @@ func TestController_ListIsPerHostAndSorted(t *testing.T) {
 	status, body := h.do(http.MethodGet, "/hosts/box/projects", "")
 
 	assert.Equal(t, http.StatusOK, status)
-	assert.JSONEq(t, `{"projects":[{"name":"alpha","host":"box","repos":["api","web"]},{"name":"mid","host":"box","repos":[]},{"name":"zeta","host":"box","repos":["web"]}]}`, body)
+	assert.JSONEq(t, `{"projects":[{"name":"alpha","prefix":"alpha","host":"box","repos":["api","web"]},{"name":"mid","prefix":"mid","host":"box","repos":[]},{"name":"zeta","prefix":"zeta","host":"box","repos":["web"]}]}`, body)
 	status, body = h.do(http.MethodGet, "/hosts/lab/projects", "")
 	assert.Equal(t, http.StatusOK, status)
-	assert.JSONEq(t, `{"projects":[{"name":"other","host":"lab","repos":[]}]}`, body)
+	assert.JSONEq(t, `{"projects":[{"name":"other","prefix":"other","host":"lab","repos":[]}]}`, body)
 }
 
 func TestController_ListOfAnEmptyHostIsAnEmptyArrayAndAnUnknownHostIs404(t *testing.T) {

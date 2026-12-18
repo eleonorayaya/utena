@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 )
 
 type Project struct {
 	Name    string   `json:"name"`
+	Prefix  string   `json:"prefix"`
 	Host    string   `json:"host"`
 	Repos   []string `json:"repos"`
 	Open    *int     `json:"open,omitempty"`
@@ -18,8 +20,9 @@ type Project struct {
 }
 
 type CreateProjectRequest struct {
-	Name  string   `json:"name"`
-	Repos []string `json:"repos"`
+	Name   string   `json:"name"`
+	Prefix string   `json:"prefix,omitempty"`
+	Repos  []string `json:"repos"`
 }
 
 type ProjectResponse struct {
@@ -40,6 +43,30 @@ func ValidateProjectName(name string) error {
 	return nil
 }
 
+const UtenaProjectName, UtenaProjectPrefix = "utena", "ut"
+
+var (
+	projectPrefixPattern     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}$`)
+	projectPrefixCounterTail = regexp.MustCompile(`-[0-9]+$`)
+)
+
+func ValidateProjectPrefix(prefix string) error {
+	if !projectPrefixPattern.MatchString(prefix) {
+		return fmt.Errorf("PREFIX %q must match %s", prefix, projectPrefixPattern)
+	}
+	if strings.HasSuffix(prefix, "-") || projectPrefixCounterTail.MatchString(prefix) {
+		return fmt.Errorf("PREFIX %q must not end in - or in -NUMBER", prefix)
+	}
+	return nil
+}
+
+func DefaultProjectPrefix(name string) string {
+	if name == UtenaProjectName {
+		return UtenaProjectPrefix
+	}
+	return name
+}
+
 func projectsPath(host string) (string, error) {
 	path, err := hostPath(host)
 	if err != nil {
@@ -48,13 +75,13 @@ func projectsPath(host string) (string, error) {
 	return path + "/projects", nil
 }
 
-func (c *Client) AddProject(ctx context.Context, host, name string, repos []string) (Project, error) {
+func (c *Client) AddProject(ctx context.Context, host, name, prefix string, repos []string) (Project, error) {
 	path, err := projectsPath(host)
 	if err != nil {
 		return Project{}, err
 	}
 	var out ProjectResponse
-	err = c.do(ctx, http.MethodPost, path, CreateProjectRequest{Name: name, Repos: repos}, &out)
+	err = c.do(ctx, http.MethodPost, path, CreateProjectRequest{Name: name, Prefix: prefix, Repos: repos}, &out)
 	return out.Project, err
 }
 
