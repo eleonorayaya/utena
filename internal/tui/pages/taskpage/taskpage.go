@@ -3,6 +3,7 @@ package taskpage
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
+	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -24,15 +27,18 @@ import (
 type Page struct {
 	keys  keys
 	work  *work.Store
+	art   *artifacts.Store
 	theme *theme.Theme
 	id    string
 	width int
+	sel   int         // the selected attachment
+	read  bool        // the attachments were asked for
 	form  *form.Model // the send-back reason, while it is open
 }
 
-// New is the page of the task with this ID; it reads w and draws with t.
-func New(id string, w *work.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), id: id, work: w, theme: t}
+// New is the page of the task with this ID; it reads w and a and draws with t.
+func New(id string, w *work.Store, a *artifacts.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), id: id, work: w, art: a, theme: t}
 }
 
 func (p *Page) Title() string { return "Task " + p.id }
@@ -45,6 +51,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.awaitingMe() {
 		k = []key.Binding{p.keys.Approve, p.keys.SendBack, p.keys.Back}
 	}
+	if len(p.attachments()) > 0 {
+		k = append([]key.Binding{p.keys.Open, p.keys.Down, p.keys.Up}, k...)
+	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -55,9 +64,17 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
-		if p.form != nil {
-			return p, p.form.Update(msg)
+		var cmd tea.Cmd
+		if !p.read {
+			p.read = true
+			*p.art, cmd = p.art.List(p.id)
 		}
+		if p.form != nil {
+			cmd = tea.Batch(cmd, p.form.Update(msg))
+		}
+		return p, cmd
+	case artifacts.Listed:
+		*p.art, _ = p.art.Update(msg)
 		return p, nil
 	case form.Submitted:
 		p.form = nil
@@ -74,6 +91,15 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		switch {
 		case key.Matches(msg, p.keys.Back):
 			return p, func() tea.Msg { return common.PopMsg{} }
+		case key.Matches(msg, p.keys.Down):
+			p.sel = min(p.sel+1, max(len(p.attachments())-1, 0))
+		case key.Matches(msg, p.keys.Up):
+			p.sel = max(p.sel-1, 0)
+		case key.Matches(msg, p.keys.Open):
+			if a := p.attachments(); p.sel < len(a) {
+				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.theme)
+				return p, func() tea.Msg { return common.PushMsg{Page: page} }
+			}
 		case key.Matches(msg, p.keys.Approve):
 			if p.awaitingMe() {
 				return p, func() tea.Msg { return work.ApproveMsg{ID: p.id} }
@@ -92,6 +118,8 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	}
 	return p, nil
 }
+
+func (p *Page) attachments() []api.Artifact { return p.art.Artifacts(p.id).Data }
 
 func (p *Page) awaitingMe() bool {
 	return slices.ContainsFunc(work.AwaitingMyApproval(*p.work), func(it api.WorkItem) bool { return it.ID == p.id })
@@ -117,6 +145,16 @@ func (p *Page) View() string {
 		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), "")
 	}
 	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, p.width)), muted.Render(layout.Fit(task.Status, p.width)))
+	if a := p.attachments(); len(a) > 0 {
+		out = append(out, "", muted.Render("Attachments"))
+		for i, x := range a {
+			mark, name := "  ", t.Fg(theme.RoleText)
+			if i == p.sel {
+				mark, name = "▸ ", t.Bold(theme.RoleTextStrong)
+			}
+			out = append(out, layout.Fit(fmt.Sprintf("%s%s  %s", mark, name.Render(x.Name), muted.Render(attachmentInfo(x))), p.width))
+		}
+	}
 	var blocking []string
 	for _, it := range items {
 		if slices.Contains(task.After, it.ID) {
@@ -137,4 +175,12 @@ func (p *Page) View() string {
 		out = append(out, "", p.form.View())
 	}
 	return strings.Join(out, "\n")
+}
+
+func attachmentInfo(a api.Artifact) string {
+	info := fmt.Sprintf("v%d, %d B", a.Version, a.Size)
+	if a.Versions != nil && *a.Versions > 1 {
+		info = fmt.Sprintf("v%d of %d, %d B", a.Version, *a.Versions, a.Size)
+	}
+	return info
 }

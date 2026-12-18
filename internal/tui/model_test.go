@@ -23,6 +23,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
+	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -206,7 +207,9 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{
 		"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) },
-		"task": func(id string, w *work.Store, t *theme.Theme) common.Page { return taskpage.New(id, w, t) },
+		"task": func(id string, w *work.Store, t *theme.Theme) common.Page {
+			return taskpage.New(id, w, &artifacts.Store{}, t)
+		},
 	}})
 	sized(m, 80, 24)
 	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
