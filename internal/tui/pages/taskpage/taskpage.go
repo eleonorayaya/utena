@@ -16,6 +16,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
@@ -49,9 +50,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.form != nil {
 		return p.form.Keys()
 	}
-	k := []key.Binding{p.keys.Back}
+	k := []key.Binding{p.keys.Edit, p.keys.Back}
 	if p.awaitingMe() {
-		k = []key.Binding{p.keys.Approve, p.keys.SendBack, p.keys.Back}
+		k = []key.Binding{p.keys.Approve, p.keys.SendBack, p.keys.Edit, p.keys.Back}
 	}
 	if len(p.attachments()) > 0 {
 		k = append([]key.Binding{p.keys.Open, p.keys.Down, p.keys.Up}, k...)
@@ -101,6 +102,11 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			if a := p.attachments(); p.sel < len(a) {
 				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme)
 				return p, func() tea.Msg { return common.ShowPanelMsg{Page: page} }
+			}
+		case key.Matches(msg, p.keys.Edit):
+			if i := slices.IndexFunc(p.work.Items(), func(it api.WorkItem) bool { return it.ID == p.id }); i >= 0 {
+				o := edit.New(p.theme, p.work.Items()[i])
+				return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
 			}
 		case key.Matches(msg, p.keys.Approve):
 			if p.awaitingMe() {

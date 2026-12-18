@@ -18,6 +18,8 @@ type Client interface {
 	SendBack(ctx context.Context, id, reason string) error
 	// Done marks the item done.
 	Done(ctx context.Context, id string) error
+	// Edit changes the title, description or acceptance of the item, whichever are set.
+	Edit(ctx context.Context, e EditMsg) error
 	// New creates an item and answers its ID.
 	New(ctx context.Context, req api.NewWorkRequest) (string, error)
 }
@@ -41,6 +43,19 @@ func (s server) SendBack(ctx context.Context, id, reason string) error {
 }
 
 func (s server) Done(ctx context.Context, id string) error { return s.c.DoneWork(ctx, id, "") }
+
+func (s server) Edit(ctx context.Context, e EditMsg) error {
+	// The text first, then the title, as utena work edit does.
+	if e.Description != nil || e.Acceptance != nil {
+		if err := s.c.SetWorkText(ctx, e.ID, api.WorkTextRequest{Description: e.Description, Acceptance: e.Acceptance}); err != nil {
+			return err
+		}
+	}
+	if e.Title != nil {
+		return s.c.RetitleWork(ctx, e.ID, *e.Title)
+	}
+	return nil
+}
 
 func (s server) New(ctx context.Context, req api.NewWorkRequest) (string, error) {
 	return s.c.NewWork(ctx, req)

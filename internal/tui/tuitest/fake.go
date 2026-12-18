@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 )
 
 // FakeWork is a work.Client the test controls: it answers from its fields and records every call.
@@ -22,6 +23,8 @@ type FakeWork struct {
 	SendBackErr error
 	// DoneErr makes Done fail; when nil, Done closes the item in the list.
 	DoneErr error
+	// EditErr makes Edit fail; when nil, Edit changes the item in the list.
+	EditErr error
 	// NewErr makes New fail; when nil, New adds a task ut-new with the title to the list.
 	NewErr error
 	calls  []string
@@ -30,7 +33,7 @@ type FakeWork struct {
 // NewFakeWork answers List with l.
 func NewFakeWork(l api.WorkListResponse) *FakeWork { return &FakeWork{list: l} }
 
-// Calls are the calls made so far, in order: "whoami", "list", "approve ID", "sendback ID REASON", "done ID", "new TITLE PARENT" (PARENT empty when the item has none).
+// Calls are the calls made so far, in order: "whoami", "list", "approve ID", "sendback ID REASON", "done ID", "edit ID title=T description=D acceptance=A" (only the fields set), "new TITLE PARENT" (PARENT empty when the item has none).
 func (f *FakeWork) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -63,6 +66,41 @@ func (f *FakeWork) New(_ context.Context, req api.NewWorkRequest) (string, error
 	}
 	f.list.Items = append(slices.Clone(f.list.Items), api.WorkItem{ID: "ut-new", Type: "task", Title: req.Title, Status: "open", Parent: req.Parent})
 	return "ut-new", nil
+}
+
+func (f *FakeWork) Edit(_ context.Context, e work.EditMsg) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	call := "edit " + e.ID
+	for _, p := range []struct {
+		name string
+		v    *string
+	}{{"title", e.Title}, {"description", e.Description}, {"acceptance", e.Acceptance}} {
+		if p.v != nil {
+			call += " " + p.name + "=" + *p.v
+		}
+	}
+	f.calls = append(f.calls, call)
+	if f.EditErr != nil {
+		return f.EditErr
+	}
+	items := slices.Clone(f.list.Items)
+	for i := range items {
+		if items[i].ID != e.ID {
+			continue
+		}
+		if e.Title != nil {
+			items[i].Title = *e.Title
+		}
+		if e.Description != nil {
+			items[i].Description = *e.Description
+		}
+		if e.Acceptance != nil {
+			items[i].Acceptance = *e.Acceptance
+		}
+	}
+	f.list.Items = items
+	return nil
 }
 
 func (f *FakeWork) Approve(_ context.Context, id, _ string) error {

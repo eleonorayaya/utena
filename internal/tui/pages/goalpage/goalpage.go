@@ -14,6 +14,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -44,7 +45,7 @@ func New(id string, w *work.Store, a *agents.Store, host string, t *theme.Theme)
 func (p *Page) Title() string { return "Goal " + p.id }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.New}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.New, p.keys.Edit}
 	if p.allDone() {
 		k = append(k, p.keys.Done)
 	}
@@ -105,6 +106,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if key.Matches(msg, p.keys.New) {
 			o := newtask.New(p.theme, p.id)
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
+		}
+		if g, _, ok := p.goal(); ok && key.Matches(msg, p.keys.Edit) {
+			o := edit.New(p.theme, g)
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
 		}
 		if key.Matches(msg, p.keys.Done) && p.allDone() {
