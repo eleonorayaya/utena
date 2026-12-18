@@ -546,6 +546,28 @@ func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *test
 	assert.NoError(t, final.stores.Err(), "the refresh error is untouched")
 }
 
+func TestSeveralFailedApprovesAreListedOnTheToastLine(t *testing.T) {
+	m := sized(New(Options{Root: root(&testPage{}), Work: tuitest.NewFakeWork(tuitest.Approvals(2)), NoColor: true}), 100, 20)
+	_, _ = m.Update(work.Approved{ID: "ut-1", Err: errors.New("refused")})
+	_, _ = m.Update(work.Approved{ID: "ut-2", Err: errors.New("refused")})
+	ls := lines(m)
+	assert.Equal(t, "Could not approve ut-1: refused  Could not approve ut-2: refused", strings.TrimSpace(ls[len(ls)-2]))
+}
+
+func TestABulkApproveSkipsATaskAlreadyInFlight(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(2))
+	m := sized(New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), 100, 20)
+	_, first := m.Update(work.ApproveMsg{ID: "ut-1"})
+	_, again := m.Update(work.ApproveMsg{ID: "ut-1"})
+	_, other := m.Update(work.ApproveMsg{ID: "ut-2"})
+	assert.Nil(t, again, "ut-1 is in flight")
+	require.NotNil(t, first)
+	require.NotNil(t, other)
+	first()
+	other()
+	assert.Equal(t, []string{"approve ut-1", "approve ut-2"}, fake.Calls())
+}
+
 func TestSendBackMsgSendsThroughTheServerAndARefusalIsAToast(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
 	m := sized(New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), 100, 20)

@@ -3,6 +3,7 @@
 package today
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,8 +14,11 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
 	"github.com/eleonorayaya/utena/internal/tui/format"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -35,6 +39,7 @@ type Page struct {
 	sel      string
 	known    map[string]bool // the ids that needed me at the last read
 	fresh    map[string]bool // those that arrived since, until selected
+	marked   map[string]bool // the tasks marked for one action
 	width    int
 	height   int
 }
@@ -47,7 +52,14 @@ func New(w *work.Store, a *agents.Store, ps *projects.Store, t *theme.Theme) *Pa
 func (p *Page) Title() string { return "Today" }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal}
+	if n := len(p.marked); n > 0 {
+		approve, sendBack := p.keys.Approve, p.keys.SendBack
+		approve.SetHelp("a", fmt.Sprintf("approve %d", n))
+		sendBack.SetHelp("s", fmt.Sprintf("send back %d", n))
+		k := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -135,7 +147,11 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 	if sel {
 		title = t.Bold(theme.RoleTextStrong)
 	}
-	left := p.bar(sel) + status.Needs.Glyph(t) + " " + title.Render(it.Title)
+	bar := p.bar(sel)
+	if p.marked[it.ID] {
+		bar = t.Fg(theme.RoleMark).Render("▍") + " "
+	}
+	left := bar + status.Needs.Glyph(t) + " " + title.Render(it.Title)
 	note := work.DoneReason(it)
 	if it.Type == "goal" {
 		goal, note = "", fmt.Sprintf("All %d tasks done · add tasks or mark the goal done", tasks)
@@ -214,8 +230,42 @@ func ids(bs []block) []string {
 	return out
 }
 
+// sendBackMarked is what the reason dialog sends: the reason to send every marked task back with.
+type sendBackMarked struct{ reason string }
+
+// each is a command that sends one request per marked task, and clears the marks.
+func (p *Page) each(request func(id string) tea.Msg) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, id := range ids(p.markedItems()) {
+		cmds = append(cmds, func() tea.Msg { return request(id) })
+	}
+	p.marked = nil
+	return tea.Batch(cmds...)
+}
+
+// markedItems are the tasks that are marked and still await the person, in the order of the list.
+func (p *Page) markedItems() []block {
+	needs, _ := p.blocks()
+	return slices.DeleteFunc(needs, func(b block) bool { return !p.marked[b.id] })
+}
+
+func (p *Page) sendBackDialog() common.Overlay {
+	reason := field.NewInput(p.theme, field.Options{Name: "reason", Label: "Reason", Validate: func(s string) error {
+		if strings.TrimSpace(s) == "" {
+			return errors.New("a reason is needed")
+		}
+		return nil
+	}})
+	f := form.New("send back", reason).WithLabels("Send back", "Cancel")
+	return dialog.New(fmt.Sprintf("Send back %d tasks", len(p.marked)), f, func(v map[string]string) tea.Msg {
+		return sendBackMarked{reason: strings.TrimSpace(v["reason"])}
+	})
+}
+
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
+	case sendBackMarked:
+		return p, p.each(func(id string) tea.Msg { return work.SendBackMsg{ID: id, Reason: msg.reason} })
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 	case work.Created:
@@ -227,6 +277,11 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 				p.sel = list[p.cursor(list)] // stays on its item when others sort before it
 			}
 			p.arrived()
+			for id := range p.marked {
+				if !slices.ContainsFunc(work.AwaitingMyApproval(*p.work), func(it api.WorkItem) bool { return it.ID == id }) {
+					delete(p.marked, id)
+				}
+			}
 		}
 	case tea.KeyPressMsg:
 		needs, all := p.blocks()
@@ -246,6 +301,24 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		i := p.cursor(list)
 		switch {
+		case key.Matches(msg, p.keys.Mark):
+			if it := p.current(all, list); slices.ContainsFunc(needs, func(b block) bool { return b.id == it.ID }) && it.Type != "goal" {
+				if p.marked == nil {
+					p.marked = map[string]bool{}
+				}
+				if p.marked[it.ID] {
+					delete(p.marked, it.ID)
+				} else {
+					p.marked[it.ID] = true
+				}
+			}
+		case key.Matches(msg, p.keys.Clear):
+			p.marked = nil
+		case key.Matches(msg, p.keys.Approve) && len(p.marked) > 0:
+			return p, p.each(func(id string) tea.Msg { return work.ApproveMsg{ID: id} })
+		case key.Matches(msg, p.keys.SendBack) && len(p.marked) > 0:
+			d := p.sendBackDialog()
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
 		case key.Matches(msg, p.keys.Down):
 			p.selectID(list[min(i+1, len(list)-1)])
 		case key.Matches(msg, p.keys.Up):

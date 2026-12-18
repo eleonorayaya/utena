@@ -3,7 +3,11 @@
 package toast
 
 import (
+	"fmt"
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
@@ -23,13 +27,17 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 // View draws the toast, at most as wide as the last size it was given.
 func (m Model) View(t *theme.Theme, s toasts.Store) string {
-	n, ok := s.Toast()
-	if !ok {
-		return ""
+	var lines []string
+	for _, n := range s.All() {
+		line := t.Fg(theme.RoleText).Render(n.Text)
+		if n.Err != nil {
+			line += t.Fg(theme.RoleError).Render(": " + n.Err.Error())
+		}
+		lines = append(lines, line)
 	}
-	line := t.Fg(theme.RoleText).Render(n.Text)
-	if n.Err != nil {
-		line += t.Fg(theme.RoleError).Render(": " + n.Err.Error())
+	line := strings.Join(lines, "  ")
+	if len(lines) > 1 && ansi.StringWidth(line) > m.width {
+		line = fmt.Sprintf("%d failed: %s", len(lines), lines[0])
 	}
 	return layout.Fit(line, m.width)
 }
