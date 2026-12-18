@@ -137,6 +137,10 @@ func (r *rail) connect(at, from int, to []int, up, runsOn bool) []cell {
 			glyph = "└"
 		case slices.Contains(to, c):
 			switch {
+			case !up && r.start[c] < at && c == hi:
+				glyph = "┤"
+			case !up && r.start[c] < at:
+				glyph = "┼"
 			case c != hi && up:
 				glyph = "┴"
 			case c != hi:
