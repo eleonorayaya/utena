@@ -100,7 +100,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		case key.Matches(msg, p.keys.Open):
 			if a := p.attachments(); p.sel < len(a) {
 				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme)
-				return p, func() tea.Msg { return common.PushMsg{Page: page} }
+				return p, func() tea.Msg { return common.ShowPanelMsg{Page: page} }
 			}
 		case key.Matches(msg, p.keys.Approve):
 			if p.awaitingMe() {

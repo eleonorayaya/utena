@@ -83,6 +83,8 @@ func send(m *Model, s string) tea.Cmd {
 	switch s {
 	case "esc":
 		k = tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "tab":
+		k = tea.KeyPressMsg{Code: tea.KeyTab}
 	case "ctrl+c":
 		k = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	default:
@@ -641,4 +643,289 @@ func TestPushingAPageRunsItsInit(t *testing.T) {
 	_, cmd := m.Update(common.PushMsg{Page: &initPage{}})
 	require.NotNil(t, cmd)
 	assert.Equal(t, inited{}, cmd())
+}
+
+type sidePage struct {
+	title string
+	got   []string
+	size  tea.WindowSizeMsg
+}
+
+func (p *sidePage) Title() string { return p.title }
+func (p *sidePage) Init() tea.Cmd { return func() tea.Msg { return inited{} } }
+func (p *sidePage) Focused() bool { return false }
+func (p *sidePage) View() string  { return "PANEL " + strings.Join(p.got, "") }
+func (p *sidePage) Keys() keymap.KeyMap {
+	older, back := keymap.Bind("[", "older", "["), keymap.Bind("esc", "back", "esc", "b")
+	return keymap.PageKeys{Short: []key.Binding{back, older}, Full: [][]key.Binding{{back, older}}}
+}
+
+func (p *sidePage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		p.got = append(p.got, msg.String())
+	case tea.WindowSizeMsg:
+		p.size = msg
+	}
+	return p, nil
+}
+
+func withPanel(w int) (*Model, *testPage, *sidePage) {
+	base := &testPage{}
+	m := sized(New(Options{Root: root(base)}), w, 24)
+	side := &sidePage{title: "reader"}
+	deliver(m, func() tea.Msg { return common.ShowPanelMsg{Page: side} })
+	return m, base, side
+}
+
+func TestAPanelOpensBesideThePageFromTheThreshold(t *testing.T) {
+	m, _, _ := withPanel(140)
+	require.NotNil(t, m.panel)
+	assert.Len(t, m.pages, 1)
+	body := strings.Join(lines(m), "\n")
+	assert.Contains(t, body, "word word")
+	assert.Contains(t, body, "PANEL")
+	for _, l := range lines(m) {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 140)
+	}
+}
+
+func TestBelowTheThresholdThePanelIsAFullPage(t *testing.T) {
+	m, _, side := withPanel(139)
+	assert.Nil(t, m.panel)
+	assert.Len(t, m.pages, 2)
+	assert.Same(t, side, m.page())
+	assert.Contains(t, ansi.Strip(m.render()), "PANEL")
+}
+
+func TestTabMovesFocusAndTheFocusedSideGetsTheKeys(t *testing.T) {
+	m, base, side := withPanel(160)
+	send(m, "j")
+	assert.Equal(t, []string{"j"}, side.got)
+	assert.Empty(t, base.got)
+	assert.Contains(t, lines(m)[0], "reader")
+	send(m, "tab")
+	assert.False(t, m.panelFocus)
+	send(m, "j")
+	assert.Equal(t, []string{"j"}, base.got)
+	bar := lines(m)[23]
+	assert.Contains(t, bar, "n next")
+	assert.Contains(t, bar, "tab switch side")
+	assert.NotContains(t, bar, "fullscreen", "f only works while the panel has focus")
+	assert.Contains(t, lines(m)[0], "Today")
+	send(m, "tab")
+	bar = lines(m)[23]
+	assert.Contains(t, bar, "older")
+	assert.Contains(t, bar, "fullscreen")
+	assert.NotContains(t, bar, "esc back", "esc closes the panel, so the page's esc is not listed")
+	assert.Contains(t, bar, "b back", "the page's other key for the same action still works")
+}
+
+func TestEscClosesThePanelAndFLeavesAndEntersFullscreen(t *testing.T) {
+	m, _, side := withPanel(160)
+	send(m, "f")
+	assert.True(t, m.fullscreen)
+	assert.Equal(t, 152, side.size.Width)
+	assert.NotContains(t, strings.Join(lines(m), "\n"), "word word")
+	assert.NotContains(t, lines(m)[23], "tab")
+	send(m, "tab")
+	assert.True(t, m.panelFocus)
+	deliver(m, send(m, "esc"))
+	assert.False(t, m.fullscreen)
+	assert.NotNil(t, m.panel)
+	deliver(m, send(m, "esc"))
+	assert.Nil(t, m.panel)
+	assert.Contains(t, strings.Join(lines(m), "\n"), "word word")
+}
+
+func TestResizingAcrossTheThresholdKeepsThePanelOpenInTheRightForm(t *testing.T) {
+	m, _, side := withPanel(160)
+	send(m, "j")
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	assert.Nil(t, m.panel)
+	require.Len(t, m.pages, 2)
+	assert.Same(t, side, m.page())
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 170, Height: 24})
+	assert.NotNil(t, m.panel)
+	assert.Len(t, m.pages, 1)
+	assert.Equal(t, []string{"j"}, side.got)
+}
+
+func TestPushingOrPoppingAPageClosesThePanel(t *testing.T) {
+	m, _, _ := withPanel(160)
+	_, _ = m.Update(common.PushMsg{Page: &testPage{theme: m.theme}})
+	assert.Nil(t, m.panel)
+	assert.Len(t, m.pages, 2)
+	m, _, _ = withPanel(160)
+	_, _ = m.Update(common.PopMsg{})
+	assert.Nil(t, m.panel)
+}
+
+func TestOverlaysGetTheWholeColumnWhileAPanelIsOpen(t *testing.T) {
+	m, _, _ := withPanel(160)
+	send(m, "?")
+	require.Len(t, m.overlays, 1)
+	assert.Equal(t, 152, m.bodySize().Width)
+	assert.Less(t, m.pageSize().Width, 152)
+}
+
+func TestHelpListsTheFocusedSidesKeys(t *testing.T) {
+	m, _, _ := withPanel(160)
+	send(m, "?")
+	body := strings.Join(lines(m), "\n")
+	assert.Contains(t, body, "older")
+	assert.Contains(t, body, "fullscreen")
+	assert.NotContains(t, body, "approve")
+}
+
+func TestTheDividerIsHeavyWhileThePanelHasFocusEvenWithoutColour(t *testing.T) {
+	m := New(Options{Root: root(&testPage{}), NoColor: true})
+	sized(m, 160, 24)
+	deliver(m, func() tea.Msg { return common.ShowPanelMsg{Page: &sidePage{}} })
+	body := ansi.Strip(m.render())
+	assert.Contains(t, body, "┃")
+	assert.NotContains(t, body, "│")
+	send(m, "tab")
+	body = ansi.Strip(m.render())
+	assert.Contains(t, body, "│")
+	assert.NotContains(t, body, "┃")
+}
+
+func withPane(w int) (*Model, *sidePage) {
+	m := withData(sized(New(Options{Root: root(&goldenPage{}), Theme: config.Theme{Base: "light"}}), w, 24))
+	send(m, "tab")
+	side := &sidePage{title: "reader"}
+	deliver(m, func() tea.Msg { return common.ShowPanelMsg{Page: side} })
+	return m, side
+}
+
+func TestThePanelSplitsTheSpaceBesideThePaneAndTabDoesNotToggleThePaneWhileItIsOpen(t *testing.T) {
+	m, _ := withPane(200)
+	require.NotNil(t, m.panel)
+	require.True(t, m.paneShown())
+	body := all(m)
+	assert.Contains(t, body, "Ship the pane")
+	assert.Contains(t, body, "PANEL")
+	assert.NotContains(t, lines(m)[23], "goals & agents")
+	for _, l := range lines(m) {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 200)
+	}
+	send(m, "tab")
+	assert.True(t, m.paneShown())
+	assert.False(t, m.panelFocus)
+}
+
+func TestThePanelFollowsTheSpaceLeftByThePane(t *testing.T) {
+	m, side := withPane(170)
+	assert.Nil(t, m.panel, "170 columns less the pane is under the threshold")
+	assert.Same(t, side, m.page())
+	assert.Contains(t, lines(m)[23], "goals & agents")
+	send(m, "tab")
+	assert.False(t, m.paneShown())
+	assert.NotNil(t, m.panel, "with the pane closed there is room for the panel")
+	assert.Len(t, m.pages, 1)
+	assert.True(t, m.panelFocus)
+}
+
+func TestPanelGolden(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		w    int
+		keys []string
+	}{{"split-160", 160, nil}, {"fullscreen-160", 160, []string{"f"}}, {"narrow-100", 100, nil}} {
+		t.Run(c.name, func(t *testing.T) {
+			m := New(Options{Root: root(&goldenPage{}), Theme: config.Theme{Base: "light"}})
+			needs(m, 2)
+			_, _ = m.Update(tea.WindowSizeMsg{Width: c.w, Height: 24})
+			deliver(m, func() tea.Msg { return common.ShowPanelMsg{Page: &sidePage{title: "reader"}} })
+			for _, k := range c.keys {
+				send(m, k)
+			}
+			teatest.RequireEqualOutput(t, []byte(m.render()))
+		})
+	}
+}
+
+func runAll(m *Model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			runAll(m, c)
+		}
+	case nil:
+	default:
+		_, next := m.Update(msg)
+		runAll(m, next)
+	}
+}
+
+func openAttachment(t *testing.T, w int) *Model {
+	t.Helper()
+	fake := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t2": {{Name: "plan.md", Body: "# Old heading"}, {Name: "plan.md", Body: "# Plan heading"}}})
+	m := New(Options{Artifacts: fake, NoColor: true, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
+		},
+	}})
+	sized(m, w, 30)
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{{ID: "t2", Type: "task", Status: "open", Title: "Test it", Description: "Run them."}}}})
+	_, cmd := m.Update(common.OpenMsg{Route: "task", ID: "t2"})
+	runAll(m, cmd)
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runAll(m, cmd)
+	return m
+}
+
+func TestEnterOnAnAttachmentOpensTheReaderBesideTheTaskWhenWide(t *testing.T) {
+	m := openAttachment(t, 160)
+	require.NotNil(t, m.panel)
+	body := strings.Join(lines(m), "\n")
+	assert.Contains(t, body, "Run them.")
+	assert.Contains(t, body, "Plan heading")
+	assert.Contains(t, body, "v2 of 2")
+	assert.Contains(t, lines(m)[len(lines(m))-1], "older version")
+	assert.NotContains(t, lines(m)[len(lines(m))-1], "esc back")
+	deliverAll(m, send(m, "["))
+	body = strings.Join(lines(m), "\n")
+	assert.Contains(t, body, "v1 of 2")
+	assert.Contains(t, body, "Old heading")
+	deliverAll(m, send(m, "]"))
+	body = strings.Join(lines(m), "\n")
+	assert.Contains(t, body, "v2 of 2")
+	assert.Contains(t, body, "Plan heading")
+}
+
+func TestCommentKeysAndEscGoToTheReaderInThePanelWhileItSelectsLines(t *testing.T) {
+	m := openAttachment(t, 160)
+	require.NotNil(t, m.panel)
+	deliverAll(m, send(m, "v"))
+	bar := lines(m)[len(lines(m))-1]
+	assert.NotContains(t, bar, "esc close", "esc ends the selection, it does not close the panel")
+	deliverAll(m, send(m, "c"))
+	require.Len(t, m.overlays, 1)
+	deliverAll(m, send(m, "esc"))
+	assert.Empty(t, m.overlays)
+	require.NotNil(t, m.panel)
+	deliverAll(m, send(m, "esc"))
+	require.NotNil(t, m.panel, "the second esc leaves the line mode")
+	assert.Contains(t, lines(m)[len(lines(m))-1], "esc close")
+	deliverAll(m, send(m, "esc"))
+	assert.Nil(t, m.panel)
+}
+
+func TestEnterOnAnAttachmentOpensTheReaderAsAPageWhenNarrow(t *testing.T) {
+	m := openAttachment(t, 100)
+	assert.Nil(t, m.panel)
+	assert.Len(t, m.pages, 3)
+	assert.Contains(t, ansi.Strip(m.render()), "Plan heading")
+}
+
+func deliverAll(m *Model, cmd tea.Cmd) { runAll(m, cmd) }
+
+func TestPanelBesidePaneGolden(t *testing.T) {
+	m, _ := withPane(200)
+	teatest.RequireEqualOutput(t, []byte(m.render()))
 }

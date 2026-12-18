@@ -70,12 +70,18 @@ type Model struct {
 	goTo     bool
 	overlays []common.Overlay
 	warning  string
+
+	panel      common.Page
+	asPanel    common.Page
+	panelFocus bool
+	fullscreen bool
+	panelKeys  PanelKeys
 }
 
 // New builds the frame.
 func New(opts Options) *Model {
 	ws, as, cs, ps, gs := work.New(opts.Work), artifacts.New(opts.Artifacts), comments.New(opts.Comments), projects.New(opts.Projects), agents.New(opts.Agents)
-	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Comments: &cs, Projects: &ps, Agents: &gs}, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
+	m := &Model{opts: opts, stores: &store.Stores{Work: &ws, Artifacts: &as, Comments: &cs, Projects: &ps, Agents: &gs}, warning: opts.Warning, keys: DefaultGlobalKeys(), panelKeys: DefaultPanelKeys(), pages: []common.Page{emptyPage{}}}
 	m.retheme()
 	if opts.Root != nil {
 		m.pages = []common.Page{opts.Root(m.stores, m.theme)}
@@ -202,9 +208,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case artifacts.Listed, artifacts.VersionsListed, artifacts.BodyRead:
 		*m.stores.Artifacts, _ = m.stores.Artifacts.Update(msg)
-		p, cmd := m.page().Update(msg)
-		m.pages[len(m.pages)-1] = p
-		return m, cmd
+		return m, m.deliver(msg)
 	case comments.ListMsg:
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.List(msg.Ref)
@@ -235,9 +239,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case comments.Listed:
 		*m.stores.Comments, _ = m.stores.Comments.Update(msg)
-		p, cmd := m.page().Update(msg)
-		m.pages[len(m.pages)-1] = p
-		return m, cmd
+		return m, m.deliver(msg)
 	case projects.ListMsg:
 		var cmd tea.Cmd
 		*m.stores.Projects, cmd = m.stores.Projects.List()
@@ -269,6 +271,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.Update(common.PushMsg{Page: route(msg.ID, m.stores, m.theme)})
 		}
 		return m, nil
+	case common.ShowPanelMsg:
+		return m, m.showPanel(msg.Page)
+	case common.ClosePanelMsg:
+		return m, m.closePanel()
 	case common.CloseOverlayMsg:
 		if len(m.overlays) > 0 {
 			m.overlays = m.overlays[:len(m.overlays)-1]
@@ -280,14 +286,19 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case common.PushMsg:
 		m.overlays = nil
-		page, cmd := msg.Page.Update(m.bodySize())
+		m.closePanelNow()
+		page, cmd := msg.Page.Update(m.pageSize())
 		m.pages = append(m.pages, page)
 		return m, tea.Batch(msg.Page.Init(), cmd)
 	case common.PopMsg:
+		m.closePanelNow()
 		if len(m.pages) > 1 {
+			if m.page() == m.asPanel {
+				m.asPanel = nil
+			}
 			m.pages = m.pages[:len(m.pages)-1]
 		}
-		return m, nil
+		return m, m.resize()
 	case tea.KeyPressMsg:
 		if cmd, handled := m.key(msg); handled {
 			return m, cmd
@@ -299,9 +310,23 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.overlays[top], cmd = m.overlays[top].Update(msg)
 		return m, cmd
 	}
+	if _, ok := msg.(tea.KeyPressMsg); ok && m.panelOpen() && m.panelFocus {
+		var cmd tea.Cmd
+		m.panel, cmd = m.panel.Update(msg)
+		return m, cmd
+	}
+	return m, m.deliver(msg)
+}
+
+func (m *Model) deliver(msg tea.Msg) tea.Cmd {
 	p, cmd := m.page().Update(msg)
 	m.pages[len(m.pages)-1] = p
-	return m, cmd
+	if _, isKey := msg.(tea.KeyPressMsg); isKey || !m.panelOpen() {
+		return cmd
+	}
+	var pcmd tea.Cmd
+	m.panel, pcmd = m.panel.Update(msg)
+	return tea.Batch(cmd, pcmd)
 }
 
 // failed shows a toast for an action that failed with err.
@@ -313,7 +338,7 @@ func (m *Model) failed(text string, err error) {
 
 // bodySize is the space a page or an overlay gets: the column, and the height under the header.
 func (m *Model) bodySize() tea.WindowSizeMsg {
-	return tea.WindowSizeMsg{Width: ColumnWidth(m.space()), Height: BodyHeight(m.height)}
+	return tea.WindowSizeMsg{Width: m.column(), Height: BodyHeight(m.height)}
 }
 
 func (m *Model) paneShown() bool { return m.paneOpen && m.width >= pane.Width+layout.NarrowWidth }
@@ -328,18 +353,23 @@ func (m *Model) space() int {
 // resize tells every part of the frame how much room it has: the one-line header, toast and key bar, and the pages
 // and overlays with the chrome taken off.
 func (m *Model) resize() tea.Cmd {
-	col := ColumnWidth(m.space())
-	line := tea.WindowSizeMsg{Width: col, Height: 1}
+	m.reconcilePanel()
+	line := tea.WindowSizeMsg{Width: m.column(), Height: 1}
 	m.pane, _ = m.pane.Update(tea.WindowSizeMsg{Width: pane.Width, Height: BodyHeight(m.height)})
 	m.header, _ = m.header.Update(line)
 	m.errline, _ = m.errline.Update(line)
 	m.toast, _ = m.toast.Update(line)
 	m.keybar, _ = m.keybar.Update(line)
-	body := m.bodySize()
+	body, pageSize := m.bodySize(), m.pageSize()
 	var cmds []tea.Cmd
+	if m.panelOpen() {
+		var cmd tea.Cmd
+		m.panel, cmd = m.panel.Update(m.panelSize())
+		cmds = append(cmds, cmd)
+	}
 	for i, p := range m.pages {
 		var cmd tea.Cmd
-		m.pages[i], cmd = p.Update(body)
+		m.pages[i], cmd = p.Update(pageSize)
 		cmds = append(cmds, cmd)
 	}
 	for i, o := range m.overlays {
@@ -373,7 +403,10 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		m.overlays[top], cmd = m.overlays[top].Update(msg)
 		return cmd, true
 	}
-	if m.page().Focused() {
+	if cmd, handled := m.panelKey(msg); handled {
+		return cmd, true
+	}
+	if m.focusedInput() {
 		return nil, false
 	}
 	if m.goTo {
@@ -412,7 +445,7 @@ func (m *Model) goToKey(k string) tea.Cmd {
 
 // openHelp puts the ? overlay for the page's and the frame's keys on the stack.
 func (m *Model) openHelp() {
-	o, _ := help.New(m.page().Keys(), m.keys, m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
+	o, _ := help.New(m.focusedKeys(), m.globalKeys(), m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
 	m.overlays = append(m.overlays, o)
 }
 
@@ -448,15 +481,18 @@ func (m *Model) render() string {
 	if w == 0 || h == 0 {
 		return ""
 	}
-	col := ColumnWidth(m.space())
-	head := m.header.View(m.theme, m.page().Title(), *m.stores.Work)
+	col := m.column()
+	head := m.header.View(m.theme, m.title(), *m.stores.Work)
 	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)
 		keys = m.keybar.View(m.theme, m.offline(), m.overlays[top].Keys())
 	} else {
 		body = m.page().View()
-		keys = m.keybar.View(m.theme, m.offline(), m.page().Keys(), m.keys)
+		if m.panelOpen() {
+			body = m.panelBody()
+		}
+		keys = m.keybar.View(m.theme, m.offline(), m.focusedKeys(), m.globalKeys())
 	}
 	out := []string{head, m.errline.View(m.theme, m.failure()), fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {

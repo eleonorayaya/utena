@@ -15,6 +15,38 @@ const NarrowWidth = 52
 // Narrow reports whether a column of this width is the narrow (phone) layout.
 func Narrow(width int) bool { return width < NarrowWidth }
 
+const (
+	Gutter        = 8
+	PanelMinWidth = 140
+	PanelGap      = 3
+)
+
+func PanelWide(width int) bool { return width >= PanelMinWidth }
+
+func Split(total int) (left, right int) {
+	usable := max(total-PanelGap, 0)
+	left = usable * 55 / 100
+	return left, usable - left
+}
+
+func SideBySide(left, right string, leftWidth, rightWidth int, divider string) string {
+	l, r := strings.Split(left, "\n"), strings.Split(right, "\n")
+	n := max(len(l), len(r))
+	out := make([]string, n)
+	for i := range out {
+		var a, b string
+		if i < len(l) {
+			a = l[i]
+		}
+		if i < len(r) {
+			b = r[i]
+		}
+		a = Fit(a, leftWidth)
+		out[i] = a + strings.Repeat(" ", max(leftWidth-ansi.StringWidth(a), 0)) + divider + Fit(b, rightWidth)
+	}
+	return strings.Join(out, "\n")
+}
+
 // Fit cuts s to at most w cells, ending in an ellipsis when it had to cut.
 func Fit(s string, w int) string {
 	if ansi.StringWidth(s) <= w {

@@ -63,7 +63,7 @@ func (p *Page) Init() tea.Cmd {
 	return func() tea.Msg { return artifacts.VersionsMsg{Item: p.item, Name: p.name} }
 }
 
-func (p *Page) Focused() bool { return false }
+func (p *Page) Focused() bool { return p.lineMode }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
