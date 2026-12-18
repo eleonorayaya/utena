@@ -32,6 +32,8 @@ func items() []api.WorkItem {
 		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "Done by ws.impl: PR 13", Done: true, Approver: "owner", Acceptance: "It is reviewed.", Links: []string{"https://example.test/pull/13"}},
 		{ID: "t5", Type: "task", Status: "in_review", Title: "Long one", Parent: "g1", Notes: "Done by ws.impl: " + strings.Repeat("Many words of a long note. ", 40), Done: true, Approver: "owner", Links: []string{"https://example.test/pull/14"}, Acceptance: strings.Repeat("A long acceptance line. ", 30)},
 		{ID: "t6", Type: "task", Status: "open", Title: "Everything", Parent: "g1", After: []string{"t1"}, Description: "Say it.", Acceptance: "It is said.", Notes: "A note."},
+		{ID: "t7", Type: "task", Status: "closed", Title: "Shipped", Parent: "g1", Notes: "Sent back by me: fix it\nDone by ws.impl: PR 9\nA later note.", Links: []string{"https://example.test/pull/9"}},
+		{ID: "t8", Type: "task", Status: "open", Title: "Redo", Parent: "g1", Notes: "Done by ws.impl: PR 8\nSent back by me: no"},
 	}
 }
 
@@ -79,17 +81,17 @@ func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 
 func TestAPlainTaskIsGoalTitleStateThenItsSectionsInOrder(t *testing.T) {
 	got, _ := text(t, "t2")
-	assert.Equal(t, "Goal: First goal\n\nTest it\nopen\n\nDescription\nRun the tests.\n\nAcceptance\nThey pass.\n\nBlocked by\nt1 Build it (closed)", tuitest.Trimmed(got))
+	assert.Equal(t, "Goal: First goal\n\nTest it\nopen\n\nDescription\nRun the tests.\n\nAcceptance\nThey pass.\n\nBlocked by\nBuild it (closed)", tuitest.Trimmed(got))
 }
 
-func TestATaskAwaitingMeLeadsWithTheApprovalBlockThenTheGoalTitleStateAndNotes(t *testing.T) {
+func TestATaskAwaitingMeLeadsWithTheApprovalBlockThenTheGoalTitleAndState(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.Equal(t, "◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n\nGoal: First goal\n\nReview it\nin_review\n\nNotes\nDone by ws.impl: PR 13", tuitest.Trimmed(got))
+	assert.Equal(t, "◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n\nGoal: First goal\n\nReview it\nin_review", tuitest.Trimmed(got))
 }
 
 func TestTheSendBackFormReplacesTheKeysAndSitsBetweenTheTitleAndTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4", tuitest.Key('s'))
-	assert.Equal(t, "Goal: First goal\n\nReview it\nin_review\n\nSend back: reason\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\nNotes\nDone by ws.impl: PR 13", tuitest.Trimmed(got))
+	assert.Equal(t, "Goal: First goal\n\nReview it\nin_review\n\nSend back: reason\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.", tuitest.Trimmed(got))
 }
 
 func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
@@ -110,7 +112,7 @@ func TestPageKeysScrollSoTheLastLineIsReachableAndNothingIsCut(t *testing.T) {
 			got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), "t5", &sent), size[0], size[1], append([]tea.Msg{tea.WindowSizeMsg{Width: size[0], Height: size[1]}}, msgs...)...).(*tuitest.Host)
 			require.True(t, ok)
 			lines := strings.Split(strings.TrimRight(ansi.Strip(got.Frame()), "\n "), "\n")
-			assert.Equal(t, "note.", strings.TrimSpace(lines[len(lines)-1])[len(strings.TrimSpace(lines[len(lines)-1]))-5:], size)
+			assert.Equal(t, "in_review", strings.TrimSpace(lines[len(lines)-1]), size)
 			assert.LessOrEqual(t, len(lines), size[1], size)
 		}
 	}
@@ -148,11 +150,21 @@ func TestOpeningTheFormWhileScrolledDownShowsIt(t *testing.T) {
 func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
 	got, _ := text(t, "t2")
 	assert.Contains(t, got, "Goal: First goal")
-	assert.Contains(t, got, "Blocked by\nt1 Build it (closed)")
+	assert.Contains(t, got, "Blocked by\nBuild it (closed)")
 	assert.Contains(t, got, "Run the tests.")
 	assert.Contains(t, got, "They pass.")
-	got, _ = text(t, "t4")
-	assert.Contains(t, got, "Notes\nDone by ws.impl: PR 13")
+}
+
+func TestTheCompletionNoteShowsOnceWithItsLinkAndTheRestIsActivitySetApart(t *testing.T) {
+	got, _ := text(t, "t7")
+	assert.Equal(t, "Goal: First goal\n\nShipped\nclosed\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", tuitest.Trimmed(got))
+	assert.Equal(t, 1, strings.Count(got, "Done by ws.impl: PR 9"))
+}
+
+func TestANoteAfterASendBackIsActivityNotACompletionNote(t *testing.T) {
+	got, _ := text(t, "t8")
+	assert.NotContains(t, got, "Completion note")
+	assert.Contains(t, got, "Activity\nDone by ws.impl: PR 8\n\nSent back by me: no")
 }
 
 func TestATaskAwaitingMeLeadsWithTheApprovalBlock(t *testing.T) {
@@ -232,7 +244,7 @@ func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 
 func TestDescriptionAcceptanceNotesAndBlockedByComeInThatOrder(t *testing.T) {
 	got, _ := text(t, "t6")
-	assert.Equal(t, "Goal: First goal\n\nEverything\nopen\n\nDescription\nSay it.\n\nAcceptance\nIt is said.\n\nNotes\nA note.\n\nBlocked by\nt1 Build it (closed)", tuitest.Trimmed(got))
+	assert.Equal(t, "Goal: First goal\n\nEverything\nopen\n\nDescription\nSay it.\n\nAcceptance\nIt is said.\n\nActivity\nA note.\n\nBlocked by\nBuild it (closed)", tuitest.Trimmed(got))
 }
 
 func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t *testing.T) {
