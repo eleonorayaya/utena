@@ -40,6 +40,8 @@ type Page struct {
 	cur      int   // the line under the cursor, from 1
 	anchor   int   // where a range started, 0 for none
 	rowOf    []int // the row of the viewport each line starts at
+	edit     *editor
+	editEnd  int // the last row of the editor in the viewport
 }
 
 // New is the page of the artifact with this name on the item; it reads a and c and draws with t.
@@ -51,6 +53,10 @@ func (p *Page) Title() string { return p.item + " " + p.name }
 
 func (p *Page) Keys() keymap.KeyMap {
 	if p.lineMode {
+		if p.edit != nil {
+			k := p.edit.m.Keys()
+			return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+		}
 		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Review, p.keys.Back}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
@@ -85,6 +91,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		p.fill()
 		return p, cmd
+	case tea.PasteMsg:
+		if p.edit != nil {
+			return p, p.edit.m.Update(msg)
+		}
 	case tea.KeyPressMsg:
 		if p.lineMode {
 			return p.lineKey(msg)

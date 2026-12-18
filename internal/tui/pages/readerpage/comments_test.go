@@ -33,8 +33,6 @@ func draft(n, from, to int, body string) api.Comment {
 	return c
 }
 
-func ctrlS() tea.Msg { return tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl} }
-
 // dialog is the overlay the page last asked the frame to show, sized and ready for keys.
 func (r *reader) dialog() common.Overlay {
 	for i := len(r.sent) - 1; i >= 0; i-- {
@@ -55,6 +53,10 @@ func (r *reader) answer(o common.Overlay, msgs ...tea.Msg) {
 		r.run(cmd)
 	}
 }
+
+func ctrlS() tea.Msg { return tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl} }
+
+func enter() tea.Msg { return tea.KeyPressMsg{Code: tea.KeyEnter} }
 
 func typed(s string) []tea.Msg {
 	var out []tea.Msg
@@ -78,12 +80,18 @@ func TestVNumbersTheLinesAndTheCursorMovesWithJAndK(t *testing.T) {
 	assert.NotContains(t, got, "▌1")
 }
 
+func (r *reader) keys(msgs ...tea.Msg) {
+	for _, m := range msgs {
+		r.send(m)
+	}
+}
+
 func TestCWritesADraftOnTheLineUnderTheCursor(t *testing.T) {
 	r, _, fc := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tuitest.Key('v'))
 	r.send(tuitest.Key('j'))
 	r.send(tuitest.Key('c'))
-	r.answer(r.dialog(), append(typed("why"), ctrlS())...)
+	r.keys(append(typed("why"), enter())...)
 	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 2-2 why")
 	assert.Equal(t, "list t1 a.txt 1", fc.Calls()[len(fc.Calls())-1], "the version is read again")
 	assert.Contains(t, r.text(), "[draft]")
@@ -101,7 +109,7 @@ func TestASecondVStartsARangeThatCCommentsOn(t *testing.T) {
 	assert.Contains(t, got, "▌3  gamma")
 	assert.NotContains(t, got, "▌4")
 	r.send(tuitest.Key('c'))
-	r.answer(r.dialog(), append(typed("x"), ctrlS())...)
+	r.keys(append(typed("x"), enter())...)
 	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 2-3 x")
 }
 
@@ -109,8 +117,11 @@ func TestAnEmptyCommentIsNotSent(t *testing.T) {
 	r, _, fc := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tuitest.Key('v'))
 	r.send(tuitest.Key('c'))
-	r.answer(r.dialog(), ctrlS())
+	r.send(enter())
 	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "add")
+	assert.Contains(t, r.text(), "the comment is empty")
+	r.keys(append(typed("x"), enter())...)
+	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 1-1 x")
 }
 
 func TestEscEndsTheRangeThenTheModeThenLeavesThePage(t *testing.T) {
@@ -129,6 +140,57 @@ func TestEscEndsTheRangeThenTheModeThenLeavesThePage(t *testing.T) {
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, r.sent)
 }
 
+func TestCOpensTheEditorUnderTheLinesWithTheDocumentAroundIt(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 40, Height: 30})
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('c'))
+	r.keys(typed("why")...)
+	rows := strings.Split(r.text(), "\n")
+	at := func(s string) int {
+		for i, l := range rows {
+			if strings.Contains(l, s) {
+				return i
+			}
+		}
+		return -1
+	}
+	require.NotEqual(t, -1, at("why"))
+	assert.Empty(t, r.sent, "no dialog opens")
+	assert.Less(t, at("beta"), at("╭"), "the box starts under the line")
+	assert.Less(t, at("why"), at("╰"))
+	assert.Less(t, at("╰"), at("gamma"), "the lines below stay visible")
+	assert.Contains(t, rows[at("alpha")], "alpha")
+	assert.True(t, strings.HasPrefix(rows[at("╭")], "    ╭"), "the box is under the text column")
+}
+
+func TestShiftEnterStartsANewLineAndEnterSavesBoth(t *testing.T) {
+	r, _, fc := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.keys(tuitest.Key('v'), tuitest.Key('c'))
+	r.keys(append(typed("one"), tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})...)
+	r.keys(append(typed("two"), enter())...)
+	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 1-1 one\ntwo")
+	assert.NotContains(t, r.text(), "╭", "the editor is gone once saved")
+}
+
+func TestEscCancelsTheEditorWithoutSavingAndKeepsTheMode(t *testing.T) {
+	r, _, fc := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.keys(tuitest.Key('v'), tuitest.Key('c'))
+	r.keys(typed("nope")...)
+	r.send(tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.NotContains(t, r.text(), "╭")
+	assert.Contains(t, r.text(), "▌1  alpha", "still on the lines")
+	assert.Empty(t, r.sent, "esc did not leave the page")
+	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "add")
+}
+
+func TestWhileEditingTheKeysGoToTheEditor(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.keys(tuitest.Key('v'), tuitest.Key('c'))
+	r.keys(typed("jvd")...)
+	assert.Contains(t, r.text(), "▌1  alpha", "j did not move the cursor")
+	assert.Contains(t, r.text(), "jvd")
+}
+
 func TestEEditsTheDraftUnderTheCursor(t *testing.T) {
 	r, _, fc := openWith(t, 40, []api.Comment{draft(3, 2, 2, "first")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tuitest.Key('v'))
@@ -136,7 +198,8 @@ func TestEEditsTheDraftUnderTheCursor(t *testing.T) {
 	assert.Empty(t, r.sent, "line 1 has no draft")
 	r.send(tuitest.Key('j'))
 	r.send(tuitest.Key('e'))
-	r.answer(r.dialog(), append(typed("!"), ctrlS())...)
+	assert.NotContains(t, r.text(), "[draft]", "the editor stands in place of the drawn draft")
+	r.keys(append(typed("!"), enter())...)
 	assert.Contains(t, fc.Calls(), "edit t1 3 first!")
 	assert.Contains(t, r.text(), "first!")
 }
@@ -259,7 +322,7 @@ func TestOutdatedDraftsAreReachedByJPastTheLastLineAndEditedOrDeleted(t *testing
 	r.send(tuitest.Key('j'))
 	assert.Contains(t, r.text(), "▌> beta")
 	r.send(tuitest.Key('e'))
-	r.answer(r.dialog(), append(typed("!"), ctrlS())...)
+	r.keys(append(typed("!"), enter())...)
 	assert.Contains(t, fc.Calls(), "edit t1 5 lost!")
 	r.send(tuitest.Key('d'))
 	r.answer(r.dialog(), tea.KeyPressMsg{Code: tea.KeyEnter})

@@ -13,10 +13,18 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/inlinecomment"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/commentdlg"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
+
+// editor is the inline editor of a comment: on lines from..to of a new draft, or in place of draft number.
+type editor struct {
+	m        *inlinecomment.Model
+	number   int
+	from, to int
+}
 
 // wideWidth is the width from which threads sit beside their lines; narrower, they sit under them.
 const wideWidth = 90
@@ -104,7 +112,7 @@ func (p *Page) linesView(src []string) string {
 	loose := p.loose(len(src))
 	for _, c := range p.threads() {
 		from, to, ok := p.place(c)
-		if !ok || from < 1 || to > len(src) {
+		if !ok || from < 1 || to > len(src) || p.editing(c) {
 			continue
 		}
 		line := to
@@ -115,6 +123,7 @@ func (p *Page) linesView(src []string) string {
 	}
 	lo, hi := p.selection()
 	p.rowOf = make([]int, len(src)+len(loose)+1)
+	p.editEnd = -1
 	var out []string
 	for i, text := range src {
 		n := i + 1
@@ -141,6 +150,13 @@ func (p *Page) linesView(src []string) string {
 				out = append(out, strings.Repeat(" ", numW+3)+l)
 			}
 		}
+		if p.edit != nil && p.editLine(len(src)) == n {
+			p.edit.m.SetWidth(textW)
+			for _, l := range p.edit.m.Lines() {
+				out = append(out, strings.Repeat(" ", numW+3)+l)
+			}
+			p.editEnd = len(out) - 1
+		}
 	}
 	if len(loose) > 0 {
 		out = append(out, "", t.Bold(theme.RoleTextStrong).Render("Outdated"))
@@ -151,10 +167,36 @@ func (p *Page) linesView(src []string) string {
 				mark = t.Fg(theme.RoleBrand).Render("▌")
 			}
 			out = append(out, mark+t.Fg(theme.RoleTextMuted).Render("> "+firstLine(c.Quote)))
+			if p.editing(c) {
+				p.edit.m.SetWidth(max(p.width-2, 4))
+				for _, l := range p.edit.m.Lines() {
+					out = append(out, " "+l)
+				}
+				p.editEnd = len(out) - 1
+				continue
+			}
 			out = append(out, p.thread(c, max(p.width-2, 1))...)
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+func (p *Page) editing(c api.Comment) bool { return p.edit != nil && p.edit.number == c.Number }
+
+// editLine is the line the editor is drawn under: the last line of the comment it holds, or 0 when it takes the
+// place of an outdated draft, which has no line.
+func (p *Page) editLine(n int) int {
+	if p.edit.number == 0 {
+		return p.edit.to
+	}
+	for _, c := range p.threads() {
+		if c.Number == p.edit.number {
+			if from, to, ok := p.place(c); ok && from >= 1 && to <= n {
+				return to
+			}
+		}
+	}
+	return 0
 }
 
 func firstLine(s string) string { return strings.SplitN(s, "\n", 2)[0] }
@@ -227,6 +269,9 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		p.fill()
 		return p, nil
 	}
+	if p.edit != nil {
+		return p.editKey(msg)
+	}
 	var open common.Overlay
 	switch {
 	case key.Matches(msg, p.keys.Back):
@@ -251,11 +296,11 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 	case key.Matches(msg, p.keys.Comment):
 		if p.cur <= len(src) {
 			lo, hi := p.selection()
-			open = commentdlg.New(p.theme, p.ref(), lo, hi)
+			p.edit = &editor{m: inlinecomment.New(p.theme, p.width, ""), from: lo, to: hi}
 		}
 	case key.Matches(msg, p.keys.Edit):
 		if c, ok := p.draftAtCursor(len(src)); ok {
-			open = commentdlg.Edit(p.theme, p.ref(), c.Number, c.Body)
+			p.edit = &editor{m: inlinecomment.New(p.theme, p.width, c.Body), number: c.Number}
 		}
 	case key.Matches(msg, p.keys.Delete):
 		if c, ok := p.draftAtCursor(len(src)); ok {
@@ -273,6 +318,27 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 	return p, func() tea.Msg { return common.ShowMsg{Overlay: open} }
 }
 
+// editKey gives a key to the inline editor, and ends it when the comment is saved or cancelled; a saved one is
+// sent to the store as an add or an edit.
+func (p *Page) editKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
+	e := p.edit
+	cmd := e.m.Update(msg)
+	if e.m.State() == inlinecomment.Editing {
+		p.fill()
+		return p, cmd
+	}
+	p.edit = nil
+	p.fill()
+	if e.m.State() == inlinecomment.Cancelled {
+		return p, nil
+	}
+	ref, body := p.ref(), e.m.Body()
+	if e.number == 0 {
+		return p, func() tea.Msg { return comments.AddMsg{Ref: ref, From: e.from, To: e.to, Body: body} }
+	}
+	return p, func() tea.Msg { return comments.EditMsg{Ref: ref, Number: e.number, Body: body} }
+}
+
 // review asks the frame to show the dialog that sends the drafts on the item as one review.
 func (p *Page) review() tea.Cmd {
 	o := commentdlg.Send(p.theme, p.item)
@@ -285,6 +351,10 @@ func (p *Page) reveal() {
 		return
 	}
 	row := p.rowOf[p.cur]
+	if p.edit != nil && p.editEnd >= p.view.YOffset()+p.view.Height() {
+		p.view.SetYOffset(p.editEnd - p.view.Height() + 1)
+		return
+	}
 	switch {
 	case row < p.view.YOffset():
 		p.view.SetYOffset(row)
