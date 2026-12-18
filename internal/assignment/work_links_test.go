@@ -25,8 +25,8 @@ func linkedItem(id string, links ...string) string {
 
 func TestWorkLinks_TheRouteAddsAndRemovesWithOneUpdateAndAnswers204(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
-	shim := w.utena.Work.Shim
+	w := newFakeWorld(t)
+	shim := w.work.Shim
 	shim.ReplyFor("show", items(linkedItem("ut-1.1", "https://a.example/1", "https://a.example/2")), "", 0)
 
 	err := w.c.EditWorkLinks(context.Background(), "ut-1.1", api.WorkLinksRequest{Add: []string{"https://a.example/3", "https://a.example/1"}, Remove: []string{"https://a.example/2"}})
@@ -39,9 +39,9 @@ func TestWorkLinks_TheRouteAddsAndRemovesWithOneUpdateAndAnswers204(t *testing.T
 
 func TestWorkLinks_TheRouteMapsRefusalsToTheirStatuses(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newFakeWorld(t)
 	ctx := context.Background()
-	shim := w.utena.Work.Shim
+	shim := w.work.Shim
 	var apiErr *api.Error
 
 	require.ErrorAs(t, w.c.EditWorkLinks(ctx, "ut-1.1", api.WorkLinksRequest{Add: []string{"ftp://a.example"}}), &apiErr)
@@ -57,8 +57,8 @@ func TestWorkLinks_TheRouteMapsRefusalsToTheirStatuses(t *testing.T) {
 
 func TestWorkLinks_TheCapIs400AndADuplicateIsIgnored(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
-	shim := w.utena.Work.Shim
+	w := newFakeWorld(t)
+	shim := w.work.Shim
 	var have []string
 	for i := 0; i < 20; i++ {
 		have = append(have, "https://a.example/"+string(rune('a'+i)))
@@ -73,24 +73,24 @@ func TestWorkLinks_TheCapIs400AndADuplicateIsIgnored(t *testing.T) {
 
 func TestWorkLinks_AnUnknownFieldInTheBodyIs400(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newFakeWorld(t)
 
-	req, err := http.NewRequest(http.MethodPost, w.utena.URL+"/work/ut-1.1/links", strings.NewReader(`{"add":["https://a.example"],"set":[]}`))
+	req, err := http.NewRequest(http.MethodPost, w.server.URL+"/work/ut-1.1/links", strings.NewReader(`{"add":["https://a.example"],"set":[]}`))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(api.CallerHeader, "owner")
-	resp, err := w.utena.HTTP.Do(req)
+	resp, err := w.server.HTTP.Do(req)
 	require.NoError(t, err)
 	defer func() { _ = resp.Body.Close() }()
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-	assert.Empty(t, w.utena.Work.Shim.Calls())
+	assert.Empty(t, w.work.Shim.Calls())
 }
 
 func TestWorkNew_LinksGoIntoTheCreateCallAndABadOneIs400(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
-	shim := w.utena.Work.Shim
+	w := newFakeWorld(t)
+	shim := w.work.Shim
 	shim.ReplyFor("create", "ut-5\n", "", 0)
 
 	id, err := w.c.NewWork(context.Background(), api.NewWorkRequest{Title: "G", Project: "alpha", Links: []string{"https://a.example/1"}})
