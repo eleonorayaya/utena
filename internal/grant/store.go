@@ -16,9 +16,21 @@ import (
 	"github.com/eleonorayaya/utena/internal/model"
 )
 
+type Grants interface {
+	AddRoot(ctx context.Context, g model.Grant) (bool, error)
+	WorkCreated(ctx context.Context, creator, id, approver string) error
+	SetWorker(ctx context.Context, w Worker) error
+	HandedOver(ctx context.Context) (string, error)
+	Projects(ctx context.Context) ([]string, error)
+	Holds(ctx context.Context, principal, resource, action string, t Target) (bool, error)
+	StarScopes(ctx context.Context, principal, resource, action string) ([]string, error)
+}
+
 type Store struct {
 	db *database.DB
 }
+
+var _ Grants = (*Store)(nil)
 
 func NewStore(db *database.DB) *Store { return &Store{db: db} }
 
@@ -71,8 +83,8 @@ func (s *Store) Holds(ctx context.Context, principal, resource, action string, t
 	return n > 0, err
 }
 
-// starScopes are the "X.*" scopes who holds for the resource and action.
-func (s *Store) starScopes(ctx context.Context, principal, resource, action string) ([]string, error) {
+// StarScopes are the "X.*" scopes who holds for the resource and action.
+func (s *Store) StarScopes(ctx context.Context, principal, resource, action string) ([]string, error) {
 	ctx, cancel := s.db.Context(ctx)
 	defer cancel()
 	var out []string
