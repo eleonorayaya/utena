@@ -74,7 +74,7 @@ func TestSubmittingTheDialogCreatesTheItemReadsTheListAgainAndSelectsIt(t *testi
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Eventually(t, func() bool {
 		c := fake.Calls()
-		return slices.Contains(c, "new my task") && c[len(c)-1] == "list"
+		return slices.Contains(c, "new my task g1") && c[len(c)-1] == "list"
 	}, 2*time.Second, 10*time.Millisecond)
 	m := finish(t, tm)
 	assert.Equal(t, "ut-new", p.sel)
@@ -90,7 +90,7 @@ func TestAPasteIntoTheDialogReachesTheFormAndIsCreated(t *testing.T) {
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New task"))
 	tm.Send(tea.PasteMsg{Content: "pasted title"})
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "new pasted title") }, 2*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "new pasted title g1") }, 2*time.Second, 10*time.Millisecond)
 	finish(t, tm)
 }
 
