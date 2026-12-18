@@ -48,7 +48,7 @@ func TestAClosedBlockerIsNotWaitedOn(t *testing.T) {
 func TestATaskThatNeedsMeSaysSoWhereTheDateGoes(t *testing.T) {
 	tasks := graph.Order([]api.WorkItem{task("a", "in_progress")})
 	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "a", 40, func(id string) bool { return id == "a" }, nil))
-	assert.Equal(t, "▌ ●   Task a                 ◆ needs you", lines(got)[0])
+	assert.Equal(t, "▍ ●   Task a                 ◆ needs you", lines(got)[0])
 }
 
 func TestACardShowsRoleDateAndDescriptionLine(t *testing.T) {

@@ -89,8 +89,10 @@ func TestTheThreeSectionsListWhatNeedsMeTheGoalsInProgressAndTheRest(t *testing.
 		"Open goals",
 		"",
 		"  ○ Review goal",
+		"",
 		"  ○ Quiet goal",
 		"    ○ Todo",
+		"",
 		"  ‖ Paused goal · paused",
 	}, "\n")
 	assert.Equal(t, want, tuitest.Trimmed(got))

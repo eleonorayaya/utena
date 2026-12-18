@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
@@ -218,7 +219,7 @@ func (p *Page) body() string {
 		return t.Fg(theme.RoleTextMuted).Render(layout.Fit("No goal "+p.id+".", p.width))
 	}
 	out := []string{
-		t.Bold(theme.RoleTextStrong).Render(layout.Fit(g.Title, p.width)),
+		row.Section(t, layout.Fit(g.Title, p.width)),
 		t.Fg(theme.RoleTextMuted).Render(layout.Fit(g.Status, p.width)),
 	}
 	if p.agents != nil && p.agents.Starting(p.id) {
@@ -229,13 +230,13 @@ func (p *Page) body() string {
 	}
 	for _, s := range []struct{ name, text string }{{"Description", g.Description}, {"Acceptance", g.Acceptance}} {
 		if s.text != "" {
-			out = append(out, "", t.Fg(theme.RoleTextMuted).Render(s.name), ansi.Wrap(s.text, p.width, ""))
+			out = append(out, "", row.Section(t, s.name), ansi.Wrap(s.text, p.width, ""))
 		}
 	}
 	if p.allDone() {
 		out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
 	}
-	out = append(out, "", t.Fg(theme.RoleTextMuted).Render("Tasks"))
+	out = append(out, "", row.Section(t, "Tasks"))
 	if len(tasks) == 0 {
 		out = append(out, t.Fg(theme.RoleTextMuted).Render("No tasks."))
 	}
