@@ -214,13 +214,24 @@ func (p *Page) body() string {
 	var blocking []string
 	for _, it := range items {
 		if slices.Contains(task.After, it.ID) {
-			blocking = append(blocking, it.ID+" "+it.Title+" ("+it.Status+")")
+			blocking = append(blocking, it.Title+" ("+it.Status+")")
+		}
+	}
+	// The completion note shows once: in the approval block while it waits for me, else in its own section.
+	// Every other note is activity, each set apart by a blank line.
+	notes := api.NoteLines(task.Notes)
+	var completion string
+	if done := work.DoneReason(task); done != "" {
+		notes = slices.Delete(notes, slices.Index(notes, done), slices.Index(notes, done)+1)
+		if !awaiting {
+			completion = strings.Join(append([]string{done}, task.Links...), "\n")
 		}
 	}
 	for _, s := range []struct{ name, text string }{
 		{"Description", task.Description},
 		{"Acceptance", acceptance},
-		{"Notes", task.Notes},
+		{"Completion note", completion},
+		{"Activity", strings.Join(notes, "\n\n")},
 		{"Blocked by", strings.Join(blocking, "\n")},
 	} {
 		if s.text != "" {
