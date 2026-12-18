@@ -2,6 +2,7 @@
 package goalpage
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -37,7 +38,11 @@ func New(id string, w *work.Store, t *theme.Theme) *Page {
 func (p *Page) Title() string { return "Goal " + p.id }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.New, p.keys.Back}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.New}
+	if p.allDone() {
+		k = append(k, p.keys.Done)
+	}
+	k = append(k, p.keys.Back)
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -52,6 +57,12 @@ func (p *Page) goal() (g api.WorkItem, tasks []api.WorkItem, ok bool) {
 		}
 	}
 	return g, graph.Order(tasks), ok
+}
+
+// allDone reports whether the goal is open and all its tasks are closed.
+func (p *Page) allDone() bool {
+	g, _, ok := p.goal()
+	return ok && g.Status != "closed" && g.TasksClosed
 }
 
 // cursor is the index of the selected task; the first when the selected task is gone.
@@ -72,6 +83,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		if key.Matches(msg, p.keys.New) {
 			o := newtask.New(p.theme, p.id)
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
+		}
+		if key.Matches(msg, p.keys.Done) && p.allDone() {
+			return p, func() tea.Msg { return work.DoneMsg{ID: p.id} }
 		}
 		if key.Matches(msg, p.keys.Back) {
 			return p, func() tea.Msg { return common.PopMsg{} }
@@ -108,6 +122,9 @@ func (p *Page) View() string {
 		if s.text != "" {
 			out = append(out, "", t.Fg(theme.RoleTextMuted).Render(s.name), ansi.Wrap(s.text, p.width, ""))
 		}
+	}
+	if p.allDone() {
+		out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
 	}
 	out = append(out, "", t.Fg(theme.RoleTextMuted).Render("Tasks"))
 	if len(tasks) == 0 {

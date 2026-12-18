@@ -88,6 +88,30 @@ func TestEscAsksTheFrameToGoBack(t *testing.T) {
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
 }
 
+func allDone() []api.WorkItem {
+	return []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal", TasksClosed: true},
+		{ID: "t1", Type: "task", Status: "closed", Title: "Build it", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "closed", Title: "Test it", Parent: "g1"},
+	}
+}
+
+func TestAGoalWithAllTasksDoneSaysSoAndDMarksItDone(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: allDone()}})
+	p := goalpage.New("g1", &s, tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80})
+	assert.Contains(t, ansi.Strip(p.View()), "All 2 tasks done")
+	_, cmd := p.Update(tuitest.Key('d'))
+	require.NotNil(t, cmd)
+	assert.Equal(t, work.DoneMsg{ID: "g1"}, cmd())
+}
+
+func TestDDoesNothingWhileATaskIsOpen(t *testing.T) {
+	got, sent := text(t, "g1", tuitest.Key('d'))
+	assert.NotContains(t, got, "All ")
+	assert.Empty(t, sent)
+}
+
 func TestAGoalTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
 	got, _ := text(t, "gone")
 	assert.Equal(t, "No goal gone.", got)

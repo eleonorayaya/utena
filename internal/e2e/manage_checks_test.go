@@ -141,6 +141,34 @@ func init() {
 		assert.Contains(t, res.Stderr, "needs work:ut-9.*:create")
 	})
 
+	addEnforce("manage checks: a goal held by another is closed by its holder or by whoever manages it, and a task only by its holder", func(t *testing.T, e *env) {
+		handedOver(t, e)
+		e.Shim.ReplyFor("children", "[]", "", 0)
+		e.Shim.ReplyFor("close", "", "", 0)
+		held := `[{"id":"ut-1","title":"G","status":"in_progress","issue_type":"epic","assignee":"ws.impl","created_by":"owner","labels":["project:alpha"]}]`
+		e.Shim.ReplyFor("show", held, "", 0)
+
+		asAgentNamed(e, "other")
+		res := e.Run("work", "done", "ut-1")
+		assert.Equal(t, 20, res.Code, res.Stderr)
+		assert.Contains(t, res.Stderr, "needs work:ut-1:manage")
+
+		asPerson(e)
+		res = e.Run("work", "done", "ut-1")
+		require.Equal(t, 0, res.Code, res.Stderr)
+
+		holdWork(t, e, "ws.impl", "ut-1", "work")
+		asAgent(e)
+		res = e.Run("work", "done", "ut-1")
+		require.Equal(t, 0, res.Code, res.Stderr)
+
+		e.Shim.ReplyFor("show", approvalTask("ut-1.1", "ws.impl"), "", 0)
+		asPerson(e)
+		res = e.Run("work", "done", "ut-1.1")
+		assert.Equal(t, 1, res.Code, res.Stderr)
+		assert.Contains(t, res.Stderr, "only its assignee can mark it done")
+	})
+
 	addEnforce("manage checks: after needs manage on the edited item only, and move needs create on the target", func(t *testing.T, e *env) {
 		handedOver(t, e)
 		e.Project("beta")

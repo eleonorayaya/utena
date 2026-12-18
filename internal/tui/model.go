@@ -105,7 +105,7 @@ func (m *Model) Init() tea.Cmd {
 // handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Created:
+	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Completed, work.Created:
 		var cmd tea.Cmd
 		*m.stores.Work, cmd = m.stores.Work.Update(msg)
 		switch a := msg.(type) {
@@ -116,6 +116,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case work.SentBack:
 			if a.Err != nil {
 				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not send back " + a.ID, Err: a.Err})
+			}
+		case work.Completed:
+			if a.Err != nil {
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not mark " + a.ID + " done", Err: a.Err})
 			}
 		case work.Created:
 			if a.Err != nil {
@@ -135,6 +139,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case work.SendBackMsg:
 		var cmd tea.Cmd
 		*m.stores.Work, cmd = m.stores.Work.SendBack(msg.ID, msg.Reason)
+		return m, cmd
+	case work.DoneMsg:
+		var cmd tea.Cmd
+		*m.stores.Work, cmd = m.stores.Work.Done(msg.ID)
 		return m, cmd
 	case work.CreateMsg:
 		var cmd tea.Cmd

@@ -1,4 +1,4 @@
-// Package needs is the Needs you page: the tasks waiting for the person's approval, each with its goal under it.
+// Package needs is the Needs you page: the tasks waiting for the person's approval and the goals with all tasks done, a task with its goal under it.
 package needs
 
 import (
@@ -56,7 +56,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		if key.Matches(msg, p.keys.Back) {
 			return p, func() tea.Msg { return common.PopMsg{} }
 		}
-		r := work.AwaitingMyApproval(*p.work)
+		r := work.NeedsMe(*p.work)
 		if len(r) == 0 {
 			return p, nil
 		}
@@ -80,7 +80,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 func (p *Page) View() string {
 	t := p.theme
 	var out []string
-	r := work.AwaitingMyApproval(*p.work)
+	r := work.NeedsMe(*p.work)
 	switch {
 	case !p.work.Loaded():
 		if p.work.Fetch().Err() == nil {
@@ -91,15 +91,19 @@ func (p *Page) View() string {
 		return strings.Join(append(out, t.Fg(theme.RoleTextMuted).Render("Nothing needs you.")), "\n")
 	}
 	i := p.cursor(r)
-	// Each task takes two lines: its title, and its goal.
-	first := max(i-max((p.height-len(out))/2, 1)+1, 0)
+	// The selected row is the last one that fits: take rows above it while their lines fit the height.
+	first, used := i, len(p.row(t, r[i], true))
+	for first > 0 && used+len(p.row(t, r[first-1], false)) <= p.height {
+		first--
+		used += len(p.row(t, r[first], false))
+	}
 	for j := first; j < len(r); j++ {
 		out = append(out, p.row(t, r[j], j == i)...)
 	}
 	return strings.Join(out, "\n")
 }
 
-// row is the task's title line and, under it, the title of its goal.
+// row is the item's title line and, for a task, under it the title of its goal: two lines, or one for a goal.
 func (p *Page) row(t *theme.Theme, it api.WorkItem, selected bool) []string {
 	mark, title := "  ", t.Fg(theme.RoleText)
 	if selected {

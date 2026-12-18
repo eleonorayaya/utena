@@ -544,6 +544,18 @@ func TestRDoesNothingWithoutAnError(t *testing.T) {
 	assert.Empty(t, fake.Calls())
 }
 
+func TestDoneMsgMarksDoneThroughTheServerAndARefusalIsAToast(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	m := sized(New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), 100, 20)
+	_, cmd := m.Update(work.DoneMsg{ID: "g1"})
+	require.NotNil(t, cmd)
+	assert.Equal(t, work.Completed{ID: "g1"}, cmd())
+	assert.Equal(t, []string{"done g1"}, fake.Calls())
+	_, _ = m.Update(work.Completed{ID: "g1", Err: errors.New("refused")})
+	ls := lines(m)
+	assert.Equal(t, "Could not mark g1 done: refused", strings.TrimSpace(ls[len(ls)-2]))
+}
+
 func TestApproveMsgApprovesThroughTheServerAndTheListIsReadAgain(t *testing.T) {
 	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
 	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))

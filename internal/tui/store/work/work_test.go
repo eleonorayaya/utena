@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -118,6 +119,18 @@ func TestApproveIsInFlightUntilTheServerAnswersAndThenTheListIsReadAgain(t *test
 	assert.NoError(t, s.Fetch().Err())
 	assert.Equal(t, 1, work.NeedYou(s))
 	assert.Equal(t, []string{"approve ut-1", "list"}, fake.Calls())
+}
+
+func TestDoneIsInFlightUntilTheServerAnswersAndThenTheListIsReadAgain(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{{ID: "g1", Type: "goal", Status: "open"}}})
+	s, cmd := work.New(fake).Done("g1")
+	assert.True(t, s.InFlight("g1"))
+	answer := cmd()
+	assert.Equal(t, work.Completed{ID: "g1"}, answer)
+	s, cmd = s.Update(answer)
+	assert.False(t, s.InFlight("g1"))
+	assert.NotNil(t, cmd)
+	assert.Equal(t, []string{"done g1"}, fake.Calls())
 }
 
 func TestAFailedApproveReachesTheCallerAndLeavesTheRefreshErrorAlone(t *testing.T) {

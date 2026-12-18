@@ -241,8 +241,24 @@ func filterActor(c Caller, what, p string) (string, error) {
 	return "", invalid("%s %q must be me, person:NAME or WORKSPACE.AGENT", what, p)
 }
 
+// Done marks an item done. Its assignee needs work on it; a goal can also be closed by anyone with manage on it,
+// since a goal is never approved (under enforce only: log mode keeps the assignee rule).
 func (s *Service) Done(ctx context.Context, c Caller, id, reason string) error {
-	if err := s.PermitWork(ctx, c, "done", id); err != nil {
+	if err := work.ValidateID(id); err != nil {
+		return work.AppError(err)
+	}
+	it, err := s.work.Show(ctx, c.Actor, id)
+	if err != nil {
+		return work.AppError(err)
+	}
+	action := "work"
+	if it.Type == "epic" && it.Assignee != c.Actor {
+		action = "manage"
+		if s.Enforcing() {
+			ctx = work.ByManage(ctx)
+		}
+	}
+	if err := s.permit(ctx, c, "done", id, workNeed(action, id)); err != nil {
 		return err
 	}
 	return work.AppError(s.work.Done(ctx, c.Actor, id, reason))

@@ -20,6 +20,8 @@ type FakeWork struct {
 	ApproveErr error
 	// SendBackErr makes SendBack fail.
 	SendBackErr error
+	// DoneErr makes Done fail; when nil, Done closes the item in the list.
+	DoneErr error
 	// NewErr makes New fail; when nil, New adds a task ut-new with the title to the list.
 	NewErr error
 	calls  []string
@@ -28,7 +30,7 @@ type FakeWork struct {
 // NewFakeWork answers List with l.
 func NewFakeWork(l api.WorkListResponse) *FakeWork { return &FakeWork{list: l} }
 
-// Calls are the calls made so far, in order: "whoami", "list", "approve ID", "sendback ID REASON", "new TITLE PARENT" (PARENT empty when the item has none).
+// Calls are the calls made so far, in order: "whoami", "list", "approve ID", "sendback ID REASON", "done ID", "new TITLE PARENT" (PARENT empty when the item has none).
 func (f *FakeWork) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -85,6 +87,23 @@ func (f *FakeWork) SendBack(_ context.Context, id, reason string) error {
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "sendback "+id+" "+reason)
 	return f.SendBackErr
+}
+
+func (f *FakeWork) Done(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "done "+id)
+	if f.DoneErr != nil {
+		return f.DoneErr
+	}
+	items := slices.Clone(f.list.Items)
+	for i := range items {
+		if items[i].ID == id {
+			items[i].Status = "closed"
+		}
+	}
+	f.list.Items = items
+	return nil
 }
 
 // Set makes List answer l, or fail with err when it is not nil.

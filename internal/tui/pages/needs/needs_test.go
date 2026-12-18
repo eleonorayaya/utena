@@ -1,6 +1,7 @@
 package needs_test
 
 import (
+	"fmt"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -58,6 +59,31 @@ func text(t *testing.T, s *work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
 func TestListsTasksAwaitingMyApprovalEachWithItsGoal(t *testing.T) {
 	got, _ := text(t, storeWith(items()))
 	assert.Equal(t, "▸ Build it\n  First goal\n  Test it\n  First goal", got)
+}
+
+func TestAGoalWithAllTasksDoneIsListedAfterTheTasks(t *testing.T) {
+	l := append(items(), api.WorkItem{ID: "g2", Type: "goal", Status: "open", Title: "Finished goal", TasksClosed: true})
+	got, sent := text(t, storeWith(l), tuitest.Key('j'), tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Contains(t, got, "▸ Finished goal")
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "goal", ID: "g2"}}, sent)
+}
+
+func TestTheSelectedRowStaysInViewWhateverTheRowsHeights(t *testing.T) {
+	var l []api.WorkItem
+	for i := range 6 {
+		l = append(l, api.WorkItem{ID: fmt.Sprintf("t%d", i), Type: "task", Status: "in_progress", Title: fmt.Sprintf("Task %d", i), Parent: "g0", Done: true, Approver: "owner"})
+	}
+	l = append(l, api.WorkItem{ID: "g0", Type: "goal", Status: "open", Title: "Goal 0"})
+	for i := 1; i <= 8; i++ {
+		l = append(l, api.WorkItem{ID: fmt.Sprintf("g%d", i), Type: "goal", Status: "open", Title: fmt.Sprintf("Goal %d", i), TasksClosed: true})
+	}
+	moves := make([]tea.Msg, 13)
+	for i := range moves {
+		moves[i] = tuitest.Key('j')
+	}
+	got, _ := text(t, storeWith(l), moves...)
+	assert.Contains(t, got, "▸ Goal 8")
+	assert.Contains(t, got, "  Goal 1\n", "a goal row takes one line, so more rows fit")
 }
 
 func TestTheHeaderCountIsTheNumberOfRows(t *testing.T) {
