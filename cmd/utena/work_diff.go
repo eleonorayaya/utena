@@ -117,19 +117,39 @@ func (e workCtx) captureAll(ctx context.Context, client *api.Client, id string) 
 	return nil
 }
 
+// checkoutBase is the ref the checkout was made from and how it is known: "" when the checkout recorded it
+// (the utenabase file of its git dir, which a branch switch keeps; or branch.X.utenabase, which older checkouts
+// have), else the upstream of the current branch, else the repo's default branch. The last two are said in the
+// header, never silent.
+func checkoutBase(ctx context.Context, home, dir, repo string) (base, source string, err error) {
+	if gitDir, err := gitLine(ctx, dir, "rev-parse", "--absolute-git-dir"); err == nil && filepath.IsAbs(gitDir) {
+		if b, err := os.ReadFile(filepath.Join(gitDir, "utenabase")); err == nil && strings.TrimSpace(string(b)) != "" {
+			return strings.TrimSpace(string(b)), "", nil
+		}
+	}
+	branch, _ := gitLine(ctx, dir, "symbolic-ref", "--short", "HEAD")
+	if branch != "" {
+		if b, _ := gitLine(ctx, dir, "config", "--get", "branch."+branch+".utenabase"); b != "" {
+			return b, "", nil
+		}
+		// An upstream of the branch's own name is where it is pushed, not what it was made from.
+		if up, err := gitLine(ctx, dir, "rev-parse", "--abbrev-ref", branch+"@{upstream}"); err == nil && up != "" && up != "origin/"+branch {
+			return up, "; base not recorded, the branch's upstream", nil
+		}
+	}
+	def, err := gitLine(ctx, filepath.Join(home, "utena", "repos", repo+".git"), "symbolic-ref", "--short", "HEAD")
+	if err != nil || def == "" {
+		return "", "", errors.New("no base: the checkout records none and the repo's default branch is unknown")
+	}
+	return "origin/" + def, "; base not recorded, the repo's default branch", nil
+}
+
 // checkoutDiff is the body of diff-REPO: the header, then the committed, uncommitted and untracked
 // changes of the checkout against the merge-base with its recorded base. The bool says there are no changes (the body is then the header alone: an upload cannot be empty).
 func checkoutDiff(ctx context.Context, home, dir, repo string) (string, bool, error) {
-	base := ""
-	if branch, err := gitLine(ctx, dir, "symbolic-ref", "--short", "HEAD"); err == nil {
-		base, _ = gitLine(ctx, dir, "config", "--get", "branch."+branch+".utenabase")
-	}
-	if base == "" {
-		def, err := gitLine(ctx, filepath.Join(home, "utena", "repos", repo+".git"), "symbolic-ref", "--short", "HEAD")
-		if err != nil || def == "" {
-			return "", false, errors.New("no base: the checkout records none and the repo's default branch is unknown")
-		}
-		base = "origin/" + def
+	base, source, err := checkoutBase(ctx, home, dir, repo)
+	if err != nil {
+		return "", false, err
 	}
 	mb, err := gitLine(ctx, dir, "merge-base", "HEAD", base)
 	if err != nil {
@@ -163,5 +183,5 @@ func checkoutDiff(ctx context.Context, home, dir, repo string) (string, bool, er
 		}
 		diff += string(out)
 	}
-	return fmt.Sprintf("# utena-diff\n# repo: %s\n# base: %s %s (merge-base)\n# head: %s\n%s", repo, base, shortBase, shortHead, diff), diff == "", nil
+	return fmt.Sprintf("# utena-diff\n# repo: %s\n# base: %s %s (merge-base%s)\n# head: %s\n%s", repo, base, shortBase, source, shortHead, diff), diff == "", nil
 }
