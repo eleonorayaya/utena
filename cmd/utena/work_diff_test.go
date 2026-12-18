@@ -57,9 +57,18 @@ func newDiffWorld(t *testing.T, record bool) *diffWorld {
 	checkout := filepath.Join(home, "utena", "workspaces", "ws", "r")
 	gitIn(t, bare, "worktree", "add", "-q", "-b", "feat", checkout, "origin/main")
 	if record {
-		writeFile(t, strings.TrimSpace(gitIn(t, checkout, "rev-parse", "--absolute-git-dir"))+"/utenabase", "origin/main\n")
+		recordBase(t, checkout, "origin/main\n")
 	}
 	return &diffWorld{projectWorld: p, checkout: checkout, home: home}
+}
+
+// recordBase writes the base the checkout was made from, as workspace checkout does. The git dir comes
+// from stdout alone: gitIn merges stderr, which a tool wrapper may add lines to.
+func recordBase(t *testing.T, checkout, base string) {
+	t.Helper()
+	out, err := exec.Command("git", "-C", checkout, "rev-parse", "--absolute-git-dir").Output()
+	require.NoError(t, err)
+	writeFile(t, filepath.Join(strings.TrimSpace(string(out)), "utenabase"), base)
 }
 
 func (d *diffWorld) done() (int, string, string) {
@@ -121,7 +130,7 @@ func TestWorkDone_ABaseNextCheckoutIsDiffedAgainstNextAfterABranchSwitch(t *test
 	gitIn(t, d.checkout, "commit", "-q", "-m", "next work")
 	gitIn(t, bare, "update-ref", "refs/remotes/origin/next", "feat")
 	gitIn(t, d.checkout, "checkout", "-q", "-b", "task-branch")
-	writeFile(t, strings.TrimSpace(gitIn(t, d.checkout, "rev-parse", "--absolute-git-dir"))+"/utenabase", "origin/next\n")
+	recordBase(t, d.checkout, "origin/next\n")
 	writeFile(t, filepath.Join(d.checkout, "c.txt"), "mine\n")
 
 	code, _, stderr := d.done()
@@ -134,18 +143,32 @@ func TestWorkDone_ABaseNextCheckoutIsDiffedAgainstNextAfterABranchSwitch(t *test
 	assert.NotContains(t, stdout, "n.txt", "next's own work is not the task's change")
 }
 
-func TestWorkDone_WithoutARecordedBaseTheDefaultBranchIsTheBaseAndTheHeaderSaysSo(t *testing.T) {
+func TestWorkDone_WithoutARecordedBaseTheHeaderSaysWhereItCameFrom(t *testing.T) {
 	t.Parallel()
-	d := newDiffWorld(t, false)
-	writeFile(t, filepath.Join(d.checkout, "c.txt"), "untracked\n")
+	for name, tc := range map[string]struct {
+		unsetUpstream bool
+		want          string
+	}{
+		"the upstream":       {false, "(merge-base; base not recorded, the branch's upstream)"},
+		"the default branch": {true, "(merge-base; base not recorded, the repo's default branch)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := newDiffWorld(t, false)
+			if tc.unsetUpstream {
+				gitIn(t, d.checkout, "branch", "--unset-upstream")
+			}
+			writeFile(t, filepath.Join(d.checkout, "c.txt"), "untracked\n")
 
-	code, _, stderr := d.done()
-	require.Equal(t, 0, code, stderr)
-	code, stdout, _ := d.run("artifact", "get", "ut-1.1", "diff-r")
-	require.Equal(t, 0, code)
-	assert.Contains(t, stdout, "# base: origin/main ")
-	assert.Contains(t, stdout, "(merge-base; base not recorded, the repo's default branch)")
-	assert.Contains(t, stdout, "+untracked")
+			code, _, stderr := d.done()
+			require.Equal(t, 0, code, stderr)
+			code, stdout, _ := d.run("artifact", "get", "ut-1.1", "diff-r")
+			require.Equal(t, 0, code)
+			assert.Contains(t, stdout, "# base: origin/main ")
+			assert.Contains(t, stdout, tc.want)
+			assert.Contains(t, stdout, "+untracked")
+		})
+	}
 }
 
 func TestWorkDone_ACaptureFailureExitsOneNamingTheRepo(t *testing.T) {
@@ -155,7 +178,7 @@ func TestWorkDone_ACaptureFailureExitsOneNamingTheRepo(t *testing.T) {
 			require.NoError(t, os.RemoveAll(filepath.Join(d.home, "utena", "repos", "r.git")))
 		},
 		"a base that is not there": func(t *testing.T, d *diffWorld) {
-			writeFile(t, strings.TrimSpace(gitIn(t, d.checkout, "rev-parse", "--absolute-git-dir"))+"/utenabase", "origin/gone\n")
+			recordBase(t, d.checkout, "origin/gone\n")
 		},
 		"over the cap": func(t *testing.T, d *diffWorld) {
 			writeFile(t, filepath.Join(d.checkout, "big.txt"), strings.Repeat("x", 2<<20))
