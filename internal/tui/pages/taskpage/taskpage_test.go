@@ -2,6 +2,7 @@ package taskpage_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -114,6 +115,14 @@ func TestSOpensTheReasonFormAndEnterSendsTheTaskBackWithIt(t *testing.T) {
 	assert.NotContains(t, got, "Send back")
 
 	got, _ = text(t, "t4", tuitest.Key('s'))
+	assert.Contains(t, got, "Send back: reason")
+}
+
+func TestAResizeReachesTheOpenForm(t *testing.T) {
+	got, _ := text(t, "t4", append([]tea.Msg{tuitest.Key('s'), tea.WindowSizeMsg{Width: 30, Height: 28}}, typed(strings.Repeat("x", 60))...)...)
+	for _, l := range strings.Split(got, "\n") {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 30, l)
+	}
 	assert.Contains(t, got, "Send back: reason")
 }
 
