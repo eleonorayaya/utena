@@ -1,6 +1,7 @@
 package diff_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,11 +42,11 @@ func TestParseReadsFilesHunksAndLinesWithTheirNumbers(t *testing.T) {
 	require.Len(t, files[0].Hunks, 2)
 	assert.Equal(t, "@@ -1,3 +1,4 @@ func main", files[0].Hunks[0].Header)
 	assert.Equal(t, []diff.Line{
-		{Kind: diff.Context, Old: 1, New: 1, Text: "one"},
-		{Kind: diff.Del, Old: 2, Text: "two"},
-		{Kind: diff.Add, New: 2, Text: "TWO"},
-		{Kind: diff.Add, New: 3, Text: "two and a half"},
-		{Kind: diff.Context, Old: 3, New: 4, Text: "three"},
+		{Kind: diff.Context, Old: 1, New: 1, At: 6, Text: "one"},
+		{Kind: diff.Del, Old: 2, At: 7, Text: "two"},
+		{Kind: diff.Add, New: 2, At: 8, Text: "TWO"},
+		{Kind: diff.Add, New: 3, At: 9, Text: "two and a half"},
+		{Kind: diff.Context, Old: 3, New: 4, At: 10, Text: "three"},
 	}, files[0].Hunks[0].Lines)
 	a, r := files[0].Counts()
 	assert.Equal(t, 3, a)
@@ -55,8 +56,8 @@ func TestParseReadsFilesHunksAndLinesWithTheirNumbers(t *testing.T) {
 func TestALineThatLooksLikeAHeaderInsideAHunkIsALine(t *testing.T) {
 	h := diff.Parse(gitDiff)[0].Hunks[1]
 	assert.Equal(t, []diff.Line{
-		{Kind: diff.Del, Old: 10, Text: "- not a header"},
-		{Kind: diff.Add, New: 11, Text: "++ not a header either"},
+		{Kind: diff.Del, Old: 10, At: 12, Text: "- not a header"},
+		{Kind: diff.Add, New: 11, At: 13, Text: "++ not a header either"},
 	}, h.Lines)
 }
 
@@ -85,7 +86,7 @@ func TestANewFileIsNamedByItsNewPathAndItsLinesAreAdded(t *testing.T) {
 	files := diff.Parse("diff --git a/r/n.txt b/r/n.txt\nnew file mode 100644\nindex 0000000..e69de29\n--- /dev/null\n+++ b/r/n.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n")
 	require.Len(t, files, 1)
 	assert.Equal(t, "r/n.txt", files[0].Path)
-	assert.Equal(t, []diff.Line{{Kind: diff.Add, New: 1, Text: "a"}, {Kind: diff.Add, New: 2, Text: "b"}}, files[0].Hunks[0].Lines)
+	assert.Equal(t, []diff.Line{{Kind: diff.Add, New: 1, At: 7, Text: "a"}, {Kind: diff.Add, New: 2, At: 8, Text: "b"}}, files[0].Hunks[0].Lines)
 }
 
 func TestNothingIsNoFiles(t *testing.T) {
@@ -97,4 +98,41 @@ func TestParseHeaderReadsTheBaseAndHeadTheCaptureWrites(t *testing.T) {
 	h := diff.ParseHeader("# utena-diff\n# repo: utena\n# base: origin/next abc1234 (merge-base)\n# head: def5678\ndiff --git a/a b/a\n# head: no\n")
 	assert.Equal(t, diff.Header{Base: "origin/next abc1234", Head: "def5678"}, h)
 	assert.Equal(t, diff.Header{}, diff.ParseHeader(gitDiff))
+}
+
+func TestEveryHunkAndLineKnowsItsLineOfTheText(t *testing.T) {
+	text := gitDiff
+	files := diff.Parse(text)
+	rows := strings.Split(text, "\n")
+	var hunks, lines int
+	for _, f := range files {
+		for _, h := range f.Hunks {
+			hunks++
+			assert.Equal(t, h.Header, rows[h.At-1])
+			for _, l := range h.Lines {
+				lines++
+				want := l.Text
+				switch l.Kind {
+				case diff.Add:
+					want = "+" + want
+				case diff.Del:
+					want = "-" + want
+				default:
+					want = " " + want
+				}
+				assert.Equal(t, want, rows[l.At-1])
+			}
+		}
+	}
+	assert.Equal(t, 3, hunks)
+	assert.Equal(t, 9, lines)
+}
+
+func TestLineNumbersOfTheTextRunAcrossFiles(t *testing.T) {
+	files := diff.Parse("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-c\n+d\n")
+	require.Len(t, files, 2)
+	assert.Equal(t, 3, files[0].Hunks[0].At)
+	assert.Equal(t, 4, files[0].Hunks[0].Lines[0].At)
+	assert.Equal(t, 8, files[1].Hunks[0].At)
+	assert.Equal(t, 10, files[1].Hunks[0].Lines[1].At)
 }
