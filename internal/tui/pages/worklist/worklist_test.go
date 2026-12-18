@@ -24,6 +24,7 @@ func items() []api.WorkItem {
 		{ID: "g2", Type: "goal", Status: "closed", Title: "Old goal"},
 		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1"},
 		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1"},
+		{ID: "t3", Type: "task", Status: "closed", Title: "Done it", Parent: "g1"},
 		{ID: "g3", Type: "goal", Status: "open", Title: "Second goal"},
 	}
 }
@@ -63,6 +64,12 @@ func text(t *testing.T, s *work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
 func TestWorkListGolden(t *testing.T) {
 	h, _ := host(tuitest.Theme(), storeWith(api.WorkListResponse{Items: items()}, nil), nil)
 	tuitest.Golden(t, "goals-and-tasks", h, tea.WindowSizeMsg{Width: 80, Height: 8}, tuitest.Key('j'))
+}
+
+func TestClosedTasksAreNotListed(t *testing.T) {
+	got, _ := text(t, storeWith(api.WorkListResponse{Items: items()}, nil))
+	assert.Contains(t, got, "Build it")
+	assert.NotContains(t, got, "Done it")
 }
 
 func TestJAndKMoveTheSelectionAndStopAtTheEnds(t *testing.T) {
