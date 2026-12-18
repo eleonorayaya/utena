@@ -79,20 +79,34 @@ jobs:
 
   test-integration:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [./cmd/utena, ./internal/e2e, ./internal/sidecare2e]
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            tools/go.sum
+          cache: false
+
+      # The race-instrumented build cache is saved on every run under a new key, so a run starts from the
+      # latest one and recompiles only what changed; setup-go's own cache is keyed on go.sum and is never refreshed
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-integration-${{ matrix.package }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-integration-${{ matrix.package }}-${{ hashFiles('go.sum') }}-
+            go-integration-${{ matrix.package }}-
 
       # Same pin as the Dockerfile; change both together
       - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
-      - run: task test:integration
+      - run: task test:integration -- ${{ matrix.package }}
 
   server-check:
     runs-on: ubuntu-latest
@@ -166,7 +180,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - run: docker build -t utena-ci .
+      - uses: docker/setup-buildx-action@v4
+
+      # The same scope is written by publish-image on next, so a PR starts from next's layers
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: utena-ci
+          cache-from: type=gha,scope=image
+          cache-to: type=gha,scope=image,mode=max
 
       - name: Image check
         id: image

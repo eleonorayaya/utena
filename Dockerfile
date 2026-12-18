@@ -8,9 +8,12 @@ RUN go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
 WORKDIR /app
 
+COPY go.mod go.sum ./
+RUN go mod download
+
 COPY . .
 
-RUN task build
+RUN --mount=type=cache,target=/root/.cache/go-build task build
 
 # Stage 2: bd, the work tracker the sidecar (utena server bd) runs. The upstream release
 # binaries link glibc and do not run on Alpine, so build the pinned version
