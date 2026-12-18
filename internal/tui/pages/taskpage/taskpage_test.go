@@ -28,6 +28,7 @@ func items() []api.WorkItem {
 		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", After: []string{"t1"}, Description: "Run the tests.", Acceptance: "They pass."},
 		{ID: "t3", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t2"}},
 		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "Done by ws.impl: PR 13", Done: true, Approver: "owner", Acceptance: "It is reviewed.", Links: []string{"https://example.test/pull/13"}},
+		{ID: "t5", Type: "task", Status: "in_review", Title: "Long one", Parent: "g1", Notes: strings.Repeat("Many words of a long note. ", 40), Done: true, Approver: "owner"},
 	}
 }
 
@@ -75,6 +76,10 @@ func TestTaskPageGolden(t *testing.T) {
 
 func TestTaskPageAwaitingApprovalGolden(t *testing.T) {
 	tuitest.Golden(t, "awaiting", host(tuitest.Theme(), "t4", nil), tea.WindowSizeMsg{Width: 80, Height: 28})
+}
+
+func TestTaskPageSendBackFormGolden(t *testing.T) {
+	tuitest.Golden(t, "sendback", host(tuitest.Theme(), "t4", nil), tea.WindowSizeMsg{Width: 80, Height: 28}, tuitest.Key('s'))
 }
 
 func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
@@ -160,6 +165,22 @@ func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 	got, sent = text(t, "t4", tuitest.Key('s'), enter)
 	assert.Empty(t, sent)
 	assert.Contains(t, got, "a reason is needed")
+}
+
+func TestTheReasonFormIsInViewUnderTheTitleBlockWithItsErrorUnderTheField(t *testing.T) {
+	for _, size := range [][2]int{{46, 30}, {120, 36}} {
+		var sent []tea.Msg
+		h := host(tuitest.PlainTheme(), "t5", &sent)
+		got, ok := tuitest.Run(t, h, size[0], size[1], tea.WindowSizeMsg{Width: size[0], Height: size[1] - 2}, tuitest.Key('s'), enter).(*tuitest.Host)
+		require.True(t, ok)
+		lines := strings.Split(ansi.Strip(got.Frame()), "\n")
+		at := func(s string) int { return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, s) }) }
+		title, label, errLine, notes := at("Long one"), at("Send back: reason"), at("a reason is needed"), at("Notes")
+		assert.Greater(t, label, title, size)
+		assert.Greater(t, errLine, label, size)
+		assert.Less(t, errLine, notes, size)
+		assert.Less(t, errLine, size[1]-2, size)
+	}
 }
 
 func TestSDoesNothingOnOtherTasks(t *testing.T) {

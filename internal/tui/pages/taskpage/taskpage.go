@@ -153,6 +153,9 @@ func (p *Page) View() string {
 		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), "")
 	}
 	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, p.width)), muted.Render(layout.Fit(task.Status, p.width)))
+	if p.form != nil {
+		out = append(out, "", p.form.View())
+	}
 	if a := p.attachments(); len(a) > 0 {
 		out = append(out, "", muted.Render("Attachments"))
 		for i, x := range a {
@@ -178,9 +181,6 @@ func (p *Page) View() string {
 		if s.text != "" {
 			out = append(out, "", muted.Render(s.name), ansi.Wrap(s.text, p.width, ""))
 		}
-	}
-	if p.form != nil {
-		out = append(out, "", p.form.View())
 	}
 	return strings.Join(out, "\n")
 }
