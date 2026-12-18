@@ -56,7 +56,7 @@ func TestEnterSendsTheValuesByFieldNameWithTheTag(t *testing.T) {
 }
 
 func TestEscCancelsWithTheTag(t *testing.T) {
-	assert.Equal(t, form.Cancelled{Tag: "t1"}, send(form.New("t1", text("a", field.Options{})), escape()))
+	assert.Equal(t, form.Cancelled{Tag: "t1"}, send(form.New("t1", text("a", field.Options{})), escape(), escape()))
 }
 
 func TestTabMovesFocusBetweenFieldsAndShiftTabBack(t *testing.T) {
@@ -148,6 +148,7 @@ func TestTheStateAndTheValuesAreReadableWithoutRunningTheCommand(t *testing.T) {
 
 	g := form.New("t", text("a", field.Options{}))
 	g.Update(escape())
+	g.Update(escape())
 	assert.Equal(t, form.Closed, g.State())
 	assert.Nil(t, g.Values())
 }
@@ -164,10 +165,79 @@ func TestAFormIsFocusedUntilItSendsOrCancels(t *testing.T) {
 	assert.False(t, f.Focused())
 
 	g := form.New("t", text("a", field.Options{}))
-	send(g, escape())
+	send(g, escape(), escape())
 	assert.False(t, g.Focused())
 
 	h := form.New("t", text("a", field.Options{Validate: func(string) error { return errors.New("no") }}))
 	send(h, enter())
 	assert.True(t, h.Focused(), "a refused send leaves the form open")
+}
+
+func ctrlJ() tea.Msg { return tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl} }
+func ctrlK() tea.Msg { return tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl} }
+
+func TestEscInInsertModeLeavesItAndOnlyEscInNormalModeCancels(t *testing.T) {
+	f := form.New("t", text("a", field.Options{}))
+	assert.Nil(t, f.Update(escape()))
+	assert.True(t, f.Focused())
+	assert.Contains(t, ansi.Strip(f.View()), "NORMAL")
+	assert.Equal(t, form.Cancelled{Tag: "t"}, send(f, escape()))
+}
+
+func TestEnterSendsFromNormalModeToo(t *testing.T) {
+	f := form.New("t", text("a", field.Options{Initial: "x"}))
+	got := send(f, escape(), enter())
+	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "x"}}, got)
+}
+
+func TestInNormalModeJAndKMoveBetweenSingleLineFieldsAndTheModeComesAlong(t *testing.T) {
+	f := form.New("t", text("a", field.Options{Initial: "1"}), text("b", field.Options{Initial: "2"}), text("c", field.Options{Initial: "3"}))
+	send(f, escape(), tuitest.Key('j'))
+	assert.Contains(t, ansi.Strip(f.View()), "NORMAL", "the field arrived at is in normal mode")
+	send(f, tuitest.Key('x'))
+	send(f, tuitest.Key('j'), tuitest.Key('j')) // c, then round to a
+	send(f, tuitest.Key('x'))
+	send(f, tuitest.Key('k')) // c
+	send(f, tuitest.Key('x'))
+	got := send(f, enter()).(form.Submitted)
+	assert.Equal(t, map[string]string{"a": "", "b": "", "c": ""}, got.Values)
+}
+
+func TestInInsertModeJAndKAreTextAndTabStillMovesTheFocus(t *testing.T) {
+	f := form.New("t", text("a", field.Options{}), text("b", field.Options{}))
+	send(f, typed("jk")...)
+	send(f, tab())
+	send(f, typed("z")...)
+	got := send(f, enter()).(form.Submitted)
+	assert.Equal(t, map[string]string{"a": "jk", "b": "z"}, got.Values)
+}
+
+func TestInAnAreaJAndKMoveLinesAndCtrlJAndCtrlKMoveFields(t *testing.T) {
+	f := form.New("t", text("a", field.Options{Initial: "x"}), area("b"))
+	send(f, tab())
+	send(f, typed("one")...)
+	send(f, escape())
+	send(f, tuitest.Key('k')) // a line move: the focus stays in the area
+	send(f, ctrlK())
+	send(f, tuitest.Key('x'))
+	send(f, ctrlJ())
+	send(f, tuitest.Key('x'))
+	got := send(f, enter()).(form.Submitted)
+	assert.Equal(t, map[string]string{"a": "", "b": "on"}, got.Values)
+}
+
+func TestTabMovesBetweenFieldsFromAnAreaInNormalMode(t *testing.T) {
+	f := form.New("t", area("a"), text("b", field.Options{}))
+	send(f, escape(), tab())
+	send(f, typed("z")...)
+	got := send(f, enter()).(form.Submitted)
+	assert.Equal(t, "z", got.Values["b"])
+}
+
+func TestAChoiceTakesJAndKAsFieldMovesAndEscCancels(t *testing.T) {
+	c := field.NewChoice(tuitest.PlainTheme(), field.Options{Name: "c"}, []string{"x", "y"})
+	f := form.New("t", c, text("b", field.Options{}))
+	send(f, tuitest.Key('j'))
+	assert.Contains(t, ansi.Strip(f.View()), "NORMAL", "a choice is in normal mode, which the next field takes on j")
+	assert.Equal(t, form.Cancelled{Tag: "t"}, send(form.New("t", c), escape()))
 }

@@ -10,7 +10,8 @@ import (
 // Input is a one-line field over a textinput.
 type Input struct {
 	base
-	in textinput.Model
+	in  textinput.Model
+	vim *vim
 }
 
 // NewInput is an unfocused one-line field.
@@ -23,15 +24,25 @@ func NewInput(t *theme.Theme, o Options) *Input {
 		Cursor:  textinput.CursorStyle{Color: t.Color(theme.RoleCursor), Shape: tea.CursorBlock},
 	})
 	f.in.SetValue(o.Initial)
+	f.vim = newVim(f, false)
 	return f
 }
 
-func (f *Input) Value() string   { return f.in.Value() }
-func (f *Input) Focus()          { f.focused = true; f.in.Focus() }
-func (f *Input) Blur()           { f.focused = false; f.in.Blur() }
-func (f *Input) Multiline() bool { return false }
-func (f *Input) Check() bool     { return f.check(f.Value()) }
-func (f *Input) View() string    { return f.view(f.in.View()) }
+func (f *Input) Value() string     { return f.in.Value() }
+func (f *Input) Focus()            { f.focused = true; f.in.Focus() }
+func (f *Input) Blur()             { f.focused = false; f.in.Blur() }
+func (f *Input) Multiline() bool   { return false }
+func (f *Input) Check() bool       { return f.check(f.Value()) }
+func (f *Input) View() string      { return f.view(f.in.View(), f.vim.label()) }
+func (f *Input) Normal() bool      { return f.vim.normal }
+func (f *Input) SetNormal(on bool) { f.vim.setNormal(on) }
+
+func (f *Input) text() string       { return f.in.Value() }
+func (f *Input) cursor() (int, int) { return 0, f.in.Position() }
+func (f *Input) put(text string, _, col int) {
+	f.in.SetValue(text)
+	f.in.SetCursor(col)
+}
 
 func (f *Input) SetWidth(width int) {
 	f.width = width
@@ -39,7 +50,13 @@ func (f *Input) SetWidth(width int) {
 }
 
 func (f *Input) Update(msg tea.Msg) tea.Cmd {
+	if f.focused && f.vim.update(msg) {
+		return nil
+	}
 	var cmd tea.Cmd
 	f.in, cmd = f.in.Update(msg)
+	if f.vim.normal {
+		f.vim.clamp()
+	}
 	return cmd
 }

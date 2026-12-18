@@ -91,13 +91,13 @@ func TestTheFormShowsTheTypedTitleFirstThenTheOtherFieldsThenTheProjectAndTheKey
 	d, _ = send(d, typed("Ship")...)
 	view := ansi.Strip(d.View(tuitest.PlainTheme()))
 	at := func(s string) int { return strings.Index(view, s) }
-	assert.True(t, strings.HasPrefix(view, "New goal\n\nTitle\n▎ Ship"), view)
+	assert.True(t, strings.HasPrefix(view, "New goal\n\nTitle  INSERT\n▎ Ship"), view)
 	assert.Less(t, at("Title"), at("Description"))
 	assert.Less(t, at("Description"), at("Acceptance"))
 	assert.Less(t, at("Acceptance"), at("Project"))
 	assert.Less(t, at("Project"), at("enter  Create"))
 	assert.Contains(t, view, "Project\n  ut")
-	assert.True(t, strings.HasSuffix(view, "enter  Create    esc  Cancel"), view)
+	assert.True(t, strings.HasSuffix(view, "enter  Create    esc  normal mode"), view)
 }
 
 func TestOnlyTheFocusedFieldHasTheBar(t *testing.T) {

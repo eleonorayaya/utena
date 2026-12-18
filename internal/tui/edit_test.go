@@ -78,6 +78,8 @@ func TestEscClosesTheEditDialogWithoutEditing(t *testing.T) {
 	deliver(m, send(m, "e"))
 	require.Len(t, m.overlays, 1)
 	deliver(m, send(m, "esc"))
+	require.Len(t, m.overlays, 1, "the first esc leaves insert mode")
+	deliver(m, send(m, "esc"))
 	assert.Empty(t, m.overlays)
 	assert.Empty(t, fake.Calls())
 }

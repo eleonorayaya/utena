@@ -92,7 +92,7 @@ func TestATaskAwaitingMeLeadsWithTheApprovalBlockThenTheGoalTitleAndState(t *tes
 
 func TestTheSendBackFormReplacesTheKeysAndSitsBetweenTheTitleAndTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4", tuitest.Key('s'))
-	assert.Equal(t, "Goal: First goal\n\nReview it\nin_review\n\nSend back: reason\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.", tuitest.Trimmed(got))
+	assert.Equal(t, "Goal: First goal\n\nReview it\nin_review\n\nSend back: reason  INSERT\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.", tuitest.Trimmed(got))
 }
 
 func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
@@ -234,7 +234,7 @@ func TestAResizeReachesTheOpenForm(t *testing.T) {
 }
 
 func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
-	got, sent := text(t, "t4", tuitest.Key('s'), esc)
+	got, sent := text(t, "t4", tuitest.Key('s'), esc, esc)
 	assert.Empty(t, sent)
 	assert.NotContains(t, got, "Send back: reason")
 
