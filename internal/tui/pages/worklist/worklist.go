@@ -11,6 +11,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -44,7 +45,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
-// rows are the open goals, each followed by its open tasks when p.tasks is set.
+// rows are the open goals, each followed by its open tasks when p.tasks is set, in the order of the goal page.
 func (p *Page) rows() []api.WorkItem {
 	var out []api.WorkItem
 	for _, g := range p.work.Items() {
@@ -55,8 +56,15 @@ func (p *Page) rows() []api.WorkItem {
 		if !p.tasks {
 			continue
 		}
+		var kids []api.WorkItem
 		for _, it := range p.work.Items() {
-			if it.Parent == g.ID && it.Status != "closed" {
+			if it.Parent == g.ID {
+				kids = append(kids, it)
+			}
+		}
+		// Order sees the closed tasks too, so a task waiting on one still sorts as the goal page does.
+		for _, it := range graph.Order(kids) {
+			if it.Status != "closed" {
 				out = append(out, it)
 			}
 		}
