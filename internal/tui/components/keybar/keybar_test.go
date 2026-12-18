@@ -1,6 +1,7 @@
 package keybar_test
 
 import (
+	"strings"
 	"testing"
 
 	"charm.land/bubbles/v2/key"
@@ -50,17 +51,17 @@ func TestTheKeysOfSeveralMapsAreDrawnOnOneLineSeparatedByThreeSpaces(t *testing.
 	assert.Equal(t, "n next   enter open   ? more", ansi.Strip(h.Frame()))
 }
 
-func TestWhatDoesNotFitAt46ColumnsIsCutAtAKeyWithAnEllipsis(t *testing.T) {
+func TestWhatDoesNotFitAt46ColumnsIsCutAtAKeyWithAnEllipsisAndMoreStays(t *testing.T) {
 	long := keymap.Bind("n", "next thing that needs you", "n")
 	got := text(t, 46, long, open, keymap.Bind("s", "send back with a note", "s"), more)
-	assert.Equal(t, "n next thing that needs you   enter open …", got)
+	assert.Equal(t, "n next thing that needs you …   ? more", got)
 }
 
 func TestAKeyIsDrawnInTheTextRoleAndItsWordInTheMutedRole(t *testing.T) {
 	th := tuitest.RoleTheme()
 	h, ok := tuitest.Run(t, host(th, short(next)), 80, 4).(*tuitest.Host)
 	require.True(t, ok)
-	tuitest.RequireFg(t, th, h.Frame(), theme.RoleText, "n")
+	assert.Contains(t, h.Frame(), "\x1b[1;38;2;34;185;48mn\x1b[m", "bold, in the text role")
 	tuitest.RequireFg(t, th, h.Frame(), theme.RoleTextMuted, "next")
 }
 
@@ -95,4 +96,18 @@ func TestTheShortKeysOfEachMapAreDrawnInTurn(t *testing.T) {
 	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), keymap.PageKeys{Short: []key.Binding{next, open}, Full: [][]key.Binding{{next, open, more}}}, short(more)), 80, 4).(*tuitest.Host)
 	require.True(t, ok)
 	assert.Equal(t, "n next   enter open   ? more", ansi.Strip(h.Frame()), "only the short keys")
+}
+
+func TestMoreStaysWhenManyKeysAreDropped(t *testing.T) {
+	got := text(t, 20, next, open, keymap.Bind("s", "send back", "s"), more)
+	assert.LessOrEqual(t, ansi.StringWidth(got), 20)
+	assert.Contains(t, got, "…")
+	assert.True(t, strings.HasSuffix(got, "? more"), got)
+}
+
+func TestAKeyIsBold(t *testing.T) {
+	var m keybar.Model
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 1})
+	out := m.View(tuitest.RoleTheme(), "", short(next))
+	assert.Regexp(t, "\x1b\\[[0-9;]*1[0-9;]*m[^\x1b]*n", out, "the key is bold")
 }
