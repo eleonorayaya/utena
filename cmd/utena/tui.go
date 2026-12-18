@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
+	"github.com/eleonorayaya/utena/internal/tui/pages/needs"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store"
@@ -39,6 +40,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 	opts := tui.Options{
 		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) },
 		Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+			"needs": func(_ string, s *store.Stores, t *theme.Theme) common.Page { return needs.New(s.Work, t) },
 			"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 				return goalpage.New(id, s.Work, t)
 			},

@@ -33,7 +33,7 @@ func New(w *work.Store, t *theme.Theme) *Page { return &Page{keys: defaultKeys()
 func (p *Page) Title() string { return "Work" }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Needs}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -67,6 +67,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
+		if key.Matches(msg, p.keys.Needs) {
+			return p, func() tea.Msg { return common.OpenMsg{Route: "needs"} }
+		}
 		r := p.rows()
 		if len(r) == 0 {
 			return p, nil
