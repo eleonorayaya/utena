@@ -968,7 +968,14 @@ func newWorkFeedback(e workCtx, verb, short string, required bool, call func(*ap
 }
 
 func newWorkDone(e workCtx) *cobra.Command {
-	return newWorkFeedback(e, "done", "Mark your item done: a goal closes, a task closes or waits for its approver", false, func(c *api.Client) func(context.Context, string, string) error { return c.DoneWork })
+	return newWorkFeedback(e, "done", "Mark your item done: a goal closes, a task closes or waits for its approver", false, func(c *api.Client) func(context.Context, string, string) error {
+		return func(ctx context.Context, id, reason string) error {
+			if err := e.captureDiffs(ctx, c, id); err != nil {
+				return err
+			}
+			return c.DoneWork(ctx, id, reason)
+		}
+	})
 }
 
 func newWorkApprove(e workCtx) *cobra.Command {

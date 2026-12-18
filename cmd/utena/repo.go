@@ -8,6 +8,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/apperror"
+	"github.com/eleonorayaya/utena/internal/exitcode"
 )
 
 const (
@@ -27,6 +28,10 @@ func newRepo(stderr io.Writer, client *api.Client) *cobra.Command {
 
 func repoFail(cmd *cobra.Command, step string, err error) error {
 	printf(cmd.ErrOrStderr(), "utena: %s: %v\n", step, err)
+	var capture *captureError
+	if errors.As(err, &capture) {
+		return &exitCodeError{code: exitcode.Failure}
+	}
 	var apiErr *api.Error
 	if !errors.As(err, &apiErr) {
 		return &exitCodeError{code: repoExitFailed}
