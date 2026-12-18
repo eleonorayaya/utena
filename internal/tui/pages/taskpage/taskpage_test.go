@@ -28,7 +28,7 @@ func items() []api.WorkItem {
 		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", After: []string{"t1"}, Description: "Run the tests.", Acceptance: "They pass."},
 		{ID: "t3", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t2"}},
 		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "Done by ws.impl: PR 13", Done: true, Approver: "owner", Acceptance: "It is reviewed.", Links: []string{"https://example.test/pull/13"}},
-		{ID: "t5", Type: "task", Status: "in_review", Title: "Long one", Parent: "g1", Notes: strings.Repeat("Many words of a long note. ", 40), Done: true, Approver: "owner"},
+		{ID: "t5", Type: "task", Status: "in_review", Title: "Long one", Parent: "g1", Notes: "Done by ws.impl: " + strings.Repeat("Many words of a long note. ", 40), Done: true, Approver: "owner", Links: []string{"https://example.test/pull/14"}, Acceptance: strings.Repeat("A long acceptance line. ", 30)},
 	}
 }
 
@@ -167,22 +167,27 @@ func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 	assert.Contains(t, got, "a reason is needed")
 }
 
-func TestTheReasonFormIsInViewUnderTheTitleBlockWithItsErrorUnderTheField(t *testing.T) {
-	for _, size := range [][2]int{{46, 30}, {120, 36}} {
+func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t *testing.T) {
+	for _, size := range [][2]int{{38, 26}, {100, 32}, {46, 30}, {120, 36}} { // the page's own size
 		var sent []tea.Msg
 		h := host(tuitest.PlainTheme(), "t5", &sent)
-		got, ok := tuitest.Run(t, h, size[0], size[1], tea.WindowSizeMsg{Width: size[0], Height: size[1] - 2}, tuitest.Key('s'), enter).(*tuitest.Host)
+		got, ok := tuitest.Run(t, h, size[0], size[1], tea.WindowSizeMsg{Width: size[0], Height: size[1]}, tuitest.Key('s'), enter).(*tuitest.Host)
 		require.True(t, ok)
 		lines := strings.Split(ansi.Strip(got.Frame()), "\n")
 		at := func(s string) int {
 			return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, s) })
 		}
-		title, label, errLine, notes := at("Long one"), at("Send back: reason"), at("a reason is needed"), at("Notes")
+		title, label, errLine, approval := at("Long one"), at("Send back: reason"), at("a reason is needed"), at("Waiting for your approval")
 		assert.Greater(t, label, title, size)
 		assert.Greater(t, errLine, label, size)
-		assert.Less(t, errLine, notes, size)
-		assert.Less(t, errLine, size[1]-2, size)
+		assert.Greater(t, approval, errLine, size)
+		assert.Less(t, errLine, size[1], size)
 	}
+}
+
+func TestTheApprovalBlockLeadsWhileNoFormIsOpen(t *testing.T) {
+	got, _ := text(t, "t5")
+	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval"), got)
 }
 
 func TestSDoesNothingOnOtherTasks(t *testing.T) {

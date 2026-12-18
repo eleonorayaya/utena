@@ -146,7 +146,7 @@ func (p *Page) View() string {
 		acceptance = "" // the approval block shows it
 	}
 	var out []string
-	if awaiting {
+	if awaiting && p.form == nil {
 		out = append(out, p.approval(task), "")
 	}
 	if goal.ID != "" {
@@ -155,6 +155,9 @@ func (p *Page) View() string {
 	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, p.width)), muted.Render(layout.Fit(task.Status, p.width)))
 	if p.form != nil {
 		out = append(out, "", p.form.View())
+		if awaiting { // the form comes before a block with no height limit
+			out = append(out, "", p.approval(task))
+		}
 	}
 	if a := p.attachments(); len(a) > 0 {
 		out = append(out, "", muted.Render("Attachments"))

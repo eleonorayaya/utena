@@ -1,3 +1,11 @@
+[38;2;125;74;82mGoal: First goal[m
+
+[1;38;2;58;18;32mReview it[m
+[38;2;125;74;82min_review[m
+
+[38;2;125;74;82mSend back: reason[m                                                               
+[38;2;168;8;72m▌ [m[38;2;90;42;58m[m[7;38;2;168;8;72m [m[38;2;90;42;58m                                                                             [m
+
 [38;2;168;8;72m◆[m [1;38;2;58;18;32mWaiting for your approval[m
 Done by ws.impl: PR 13
 [38;2;96;104;184mhttps://example.test/pull/13[m
@@ -6,14 +14,6 @@ Done by ws.impl: PR 13
 It is reviewed.
 
 [1;38;2;251;238;246;48;2;168;8;72m a  Approve [m[38;2;125;74;82m   s  Send back[m
-
-[38;2;125;74;82mGoal: First goal[m
-
-[1;38;2;58;18;32mReview it[m
-[38;2;125;74;82min_review[m
-
-[38;2;125;74;82mSend back: reason[m                                                               
-[38;2;168;8;72m▌ [m[38;2;90;42;58m[m[7;38;2;168;8;72m [m[38;2;90;42;58m                                                                             [m
 
 [38;2;125;74;82mNotes[m
 Done by ws.impl: PR 13
