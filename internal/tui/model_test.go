@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -416,4 +417,17 @@ func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *test
 	assert.Equal(t, "Could not approve ut-1: refused", strings.TrimSpace(ls[len(ls)-2]))
 	assert.Contains(t, ls[0], "◆ 1 need you")
 	assert.NoError(t, final.work.Err(), "the refresh error is untouched")
+}
+
+func TestApproveMsgApprovesThroughTheServerAndTheListIsReadAgain(t *testing.T) {
+	fake := tuitest.NewFakeWork(tuitest.Approvals(1))
+	tm := teatest.NewTestModel(t, New(Options{Root: root(&testPage{}), Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◆ 1 need you"))
+	tm.Send(work.ApproveMsg{ID: "ut-1"})
+	require.Eventually(t, func() bool {
+		c := fake.Calls()
+		return len(c) > 0 && c[len(c)-1] == "list" && slices.Contains(c, "approve ut-1")
+	}, 2*time.Second, 10*time.Millisecond)
+	tm.Send(tea.QuitMsg{})
+	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
