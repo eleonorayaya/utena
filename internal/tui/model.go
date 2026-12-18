@@ -88,7 +88,7 @@ func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.
 // handles the frame's messages and keys, and hands the rest to the page.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack:
+	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Created:
 		var cmd tea.Cmd
 		*m.work, cmd = m.work.Update(msg)
 		switch a := msg.(type) {
@@ -100,11 +100,24 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if a.Err != nil {
 				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not send back " + a.ID, Err: a.Err})
 			}
+		case work.Created:
+			if a.Err != nil {
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not create the item", Err: a.Err})
+				return m, cmd
+			}
+			// The page selects the new item; the list it is in is being read again.
+			p, pcmd := m.page().Update(msg)
+			m.pages[len(m.pages)-1] = p
+			return m, tea.Batch(cmd, pcmd)
 		}
 		return m, cmd
 	case work.SendBackMsg:
 		var cmd tea.Cmd
 		*m.work, cmd = m.work.SendBack(msg.ID, msg.Reason)
+		return m, cmd
+	case work.CreateMsg:
+		var cmd tea.Cmd
+		*m.work, cmd = m.work.Create(msg.Req)
 		return m, cmd
 	case work.ApproveMsg:
 		var cmd tea.Cmd
@@ -130,6 +143,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.Update(common.PushMsg{Page: route(msg.ID, m.work, m.theme)})
 		}
 		return m, nil
+	case common.ShowMsg:
+		o, _ := msg.Overlay.Update(m.bodySize())
+		m.overlays = append(m.overlays, o)
+		return m, nil
 	case common.PushMsg:
 		m.overlays = nil
 		page, cmd := msg.Page.Update(m.bodySize())
@@ -144,6 +161,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd, handled := m.key(msg); handled {
 			return m, cmd
 		}
+	}
+	if top := len(m.overlays) - 1; top >= 0 {
+		// A paste and the answers of an overlay's own commands belong to the overlay, not the page under it.
+		var act common.Action
+		m.overlays[top], act = m.overlays[top].Update(msg)
+		return m, m.apply(act)
 	}
 	p, cmd := m.page().Update(msg)
 	m.pages[len(m.pages)-1] = p
@@ -204,10 +227,10 @@ func (m *Model) apply(act common.Action) tea.Cmd {
 		m.overlays = m.overlays[:len(m.overlays)-1]
 	}
 	if act.Msg == nil {
-		return nil
+		return act.Cmd
 	}
 	msg := act.Msg
-	return func() tea.Msg { return msg }
+	return tea.Batch(act.Cmd, func() tea.Msg { return msg })
 }
 
 // openHelp puts the ? overlay for the page's and the frame's keys on the stack.

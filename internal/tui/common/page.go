@@ -38,11 +38,15 @@ type Overlay interface {
 	View(t *theme.Theme) string
 }
 
-// Action is what an overlay asks of the frame: Close it, and/or run Msg (the frame sends it on).
+// Action is what an overlay asks of the frame: Close it, and/or send Msg on, and/or run Cmd.
 type Action struct {
 	Close bool
 	Msg   tea.Msg
+	Cmd   tea.Cmd
 }
+
+// ShowMsg asks the frame to put an overlay on top of the page.
+type ShowMsg struct{ Overlay Overlay }
 
 // OpenMsg asks the frame to open the page of a route (by name) for the item with this ID. A route the frame does
 // not know opens nothing.

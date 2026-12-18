@@ -40,7 +40,7 @@ func host(th *theme.Theme, page keymap.KeyMap, warning string, acts *[]common.Ac
 		OnMsg: func(msg tea.Msg) tea.Cmd {
 			var act common.Action
 			o, act = o.Update(msg)
-			if act != (common.Action{}) {
+			if act.Close || act.Msg != nil {
 				*acts = append(*acts, act)
 			}
 			return nil

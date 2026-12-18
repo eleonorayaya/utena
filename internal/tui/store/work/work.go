@@ -153,6 +153,8 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 		return s.finish(msg.ID, msg.Err)
 	case SentBack:
 		return s.finish(msg.ID, msg.Err)
+	case Created:
+		return s.finish(creating, msg.Err)
 	}
 	return s, nil
 }
