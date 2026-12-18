@@ -23,30 +23,36 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
+// versionPair is a version and the one before it.
+type versionPair struct{ version, prev int }
+
 // Page reads one artifact of one item, at one of its versions: the latest until the person switches.
 type Page struct {
-	keys     keys
-	art      *artifacts.Store
-	cmts     *comments.Store
-	theme    *theme.Theme
-	item     string
-	name     string
-	version  int // 0 until the versions arrive
-	width    int
-	rend     *glamour.TermRenderer // for the width and style it was built for
-	rendFor  renderKey
-	view     viewport.Model
-	lineMode bool  // the source with line numbers, to comment on
-	cur      int   // the line under the cursor, from 1
-	anchor   int   // where a range started, 0 for none
-	rowOf    []int // the row of the viewport each line starts at
-	edit     *editor
-	editEnd  int // the last row of the editor in the viewport
+	keys      keys
+	art       *artifacts.Store
+	cmts      *comments.Store
+	theme     *theme.Theme
+	item      string
+	name      string
+	version   int // 0 until the versions arrive
+	width     int
+	rend      *glamour.TermRenderer // for the width and style it was built for
+	rendFor   renderKey
+	view      viewport.Model
+	lineMode  bool  // the source with line numbers, to comment on
+	cur       int   // the line under the cursor, from 1
+	anchor    int   // where a range started, 0 for none
+	rowOf     []int // the row of the viewport each line starts at
+	diff      func(old, cur []string) map[int]bool
+	marked    map[int]bool // the lines the previous version does not have, for markedFor
+	markedFor versionPair
+	edit      *editor
+	editEnd   int // the last row of the editor in the viewport
 }
 
 // New is the page of the artifact with this name on the item; it reads a and c and draws with t.
 func New(item, name string, a *artifacts.Store, c *comments.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), art: a, cmts: c, theme: t, item: item, name: name, view: viewport.New()}
+	return &Page{diff: lineDiff, keys: defaultKeys(), art: a, cmts: c, theme: t, item: item, name: name, view: viewport.New()}
 }
 
 func (p *Page) Title() string { return p.item + " " + p.name }
@@ -93,7 +99,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		return p, cmd
 	case tea.PasteMsg:
 		if p.edit != nil {
-			return p, p.edit.m.Update(msg)
+			cmd := p.edit.m.Update(msg)
+			p.fill()
+			return p, cmd
 		}
 	case tea.KeyPressMsg:
 		if p.lineMode {
@@ -140,11 +148,16 @@ func (p *Page) show(n int) tea.Cmd {
 	p.version, p.cur, p.anchor = n, 1, 0
 	read := func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
 	list := func() tea.Msg { return comments.ListMsg{Ref: p.ref()} }
-	return tea.Batch(read, list)
+	cmds := []tea.Cmd{read, list}
+	if prev, ok := p.previous(); ok {
+		cmds = append(cmds, func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: prev} })
+	}
+	return tea.Batch(cmds...)
 }
 
 // fill puts what the page has to show into the viewport, from the top.
 func (p *Page) fill() {
+	p.mark()
 	if src, ok := p.source(); ok && p.lineMode {
 		p.view.SetContent(p.linesView(src))
 		p.reveal()
@@ -234,8 +247,8 @@ func (p *Page) View() string {
 	head := p.name
 	if v := p.versions(); p.version != 0 {
 		head += fmt.Sprintf("  v%d of %d  %d%%", p.version, len(v), int(p.view.ScrollPercent()*100))
-		if n := len(p.threads()); n > 0 {
-			head += fmt.Sprintf("  %d comments", n)
+		if done, all := p.resolved(); all > 0 {
+			head += fmt.Sprintf("  %d of %d comments resolved", done, all)
 		}
 		if p.cmts.InFlight(p.ref()) || p.cmts.Sending(p.item) {
 			head += "  saving…"

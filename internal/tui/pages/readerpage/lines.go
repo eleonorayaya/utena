@@ -29,11 +29,89 @@ type editor struct {
 // wideWidth is the width from which threads sit beside their lines; narrower, they sit under them.
 const wideWidth = 90
 
+// maxDiffCells bounds the work of marking the changed lines; a larger pair of versions is shown unmarked.
+const maxDiffCells = 4_000_000
+
 func (p *Page) ref() comments.Ref {
 	return comments.Ref{Item: p.item, Name: p.name, Version: p.version}
 }
 
 func (p *Page) threads() []api.Comment { return p.cmts.Of(p.ref()).Data }
+
+// resolved counts the sent threads of the version that are resolved, and all the sent threads; drafts are not
+// comments to resolve yet.
+func (p *Page) resolved() (done, all int) {
+	for _, c := range p.threads() {
+		if !c.Sent {
+			continue
+		}
+		all++
+		if c.Resolved != nil {
+			done++
+		}
+	}
+	return done, all
+}
+
+// previous is the version before the one on the page, if there is one.
+func (p *Page) previous() (int, bool) {
+	v := p.versions()
+	i := slices.IndexFunc(v, func(a api.Artifact) bool { return a.Version == p.version })
+	if i < 1 {
+		return 0, false
+	}
+	return v[i-1].Version, true
+}
+
+// mark works out the lines of the version on the page that the previous version does not have, once both are
+// loaded; it does nothing again until the version on the page changes.
+func (p *Page) mark() {
+	prev, ok := p.previous()
+	if !ok || p.markedFor == (versionPair{p.version, prev}) {
+		return
+	}
+	cur, old := p.art.Body(p.item, p.name, p.version), p.art.Body(p.item, p.name, prev)
+	if !cur.Loaded || !old.Loaded || cur.Err != nil || old.Err != nil || !utf8.Valid(cur.Data) || !utf8.Valid(old.Data) {
+		return
+	}
+	p.markedFor, p.marked = versionPair{p.version, prev}, p.diff(splitLines(old.Data), splitLines(cur.Data))
+}
+
+func splitLines(b []byte) []string { return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") }
+
+// lineDiff is the lines of cur, from 1, that old does not have: those outside a longest common subsequence of
+// the two. A pair too large to compare is left unmarked.
+func lineDiff(old, cur []string) map[int]bool {
+	if len(old)*len(cur) > maxDiffCells {
+		return nil
+	}
+	same := make([][]int, len(old)+1)
+	for i := range same {
+		same[i] = make([]int, len(cur)+1)
+	}
+	for i := len(old) - 1; i >= 0; i-- {
+		for j := len(cur) - 1; j >= 0; j-- {
+			if old[i] == cur[j] {
+				same[i][j] = same[i+1][j+1] + 1
+			} else {
+				same[i][j] = max(same[i+1][j], same[i][j+1])
+			}
+		}
+	}
+	out := map[int]bool{}
+	for i, j := 0, 0; j < len(cur); {
+		switch {
+		case i < len(old) && old[i] == cur[j]:
+			i, j = i+1, j+1
+		case i < len(old) && same[i+1][j] >= same[i][j+1]:
+			i++
+		default:
+			out[j+1] = true
+			j++
+		}
+	}
+	return out
+}
 
 // source is the lines of the version on the page, counted as the server counts them; false while the version is
 // not loaded, is not text or has no lines.
@@ -129,6 +207,9 @@ func (p *Page) linesView(src []string) string {
 		n := i + 1
 		p.rowOf[n] = len(out)
 		mark, num := " ", t.Fg(theme.RoleTextMuted).Render(pad(strconv.Itoa(n), numW, true))
+		if p.marked[n] {
+			mark = t.Fg(theme.RoleModified).Render("+")
+		}
 		if lo <= n && n <= hi {
 			mark = t.Fg(theme.RoleBrand).Render("▌")
 			num = t.Bold(theme.RoleTextStrong).Render(pad(strconv.Itoa(n), numW, true))
@@ -232,6 +313,10 @@ func beside(left, right []string, leftW int) []string {
 func (p *Page) thread(c api.Comment, w int) []string {
 	t := p.theme
 	head := "#" + strconv.Itoa(c.Number) + " " + c.Author
+	if c.Resolved != nil && c.Sent {
+		fold := head + " [resolved in v" + strconv.Itoa(c.Resolved.In) + "] " + firstLine(c.Body)
+		return []string{t.Fg(theme.RoleTextMuted).Render(ansi.Truncate(fold, w, "…"))}
+	}
 	var tags []string
 	if !c.Sent {
 		tags = append(tags, "draft")

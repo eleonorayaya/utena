@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -329,9 +330,75 @@ func TestOutdatedDraftsAreReachedByJPastTheLastLineAndEditedOrDeleted(t *testing
 	assert.Contains(t, fc.Calls(), "delete t1 5")
 }
 
-func TestTheHeadCountsTheComments(t *testing.T) {
-	r, _, _ := openWith(t, 50, []api.Comment{thread(1, 1, 1, "a"), thread(2, 2, 2, "b")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
-	assert.Contains(t, r.text(), "2 comments")
+func TestTheHeadSaysHowManyCommentsAreResolved(t *testing.T) {
+	done := thread(2, 2, 2, "b")
+	done.Resolved = &api.CommentResolved{By: "ann", In: 1}
+	r, _, _ := openWith(t, 60, []api.Comment{thread(1, 1, 1, "a"), done, draft(3, 3, 3, "mine")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	assert.Contains(t, r.text(), "1 of 2 comments resolved", "drafts are not counted")
+}
+
+func TestAResolvedThreadFoldsToOneLineAndAnOpenOneShowsTheReply(t *testing.T) {
+	done := thread(2, 2, 2, "settled\nsecond line of it")
+	done.Resolved = &api.CommentResolved{By: "ann", In: 1}
+	done.Replies = []api.CommentReply{{Number: 9, Author: "bo", Body: "hidden reply"}}
+	open := thread(1, 3, 3, "still open")
+	open.Replies = []api.CommentReply{{Number: 8, Author: "bo", Body: "fixed in v2"}}
+	r, _, _ := openWith(t, 60, []api.Comment{open, done}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 60, Height: 20})
+	r.send(tuitest.Key('v'))
+	got := r.text()
+	assert.Contains(t, got, "#2 ann [resolved in v1] settled")
+	assert.NotContains(t, got, "second line of it")
+	assert.NotContains(t, got, "hidden reply")
+	assert.Contains(t, got, "still open")
+	assert.Contains(t, got, "↳ bo: fixed in v2")
+}
+
+func TestLinesThatChangedSinceThePreviousVersionAreMarked(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta\nomega"})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('j'))
+	r.send(tuitest.Key('j'))
+	got := r.text()
+	assert.Contains(t, got, "+2  new")
+	assert.Contains(t, got, "+5  omega")
+	assert.Contains(t, got, " 1  alpha")
+	assert.Contains(t, got, " 4  delta")
+	assert.NotContains(t, got, "beta")
+}
+
+func TestTheChangedLinesAreWorkedOutOnceNotOnEveryKey(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
+	var n int
+	r.page.(*readerpage.Page).CountDiffs(&n)
+	r.send(tea.WindowSizeMsg{Width: 40, Height: 8})
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('k'))
+	assert.Contains(t, r.text(), "+2  new")
+	assert.Equal(t, 1, n, "one run for the version on the page")
+	r.keys(tuitest.Key('['), tuitest.Key(']'))
+	assert.Equal(t, 1, n, "a version read again is not compared again")
+}
+
+func TestTheFirstVersionHasNoChangedLines(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	assert.NotContains(t, r.text(), "+")
+}
+
+func TestPastedTextShowsAtOnceAndAMultiLinePasteGrowsTheBoxOnScreen(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 40, Height: 12})
+	r.keys(tuitest.Key('v'), tuitest.Key('c'))
+	boxRows := func() int { return strings.Count(r.text(), "│") }
+	before := boxRows()
+	r.send(tea.PasteMsg{Content: "pasted one"})
+	assert.Contains(t, r.text(), "pasted one", "no key was needed to show it")
+	r.send(tea.PasteMsg{Content: "\ntwo\nthree\nfour\nfive\nsix"})
+	assert.Greater(t, boxRows(), before, "the box grew")
+	assert.Contains(t, r.text(), "╰", "the bottom of the box is still on screen")
+	assert.Contains(t, r.text(), "six")
 }
 
 func TestVDoesNothingOnAFileThatIsNotText(t *testing.T) {
