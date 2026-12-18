@@ -24,14 +24,14 @@ type Cancelled struct{ Tag any }
 // Model is the form.
 type Model struct {
 	tag    any
-	fields []*field.Model
+	fields []field.Field
 	focus  int
 	done   bool
 }
 
 // New is a form of the fields, the first one focused. Tag comes back in Submitted and Cancelled, so a page can
 // host several forms.
-func New(tag any, fields ...*field.Model) *Model {
+func New(tag any, fields ...field.Field) *Model {
 	fields[0].Focus()
 	return &Model{tag: tag, fields: fields}
 }
@@ -114,7 +114,7 @@ var (
 
 // send is enter while the focused field is one line, and ctrl+s otherwise.
 func (m *Model) send() key.Binding {
-	if m.fields[m.focus].Multiline() {
+	if !m.fields[m.focus].EnterSends() {
 		return keymap.Bind("ctrl+s", "send", "ctrl+s")
 	}
 	return keymap.Bind("enter", "send", "enter", "ctrl+s")

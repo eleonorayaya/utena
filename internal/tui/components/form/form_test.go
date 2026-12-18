@@ -20,9 +20,13 @@ func tab() tea.Msg     { return tea.KeyPressMsg{Code: tea.KeyTab} }
 func backTab() tea.Msg { return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift} }
 func escape() tea.Msg  { return tuitest.Key(tea.KeyEscape) }
 
-func text(name string, o field.Options) *field.Model {
+func text(name string, o field.Options) field.Field {
 	o.Name = name
-	return field.New(tuitest.PlainTheme(), o)
+	return field.NewInput(tuitest.PlainTheme(), o)
+}
+
+func area(name string) field.Field {
+	return field.NewArea(tuitest.PlainTheme(), field.Options{Name: name})
 }
 
 func typed(s string) []tea.Msg {
@@ -56,7 +60,7 @@ func TestEscCancelsWithTheTag(t *testing.T) {
 }
 
 func TestTabMovesFocusBetweenFieldsAndShiftTabBack(t *testing.T) {
-	f := form.New("t", text("a", field.Options{}), text("b", field.Options{Multiline: true}), text("c", field.Options{}))
+	f := form.New("t", text("a", field.Options{}), area("b"), text("c", field.Options{}))
 	send(f, typed("1")...)
 	send(f, tab())
 	send(f, typed("2")...)
@@ -72,7 +76,7 @@ func TestTabMovesFocusBetweenFieldsAndShiftTabBack(t *testing.T) {
 }
 
 func TestEnterIsANewlineInAMultilineFieldAndCtrlSSends(t *testing.T) {
-	f := form.New("t", text("a", field.Options{Multiline: true}))
+	f := form.New("t", area("a"))
 	assert.Nil(t, send(f, append(typed("a"), enter())...))
 	got := send(f, append(typed("b"), ctrlS())...)
 	assert.Equal(t, form.Submitted{Tag: "t", Values: map[string]string{"a": "a\nb"}}, got)
@@ -119,7 +123,7 @@ func TestKeysAreSendTabAndCancel(t *testing.T) {
 		return out
 	}
 	one := form.New("t", text("a", field.Options{}))
-	many := form.New("t", text("a", field.Options{Multiline: true}), text("b", field.Options{}))
+	many := form.New("t", area("a"), text("b", field.Options{}))
 	assert.Equal(t, []string{"enter", "esc"}, keys(one))
 	assert.Equal(t, []string{"ctrl+s", "tab", "esc"}, keys(many))
 	send(many, tab())
