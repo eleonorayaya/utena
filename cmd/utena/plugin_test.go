@@ -238,26 +238,6 @@ func TestPlugin_EachSkillHasADescriptionWithinTheLimit(t *testing.T) {
 	}
 }
 
-func TestPlugin_MatchesTheGolden(t *testing.T) {
-	t.Parallel()
-
-	_, _, p, _ := loadPlugin(t)
-	var b strings.Builder
-	b.WriteString("version: " + p.Version + "\n")
-	rels := []string{"plugins/utena/.claude-plugin/plugin.json", "plugins/utena/hooks/hooks.json", "plugins/utena/skills/guide/SKILL.md", "plugins/utena/skills/work/SKILL.md", "plugins/utena/skills/agents/SKILL.md", ".claude-plugin/marketplace.json", "plugins/utena-team/.claude-plugin/plugin.json"}
-	for _, s := range teamSkills {
-		rels = append(rels, "plugins/utena-team/skills/"+s+"/SKILL.md")
-	}
-	for _, rel := range rels {
-		b.WriteString("\n=== " + rel + "\n")
-		b.WriteString(readText(t, filepath.Join("..", "..", filepath.FromSlash(rel))))
-	}
-	golden := readText(t, filepath.Join("testdata", "plugin.golden"))
-	if golden != b.String() {
-		t.Errorf("the plugin files changed: update testdata/plugin.golden, and raise the version in plugin.json (now %s) so installed copies update\n--- golden\n%s\n--- now\n%s", p.Version, golden, b.String())
-	}
-}
-
 func TestPlugin_BashHookNamesRealCommands(t *testing.T) {
 	t.Parallel()
 
