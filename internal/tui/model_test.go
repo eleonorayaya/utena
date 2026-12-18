@@ -200,7 +200,7 @@ func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 
 func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-		return goalpage.New(id, s.Work, s.Agents, "", t)
+		return goalpage.New(id, s.Work, s.Artifacts, s.Agents, "", t)
 	}}})
 	sized(m, 80, 24)
 	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
@@ -219,7 +219,7 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return goalpage.New(id, s.Work, s.Agents, "", t)
+			return goalpage.New(id, s.Work, s.Artifacts, s.Agents, "", t)
 		},
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
@@ -245,7 +245,7 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *testing.T) {
 	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
-			return goalpage.New(id, s.Work, s.Agents, "", t)
+			return goalpage.New(id, s.Work, s.Artifacts, s.Agents, "", t)
 		},
 		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
@@ -319,7 +319,7 @@ func TestAPageThatIsFocusedGetsQAndQuestionMark(t *testing.T) {
 
 func TestQQuitsAndQuestionMarkOpensHelpOnPagesWithAnEmptyList(t *testing.T) {
 	w := &work.Store{}
-	for name, p := range map[string]common.Page{"today": today.New(w, &agents.Store{}, &projects.Store{}, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, &agents.Store{}, "", tuitest.PlainTheme())} {
+	for name, p := range map[string]common.Page{"today": today.New(w, &agents.Store{}, &projects.Store{}, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())} {
 		m := sized(New(Options{Root: func(*store.Stores, *theme.Theme) common.Page { return p }}), 80, 20)
 		send(m, "?")
 		assert.Len(t, m.overlays, 1, name)

@@ -40,7 +40,7 @@ func editFake() *tuitest.FakeWork {
 }
 
 func goalPage(s *store.Stores, th *theme.Theme) common.Page {
-	return goalpage.New("g1", s.Work, s.Agents, "", th)
+	return goalpage.New("g1", s.Work, s.Artifacts, s.Agents, "", th)
 }
 
 func TestEOnTheGoalPageEditsTheGoalAndTheNewTitleShowsAfterTheRead(t *testing.T) {

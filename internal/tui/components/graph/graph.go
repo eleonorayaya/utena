@@ -14,6 +14,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	"github.com/eleonorayaya/utena/internal/tui/format"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -342,6 +343,63 @@ func wrapSpans(spans []span, width int) []string {
 	return out
 }
 
+const descLines = 2
+
+// capLines keeps the first n of the wrapped lines. When some are cut, the last one kept ends in an ellipsis drawn in
+// style, shortened so the ellipsis fits the width of the longest line.
+func capLines(style interface{ Render(...string) string }, lines []string, n int) []string {
+	if len(lines) <= n {
+		return lines
+	}
+	width := 0
+	for _, l := range lines {
+		width = max(width, ansi.StringWidth(l))
+	}
+	last := strings.TrimRight(ansi.Strip(lines[n-1]), " ")
+	if ansi.StringWidth(last)+1 > width {
+		last = strings.TrimRight(ansi.Truncate(last, width-1, ""), " ")
+	}
+	return append(slices.Clone(lines[:n-1]), style.Render(last+"…"))
+}
+
+// sentBack is the reason of the last "Sent back by WHO: REASON" note, the note that utena's send-back adds
+// (internal/work/approval.go, SendBack), one per line of the item's notes.
+func sentBack(notes string) string {
+	for _, l := range slices.Backward(api.NoteLines(notes)) {
+		if rest, ok := strings.CutPrefix(l, "Sent back by "); ok {
+			if _, reason, ok := strings.Cut(rest, ": "); ok {
+				return strings.TrimSpace(reason)
+			}
+		}
+	}
+	return ""
+}
+
+// approval is the approver line of a closed task: the close reason "approved by WHO[: TEXT]" that utena's approve sets
+// (internal/work/approval.go, Approve) and the time it closed. An agent approver is shown by its role and the person
+// as "you".
+func approval(t api.WorkItem, now time.Time) string {
+	rest, ok := strings.CutPrefix(t.CloseReason, "approved by ")
+	if t.Status != closed || !ok {
+		return ""
+	}
+	who, _, _ := strings.Cut(rest, ": ")
+	who = strings.TrimSpace(who)
+	if who == "" {
+		return ""
+	}
+	if strings.Contains(who, ".") {
+		who = role(who)
+	} else {
+		who = "you"
+	}
+	out := "approved by " + who
+	if t.ClosedAt != nil {
+		out += " · " + format.SinceText(*t.ClosedAt, now)
+	}
+	return out
+}
+
 func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 	switch {
 	case t.Status == closed:
@@ -353,10 +411,10 @@ func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 }
 
 // Draw is the rail and a card per task of the ordered tasks, w wide, then the Goal done node. A card is the title, its
-// role and date (or that it needs the person), the first line of the description, and, while the task waits, what it
+// role and date (or that it needs the person), the first line of the description wrapped to at most two lines, the last ending in an ellipsis when it is cut, and, while the task waits, what it
 // is blocked by and unblocks. The date stays right-aligned on the title row, and the lines below it wrap to the width
 // left of the date column. The selected task has a bar at the left and a bold title.
-func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool) string {
+func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool, artifacts func(id string) []string) string {
 	if len(tasks) == 0 {
 		return ""
 	}
@@ -403,8 +461,9 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		card := []string{head}
 		normal := th.Fg(theme.RoleText)
 		var below [][]span
+		var desc []string
 		if d := firstLine(t.Description); d != "" {
-			below = append(below, []span{{d, th.Fg(theme.RoleTextSecondary)}})
+			desc = capLines(th.Fg(theme.RoleTextSecondary), wrapSpans([]span{{d, th.Fg(theme.RoleTextSecondary)}}, text), descLines)
 		}
 		if blocked := titles(tasks, Waiting(tasks, t), t.ID); blocked != "" {
 			var unblocks []string
@@ -419,8 +478,27 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			}
 			below = append(below, []span{{"blocked by ", muted}, {blocked, normal}, {"   unblocks ", muted}, {next, normal}})
 		}
+		card = append(card, desc...)
+		if reason := sentBack(t.Notes); reason != "" {
+			card = append(card, wrapSpans([]span{{"↺ sent back:", th.Fg(theme.RoleSentBack)}, {" " + reason, th.Fg(theme.RoleTextSecondary)}}, text)...)
+		}
 		for _, b := range below {
 			card = append(card, wrapSpans(b, text)...)
+		}
+		var last []span
+		if a := approval(t, time.Now()); a != "" {
+			last = append(last, span{a, muted})
+		}
+		if artifacts != nil {
+			for _, name := range artifacts(t.ID) {
+				if len(last) > 0 {
+					last = append(last, span{"   ", muted})
+				}
+				last = append(last, span{"▤ " + name, th.Fg(theme.RoleLink)})
+			}
+		}
+		if len(last) > 0 {
+			card = append(card, wrapSpans(last, text)...)
 		}
 		for j, text := range card {
 			c := row{cells: r.plain(2 * i), bar: isSel, text: text}

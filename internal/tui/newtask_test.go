@@ -26,7 +26,7 @@ func goalFrame(t *testing.T) (*teatest.TestModel, *tuitest.FakeWork) {
 		{ID: "t1", Type: "task", Status: "open", Title: "First", Parent: "g1"},
 	}})
 	root := func(s *store.Stores, th *theme.Theme) common.Page {
-		return goalpage.New("g1", s.Work, s.Agents, "", th)
+		return goalpage.New("g1", s.Work, s.Artifacts, s.Agents, "", th)
 	}
 	tm := teatest.NewTestModel(t, New(Options{Root: root, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First"))
