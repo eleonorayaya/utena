@@ -22,6 +22,8 @@ type Page struct {
 	work   *work.Store
 	theme  *theme.Theme
 	sel    string
+	known  map[string]bool
+	fresh  map[string]bool
 	width  int
 	height int
 }
@@ -44,6 +46,22 @@ func (p *Page) cursor(r []api.WorkItem) int {
 	return max(slices.IndexFunc(r, func(it api.WorkItem) bool { return it.ID == p.sel }), 0)
 }
 
+func (p *Page) arrived(r []api.WorkItem) {
+	if len(r) > 0 {
+		p.sel = r[p.cursor(r)].ID
+	}
+	first := p.known == nil
+	here := map[string]bool{}
+	fresh := map[string]bool{}
+	for _, it := range r {
+		here[it.ID] = true
+		if !first && !p.known[it.ID] || p.fresh[it.ID] {
+			fresh[it.ID] = true
+		}
+	}
+	p.known, p.fresh = here, fresh
+}
+
 func open(it api.WorkItem) tea.Cmd {
 	return func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }
 }
@@ -52,6 +70,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
+	case work.Listed:
+		if msg.Err == nil {
+			p.arrived(work.NeedsMe(*p.work))
+		}
 	case tea.KeyPressMsg:
 		if key.Matches(msg, p.keys.Back) {
 			return p, func() tea.Msg { return common.PopMsg{} }
@@ -64,13 +86,16 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		switch {
 		case key.Matches(msg, p.keys.Down):
 			p.sel = r[min(i+1, len(r)-1)].ID
+			delete(p.fresh, p.sel)
 		case key.Matches(msg, p.keys.Up):
 			p.sel = r[max(i-1, 0)].ID
+			delete(p.fresh, p.sel)
 		case key.Matches(msg, p.keys.Open):
 			return p, open(r[i])
 		case key.Matches(msg, p.keys.Next):
 			next := r[(i+1)%len(r)]
 			p.sel = next.ID
+			delete(p.fresh, p.sel)
 			return p, open(next)
 		}
 	}
@@ -109,7 +134,11 @@ func (p *Page) row(t *theme.Theme, it api.WorkItem, selected bool) []string {
 	if selected {
 		mark, title = "▸ ", t.Bold(theme.RoleTextStrong)
 	}
-	lines := []string{layout.Fit(mark+title.Render(it.Title), p.width)}
+	head := mark + title.Render(it.Title)
+	if p.fresh[it.ID] {
+		head += "  " + t.Fg(theme.RoleNew).Render("new")
+	}
+	lines := []string{layout.Fit(head, p.width)}
 	if g := p.goal(it); g != "" {
 		lines = append(lines, layout.Fit("  "+t.Fg(theme.RoleTextMuted).Render(g), p.width))
 	}

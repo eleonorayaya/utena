@@ -143,6 +143,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if a.Err != nil {
 				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not mark " + a.ID + " done", Err: a.Err})
 			}
+		case work.Listed:
+			p, pcmd := m.page().Update(msg)
+			m.pages[len(m.pages)-1] = p
+			return m, tea.Batch(cmd, pcmd)
 		case work.Created:
 			if a.Err != nil {
 				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not create the item", Err: a.Err})

@@ -929,3 +929,16 @@ func TestPanelBesidePaneGolden(t *testing.T) {
 	m, _ := withPane(200)
 	teatest.RequireEqualOutput(t, []byte(m.render()))
 }
+
+func TestTheFrameHandsEachListToThePageSoANewArrivalIsMarked(t *testing.T) {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return needspage.New(s.Work, t) }})
+	sized(m, 80, 24)
+	task := func(id string) api.WorkItem {
+		return api.WorkItem{ID: id, Type: "task", Status: "in_progress", Title: "Task " + id, Done: true, Approver: "owner"}
+	}
+	_, _ = m.Update(work.Identified{Principal: "owner"})
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{task("a")}}})
+	assert.NotContains(t, ansi.Strip(m.render()), "new\n")
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{task("a"), task("b")}}})
+	assert.Contains(t, ansi.Strip(m.render()), "Task b  new")
+}

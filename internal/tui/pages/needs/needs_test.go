@@ -2,6 +2,7 @@ package needs_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -86,6 +87,32 @@ func TestTheSelectedRowStaysInViewWhateverTheRowsHeights(t *testing.T) {
 	assert.Contains(t, got, "  Goal 1\n", "a goal row takes one line, so more rows fit")
 }
 
+func TestANewArrivalIsMarkedAndTheSelectionStaysOnItsItemUntilTheNewOneIsSelected(t *testing.T) {
+	s := storeWith(items()[:3])
+	var page common.Page = needs.New(s, tuitest.PlainTheme())
+	send := func(m tea.Msg) { page, _ = page.Update(m) }
+	list := func(l []api.WorkItem) {
+		*s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+		send(work.Listed{List: api.WorkListResponse{Items: l}})
+	}
+	send(tea.WindowSizeMsg{Width: 80, Height: 8})
+	list(items()[:3])
+	assert.NotContains(t, ansi.Strip(page.View()), "new", "nothing is new on the first list")
+	send(tuitest.Key('j'))
+	assert.Equal(t, "  Build it\n  First goal\n▸ Test it\n  First goal", ansi.Strip(page.View()), "nothing is new on the first list")
+
+	arrival := api.WorkItem{ID: "t0", Type: "task", Status: "in_progress", Title: "Arrived", Parent: "g1", Done: true, Approver: "owner"}
+	list(append([]api.WorkItem{arrival}, items()[:3]...))
+	assert.Equal(t, "  Arrived  new\n  First goal\n  Build it\n  First goal\n▸ Test it\n  First goal", ansi.Strip(page.View()))
+
+	list(append([]api.WorkItem{arrival}, items()[:3]...))
+	assert.Contains(t, ansi.Strip(page.View()), "Arrived  new", "a refresh without change keeps the mark")
+
+	send(tuitest.Key('k'))
+	send(tuitest.Key('k'))
+	assert.Equal(t, "▸ Arrived\n  First goal\n  Build it\n  First goal\n  Test it\n  First goal", ansi.Strip(page.View()), "selecting it clears the mark")
+}
+
 func TestTheHeaderCountIsTheNumberOfRows(t *testing.T) {
 	assert.Equal(t, 2, work.NeedYou(*storeWith(items())))
 }
@@ -106,4 +133,73 @@ func TestLoadingAndNothingToDoAreShownPlainly(t *testing.T) {
 	assert.Equal(t, "Loading…", got)
 	got, _ = text(t, storeWith(items()[:1]))
 	assert.Equal(t, "Nothing needs you.", got)
+}
+
+func TestAMarkedRowThatLeavesTheListTakesItsMarkAndAReturnIsNewAgain(t *testing.T) {
+	s := storeWith(items()[:2])
+	var page common.Page = needs.New(s, tuitest.PlainTheme())
+	list := func(l []api.WorkItem) {
+		*s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+		page, _ = page.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+	}
+	page, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
+	list(items()[:2])
+	list(items()[:3])
+	assert.Contains(t, ansi.Strip(page.View()), "Test it  new")
+	list(items()[:2])
+	assert.NotContains(t, ansi.Strip(page.View()), "new")
+	list(items()[:3])
+	assert.Contains(t, ansi.Strip(page.View()), "Test it  new")
+}
+
+func TestWhenTheSelectedRowLeavesAndRowZeroIsANewArrivalItKeepsItsMark(t *testing.T) {
+	s := storeWith(items()[:3])
+	var page common.Page = needs.New(s, tuitest.PlainTheme())
+	list := func(l []api.WorkItem) {
+		*s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+		page, _ = page.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+	}
+	page, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
+	list(items()[:3])
+	page, _ = page.Update(tuitest.Key('j'))
+	arrival := api.WorkItem{ID: "t0", Type: "task", Status: "in_progress", Title: "Arrived", Parent: "g1", Done: true, Approver: "owner"}
+	list([]api.WorkItem{arrival, items()[0], items()[1]})
+	assert.Equal(t, "▸ Arrived  new\n  First goal\n  Build it\n  First goal", ansi.Strip(page.View()))
+	page, _ = page.Update(tuitest.Key('j'))
+	page, _ = page.Update(tuitest.Key('k'))
+	assert.Contains(t, ansi.Strip(page.View()), "▸ Arrived\n", "moving onto the row clears it")
+}
+
+func arrivalAmong(t *testing.T, at int, keys ...rune) string {
+	t.Helper()
+	s := storeWith(items()[:3])
+	var page common.Page = needs.New(s, tuitest.PlainTheme())
+	list := func(l []api.WorkItem) {
+		*s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+		page, _ = page.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+	}
+	page, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
+	list(items()[:3])
+	arrival := api.WorkItem{ID: "t0", Type: "task", Status: "in_progress", Title: "Arrived", Parent: "g1", Done: true, Approver: "owner"}
+	l := slices.Insert(slices.Clone(items()[1:3]), at, arrival)
+	list(l)
+	require.Contains(t, ansi.Strip(page.View()), "Arrived  new")
+	for _, k := range keys {
+		page, _ = page.Update(tuitest.Key(k))
+	}
+	return ansi.Strip(page.View())
+}
+
+func TestMovingDownOntoANewRowClearsItsMark(t *testing.T) {
+	assert.NotContains(t, arrivalAmong(t, 2, 'j', 'j'), "new")
+}
+
+func TestNextOntoANewRowClearsItsMark(t *testing.T) {
+	assert.NotContains(t, arrivalAmong(t, 1, 'n'), "new")
+}
+
+func TestARowArrivingAboveLeavesTheSelectionOnTheOldTopRowWithoutAKeyPress(t *testing.T) {
+	got := arrivalAmong(t, 0)
+	assert.Contains(t, got, "▸ Build it")
+	assert.Contains(t, got, "  Arrived  new")
 }
