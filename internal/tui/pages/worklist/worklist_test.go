@@ -224,6 +224,8 @@ func TestNOpensTheNewGoalDialogAndCreatedSelectsTheNewGoal(t *testing.T) {
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New goal"))
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEscape})
 	tm.Send(work.Created{ID: "g2"})
+	// Esc closes the dialog through a command, so the page shows again only once that has run: wait for it.
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("▸ Second goal"))
 	tm.Send(tea.QuitMsg{})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 	assert.Contains(t, ansi.Strip(m.View().Content), "▸ Second goal")
