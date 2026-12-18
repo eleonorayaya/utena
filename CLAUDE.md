@@ -8,7 +8,6 @@ utena drives coding agents that run in Rex panes. Read before changing anything:
 
 - `docs/design.md`: the design. The code follows it.
 - `docs/code-standards.md`: how the code is written.
-- `docs/api.md`: where the CLI differs from Rex's, and why.
 - utena interacts with agents only through Rex (panes, keys, capture, events), so it works for agents on any host. Never read an agent's files, transcripts or local servers. Reviewers send back anything that does.
 - Build a PR's binary with `task build` into `out/` and run it by path. Never install a branch build over `~/go/bin/utena`: only a lead reinstalls, from `next`, after a merge.
 
