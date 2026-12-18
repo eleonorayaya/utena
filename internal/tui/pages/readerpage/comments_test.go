@@ -276,3 +276,24 @@ func TestVDoesNothingOnAFileThatIsNotText(t *testing.T) {
 	r.send(tuitest.Key('v'))
 	assert.Contains(t, r.text(), "Not text")
 }
+
+func TestRSendsTheDraftsAsOneReviewAndTheyShowAsSent(t *testing.T) {
+	r, _, fc := openWith(t, 40, []api.Comment{draft(1, 2, 2, "why this")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('R'))
+	r.answer(r.dialog(), append(append([]tea.Msg{tea.KeyPressMsg{Code: tea.KeyTab}}, typed("ok")...), ctrlS())...)
+	assert.Contains(t, fc.Calls(), "send t1 false ok", "comment only is the default")
+	r.send(tuitest.Key('v'))
+	assert.NotContains(t, r.text(), "[draft]")
+}
+
+func TestRCanSendTheItemBackWithAReason(t *testing.T) {
+	r, _, fc := openWith(t, 40, []api.Comment{draft(1, 2, 2, "why this")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('R'))
+	o := r.dialog()
+	r.answer(o, tea.KeyPressMsg{Code: tea.KeyRight}, tea.KeyPressMsg{Code: tea.KeyTab})
+	r.answer(o, ctrlS())
+	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "send", "send back needs a reason")
+	r.answer(o, append(typed("redo"), ctrlS())...)
+	assert.Contains(t, fc.Calls(), "send t1 true redo")
+}

@@ -58,13 +58,15 @@ func (r *reader) run(cmd tea.Cmd) {
 		*r.cmts, call = r.cmts.Edit(m.Ref, m.Number, m.Body)
 	case comments.DeleteMsg:
 		*r.cmts, call = r.cmts.Delete(m.Ref, m.Number)
+	case comments.SendMsg:
+		*r.cmts, call = r.cmts.Send(m.Item, m.Body, m.SendBack)
 	case artifacts.VersionsListed, artifacts.BodyRead:
 		*r.art, _ = r.art.Update(m)
 		r.send(m)
 	case comments.Listed:
 		*r.cmts, _ = r.cmts.Update(m)
 		r.send(m)
-	case comments.Added, comments.Edited, comments.Deleted:
+	case comments.Added, comments.Edited, comments.Deleted, comments.Sent:
 		*r.cmts, call = r.cmts.Update(m)
 	default:
 		r.sent = append(r.sent, out)

@@ -246,6 +246,8 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		if p.cur <= len(src) {
 			p.anchor = p.cur
 		}
+	case key.Matches(msg, p.keys.Review):
+		return p, p.review()
 	case key.Matches(msg, p.keys.Comment):
 		if p.cur <= len(src) {
 			lo, hi := p.selection()
@@ -269,6 +271,12 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		return p, nil
 	}
 	return p, func() tea.Msg { return common.ShowMsg{Overlay: open} }
+}
+
+// review asks the frame to show the dialog that sends the drafts on the item as one review.
+func (p *Page) review() tea.Cmd {
+	o := commentdlg.Send(p.theme, p.item)
+	return func() tea.Msg { return common.ShowMsg{Overlay: o} }
 }
 
 // reveal scrolls so the cursor's line is on screen.

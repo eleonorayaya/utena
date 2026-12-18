@@ -51,10 +51,10 @@ func (p *Page) Title() string { return p.item + " " + p.name }
 
 func (p *Page) Keys() keymap.KeyMap {
 	if p.lineMode {
-		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Back}
+		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Review, p.keys.Back}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
-	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer, p.keys.Select}
+	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer, p.keys.Select, p.keys.Review}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -96,6 +96,8 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 				p.fill()
 			}
 			return p, nil
+		case key.Matches(msg, p.keys.Review):
+			return p, p.review()
 		case key.Matches(msg, p.keys.Back):
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Older):
@@ -225,7 +227,7 @@ func (p *Page) View() string {
 		if n := len(p.threads()); n > 0 {
 			head += fmt.Sprintf("  %d comments", n)
 		}
-		if p.cmts.InFlight(p.ref()) {
+		if p.cmts.InFlight(p.ref()) || p.cmts.Sending(p.item) {
 			head += "  saving…"
 		}
 	}

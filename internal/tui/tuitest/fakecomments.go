@@ -25,7 +25,7 @@ type FakeComments struct {
 func NewFakeComments(threads ...api.Comment) *FakeComments { return &FakeComments{comments: threads} }
 
 // Calls are the calls made so far: "list ITEM NAME VERSION", "add ITEM NAME VERSION FROM-TO BODY",
-// "edit ITEM NUMBER BODY" and "delete ITEM NUMBER".
+// "edit ITEM NUMBER BODY", "delete ITEM NUMBER" and "send ITEM SENDBACK BODY".
 func (f *FakeComments) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -75,6 +75,23 @@ func (f *FakeComments) Edit(_ context.Context, item string, number int, body str
 	}
 	f.comments[i].Body = body
 	return nil
+}
+
+func (f *FakeComments) Send(_ context.Context, item, body string, sendBack bool) (api.ReviewResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("send %s %t %s", item, sendBack, body))
+	if f.Fail != nil {
+		return api.ReviewResult{}, f.Fail
+	}
+	var sent []int
+	for i := range f.comments {
+		if !f.comments[i].Sent {
+			f.comments[i].Sent = true
+			sent = append(sent, f.comments[i].Number)
+		}
+	}
+	return api.ReviewResult{Number: 1, Comments: sent, SentBack: sendBack}, nil
 }
 
 func (f *FakeComments) Delete(_ context.Context, item string, number int) error {

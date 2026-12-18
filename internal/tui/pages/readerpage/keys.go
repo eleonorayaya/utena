@@ -6,7 +6,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 )
 
-type keys struct{ Back, Older, Newer, Select, Mark, Comment, Edit, Delete, Down, Up key.Binding }
+type keys struct{ Back, Older, Newer, Select, Mark, Comment, Edit, Delete, Review, Down, Up key.Binding }
 
 func defaultKeys() keys {
 	return keys{
@@ -18,6 +18,7 @@ func defaultKeys() keys {
 		Comment: keymap.Bind("c", "comment", "c"),
 		Edit:    keymap.Bind("e", "edit draft", "e"),
 		Delete:  keymap.Bind("d", "delete draft", "d"),
+		Review:  keymap.Bind("R", "send review", "R"),
 		Down:    keymap.Bind("j", "next line", "j", "down"),
 		Up:      keymap.Bind("k", "previous line", "k", "up"),
 	}

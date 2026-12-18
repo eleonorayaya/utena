@@ -16,6 +16,8 @@ type Client interface {
 	Edit(ctx context.Context, item string, number int, body string) error
 	// Delete removes a draft.
 	Delete(ctx context.Context, item string, number int) error
+	// Send sends every draft on the item as one review, and with sendBack sends the item back with body as the reason.
+	Send(ctx context.Context, item, body string, sendBack bool) (api.ReviewResult, error)
 }
 
 type server struct{ c *api.Client }
@@ -35,6 +37,10 @@ func (s server) Add(ctx context.Context, item, name string, version, from, to in
 func (s server) Edit(ctx context.Context, item string, number int, body string) error {
 	_, err := s.c.EditComment(ctx, item, number, body)
 	return err
+}
+
+func (s server) Send(ctx context.Context, item, body string, sendBack bool) (api.ReviewResult, error) {
+	return s.c.SendReview(ctx, item, body, sendBack)
 }
 
 func (s server) Delete(ctx context.Context, item string, number int) error {
