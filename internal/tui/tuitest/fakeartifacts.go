@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/api"
 )
@@ -15,12 +16,16 @@ type FakeArtifacts struct {
 	mu    sync.Mutex
 	items map[string][]Version
 	calls []string
+	// ListErr makes List fail.
+	ListErr error
 }
 
-// Version is one version of an artifact: its name and its bytes.
+// Version is one version of an artifact: its name and its bytes, and optionally its content type and time.
 type Version struct {
-	Name string
-	Body string
+	Name        string
+	Body        string
+	ContentType string
+	At          time.Time
 }
 
 // NewFakeArtifacts holds the versions of each item's artifacts, oldest first.
@@ -37,7 +42,7 @@ func (f *FakeArtifacts) versions(item, name string) []api.Artifact {
 	var out []api.Artifact
 	for _, v := range f.items[item] {
 		if v.Name == name {
-			out = append(out, api.Artifact{Item: item, Name: name, Version: len(out) + 1, Size: int64(len(v.Body))})
+			out = append(out, api.Artifact{Item: item, Name: name, Version: len(out) + 1, Size: int64(len(v.Body)), ContentType: v.ContentType, CreatedAt: v.At})
 		}
 	}
 	return out
@@ -47,6 +52,9 @@ func (f *FakeArtifacts) List(_ context.Context, item string) ([]api.Artifact, er
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "list "+item)
+	if f.ListErr != nil {
+		return nil, f.ListErr
+	}
 	var out []api.Artifact
 	seen := map[string]bool{}
 	for _, v := range f.items[item] {

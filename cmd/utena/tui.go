@@ -13,6 +13,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/exitcode"
 	"github.com/eleonorayaya/utena/internal/tui"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/needs"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
@@ -21,6 +22,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/store/projects"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -46,7 +48,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, service *w
 	lookup := hostLookup{stderr: stderr, env: env}
 	host, _ := lookup.ownHost()
 	opts := tui.Options{
-		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Comments: comments.NewClient(client), Projects: projects.NewClient(client, host),
+		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Comments: comments.NewClient(client), Diff: diff.NewClient(client), Projects: projects.NewClient(client, host),
 		Agents: agents.NewClient(client, service, agents.Starter{
 			Service: service,
 			Server: func(ctx context.Context, h string) (string, error) {
@@ -59,6 +61,9 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, service *w
 			"needs": func(_ string, s *store.Stores, t *theme.Theme) common.Page { return needs.New(s.Work, t) },
 			"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 				return goalpage.New(id, s.Work, s.Agents, host, t)
+			},
+			"diff": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+				return diffpage.New(id, s.Diff, t)
 			},
 			"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 				return taskpage.New(id, s.Work, s.Artifacts, s.Comments, t)
