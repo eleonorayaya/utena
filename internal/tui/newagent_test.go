@@ -44,7 +44,7 @@ func TestAOnTheGoalPageStartsAnAgentOnTheGoalFromTheForm(t *testing.T) {
 	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	require.Eventually(t, func() bool { return len(fake.Created()) == 1 }, 2*time.Second, 10*time.Millisecond)
 	assert.Equal(t, agents.Request{Goal: "g1", Host: "h1", Workspace: "g1", Kind: "claude", Name: "lead", Prompt: "Do it"}, fake.Created()[0])
-	assert.Eventually(t, func() bool { return fake.Calls() >= 2 }, 2*time.Second, 10*time.Millisecond, "the list is read again")
+	assert.Eventually(t, func() bool { return fake.Calls() >= 1 }, 2*time.Second, 10*time.Millisecond, "the list is read again")
 	finishGoal(t, tm)
 }
 
@@ -54,7 +54,7 @@ func TestAFailedStartIsAToast(t *testing.T) {
 	tm := agentFrame(t, fake)
 	fillPrompt(tm)
 	require.Eventually(t, func() bool { return len(fake.Created()) == 1 }, 2*time.Second, 10*time.Millisecond)
-	assert.Eventually(t, func() bool { return fake.Calls() >= 2 }, 2*time.Second, 10*time.Millisecond)
+	assert.Eventually(t, func() bool { return fake.Calls() >= 1 }, 2*time.Second, 10*time.Millisecond)
 	assert.Contains(t, ansi.Strip(finishGoal(t, tm).render()), "Could not start lead in g1")
 }
 

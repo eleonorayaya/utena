@@ -14,6 +14,8 @@ type GlobalKeys struct {
 	Quit      key.Binding
 	// Retry reads again what failed to load.
 	Retry     key.Binding
+	Pane      key.Binding
+	GoTo      key.Binding
 	ForceQuit key.Binding
 }
 
@@ -24,16 +26,20 @@ func DefaultGlobalKeys() GlobalKeys {
 		HelpClose: keymap.Bind("?", "close", "?", "esc"),
 		Quit:      keymap.Bind("q", "quit", "q"),
 		Retry:     keymap.Bind("r", "retry", "r"),
+		Pane:      keymap.Bind("tab", "goals & agents", "tab"),
+		GoTo:      keymap.Bind("g", "go to", "g"),
 		ForceQuit: keymap.Bind("ctrl+c", "quit", "ctrl+c"),
 	}
 }
 
 // ShortHelp is the key bar's tail on a page.
-func (g GlobalKeys) ShortHelp() []key.Binding { return []key.Binding{g.Help} }
+func (g GlobalKeys) ShortHelp() []key.Binding { return []key.Binding{g.Help, g.Pane} }
 
 // FullHelp is the "Everywhere" section of the ? overlay.
 func (g GlobalKeys) FullHelp() [][]key.Binding {
 	help := g.Help
 	help.SetHelp("?", "show or hide all keys")
-	return [][]key.Binding{{help, g.Quit, g.ForceQuit}}
+	goTo := g.GoTo
+	goTo.SetHelp("g", "go to: t first page, g goals, a agents")
+	return [][]key.Binding{{help, g.Pane, goTo, g.Quit, g.ForceQuit}}
 }

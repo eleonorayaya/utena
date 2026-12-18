@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"github.com/eleonorayaya/utena/internal/tui/components/pane"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 )
 
@@ -36,6 +37,18 @@ func center(block string, col, width int) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func beside(left, right string, top int) string {
+	l, r := strings.Split(left, "\n"), strings.Split(right, "\n")
+	for i := range r {
+		if j := i - top; j >= 0 && j < len(l) {
+			r[i] = l[j] + r[i]
+		} else {
+			r[i] = strings.Repeat(" ", pane.Width) + r[i]
+		}
+	}
+	return strings.Join(r, "\n")
 }
 
 // fitHeight cuts or pads block to exactly h lines.

@@ -1,0 +1,104 @@
+package pane_test
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/components/pane"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+func host(th *theme.Theme, goals []api.WorkItem, list []agents.Agent, start pane.Section) *tuitest.Host {
+	m := pane.Model{}.Jump(start)
+	w, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: goals}})
+	a, _ := agents.New(nil).Update(agents.Listed{Agents: list})
+	return &tuitest.Host{
+		Theme: th,
+		OnMsg: func(msg tea.Msg) tea.Cmd {
+			var cmd tea.Cmd
+			m, cmd = m.Update(msg)
+			return cmd
+		},
+		Draw: func(t *theme.Theme) string { return m.View(t, w, a) },
+	}
+}
+
+var (
+	goals = []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "in_progress", Title: "Build the pane"},
+		{ID: "g2", Type: "goal", Status: "open", Title: "Waiting goal"},
+		{ID: "g3", Type: "goal", Status: "open", Title: "All tasks closed", TasksClosed: true},
+		{ID: "g5", Type: "goal", Status: "paused", Title: "Paused goal"},
+		{ID: "g4", Type: "goal", Status: "closed", Title: "Old goal"},
+		{ID: "t1", Type: "task", Status: "open", Title: "A task"},
+	}
+	list = []agents.Agent{
+		{Workspace: "ws-a", Name: "lead", State: "idle"},
+		{Workspace: "ws-a", Name: "impl", State: "working"},
+		{Workspace: "ws-a", Name: "rev", State: "blocked"},
+	}
+)
+
+func TestPaneGolden(t *testing.T) {
+	tuitest.GoldenAt(t, "pane", pane.Width, host(tuitest.Theme(), goals[:3], list[1:], pane.Goals))
+}
+
+func TestItListsOpenGoalsAndAgentsWithTheirStates(t *testing.T) {
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), goals, list, pane.Goals), pane.Width, 14).(*tuitest.Host)
+	require.True(t, ok)
+	out := ansi.Strip(h.Frame())
+	for _, want := range []string{"▍ Build the pane", "  Waiting goal", "All tasks closed", "  Paused goal", "· a.lead", "⠋ a.impl", "! a.rev"} {
+		assert.Contains(t, out, want)
+	}
+	assert.Regexp(t, "All tasks closed +◆", out)
+	assert.NotContains(t, out, "ws-a")
+	assert.NotContains(t, out, "Old goal")
+	assert.NotContains(t, out, "A task")
+}
+
+func TestJumpingToAgentsStartsTheListThere(t *testing.T) {
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), goals, list, pane.Agents), pane.Width, 14).(*tuitest.Host)
+	require.True(t, ok)
+	out := ansi.Strip(h.Frame())
+	assert.Regexp(t, "^Agents", out)
+	assert.NotContains(t, out, "Goals")
+}
+
+func TestEmptySections(t *testing.T) {
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), nil, nil, pane.Goals), pane.Width, 6).(*tuitest.Host)
+	require.True(t, ok)
+	out := ansi.Strip(h.Frame())
+	assert.Contains(t, out, "none open")
+	assert.Contains(t, out, "none")
+}
+
+func TestTheDividerEndsEveryLine(t *testing.T) {
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), goals, list, pane.Goals), pane.Width, 14).(*tuitest.Host)
+	require.True(t, ok)
+	rows := strings.Split(ansi.Strip(h.Frame()), "\n")
+	require.Len(t, rows, 14)
+	for _, r := range rows {
+		assert.Equal(t, pane.Width, ansi.StringWidth(r))
+		assert.Equal(t, "│ ", r[len(r)-len("│ "):])
+	}
+}
+
+func TestTheSpinnerTurnsWhileStartedAndStopsAfterStop(t *testing.T) {
+	m, cmd := pane.Model{}.Start()
+	require.NotNil(t, cmd)
+	m, cmd = m.Update(pane.Ticked{Gen: 1})
+	assert.NotNil(t, cmd)
+	_, cmd = m.Update(pane.Ticked{Gen: 0})
+	assert.Nil(t, cmd, "a tick of an earlier run is dropped")
+	_, cmd = m.Stop().Update(pane.Ticked{Gen: 1})
+	assert.Nil(t, cmd)
+}

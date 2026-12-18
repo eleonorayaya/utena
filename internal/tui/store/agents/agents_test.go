@@ -1,6 +1,7 @@
 package agents_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -17,9 +18,9 @@ var (
 	blocked = agents.Agent{Workspace: "ws-a", Name: "impl", Kind: "claude", State: "blocked", Question: "Proceed? y/n"}
 )
 
-func TestInitRefreshesOnceAndStartsThePoll(t *testing.T) {
+func TestStartRefreshesOnceAndStartsThePoll(t *testing.T) {
 	fake := tuitest.NewFakeAgents(idle, blocked)
-	s, cmd := agents.New(fake).Init()
+	s, cmd := agents.New(fake).Start()
 	batch, ok := cmd().(tea.BatchMsg)
 	require.True(t, ok)
 	require.Len(t, batch, 2, "the list call and the tick; the tick is not waited for here")
@@ -28,7 +29,7 @@ func TestInitRefreshesOnceAndStartsThePoll(t *testing.T) {
 	assert.NoError(t, s.Fetch().Err())
 	assert.False(t, s.Fetch().At().IsZero())
 
-	_, cmd = s.Update(agents.Polled{})
+	_, cmd = s.Update(agents.Polled{Gen: 1})
 	batch, ok = cmd().(tea.BatchMsg)
 	require.True(t, ok)
 	batch[0]()
@@ -70,7 +71,7 @@ func TestAPartialListIsKeptWithTheErrorAndTheLastGoodTimeStays(t *testing.T) {
 }
 
 func TestWithNoClientTheStoreCallsNothing(t *testing.T) {
-	_, cmd := agents.New(nil).Init()
+	_, cmd := agents.New(nil).Start()
 	assert.Nil(t, cmd)
 }
 
@@ -112,3 +113,39 @@ func TestAFailedCreateAnswersWithTheError(t *testing.T) {
 	require.True(t, ok)
 	assert.EqualError(t, created.Err, "refused")
 }
+
+func TestAPollAfterStopOrOfAnEarlierRunDoesNothing(t *testing.T) {
+	s, _ := agents.New(tuitest.NewFakeAgents(idle)).Start()
+	s, cmd := s.Update(agents.Polled{Gen: 0})
+	assert.Nil(t, cmd, "a tick of an earlier run is dropped")
+	s = s.Stop()
+	_, cmd = s.Update(agents.Polled{Gen: 1})
+	assert.Nil(t, cmd, "a stopped store does not poll")
+}
+
+func TestARefreshDuringAReadAsksForNothing(t *testing.T) {
+	s, cmd := agents.New(tuitest.NewFakeAgents(idle)).Refresh()
+	require.NotNil(t, cmd)
+	s, cmd = s.Refresh()
+	assert.Nil(t, cmd, "the first read has not answered")
+	s, _ = s.Update(agents.Listed{Agents: []agents.Agent{idle}})
+	_, cmd = s.Refresh()
+	assert.NotNil(t, cmd)
+}
+
+func TestAReadHasADeadline(t *testing.T) {
+	var deadline bool
+	_, cmd := agents.New(listFunc(func(ctx context.Context) ([]agents.Agent, error) {
+		_, deadline = ctx.Deadline()
+		return nil, nil
+	})).Refresh()
+	require.NotNil(t, cmd)
+	cmd()
+	assert.True(t, deadline)
+}
+
+type listFunc func(context.Context) ([]agents.Agent, error)
+
+func (f listFunc) List(ctx context.Context) ([]agents.Agent, error) { return f(ctx) }
+
+func (f listFunc) Create(context.Context, agents.Request) error { return nil }

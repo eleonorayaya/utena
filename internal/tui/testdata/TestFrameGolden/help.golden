@@ -9,12 +9,12 @@
     [1;38;2;58;18;32mEverywhere[m
 
       [38;2;90;42;58m?       [m[38;2;125;74;82mshow or hide all keys[m
+      [38;2;90;42;58mtab     [m[38;2;125;74;82mgoals & agents[m
+      [38;2;90;42;58mg       [m[38;2;125;74;82mgo to: t first page, g goals, a agents[m
       [38;2;90;42;58mq       [m[38;2;125;74;82mquit[m
       [38;2;90;42;58mctrl+c  [m[38;2;125;74;82mquit[m
 
     [38;2;168;90;20m![m [38;2;125;74;82mtheme.json: 2 values ignored[m
-
-
 
 
 

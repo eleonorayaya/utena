@@ -13,7 +13,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 )
 
-// Stores are the frame's stores. A page takes from it only the stores it reads, at construction.
+// Stores are the frame's stores. A page takes from it only the stores it reads, at construction. Err, Offline,
+// Updated and Retry leave Agents out: its read errors are shown in the pane.
 type Stores struct {
 	Work      *work.Store
 	Artifacts *artifacts.Store
@@ -22,7 +23,7 @@ type Stores struct {
 }
 
 func (s Stores) states() []fetch.State {
-	return []fetch.State{s.Work.Fetch(), s.Artifacts.Fetch(), s.Projects.Fetch(), s.Agents.Fetch()}
+	return []fetch.State{s.Work.Fetch(), s.Artifacts.Fetch(), s.Projects.Fetch()}
 }
 
 // Err is the first error among the stores' reads; nil when none failed.
@@ -70,10 +71,6 @@ func (s Stores) Retry() tea.Cmd {
 	}
 	if s.Projects.Fetch().Err() != nil {
 		*s.Projects, cmd = s.Projects.List()
-		cmds = append(cmds, cmd)
-	}
-	if s.Agents.Fetch().Err() != nil {
-		*s.Agents, cmd = s.Agents.Refresh()
 		cmds = append(cmds, cmd)
 	}
 	return tea.Batch(cmds...)
