@@ -37,7 +37,7 @@ B=$5; [ -n "$B" ] || B=$(git -C "repos/$3.git" symbolic-ref --short HEAD) || exi
 git -C "repos/$3.git" rev-parse -q --verify "refs/remotes/origin/$B^{commit}" >/dev/null || exit 12
 git -C "repos/$3.git" rev-parse -q --verify "refs/heads/$4" >/dev/null && exit 14
 git -C "repos/$3.git" worktree add -q -b "$4" "$HOME/utena/workspaces/$1/$3" "origin/$B" || exit 13
-git -C "$HOME/utena/workspaces/$1/$3" config "branch.$4.utenabase" "origin/$B" || exit 13`
+echo "origin/$B" > "$(git -C "$HOME/utena/workspaces/$1/$3" rev-parse --absolute-git-dir)/utenabase" || exit 13`
 
 var (
 	refPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`)

@@ -13,7 +13,7 @@ import (
 )
 
 // runCheckout runs the checkout script on the fixture's home against its source repo and returns the git
-// config value branch.BRANCH.utenabase of the new checkout.
+// content of the utenabase file in the git dir of the new checkout.
 func runCheckout(t *testing.T, f checkoutFixture, base, branch string) string {
 	t.Helper()
 	mustNoErr(t, os.MkdirAll(f.dir("ws", "docs"), 0o700))
@@ -21,7 +21,9 @@ func runCheckout(t *testing.T, f checkoutFixture, base, branch string) string {
 	cmd.Env = []string{"HOME=" + f.home, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1"}
 	out, err := cmd.CombinedOutput()
 	mustNoErr(t, err, string(out))
-	got, err := exec.Command("git", "-C", filepath.Join(f.home, "utena", "workspaces", "ws", "r"), "config", "branch."+branch+".utenabase").Output()
+	gitDir, err := exec.Command("git", "-C", filepath.Join(f.home, "utena", "workspaces", "ws", "r"), "rev-parse", "--absolute-git-dir").Output()
+	mustNoErr(t, err)
+	got, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(gitDir)), "utenabase"))
 	mustNoErr(t, err)
 	return strings.TrimSpace(string(got))
 }
