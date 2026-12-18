@@ -61,6 +61,17 @@ func TestAChoiceStartsOnItsInitialValueAndLeftAndRightMoveRoundTheList(t *testin
 	assert.Equal(t, "c", f.Value())
 }
 
+func TestAChoiceOfNothingHasNoValueForValidateToRefuse(t *testing.T) {
+	f := field.NewChoice(tuitest.PlainTheme(), field.Options{Validate: func(v string) error {
+		if v == "" {
+			return errors.New("nothing to choose")
+		}
+		return nil
+	}}, nil)
+	assert.False(t, f.Check())
+	assert.Contains(t, ansi.Strip(f.View()), "nothing to choose")
+}
+
 func TestCheckKeepsTheReasonForTheView(t *testing.T) {
 	for _, kind := range kinds {
 		f := kind(tuitest.PlainTheme(), field.Options{Validate: func(v string) error {

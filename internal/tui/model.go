@@ -156,6 +156,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case projects.Listed:
 		*m.stores.Projects, _ = m.stores.Projects.Update(msg)
+		if msg.Err != nil {
+			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not read the projects", Err: msg.Err})
+		}
 		return m, nil
 	case toasts.Toast:
 		var cmd tea.Cmd

@@ -16,8 +16,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// New is the dialog. The project is a choice among the project names, starting on project; with none given the
-// goal is made without one.
+// New is the dialog. The project is a choice among the project names, starting on project; a goal needs one, so
+// with none given the dialog refuses to send and says what to do.
 func New(t *theme.Theme, projects []string, project string) dialog.Model {
 	title := func(v string) error {
 		if strings.TrimSpace(v) == "" {
@@ -30,9 +30,13 @@ func New(t *theme.Theme, projects []string, project string) dialog.Model {
 		field.NewArea(t, field.Options{Name: "description", Label: "Description"}),
 		field.NewArea(t, field.Options{Name: "acceptance", Label: "Acceptance"}),
 	}
-	if len(projects) > 0 {
-		fields = append(fields, field.NewChoice(t, field.Options{Name: "project", Label: "Project", Initial: project}, projects))
+	needed := func(v string) error {
+		if v == "" {
+			return errors.New("no projects: run utena project new")
+		}
+		return nil
 	}
+	fields = append(fields, field.NewChoice(t, field.Options{Name: "project", Label: "Project", Initial: project, Validate: needed}, projects))
 	return dialog.New("New goal", form.New("new goal", fields...), func(v map[string]string) tea.Msg {
 		return work.CreateMsg{Req: api.NewWorkRequest{Title: v["title"], Project: v["project"], Description: v["description"], Acceptance: v["acceptance"]}}
 	})

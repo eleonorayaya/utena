@@ -64,6 +64,13 @@ func TestAnEmptyTitleIsRefusedInPlace(t *testing.T) {
 	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "a title is needed")
 }
 
+func TestWithNoProjectTheDialogRefusesToSendAndSaysWhatToDo(t *testing.T) {
+	d, cmd := send(newgoal.New(tuitest.PlainTheme(), nil, ""), append(typed("Ship it"), tea.KeyPressMsg{Code: tea.KeyEnter})...)
+	_, ok := created(cmd)
+	assert.False(t, ok)
+	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "no projects: run utena project new")
+}
+
 func TestTheProjectIsAChoiceAmongTheKnownOnesAndLeftRightChangeIt(t *testing.T) {
 	var d common.Overlay = newgoal.New(tuitest.PlainTheme(), []string{"other", "ut"}, "ut")
 	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "Project")

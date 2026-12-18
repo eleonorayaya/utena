@@ -4,6 +4,7 @@ package projects
 
 import (
 	"context"
+	"errors"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -34,6 +35,9 @@ type server struct {
 func NewClient(c *api.Client, host string) Client { return server{c, host} }
 
 func (s server) List(ctx context.Context) ([]string, error) {
+	if s.host == "" {
+		return nil, errors.New("no host for the projects: run utena config set host NAME")
+	}
 	list, err := s.c.ListProjects(ctx, s.host)
 	names := make([]string, len(list))
 	for i, p := range list {

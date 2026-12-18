@@ -38,7 +38,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 	if env.isTerminal == nil || !env.isTerminal() || env.lookupValue("TERM") == "dumb" {
 		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
 	}
-	// Without a host the projects cannot be read; the store keeps the error and the new-goal dialog has none to offer.
+	// Without a host the projects cannot be read: the read fails and the frame shows why.
 	host, _ := hostLookup{stderr: stderr, env: env}.ownHost()
 	opts := tui.Options{
 		Work: work.NewClient(client), Artifacts: artifacts.NewClient(client), Projects: projects.NewClient(client, host),
