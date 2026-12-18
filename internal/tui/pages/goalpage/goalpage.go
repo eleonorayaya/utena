@@ -60,6 +60,7 @@ func (p *Page) cursor(tasks []api.WorkItem) int {
 }
 
 func (p *Page) Focused() bool { return false }
+func (p *Page) Init() tea.Cmd { return nil }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {

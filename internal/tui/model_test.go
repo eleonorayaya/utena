@@ -23,6 +23,8 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
+	"github.com/eleonorayaya/utena/internal/tui/store"
+	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/toasts"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -42,6 +44,7 @@ func (p *testPage) Keys() keymap.KeyMap {
 }
 
 func (p *testPage) Focused() bool { return false }
+func (p *testPage) Init() tea.Cmd { return nil }
 
 func (p *testPage) setTheme(t *theme.Theme) { p.theme = t }
 
@@ -179,7 +182,10 @@ func TestQuitKeys(t *testing.T) {
 
 func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 	var opened string
-	m := New(Options{Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{"goal": func(id string, _ *work.Store, t *theme.Theme) common.Page { opened = id; return &testPage{theme: t} }}})
+	m := New(Options{Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, _ *store.Stores, t *theme.Theme) common.Page {
+		opened = id
+		return &testPage{theme: t}
+	}}})
 	_, _ = m.Update(common.OpenMsg{Route: "task", ID: "t1"})
 	assert.Len(t, m.pages, 1)
 	_, _ = m.Update(common.OpenMsg{Route: "goal", ID: "g1"})
@@ -188,7 +194,9 @@ func TestOpenMsgOpensTheRoutesPageAndAnUnknownRouteOpensNothing(t *testing.T) {
 }
 
 func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
-	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) }}})
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+		return goalpage.New(id, s.Work, t)
+	}}})
 	sized(m, 80, 24)
 	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
@@ -204,9 +212,13 @@ func TestOpeningAGoalAndGoingBackKeepsTheListSelection(t *testing.T) {
 }
 
 func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
-	m := New(Options{Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) }, Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{
-		"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) },
-		"task": func(id string, w *work.Store, t *theme.Theme) common.Page { return taskpage.New(id, w, t) },
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return worklist.New(s.Work, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return goalpage.New(id, s.Work, t)
+		},
+		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return taskpage.New(id, s.Work, s.Artifacts, t)
+		},
 	}})
 	sized(m, 80, 24)
 	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
@@ -228,6 +240,7 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 type typing struct{ testPage }
 
 func (typing) Focused() bool { return true }
+func (typing) Init() tea.Cmd { return nil }
 func (p *typing) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	_, cmd := p.testPage.Update(msg)
 	return p, cmd
@@ -247,10 +260,10 @@ func TestAPageThatIsFocusedGetsQAndQuestionMark(t *testing.T) {
 func TestQQuitsAndQuestionMarkOpensHelpOnPagesWithAnEmptyList(t *testing.T) {
 	w := &work.Store{}
 	for name, p := range map[string]common.Page{"worklist": worklist.New(w, tuitest.PlainTheme()), "goalpage": goalpage.New("g1", w, tuitest.PlainTheme())} {
-		m := sized(New(Options{Root: func(*work.Store, *theme.Theme) common.Page { return p }}), 80, 20)
+		m := sized(New(Options{Root: func(*store.Stores, *theme.Theme) common.Page { return p }}), 80, 20)
 		send(m, "?")
 		assert.Len(t, m.overlays, 1, name)
-		m = sized(New(Options{Root: func(*work.Store, *theme.Theme) common.Page { return p }}), 80, 20)
+		m = sized(New(Options{Root: func(*store.Stores, *theme.Theme) common.Page { return p }}), 80, 20)
 		cmd := send(m, "q")
 		require.NotNil(t, cmd, name)
 		_, quit := cmd().(tea.QuitMsg)
@@ -336,6 +349,7 @@ func (*goldenPage) Keys() keymap.KeyMap {
 	return keymap.PageKeys{Short: []key.Binding{a, b}, Full: [][]key.Binding{{a, b, c}}}
 }
 func (*goldenPage) Focused() bool                           { return false }
+func (*goldenPage) Init() tea.Cmd                           { return nil }
 func (p *goldenPage) Update(tea.Msg) (common.Page, tea.Cmd) { return p, nil }
 func (p *goldenPage) setTheme(t *theme.Theme)               { p.theme = t }
 func (p *goldenPage) View() string {
@@ -347,8 +361,8 @@ func root(p interface {
 	common.Page
 	setTheme(*theme.Theme)
 },
-) func(*work.Store, *theme.Theme) common.Page {
-	return func(_ *work.Store, t *theme.Theme) common.Page { p.setTheme(t); return p }
+) func(*store.Stores, *theme.Theme) common.Page {
+	return func(_ *store.Stores, t *theme.Theme) common.Page { p.setTheme(t); return p }
 }
 
 // drive runs the frame as a program at the given size, sends the messages and returns the frame as it was
@@ -440,7 +454,7 @@ func TestAFailedApproveShowsAToastAboveTheKeyBarAndLeavesTheRefreshAlone(t *test
 	ls := strings.Split(ansi.Strip(final.render()), "\n")
 	assert.Equal(t, "Could not approve ut-1: refused", strings.TrimSpace(ls[len(ls)-2]))
 	assert.Contains(t, ls[0], "◆ 1 need you")
-	assert.NoError(t, final.work.Err(), "the refresh error is untouched")
+	assert.NoError(t, final.stores.Work.Err(), "the refresh error is untouched")
 }
 
 func TestSendBackMsgSendsThroughTheServerAndARefusalIsAToast(t *testing.T) {
@@ -466,4 +480,30 @@ func TestApproveMsgApprovesThroughTheServerAndTheListIsReadAgain(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 	tm.Send(tea.QuitMsg{})
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
+}
+
+func TestArtifactRequestsGoThroughTheFramesStoreAndItsAnswersToTheStore(t *testing.T) {
+	fake := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {{Name: "plan.md", Body: "# Hi"}}})
+	m := New(Options{Artifacts: fake, NoColor: true})
+	_, cmd := m.Update(artifacts.ListMsg{Item: "t1"})
+	require.NotNil(t, cmd)
+	assert.True(t, m.stores.Artifacts.Artifacts("t1").Loading)
+	_, _ = m.Update(cmd())
+	got := m.stores.Artifacts.Artifacts("t1")
+	assert.False(t, got.Loading)
+	require.Len(t, got.Data, 1)
+	assert.Equal(t, []string{"list t1"}, fake.Calls())
+}
+
+type initPage struct{ testPage }
+
+type inited struct{}
+
+func (*initPage) Init() tea.Cmd { return func() tea.Msg { return inited{} } }
+
+func TestPushingAPageRunsItsInit(t *testing.T) {
+	m := New(Options{})
+	_, cmd := m.Update(common.PushMsg{Page: &initPage{}})
+	require.NotNil(t, cmd)
+	assert.Equal(t, inited{}, cmd())
 }
