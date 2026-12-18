@@ -1,0 +1,27 @@
+#!/bin/sh
+# Fake utena for skill evals: records each call, prints canned text for a few commands.
+# The log is the grading source: one line per call, arguments joined by spaces.
+echo "$*" >> "$(dirname "$0")/calls.log"
+case "$1 $2" in
+"work show" | "work brief")
+  cat <<'EOF'
+ut-g7.1	Agent scope covers held and approved tasks (G7)
+type: task
+status: done
+state: approval
+holder: ws-g7.impl
+approver: you
+description:
+  Build the spec in spec-g7.md (scope reach for work ls), with its tests. The PR is the checked-out branch pr (base next).
+acceptance:
+  1. An agent with no goals in its workspace, holding task T of another workspace's goal G: work ls lists G and T (T under G); --state ready lists T while ready; --mine --state ready lists T; stderr is the new line; no "no goals" line.
+  2. The same agent as approver of T (marked done): work ls --approver me --state done lists T; plain ls shows T and G.
+  3. Another agent of the same workspace does not see T. A task of G neither held nor approved by the caller is not listed. --tag, -p and the 100 cap still apply.
+  4. An agent with neither goals nor reach gets the old "no goals" line and {"items":[],"no_goals":true,...} in JSON; the owner's lists are unchanged.
+completion note:
+  DONE: PR ready on branch pr, tests added.
+EOF
+  ;;
+"work ls") printf 'ut-g7.1\tAgent scope covers held and approved tasks (G7)\tapproval\n' ;;
+esac
+exit 0
