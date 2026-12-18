@@ -54,7 +54,7 @@ func (m Model) View(t *theme.Theme) string {
 			actions = append(actions, t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+h.Key+"  "+h.Desc+" "))
 			continue
 		}
-		actions = append(actions, t.Fg(theme.RoleTextMuted).Render(h.Key)+" "+t.Fg(theme.RoleText).Render(h.Desc))
+		actions = append(actions, t.Fg(theme.RoleTextMuted).Render(h.Key)+"  "+t.Fg(theme.RoleText).Render(h.Desc))
 	}
 	return t.Bold(theme.RoleTextStrong).Render(m.Title) + "\n\n" + m.form.View() + "\n\n" + strings.Join(actions, "   ")
 }

@@ -1,9 +1,8 @@
 package dialog_test
 
 import (
-	"testing"
-
 	"strings"
+	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -62,7 +61,7 @@ func TestSendingClosesTheDialogAndSendsTheValues(t *testing.T) {
 func TestTheViewIsTitleFieldsAndTheRowOfKeysWithTheFirstFilled(t *testing.T) {
 	f := form.New("t", field.NewInput(tuitest.PlainTheme(), field.Options{Name: "title", Label: "Title"}))
 	got := ansi.Strip(dialog.New("New", f, nil).View(tuitest.PlainTheme()))
-	assert.Equal(t, "New\n\nTitle\n▎ \n\n enter  send    esc cancel", strings.ReplaceAll(got, " \n", "\n"), got)
+	assert.Equal(t, "New\n\nTitle\n▎ \n\n enter  send    esc  cancel", strings.ReplaceAll(got, " \n", "\n"), got)
 }
 
 func TestCancellingOnlyClosesTheDialog(t *testing.T) {

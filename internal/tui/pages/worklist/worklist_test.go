@@ -145,6 +145,11 @@ func TestNOffersTheServersProjectsAndTitleEnterCreatesTheGoal(t *testing.T) {
 	for _, r := range "Ship it" {
 		tm.Send(tuitest.Key(r))
 	}
+	// The project choice is shown with its arrows once focused, starting on the selected item's project.
+	for range 3 {
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
+	}
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("◂ ut ▸"))
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "new Ship it ") }, 2*time.Second, 10*time.Millisecond)
 	tm.Send(tea.QuitMsg{})
