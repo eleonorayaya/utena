@@ -30,7 +30,7 @@ func (f *Choice) Value() string {
 func (f *Choice) Focus()             { f.focused = true }
 func (f *Choice) Blur()              { f.focused = false }
 func (f *Choice) SetWidth(width int) { f.width = width }
-func (f *Choice) EnterSends() bool   { return true }
+func (f *Choice) Multiline() bool    { return false }
 func (f *Choice) Check() bool        { return f.check(f.Value()) }
 
 func (f *Choice) Update(msg tea.Msg) tea.Cmd {

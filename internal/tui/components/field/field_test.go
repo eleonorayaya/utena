@@ -63,9 +63,9 @@ func TestABlurredFieldTakesNoKeys(t *testing.T) {
 	}
 }
 
-func TestOnlyAOneLineFieldSendsOnEnter(t *testing.T) {
-	assert.True(t, kinds[0](tuitest.PlainTheme(), field.Options{}).EnterSends())
-	assert.False(t, kinds[1](tuitest.PlainTheme(), field.Options{}).EnterSends())
+func TestOnlyAnAreaIsMultiline(t *testing.T) {
+	assert.False(t, kinds[0](tuitest.PlainTheme(), field.Options{}).Multiline())
+	assert.True(t, kinds[1](tuitest.PlainTheme(), field.Options{}).Multiline())
 }
 
 func TestAChoiceStartsOnItsInitialValueAndLeftAndRightMoveRoundTheList(t *testing.T) {

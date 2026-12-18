@@ -148,18 +148,17 @@ func label(own, generic string) string {
 	return generic
 }
 
-// sendKey is enter while the focused field is one line, and ctrl+s otherwise.
+// sendKey is enter in every field, multi-line ones included; ctrl+s also sends.
 func (m *Model) sendKey() key.Binding {
-	desc := label(m.send, "send")
-	if !m.fields[m.focus].EnterSends() {
-		return keymap.Bind("ctrl+s", desc, "ctrl+s")
-	}
-	return keymap.Bind("enter", desc, "enter", "ctrl+s")
+	return keymap.Bind("enter", label(m.send, "send"), "enter", "ctrl+s")
 }
 
 // Keys are the keys of the form, for the key bar.
 func (m *Model) Keys() keymap.KeyMap {
 	short := []key.Binding{m.sendKey()}
+	if m.fields[m.focus].Multiline() {
+		short = append(short, keymap.Bind("shift+enter", "newline", "shift+enter", "alt+enter"))
+	}
 	if len(m.fields) > 1 {
 		short = append(short, next)
 	}
