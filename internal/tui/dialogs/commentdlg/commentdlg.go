@@ -39,14 +39,14 @@ func lines(from, to int) string {
 
 // New is the dialog that writes a draft on lines from..to of the version.
 func New(t *theme.Theme, v comments.Ref, from, to int) common.Overlay {
-	return dialog.New("Comment on "+lines(from, to), form.New("comment", text(t, "")), func(vals map[string]string) tea.Msg {
+	return dialog.New("Comment on "+lines(from, to), form.New("comment", text(t, "")).WithLabels("Add", "Cancel"), func(vals map[string]string) tea.Msg {
 		return comments.AddMsg{Ref: v, From: from, To: to, Body: strings.TrimSpace(vals["body"])}
 	})
 }
 
 // Edit is the dialog that changes the text of draft number, which holds body.
 func Edit(t *theme.Theme, v comments.Ref, number int, body string) common.Overlay {
-	return dialog.New(fmt.Sprintf("Edit draft %d", number), form.New("edit comment", text(t, body)), func(vals map[string]string) tea.Msg {
+	return dialog.New(fmt.Sprintf("Edit draft %d", number), form.New("edit comment", text(t, body)).WithLabels("Save", "Cancel"), func(vals map[string]string) tea.Msg {
 		return comments.EditMsg{Ref: v, Number: number, Body: strings.TrimSpace(vals["body"])}
 	})
 }

@@ -29,6 +29,8 @@ type Model struct {
 	focus  int
 	state  State
 	values map[string]string
+	send   string // the wording of the send key, "send" when empty
+	close  string // the wording of the esc key, "cancel" when empty
 }
 
 // State is where a form is: still being edited, sent, or cancelled.
@@ -45,6 +47,13 @@ const (
 func New(tag any, fields ...field.Field) *Model {
 	fields[0].Focus()
 	return &Model{tag: tag, fields: fields}
+}
+
+// WithLabels sets the wording of the send and cancel keys in the form's key help; an empty one keeps the
+// generic wording. It returns the form so a caller can build and label it in one expression.
+func (m *Model) WithLabels(send, cancel string) *Model {
+	m.send, m.close = send, cancel
+	return m
 }
 
 // Update takes every message, not only keys, so a paste reaches the focused field. A tea.WindowSizeMsg sizes
@@ -68,7 +77,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		case key.Matches(msg, prev):
 			m.move(-1)
 			return nil
-		case key.Matches(msg, m.send()):
+		case key.Matches(msg, m.sendKey()):
 			return m.submit()
 		}
 	}
@@ -131,20 +140,29 @@ var (
 	prev   = keymap.Bind("shift+tab", "previous field", "shift+tab")
 )
 
-// send is enter while the focused field is one line, and ctrl+s otherwise.
-func (m *Model) send() key.Binding {
-	if !m.fields[m.focus].EnterSends() {
-		return keymap.Bind("ctrl+s", "send", "ctrl+s")
+// label is the form's own wording, or the generic one when it has none.
+func label(own, generic string) string {
+	if own != "" {
+		return own
 	}
-	return keymap.Bind("enter", "send", "enter", "ctrl+s")
+	return generic
+}
+
+// sendKey is enter while the focused field is one line, and ctrl+s otherwise.
+func (m *Model) sendKey() key.Binding {
+	desc := label(m.send, "send")
+	if !m.fields[m.focus].EnterSends() {
+		return keymap.Bind("ctrl+s", desc, "ctrl+s")
+	}
+	return keymap.Bind("enter", desc, "enter", "ctrl+s")
 }
 
 // Keys are the keys of the form, for the key bar.
 func (m *Model) Keys() keymap.KeyMap {
-	short := []key.Binding{m.send()}
+	short := []key.Binding{m.sendKey()}
 	if len(m.fields) > 1 {
 		short = append(short, next)
 	}
-	short = append(short, cancel)
+	short = append(short, keymap.Bind("esc", label(m.close, "cancel"), "esc"))
 	return keymap.PageKeys{Short: short, Full: [][]key.Binding{short}}
 }

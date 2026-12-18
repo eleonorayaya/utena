@@ -59,9 +59,9 @@ func TestSendingClosesTheDialogAndSendsTheValues(t *testing.T) {
 }
 
 func TestTheViewIsTitleFieldsAndTheRowOfKeysWithTheFirstFilled(t *testing.T) {
-	f := form.New("t", field.NewInput(tuitest.PlainTheme(), field.Options{Name: "title", Label: "Title"}))
+	f := form.New("t", field.NewInput(tuitest.PlainTheme(), field.Options{Name: "title", Label: "Title"})).WithLabels("Create", "Cancel")
 	got := ansi.Strip(dialog.New("New", f, nil).View(tuitest.PlainTheme()))
-	assert.Equal(t, "New\n\nTitle\n▎ \n\n enter  send    esc  cancel", strings.ReplaceAll(got, " \n", "\n"), got)
+	assert.Equal(t, "New\n\nTitle\n▎ \n\n enter  Create    esc  Cancel", strings.ReplaceAll(got, " \n", "\n"), got)
 }
 
 func TestCancellingOnlyClosesTheDialog(t *testing.T) {
