@@ -210,7 +210,7 @@ func TestProjectLs_PrintsOneLinePerProjectOfThisHost(t *testing.T) {
 
 	assert.Equal(t, 0, code, stderr)
 	assert.Empty(t, stderr)
-	assert.Equal(t, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     1      1        api,web\nzeta   3     1      1        web\n", stdout)
+	assert.Equal(t, "NAME   OPEN  READY  BLOCKED  REPOS    BASE\nalpha  3     1      1        api,web  -\nzeta   3     1      1        web      -\n", stdout)
 	var want [][]string
 	for _, name := range []string{"alpha", "zeta"} {
 		want = append(want,
@@ -231,11 +231,11 @@ func TestProjectLs_CountsFromTheThreeReplies(t *testing.T) {
 		count, ready, blocked string
 		want                  string
 	}{
-		"a closed group is not open":     {closedOnly, "[]", "[]", "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  0     0      0        -\n"},
-		"a blocked epic is not blocked":  {countReply, "[]", `[{"issue_type":"epic"}]`, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     0      0        -\n"},
-		"an unknown project is zero":     {noneReply, "[]", "[]", "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  0     0      0        -\n"},
-		"a blocked task is blocked":      {countReply, "[]", `[{"issue_type":"task"},{"issue_type":"task"}]`, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     0      2        -\n"},
-		"ready counts items, not groups": {countReply, `[{"issue_type":"task"},{"issue_type":"task"}]`, "[]", "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  3     2      0        -\n"},
+		"a closed group is not open":     {closedOnly, "[]", "[]", "NAME   OPEN  READY  BLOCKED  REPOS  BASE\nalpha  0     0      0        -      -\n"},
+		"a blocked epic is not blocked":  {countReply, "[]", `[{"issue_type":"epic"}]`, "NAME   OPEN  READY  BLOCKED  REPOS  BASE\nalpha  3     0      0        -      -\n"},
+		"an unknown project is zero":     {noneReply, "[]", "[]", "NAME   OPEN  READY  BLOCKED  REPOS  BASE\nalpha  0     0      0        -      -\n"},
+		"a blocked task is blocked":      {countReply, "[]", `[{"issue_type":"task"},{"issue_type":"task"}]`, "NAME   OPEN  READY  BLOCKED  REPOS  BASE\nalpha  3     0      2        -      -\n"},
+		"ready counts items, not groups": {countReply, `[{"issue_type":"task"},{"issue_type":"task"}]`, "[]", "NAME   OPEN  READY  BLOCKED  REPOS  BASE\nalpha  3     2      0        -      -\n"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -315,7 +315,7 @@ func TestProjectLs_WhenTheCountsCannotBeHadRowsPrintWithDashesAndExitIsFour(t *t
 			code, stdout, stderr := p.run("project", "ls")
 
 			assert.Equal(t, 4, code, stderr)
-			assert.Equal(t, "NAME   OPEN  READY  BLOCKED  REPOS\nalpha  -     -      -        api\ntools  -     -      -        -\n", stdout)
+			assert.Equal(t, "NAME   OPEN  READY  BLOCKED  REPOS  BASE\nalpha  -     -      -        api    -\ntools  -     -      -        -      -\n", stdout)
 			assert.Contains(t, stderr, "utena: project ls: work counts unavailable: ")
 			assert.Contains(t, stderr, tc.reason)
 			assert.Equal(t, 1, bytes.Count([]byte(stderr), []byte("\n")), stderr)
