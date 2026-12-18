@@ -1,0 +1,83 @@
+package needs_test
+
+import (
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/pages/needs"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+func items() []api.WorkItem {
+	return []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1", Done: true, Approver: "owner"},
+		{ID: "t2", Type: "task", Status: "in_progress", Title: "Test it", Parent: "g1", Done: true, Approver: "owner"},
+		{ID: "t3", Type: "task", Status: "in_progress", Title: "Not done", Parent: "g1", Approver: "owner"},
+		{ID: "t4", Type: "task", Status: "in_progress", Title: "Someone else's", Parent: "g1", Done: true, Approver: "other"},
+	}
+}
+
+func storeWith(l []api.WorkItem) *work.Store {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+	return &s
+}
+
+// text runs the page on s, sends the messages and returns what it drew and what it asked the frame to send.
+func text(t *testing.T, s *work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
+	t.Helper()
+	var sent []tea.Msg
+	p := needs.New(s, tuitest.PlainTheme())
+	var page common.Page = p
+	h := &tuitest.Host{
+		Theme: tuitest.PlainTheme(),
+		OnMsg: func(msg tea.Msg) tea.Cmd {
+			var cmd tea.Cmd
+			page, cmd = page.Update(msg)
+			if cmd != nil {
+				sent = append(sent, cmd())
+			}
+			return nil
+		},
+		Draw: func(*theme.Theme) string { return page.View() },
+	}
+	got, ok := tuitest.Run(t, h, 80, 12, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 8}}, msgs...)...).(*tuitest.Host)
+	require.True(t, ok)
+	return ansi.Strip(got.Frame()), sent
+}
+
+func TestListsTasksAwaitingMyApprovalEachWithItsGoal(t *testing.T) {
+	got, _ := text(t, storeWith(items()))
+	assert.Equal(t, "▸ Build it\n  First goal\n  Test it\n  First goal", got)
+}
+
+func TestTheHeaderCountIsTheNumberOfRows(t *testing.T) {
+	assert.Equal(t, 2, work.NeedYou(*storeWith(items())))
+}
+
+func TestEnterOpensTheSelectedTask(t *testing.T) {
+	_, sent := text(t, storeWith(items()), tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "t2"}}, sent)
+}
+
+func TestNOpensTheNextTaskAndWrapsAround(t *testing.T) {
+	_, sent := text(t, storeWith(items()), tuitest.Key('n'), tuitest.Key('n'))
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "t2"}, common.OpenMsg{Route: "task", ID: "t1"}}, sent)
+}
+
+func TestLoadingAndNothingToDoAreShownPlainly(t *testing.T) {
+	empty := work.New(nil)
+	got, _ := text(t, &empty)
+	assert.Equal(t, "Loading…", got)
+	got, _ = text(t, storeWith(items()[:1]))
+	assert.Equal(t, "Nothing needs you.", got)
+}
