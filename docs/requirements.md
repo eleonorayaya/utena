@@ -22,10 +22,7 @@ The rules a reviewer checks every PR against. Anything more specific belongs in 
 - Remote hosts are part of the design, reached through Rex. utena never treats the machine it runs on specially.
 - Keep it simple: build the smallest thing that meets the requirement (`docs/review/simplicity.md`).
 - The utena server runs on Postgres or SQLite, chosen by which of `server.database_url` and `server.sqlite` is set.
-- A package outside the standard library needs the person's approval, and this list changes only with it. Approved:
-  - Direct: `chi`, `GORM`, `testify`, `OpenTelemetry`, `golangci-lint`, `gorm.io/driver/postgres`, `jackc/pgx`, `github.com/glebarez/sqlite`, `spf13/cobra`, `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`, `charm.land/lipgloss/v2`, `charm.land/glamour/v2`, `github.com/charmbracelet/x/term`, `github.com/charmbracelet/x/ansi`, `github.com/charmbracelet/x/exp/teatest/v2`, `github.com/minio/minio-go/v7`.
-  - Indirect: `github.com/atotto/clipboard`, `glebarez/go-sqlite`, `modernc.org/sqlite`, `libc`, `mathutil`, `memory`, `dustin/go-humanize`, `google/uuid`, `mattn/go-isatty`, `remyoudompheng/bigfft`, `golang.org/x/sys`, `pflag`, `mousetrap`, `colorprofile`, `ultraviolet`, `x/termios`, `x/windows`, `displaywidth`, `uax29`, `go-colorful`, `go-runewidth`, `cancelreader`, `uniseg`, `xo/terminfo`, `x/exp/golden`, `aymanbagabas/go-udiff`, `alecthomas/chroma/v2`, `yuin/goldmark`, `yuin/goldmark-emoji`, `microcosm-cc/bluemonday`, `aymerick/douceur`, `gorilla/css`, `dlclark/regexp2`, `bits-and-blooms/bitset`, `srwiley/oksvg`, `srwiley/rasterx`, `charmbracelet/x/exp/slice`, `golang.org/x/image`, `golang.org/x/net`, `golang.org/x/crypto`, `golang.org/x/text`, `golang.org/x/sync`, `cespare/xxhash/v2`, `go-ini/ini`, `klauspost/compress`, `klauspost/crc32`, `klauspost/cpuid/v2`, `minio/crc64nvme`, `minio/md5-simd`, `philhofer/fwd`, `rs/xid`, `tinylib/msgp`, `zeebo/xxh3`.
-  - Keep `github.com/minio/minio-go/v7` below v7.2.0: later versions pull golangci-lint into the module graph and raise `alecthomas/chroma/v2` past what the viewer builds with.
+- A PR that adds a module to go.mod (direct or indirect) needs the person's approval; the PR says which modules it adds, their licences and why.
 
 ## Wanted later, added only when a real need shows up
 
