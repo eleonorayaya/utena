@@ -19,30 +19,37 @@ import (
 // New is the dialog for editing the item, drawn with t. The form refuses an empty title and an edit that
 // changes nothing; the message it sends has only the fields that changed.
 func New(t *theme.Theme, item api.WorkItem) dialog.Model {
-	desc := field.NewArea(t, field.Options{Name: "description", Label: "Description", Initial: item.Description})
-	acc := field.NewArea(t, field.Options{Name: "acceptance", Label: "Acceptance", Initial: item.Acceptance})
+	// The server refuses an empty text, so a text that changed must pass api.ValidateBody.
+	body := func(what, initial string) func(string) error {
+		return func(s string) error {
+			if s == initial {
+				return nil
+			}
+			return api.ValidateBody(what, s)
+		}
+	}
+	desc := field.NewArea(t, field.Options{Name: "description", Label: "Description", Initial: item.Description, Validate: body("description", item.Description)})
+	acc := field.NewArea(t, field.Options{Name: "acceptance", Label: "Acceptance", Initial: item.Acceptance, Validate: body("acceptance", item.Acceptance)})
 	title := field.NewInput(t, field.Options{Name: "title", Label: "Title", Initial: item.Title, Validate: func(s string) error {
 		switch {
 		case strings.TrimSpace(s) == "":
 			return errors.New("a title is needed")
-		case s == item.Title && desc.Value() == item.Description && acc.Value() == item.Acceptance:
+		case strings.TrimSpace(s) == item.Title && desc.Value() == item.Description && acc.Value() == item.Acceptance:
 			return errors.New("nothing changed")
 		}
 		return nil
 	}})
 	return dialog.New("Edit "+item.ID, form.New("edit", title, desc, acc), func(v map[string]string) tea.Msg {
 		e := work.EditMsg{ID: item.ID}
-		if v["title"] != item.Title {
-			e.Title = ptr(strings.TrimSpace(v["title"]))
+		if title := strings.TrimSpace(v["title"]); title != item.Title {
+			e.Title = &title
 		}
-		if v["description"] != item.Description {
-			e.Description = ptr(v["description"])
+		if d := v["description"]; d != item.Description {
+			e.Description = &d
 		}
-		if v["acceptance"] != item.Acceptance {
-			e.Acceptance = ptr(v["acceptance"])
+		if a := v["acceptance"]; a != item.Acceptance {
+			e.Acceptance = &a
 		}
 		return e
 	})
 }
-
-func ptr(s string) *string { return &s }

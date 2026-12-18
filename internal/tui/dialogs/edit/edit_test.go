@@ -67,6 +67,24 @@ func TestAnUnchangedEditIsRefusedInTheForm(t *testing.T) {
 	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "nothing changed")
 }
 
+func TestATrailingSpaceInTheTitleIsNoEdit(t *testing.T) {
+	d, cmd := send(edit.New(tuitest.PlainTheme(), item), tuitest.Key(' '), enter())
+	_, ok := edited(cmd)
+	assert.False(t, ok)
+	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "nothing changed")
+}
+
+func TestClearingTheDescriptionIsRefusedInTheForm(t *testing.T) {
+	msgs := []tea.Msg{tea.KeyPressMsg{Code: tea.KeyTab}}
+	for range "why" {
+		msgs = append(msgs, tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
+	d, cmd := send(edit.New(tuitest.PlainTheme(), item), append(msgs, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})...)
+	_, ok := edited(cmd)
+	assert.False(t, ok)
+	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "description must not be empty")
+}
+
 func TestAnEmptyTitleIsRefusedInTheForm(t *testing.T) {
 	msgs := []tea.Msg{}
 	for range "Old" {
