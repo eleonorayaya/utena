@@ -125,6 +125,8 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 	return s, nil
 }
 
+// settle records an answer in the fetch state. A good answer clears the error only when no other call is still
+// failed.
 func (s Store) settle(err error) Store {
 	if err != nil {
 		s.fetch = s.fetch.Fail(err)
@@ -149,6 +151,7 @@ func (s Store) settle(err error) Store {
 	return s
 }
 
+// Retry asks again for every call that failed, and only those.
 func (s Store) Retry() (Store, tea.Cmd) {
 	var cmds []tea.Cmd
 	var cmd tea.Cmd
@@ -173,6 +176,7 @@ func (s Store) Retry() (Store, tea.Cmd) {
 	return s, tea.Batch(cmds...)
 }
 
+// Fetch is how the reads went: the last error and the last good time.
 func (s Store) Fetch() fetch.State { return s.fetch }
 
 // Artifacts is the latest version of every artifact of the item.

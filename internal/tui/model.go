@@ -261,6 +261,7 @@ func (m *Model) openHelp() {
 	m.overlays = append(m.overlays, o)
 }
 
+// offline is the key bar's status: "offline · updated HH:MM" while the server cannot be reached, else nothing.
 func (m *Model) offline() string {
 	if !m.stores.Offline() {
 		return ""
@@ -271,6 +272,8 @@ func (m *Model) offline() string {
 	return "offline"
 }
 
+// failure is the error line's text: the first fetch error, unless the server is unreachable, which the key bar
+// shows.
 func (m *Model) failure() string {
 	if err := m.stores.Err(); err != nil && !m.stores.Offline() {
 		return err.Error()

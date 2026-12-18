@@ -109,12 +109,12 @@ func TestALongTitleIsCutToTheWidthAndDoesNotWrap(t *testing.T) {
 	assert.Contains(t, got, "…")
 }
 
-func TestLoadingEmptyAndFailedAreShownPlainly(t *testing.T) {
+func TestLoadingAndEmptyAreShownPlainlyAndAFailureIsLeftToTheFrame(t *testing.T) {
 	empty := work.New(nil)
 	got, _ := text(t, &empty)
 	assert.Equal(t, "Loading…", got)
 	got, _ = text(t, storeWith(api.WorkListResponse{Items: items()[1:2]}, nil), tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, "No open goals.", got)
 	got, _ = text(t, storeWith(api.WorkListResponse{}, errors.New("down")))
-	assert.Equal(t, "Could not read the work list: down", got)
+	assert.Equal(t, "", got)
 }

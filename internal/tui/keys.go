@@ -12,6 +12,7 @@ type GlobalKeys struct {
 	Help      key.Binding
 	HelpClose key.Binding
 	Quit      key.Binding
+	// Retry reads again what failed to load.
 	Retry     key.Binding
 	ForceQuit key.Binding
 }

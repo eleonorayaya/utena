@@ -192,6 +192,7 @@ func (s Store) Loading() bool { return s.loading }
 // Loaded reports whether a list has arrived.
 func (s Store) Loaded() bool { return s.loaded }
 
+// Fetch is how the reads of the list went: the last error and the last good time. The last list stays.
 func (s Store) Fetch() fetch.State { return s.fetch }
 
 // InFlight reports whether an action on the item is waiting on the server.
