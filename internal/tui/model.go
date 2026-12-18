@@ -9,6 +9,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/errline"
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/toast"
@@ -49,6 +50,7 @@ type Model struct {
 	toasts   toasts.Store
 	keys     GlobalKeys
 	header   header.Model
+	errline  errline.Model
 	toast    toast.Model
 	keybar   keybar.Model
 	overlays []common.Overlay
@@ -213,6 +215,7 @@ func (m *Model) resize() tea.Cmd {
 	col := ColumnWidth(m.width)
 	line := tea.WindowSizeMsg{Width: col, Height: 1}
 	m.header, _ = m.header.Update(line)
+	m.errline, _ = m.errline.Update(line)
 	m.toast, _ = m.toast.Update(line)
 	m.keybar, _ = m.keybar.Update(line)
 	body := m.bodySize()
@@ -241,6 +244,10 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, false
 	}
 	switch {
+	case key.Matches(msg, m.keys.Retry) && m.work.Err() != nil:
+		var cmd tea.Cmd
+		*m.work, cmd = m.work.Refresh()
+		return cmd, true
 	case key.Matches(msg, m.keys.Help):
 		m.openHelp()
 		return nil, true
@@ -254,6 +261,17 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 func (m *Model) openHelp() {
 	o, _ := help.New(m.page().Keys(), m.keys, m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
 	m.overlays = append(m.overlays, o)
+}
+
+// offline is the key bar's status: "offline · updated HH:MM" while the server cannot be reached, else nothing.
+func (m *Model) offline() string {
+	if !m.work.Offline() {
+		return ""
+	}
+	if at := m.work.Refreshed(); !at.IsZero() {
+		return "offline · updated " + at.Format("15:04")
+	}
+	return "offline"
 }
 
 // View draws header, body and key bar in the centred column.
@@ -273,12 +291,12 @@ func (m *Model) render() string {
 	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)
-		keys = m.keybar.View(m.theme, m.overlays[top].Keys())
+		keys = m.keybar.View(m.theme, m.offline(), m.overlays[top].Keys())
 	} else {
 		body = m.page().View()
-		keys = m.keybar.View(m.theme, m.page().Keys(), m.keys)
+		keys = m.keybar.View(m.theme, m.offline(), m.page().Keys(), m.keys)
 	}
-	out := []string{head, "", fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
+	out := []string{head, m.errline.View(m.theme, *m.work), fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {
 		out = []string{head}
 	}

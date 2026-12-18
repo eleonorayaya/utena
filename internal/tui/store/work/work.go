@@ -4,7 +4,9 @@ package work
 
 import (
 	"context"
+	"errors"
 	"maps"
+	"net"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -194,8 +196,14 @@ func (s Store) Loaded() bool { return s.loaded }
 // Refreshed is when the list was last read; zero before the first.
 func (s Store) Refreshed() time.Time { return s.at }
 
-// Err is why the last refresh failed; nil once one works. The last list stays.
+// Err is why the last refresh failed; nil once a refresh works. The last list stays.
 func (s Store) Err() error { return s.err }
+
+// Offline reports whether the last failure was not reaching the server at all.
+func (s Store) Offline() bool {
+	var op *net.OpError
+	return errors.As(s.err, &op)
+}
 
 // InFlight reports whether an action on the item is waiting on the server.
 func (s Store) InFlight(id string) bool { return s.flying[id] }
