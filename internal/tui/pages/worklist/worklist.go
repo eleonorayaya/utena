@@ -13,19 +13,22 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Page lists the open goals with their tasks. It holds the cursor, as an item ID.
 type Page struct {
 	keys   keys
+	work   *work.Store
+	theme  *theme.Theme
 	sel    string
 	width  int
 	height int
 }
 
-// New is the work list page.
-func New() *Page { return &Page{keys: defaultKeys()} }
+// New is the work list page; it reads w and draws with t.
+func New(w *work.Store, t *theme.Theme) *Page { return &Page{keys: defaultKeys(), work: w, theme: t} }
 
 func (p *Page) Title() string { return "Work" }
 
@@ -35,14 +38,14 @@ func (p *Page) Keys() keymap.KeyMap {
 }
 
 // rows are the open goals, each followed by its tasks.
-func rows(c common.Context) []api.WorkItem {
+func (p *Page) rows() []api.WorkItem {
 	var out []api.WorkItem
-	for _, g := range c.Work.Items() {
+	for _, g := range p.work.Items() {
 		if g.Type != "goal" || g.Status == "closed" {
 			continue
 		}
 		out = append(out, g)
-		for _, it := range c.Work.Items() {
+		for _, it := range p.work.Items() {
 			if it.Parent == g.ID {
 				out = append(out, it)
 			}
@@ -56,12 +59,12 @@ func (p *Page) cursor(r []api.WorkItem) int {
 	return max(slices.IndexFunc(r, func(it api.WorkItem) bool { return it.ID == p.sel }), 0)
 }
 
-func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
+func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		r := rows(c)
+		r := p.rows()
 		if len(r) == 0 {
 			return p, nil
 		}
@@ -79,16 +82,16 @@ func (p *Page) Update(msg tea.Msg, c common.Context) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
-func (p *Page) View(c common.Context) string {
-	t := c.Theme
+func (p *Page) View() string {
+	t := p.theme
 	var out []string
-	if err := c.Work.Err(); err != nil {
+	if err := p.work.Err(); err != nil {
 		out = append(out, t.Fg(theme.RoleError).Render("Could not read the work list: "+err.Error()))
 	}
-	r := rows(c)
+	r := p.rows()
 	switch {
-	case !c.Work.Loaded():
-		if c.Work.Err() == nil {
+	case !p.work.Loaded():
+		if p.work.Err() == nil {
 			out = append(out, t.Fg(theme.RoleTextMuted).Render("Loading…"))
 		}
 		return strings.Join(out, "\n")

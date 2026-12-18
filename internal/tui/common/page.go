@@ -1,24 +1,16 @@
-// Package common is the contract between the frame and its pages: the Page interface, the Context a page draws
-// with, and the messages a page sends to the frame. No drawing and no data access. It imports theme and keymap
-// and the work store.
+// Package common is the contract between the frame and its pages: the Page interface, and the messages a page sends to the frame. No drawing and no data access. It imports theme and keymap,
+// no store.
 package common
 
 import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
-	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// Context is what a page reads and draws with: the theme and the work store. Its size is not here: it arrives as a tea.WindowSizeMsg in Update, with
-// the frame's chrome taken off.
-type Context struct {
-	Theme *theme.Theme
-	Work  work.Store
-}
-
-// Page is a view that plugs into the frame. The frame draws the header, the key bar and the ? overlay;
+// Page is a view that plugs into the frame. A page gets what it reads (the theme, a store) at construction; its
+// size arrives as a tea.WindowSizeMsg in Update, with the frame's chrome taken off. The frame draws the header, the key bar and the ? overlay;
 // a page draws only the body of the column and answers the keys it lists.
 type Page interface {
 	// Title is the location shown in the header.
@@ -27,9 +19,9 @@ type Page interface {
 	// page for the ? overlay.
 	Keys() keymap.KeyMap
 	// Update gets every message the frame does not take itself, and the size of the body as a tea.WindowSizeMsg.
-	Update(msg tea.Msg, c Context) (Page, tea.Cmd)
+	Update(msg tea.Msg) (Page, tea.Cmd)
 	// View draws the body, at most as wide as the last size it was given.
-	View(c Context) string
+	View() string
 }
 
 // Capturer is implemented by a page that is taking text, so q and ? reach it instead of the frame.

@@ -16,6 +16,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/worklist"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 func newTUI(stderr io.Writer, client *api.Client, env environment) *cobra.Command {
@@ -33,7 +34,13 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, env enviro
 	if env.isTerminal == nil || !env.isTerminal() || env.lookupValue("TERM") == "dumb" {
 		return exitWith(stderr, exitcode.Usage, "tui: needs a terminal")
 	}
-	opts := tui.Options{Work: work.NewClient(client), Root: worklist.New(), Routes: map[string]func(string) common.Page{"goal": func(id string) common.Page { return goalpage.New(id) }, "task": func(id string) common.Page { return taskpage.New(id) }}}
+	opts := tui.Options{
+		Work: work.NewClient(client), Root: func(w *work.Store, t *theme.Theme) common.Page { return worklist.New(w, t) },
+		Routes: map[string]func(string, *work.Store, *theme.Theme) common.Page{
+			"goal": func(id string, w *work.Store, t *theme.Theme) common.Page { return goalpage.New(id, w, t) },
+			"task": func(id string, w *work.Store, t *theme.Theme) common.Page { return taskpage.New(id, w, t) },
+		},
+	}
 	if path, err := config.ThemePath(env.lookup, env.userConfigDir); err == nil {
 		opts.Theme, opts.Warning = config.LoadTheme(path)
 	}

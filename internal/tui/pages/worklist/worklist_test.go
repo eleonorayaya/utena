@@ -28,31 +28,30 @@ func items() []api.WorkItem {
 	}
 }
 
-func storeWith(l api.WorkListResponse, err error) work.Store {
+func storeWith(l api.WorkListResponse, err error) *work.Store {
 	s, _ := work.New(nil).Update(work.Listed{List: l, Err: err})
-	return s
+	return &s
 }
 
 // host runs the page as a program on a work store; sent is every message the page asked the frame to send.
-func host(th *theme.Theme, s work.Store, sent *[]tea.Msg) (*tuitest.Host, *worklist.Page) {
-	p := worklist.New()
+func host(th *theme.Theme, s *work.Store, sent *[]tea.Msg) (*tuitest.Host, *worklist.Page) {
+	p := worklist.New(s, th)
 	var page common.Page = p
-	c := common.Context{Theme: th, Work: s}
 	return &tuitest.Host{
 		Theme: th,
 		OnMsg: func(msg tea.Msg) tea.Cmd {
 			var cmd tea.Cmd
-			page, cmd = page.Update(msg, c)
+			page, cmd = page.Update(msg)
 			if cmd != nil && sent != nil {
 				*sent = append(*sent, cmd())
 			}
 			return nil
 		},
-		Draw: func(t *theme.Theme) string { return page.View(common.Context{Theme: t, Work: s}) },
+		Draw: func(*theme.Theme) string { return page.View() },
 	}, p
 }
 
-func text(t *testing.T, s work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
+func text(t *testing.T, s *work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
 	var sent []tea.Msg
 	h, _ := host(tuitest.PlainTheme(), s, &sent)
@@ -104,7 +103,8 @@ func TestALongTitleIsCutToTheWidthAndDoesNotWrap(t *testing.T) {
 }
 
 func TestLoadingEmptyAndFailedAreShownPlainly(t *testing.T) {
-	got, _ := text(t, work.New(nil))
+	empty := work.New(nil)
+	got, _ := text(t, &empty)
 	assert.Equal(t, "Loading…", got)
 	got, _ = text(t, storeWith(api.WorkListResponse{Items: items()[1:2]}, nil), tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, "No open goals.", got)

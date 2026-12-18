@@ -24,12 +24,12 @@ type Options struct {
 	NoColor bool
 	// Warning is a theme-file problem, shown under ?.
 	Warning string
-	// Root is the first page; an empty page when nil.
-	Root common.Page
+	// Root makes the first page, from the store and theme the frame keeps current; an empty page when nil.
+	Root func(*work.Store, *theme.Theme) common.Page
 	// Work is the server of the work store; with none, the store only applies the messages it is given.
 	Work work.Client
-	// Routes make the page for a common.OpenMsg, by route name, from the item's ID.
-	Routes map[string]func(id string) common.Page
+	// Routes make the page for a common.OpenMsg, by route name, from the item's ID, the store and the theme.
+	Routes map[string]func(id string, w *work.Store, t *theme.Theme) common.Page
 }
 
 // Model is the frame. It owns the size, the page stack, the theme and the stack of overlays; it sends each
@@ -41,7 +41,7 @@ type Model struct {
 	width    int
 	height   int
 	pages    []common.Page
-	work     work.Store
+	work     *work.Store
 	toasts   toasts.Store
 	keys     GlobalKeys
 	header   header.Model
@@ -53,11 +53,12 @@ type Model struct {
 
 // New builds the frame.
 func New(opts Options) *Model {
-	m := &Model{opts: opts, work: work.New(opts.Work), warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
-	if opts.Root != nil {
-		m.pages = []common.Page{opts.Root}
-	}
+	ws := work.New(opts.Work)
+	m := &Model{opts: opts, work: &ws, warning: opts.Warning, keys: DefaultGlobalKeys(), pages: []common.Page{emptyPage{}}}
 	m.retheme()
+	if opts.Root != nil {
+		m.pages = []common.Page{opts.Root(m.work, m.theme)}
+	}
 	return m
 }
 
@@ -69,12 +70,16 @@ func (m *Model) retheme() {
 	case "light":
 		dark = false
 	}
-	m.theme = theme.New(m.opts.Theme, dark, m.opts.NoColor)
+	// In place: the pages hold this pointer.
+	th := theme.New(m.opts.Theme, dark, m.opts.NoColor)
+	if m.theme == nil {
+		m.theme = th
+	} else {
+		*m.theme = *th
+	}
 }
 
 func (m *Model) page() common.Page { return m.pages[len(m.pages)-1] }
-
-func (m *Model) context() common.Context { return common.Context{Theme: m.theme, Work: m.work} }
 
 // Init asks the terminal for its background so auto themes pick light or dark, and starts the work store.
 func (m *Model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.work.Init()) }
@@ -85,7 +90,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg.(type) {
 	case work.Identified, work.Listed, work.Polled, work.Approved:
 		var cmd tea.Cmd
-		m.work, cmd = m.work.Update(msg)
+		*m.work, cmd = m.work.Update(msg)
 		if a, ok := msg.(work.Approved); ok && a.Err != nil {
 			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not approve " + a.ID, Err: a.Err})
 		}
@@ -107,12 +112,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case common.OpenMsg:
 		if route, ok := m.opts.Routes[msg.Route]; ok {
-			return m.Update(common.PushMsg{Page: route(msg.ID)})
+			return m.Update(common.PushMsg{Page: route(msg.ID, m.work, m.theme)})
 		}
 		return m, nil
 	case common.PushMsg:
 		m.overlays = nil
-		page, cmd := msg.Page.Update(m.bodySize(), m.context())
+		page, cmd := msg.Page.Update(m.bodySize())
 		m.pages = append(m.pages, page)
 		return m, cmd
 	case common.PopMsg:
@@ -125,7 +130,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	}
-	p, cmd := m.page().Update(msg, m.context())
+	p, cmd := m.page().Update(msg)
 	m.pages[len(m.pages)-1] = p
 	return m, cmd
 }
@@ -147,7 +152,7 @@ func (m *Model) resize() tea.Cmd {
 	var cmds []tea.Cmd
 	for i, p := range m.pages {
 		var cmd tea.Cmd
-		m.pages[i], cmd = p.Update(body, m.context())
+		m.pages[i], cmd = p.Update(body)
 		cmds = append(cmds, cmd)
 	}
 	for i, o := range m.overlays {
@@ -209,13 +214,13 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := ColumnWidth(w)
-	head := m.header.View(m.theme, m.page().Title(), m.work)
+	head := m.header.View(m.theme, m.page().Title(), *m.work)
 	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)
 		keys = m.keybar.View(m.theme, m.overlays[top].Keys())
 	} else {
-		body = m.page().View(m.context())
+		body = m.page().View()
 		keys = m.keybar.View(m.theme, m.page().Keys(), m.keys)
 	}
 	out := []string{head, "", fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}

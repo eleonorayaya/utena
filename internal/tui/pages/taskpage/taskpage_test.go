@@ -28,19 +28,18 @@ func items() []api.WorkItem {
 
 func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
-	var page common.Page = taskpage.New(id)
-	c := common.Context{Theme: th, Work: s}
+	var page common.Page = taskpage.New(id, &s, th)
 	return &tuitest.Host{
 		Theme: th,
 		OnMsg: func(msg tea.Msg) tea.Cmd {
 			var cmd tea.Cmd
-			page, cmd = page.Update(msg, c)
+			page, cmd = page.Update(msg)
 			if cmd != nil && sent != nil {
 				*sent = append(*sent, cmd())
 			}
 			return nil
 		},
-		Draw: func(t *theme.Theme) string { return page.View(common.Context{Theme: t, Work: s}) },
+		Draw: func(*theme.Theme) string { return page.View() },
 	}
 }
 
