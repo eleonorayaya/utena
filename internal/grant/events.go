@@ -69,12 +69,16 @@ func (s *Store) ProjectCreated(ctx context.Context, creator, project string) err
 // WorkCreated gives the creator of item id its management and the approver, named or by default the
 // creator, the right to approve it and what is under it. approver is a principal or "none".
 func (s *Store) WorkCreated(ctx context.Context, creator, id, approver string) error {
+	return s.write(ctx, workCreatedRights(creator, id, approver))
+}
+
+func workCreatedRights(creator, id, approver string) *rights {
 	r := &rights{by: creator}
 	r.add(creator, resourceWork, id, "manage")
 	r.add(creator, resourceWork, id+".*", "create", "manage")
 	r.add(approver, resourceWork, id, "approve")
 	r.add(approver, resourceWork, id+".*", "approve")
-	return s.write(ctx, r)
+	return r
 }
 
 // Worker is an item and who is now assigned it. Goal says the item is a goal, whose assignee is its

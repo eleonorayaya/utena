@@ -61,12 +61,12 @@ func ArtifactDeleteNeed(item, name string, version int) Need {
 
 // Checker answers whether a principal holds the grants a verb needs, and applies the server's mode.
 type Checker struct {
-	store  *Store
+	store  Grants
 	mode   Mode
 	logger *slog.Logger
 }
 
-func NewChecker(store *Store, mode Mode, logger *slog.Logger) *Checker {
+func NewChecker(store Grants, mode Mode, logger *slog.Logger) *Checker {
 	return &Checker{store: store, mode: mode, logger: logger}
 }
 
@@ -80,7 +80,7 @@ func (c *Checker) Holds(ctx context.Context, who string, n Need) (bool, error) {
 // X is not one of the item's own ancestors: only then can the item's project change the answer.
 func (c *Checker) NeedsProject(ctx context.Context, who string, needs ...Need) (bool, error) {
 	for _, n := range needs {
-		scopes, err := c.store.starScopes(ctx, who, n.Resource, n.Action)
+		scopes, err := c.store.StarScopes(ctx, who, n.Resource, n.Action)
 		if err != nil {
 			return false, err
 		}

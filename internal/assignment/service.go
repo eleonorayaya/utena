@@ -47,7 +47,7 @@ type Service struct {
 	projects *project.Service
 	work     *work.Client
 	people   *person.Service
-	grants   *grant.Store
+	grants   grant.Grants
 	checker  *grant.Checker
 	logger   *slog.Logger
 	tokens   identity.Mode
@@ -65,7 +65,7 @@ func (s *Service) WithArtifacts(a ArtifactLister) *Service {
 	return s
 }
 
-func NewService(store Assignments, hosts *host.Service, rosters Roster, projects *project.Service, work *work.Client, people *person.Service, grants *grant.Store, checker *grant.Checker) *Service {
+func NewService(store Assignments, hosts *host.Service, rosters Roster, projects *project.Service, work *work.Client, people *person.Service, grants grant.Grants, checker *grant.Checker) *Service {
 	return &Service{store: store, hosts: hosts, roster: rosters, projects: projects, work: work, people: people, grants: grants, checker: checker, logger: slog.Default()}
 }
 
