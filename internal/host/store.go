@@ -21,6 +21,8 @@ type Store struct {
 	db *database.DB
 }
 
+var _ Hosts = (*Store)(nil)
+
 func NewStore(db *database.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Create(ctx context.Context, h *model.Host) error {
