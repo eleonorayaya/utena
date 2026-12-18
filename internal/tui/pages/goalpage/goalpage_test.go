@@ -12,6 +12,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -29,7 +30,7 @@ func items() []api.WorkItem {
 
 func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
-	var page common.Page = goalpage.New(id, &s, th)
+	var page common.Page = goalpage.New(id, &s, &agents.Store{}, "", th)
 	return &tuitest.Host{
 		Theme: th,
 		OnMsg: func(msg tea.Msg) tea.Cmd {
@@ -98,7 +99,7 @@ func allDone() []api.WorkItem {
 
 func TestAGoalWithAllTasksDoneSaysSoAndDMarksItDone(t *testing.T) {
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: allDone()}})
-	p := goalpage.New("g1", &s, tuitest.PlainTheme())
+	p := goalpage.New("g1", &s, &agents.Store{}, "", tuitest.PlainTheme())
 	p.Update(tea.WindowSizeMsg{Width: 80})
 	assert.Contains(t, ansi.Strip(p.View()), "All 2 tasks done")
 	_, cmd := p.Update(tuitest.Key('d'))
@@ -120,7 +121,7 @@ func TestAGoalTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
 func pressA(t *testing.T, goal api.WorkItem) []tea.Msg {
 	t.Helper()
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{goal}}})
-	_, cmd := goalpage.New(goal.ID, &s, tuitest.PlainTheme()).Update(tuitest.Key('a'))
+	_, cmd := goalpage.New(goal.ID, &s, &agents.Store{}, "", tuitest.PlainTheme()).Update(tuitest.Key('a'))
 	if cmd == nil {
 		return nil
 	}
@@ -137,4 +138,14 @@ func TestAOpensTheNewAgentFormOnlyForAnOpenGoalWithNoAssignee(t *testing.T) {
 	open.Assignee = "ws.lead"
 	assert.Empty(t, pressA(t, open), "an assigned goal")
 	assert.Empty(t, pressA(t, api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}), "a closed goal")
+}
+
+func TestTheGoalPageSaysWhileAnAgentIsBeingStartedForIt(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	a, _ := agents.New(tuitest.NewFakeAgents()).Create(agents.Request{Goal: "g1"})
+	for goal, want := range map[string]bool{"g1": true, "g2": false} {
+		p := goalpage.New(goal, &s, &a, "", tuitest.PlainTheme())
+		p.Update(tea.WindowSizeMsg{Width: 80})
+		assert.Equal(t, want, strings.Contains(ansi.Strip(p.View()), "Starting an agent"), goal)
+	}
 }

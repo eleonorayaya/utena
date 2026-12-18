@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
@@ -42,6 +43,7 @@ type Lister interface {
 type Starter struct {
 	Service interface {
 		New(ctx context.Context, server, host, name string) (string, error)
+		Checkout(ctx context.Context, server string, opts workspace.CheckoutOptions) (string, error)
 		RunAgent(ctx context.Context, server, ws, name, prompt, task string, kind workspace.Kind, opts workspace.LaunchOptions, tags []string, claims workspace.Claims, follow *workspace.FollowOptions) (string, *workspace.Turn, error)
 	}
 	Server func(ctx context.Context, host string) (string, error)
@@ -58,8 +60,11 @@ type real struct {
 // parallel.
 func NewClient(c *api.Client, l Lister, s Starter) Client { return real{api: c, lister: l, starter: s} }
 
-// Create is workspace new, then agent new with the goal as its task, as the CLI does. A goal the server refuses
-// to assign fails the call, with the agent left running.
+// Create is workspace new, a checkout of each repo of the goal's projects, then agent new with the goal as its
+// task, as the CLI does; it does not wait for the agent's turn. A workspace of this name on this host that an
+// earlier try left is used as it is, and a repo it already has is skipped, so a failed Create can be tried again.
+// Nothing is created before the goal's repos are known. A refused assignment returns *workspace.AssignRefused with
+// the agent running.
 func (r real) Create(ctx context.Context, req Request) error {
 	kind, ok := workspace.KindNamed(req.Kind)
 	if !ok {
@@ -69,11 +74,66 @@ func (r real) Create(ctx context.Context, req Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := r.starter.Service.New(ctx, server, req.Host, req.Workspace); err != nil {
+	repos, err := r.repos(ctx, req)
+	if err != nil {
 		return err
 	}
+	existing, err := r.api.GetWorkspace(ctx, req.Workspace)
+	var apiErr *api.Error
+	switch {
+	case err == nil && existing.Host != req.Host:
+		return fmt.Errorf("workspace %s is on host %s", req.Workspace, existing.Host)
+	case errors.As(err, &apiErr) && apiErr.Category == apperror.NotFound:
+		if _, err := r.starter.Service.New(ctx, server, req.Host, req.Workspace); err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	}
+	retry := func(err error) error {
+		return fmt.Errorf("workspace %s exists, submit again to use it: %w", req.Workspace, err)
+	}
+	for _, repo := range repos {
+		_, err := r.starter.Service.Checkout(ctx, server, workspace.CheckoutOptions{Workspace: req.Workspace, Repo: repo})
+		var done *workspace.CheckedOutError
+		if err != nil && !errors.As(err, &done) {
+			return retry(err)
+		}
+	}
 	_, _, err = r.starter.Service.RunAgent(ctx, server, req.Workspace, req.Name, req.Prompt, req.Goal, kind, workspace.LaunchOptions{}, nil, r.starter.Claims, nil)
+	var refused *workspace.AssignRefused
+	if err != nil && !errors.As(err, &refused) {
+		return retry(err)
+	}
 	return err
+}
+
+// repos are the repos of the projects the goal is in, each once, as the host's project records list them.
+func (r real) repos(ctx context.Context, req Request) ([]string, error) {
+	shown, err := r.api.ShowWork(ctx, req.Goal)
+	if err != nil {
+		return nil, err
+	}
+	if len(shown.Item.Projects) == 0 {
+		return nil, nil
+	}
+	projects, err := r.api.ListProjects(ctx, req.Host)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, name := range shown.Item.Projects {
+		i := slices.IndexFunc(projects, func(p api.Project) bool { return p.Name == name })
+		if i < 0 {
+			return nil, fmt.Errorf("project %s is not on host %s", name, req.Host)
+		}
+		for _, repo := range projects[i].Repos {
+			if !slices.Contains(out, repo) {
+				out = append(out, repo)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (r real) List(ctx context.Context) ([]Agent, error) {

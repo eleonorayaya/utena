@@ -17,30 +17,27 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newtask"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
 // Page shows one goal and its tasks. It holds the goal's ID and the cursor, as a task ID.
 type Page struct {
-	keys  keys
-	work  *work.Store
-	theme *theme.Theme
-	id    string
-	sel   string
-	width int
-	host  string
+	keys   keys
+	work   *work.Store
+	agents *agents.Store
+	theme  *theme.Theme
+	id     string
+	sel    string
+	width  int
+	host   string
 }
 
-// New is the page of the goal with this ID; it reads w and draws with t.
-func New(id string, w *work.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), id: id, work: w, theme: t}
-}
-
-// WithHost sets the host the new-agent dialog starts with.
-func (p *Page) WithHost(host string) *Page {
-	p.host = host
-	return p
+// New is the page of the goal with this ID; it reads w and a and draws with t. host is the host the new-agent form
+// starts with.
+func New(id string, w *work.Store, a *agents.Store, host string, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), id: id, work: w, agents: a, host: host, theme: t}
 }
 
 func (p *Page) Title() string { return "Goal " + p.id }
@@ -138,6 +135,9 @@ func (p *Page) View() string {
 	out := []string{
 		t.Bold(theme.RoleTextStrong).Render(layout.Fit(g.Title, p.width)),
 		t.Fg(theme.RoleTextMuted).Render(layout.Fit(g.Status, p.width)),
+	}
+	if p.agents != nil && p.agents.Starting(p.id) {
+		out = append(out, t.Fg(theme.RoleTextMuted).Render(layout.Fit("Starting an agent…", p.width)))
 	}
 	for _, s := range []struct{ name, text string }{{"Description", g.Description}, {"Acceptance", g.Acceptance}} {
 		if s.text != "" {

@@ -36,14 +36,9 @@ func New(t *theme.Theme, goal, host string) common.Overlay {
 	f := form.New("new agent",
 		field.NewInput(t, field.Options{Name: "host", Label: "Host", Initial: host, Validate: required("host")}),
 		field.NewInput(t, field.Options{Name: "workspace", Label: "Workspace", Initial: goal, Validate: required("workspace")}),
-		field.NewInput(t, field.Options{Name: "kind", Label: "Kind (claude or opencode)", Initial: DefaultKind, Validate: func(s string) error {
-			if s != "claude" && s != "opencode" {
-				return errors.New("the kind is claude or opencode")
-			}
-			return nil
-		}}),
+		field.NewChoice(t, field.Options{Name: "kind", Label: "Kind", Initial: DefaultKind}, []string{"claude", "opencode"}),
 		field.NewInput(t, field.Options{Name: "name", Label: "Agent name", Initial: DefaultName, Validate: required("name")}),
-		field.NewArea(t, field.Options{Name: "prompt", Label: "Prompt"}),
+		field.NewArea(t, field.Options{Name: "prompt", Label: "Prompt", Validate: required("prompt")}),
 	)
 	return dialog.New("New agent", f, func(v map[string]string) tea.Msg {
 		return agents.CreateMsg{Req: agents.Request{

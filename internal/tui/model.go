@@ -135,13 +135,22 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case agents.Listed, agents.Polled, agents.Created:
 		var cmd tea.Cmd
 		*m.stores.Agents, cmd = m.stores.Agents.Update(msg)
-		if c, ok := msg.(agents.Created); ok && c.Err != nil {
-			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Could not start " + c.Req.Name + " in " + c.Req.Workspace, Err: c.Err})
+		if c, ok := msg.(agents.Created); ok {
+			if c.Err != nil {
+				m.toasts, _ = m.toasts.Update(toasts.Toast{Text: c.Message(), Err: c.Err})
+			}
+			// The goal shows its holder once the work list is read again.
+			var wcmd tea.Cmd
+			*m.stores.Work, wcmd = m.stores.Work.Refresh()
+			cmd = tea.Batch(cmd, wcmd)
 		}
 		return m, cmd
 	case agents.CreateMsg:
 		var cmd tea.Cmd
 		*m.stores.Agents, cmd = m.stores.Agents.Create(msg.Req)
+		if cmd == nil && m.stores.Agents.Creating() {
+			m.toasts, _ = m.toasts.Update(toasts.Toast{Text: "Already starting an agent"})
+		}
 		return m, cmd
 	case work.SendBackMsg:
 		var cmd tea.Cmd

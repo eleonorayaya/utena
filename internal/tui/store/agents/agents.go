@@ -5,11 +5,13 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/store/fetch"
+	"github.com/eleonorayaya/utena/internal/workspace"
 )
 
 // PollEvery is the time between refreshes.
@@ -40,6 +42,16 @@ type Created struct {
 	Err error
 }
 
+// Message is the line for the toasts store: that the agent runs without the goal, when the server refused the
+// assignment, else that it did not start.
+func (c Created) Message() string {
+	var refused *workspace.AssignRefused
+	if errors.As(c.Err, &refused) {
+		return c.Req.Name + " runs in " + c.Req.Workspace + " but " + c.Req.Goal + " was not assigned to it"
+	}
+	return "Could not start " + c.Req.Name + " in " + c.Req.Workspace
+}
+
 // Store holds the agents. It is a value owned by the frame; Refresh returns the new store and the command that
 // calls the client, and Update applies the answer.
 type Store struct {
@@ -47,6 +59,7 @@ type Store struct {
 	list     []Agent
 	fetch    fetch.State
 	creating bool
+	goal     string // the goal of the create in flight
 }
 
 // New is an empty store that reads through c; with a nil c it only applies the messages it is given.
@@ -73,7 +86,7 @@ func (s Store) Create(req Request) (Store, tea.Cmd) {
 	if s.creating || s.client == nil {
 		return s, nil
 	}
-	s.creating = true
+	s.creating, s.goal = true, req.Goal
 	c := s.client
 	return s, func() tea.Msg { return Created{Req: req, Err: c.Create(context.Background(), req)} }
 }
@@ -107,6 +120,12 @@ func (s Store) poll() (Store, tea.Cmd) {
 	}
 	return s, tea.Batch(refresh, tea.Tick(PollEvery, func(time.Time) tea.Msg { return Polled{} }))
 }
+
+// Creating reports whether a Create is waiting on the client.
+func (s Store) Creating() bool { return s.creating }
+
+// Starting reports whether a Create for the goal is waiting on the client.
+func (s Store) Starting(goal string) bool { return s.creating && s.goal == goal }
 
 // Items are the agents of the last list, in the order the client gave them.
 func (s Store) Items() []Agent { return s.list }

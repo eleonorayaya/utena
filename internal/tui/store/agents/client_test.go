@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/apperror"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/workspace"
 )
@@ -122,40 +124,127 @@ func TestAHostThatCannotBeReachedIsAnErrorAndTheOthersStillShow(t *testing.T) {
 	assert.Len(t, got, 1)
 }
 
-type starter struct {
-	calls  []string
-	newErr error
+// world is a utena server with one goal in the project p (repos a and b, on host h) and a starter that records
+// what the workspace service is asked.
+type world struct {
+	calls      []string
+	workspaces map[string]string // name -> host, on the server
+	runErr     error
+	checkErr   map[string]error
 }
 
-func (s *starter) New(_ context.Context, server, host, name string) (string, error) {
-	s.calls = append(s.calls, "new "+server+" "+host+" "+name)
-	return "", s.newErr
+func (w *world) New(_ context.Context, server, host, name string) (string, error) {
+	w.calls = append(w.calls, "new "+server+" "+host+" "+name)
+	w.workspaces[name] = host
+	return "", nil
 }
 
-func (s *starter) RunAgent(_ context.Context, server, ws, name, prompt, task string, kind workspace.Kind, _ workspace.LaunchOptions, _ []string, _ workspace.Claims, follow *workspace.FollowOptions) (string, *workspace.Turn, error) {
-	s.calls = append(s.calls, "run "+server+" "+ws+" "+name+" "+kind.Name()+" "+prompt+" "+task)
+func (w *world) Checkout(_ context.Context, server string, o workspace.CheckoutOptions) (string, error) {
+	w.calls = append(w.calls, "checkout "+server+" "+o.Workspace+" "+o.Repo)
+	return "", w.checkErr[o.Repo]
+}
+
+func (w *world) RunAgent(_ context.Context, server, ws, name, prompt, task string, kind workspace.Kind, _ workspace.LaunchOptions, _ []string, _ workspace.Claims, follow *workspace.FollowOptions) (string, *workspace.Turn, error) {
+	w.calls = append(w.calls, "run "+server+" "+ws+" "+name+" "+kind.Name()+" "+prompt+" "+task)
 	if follow != nil {
-		s.calls = append(s.calls, "waits")
+		w.calls = append(w.calls, "waits")
 	}
-	return name, nil, nil
+	return name, nil, w.runErr
 }
 
-func startWith(s *starter) agents.Client {
-	return agents.NewClient(nil, nil, agents.Starter{Service: s, Server: func(_ context.Context, host string) (string, error) { return "srv-" + host, nil }})
+func (w *world) client(t *testing.T, projects []string) agents.Client {
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/workspaces/"):
+			host, ok := w.workspaces[strings.TrimPrefix(r.URL.Path, "/workspaces/")]
+			if !ok {
+				rw.WriteHeader(http.StatusNotFound)
+				_ = json.NewEncoder(rw).Encode(apperror.Body{Error: apperror.Detail{Category: apperror.NotFound, Message: "no such workspace"}})
+				return
+			}
+			_ = json.NewEncoder(rw).Encode(api.WorkspaceResponse{Workspace: api.Workspace{Name: "x", Host: host}})
+		case r.URL.Path == "/work/g1":
+			_ = json.NewEncoder(rw).Encode(api.WorkShowResponse{Item: api.WorkItem{ID: "g1", Projects: projects}})
+		case r.URL.Path == "/hosts/h/projects":
+			_ = json.NewEncoder(rw).Encode(api.ProjectListResponse{Projects: []api.Project{{Name: "p", Repos: []string{"a", "b"}}, {Name: "q", Repos: []string{"b", "c"}}}})
+		default:
+			http.NotFound(rw, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return agents.NewClient(api.NewClient(srv.URL, srv.Client(), 5*time.Second, 5*time.Second), nil, agents.Starter{
+		Service: w,
+		Server:  func(_ context.Context, host string) (string, error) { return "srv-" + host, nil },
+	})
 }
 
-func TestCreateMakesTheWorkspaceThenStartsTheAgentOnTheGoalWithThePromptAndDoesNotWait(t *testing.T) {
-	s := &starter{}
-	err := startWith(s).Create(t.Context(), agents.Request{Goal: "g1", Host: "h", Workspace: "w", Kind: "opencode", Name: "lead", Prompt: "go"})
-	require.NoError(t, err)
-	assert.Equal(t, []string{"new srv-h h w", "run srv-h w lead opencode go g1"}, s.calls)
+func newWorld() *world { return &world{workspaces: map[string]string{}, checkErr: map[string]error{}} }
+
+var req = agents.Request{Goal: "g1", Host: "h", Workspace: "w", Kind: "opencode", Name: "lead", Prompt: "go"}
+
+func TestCreateMakesTheWorkspaceChecksOutTheGoalsRepoOnceEachThenStartsTheAgentWithoutWaiting(t *testing.T) {
+	w := newWorld()
+	require.NoError(t, w.client(t, []string{"p", "q"}).Create(t.Context(), req))
+	assert.Equal(t, []string{
+		"new srv-h h w", "checkout srv-h w a", "checkout srv-h w b", "checkout srv-h w c",
+		"run srv-h w lead opencode go g1",
+	}, w.calls)
 }
 
-func TestCreateStopsAtAFailedWorkspaceAndRefusesAnUnknownKind(t *testing.T) {
-	s := &starter{newErr: errors.New("exists")}
-	assert.EqualError(t, startWith(s).Create(t.Context(), agents.Request{Kind: "claude"}), "exists")
-	assert.Len(t, s.calls, 1, "no agent after a failed workspace")
-	s = &starter{}
-	assert.Error(t, startWith(s).Create(t.Context(), agents.Request{Kind: "gpt"}))
-	assert.Empty(t, s.calls)
+func TestAGoalInNoProjectHasNoRepos(t *testing.T) {
+	w := newWorld()
+	require.NoError(t, w.client(t, nil).Create(t.Context(), req))
+	assert.Equal(t, []string{"new srv-h h w", "run srv-h w lead opencode go g1"}, w.calls)
+}
+
+func TestARetryAfterAFailedCheckoutUsesTheWorkspaceAndSkipsTheRepoItHas(t *testing.T) {
+	w := newWorld()
+	w.checkErr["b"] = errors.New("clone failed")
+	err := w.client(t, []string{"p"}).Create(t.Context(), req)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "workspace w exists, submit again")
+	assert.Contains(t, err.Error(), "clone failed")
+
+	w.calls = nil
+	w.checkErr["a"] = &workspace.CheckedOutError{Repo: "a", Workspace: "w"}
+	delete(w.checkErr, "b")
+	require.NoError(t, w.client(t, []string{"p"}).Create(t.Context(), req))
+	assert.Equal(t, []string{"checkout srv-h w a", "checkout srv-h w b", "run srv-h w lead opencode go g1"}, w.calls, "no second workspace")
+}
+
+func TestARetryAfterAFailedAgentUsesTheWorkspace(t *testing.T) {
+	w := newWorld()
+	w.runErr = errors.New("pane failed")
+	err := w.client(t, nil).Create(t.Context(), req)
+	assert.ErrorContains(t, err, "workspace w exists, submit again")
+
+	w.calls, w.runErr = nil, nil
+	require.NoError(t, w.client(t, nil).Create(t.Context(), req))
+	assert.Equal(t, []string{"run srv-h w lead opencode go g1"}, w.calls)
+}
+
+func TestAWorkspaceOfThatNameOnAnotherHostIsRefusedBeforeAnythingIsDone(t *testing.T) {
+	w := newWorld()
+	w.workspaces["w"] = "other"
+	assert.ErrorContains(t, w.client(t, nil).Create(t.Context(), req), "is on host other")
+	assert.Empty(t, w.calls)
+}
+
+func TestARefusedAssignmentIsReportedAsSuchAndNeedsNoRetry(t *testing.T) {
+	w := newWorld()
+	w.runErr = &workspace.AssignRefused{Err: errors.New("taken")}
+	err := w.client(t, nil).Create(t.Context(), req)
+	var refused *workspace.AssignRefused
+	require.ErrorAs(t, err, &refused)
+	assert.NotContains(t, err.Error(), "submit again")
+	assert.Equal(t, "lead runs in w but g1 was not assigned to it", agents.Created{Req: req, Err: err}.Message())
+	assert.Equal(t, "Could not start lead in w", agents.Created{Req: req, Err: errors.New("x")}.Message())
+}
+
+func TestAnUnknownKindIsRefusedBeforeAnythingIsDone(t *testing.T) {
+	w := newWorld()
+	bad := req
+	bad.Kind = "gpt"
+	assert.Error(t, w.client(t, nil).Create(t.Context(), bad))
+	assert.Empty(t, w.calls)
 }

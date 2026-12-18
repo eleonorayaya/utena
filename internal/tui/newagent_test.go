@@ -23,7 +23,7 @@ func agentFrame(t *testing.T, fake *tuitest.FakeAgents) *teatest.TestModel {
 	t.Helper()
 	work := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "A goal"}}})
 	root := func(s *store.Stores, th *theme.Theme) common.Page {
-		return goalpage.New("g1", s.Work, th).WithHost("h1")
+		return goalpage.New("g1", s.Work, s.Agents, "h1", th)
 	}
 	tm := teatest.NewTestModel(t, New(Options{Root: root, Work: work, Agents: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("A goal"))
@@ -52,8 +52,45 @@ func TestAFailedStartIsAToast(t *testing.T) {
 	fake := tuitest.NewFakeAgents()
 	fake.CreateErr = assert.AnError
 	tm := agentFrame(t, fake)
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	fillPrompt(tm)
 	require.Eventually(t, func() bool { return len(fake.Created()) == 1 }, 2*time.Second, 10*time.Millisecond)
 	assert.Eventually(t, func() bool { return fake.Calls() >= 2 }, 2*time.Second, 10*time.Millisecond)
 	assert.Contains(t, ansi.Strip(finishGoal(t, tm).render()), "Could not start lead in g1")
+}
+
+func fillPrompt(tm *teatest.TestModel) {
+	for range 4 {
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
+	}
+	tm.Send(tuitest.Key('x'))
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+}
+
+func TestACreateStartedWhileOneIsInFlightIsRefusedWithAToastNotDropped(t *testing.T) {
+	fake := tuitest.NewFakeAgents()
+	fake.Hold = make(chan struct{})
+	tm := agentFrame(t, fake)
+	fillPrompt(tm)
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Starting an agent"))
+	tm.Send(tuitest.Key('a'))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New agent"))
+	fillPrompt(tm)
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Already starting an agent"))
+	close(fake.Hold)
+	require.Eventually(t, func() bool { return len(fake.Created()) == 1 }, 2*time.Second, 10*time.Millisecond)
+	finishGoal(t, tm)
+}
+
+func TestTheWorkListIsReadAgainWhenTheAgentRuns(t *testing.T) {
+	fake := tuitest.NewFakeAgents()
+	work := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "A goal"}}})
+	root := func(s *store.Stores, th *theme.Theme) common.Page {
+		return goalpage.New("g1", s.Work, s.Agents, "h1", th)
+	}
+	tm := teatest.NewTestModel(t, New(Options{Root: root, Work: work, Agents: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("A goal"))
+	before := len(work.Calls())
+	tm.Send(agents.Created{Req: agents.Request{Goal: "g1", Name: "lead", Workspace: "g1"}})
+	require.Eventually(t, func() bool { return len(work.Calls()) > before }, 2*time.Second, 10*time.Millisecond)
+	finishGoal(t, tm)
 }

@@ -51,6 +51,13 @@ type CheckoutOptions struct {
 	Base      *string
 }
 
+// CheckedOutError is a checkout of a repo that the workspace already has.
+type CheckedOutError struct{ Repo, Workspace string }
+
+func (e *CheckedOutError) Error() string {
+	return fmt.Sprintf("checkout: %s already checked out in %s", e.Repo, e.Workspace)
+}
+
 func (s *Service) Checkout(ctx context.Context, server string, opts CheckoutOptions) (string, error) {
 	if !namePattern.MatchString(opts.Workspace) {
 		return "", usageError("WS %q must match %s", opts.Workspace, namePattern)
@@ -196,7 +203,7 @@ func classifyCheckout(opts CheckoutOptions, name, branch, base string, err error
 	case exitScriptNoWorkspace:
 		return &Error{Code: ExitNoHost, Err: fmt.Errorf("checkout: workspace %s not found", opts.Workspace)}
 	case exitScriptCheckedOut:
-		return &Error{Code: ExitExists, Err: fmt.Errorf("checkout: %s already checked out in %s", opts.Repo, opts.Workspace)}
+		return &Error{Code: ExitExists, Err: &CheckedOutError{Repo: opts.Repo, Workspace: opts.Workspace}}
 	case exitScriptBranch:
 		return &Error{Code: ExitExists, Err: fmt.Errorf("checkout: branch %s already exists", branch)}
 	case exitScriptURLUsed:

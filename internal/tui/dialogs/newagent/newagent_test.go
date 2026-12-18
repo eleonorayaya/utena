@@ -64,9 +64,11 @@ func TestADefaultCanBeEdited(t *testing.T) {
 		msgs = append(msgs, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	msgs = append(msgs, typed("work")...)
-	msgs = append(msgs, enter)
+	msgs = append(msgs, tab, tab, tab)
+	msgs = append(msgs, typed("x")...)
+	msgs = append(msgs, send)
 	_, cmd := feed(msgs...)
-	assert.Contains(t, messages(cmd), agents.CreateMsg{Req: agents.Request{Goal: "ut-g1", Host: "127.0.0.1", Workspace: "work", Kind: "claude", Name: "lead"}})
+	assert.Contains(t, messages(cmd), agents.CreateMsg{Req: agents.Request{Goal: "ut-g1", Host: "127.0.0.1", Workspace: "work", Kind: "claude", Name: "lead", Prompt: "x"}})
 }
 
 func TestAnEmptyHostIsRefusedInPlaceAndSendsNothing(t *testing.T) {
@@ -78,4 +80,18 @@ func TestAnEmptyHostIsRefusedInPlaceAndSendsNothing(t *testing.T) {
 	o, cmd := feed(msgs...)
 	assert.Empty(t, messages(cmd))
 	assert.Contains(t, ansi.Strip(o.View(tuitest.PlainTheme())), "the host is empty")
+}
+
+func TestTheKindIsChosenWithTheArrowsFromClaudeAndOpencode(t *testing.T) {
+	msgs := []tea.Msg{tab, tab, tea.KeyPressMsg{Code: tea.KeyRight}, tab, tab}
+	msgs = append(msgs, typed("x")...)
+	msgs = append(msgs, send)
+	_, cmd := feed(msgs...)
+	assert.Contains(t, messages(cmd), agents.CreateMsg{Req: agents.Request{Goal: "ut-g1", Host: "127.0.0.1", Workspace: "ut-g1", Kind: "opencode", Name: "lead", Prompt: "x"}})
+}
+
+func TestAnEmptyPromptIsRefusedInPlaceAndSendsNothing(t *testing.T) {
+	o, cmd := feed(tab, tab, tab, tab, send)
+	assert.Empty(t, messages(cmd))
+	assert.Contains(t, ansi.Strip(o.View(tuitest.PlainTheme())), "the prompt is empty")
 }
