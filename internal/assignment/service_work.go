@@ -439,6 +439,8 @@ func (s *Service) Show(ctx context.Context, c Caller, id string) (api.WorkShowRe
 	}()
 	kidsResult := <-kidsDone
 	if kidsResult.err != nil {
+		cancelKids()
+		<-waitsDone
 		return api.WorkShowResponse{}, work.AppError(kidsResult.err)
 	}
 	waiting := <-waitsDone
