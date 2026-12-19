@@ -31,7 +31,11 @@ func Lines(t *theme.Theme, c api.Comment, w int, look Look, folded, outdated boo
 	}
 	w = max(w-pad, 1)
 	row := func(r theme.Role, s string) string { // a role of "" leaves the text as it is
-		if r != "" {
+		switch {
+		case r == "":
+		case look.Bar && r == theme.RoleTextSecondary:
+			s = t.Bold(r).Render(s)
+		default:
 			s = t.Fg(r).Render(s)
 		}
 		if bar == "" {
@@ -52,8 +56,10 @@ func Lines(t *theme.Theme, c api.Comment, w int, look Look, folded, outdated boo
 		role = theme.RoleSentBack
 	}
 	if look.Bar {
+		role = theme.RoleTextSecondary // the author is not a colour of its own, "you" included
 		if !c.Sent {
 			head = "draft · not sent"
+			role = theme.RoleSentBack
 		}
 		if outdated {
 			head += " · outdated"
