@@ -50,7 +50,7 @@ func run(t *testing.T, th *theme.Theme, s *work.Store, a *agents.Store, w, h int
 	t.Helper()
 	var sent []tea.Msg
 	ps := projects.New(nil)
-	var page common.Page = today.New(s, a, &ps, th)
+	var page common.Page = today.New(s, a, &ps, "", th)
 	host := &tuitest.Host{
 		Theme: th,
 		OnMsg: func(msg tea.Msg) tea.Cmd {
@@ -141,7 +141,7 @@ func TestAnItemThatArrivesNeedingMeIsMarkedNewUntilSelected(t *testing.T) {
 	}
 	s := storeWith(nil)
 	ps := projects.New(nil)
-	var page common.Page = today.New(s, &agents.Store{}, &ps, tuitest.PlainTheme())
+	var page common.Page = today.New(s, &agents.Store{}, &ps, "", tuitest.PlainTheme())
 	page, _ = page.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
 	// The frame applies a list to the store, then hands it to the page.
 	list := func(its ...api.WorkItem) {
@@ -288,7 +288,7 @@ func batch(cmd tea.Cmd) []tea.Msg {
 
 func newPage(l []api.WorkItem) common.Page {
 	ps := projects.New(nil)
-	var page common.Page = today.New(storeWith(l), &agents.Store{}, &ps, tuitest.PlainTheme())
+	var page common.Page = today.New(storeWith(l), &agents.Store{}, &ps, "", tuitest.PlainTheme())
 	page, _ = page.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
 	return page
 }
@@ -399,7 +399,7 @@ func TestSendBackAsksOneReasonAndSendsItForEachMarkedTask(t *testing.T) {
 func TestAMarkIsDroppedWhenTheTaskNoLongerNeedsMe(t *testing.T) {
 	s := storeWith(twoAwaiting())
 	ps := projects.New(nil)
-	var page common.Page = today.New(s, &agents.Store{}, &ps, tuitest.PlainTheme())
+	var page common.Page = today.New(s, &agents.Store{}, &ps, "", tuitest.PlainTheme())
 	page, _ = page.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
 	page, _ = page.Update(space)
 	l := work.Listed{List: api.WorkListResponse{Items: items()[2:]}}
@@ -419,7 +419,7 @@ func TestUOpensTheGoalOfASelectedTaskAndNotOfAGoal(t *testing.T) {
 
 func TestUIsOnTheKeyBarOnlyForATask(t *testing.T) {
 	ps := projects.New(nil)
-	page := today.New(storeWith(items()), &agents.Store{}, &ps, tuitest.PlainTheme())
+	page := today.New(storeWith(items()), &agents.Store{}, &ps, "", tuitest.PlainTheme())
 	_, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	listed := func() []string {
 		var out []string
@@ -487,7 +487,7 @@ func TestOnAPhoneANeedsYouItemTakesThreeLinesAndTheNoteWraps(t *testing.T) {
 }
 
 func TestOnAPhoneTheKeysAreNextOpenAndApprove(t *testing.T) {
-	p := today.New(storeWith(items()), &agents.Store{}, &projects.Store{}, tuitest.PlainTheme())
+	p := today.New(storeWith(items()), &agents.Store{}, &projects.Store{}, "", tuitest.PlainTheme())
 	_, _ = p.Update(tea.WindowSizeMsg{Width: 43, Height: 30})
 	var got []string
 	for _, b := range p.Keys().ShortHelp() {

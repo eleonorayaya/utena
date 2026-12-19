@@ -1,5 +1,5 @@
-// Package newgoal is the dialog that makes a goal: a title, an optional description and acceptance, and the
-// project. Submitting it asks the frame to create the goal.
+// Package newgoal is the dialog that makes a goal: a title, an optional description and acceptance, the
+// project, and whether to start work on it. Submitting it sends a Submitted for the page to create the goal.
 package newgoal
 
 import (
@@ -12,9 +12,17 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
-	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
+
+// StartWork is the choice that has an agent started on the goal once it is made; the other is "No".
+const StartWork = "New workspace, lead splits it"
+
+// Submitted is what the dialog sends: the goal to create, and whether the page then starts work on it.
+type Submitted struct {
+	Req   api.NewWorkRequest
+	Start bool
+}
 
 // New is the dialog. The project is a choice among the project names, starting on project; a goal needs one, so
 // with none given the dialog refuses to send and says what to do.
@@ -37,7 +45,11 @@ func New(t *theme.Theme, projects []string, project string) dialog.Model {
 		return nil
 	}
 	fields = append(fields, field.NewChoice(t, field.Options{Name: "project", Label: "Project", Initial: project, Validate: needed}, projects))
+	fields = append(fields, field.NewChoice(t, field.Options{Name: "start", Label: "Start work"}, []string{"No", StartWork}))
 	return dialog.New("New goal", form.New("new goal", fields...).WithLabels("Create", "Cancel"), func(v map[string]string) tea.Msg {
-		return work.CreateMsg{Req: api.NewWorkRequest{Title: v["title"], Project: v["project"], Description: v["description"], Acceptance: v["acceptance"]}}
+		return Submitted{
+			Req:   api.NewWorkRequest{Title: v["title"], Project: v["project"], Description: v["description"], Acceptance: v["acceptance"]},
+			Start: v["start"] == StartWork,
+		}
 	})
 }
