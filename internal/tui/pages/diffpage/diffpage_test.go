@@ -429,8 +429,31 @@ func TestBDoesNotGoBackFromTheWideLayout(t *testing.T) {
 
 func wide(t *testing.T, width int) *frame {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(common.FullscreenMsg{On: true})
 	f.send(tea.WindowSizeMsg{Width: width, Height: 12})
 	return f
+}
+
+func TestInThePanelTheRowsAreUnifiedAndTheTreeIsClosedAtAnyWidth(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 200, Height: 12})
+	got := f.text()
+	assert.NotContains(t, got, "│", "unified, not side by side")
+	assert.NotContains(t, got, "+29 −1", "the tree is closed")
+	assert.NotContains(t, f.page.Keys().ShortHelp()[0].Help().Key, "tab")
+	f.send(key("t"))
+	assert.Contains(t, f.text(), "+29 −1", "t opens the list over the rows")
+}
+
+func TestFullscreenAt200ColumnsIsSideBySideWithTheTreeOpenAndLeavingFullscreenGoesBack(t *testing.T) {
+	f := wide(t, 200)
+	got := f.text()
+	assert.Regexp(t, "(?m)│ +2 -old line +│", got)
+	assert.Contains(t, got, "+29 −1", "the tree pane is open")
+	f.send(common.FullscreenMsg{On: false})
+	got = f.text()
+	assert.NotContains(t, got, "│")
+	assert.NotContains(t, got, "+29 −1")
 }
 
 func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T) {
@@ -483,6 +506,7 @@ const removalOnly = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +
 
 func TestBracketCSkipsAHunkWithNoLineOnTheCursorsSide(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": removalOnly}))
+	f.send(common.FullscreenMsg{On: true})
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 16})
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('c'))
@@ -557,6 +581,7 @@ func TestTClosesTheListOverThePage(t *testing.T) {
 
 func TestFrom160ColumnsTheTreeIsAPaneBesideTheRowsOpenByDefault(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(common.FullscreenMsg{On: true})
 	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
 	got := f.text()
 	assert.Contains(t, got, "+29 −1", "the tree shows the counts of b.go")
@@ -613,6 +638,7 @@ func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
 
 func TestEscInThePaneHandsTheKeysBackToTheRowsAndTheTreeStaysOpen(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(common.FullscreenMsg{On: true})
 	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
 	f.send(key("enter"))
 	f.send(key("esc"))
@@ -625,6 +651,7 @@ func TestEscInThePaneHandsTheKeysBackToTheRowsAndTheTreeStaysOpen(t *testing.T) 
 
 func TestResizingPast160AppliesTheDefaultOfTheNewWidth(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(common.FullscreenMsg{On: true})
 	f.send(key("t"))
 	f.send(tea.WindowSizeMsg{Width: 170, Height: 12})
 	assert.Contains(t, f.text(), "+29 −1", "the pane is open by default")
