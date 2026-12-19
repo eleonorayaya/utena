@@ -122,8 +122,9 @@ func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
 	if p.agents != nil && p.agents.Starting(p.id) {
 		out = append(out, muted.Render(layout.Fit("Starting an agent…", p.width)))
 	}
-	if g.Description != "" {
-		out = append(out, "", ansi.Wrap(g.Description, p.width, ""))
+	if lines := p.description(g); len(lines) > 0 {
+		out = append(out, "")
+		out = append(out, lines...)
 	}
 	if now := p.nowLines(tasks); len(now) > 0 {
 		out = append(out, "")
@@ -132,6 +133,30 @@ func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
 		}
 	}
 	return out
+}
+
+// descriptionLines is how many lines of the description show until the person opens the rest.
+const descriptionLines = 4
+
+// description is the goal's description wrapped to the page: all of it, or while it is closed and longer than
+// descriptionLines the first lines with the last ending in an ellipsis.
+func (p *Page) description(g api.WorkItem) []string {
+	if g.Description == "" {
+		return nil
+	}
+	lines := strings.Split(ansi.Wrap(g.Description, p.width, ""), "\n")
+	if p.full || len(lines) <= descriptionLines {
+		return lines
+	}
+	lines = lines[:descriptionLines]
+	lines[descriptionLines-1] = ansi.Truncate(strings.TrimRight(lines[descriptionLines-1], " "), max(p.width-1, 1), "") + "…"
+	return lines
+}
+
+// clamped reports whether the description is longer than the lines it shows while closed.
+func (p *Page) clamped() bool {
+	g, _, ok := p.goal()
+	return ok && g.Description != "" && len(strings.Split(ansi.Wrap(g.Description, p.width, ""), "\n")) > descriptionLines
 }
 
 // criteria are the lines of the goal's acceptance, without a list marker.
