@@ -1,6 +1,7 @@
 package edit_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -50,6 +51,17 @@ func TestTheFormStartsOnTheCurrentValues(t *testing.T) {
 	for _, want := range []string{"Old", "why", "done when"} {
 		assert.Contains(t, v, want)
 	}
+}
+
+func TestTheDialogIsHeadedByTheTitleAndSaves(t *testing.T) {
+	d, _ := send(edit.New(tuitest.PlainTheme(), item), tea.WindowSizeMsg{Width: 2, Height: 30})
+	v := ansi.Strip(d.View(tuitest.PlainTheme()))
+	assert.True(t, strings.HasPrefix(v, "O…\n"), "the title, cut to the width: %q", v)
+	assert.NotContains(t, v, "ut-1")
+	d, _ = send(edit.New(tuitest.PlainTheme(), item), tea.WindowSizeMsg{Width: 60, Height: 30})
+	v = ansi.Strip(d.View(tuitest.PlainTheme()))
+	assert.True(t, strings.HasPrefix(v, "Old\n"))
+	assert.Contains(t, v, "enter  Save")
 }
 
 func TestEnterSendsOnlyWhatChanged(t *testing.T) {
