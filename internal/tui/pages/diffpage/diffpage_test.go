@@ -506,7 +506,7 @@ func TestInThePanelTheRowsAreUnifiedAndTheTreeIsClosedAtAnyWidth(t *testing.T) {
 func TestFullscreenAt200ColumnsIsSideBySideWithTheTreeOpenAndLeavingFullscreenGoesBack(t *testing.T) {
 	f := wide(t, 200)
 	got := f.text()
-	assert.Regexp(t, "(?m)│ +2 -old line +│", got)
+	assert.Regexp(t, "(?m)│ +2 -old line +  +2 \\+new line", got)
 	assert.Contains(t, got, "+29 −1", "the tree pane is open")
 	f.send(common.FullscreenMsg{On: false})
 	got = f.text()
@@ -533,6 +533,7 @@ func TestTheHalvesLineUpAtOddAndEvenWidthsWithA3CellGap(t *testing.T) {
 	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-" + strings.Repeat("x", 400) + "\n+" + strings.Repeat("y", 400) + "\n"
 	for _, width := range []int{120, 121, 122, 160, 161} {
 		f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+		f.send(common.FullscreenMsg{On: true})
 		f.send(tea.WindowSizeMsg{Width: width, Height: 30})
 		var rows [][]rune
 		for _, l := range strings.Split(f.text(), "\n") {
@@ -738,7 +739,7 @@ func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 159, Height: 12})
 	got := f.text()
 	assert.NotContains(t, got, "+29 −1", "the tree is closed")
-	assert.Regexp(t, "(?m)^ +2 -old line +│", got, "still side by side")
+	assert.Regexp(t, "(?m)^ +2 -old line +  +2 \\+new line", got, "still side by side")
 }
 
 func TestEscInThePaneHandsTheKeysBackToTheRowsAndTheTreeStaysOpen(t *testing.T) {
