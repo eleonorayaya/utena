@@ -34,10 +34,11 @@ const (
 )
 
 // Send is the dialog that sends the drafts on the item as one review: left and right pick whether the item goes
-// back or only the comments are sent, and the reason is needed to send it back.
-func Send(t *theme.Theme, item string) common.Overlay {
+// back or only the comments are sent, and the reason is needed to send it back. A reason given starts the text of the
+// reason field, which the person can change.
+func Send(t *theme.Theme, item string, prefill ...string) common.Overlay {
 	mode := field.NewChoice(t, field.Options{Name: "mode", Label: "Send"}, []string{commentOnly, sendBack})
-	reason := field.NewArea(t, field.Options{Name: "reason", Label: "Reason", Validate: func(s string) error {
+	reason := field.NewArea(t, field.Options{Name: "reason", Label: "Reason", Initial: strings.Join(prefill, "\n"), Validate: func(s string) error {
 		if mode.Value() == sendBack && strings.TrimSpace(s) == "" {
 			return errors.New("the reason is empty")
 		}
