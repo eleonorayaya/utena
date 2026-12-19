@@ -53,7 +53,7 @@ func (f *Area) SetRows(n int) { f.in.SetHeight(n) }
 
 func (f *Area) Value() string   { return f.in.Value() }
 func (f *Area) Focus()          { f.focused = true; f.in.Focus() }
-func (f *Area) Blur()           { f.focused = false; f.in.Blur() }
+func (f *Area) Blur()           { f.focused = false; f.in.Blur(); f.vim.leaveVisual() }
 func (f *Area) Multiline() bool { return true }
 func (f *Area) Check() bool     { return f.check(f.Value()) }
 func (f *Area) View() string {

@@ -31,7 +31,7 @@ func NewInput(t *theme.Theme, o Options) *Input {
 
 func (f *Input) Value() string    { return f.in.Value() }
 func (f *Input) Focus()           { f.focused = true; f.in.Focus() }
-func (f *Input) Blur()            { f.focused = false; f.in.Blur() }
+func (f *Input) Blur()            { f.focused = false; f.in.Blur(); f.vim.leaveVisual() }
 func (f *Input) Multiline() bool  { return false }
 func (f *Input) AtEdge(bool) bool { return true }
 func (f *Input) Check() bool      { return f.check(f.Value()) }
