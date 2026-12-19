@@ -284,9 +284,10 @@ func TestACardShowsTheNamesOfItsTasksArtifactsInTheLinkColour(t *testing.T) {
 	p := goalpage.New("g1", &s, &as, &agents.Store{}, "", th)
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	got := p.View()
-	assert.Contains(t, ansi.Strip(got), "▤ plan.md   ▤ notes.md")
+	assert.Contains(t, ansi.Strip(got), "▤ plan.md +1")
+	assert.NotContains(t, ansi.Strip(got), "notes.md")
 	assert.Equal(t, 1, strings.Count(ansi.Strip(got), "plan.md"))
-	assert.Contains(t, got, th.Fg(theme.RoleLink).Render("▤ plan.md"))
+	assert.Contains(t, got, th.Fg(theme.RoleLink).Render("▤ plan.md +1"))
 }
 
 func TestACardLeavesOutTheDiffArtifacts(t *testing.T) {
@@ -300,6 +301,7 @@ func TestACardLeavesOutTheDiffArtifacts(t *testing.T) {
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	got := ansi.Strip(p.View())
 	assert.Contains(t, got, "▤ plan.md")
+	assert.NotContains(t, got, "plan.md +", "a diff artifact is not counted")
 	assert.NotContains(t, got, "diff-utena")
 }
 
