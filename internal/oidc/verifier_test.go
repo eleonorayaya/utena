@@ -270,13 +270,18 @@ func TestNewVerifier_StartupFailures(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(p *oidc.FakeProvider)
+		timeout time.Duration
 		want    string
 	}{
-		{"discovery fails", func(p *oidc.FakeProvider) { p.SetFailDiscovery(true) }, "answered 500"},
-		{"issuer differs", func(p *oidc.FakeProvider) { p.SetDiscoveryIssuer("https://other.example.test") }, "names itself"},
-		{"jwks_uri is http", func(p *oidc.FakeProvider) { p.SetJWKSURI("http://keys.example.test/jwks") }, "not an https URL"},
-		{"key set fetch fails", func(p *oidc.FakeProvider) { p.SetFailJWKS(true) }, "fetch the key set"},
-		{"key set fetch hangs", func(p *oidc.FakeProvider) { p.SetHang(true) }, "deadline"},
+		// Only the hang case depends on the timeout; the others get one far longer than
+		// any CPU contention, so they never hit it.
+		{"discovery fails", func(p *oidc.FakeProvider) { p.SetFailDiscovery(true) }, time.Minute, "answered 500"},
+		{"issuer differs", func(p *oidc.FakeProvider) { p.SetDiscoveryIssuer("https://other.example.test") }, time.Minute, "names itself"},
+		{"jwks_uri is http", func(p *oidc.FakeProvider) { p.SetJWKSURI("http://keys.example.test/jwks") }, time.Minute, "not an https URL"},
+		{"key set fetch fails", func(p *oidc.FakeProvider) { p.SetFailJWKS(true) }, time.Minute, "fetch the key set"},
+		// A deadline error is the expected result whichever request it cuts off, so a short
+		// timeout cannot make this case flaky.
+		{"key set fetch hangs", func(p *oidc.FakeProvider) { p.SetHang(true) }, 20 * time.Millisecond, "deadline"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -284,7 +289,7 @@ func TestNewVerifier_StartupFailures(t *testing.T) {
 			p := oidc.NewFakeProvider(t, audience)
 			tt.arrange(p)
 
-			_, err := oidc.NewVerifier(context.Background(), oidc.Settings{Issuer: p.URL, Audience: audience, Timeout: 200 * time.Millisecond}, p.Client(), time.Now, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)))
+			_, err := oidc.NewVerifier(context.Background(), oidc.Settings{Issuer: p.URL, Audience: audience, Timeout: tt.timeout}, p.Client(), time.Now, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)))
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.want)
