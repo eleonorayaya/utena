@@ -96,7 +96,7 @@ func TestOpeningTheDiffShowsTheSummaryTheFileHeaderAndTheFirstOnesHunks(t *testi
 	assert.Regexp(t, "^utena  \\+30 -2  +2 files$", strings.TrimSpace(lines[1]))
 	assert.Regexp(t, "^a.go \\+1 -1 +1 of 2$", strings.TrimSpace(lines[2]))
 	assert.NotContains(t, got, "b.go")
-	assert.Contains(t, got, "@@ -1,2 +1,2 @@")
+	assert.NotContains(t, got, "@@")
 	assert.Contains(t, got, "▸   1    1  keep")
 	assert.Contains(t, got, "    2      -old line")
 	assert.Contains(t, got, "         2 +new line")
@@ -111,7 +111,6 @@ func TestAddedAndRemovedLinesAreDrawnInTheirRoles(t *testing.T) {
 		assert.Contains(t, view, lipgloss.NewStyle().Foreground(th.Color(role)).Background(diffpage.Tint(th, role)).Render(sign))
 	}
 	tuitest.RequireFg(t, th, view, theme.RoleText, "keep")
-	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "@@ -1,2 +1,2 @@")
 }
 
 // band is text drawn on the tint of a role, as the page draws an added or removed line.
@@ -163,18 +162,18 @@ const twoHunks = "--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\n@@ -40 +40 @@\n-c\n+d\n
 func TestBracketCAndBracketCMoveBetweenHunks(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": twoHunks}))
 	f.send(tea.WindowSizeMsg{Width: 40, Height: 8}) // the viewport is 4 rows, under the header and one file
-	assert.Contains(t, f.text(), "@@ -1 +1 @@")
+	assert.Contains(t, f.text(), "-a")
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('c'))
 	got := f.text()
-	assert.NotContains(t, got, "@@ -1 +1 @@")
-	assert.Contains(t, got, "@@ -40 +40 @@")
+	assert.NotContains(t, got, "-a")
+	assert.Contains(t, got, "⋯ 38 unchanged lines")
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('c'))
-	assert.Contains(t, f.text(), "@@ -80 +80 @@")
+	assert.Contains(t, f.text(), "⋯ 39 unchanged lines")
 	f.send(tuitest.Key('['))
 	f.send(tuitest.Key('c'))
-	assert.Contains(t, f.text(), "@@ -40 +40 @@")
+	assert.Contains(t, f.text(), "⋯ 38 unchanged lines")
 }
 
 func TestBracketFMovesBetweenFilesLikeNAndP(t *testing.T) {
@@ -210,7 +209,7 @@ func TestNAndPMoveBetweenFilesAndStopAtTheEnds(t *testing.T) {
 	f.send(tuitest.Key('n'))
 	got := f.text()
 	assert.Contains(t, got, "b.go +29 -1")
-	assert.Contains(t, got, "@@ -1 +1,30 @@")
+	assert.Contains(t, got, "-x")
 	assert.NotContains(t, got, "old line")
 	f.send(tuitest.Key('n'))
 	assert.Contains(t, f.text(), "2 of 2")
@@ -227,10 +226,10 @@ func TestJScrollsTheHunksOfTheFile(t *testing.T) {
 	}
 	got := f.text()
 	assert.Contains(t, got, "+LAST")
-	assert.NotContains(t, got, "@@ -1 +1,30 @@")
+	assert.NotContains(t, got, "-x")
 	f.send(tuitest.Key('p'))
 	f.send(tuitest.Key('n'))
-	assert.Contains(t, f.text(), "@@ -1 +1,30 @@", "a file opens at its top")
+	assert.Contains(t, f.text(), "-x", "a file opens at its top")
 }
 
 func TestAFailedFetchIsAnErrorLineAndRRetriesIt(t *testing.T) {
@@ -367,4 +366,32 @@ func TestViewChangesNoState(t *testing.T) {
 	f.page.View()
 	assert.Equal(t, before, diffpage.DrawnCount(f.page))
 	assert.NotZero(t, before)
+}
+
+func TestSeparatorsBetweenHunksShowHowManyLinesTheyHideAndTheFunctionContext(t *testing.T) {
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@ func First()\n-a\n+b\n@@ -40 +40 @@ func Run(x int)\n-c\n+d\n@@ -80 +80 @@\n-e\n+f\n"
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 30})
+	got := f.text()
+	assert.NotContains(t, got, "@@")
+	i, j, k := strings.Index(got, "func First()"), strings.Index(got, "⋯ 38 unchanged lines · func Run(x int)"), strings.Index(got, "⋯ 39 unchanged lines")
+	assert.Positive(t, i)
+	assert.Greater(t, j, i)
+	assert.Greater(t, k, j)
+}
+
+func TestAHunkWithNoFunctionContextOrGapHasNoSeparatorRow(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	lines := strings.Split(f.text(), "\n")
+	assert.Contains(t, lines[3], "▸")
+}
+
+func TestASeparatorIsDrawnMuted(t *testing.T) {
+	th := tuitest.Theme()
+	f := open(t, th, diffs(map[string]string{"utena": "--- a/a\n+++ b/a\n@@ -1 +1 @@ func Run()\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n"}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 20})
+	view := f.page.View()
+	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "func Run()")
+	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "⋯ 7 unchanged lines")
 }

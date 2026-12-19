@@ -290,7 +290,7 @@ type drow struct {
 }
 
 // rows lays the hunks of the selected file out as the rows of the viewport and notes the row each hunk starts at.
-// A header, a line and its wrapped rest are cut into rows at the width, so nothing is lost off the right edge.
+// A separator (the unchanged lines before a hunk and its function context), a line and its wrapped rest are cut into rows at the width, so nothing is lost off the right edge.
 func (p *Page) rows() []drow {
 	p.lines, p.hunks, p.heads = nil, nil, nil
 	files := p.files()
@@ -305,11 +305,22 @@ func (p *Page) rows() []drow {
 	}
 	w := max(p.width-gutterWidth-2, 1)
 	var out []drow
-	for _, h := range f.Hunks {
+	for i, h := range f.Hunks {
 		p.heads = append(p.heads, len(out))
 		p.hunks = append(p.hunks, len(p.lines))
-		for _, r := range wrap(h.Header, p.width-1) {
-			out = append(out, drow{raw: " " + t.Fg(theme.RoleTextMuted).Render(r)})
+		var sep []string
+		if i > 0 {
+			if n := diff.Gap(f.Hunks[i-1], h); n > 0 {
+				sep = append(sep, fmt.Sprintf("⋯ %d unchanged %s", n, plural(n)))
+			}
+		}
+		if c := funcContext(h.Header); c != "" {
+			sep = append(sep, c)
+		}
+		for _, r := range wrap(strings.Join(sep, " · "), p.width-1) {
+			if r != "" {
+				out = append(out, drow{raw: " " + t.Fg(theme.RoleTextMuted).Render(r)})
+			}
 		}
 		for _, l := range h.Lines {
 			p.lines = append(p.lines, len(out))
@@ -334,6 +345,21 @@ func (p *Page) rows() []drow {
 		}
 	}
 	return out
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return "line"
+	}
+	return "lines"
+}
+
+// funcContext is what git writes after the range of a hunk header, "@@ -1,3 +1,4 @@ func main", or "".
+func funcContext(h string) string {
+	if i := strings.Index(h[min(2, len(h)):], "@@"); i >= 0 {
+		return strings.TrimSpace(h[min(2, len(h))+i+2:])
+	}
+	return ""
 }
 
 // draw is row i drawn: a line of code on its band, with the highlighting over the tint.
