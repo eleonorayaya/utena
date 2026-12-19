@@ -85,17 +85,21 @@ func diffs(texts map[string]string) *tuitest.FakeArtifacts {
 	return tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": vs})
 }
 
-func TestOpeningTheDiffListsTheFilesAndShowsTheFirstOnesHunks(t *testing.T) {
+func TestOpeningTheDiffShowsTheSummaryTheFileHeaderAndTheFirstOnesHunks(t *testing.T) {
 	fake := diffs(map[string]string{"utena": text})
 	f := open(t, tuitest.PlainTheme(), fake)
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
 	assert.Equal(t, []string{"list t1", "read t1 diff-utena 1"}, fake.Calls())
 	got := f.text()
-	assert.Contains(t, got, "▸ a.go")
-	assert.Contains(t, got, "  b.go")
+	lines := strings.Split(got, "\n")
+	assert.Equal(t, "Diff t1 · diff v1 · captured "+at.Local().Format("2006-01-02 15:04"), strings.TrimSpace(lines[0]))
+	assert.Regexp(t, "^utena  \\+30 -2  +2 files$", strings.TrimSpace(lines[1]))
+	assert.Regexp(t, "^a.go \\+1 -1 +1 of 2$", strings.TrimSpace(lines[2]))
+	assert.NotContains(t, got, "b.go")
 	assert.Contains(t, got, "@@ -1,2 +1,2 @@")
-	assert.Contains(t, got, "   1    1  keep")
-	assert.Contains(t, got, "   2      -old line")
-	assert.Contains(t, got, "        2 +new line")
+	assert.Contains(t, got, "▸   1    1  keep")
+	assert.Contains(t, got, "    2      -old line")
+	assert.Contains(t, got, "         2 +new line")
 	assert.NotContains(t, got, "+LAST")
 }
 
@@ -145,10 +149,10 @@ func TestALongLineWrapsOntoMoreRowsAndLosesNothing(t *testing.T) {
 	var got string
 	for _, r := range rows {
 		if strings.Contains(r, "0123") || strings.Contains(r, "↪") {
-			got += strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r), "1"))
+			got += strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(r, "▸")), "1"))
 		}
 	}
-	got = strings.NewReplacer("+", "", "↪", "", " ", "").Replace(got)
+	got = strings.NewReplacer("+", "", "↪", "", "▸", "", " ", "").Replace(got)
 	assert.Equal(t, long, got)
 	assert.Contains(t, f.text(), "↪")
 }
@@ -177,41 +181,41 @@ func TestBracketFMovesBetweenFilesLikeNAndP(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('f'))
-	assert.Contains(t, f.text(), "▸ b.go")
+	assert.Contains(t, f.text(), "b.go +29 -1")
 	f.send(tuitest.Key('['))
 	f.send(tuitest.Key('f'))
-	assert.Contains(t, f.text(), "▸ a.go")
+	assert.Contains(t, f.text(), "a.go +1 -1")
 }
 
-func TestTheKeyBarListsFileHunkAndScrollKeys(t *testing.T) {
+func TestTheKeyBarListsLineFileHunkAndScrollKeys(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	var got []string
 	for _, b := range f.page.Keys().ShortHelp() {
 		got = append(got, b.Help().Key+" "+b.Help().Desc)
 	}
-	assert.Equal(t, []string{"n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "esc back"}, got)
+	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "esc back"}, got)
 }
 
-func TestTheHeaderNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
+func TestTheSummaryNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
 	body := "# utena-diff\n# repo: utena\n# base: origin/next abc1234 (merge-base)\n# head: def5678\n" + text
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
 	f.send(tea.WindowSizeMsg{Width: 90, Height: 12})
-	assert.Contains(t, f.text(), "utena: origin/next abc1234 → def5678, version 1, captured "+at.Local().Format("2006-01-02 15:04"))
+	assert.Contains(t, f.text(), "utena: origin/next abc1234 → def5678  +30 -2")
 }
 
 func TestNAndPMoveBetweenFilesAndStopAtTheEnds(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	f.send(tuitest.Key('p'))
-	assert.Contains(t, f.text(), "▸ a.go")
+	assert.Contains(t, f.text(), "1 of 2")
 	f.send(tuitest.Key('n'))
 	got := f.text()
-	assert.Contains(t, got, "▸ b.go")
+	assert.Contains(t, got, "b.go +29 -1")
 	assert.Contains(t, got, "@@ -1 +1,30 @@")
 	assert.NotContains(t, got, "old line")
 	f.send(tuitest.Key('n'))
-	assert.Contains(t, f.text(), "▸ b.go")
+	assert.Contains(t, f.text(), "2 of 2")
 	f.send(tuitest.Key('p'))
-	assert.Contains(t, f.text(), "▸ a.go")
+	assert.Contains(t, f.text(), "1 of 2")
 }
 
 func TestJScrollsTheHunksOfTheFile(t *testing.T) {
@@ -239,7 +243,7 @@ func TestAFailedFetchIsAnErrorLineAndRRetriesIt(t *testing.T) {
 	f.send(tuitest.Key('r'))
 	got = f.text()
 	assert.NotContains(t, got, "Diff failed")
-	assert.Contains(t, got, "▸ a.go")
+	assert.Contains(t, got, "1 of 2")
 	assert.Equal(t, []string{"list t1", "list t1", "read t1 diff-utena 1"}, fake.Calls())
 }
 
@@ -250,7 +254,7 @@ func TestARefreshThatFailsKeepsTheFilesBelowTheError(t *testing.T) {
 	f.send(tuitest.Key('r'))
 	got := f.text()
 	assert.Contains(t, got, "Diff failed (r to retry): blip")
-	assert.Contains(t, got, "▸ a.go")
+	assert.Contains(t, got, "1 of 2")
 }
 
 func TestAnEmptyDiffSaysSo(t *testing.T) {
@@ -270,10 +274,10 @@ func TestFilesAreGroupedUnderTheirRepoWithWhenTheDiffWasTaken(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 70, Height: 12})
 	f.run(f.page.Init())
 	got := f.text()
-	when := at.Local().Format("2006-01-02 15:04")
-	assert.Regexp(t, "(?s)docs: version 1, captured "+when+".*▸ readme.*utena: version 1, captured.*  a.go.*  b.go", got)
+	assert.Regexp(t, "(?s)docs  \\+1 -1 +1 files.*utena  \\+30 -2 +2 files.*readme \\+1 -1 +1 of 3", got)
 	f.send(tuitest.Key('n'))
-	assert.Contains(t, f.text(), "▸ a.go", "the next file is the next repo's first")
+	assert.Contains(t, f.text(), "a.go +1 -1")
+	assert.Contains(t, f.text(), "2 of 3", "the next file is the next repo's first")
 	assert.Contains(t, f.text(), "-old line")
 }
 
@@ -292,19 +296,65 @@ func TestEscGoesBack(t *testing.T) {
 	assert.Equal(t, common.PopMsg{}, f.sent[0])
 }
 
-func TestALongListScrollsWithTheSelection(t *testing.T) {
-	var b strings.Builder
-	for _, n := range []string{"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8"} {
-		b.WriteString("--- a/" + n + "\n+++ b/" + n + "\n@@ -1 +1 @@\n-a\n+b\n")
-	}
-	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": b.String()}))
-	assert.NotContains(t, f.text(), "f8")
-	for range 7 {
-		f.send(tuitest.Key('n'))
-	}
+func TestJAndKMoveTheCursorALineAndStopAtTheEnds(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tuitest.Key('k'))
+	assert.Contains(t, f.text(), "▸   1    1  keep")
+	f.send(tuitest.Key('j'))
 	got := f.text()
-	assert.Contains(t, got, "▸ f8")
-	assert.NotContains(t, got, "f1\n")
+	assert.Contains(t, got, "▸   2      -old line")
+	assert.Equal(t, 1, strings.Count(got, "▸"))
+	f.send(tuitest.Key('j'))
+	f.send(tuitest.Key('j'))
+	assert.Contains(t, f.text(), "▸        2 +new line", "the cursor stays on the last line")
+	f.send(tuitest.Key('k'))
+	assert.Contains(t, f.text(), "▸   2      -old line")
+}
+
+func TestTheCursorMovesByAPageWithPgDnAndPgUp(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tuitest.Key('n'))
+	f.send(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	got := f.text()
+	assert.NotContains(t, got, "▸   1      -x", "the cursor left the first line")
+	assert.Equal(t, 1, strings.Count(got, "▸"))
+	f.send(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	assert.Contains(t, f.text(), "▸   1      -x")
+}
+
+func TestTheSummaryAndFileHeaderStayWhileTheHunksScroll(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tuitest.Key('n'))
+	for range 30 {
+		f.send(tuitest.Key('j'))
+	}
+	lines := strings.Split(f.text(), "\n")
+	assert.Contains(t, lines[0], "Diff t1 · diff v1")
+	assert.Contains(t, lines[2], "b.go +29 -1")
+	assert.Contains(t, f.text(), "+LAST")
+}
+
+func TestBracketCPutsTheCursorOnTheFirstLineOfTheHunk(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": twoHunks}))
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	assert.Contains(t, f.text(), "▸  40      -c")
+	f.send(tuitest.Key('j'))
+	f.send(tuitest.Key('['))
+	f.send(tuitest.Key('c'))
+	assert.Contains(t, f.text(), "▸  40      -c")
+	f.send(tuitest.Key('['))
+	f.send(tuitest.Key('c'))
+	assert.Contains(t, f.text(), "▸   1      -a")
+}
+
+func TestTabAndShiftTabNoLongerMoveBetweenFiles(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.KeyPressMsg{Code: tea.KeyTab})
+	assert.Contains(t, f.text(), "1 of 2")
+	f.send(tuitest.Key('n'))
+	f.send(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	assert.Contains(t, f.text(), "2 of 2")
 }
 
 func TestViewChangesNoState(t *testing.T) {
