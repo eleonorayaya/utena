@@ -50,12 +50,15 @@ func (f *Area) Rows() (want, floor int) { return f.want, areaFloor }
 // SetRows shows n lines of the text and scrolls inside them when it is longer.
 func (f *Area) SetRows(n int) { f.in.SetHeight(n) }
 
-func (f *Area) Value() string     { return f.in.Value() }
-func (f *Area) Focus()            { f.focused = true; f.in.Focus() }
-func (f *Area) Blur()             { f.focused = false; f.in.Blur() }
-func (f *Area) Multiline() bool   { return true }
-func (f *Area) Check() bool       { return f.check(f.Value()) }
-func (f *Area) View() string      { return f.view(f.in.View(), f.vim.label()) }
+func (f *Area) Value() string   { return f.in.Value() }
+func (f *Area) Focus()          { f.focused = true; f.in.Focus() }
+func (f *Area) Blur()           { f.focused = false; f.in.Blur() }
+func (f *Area) Multiline() bool { return true }
+func (f *Area) Check() bool     { return f.check(f.Value()) }
+func (f *Area) View() string    { return f.view(f.in.View(), f.vim.label()) }
+func (f *Area) AtEdge(down bool) bool {
+	return f.in.Line() == 0 && !down || f.in.Line() == f.in.LineCount()-1 && down
+}
 func (f *Area) Normal() bool      { return f.vim.normal }
 func (f *Area) SetNormal(on bool) { f.vim.setNormal(on) }
 

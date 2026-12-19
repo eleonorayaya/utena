@@ -31,6 +31,7 @@ func (f *Choice) Focus()             { f.focused = true }
 func (f *Choice) Blur()              { f.focused = false }
 func (f *Choice) SetWidth(width int) { f.width = width }
 func (f *Choice) Multiline() bool    { return false }
+func (f *Choice) AtEdge(bool) bool   { return true }
 func (f *Choice) Check() bool        { return f.check(f.Value()) }
 func (f *Choice) Normal() bool       { return true }
 func (f *Choice) SetNormal(bool)     {}

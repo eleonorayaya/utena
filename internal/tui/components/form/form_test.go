@@ -299,3 +299,20 @@ func TestTwoAreasShareWhatIsLeftAndTheFocusedOneTakesItFirst(t *testing.T) {
 	assert.Equal(t, 4, strings.Count(parts[0], "\n")+1)
 	assert.Equal(t, 9, strings.Count(parts[1], "\n")+1)
 }
+
+func TestJAndKInAnAreaMoveBetweenLinesAndAtItsFirstAndLastLineMoveToTheNextAndPreviousField(t *testing.T) {
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Initial: "one\ntwo"})
+	f := form.New("t", text("before", field.Options{}), a, text("after", field.Options{}))
+	send(f, tab(), escape())
+	send(f, typed("gg0jiX")...)
+	assert.Equal(t, "one\nXtwo", a.Value(), "j stays inside the area while there is a line below")
+	send(f, escape())
+	send(f, typed("jiY")...)
+	send(f, escape())
+	send(f, typed("kkkiZ")...)
+	assert.Equal(t, "one\nXtwo", a.Value(), "k from the field after enters the area, and k on its first line leaves it")
+	got := valuesOf(send(f, enter())).Values
+	assert.Equal(t, map[string]string{"before": "Z", "a": "one\nXtwo", "after": "Y"}, got)
+}
+
+func valuesOf(m tea.Msg) form.Submitted { s, _ := m.(form.Submitted); return s }

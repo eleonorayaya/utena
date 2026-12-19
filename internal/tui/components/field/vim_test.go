@@ -1,6 +1,7 @@
 package field_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -237,4 +238,86 @@ func TestAChoiceIsAlwaysNormalSoTheFormKeysApply(t *testing.T) {
 	f := field.NewChoice(tuitest.PlainTheme(), field.Options{}, []string{"a"})
 	assert.True(t, f.Normal())
 	assert.NotContains(t, ansi.Strip(f.View()), "NORMAL")
+}
+
+// at is the text a field holds after typing s in normal mode on text, with the cursor marked by | in the text.
+func cursorAt(t *testing.T, f field.Field, s string) string {
+	t.Helper()
+	typed(f, s)
+	f.Update(tuitest.Key('i'))
+	typed(f, "|")
+	return f.Value()
+}
+
+func TestWBAndEMoveByWhitespaceSeparatedWordsWhereWBAndEStopAtPunctuation(t *testing.T) {
+	const text = "foo.bar  baz-qux x"
+	for _, c := range []struct{ keys, want string }{
+		{"w", "foo|.bar  baz-qux x"},
+		{"W", "foo.bar  |baz-qux x"},
+		{"WW", "foo.bar  baz-qux |x"},
+		{"E", "foo.ba|r  baz-qux x"},
+		{"EE", "foo.bar  baz-qu|x x"},
+		{"$B", "foo.bar  |baz-qux x"},
+		{"$BB", "|foo.bar  baz-qux x"},
+	} {
+		assert.Equal(t, c.want, strings.Replace(cursorAt(t, normal(kinds[1], text), c.keys), "|", "|", 1), c.keys)
+	}
+}
+
+func TestGGAndGGoToTheFirstAndTheLastLineOfAnArea(t *testing.T) {
+	a := normal(kinds[1], "one\ntwo\nthree")
+	assert.Equal(t, "one\ntwo\n|three", cursorAt(t, a, "G"))
+	a.Update(esc)
+	assert.Equal(t, "|one\ntwo\n|three", cursorAt(t, a, "gg"))
+}
+
+func TestEveryMotionWorksOnWrappedLinesAndOnATextTallerThanTheArea(t *testing.T) {
+	const text = "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"
+	for _, c := range []struct{ keys, want string }{
+		{"0", "|aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"$", "aaa bbb ccc ddd eee ff|f\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"lll", "aaa| bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"www", "aaa bbb ccc |ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"$b", "aaa bbb ccc ddd eee |fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"eee", "aaa bbb cc|c ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"j", "aaa bbb ccc ddd eee fff\n|l1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jj$", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz ww|w\nl3\nl4\nl5\nl6"},
+		{"jjjjjjj", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\n|l6"},
+		{"G", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\n|l6"},
+		{"Gkk", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\n|l4\nl5\nl6"},
+		{"Ggg", "|aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jjwwWWW", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\n|l3\nl4\nl5\nl6"},
+	} {
+		a := field.NewArea(tuitest.PlainTheme(), field.Options{Initial: text})
+		a.SetWidth(12)
+		a.SetRows(3)
+		a.Focus()
+		a.Update(esc)
+		typed(a, "gg0")
+		assert.Equal(t, c.want, cursorAt(t, a, c.keys), c.keys)
+	}
+}
+
+func TestJAndKMoveByLogicalLineAcrossAWrappedLine(t *testing.T) {
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Initial: "aaa bbb ccc ddd eee fff\nnext"})
+	a.SetWidth(12)
+	a.Focus()
+	a.Update(esc)
+	typed(a, "gg0jiX")
+	assert.Equal(t, "aaa bbb ccc ddd eee fff\nXnext", a.Value())
+	a.Update(esc)
+	typed(a, "kiY")
+	assert.Equal(t, "Yaaa bbb ccc ddd eee fff\nXnext", a.Value())
+}
+
+func TestAtEdgeIsTrueOnTheFirstLineForKAndTheLastForJ(t *testing.T) {
+	a := normal(kinds[1], "a\nb\nc")
+	assert.True(t, a.AtEdge(false))
+	assert.False(t, a.AtEdge(true))
+	typed(a, "j")
+	assert.False(t, a.AtEdge(false))
+	assert.False(t, a.AtEdge(true))
+	typed(a, "j")
+	assert.True(t, a.AtEdge(true))
+	assert.True(t, normal(kinds[0], "a").AtEdge(true))
 }
