@@ -155,6 +155,16 @@ func TestAGoalWithAllTasksDoneSaysSoAndDMarksItDone(t *testing.T) {
 	assert.Equal(t, work.DoneMsg{ID: "g1"}, cmd())
 }
 
+func TestAt46ColumnsTheAllDoneLineStacksAndBGoesBack(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: allDone()}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 46, Height: 40})
+	assert.Contains(t, tuitest.Trimmed(ansi.Strip(p.View())), "\nAll 2 tasks done\nd  Mark goal done\nt  Add task\n")
+	_, cmd := p.Update(tuitest.Key('b'))
+	require.NotNil(t, cmd)
+	assert.IsType(t, common.PopMsg{}, cmd())
+}
+
 func TestDDoesNothingWhileATaskIsOpen(t *testing.T) {
 	got, sent := text(t, "g1", tuitest.Key('d'))
 	assert.NotContains(t, got, "All ")
