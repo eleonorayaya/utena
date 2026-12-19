@@ -575,3 +575,21 @@ func TestAnOpenThreadDoesNotTakeOverTheModeThePersonChose(t *testing.T) {
 	r.send(comments.Listed{Ref: comments.Ref{Item: "t1", Name: "a.txt", Version: 1}, Comments: []api.Comment{openThread(1)}})
 	assert.NotContains(t, r.text(), "▌1")
 }
+
+func TestLineModeKeyBarListsUWhenThereIsAGoal(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.keys(tuitest.Key('v'))
+	listed := func() bool {
+		for _, b := range r.page.Keys().ShortHelp() {
+			if b.Help().Key == "u" && b.Help().Desc == "goal" {
+				return true
+			}
+		}
+		return false
+	}
+	assert.False(t, listed(), "no goal, no u")
+	page, ok := r.page.(*readerpage.Page)
+	require.True(t, ok)
+	r.page = page.WithParent("g1")
+	assert.True(t, listed(), "u opens the goal in line mode, so the key bar lists it")
+}
