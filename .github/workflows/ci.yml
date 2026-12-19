@@ -25,8 +25,11 @@ permissions:
 jobs:
   # A pull request runs the image job only when the image's inputs change, the integration jobs only when server or CLI
   # code changes, and, when it changes only internal/tui/ (tui_only), tests only ./internal/tui/... and skips test-db
-  # and server-check. Every other event (the merge queue, main) runs everything: the paths-filter step is skipped there
-  # and the outputs are set true by the expressions below. A skipped required check passes.
+  # and server-check. The merge queue and a push to main decide only tui_only, from a git diff of the commits the event
+  # names (the "Changed paths" step); when they are tui_only they skip what a tui-only pull request skips and scope
+  # test and test-race to ./internal/tui/..., and otherwise they run everything. If that diff cannot be computed they
+  # run everything too. workflow_dispatch has no diff and runs everything. A skipped required check passes.
+  # The "Changed paths" step repeats the tui and backend rules of the filters below: change them together.
   # The action lists a pull request's files through the GitHub API (no checkout), so the job needs pull-requests: read.
   # With no files (an empty diff) every filter is false: image and integration skip, and the other jobs run in full.
   # A deleted file is listed, and a rename is listed as the old path deleted and the new one added.
@@ -36,10 +39,44 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      image: ${{ github.event_name != 'pull_request' || steps.filter.outputs.image == 'true' }}
-      integration: ${{ github.event_name != 'pull_request' || steps.filter.outputs.integration == 'true' }}
-      tui_only: ${{ github.event_name == 'pull_request' && steps.filter.outputs.tui == 'true' && steps.filter.outputs.backend != 'true' }}
+      image: ${{ github.event_name != 'pull_request' && steps.diff.outputs.tui_only != 'true' || steps.filter.outputs.image == 'true' }}
+      integration: ${{ github.event_name != 'pull_request' && steps.diff.outputs.tui_only != 'true' || steps.filter.outputs.integration == 'true' }}
+      tui_only: ${{ github.event_name == 'pull_request' && steps.filter.outputs.tui == 'true' && steps.filter.outputs.backend != 'true' || steps.diff.outputs.tui_only == 'true' }}
     steps:
+      # The queue and main diff commits, so they need a checkout. Only these two commits' trees are needed, so it takes
+      # the head (depth 1, already the checked-out commit) and fetches the base alone, not the whole history
+      - if: github.event_name == 'merge_group' || github.event_name == 'push'
+        uses: actions/checkout@v5
+
+      # tui_only for the merge queue (base_sha..head_sha, which covers every PR in the group) and a push to main
+      # (before..after). The rules are those of the tui and backend filters below: backend is any path outside
+      # internal/tui/. --no-renames lists a rename as both paths, and a deletion is listed, as the PR filter does.
+      # Whatever cannot be computed (no or zero base, base not fetchable such as after a force push, git failing, an
+      # empty diff) sets tui_only false, which runs everything, and logs why
+      - name: Changed paths
+        id: diff
+        if: github.event_name == 'merge_group' || github.event_name == 'push'
+        env:
+          BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.event.after }}
+        run: |
+          fallback() {
+            echo "tui_only=false" >>"$GITHUB_OUTPUT"
+            echo "::warning::changed paths not computed ($1): running everything"
+            exit 0
+          }
+          case "$BASE" in ''|0000000000000000000000000000000000000000) fallback "no base commit" ;; esac
+          test -n "$HEAD" || fallback "no head commit"
+          git fetch --no-tags --depth=1 origin "$BASE" || fallback "cannot fetch base $BASE"
+          files=$(git diff --name-only --no-renames "$BASE" "$HEAD") || fallback "git diff $BASE $HEAD failed"
+          test -n "$files" || fallback "empty diff"
+          printf '%s\n' "$files"
+          if printf '%s\n' "$files" | grep -qv '^internal/tui/'; then
+            echo "tui_only=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "tui_only=true" >>"$GITHUB_OUTPUT"
+          fi
+
       # dorny/paths-filter v4.0.3 (the SHA is that tag's commit)
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
         id: filter
@@ -112,8 +149,9 @@ jobs:
       - run: task test${{ needs.changes.outputs.tui_only == 'true' && ' -- ./internal/tui/...' || '' }}
 
   # The race detector needs cgo and so a C compiler, which the runner image has. It runs only where a break must not
-  # land: the merge queue and main. On a pull request it is skipped
+  # land: the merge queue and main. On a pull request it is skipped. Scoped like test when only internal/tui/ changed
   test-race:
+    needs: changes
     if: github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: homelab
     steps:
@@ -126,7 +164,7 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - run: task test:race
+      - run: task test:race${{ needs.changes.outputs.tui_only == 'true' && ' -- ./internal/tui/...' || '' }}
 
   # SQLite needs nothing outside the Go test binary, so it runs on the homelab. Postgres is started with docker (task
   # postgres:up), and the runner image has no docker client and nothing here shows the scale set's docker daemon is
