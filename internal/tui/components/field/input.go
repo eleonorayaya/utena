@@ -29,15 +29,18 @@ func NewInput(t *theme.Theme, o Options) *Input {
 	return f
 }
 
-func (f *Input) Value() string     { return f.in.Value() }
-func (f *Input) Focus()            { f.focused = true; f.in.Focus() }
-func (f *Input) Blur()             { f.focused = false; f.in.Blur() }
-func (f *Input) Multiline() bool   { return false }
-func (f *Input) AtEdge(bool) bool  { return true }
-func (f *Input) Check() bool       { return f.check(f.Value()) }
-func (f *Input) View() string      { return f.view(f.in.View(), f.vim.label(), f.Cursor()) }
-func (f *Input) Normal() bool      { return f.vim.normal }
+func (f *Input) Value() string    { return f.in.Value() }
+func (f *Input) Focus()           { f.focused = true; f.in.Focus() }
+func (f *Input) Blur()            { f.focused = false; f.in.Blur(); f.vim.leaveVisual() }
+func (f *Input) Multiline() bool  { return false }
+func (f *Input) AtEdge(bool) bool { return true }
+func (f *Input) Check() bool      { return f.check(f.Value()) }
+func (f *Input) View() string {
+	return f.view(f.selected(f.in.View(), f.vim, f.Cursor()), f.vim.label(), f.Cursor())
+}
+func (f *Input) Normal() bool      { return f.vim.idle() }
 func (f *Input) SetNormal(on bool) { f.vim.setNormal(on) }
+func (f *Input) Share(r *Register) { f.vim.reg = r }
 
 // Cursor is the terminal cursor: a bar in insert mode, a block in normal mode; nil while unfocused.
 func (f *Input) Cursor() *tea.Cursor { return shaped(f.in.Cursor(), f.vim.normal) }
