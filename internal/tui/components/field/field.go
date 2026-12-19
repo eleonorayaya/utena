@@ -53,8 +53,8 @@ const (
 	markEnd   = "\x1b\\"
 )
 
-// mark is the marker for a cursor of the shape and blink of c.
-func mark(c *tea.Cursor) string {
+// Mark is the marker for a cursor of the shape and blink of c.
+func Mark(c *tea.Cursor) string {
 	return markStart + strconv.Itoa(int(c.Shape)) + ";" + strconv.FormatBool(c.Blink) + markEnd
 }
 
@@ -158,7 +158,7 @@ func (b *base) view(value, mode string, cur *tea.Cursor) string {
 	}
 	for y, l := range strings.Split(value, "\n") {
 		if b.focused && cur != nil && cur.Y == y {
-			l = ansi.Cut(l, 0, cur.X) + mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
+			l = ansi.Cut(l, 0, cur.X) + Mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
 		}
 		if pad := b.width - ansi.StringWidth(l) - len(indent); b.focused && pad > 0 {
 			l += b.band(lipgloss.NewStyle()).Render(strings.Repeat(" ", pad))
