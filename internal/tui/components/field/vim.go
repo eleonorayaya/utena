@@ -1,6 +1,7 @@
 package field
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -26,35 +27,56 @@ type snapshot struct {
 // but esc goes to the editor. In normal mode a printable key is a command and is not passed on; any other key
 // (an arrow, say) still reaches the editor.
 //
-// It has i a I A o O, h l 0 $ w b e W B E gg G (and j k in a multi-line field), x dd D cw ciw and u. It has no counts,
-// registers, p, visual mode, other operators or repeat: each is more than a small layer.
+// It has i a I A o O, h l 0 $ w b e W B E gg G (and j k in a multi-line field), x dd D cw ciw yy p P and u, and
+// visual mode (v, V: a motion extends the selection; d x c y act on it, esc leaves). The one unnamed register
+// takes what dd, yy, x and a visual d x c y remove or copy. It has no counts, named registers, other operators or
+// repeat: each is more than a small layer.
 type vim struct {
 	buf     buffer
 	multi   bool
 	normal  bool
-	pending string     // the operator keys typed so far: "d", "c", "ci" or "g"
+	pending string     // the operator keys typed so far: "d", "c", "ci", "y" or "g"
+	visual  rune       // 'v' or 'V' while a selection is open, else 0; it starts at anchor and ends at the cursor
+	anchor  int        // the offset where the selection started
+	reg     *Register  // the unnamed register; a form shares one among its fields
 	undo    []snapshot // the text before each change, latest last
 	base    *snapshot  // the text when the current insert began; pushed on esc if the insert changed it
 }
 
+// Register is the unnamed register: what the last dd, yy, x or visual d x c y took. A form gives one to all its
+// fields (Share), so a yank in one field pastes in another; a field alone has its own.
+type Register struct {
+	text  []rune
+	lines bool // whether text is whole lines
+}
+
 // newVim starts in insert mode.
 func newVim(buf buffer, multi bool) *vim {
-	v := &vim{buf: buf, multi: multi}
+	v := &vim{buf: buf, multi: multi, reg: &Register{}}
 	v.base = v.snap()
 	return v
 }
 
 // label is the mode as shown next to the field.
 func (v *vim) label() string {
+	switch v.visual {
+	case 'v':
+		return "VISUAL"
+	case 'V':
+		return "V-LINE"
+	}
 	if v.normal {
 		return "NORMAL"
 	}
 	return "INSERT"
 }
 
+// leaveVisual closes a selection, as a field that loses focus does.
+func (v *vim) leaveVisual() { v.visual, v.pending = 0, "" }
+
 // setNormal puts the field in normal or insert mode.
 func (v *vim) setNormal(on bool) {
-	v.pending = ""
+	v.leaveVisual()
 	if on && !v.normal {
 		v.normal = true
 		v.clamp()
@@ -122,6 +144,8 @@ func (v *vim) update(msg tea.Msg) bool {
 		return true
 	}
 	switch {
+	case k.String() == "esc" && v.visual != 0:
+		v.visual, v.pending = 0, ""
 	case k.Text != "":
 		v.command(k.Text)
 	case k.String() == "backspace":
@@ -159,14 +183,26 @@ func (v *vim) insert(r []rune, pos int, saved bool) {
 // save keeps the text for undo, before a change.
 func (v *vim) save() { v.undo = append(v.undo, *v.snap()) }
 
+// idle is whether the field is in normal mode with no selection open: the form takes esc and j k then, and leaves
+// them to the field in insert and in visual mode.
+func (v *vim) idle() bool { return v.normal && v.visual == 0 }
+
 func (v *vim) command(s string) {
 	r, pos := v.load()
 	pending := v.pending
 	v.pending = ""
+	if v.visual != 0 {
+		v.selecting(pending+s, r, pos)
+		return
+	}
 	switch pending + s {
-	case "dd":
-		v.save()
-		v.store(deleteLine(r, pos))
+	case "dd", "yy":
+		start, end := lineBounds(r, pos)
+		v.setReg(r[start:end], true)
+		if pending == "d" {
+			v.save()
+			v.store(deleteRange(r, start, end, true))
+		}
 	case "cw":
 		v.save()
 		v.change(r, pos, pos)
@@ -175,10 +211,10 @@ func (v *vim) command(s string) {
 		v.change(r, wordStart(r, pos), pos)
 	case "gg":
 		v.store(r, 0)
-	case "d", "c", "ci", "g":
+	case "d", "c", "ci", "g", "y":
 		v.pending = pending + s
 	}
-	if pending != "" {
+	if pending != "" || v.motion(s, r, pos) {
 		return
 	}
 	start, end := lineBounds(r, pos)
@@ -202,6 +238,30 @@ func (v *vim) command(s string) {
 		}
 		r = append(r[:at], append([]rune{'\n'}, r[at:]...)...)
 		v.insert(r, at+btoi(s == "o"), true)
+	case "x":
+		if pos < end {
+			v.save()
+			v.setReg(r[pos:pos+1], false)
+			v.store(append(r[:pos], r[pos+1:]...), onChar(r[:len(r)-1], pos))
+		}
+	case "D":
+		if pos < end {
+			v.save()
+			v.store(append(r[:pos], r[end:]...), onChar(append(r[:pos:pos], r[end:]...), pos))
+		}
+	case "p", "P":
+		v.paste(r, pos, s == "p")
+	case "v", "V":
+		v.visual, v.anchor = rune(s[0]), pos
+	case "u":
+		v.restore()
+	}
+}
+
+// motion moves the cursor for the motion key s and says whether s is one; normal and visual mode share it.
+func (v *vim) motion(s string, r []rune, pos int) bool {
+	start, end := lineBounds(r, pos)
+	switch s {
 	case "h":
 		v.store(r, max(pos-1, start))
 	case "l":
@@ -224,19 +284,79 @@ func (v *vim) command(s string) {
 			v.buf.moveRow(s == "j")
 			v.clamp()
 		}
-	case "x":
-		if pos < end {
-			v.save()
-			v.store(append(r[:pos], r[pos+1:]...), onChar(r[:len(r)-1], pos))
-		}
-	case "D":
-		if pos < end {
-			v.save()
-			v.store(append(r[:pos], r[end:]...), onChar(append(r[:pos:pos], r[end:]...), pos))
-		}
-	case "u":
-		v.restore()
+	default:
+		return false
 	}
+	return true
+}
+
+// setReg puts a copy of text in the register.
+func (v *vim) setReg(text []rune, lines bool) { *v.reg = Register{slices.Clone(text), lines} }
+
+// paste puts the register after (p) or before (P) the cursor, or below or above its line when the register is
+// lines. A one-line field has no lines to paste: it pastes them as text.
+func (v *vim) paste(r []rune, pos int, after bool) {
+	if len(v.reg.text) == 0 && !v.reg.lines {
+		return
+	}
+	start, end := lineBounds(r, pos)
+	lines := v.reg.lines && v.multi
+	at, ins, cur := pos, v.reg.text, 0
+	switch {
+	case lines && after:
+		at, ins, cur = end, slices.Concat([]rune{'\n'}, ins), 1
+	case lines:
+		at, ins = start, slices.Concat(ins, []rune{'\n'})
+	case after && pos < end:
+		at = pos + 1
+	}
+	if !lines {
+		cur = max(len(ins)-1, 0)
+	}
+	v.save()
+	v.store(slices.Concat(r[:at], ins, r[at:]), at+cur)
+}
+
+// selecting is a key in visual mode: a motion moves the cursor end of the selection; d x c y act on it.
+func (v *vim) selecting(s string, r []rune, pos int) {
+	lo, hi := v.span(r, pos)
+	lines := v.visual == 'V'
+	switch s {
+	case "g":
+		v.pending = "g"
+	case "gg":
+		v.store(r, 0)
+	case "v", "V":
+		v.visual = rune(s[0]) * rune(btoi(v.visual != rune(s[0])))
+	case "y":
+		v.setReg(r[lo:hi], lines)
+		v.visual = 0
+		v.store(r, onChar(r, lo))
+	case "d", "x", "c":
+		v.setReg(r[lo:hi], lines)
+		v.visual = 0
+		v.save()
+		if s == "c" {
+			v.insert(slices.Concat(r[:lo], r[hi:]), lo, true)
+			return
+		}
+		nr, at := deleteRange(r, lo, hi, lines)
+		v.store(nr, onChar(nr, at))
+	default:
+		v.motion(s, r, pos)
+	}
+}
+
+// span is the selection as offsets lo up to hi (not including hi): the characters from the anchor to the cursor,
+// both ends in, or the whole lines they are on.
+func (v *vim) span(r []rune, pos int) (lo, hi int) {
+	lo, hi = min(v.anchor, pos), max(v.anchor, pos)
+	if v.visual == 'V' {
+		lo, _ = lineBounds(r, lo)
+		_, hi = lineBounds(r, hi)
+		return lo, hi
+	}
+	return min(lo, len(r)), min(hi+1, len(r))
 }
 
 // change deletes from from up to the end of the run of like characters at pos, and starts inserting there.
@@ -281,16 +401,19 @@ func lineBounds(r []rune, pos int) (start, end int) {
 	return start, end
 }
 
-// deleteLine removes pos's line with one newline, and puts the cursor at the start of the line that is left there.
-func deleteLine(r []rune, pos int) ([]rune, int) {
-	start, end := lineBounds(r, pos)
-	if end < len(r) {
-		return append(r[:start], r[end+1:]...), start
+// deleteRange removes r from lo up to hi and returns the rest with the cursor offset. For lines (lo and hi are the
+// bounds of whole lines) it takes one newline with them, and puts the cursor at the start of the line that is left there.
+func deleteRange(r []rune, lo, hi int, lines bool) ([]rune, int) {
+	if !lines {
+		return slices.Concat(r[:lo], r[hi:]), lo
 	}
-	if start == 0 {
+	if hi < len(r) {
+		return slices.Concat(r[:lo], r[hi+1:]), lo
+	}
+	if lo == 0 {
 		return nil, 0
 	}
-	r = r[:start-1]
+	r = r[:lo-1]
 	prev, _ := lineBounds(r, len(r))
 	return r, prev
 }

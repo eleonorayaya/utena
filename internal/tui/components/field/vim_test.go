@@ -1,18 +1,30 @@
 package field_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
 var esc = tea.KeyPressMsg{Code: tea.KeyEscape}
+
+// reversed is the text a view draws reversed, the plain theme's selection.
+func reversed(view string) string {
+	var out strings.Builder
+	for _, seg := range strings.Split(view, "\x1b[7m")[1:] {
+		out.WriteString(ansi.Strip(strings.SplitN(seg, "\x1b[m", 2)[0]))
+	}
+	return out.String()
+}
 
 // normal is a focused field of the kind holding text, in normal mode with the cursor at the start.
 func normal(kind func(*theme.Theme, field.Options) field.Field, text string) field.Field {
@@ -328,4 +340,207 @@ func TestAtEdgeIsTrueOnTheFirstLineForKAndTheLastForJ(t *testing.T) {
 	typed(a, "j")
 	assert.True(t, a.AtEdge(true))
 	assert.True(t, normal(kinds[0], "a").AtEdge(true))
+}
+
+// area is a focused area in normal mode at the start of text.
+func area(text string) field.Field { return normal(kinds[1], text) }
+
+func TestVStartsASelectionThatMotionsExtendAndThatIsDrawnHighlighted(t *testing.T) {
+	for _, kind := range kinds {
+		f := normal(kind, "abc def")
+		keys(f, "vl")
+		assert.Equal(t, "ab", reversed(f.View()))
+		keys(f, "w")
+		assert.Equal(t, "abc d", reversed(f.View()))
+		keys(f, "$")
+		assert.Equal(t, "abc def", reversed(f.View()))
+		keys(f, "0")
+		assert.Equal(t, "a", reversed(f.View()))
+	}
+}
+
+func TestVisualModeIsShownAndIsNotNormalSoTheFormLeavesItsKeysToTheField(t *testing.T) {
+	for _, kind := range kinds {
+		f := kind(tuitest.PlainTheme(), field.Options{Label: "Reason", Initial: "abc"})
+		f.Focus()
+		f.Update(esc)
+		keys(f, "v")
+		assert.False(t, f.Normal())
+		assert.Contains(t, ansi.Strip(f.View()), "Reason  VISUAL")
+		f.Update(esc)
+		assert.True(t, f.Normal())
+		assert.Contains(t, ansi.Strip(f.View()), "Reason  NORMAL")
+		assert.Empty(t, reversed(f.View()), "esc clears the highlight")
+		keys(f, "V")
+		assert.Contains(t, ansi.Strip(f.View()), "Reason  V-LINE")
+	}
+}
+
+func TestVAndVToggleAndSwitchTheKindOfSelection(t *testing.T) {
+	f := area("one\ntwo")
+	keys(f, "vv")
+	assert.Empty(t, reversed(f.View()))
+	keys(f, "vVd")
+	assert.Equal(t, "two", f.Value(), "v then V makes it linewise")
+	keys(f, "Vvd")
+	assert.Equal(t, "wo", f.Value(), "V then v makes it characterwise")
+}
+
+func TestDAndXDeleteTheSelectionAndLeaveVisualMode(t *testing.T) {
+	assert.Equal(t, " def", result(t, "abc def", "vlld"))
+	assert.Equal(t, " def", result(t, "abc def", "vllx"))
+	assert.Equal(t, "abc d", result(t, "abc def", "$vhd"), "the selection runs back from the anchor")
+	assert.Equal(t, "abc ", result(t, "abc def", "$vbd"))
+	assert.Equal(t, "Xbc def", result(t, "abc def", "vdiX"), "back in normal mode after d, i inserts")
+}
+
+func TestCDeletesTheSelectionAndEntersInsert(t *testing.T) {
+	assert.Equal(t, "Xc def", result(t, "abc def", "vlcX"))
+	f := normal(kinds[0], "abc")
+	keys(f, "vlc")
+	assert.False(t, f.Normal())
+	assert.Contains(t, ansi.Strip(f.View()), "INSERT")
+}
+
+func TestYYanksTheSelectionIntoTheRegisterAndMovesToItsStart(t *testing.T) {
+	assert.Equal(t, "abc def", result(t, "abc def", "wvey"), "y changes nothing")
+	assert.Equal(t, "abc defdef", result(t, "abc def", "wvey$p"))
+	assert.Equal(t, "ababc def", result(t, "abc def", "vlyP"))
+	assert.Equal(t, "aabbc def", result(t, "abc def", "vlyp"))
+	assert.Equal(t, "abc defdef", result(t, "abc def", "$vbyP"))
+}
+
+func TestPPastesTheRegisterAfterTheCursorAndPBefore(t *testing.T) {
+	assert.Equal(t, "bac", result(t, "abc", "xp"), "x then p swaps")
+	assert.Equal(t, "acb", result(t, "abc", "lxlp"))
+	assert.Equal(t, "abc", result(t, "abc", "pP"), "an empty register pastes nothing")
+	assert.Equal(t, "aabc", result(t, "abc", "vyP"))
+	assert.Equal(t, "aabc", result(t, "abc", "vyp"))
+	assert.Equal(t, "abcc", result(t, "abc", "$vyp"))
+}
+
+func TestDdAndYyFillTheRegisterWithTheLineAndPPastesItBelowOrAbove(t *testing.T) {
+	f := area("one\ntwo\nthree")
+	keys(f, "ddp")
+	assert.Equal(t, "two\none\nthree", f.Value())
+	keys(f, "P")
+	assert.Equal(t, "two\none\none\nthree", f.Value())
+	f = area("one\ntwo")
+	keys(f, "yyjp")
+	assert.Equal(t, "one\ntwo\none", f.Value())
+	f = area("one\ntwo")
+	keys(f, "jyykP")
+	assert.Equal(t, "two\none\ntwo", f.Value())
+	keys(f, "iX")
+	assert.Equal(t, "Xtwo\none\ntwo", f.Value(), "the cursor is on the pasted line")
+}
+
+func TestPastingLinesInAOneLineFieldPastesThemAsText(t *testing.T) {
+	f := normal(kinds[0], "abc")
+	keys(f, "yy$p")
+	assert.Equal(t, "abcabc", f.Value())
+}
+
+func TestVisualDPutsTheSelectionInTheRegister(t *testing.T) {
+	assert.Equal(t, "cab def", result(t, "abc def", "vldp"))
+}
+
+func TestXAndDdPutWhatTheyDeleteInTheRegister(t *testing.T) {
+	assert.Equal(t, "bca", result(t, "abc", "x$p"))
+	f := area("one\ntwo")
+	keys(f, "dd")
+	assert.Equal(t, "two", f.Value())
+	keys(f, "p")
+	assert.Equal(t, "two\none", f.Value())
+}
+
+func TestVisualMotionsExtendByLinesAndGgAndG(t *testing.T) {
+	f := area("one\ntwo\nthree")
+	keys(f, "vjd")
+	assert.Equal(t, "wo\nthree", f.Value())
+	f = area("one\ntwo\nthree")
+	keys(f, "jvGd")
+	assert.Equal(t, "one\nhree", f.Value(), "G goes to the start of the last line, which is in")
+	f = area("one\ntwo\nthree")
+	keys(f, "Gvggd")
+	assert.Equal(t, "hree", f.Value())
+}
+
+func TestVisualLineSelectsWholeLinesAndDCYWorkOnThem(t *testing.T) {
+	f := area("one\ntwo\nthree")
+	keys(f, "Vj")
+	assert.Equal(t, "one"+"two", reversed(f.View()))
+	keys(f, "d")
+	assert.Equal(t, "three", f.Value())
+	f = area("one\ntwo\nthree")
+	keys(f, "jVd")
+	assert.Equal(t, "one\nthree", f.Value())
+	f = area("one\ntwo\nthree")
+	keys(f, "jjVd")
+	assert.Equal(t, "one\ntwo", f.Value())
+	f = area("one\ntwo\nthree")
+	keys(f, "VcX")
+	assert.Equal(t, "X\ntwo\nthree", f.Value(), "c keeps the line to type in")
+	f = area("one\ntwo")
+	keys(f, "Vyjp")
+	assert.Equal(t, "one\ntwo\none", f.Value())
+}
+
+func TestVisualSelectionSpansLines(t *testing.T) {
+	f := area("one two\nthree")
+	keys(f, "wvj")
+	assert.Equal(t, "twothree", reversed(f.View()))
+}
+
+func TestUndoRevertsEachVisualEditAndPaste(t *testing.T) {
+	for _, s := range []string{"vld", "vlx", "vlcX", "vly$p", "yy$p"} {
+		for _, kind := range kinds {
+			f := normal(kind, "abc def")
+			keys(f, s)
+			f.Update(esc)
+			keys(f, "u")
+			assert.Equal(t, "abc def", f.Value(), "undo after %q", s)
+		}
+	}
+	f := normal(kinds[0], "abc")
+	keys(f, "xpu")
+	assert.Equal(t, "bc", f.Value(), "p is its own change")
+	keys(f, "u")
+	assert.Equal(t, "abc", f.Value())
+	f = area("one\ntwo")
+	keys(f, "Vdu")
+	assert.Equal(t, "one\ntwo", f.Value())
+	keys(f, "yyjpu")
+	assert.Equal(t, "one\ntwo", f.Value())
+}
+
+func TestAColourThemeDrawsTheSelectionInOnBrandOnBrand(t *testing.T) {
+	th := theme.New(config.Theme{}, true, false)
+	drawn := func(c string) string {
+		return lipgloss.NewStyle().Foreground(th.Color(theme.RoleOnBrand)).Background(th.Color(theme.RoleBrand)).Render(c)
+	}
+	for _, kind := range kinds {
+		f := kind(th, field.Options{Initial: "abc def"})
+		f.Focus()
+		f.Update(esc)
+		typed(f, "0vl")
+		assert.Contains(t, f.View(), drawn("a"))
+		assert.Contains(t, f.View(), drawn("b"))
+		assert.NotContains(t, f.View(), drawn("c"))
+		f.Update(esc)
+		assert.NotContains(t, f.View(), drawn("a"))
+	}
+}
+
+func TestTheHighlightIsTheVisiblePartOfASelectionLongerThanTheView(t *testing.T) {
+	f := field.NewInput(tuitest.PlainTheme(), field.Options{Initial: "abcdefghijklmnopqrstuvwxyz"})
+	f.SetWidth(14)
+	f.Focus()
+	f.Update(esc)
+	keys(f, "0v"+strings.Repeat("l", 20))
+	shown := reversed(f.View())
+	assert.NotEmpty(t, shown)
+	assert.True(t, strings.HasSuffix(shown, "t"), "the text up to the cursor is shown (the input draws the cursor's own character past its window): %q", shown)
+	assert.Contains(t, "abcdefghijklmnopqrstuvwxyz", shown)
+	assert.Less(t, len(shown), 21, "the start of the selection is out of view")
 }

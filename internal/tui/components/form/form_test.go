@@ -2,6 +2,7 @@ package form_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -355,3 +356,101 @@ func TestKOnTheFirstDisplayedRowOfAWrappedLineGoesToThePreviousFieldAndJAndKInsi
 }
 
 func valuesOf(m tea.Msg) form.Submitted { s, _ := m.(form.Submitted); return s }
+
+func TestAYankInOneFieldPastesInAnother(t *testing.T) {
+	a, b := area("a"), text("b", field.Options{})
+	f := form.New(nil, a, b)
+	send(f, typed("abc")...)
+	send(f, escape())
+	send(f, typed("0vly")...)
+	send(f, tab())
+	send(f, typed("p")...) // the second field is in insert mode: p is text
+	assert.Equal(t, "p", b.Value())
+	send(f, escape())
+	send(f, typed("p")...)
+	assert.Equal(t, "pab", b.Value(), "the register is the form's, not the first field's")
+}
+
+func TestJKAndEscStayWithTheFieldWhileASelectionIsOpen(t *testing.T) {
+	a := area("a")
+	f := form.New(nil, a, text("b", field.Options{}))
+	send(f, typed("one")...)
+	send(f, tuitest.Key(rune(tea.KeyEnter)))
+	send(f, escape())
+	send(f, typed("0v")...)
+	assert.False(t, a.Normal())
+	assert.Contains(t, ansi.Strip(f.View()), "VISUAL")
+	send(f, typed("jjjj")...) // past the last row: in normal mode this would leave the field
+	assert.Contains(t, ansi.Strip(f.View()), "VISUAL", "j did not move to the next field")
+	send(f, typed("kkkkkk")...)
+	assert.Contains(t, ansi.Strip(f.View()), "VISUAL", "k did not move to the previous field")
+	cmd := f.Update(escape())
+	assert.Nil(t, cmd, "esc leaves the selection and does not cancel the form")
+	assert.Contains(t, ansi.Strip(f.View()), "NORMAL")
+	assert.IsType(t, form.Cancelled{}, send(f, escape()), "the next esc cancels")
+}
+
+func TestASelectionLongerThanTheFormsHeightIsHighlightedInTheRowsShown(t *testing.T) {
+	var lines []string
+	for i := range 30 {
+		lines = append(lines, fmt.Sprintf("row%02d", i))
+	}
+	f := form.New(nil, field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Initial: strings.Join(lines, "\n")}))
+	f.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	send(f, escape())
+	send(f, typed("kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk0gg")...)
+	send(f, typed("v"+strings.Repeat("j", 16))...)
+	shown := reversedText(f.View())
+	assert.Equal(t, "row14row15r", shown, "the rows in view that the selection covers, the cursor's first character last")
+}
+
+// reversedText is the text a view draws reversed.
+func reversedText(view string) string {
+	var out strings.Builder
+	for _, seg := range strings.Split(view, "\x1b[7m")[1:] {
+		out.WriteString(ansi.Strip(strings.SplitN(seg, "\x1b[m", 2)[0]))
+	}
+	return out.String()
+}
+
+func TestAFieldLeftInVisualModeIsInNormalModeWhenTabbedBackTo(t *testing.T) {
+	a := area("a")
+	f := form.New(nil, a, text("b", field.Options{}))
+	send(f, typed("abc")...)
+	send(f, escape())
+	send(f, typed("0v")...)
+	assert.Contains(t, ansi.Strip(f.View()), "VISUAL")
+	send(f, tab(), tab())
+	assert.Contains(t, ansi.Strip(f.View()), "NORMAL")
+	assert.NotContains(t, ansi.Strip(f.View()), "VISUAL")
+	assert.Empty(t, reversedText(f.View()))
+	assert.True(t, a.Normal())
+}
+
+func TestAWrappedSelectionLongerThanTheViewHighlightsEveryVisibleRowBeforeTheCursor(t *testing.T) {
+	var lines []string
+	for i := range 20 {
+		lines = append(lines, fmt.Sprintf("%02d alpha bravo charlie delta echo foxtrot", i))
+	}
+	f := form.New(nil, field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Initial: strings.Join(lines, "\n")}))
+	f.Update(tea.WindowSizeMsg{Width: 24, Height: 12})
+	send(f, escape())
+	send(f, typed(strings.Repeat("k", 80)+"0v"+strings.Repeat("j", 25))...)
+	rows := strings.Split(f.View(), "\n")[1:]
+	cursor := -1
+	for y, l := range rows {
+		if strings.Contains(l, "\x1b_utena-cursor") {
+			cursor = y
+		}
+	}
+	require.Positive(t, cursor, "the cursor is below the first row of the view")
+	require.NotContains(t, rows[0], "00 alpha", "the view has scrolled")
+	for y, l := range rows[:cursor] {
+		want := strings.TrimSpace(strings.TrimPrefix(ansi.Strip(l), "▎ "))
+		assert.Equal(t, want, strings.TrimSpace(reversedText(l)), "row %d is wholly selected", y)
+		assert.NotEmpty(t, want)
+	}
+	for _, l := range rows[cursor+1:] {
+		assert.NotContains(t, l, "\x1b[7m", "no row after the cursor's is selected")
+	}
+}
