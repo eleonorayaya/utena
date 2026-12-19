@@ -72,8 +72,13 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 
 func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
+	return textAt(t, 80, id, msgs...)
+}
+
+func textAt(t *testing.T, width int, id string, msgs ...tea.Msg) (string, []tea.Msg) {
+	t.Helper()
 	var sent []tea.Msg
-	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 100, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 100}}, msgs...)...).(*tuitest.Host)
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), width, 100, append([]tea.Msg{tea.WindowSizeMsg{Width: width, Height: 100}}, msgs...)...).(*tuitest.Host)
 	require.True(t, ok)
 	lines := strings.Split(ansi.Strip(got.Frame()), "\n")
 	for i := range lines {
@@ -458,4 +463,15 @@ func workStore() *work.Store {
 	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
 	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
 	return &s
+}
+
+func TestAt46ColumnsTheTaskShowsInItsGoalWithoutTheBlockedByLine(t *testing.T) {
+	got, _ := textAt(t, 46, "t2")
+	assert.Contains(t, got, "Goal: First goal\n")
+	assert.Contains(t, got, "Test it")
+	assert.NotContains(t, got, "blocked by")
+	assert.NotContains(t, got, "unblocks")
+	for _, l := range strings.Split(got, "\n") {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 46, l)
+	}
 }
