@@ -89,12 +89,12 @@ func TestAPlainTaskIsGoalTitleStateThenItsSectionsInOrder(t *testing.T) {
 
 func TestATaskAwaitingMeShowsTheGoalTitleAndStateThenTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "Needs you")+"\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "Needs you")+"\nreviewer owner · PR #13\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheSendBackFormReplacesTheKeysAndSitsBetweenTheTitleAndTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4", tuitest.Key('s'))
-	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "Needs you")+"\n\nSend back: reason  INSERT\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "Needs you")+"\nreviewer owner · PR #13\n\nSend back: reason  INSERT\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
@@ -160,7 +160,7 @@ func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
 
 func TestTheCompletionNoteShowsOnceWithItsLinkAndTheRestIsActivitySetApart(t *testing.T) {
 	got, _ := text(t, "t7")
-	assert.Equal(t, "Goal: First goal\n\n"+titled("Shipped", "Done")+"\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Shipped", "Done")+"\nPR #9\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", flat(tuitest.Trimmed(got)))
 	assert.Equal(t, 1, strings.Count(got, "Done by ws.impl: PR 9"))
 }
 
@@ -172,7 +172,7 @@ func TestANoteAfterASendBackIsActivityNotACompletionNote(t *testing.T) {
 
 func TestTheApprovalBlockFollowsTheTaskTitleAndState(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.Contains(t, got, titled("Review it", "Needs you")+"\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back")
+	assert.Contains(t, got, titled("Review it", "Needs you")+"\nreviewer owner · PR #13\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back")
 	assert.Equal(t, 1, strings.Count(got, "It is reviewed."), "the acceptance is not shown twice")
 }
 
@@ -489,4 +489,44 @@ func TestTheGoalDescriptionIsClampedToThreeLinesUnderItsTitle(t *testing.T) {
 	}
 	assert.True(t, strings.HasSuffix(strings.TrimSpace(lines[3]), "…"), lines[3])
 	assert.NotContains(t, lines[4], "word", "the fourth line is the graph")
+}
+
+func infoOf(t *testing.T, its []api.WorkItem, d *diff.Store) string {
+	t.Helper()
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: its}})
+	var p common.Page = taskpage.New("t1", &s, &artifacts.Store{}, &comments.Store{}, d, tuitest.PlainTheme())
+	p, _ = p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	lines := strings.Split(ansi.Strip(p.View()), "\n")
+	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Title") })
+	require.GreaterOrEqual(t, i, 0)
+	return strings.TrimSpace(lines[i+1])
+}
+
+func loadedDiff() *diff.Store {
+	d := diff.New(nil)
+	d, _ = d.Update(diff.Fetched{Item: "t1", Repos: []diff.Repo{{Name: "utena", Files: diff.Parse("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d\n")}}})
+	return &d
+}
+
+func TestTheLineUnderTheTitleHasHolderReviewerPullRequestAndDiffCounts(t *testing.T) {
+	task := api.WorkItem{ID: "t1", Type: "task", Status: "in_progress", Title: "Title", Assignee: "ws-a.impl", Approver: "ws-a.reviewer", Links: []string{"https://example.test/o/r/pull/296"}}
+	assert.Equal(t, "ws-a.impl · reviewer ws-a.reviewer · PR #296 +2 −1", infoOf(t, []api.WorkItem{task}, loadedDiff()))
+}
+
+func TestPartsWithoutDataAreLeftOutOfTheLineUnderTheTitle(t *testing.T) {
+	task := api.WorkItem{ID: "t1", Type: "task", Status: "open", Title: "Title", Assignee: "ws-a.impl", Approver: "none", Description: "Body."}
+	assert.Equal(t, "ws-a.impl", infoOf(t, []api.WorkItem{task}, &diff.Store{}), "no reviewer, no PR, diff not loaded")
+	task.Assignee, task.Approver = "", "person:me"
+	assert.Equal(t, "reviewer person:me", infoOf(t, []api.WorkItem{task}, &diff.Store{}))
+	task.Approver, task.Links = "", []string{"https://example.test/not-a-pr"}
+	assert.Empty(t, infoOf(t, []api.WorkItem{task}, &diff.Store{}), "nothing: the blank line before the next section follows the title")
+	assert.Equal(t, "+2 −1", infoOf(t, []api.WorkItem{task}, loadedDiff()), "counts without a PR number")
+}
+
+func TestTheLineUnderTheTitleIsInTheMutedRole(t *testing.T) {
+	th := theme.New(config.Theme{}, true, false)
+	h := host(th, "t4", nil)
+	got, ok := tuitest.Run(t, h, 80, 100, tea.WindowSizeMsg{Width: 80, Height: 100}).(*tuitest.Host)
+	require.True(t, ok)
+	assert.Contains(t, got.Frame(), th.Fg(theme.RoleTextMuted).Render("reviewer owner · PR #13"))
 }

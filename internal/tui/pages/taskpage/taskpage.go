@@ -4,6 +4,7 @@ package taskpage
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -267,17 +268,22 @@ func (p *Page) rows() int {
 // diffRow is the row that opens the diff page: Diff, with the lines added and removed over all repos once known.
 func (p *Page) diffRow() string {
 	s := "Diff"
-	var add, del int
+	if p.diff.Of(p.id).Loaded {
+		add, del := p.diffCounts()
+		s += fmt.Sprintf(" +%d −%d", add, del)
+	}
+	return s
+}
+
+// diffCounts are the lines added and removed over all repos of the task's diff.
+func (p *Page) diffCounts() (add, del int) {
 	for _, r := range p.diff.Of(p.id).Repos {
 		for _, f := range r.Files {
 			a, d := f.Counts()
 			add, del = add+a, del+d
 		}
 	}
-	if p.diff.Of(p.id).Loaded {
-		s += fmt.Sprintf(" +%d −%d", add, del)
-	}
-	return s
+	return add, del
 }
 
 // ParentID is the goal of the task, once the work list has it.
@@ -342,11 +348,14 @@ func (p *Page) body() string {
 		out = append(out, t.Fg(theme.RoleTextFaint).Render(strings.Repeat("─", p.width)), "")
 	}
 	out = append(out, p.titleLine(task))
+	if l := p.infoLine(task); l != "" {
+		out = append(out, l)
+	}
 	if awaiting && p.form == nil {
 		out = append(out, "", p.approval(task))
 	}
 	if p.form != nil {
-		p.selAt = len(out) + 1
+		p.selAt = strings.Count(strings.Join(out, "\n"), "\n") + 2 // out has multi-line elements: count lines
 		out = append(out, "", p.form.View())
 		p.selTo = p.selAt + strings.Count(p.form.View(), "\n")
 		if awaiting { // the form comes before a block with no height limit
@@ -442,6 +451,40 @@ func (p *Page) titleLine(task api.WorkItem) string {
 	title := p.theme.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, max(p.width-w-1, 1)))
 	gap := max(p.width-ansi.StringWidth(title)-w, 1)
 	return title + strings.Repeat(" ", gap) + p.theme.Fg(role).Render(word)
+}
+
+var pullNumber = regexp.MustCompile(`/pull/(\d+)`)
+
+// infoLine is the muted line under the title: "holder · reviewer REVIEWER · PR #N +A −D". A part the item has no data
+// for is left out: no holder, no reviewer ("none" is no reviewer), no pull request link, no loaded diff with lines.
+func (p *Page) infoLine(task api.WorkItem) string {
+	var parts []string
+	if task.Assignee != "" {
+		parts = append(parts, task.Assignee)
+	}
+	if task.Approver != "" && task.Approver != "none" {
+		parts = append(parts, "reviewer "+task.Approver)
+	}
+	var pr string
+	for _, l := range task.Links {
+		if m := pullNumber.FindStringSubmatch(l); m != nil {
+			pr = "PR #" + m[1]
+			break
+		}
+	}
+	var counts string
+	if p.diff.Of(p.id).Loaded {
+		if add, del := p.diffCounts(); add+del > 0 {
+			counts = fmt.Sprintf("+%d −%d", add, del)
+		}
+	}
+	if s := strings.TrimSpace(pr + " " + counts); s != "" {
+		parts = append(parts, s)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return p.theme.Fg(theme.RoleTextMuted).Render(layout.Fit(strings.Join(parts, " · "), p.width))
 }
 
 // neighbours is the line "blocked by TITLE  unblocks TITLE": the open tasks this one waits on and the tasks that wait on
