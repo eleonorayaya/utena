@@ -213,6 +213,7 @@ func barOf(km keymap.KeyMap) string {
 
 func TestTheKeyBarHasNoNavigationKeysButKeepsTheSideKeysOfASideBySideDiff(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(common.FullscreenMsg{On: true})
 	f.send(tea.WindowSizeMsg{Width: 130, Height: 12})
 	got := barOf(f.page.Keys())
 	for _, s := range []string{"next line", "previous line", "scroll up", "scroll down"} {
