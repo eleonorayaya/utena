@@ -6,7 +6,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 )
 
-type keys struct{ Down, Up, Open, Back, New, Edit, Done, Agent key.Binding }
+type keys struct{ Down, Up, Open, Back, New, Edit, Done, Agent, Approve, SendBack, BlockedBy, Unblocks key.Binding }
 
 func defaultKeys() keys {
 	return keys{
@@ -18,5 +18,8 @@ func defaultKeys() keys {
 		Edit:  keymap.Bind("e", "edit", "e"),
 		Done:  keymap.Bind("d", "mark goal done", "d"),
 		Agent: keymap.Bind("a", "new agent", "a"),
+
+		Approve: keymap.Bind("a", "approve", "a"), SendBack: keymap.Bind("s", "send back", "s"),
+		BlockedBy: keymap.Bind("<", "blocked by", "<"), Unblocks: keymap.Bind(">", "unblocks", ">"),
 	}
 }
