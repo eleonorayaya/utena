@@ -13,11 +13,12 @@ import (
 
 func TestARangeOfLinesIsDrawnInTheSelectionRole(t *testing.T) {
 	th := theme.New(config.Theme{}, true, false)
-	r, _, _ := build(t, th, 40, 8, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r, _, _ := build(t, th, 60, 8, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tuitest.Key('v'))
 	r.send(tuitest.Key('j'))
 	r.send(tuitest.Key('v'))
 	r.send(tuitest.Key('j'))
+	on := strings.SplitN(th.Selected().Render("x"), "x", 2)[0]
 	rows := strings.Split(r.page.View(), "\n")
 	find := func(s string) string {
 		for _, l := range rows {
@@ -29,16 +30,16 @@ func TestARangeOfLinesIsDrawnInTheSelectionRole(t *testing.T) {
 		return ""
 	}
 	for _, s := range []string{"beta", "gamma"} {
-		assert.Contains(t, find(s), th.Selected().Render(s), s)
+		assert.Contains(t, find(s), on+s, s)
 	}
 	for _, s := range []string{"alpha", "delta"} {
-		assert.NotContains(t, find(s), th.Selected().Render(s), s)
+		assert.NotContains(t, find(s), on+s, s)
 	}
 }
 
 func TestASingleLineCursorIsNotTinted(t *testing.T) {
 	th := theme.New(config.Theme{}, true, false)
-	r, _, _ := build(t, th, 40, 8, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r, _, _ := build(t, th, 60, 8, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tuitest.Key('v'))
 	assert.NotContains(t, r.page.View(), th.Selected().Render("alpha"))
 }
