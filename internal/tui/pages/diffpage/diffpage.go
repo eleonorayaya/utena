@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/filetree"
 	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/highlight"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -30,7 +31,8 @@ type Page struct {
 	diff    *diff.Store
 	theme   *theme.Theme
 	id      string
-	width   int
+	total   int // the width of the page
+	width   int // the width of the rows: the page, less the pane of the tree when it shows
 	height  int
 	sel     int // the selected file, counted over the files of all repos
 	scroll  scroll.Model
@@ -44,11 +46,22 @@ type Page struct {
 	side    int      // the side of the side-by-side rows the cursor is on: 0 old on the left, 1 new on the right
 	bracket rune     // "[" or "]" typed and waiting for its f or c, else 0
 	parent  string   // the goal of the item, when the page was opened from its task
+
+	tree        filetree.Model
+	treeToggled bool // t was pressed: the tree is closed where it opens by default and open where it does not
+	treeKeys    bool // the tree has the keys j, k and enter; enter opens the file under its cursor and gives them back
 }
+
+const (
+	// treePaneWidth is the page width from which the tree is a pane beside the rows, open by default. The page is
+	// that wide only in fullscreen. Below it the tree is a list over the rows, opened by t. treeWidth is the pane.
+	treePaneWidth = 160
+	treeWidth     = 40
+)
 
 // New is the page of the diff of the item with this ID; it reads d and draws with t.
 func New(id string, d *diff.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New(), side: 1}
+	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New(), side: 1, tree: filetree.New()}
 }
 
 // WithParent gives the page the goal of its item, which u and g p open.
@@ -68,7 +81,10 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.sbs() {
 		k = append(k, p.keys.Left, p.keys.Right)
 	}
-	k = append(k, p.keys.Back)
+	k = append(k, p.keys.Tree, p.keys.Back)
+	if p.treeKeys {
+		k = append(append(p.tree.Keys(), p.keys.Open), p.keys.Tree, p.keys.Back)
+	}
 	if p.parent != "" {
 		k = append([]key.Binding{p.keys.Goal}, k...)
 	}
@@ -93,11 +109,15 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		p.width, p.height = msg.Width, msg.Height
+		if wasPane := p.pane(); p.total != 0 && wasPane != (msg.Width >= treePaneWidth) {
+			p.treeToggled = false // t at the other width does not carry over: the default of this width applies
+		}
+		p.total, p.height = msg.Width, msg.Height
 		p.fill()
 		return p, nil
 	case diff.Fetched:
 		p.sel = min(p.sel, max(len(p.files())-1, 0))
+		p.tree = p.tree.SetRepos(treeRepos(p.diff.Of(p.id).Repos))
 		p.fill()
 		return p, nil
 	case tea.KeyPressMsg:
@@ -111,7 +131,16 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.bracket = rune(s[0])
 			return p, nil
 		}
+		if p.treeKeys {
+			return p.treeKey(msg)
+		}
 		switch {
+		case key.Matches(msg, p.keys.Tree):
+			p.toggleTree()
+		case key.Matches(msg, p.keys.Open) && p.treeShown() && p.pane():
+			p.treeKeys = true
+		case key.Matches(msg, p.keys.Back) && p.treeShown() && !p.pane():
+			p.toggleTree()
 		case key.Matches(msg, p.keys.Back):
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Retry):
@@ -141,6 +170,76 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
+// treeKey gives a key to the tree: enter opens the file under its cursor.
+func (p *Page) treeKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
+	switch {
+	case key.Matches(msg, p.keys.Tree), key.Matches(msg, p.keys.Back) && !p.pane():
+		p.toggleTree()
+	case key.Matches(msg, p.keys.Back):
+		p.treeKeys = false
+	case key.Matches(msg, p.keys.Open):
+		if pos, ok := p.tree.Selected(); ok {
+			p.sel = p.index(pos)
+		}
+		p.treeKeys = false
+		p.treeToggled = p.treeToggled && p.pane()
+		p.fill()
+	default:
+		p.tree, _ = p.tree.Update(msg)
+	}
+	return p, nil
+}
+
+// index is the place in files of the file at pos.
+func (p *Page) index(pos filetree.Pos) int {
+	n := 0
+	for _, r := range p.diff.Of(p.id).Repos[:pos.Repo] {
+		n += len(r.Files)
+	}
+	return n + pos.File
+}
+
+// treePos is the selected file as a place in the tree.
+func (p *Page) treePos() (filetree.Pos, bool) {
+	n := p.sel
+	for i, r := range p.diff.Of(p.id).Repos {
+		if n < len(r.Files) {
+			return filetree.Pos{Repo: i, File: n}, true
+		}
+		n -= len(r.Files)
+	}
+	return filetree.Pos{}, false
+}
+
+// pane is whether the tree is a pane beside the rows where it shows.
+func (p *Page) pane() bool { return p.total >= treePaneWidth }
+
+// treeShown is whether the tree shows: a pane is open until t closes it, the list over the rows is closed until t.
+func (p *Page) treeShown() bool { return p.pane() != p.treeToggled }
+
+// toggleTree opens or closes the tree, keeping the cursor on its line. The list over the rows takes the keys when
+// it opens; the pane leaves them with the rows.
+func (p *Page) toggleTree() {
+	p.treeToggled = !p.treeToggled
+	p.treeKeys = p.treeShown() && !p.pane()
+	cur := p.cur
+	p.fill()
+	p.cur = min(cur, max(len(p.lines)-1, 0))
+}
+
+// treeRepos are the repos and files for the tree.
+func treeRepos(repos []diff.Repo) []filetree.Repo {
+	out := make([]filetree.Repo, len(repos))
+	for i, r := range repos {
+		out[i].Name = r.Name
+		for _, f := range r.Files {
+			a, d := f.Counts()
+			out[i].Files = append(out[i].Files, filetree.File{Path: f.Path, Added: a, Removed: d})
+		}
+	}
+	return out
+}
+
 // chord runs "]f", "[f", "]c" or "[c" (b, then k) and reports whether k completed one.
 func (p *Page) chord(b rune, k string) bool {
 	d := 1
@@ -165,7 +264,7 @@ func (p *Page) step(n int) { p.cur = min(max(p.cur+n, 0), max(len(p.lines)-1, 0)
 // panel, which is narrower than this except on a terminal over about 270 columns.
 const sbsWidth = 120
 
-func (p *Page) sbs() bool { return p.width >= sbsWidth }
+func (p *Page) sbs() bool { return p.total >= sbsWidth }
 
 // switchSide puts the cursor on side s, at the line of that side nearest the row it is on.
 func (p *Page) switchSide(s int) {
@@ -237,10 +336,24 @@ func (p *Page) move(d int) {
 // fill sizes the scrolling area for what is above it and puts the selected file's hunks into it, the cursor on the
 // first line.
 func (p *Page) fill() {
+	p.width = p.total
+	if p.treeShown() && p.pane() {
+		p.width = p.total - treeWidth - 1
+	}
+	p.treeKeys = p.treeShown() && (p.treeKeys || !p.pane())
 	p.laid = p.rows()
 	p.drawn = make([]string, len(p.laid))
 	p.cur = 0
-	p.scroll.Update(tea.WindowSizeMsg{Width: p.width, Height: p.height - len(p.top())})
+	h := p.height - len(p.top())
+	p.scroll.Update(tea.WindowSizeMsg{Width: p.width, Height: h})
+	w := p.total
+	if p.pane() {
+		w = treeWidth
+	}
+	p.tree, _ = p.tree.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	if pos, ok := p.treePos(); ok {
+		p.tree = p.tree.Select(pos)
+	}
 	p.scroll.Follow()
 }
 
@@ -253,25 +366,29 @@ func (p *Page) top() []string {
 	var out []string
 	switch {
 	case e.Err != nil:
-		out = append(out, t.Fg(theme.RoleError).Render(layout.Fit("Diff failed (r to retry): "+e.Err.Error(), p.width)))
+		out = append(out, t.Fg(theme.RoleError).Render(layout.Fit("Diff failed (r to retry): "+e.Err.Error(), p.total)))
 	case !e.Loaded:
 		out = append(out, muted.Render("Loading…"))
 	case len(e.Repos) == 0:
-		out = append(out, muted.Render(layout.Fit("No diff yet: the agent attaches it when it marks the task done.", p.width)))
+		out = append(out, muted.Render(layout.Fit("No diff yet: the agent attaches it when it marks the task done.", p.total)))
 	}
 	if len(e.Repos) == 0 {
 		return out
 	}
-	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(title(p.id, e.Repos), p.width)))
+	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(title(p.id, e.Repos), p.total)))
 	for _, r := range e.Repos {
-		out = append(out, layout.Fit(repoLine(t, r), p.width))
+		out = append(out, layout.Fit(repoLine(t, r), p.total))
 	}
 	files := p.files()
 	if p.sel >= len(files) {
 		return out
 	}
 	f := files[p.sel].file
-	return append(out, layout.Spread(t.Bold(theme.RoleTextStrong).Render(f.Path)+" "+counts(t, f), muted.Render(fmt.Sprintf("%d of %d", p.sel+1, len(files))), p.width))
+	of := muted.Render(fmt.Sprintf("%d of %d", p.sel+1, len(files)))
+	if p.treeShown() && p.pane() {
+		of = ""
+	}
+	return append(out, layout.Spread(t.Bold(theme.RoleTextStrong).Render(f.Path)+" "+counts(t, f), of, p.total))
 }
 
 // title names the item and the newest diff of its repos, and when that was captured.
@@ -600,5 +717,11 @@ func (p *Page) layout() {
 
 // View is the summary, the file header and the rows in view as Update drew them; it changes nothing.
 func (p *Page) View() string {
+	switch {
+	case p.treeShown() && p.pane():
+		return strings.Join(append(p.top(), layout.SideBySide(p.tree.View(p.theme), p.scroll.View(), treeWidth, p.width, p.theme.Fg(theme.RoleTextFaint).Render("│"))), "\n")
+	case p.treeShown():
+		return strings.Join(append(p.top(), p.tree.View(p.theme)), "\n")
+	}
 	return strings.Join(append(p.top(), p.scroll.View()), "\n")
 }

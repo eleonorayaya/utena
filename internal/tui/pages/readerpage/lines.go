@@ -56,6 +56,17 @@ func (p *Page) resolved() (done, all int) {
 	return done, all
 }
 
+// open counts the threads of the version that are not resolved; an unsent draft is one.
+func (p *Page) open() int {
+	n := 0
+	for _, c := range p.threads() {
+		if c.Resolved == nil {
+			n++
+		}
+	}
+	return n
+}
+
 // previous is the version before the one on the page, if there is one.
 func (p *Page) previous() (int, bool) {
 	v := p.versions()
@@ -402,7 +413,7 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		if p.anchor != 0 {
 			p.anchor = 0
 		} else {
-			p.lineMode = false
+			p.lineMode, p.chosen = false, true
 		}
 	case key.Matches(msg, p.keys.Down):
 		p.cur = min(p.cur+1, len(src)+len(p.loose(len(src))))

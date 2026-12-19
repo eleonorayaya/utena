@@ -131,6 +131,8 @@ func (p *Page) Keys() keymap.KeyMap {
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open}
 	if p.onFold() {
 		k[2] = p.keys.Expand
+	} else if p.onOpenRun() {
+		k[2] = p.keys.Fold
 	}
 	if p.awaitingMe() {
 		k = append(k, p.keys.Approve, p.keys.SendBack)
@@ -202,6 +204,16 @@ func (p *Page) onFold() bool {
 	return hi > lo
 }
 
+// onOpenRun reports whether the cursor is on the first task of a run of closed tasks that is expanded.
+func (p *Page) onOpenRun() bool {
+	_, tasks, _ := p.goal()
+	if len(tasks) == 0 {
+		return false
+	}
+	id := tasks[p.cursor(tasks)].ID
+	return p.open[id] && slices.ContainsFunc(graph.Folds(tasks, nil), func(run []string) bool { return run[0] == id })
+}
+
 // canStartAgent is true for an open goal that is not assigned.
 func (p *Page) canStartAgent() bool {
 	g, _, ok := p.goal()
@@ -260,6 +272,11 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		return p, p.listArtifacts()
 	case artifacts.Listed:
 		return p, p.readDiffs(msg.Item)
+	case common.BackMsg: // back from one of the tasks: its card is the selected one
+		if _, tasks, _ := p.goal(); slices.ContainsFunc(tasks, func(t api.WorkItem) bool { return t.ID == msg.ID }) {
+			p.sel = msg.ID
+			p.scroll.Follow()
+		}
 	case work.Created:
 		p.sel = msg.ID
 		p.scroll.Follow()
@@ -347,6 +364,8 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.sel = tasks[j].ID
 		case key.Matches(msg, p.keys.Open) && hi > lo:
 			p.open[tasks[lo].ID] = true // the fold shows its tasks; the cursor stays on the first
+		case key.Matches(msg, p.keys.Open) && p.onOpenRun():
+			delete(p.open, tasks[i].ID) // the run folds again, the cursor stays on its first task
 		case key.Matches(msg, p.keys.Open):
 			id := tasks[i].ID
 			return p, func() tea.Msg { return common.OpenMsg{Route: "task", ID: id} }

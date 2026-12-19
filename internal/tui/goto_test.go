@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/store"
@@ -44,6 +45,21 @@ func TestGoToGOpensTheGoalsPage(t *testing.T) {
 	drain(m, send(m, "g"))
 	assert.Equal(t, "Goals ", m.page().Title())
 	assert.Len(t, m.pages, 2)
+}
+
+func TestAPageOpenedByGoToIsSizedAtOnce(t *testing.T) {
+	m := goToModel(&titled{title: "Task t1", parent: "g1"})
+	send(m, "g")
+	drain(m, send(m, "g"))
+	goals, ok := m.page().(*titled)
+	require.True(t, ok)
+	assert.NotZero(t, goals.size.Width)
+	assert.NotZero(t, goals.size.Height)
+	send(m, "g")
+	drain(m, send(m, "p"))
+	goal, ok := m.page().(*titled)
+	require.True(t, ok)
+	assert.Equal(t, goals.size, goal.size)
 }
 
 func TestGoToPOpensTheParentOfWhatIsShown(t *testing.T) {

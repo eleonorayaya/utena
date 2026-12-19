@@ -192,7 +192,7 @@ func TestTheKeyBarListsLineFileHunkAndScrollKeys(t *testing.T) {
 	for _, b := range f.page.Keys().ShortHelp() {
 		got = append(got, b.Help().Key+" "+b.Help().Desc)
 	}
-	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "esc back"}, got)
+	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "t files", "esc back"}, got)
 }
 
 func TestTheSummaryNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
@@ -497,4 +497,80 @@ func TestUOpensTheGoalOnlyWhenOpenedFromATask(t *testing.T) {
 	require.NotNil(t, cmd)
 	assert.Equal(t, common.OpenMsg{Route: "goal", ID: "g1"}, cmd())
 	assert.Equal(t, "g1", page.ParentID())
+}
+
+func TestTOpensTheTreeOverThePageBelow160AndEnterOpensTheFileUnderItsCursor(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	assert.NotContains(t, f.text(), "−", "the tree starts closed")
+	f.send(key("t"))
+	got := f.text()
+	assert.Contains(t, got, "a.go")
+	assert.Contains(t, got, "b.go")
+	assert.NotContains(t, got, "keep")
+	f.send(key("j"))
+	f.send(key("enter"))
+	got = f.text()
+	assert.Contains(t, got, "b.go +29 -1")
+	assert.Contains(t, got, "2 of 2")
+	assert.NotContains(t, got, "−", "enter closes the list")
+}
+
+func TestTClosesTheListOverThePage(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(key("t"))
+	f.send(key("t"))
+	got := f.text()
+	assert.Contains(t, got, "keep")
+	assert.Contains(t, got, "1 of 2")
+}
+
+func TestFrom160ColumnsTheTreeIsAPaneBesideTheRowsOpenByDefault(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
+	got := f.text()
+	assert.Contains(t, got, "+29 −1", "the tree shows the counts of b.go")
+	assert.Contains(t, got, "keep")
+	assert.NotContains(t, got, "1 of 2")
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "old line", "j still moves the rows")
+	f.send(key("enter"))
+	f.send(key("j"))
+	f.send(key("enter"))
+	got = f.text()
+	assert.Contains(t, got, "b.go +29 -1", "enter then j enter opens b.go from the tree")
+	assert.Contains(t, got, "+29 −1", "the pane stays open")
+	f.send(key("t"))
+	got = f.text()
+	assert.NotContains(t, got, "−")
+	assert.Contains(t, got, "2 of 2")
+	f.send(key("t"))
+	assert.Contains(t, f.text(), "+29 −1")
+}
+
+func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 159, Height: 12})
+	assert.NotContains(t, f.text(), "−")
+}
+
+func TestEscInThePaneHandsTheKeysBackToTheRowsAndTheTreeStaysOpen(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
+	f.send(key("enter"))
+	f.send(key("esc"))
+	f.send(key("j"))
+	got := f.text()
+	assert.Contains(t, got, "old line", "j moves the rows")
+	assert.Contains(t, got, "+29 −1", "the pane stays open")
+	assert.Empty(t, f.sent, "esc did not leave the page")
+}
+
+func TestResizingPast160AppliesTheDefaultOfTheNewWidth(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(key("t"))
+	f.send(tea.WindowSizeMsg{Width: 170, Height: 12})
+	assert.Contains(t, f.text(), "+29 −1", "the pane is open by default")
+	f.send(key("t"))
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 12})
+	assert.NotContains(t, f.text(), "−", "the list is closed by default")
 }

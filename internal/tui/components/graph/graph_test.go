@@ -962,3 +962,31 @@ func TestAGoalShapedLikeUt7StaysWithinAQuarterOfTheWidth(t *testing.T) {
 	assert.LessOrEqual(t, railWidth(got), 120/8)
 	assert.LessOrEqual(t, railWidth(got), 7, "six roots wait at once, and the line of done00 to Goal done runs beside them")
 }
+
+func TestCompactIsOneLinePerTaskThenGoalDoneWithTheSelectedTaskMarked(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "closed"), task("b", "in_progress", "a"), task("c", "open", "b")})
+	got := lines(ansi.Strip(graph.Compact(tuitest.PlainTheme(), tasks, "b", 40)))
+	require.Len(t, got, 4, got)
+	assert.Contains(t, got[0], "✓")
+	assert.Contains(t, got[0], "Task a")
+	assert.True(t, strings.HasPrefix(got[1], "▍"), got[1])
+	assert.Contains(t, got[1], "●")
+	assert.Contains(t, got[1], "Task b")
+	assert.Contains(t, got[2], "Task c")
+	assert.Contains(t, got[3], "◇")
+	assert.Contains(t, got[3], "Goal done")
+}
+
+func TestCompactDrawsABranchAndItsJoinOnADiamond(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "closed"), task("b", "open", "a"), task("c", "open", "a"), task("d", "open", "b", "c")})
+	got := ansi.Strip(graph.Compact(tuitest.PlainTheme(), tasks, "d", 40))
+	for _, id := range []string{"a", "b", "c", "d"} {
+		assert.Contains(t, got, "Task "+id)
+	}
+	assert.Less(t, len(lines(got)), len(lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "d", 40, never, nil, nil)))), "shorter than the goal page's cards")
+	assert.Equal(t, got, ansi.Strip(graph.Compact(tuitest.PlainTheme(), tasks, "d", 40)))
+}
+
+func TestCompactOfNoTasksIsEmpty(t *testing.T) {
+	assert.Empty(t, graph.Compact(tuitest.PlainTheme(), nil, "", 40))
+}
