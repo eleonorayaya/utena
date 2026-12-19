@@ -506,7 +506,7 @@ func TestInThePanelTheRowsAreUnifiedAndTheTreeIsClosedAtAnyWidth(t *testing.T) {
 func TestFullscreenAt200ColumnsIsSideBySideWithTheTreeOpenAndLeavingFullscreenGoesBack(t *testing.T) {
 	f := wide(t, 200)
 	got := f.text()
-	assert.Regexp(t, "(?m)│ +2 -old line +│", got)
+	assert.Regexp(t, "(?m)│ +2 -old line +  +2 \\+new line", got)
 	assert.Contains(t, got, "+29 −1", "the tree pane is open")
 	f.send(common.FullscreenMsg{On: false})
 	got = f.text()
@@ -525,6 +525,39 @@ func TestTheEmptySideOfAnUnpairedRowIsOnTheRecessBackgroundWithNoGlyph(t *testin
 	assert.NotContains(t, view, "╱")
 }
 
+func TestSideBySideHalvesHaveNoRuleBetweenThem(t *testing.T) {
+	assert.NotContains(t, wide(t, 120).text(), "│")
+}
+
+func TestTheHalvesLineUpAtOddAndEvenWidthsWithA3CellGap(t *testing.T) {
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-" + strings.Repeat("x", 400) + "\n+" + strings.Repeat("y", 400) + "\n"
+	for _, width := range []int{120, 121, 122, 160, 161} {
+		f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+		f.send(common.FullscreenMsg{On: true})
+		f.send(tea.WindowSizeMsg{Width: width, Height: 30})
+		var rows [][]rune
+		for _, l := range strings.Split(f.text(), "\n") {
+			if strings.Contains(l, "xx") {
+				rows = append(rows, []rune(l))
+			}
+		}
+		require.Greater(t, len(rows), 2, "width %d", width)
+		first := slices.Index(rows[0], 'y')
+		for _, r := range rows {
+			assert.Equal(t, first, slices.Index(r, 'y'), "the right side starts in the same cell on every row at width %d", width)
+		}
+		lastX := -1
+		for i, c := range rows[0] {
+			if c == 'x' {
+				lastX = i
+			}
+		}
+		right := slices.Index(rows[0], '▸')
+		require.Positive(t, right)
+		assert.Equal(t, 2, right-lastX-1, "the left code ends 2 cells before the right cursor cell, a 3-cell gap to the right gutter at width %d", width)
+	}
+}
+
 func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T) {
 	got := wide(t, 120).text()
 	var row string
@@ -534,8 +567,8 @@ func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T)
 		}
 	}
 	require.NotEmpty(t, row)
-	assert.Regexp(t, "^ +2 -old line +│ +2 \\+new line", row)
-	assert.Regexp(t, "(?m)^ +1  keep +│▸ +1  keep", got)
+	assert.Regexp(t, "^ +2 -old line +  +2 \\+new line", row)
+	assert.Regexp(t, "(?m)^ +1  keep +▸ +1  keep", got)
 }
 
 func TestUnder120ColumnsTheRowsAreUnified(t *testing.T) {
@@ -548,15 +581,15 @@ func TestUnder120ColumnsTheRowsAreUnified(t *testing.T) {
 func TestHAndLSwitchTheSideAndJAndKMoveOverThatSidesLines(t *testing.T) {
 	f := wide(t, 120)
 	f.send(tuitest.Key('j'))
-	assert.Regexp(t, "(?m)^ +2 -old line +│▸ +2 \\+new line", f.text(), "the cursor starts on the new side")
+	assert.Regexp(t, "(?m)^ +2 -old line +▸ +2 \\+new line", f.text(), "the cursor starts on the new side")
 	f.send(tuitest.Key('h'))
 	assert.Regexp(t, "(?m)^▸ +2 -old line", f.text())
 	f.send(tuitest.Key('j'))
 	assert.Regexp(t, "(?m)^▸ +2 -old line", f.text(), "the old side has no line after the removed one")
 	f.send(tuitest.Key('l'))
-	assert.Regexp(t, "(?m)│▸ +2 \\+new line", f.text())
+	assert.Regexp(t, "(?m) ▸ +2 \\+new line", f.text())
 	f.send(tuitest.Key('k'))
-	assert.Regexp(t, "(?m)│▸ +1  keep", f.text())
+	assert.Regexp(t, "(?m) ▸ +1  keep", f.text())
 	assert.Equal(t, 1, strings.Count(f.text(), "▸"))
 }
 
@@ -580,7 +613,7 @@ func TestBracketCSkipsAHunkWithNoLineOnTheCursorsSide(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 16})
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('c'))
-	assert.Regexp(t, "(?m)│▸ +1  keep", f.text(), "the new side has no line in the second hunk, so the cursor stays")
+	assert.Regexp(t, "(?m) ▸ +1  keep", f.text(), "the new side has no line in the second hunk, so the cursor stays")
 	f.send(tuitest.Key('h'))
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('c'))
@@ -600,7 +633,7 @@ func TestSideBySideShowsNoHunkRangeAndOneGapRowAcrossBothHalves(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(got, "⋯ 39 unchanged lines"))
 	for _, l := range strings.Split(got, "\n") {
 		if strings.Contains(l, "unchanged") || strings.Contains(l, "func ") {
-			assert.NotContains(t, l, "│", "a separator is one row across both halves")
+			assert.NotContains(t, l, "│")
 		}
 	}
 }
@@ -706,7 +739,7 @@ func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 159, Height: 12})
 	got := f.text()
 	assert.NotContains(t, got, "+29 −1", "the tree is closed")
-	assert.Regexp(t, "(?m)^ +2 -old line +│", got, "still side by side")
+	assert.Regexp(t, "(?m)^ +2 -old line +  +2 \\+new line", got, "still side by side")
 }
 
 func TestEscInThePaneHandsTheKeysBackToTheRowsAndTheTreeStaysOpen(t *testing.T) {

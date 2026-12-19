@@ -680,9 +680,9 @@ func (p *Page) separator(hs []diff.Hunk, i int) []drow {
 	return out
 }
 
-// codeWidth is the cells of code on a side: the rows of a side leave a cell for the cursor and one between the
-// sides, and SideBySide is given the width less the two that its numbers and signs do not count.
-func (p *Page) codeWidth() int { return max((p.width-3)/2-numWidth-2, 1) }
+// codeWidth is the cells of code on a side: the rows of a side leave a cell for the cursor and two between the
+// sides (with the next side's cursor cell, the 3-cell gap), and SideBySide is given the width less the two that its numbers and signs do not count.
+func (p *Page) codeWidth() int { return max((p.width-4)/2-numWidth-2, 1) }
 
 // sideWidth is the cells of a side: the cursor, the number, a space, the sign and the code.
 func (p *Page) sideWidth() int { return p.codeWidth() + numWidth + 3 }
@@ -716,7 +716,7 @@ func sideRow(c Cell, i int) drow {
 // sideRows lays the rows of SideBySide out as rows of the viewport: a row of code is its left side with the right
 // side as its pair, as many screen rows as the taller side wraps to. The cursor moves over the lines of its side.
 func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shut func()) []drow {
-	rows := SideBySide(f.Hunks, p.width-2)
+	rows := SideBySide(f.Hunks, p.width-3)
 	var has [2]bool
 	for _, r := range rows {
 		has[0], has[1] = has[0] || !r.Left.Blank(), has[1] || !r.Right.Blank()
@@ -751,14 +751,14 @@ func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shu
 }
 
 // draw is row i drawn: a line of code on its band, its number and sign on the gutter, with the highlighting over the tint. A side-by-side row is its
-// two sides with a faint "│" between, the cursor on the side it is on.
+// two sides with a gap between, the cursor on the side it is on.
 func (p *Page) draw(r drow, cursor bool) string {
 	if r.pair == nil {
 		return p.drawSide(r, cursor, p.width)
 	}
 	w := p.sideWidth()
 	left, right := p.drawSide(r, cursor && p.side == 0, w), p.drawSide(*r.pair, cursor && p.side == 1, w)
-	return left + strings.Repeat(" ", max(w-ansi.StringWidth(left), 0)) + p.theme.Fg(theme.RoleTextFaint).Render("│") + right
+	return left + strings.Repeat(" ", max(w-ansi.StringWidth(left), 0)+2) + right
 }
 
 // drawSide is a line of code in w cells, or a header or message as it is.
