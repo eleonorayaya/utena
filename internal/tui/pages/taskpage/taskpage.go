@@ -440,9 +440,12 @@ func (p *Page) approval(task api.WorkItem) string {
 	if p.form != nil { // a and s type into the field
 		return strings.Join(out, "\n")
 	}
-	row := t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+p.keys.Approve.Help().Key+"  Approve ") +
-		t.Fg(theme.RoleTextSecondary).Render("   "+p.keys.SendBack.Help().Key+"  Send back")
-	return strings.Join(append(out, "", layout.Fit(row, p.width)), "\n")
+	approve := t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" " + p.keys.Approve.Help().Key + "  Approve ")
+	sendBack := t.Fg(theme.RoleTextSecondary).Render(" " + p.keys.SendBack.Help().Key + "  Send back")
+	if layout.Narrow(p.width) { // the phone stacks the two actions
+		return strings.Join(append(out, "", approve, sendBack), "\n")
+	}
+	return strings.Join(append(out, "", layout.Fit(approve+"  "+sendBack, p.width)), "\n")
 }
 
 func attachmentInfo(a api.Artifact) string {
