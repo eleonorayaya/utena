@@ -56,7 +56,7 @@ func TestThePaneIsGoalsThenAgentsInOrderWithTheMarkAtTheRight(t *testing.T) {
 	for _, row := range strings.Split(ansi.Strip(h.Frame()), "\n") {
 		got = append(got, strings.TrimRight(strings.TrimSuffix(row, "│ "), " "))
 	}
-	assert.Equal(t, []string{"Goals", "", "▍ Build the pane", "  Waiting goal", "  All tasks closed                ◆", "", "", "Agents", "", "  ⠋ a.impl", "  ! a.rev", ""}, got)
+	assert.Equal(t, []string{"Goals", "", "  Build the pane", "  Waiting goal", "  All tasks closed                ◆", "", "", "Agents", "", "  ⠋ a.impl", "  ! a.rev", ""}, got)
 }
 
 func TestThePaneUsesTheRolesOfItsParts(t *testing.T) {
@@ -66,8 +66,7 @@ func TestThePaneUsesTheRolesOfItsParts(t *testing.T) {
 	f := h.Frame()
 	tuitest.RequireFg(t, th, f, theme.RoleTextMuted, "Goals")
 	tuitest.RequireFg(t, th, f, theme.RoleTextMuted, "Agents")
-	tuitest.RequireFg(t, th, f, theme.RoleBrand, "▍")
-	tuitest.RequireBold(t, th, f, theme.RoleTextStrong, "Build the pane")
+	tuitest.RequireFg(t, th, f, theme.RoleTextSecondary, "Build the pane")
 	tuitest.RequireFg(t, th, f, theme.RoleTextSecondary, "Waiting goal")
 	tuitest.RequireFg(t, th, f, theme.RoleTextFaint, "Paused goal")
 	tuitest.RequireFg(t, th, f, theme.RoleNeeds, "◆")
@@ -80,7 +79,7 @@ func TestItListsOpenGoalsAndAgentsWithTheirStates(t *testing.T) {
 	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), goals, list, pane.Goals), pane.Width, 14).(*tuitest.Host)
 	require.True(t, ok)
 	out := ansi.Strip(h.Frame())
-	for _, want := range []string{"▍ Build the pane", "  Waiting goal", "All tasks closed", "  Paused goal", "· a.lead", "⠋ a.impl", "! a.rev"} {
+	for _, want := range []string{"  Build the pane", "  Waiting goal", "All tasks closed", "  Paused goal", "· a.lead", "⠋ a.impl", "! a.rev"} {
 		assert.Contains(t, out, want)
 	}
 	assert.Regexp(t, "All tasks closed +◆", out)
