@@ -1,6 +1,8 @@
 package diffpage
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -13,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/inlinecomment"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/commentdlg"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -50,9 +53,74 @@ func (p *Page) draftAtCursor() (api.Comment, bool) {
 	return got, ok
 }
 
+// drafts counts the drafts on the versions of every repo's diff.
+func (p *Page) drafts() int {
+	n := 0
+	for _, r := range p.diff.Of(p.id).Repos {
+		for _, c := range p.threadsOf(r) {
+			if !c.Sent {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// review asks the frame to show the dialog that sends the drafts on the item as one review.
+func (p *Page) review() tea.Cmd {
+	o := commentdlg.Send(p.theme, p.id, p.reason())
+	return func() tea.Msg { return common.ShowMsg{Overlay: o} }
+}
+
+// reason is the text the review dialog starts its reason with: each draft, in the order of the diff, as the file and
+// the lines it is on ("path:12", "path:12-14", "(old)" after the number for a removed line) and its text.
+func (p *Page) reason() string {
+	var out []string
+	for _, r := range p.diff.Of(p.id).Repos {
+		at := map[int]diff.Line{}
+		path := map[int]string{}
+		for _, f := range r.Files {
+			for _, h := range f.Hunks {
+				for _, l := range h.Lines {
+					at[l.At], path[l.At] = l, f.Path
+				}
+			}
+		}
+		drafts := slices.DeleteFunc(slices.Clone(p.threadsOf(r)), func(c api.Comment) bool { return c.Sent })
+		slices.SortStableFunc(drafts, func(a, b api.Comment) int { return a.LineFrom - b.LineFrom })
+		for _, c := range drafts {
+			from, to, placed := c.LinesIn(r.Version)
+			if !placed {
+				continue
+			}
+			first, ok := at[from]
+			if !ok {
+				continue
+			}
+			where := path[from] + ":" + lineNo(first)
+			if last, ok := at[to]; ok && to != from && path[to] == path[from] {
+				where += "-" + lineNo(last)
+			}
+			out = append(out, where+" "+strings.TrimSpace(c.Body))
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// lineNo is the number of a line in the new file, or in the old one marked "(old)" when it was removed.
+func lineNo(l diff.Line) string {
+	if l.New > 0 {
+		return strconv.Itoa(l.New)
+	}
+	return strconv.Itoa(l.Old) + " (old)"
+}
+
 // commentKey runs c, v, e and d on the cursor's line; it reports whether the key was one of them.
 func (p *Page) commentKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	files := p.files()
+	if p.cmts != nil && key.Matches(msg, p.keys.Review) {
+		return p.review(), true
+	}
 	if p.cmts == nil || p.sel >= len(files) || len(p.lines) == 0 {
 		return nil, false
 	}

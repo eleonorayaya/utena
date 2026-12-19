@@ -1,15 +1,19 @@
 package diffpage_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/inlinecomment"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
 func press(f *frame, keys ...string) {
@@ -99,4 +103,45 @@ func TestEOnALineWithNoDraftDoesNothing(t *testing.T) {
 	f, _ := openThreads(t, 100)
 	press(f, "e")
 	assert.NotContains(t, f.text(), "╭")
+}
+
+func bar(f *frame) string {
+	var s []string
+	for _, b := range f.page.Keys().ShortHelp() {
+		s = append(s, b.Help().Key+" "+b.Help().Desc)
+	}
+	return strings.Join(s, " | ")
+}
+
+func TestRShowsTheSendDialogAndTheKeyBarCountsDrafts(t *testing.T) {
+	f, _ := openThreads(t, 100)
+	assert.Contains(t, bar(f), "R send review (1)")
+	press(f, "R")
+	require.NotEmpty(t, f.sent)
+	show, ok := f.sent[len(f.sent)-1].(common.ShowMsg)
+	require.True(t, ok, "%T", f.sent[len(f.sent)-1])
+	view := ansi.Strip(show.Overlay.View(tuitest.PlainTheme()))
+	assert.Contains(t, view, "Send review on t1")
+	assert.Contains(t, view, "a.go:3 needs a test", "the reason starts with the draft as file:line and text")
+}
+
+func TestTheDraftsClearAfterTheReviewIsSentAndStayWhenItFails(t *testing.T) {
+	f, fc := openThreads(t, 100)
+	fc.Fail = errors.New("boom")
+	var cmd tea.Cmd
+	*f.c, cmd = f.c.Send("t1", "", false)
+	sent := cmd().(comments.Sent)
+	require.Error(t, sent.Err)
+	*f.c, cmd = f.c.Update(sent)
+	f.run(cmd)
+	assert.Contains(t, bar(f), "send review (1)", "a failed send keeps the drafts")
+
+	fc.Fail = nil
+	*f.c, cmd = f.c.Send("t1", "", false)
+	sent = cmd().(comments.Sent)
+	require.NoError(t, sent.Err)
+	*f.c, cmd = f.c.Update(sent)
+	f.run(cmd)
+	assert.NotContains(t, bar(f), "send review")
+	assert.NotContains(t, f.text(), "draft · not sent")
 }
