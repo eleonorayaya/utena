@@ -2,6 +2,9 @@ package pane_test
 
 import (
 	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -184,4 +187,87 @@ func TestBeforeTheFirstReadTheAgentsAreLoadingNotNone(t *testing.T) {
 	failed, _ := fresh.Update(agents.Listed{Err: errors.New("down")})
 	assert.Contains(t, view(failed), "could not read agents")
 	assert.NotContains(t, view(failed), "loading")
+}
+
+func shortView(t *testing.T, h, g, n, focus int) string {
+	t.Helper()
+	var gs []api.WorkItem
+	var as []agents.Agent
+	for i := range g {
+		gs = append(gs, api.WorkItem{ID: fmt.Sprint("g", i), Type: "goal", Status: "open", Title: fmt.Sprint("item", i)})
+	}
+	for i := range n {
+		as = append(as, agents.Agent{Workspace: "ws-a", Name: fmt.Sprint("n", i), State: "idle"})
+	}
+	m, _ := pane.Model{}.Update(tea.WindowSizeMsg{Width: pane.Width, Height: h})
+	if focus >= 0 {
+		m = m.Focus()
+	}
+	w, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: gs}})
+	a, _ := agents.New(nil).Update(agents.Listed{Agents: as})
+	for range focus {
+		m, _, _ = m.Press(tea.KeyPressMsg{Code: 'j', Text: "j"}, pane.DefaultKeys(), a)
+	}
+	var rows []string
+	for _, r := range strings.Split(ansi.Strip(m.View(tuitest.PlainTheme(), w, a)), "\n") {
+		rows = append(rows, strings.TrimRight(strings.TrimSuffix(r, "│ "), " "))
+	}
+	return strings.Join(rows, "\n")
+}
+
+func TestRowsAreNeverHiddenWithoutACount(t *testing.T) {
+	more := regexp.MustCompile(`^  \+(\d+) more$`)
+	total := regexp.MustCompile(`^(?:Goals|Agents) \((\d+)\)$`)
+	for _, h := range []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 40} {
+		for _, g := range []int{0, 1, 3, 8} {
+			for _, n := range []int{0, 1, 3, 8} {
+				name := fmt.Sprintf("height %d, %d goals, %d agents", h, g, n)
+				rows := strings.Split(shortView(t, h, g, n, -1), "\n")
+				require.Len(t, rows, h, name)
+				shown, counted := map[string]int{}, map[string]int{}
+				section := ""
+				for _, r := range rows {
+					switch {
+					case strings.HasPrefix(r, "Goals"):
+						section = "Goals"
+					case strings.HasPrefix(r, "Agents"):
+						section = "Agents"
+					case strings.Contains(r, "item"), strings.Contains(r, ".n"):
+						shown[section]++
+					}
+					if mm := total.FindStringSubmatch(r); mm != nil {
+						counted[section], _ = strconv.Atoi(mm[1])
+					} else if mm := more.FindStringSubmatch(r); mm != nil {
+						counted[section], _ = strconv.Atoi(mm[1])
+					}
+				}
+				for sec, want := range map[string]int{"Goals": g, "Agents": n} {
+					assert.Equal(t, want, shown[sec]+counted[sec], name+": "+sec+" shown plus counted")
+				}
+			}
+		}
+	}
+}
+
+func TestShortPanesSplitTheHeightByLength(t *testing.T) {
+	cases := []struct {
+		h, g, n int
+		want    []string
+	}{
+		{10, 8, 8, []string{"Goals", "", "▍ item0", "  item1", "  +6 more", "Agents", "", "  · a.n0", "  · a.n1", "  +6 more"}},
+		{10, 1, 8, []string{"Goals", "", "▍ item0", "Agents", "", "  · a.n0", "  · a.n1", "  · a.n2", "  · a.n3", "  +4 more"}},
+		{10, 8, 1, []string{"Goals", "", "▍ item0", "  item1", "  item2", "  item3", "  +4 more", "Agents", "", "  · a.n0"}},
+		{6, 8, 8, []string{"Goals (8)", "Agents", "", "  · a.n0", "  · a.n1", "  +6 more"}},
+		{6, 0, 0, []string{"Goals", "", "  none open", "Agents", "", "  none"}},
+		{12, 1, 1, []string{"Goals", "", "▍ item0", "", "", "Agents", "", "  · a.n0", "", "", "", ""}},
+	}
+	for _, c := range cases {
+		assert.Equal(t, strings.Join(c.want, "\n"), shortView(t, c.h, c.g, c.n, -1), fmt.Sprint(c.h, c.g, c.n))
+	}
+}
+
+func TestACutAgentListKeepsTheCursorRowVisible(t *testing.T) {
+	out := shortView(t, 7, 0, 8, 5)
+	assert.Contains(t, out, "▍ · a.n5")
+	assert.Contains(t, out, "+7 more")
 }
