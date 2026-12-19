@@ -279,13 +279,14 @@ func TestEveryMotionWorksOnWrappedLinesAndOnATextTallerThanTheArea(t *testing.T)
 		{"www", "aaa bbb ccc |ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
 		{"$b", "aaa bbb ccc ddd eee |fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
 		{"eee", "aaa bbb cc|c ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
-		{"j", "aaa bbb ccc ddd eee fff\n|l1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
-		{"jj$", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz ww|w\nl3\nl4\nl5\nl6"},
-		{"jjjjjjj", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\n|l6"},
+		{"j", "aaa bbb |ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jj$", "aaa bbb ccc ddd eee ff|f\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jjj", "aaa bbb ccc ddd eee fff\n|l1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jjjjjjjjjj", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\n|l6"},
 		{"G", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\n|l6"},
 		{"Gkk", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\n|l4\nl5\nl6"},
 		{"Ggg", "|aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
-		{"jjwwWWW", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\n|l3\nl4\nl5\nl6"},
+		{"jjjjjjjw", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\n|l4\nl5\nl6"},
 	} {
 		a := field.NewArea(tuitest.PlainTheme(), field.Options{Initial: text})
 		a.SetWidth(12)
@@ -297,16 +298,24 @@ func TestEveryMotionWorksOnWrappedLinesAndOnATextTallerThanTheArea(t *testing.T)
 	}
 }
 
-func TestJAndKMoveByLogicalLineAcrossAWrappedLine(t *testing.T) {
-	a := field.NewArea(tuitest.PlainTheme(), field.Options{Initial: "aaa bbb ccc ddd eee fff\nnext"})
-	a.SetWidth(12)
+func TestJAndKMoveByDisplayedRowsAndAtEdgeIsTheFirstAndLastRowOfOneLongWrappedLine(t *testing.T) {
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Initial: "aaa bbb ccc ddd eee fff ggg hhh"})
+	a.SetWidth(12) // wraps to rows of "aaa bbb " "ccc ddd " "eee fff " "ggg hhh"
 	a.Focus()
 	a.Update(esc)
-	typed(a, "gg0jiX")
-	assert.Equal(t, "aaa bbb ccc ddd eee fff\nXnext", a.Value())
+	typed(a, "0")
+	assert.True(t, a.AtEdge(false), "the first row")
+	assert.False(t, a.AtEdge(true), "more rows below")
+	typed(a, "j")
+	assert.Equal(t, "aaa bbb |ccc ddd eee fff ggg hhh", cursorAt(t, a, ""), "j goes down one row, in the same line")
 	a.Update(esc)
-	typed(a, "kiY")
-	assert.Equal(t, "Yaaa bbb ccc ddd eee fff\nXnext", a.Value())
+	assert.False(t, a.AtEdge(false))
+	assert.False(t, a.AtEdge(true))
+	typed(a, "jj")
+	assert.True(t, a.AtEdge(true), "the last row")
+	assert.False(t, a.AtEdge(false))
+	typed(a, "k")
+	assert.False(t, a.AtEdge(true), "k goes back up a row")
 }
 
 func TestAtEdgeIsTrueOnTheFirstLineForKAndTheLastForJ(t *testing.T) {

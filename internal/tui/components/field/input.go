@@ -49,6 +49,8 @@ func (f *Input) put(text string, _, col int) {
 	f.in.SetCursor(col)
 }
 
+func (f *Input) moveRow(bool) {}
+
 func (f *Input) SetWidth(width int) {
 	f.width = width
 	f.in.SetWidth(max(width-len(indent)-1, 1))

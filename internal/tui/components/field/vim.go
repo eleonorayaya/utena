@@ -12,6 +12,7 @@ type buffer interface {
 	text() string
 	cursor() (row, col int)
 	put(text string, row, col int) // replaces the text and puts the cursor at row, col
+	moveRow(down bool)             // moves the cursor one displayed (wrapped) row down or up, keeping its column
 }
 
 // snapshot is the text and the cursor in it, for undo.
@@ -220,7 +221,8 @@ func (v *vim) command(s string) {
 		v.store(r, last)
 	case "j", "k":
 		if v.multi {
-			v.store(r, moveLine(r, pos, s == "j"))
+			v.buf.moveRow(s == "j")
+			v.clamp()
 		}
 	case "x":
 		if pos < end {
@@ -291,24 +293,6 @@ func deleteLine(r []rune, pos int) ([]rune, int) {
 	r = r[:start-1]
 	prev, _ := lineBounds(r, len(r))
 	return r, prev
-}
-
-// moveLine is pos one line down or up, in the same column or at the end of a shorter line.
-func moveLine(r []rune, pos int, down bool) int {
-	start, end := lineBounds(r, pos)
-	col := pos - start
-	if down {
-		if end >= len(r) {
-			return pos
-		}
-		start, end = lineBounds(r, end+1)
-	} else {
-		if start == 0 {
-			return pos
-		}
-		start, end = lineBounds(r, start-1)
-	}
-	return onChar(r, min(start+col, end))
 }
 
 // class is 0 for a space or newline, 1 for a letter, digit or underscore, 2 for any other character.

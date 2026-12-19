@@ -327,8 +327,10 @@ func TestGGAndGAndTheEdgeJInAGrownAreaWithWrappedLinesReachTheFirstLastLineAndTh
 	send(f, typed("ggiY")...)
 	send(f, escape())
 	assert.Equal(t, "Y"+long+"\nmid\nX"+long, a.Value(), "G is the last logical line and gg the first, wrapped or not")
-	send(f, typed("jjj")...)
-	send(f, typed("iQ")...)
+	for !a.AtEdge(true) { // j moves by displayed rows, so go down to the last one
+		send(f, typed("j")...)
+	}
+	send(f, typed("jiQ")...)
 	got := valuesOf(send(f, enter()))
 	assert.Equal(t, "Q", got.Values["after"], "j on the last line goes to the next field")
 }
