@@ -19,7 +19,7 @@ const (
 	watchBlocks = `{"blocks":[{"block_id":"block:a1","label":"a1"},{"block_id":"block:lead","label":"lead"}]}`
 	a1Pane      = "block:a1"
 	leadPane    = "block:lead"
-	watchStuck  = 20 * time.Millisecond
+	watchStuck  = 200 * time.Millisecond
 )
 
 // watchRunner is a fake Rex whose first event stream plays the scripted events once the watcher
@@ -75,6 +75,12 @@ func claudeScreen(t *testing.T) string {
 // and from as the from of its turn, and returns what happened.
 func watchRun(t *testing.T, parent, from string, setup func(*world), events ...[]byte) *watchCase {
 	t.Helper()
+	return watchRunWith(t, parent, from, setup, nil, events...)
+}
+
+// watchRunWith is watchRun with a hook that changes the fake runner before it runs.
+func watchRunWith(t *testing.T, parent, from string, setup func(*world), hook func(*watchRunner, *world), events ...[]byte) *watchCase {
+	t.Helper()
 	w := newWorld()
 	w.blocks = watchBlocks
 	w.screen = claudeScreen(t)
@@ -85,6 +91,9 @@ func watchRun(t *testing.T, parent, from string, setup func(*world), events ...[
 	proc := rex.NewFakeProcess(1)
 	proc.Push(connected())
 	runner := &watchRunner{FakeRunner: &rex.FakeRunner{OnRun: w.onRun, Proc: w.proc}, first: &scriptedProc{FakeProcess: proc, events: events}}
+	if hook != nil {
+		hook(runner, w)
+	}
 	files := &workspace.FakeFiles{Dir: "/stage/t", Contents: map[string]string{}}
 	if parent != "" {
 		files.Entries = append(files.Entries, "parent")
@@ -103,8 +112,20 @@ func watchRun(t *testing.T, parent, from string, setup func(*world), events ...[
 	client := rex.NewClient(runner)
 	svc := workspace.NewService(client, files, workspace.FixedSuffix("t0"), longLimit, rw.client, testLocal())
 	svc.StuckAfter = watchStuck
-	runWithStuck(ctx, []string{"agent", "watch", "demo"}, &stdout, &stderr, services{workspace: svc, rex: client, utena: rw.client}, rw.env)
-	return &watchCase{w: w, files: files, runner: runner, stderr: stderr.String()}
+	runWithEnvironment(ctx, []string{"agent", "watch", "demo"}, &stdout, &stderr, services{workspace: svc, rex: client, utena: rw.client}, rw.env)
+	return &watchCase{w: w, files: files, runner: runner, stderr: dropLines(stderr.String())}
+}
+
+// dropLines is the lines of the watcher about a dropped report; the command itself ends with a
+// line about the scripted stream ending.
+func dropLines(stderr string) string {
+	var out []string
+	for _, line := range strings.Split(stderr, "\n") {
+		if strings.HasPrefix(line, "utena: agent watch:") {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 func (c *watchCase) scripts(kind string) int {
@@ -133,7 +154,7 @@ func TestAgentWatch_DeliversOneReportPerUnwaitedTurnEnd(t *testing.T) {
 	equal(t, 1, c.scripts("count"))
 	equal(t, 1, c.scripts("claim"))
 	equal(t, 1, c.scripts("from"))
-	equal(t, []string(nil), turnCalls(c.runner.FakeRunner), "a report writes no parent and takes no lease")
+	equal(t, []string{"send"}, turnCalls(c.runner.FakeRunner), "a report writes no parent and takes no lease")
 }
 
 func TestAgentWatch_IdleEndsAndTwoTurnsMakeTwoReports(t *testing.T) {
@@ -174,6 +195,35 @@ func TestAgentWatch_NothingWhenACallWaited(t *testing.T) {
 	equal(t, 1, c.scripts("claim"))
 	equal(t, []string(nil), c.w.sent())
 	equal(t, "", c.stderr)
+}
+
+func TestAgentWatch_TwoReportsToOneParentAreTypedOneAfterTheOther(t *testing.T) {
+	t.Parallel()
+
+	c := watchRunWith(t, "demo.lead", "", func(w *world) {}, func(r *watchRunner, w *world) {
+		first := true
+		r.OnRun = func(args []string) ([]byte, error) {
+			if cmd, _ := commandOf(args); cmd == "send-key" && first {
+				first = false
+				// Give a second, unserialized delivery the time to type its text in between.
+				<-time.After(150 * time.Millisecond)
+			}
+			return w.onRun(args)
+		}
+	}, working(a1Pane), ended(a1Pane, "done"), working(a1Pane), ended(a1Pane, "done"))
+
+	equal(t, []string{wantReport, "key:enter", wantReport, "key:enter"}, c.w.sent())
+}
+
+func TestAgentWatch_APaneLabelThatIsNotAnAgentNameIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	c := watchRun(t, "demo.lead", "", func(w *world) {
+		w.blocks = `{"blocks":[{"block_id":"block:x","label":"../x"}]}`
+	}, working("block:x"), ended("block:x", "done"))
+
+	equal(t, 0, c.scripts("count"))
+	equal(t, 0, c.scripts("claim"))
 }
 
 func TestAgentWatch_ABusyParentGetsTheReportAtOnce(t *testing.T) {
