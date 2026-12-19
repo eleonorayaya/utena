@@ -635,15 +635,19 @@ func TestTheOverlayOfAFailedLoadListsRetryOnceAndNoChords(t *testing.T) {
 	assert.NotContains(t, got, "[f")
 }
 
-func TestTheKeyBarLeavesOutTheChordsAtEveryWidth(t *testing.T) {
+// TestTheKeyBarIsTheSameAsBeforeTheChordsWereListed pins the whole bar at the widths where it is cut and where it
+// fits: the chords are not in it, and "t files" and "esc back" are.
+func TestTheKeyBarIsTheSameAsBeforeTheChordsWereListed(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
-	for _, w := range []int{80, 120} {
+	const head = "j next line   k previous line   n next file   p previous file   pgup scroll up   pgdn scroll down"
+	for w, want := range map[int]string{
+		100: head + " …",
+		120: head + "   t files   esc back",
+		160: head + "   t files   esc back",
+	} {
 		var kb keybar.Model
 		kb, _ = kb.Update(tea.WindowSizeMsg{Width: w, Height: 1})
-		bar := ansi.Strip(kb.View(tuitest.PlainTheme(), "", f.page.Keys()))
-		for _, chord := range []string{"]c", "[c", "]f", "[f"} {
-			assert.NotContains(t, bar, chord, "%d columns", w)
-		}
-		assert.Contains(t, bar, "n next file")
+		got := strings.TrimRight(ansi.Strip(kb.View(tuitest.PlainTheme(), "", f.page.Keys())), " ")
+		assert.Equal(t, want, got, "%d columns", w)
 	}
 }
