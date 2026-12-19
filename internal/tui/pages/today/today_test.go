@@ -406,3 +406,12 @@ func TestWithOnlySomeSectionsTheFirstOneHasTwoBlankLinesToo(t *testing.T) {
 	assert.Equal(t, []string{"", ""}, lines[i-2:i])
 	assert.NotContains(t, got, "Needs you")
 }
+
+func TestATaskThatNeedsMeShowsItsGoalsTitleWhenTheListLacksTheGoal(t *testing.T) {
+	s := storeWith([]api.WorkItem{{ID: "g9.1", Type: "task", Status: "in_progress", Title: "Orphan task", Parent: "g9", Done: true, Approver: "owner"}})
+	got, _ := text(t, s)
+	assert.NotContains(t, got, "Hidden goal")
+	s2, _ := s.Update(work.Shown{ID: "g9", Item: api.WorkItem{ID: "g9", Type: "goal", Title: "Hidden goal"}})
+	got, _ = text(t, &s2)
+	assert.Contains(t, got, "Hidden goal")
+}

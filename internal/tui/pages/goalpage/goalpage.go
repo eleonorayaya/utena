@@ -154,11 +154,9 @@ func (p *Page) Keys() keymap.KeyMap {
 
 // goal is the goal and its tasks, blockers first; ok is false when the store has no such goal.
 func (p *Page) goal() (g api.WorkItem, tasks []api.WorkItem, ok bool) {
+	g, ok = p.work.Item(p.id)
 	for _, it := range p.work.Items() {
-		switch {
-		case it.ID == p.id:
-			g, ok = it, true
-		case it.Parent == p.id:
+		if it.Parent == p.id {
 			tasks = append(tasks, it)
 		}
 	}

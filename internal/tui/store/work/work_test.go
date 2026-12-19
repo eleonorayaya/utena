@@ -161,3 +161,24 @@ func TestASecondApproveIsRefusedWhileOneIsInFlight(t *testing.T) {
 	assert.NotNil(t, again, "allowed once the first has answered")
 	assert.Equal(t, []string{"approve ut-1"}, fake.Calls())
 }
+
+func TestAGoalTheListLacksIsReadOnceAndItsTaskKeepsItAcrossRefreshes(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{{ID: "g9.1", Type: "task", Status: "open", Parent: "g9"}}})
+	fake.Hidden = []api.WorkItem{{ID: "g9", Type: "goal", Title: "Hidden goal"}}
+	s := work.New(fake)
+	s, cmd := s.Update(work.Listed{List: fake.ListNow()})
+	require.NotNil(t, cmd)
+	_, found := s.Item("g9")
+	assert.False(t, found)
+	shown := cmd()
+	s, _ = s.Update(shown)
+	g, found := s.Item("g9")
+	require.True(t, found)
+	assert.Equal(t, "Hidden goal", g.Title)
+
+	s, cmd = s.Update(work.Listed{List: fake.ListNow()})
+	assert.Nil(t, cmd, "a goal already read is not read again")
+	_, found = s.Item("g9")
+	assert.True(t, found)
+	assert.Equal(t, 1, len(s.Items()), "the goal is not a row of the list")
+}

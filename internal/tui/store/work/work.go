@@ -29,6 +29,13 @@ type Listed struct {
 	seq  uint64
 }
 
+// Shown answers the read of one item that the list lacks: a goal whose task is listed.
+type Shown struct {
+	Item api.WorkItem
+	ID   string
+	Err  error
+}
+
 // ApproveMsg asks the frame to approve the item with this ID through the store.
 type ApproveMsg struct{ ID string }
 
@@ -68,10 +75,12 @@ type Store struct {
 	loading  bool
 	loaded   bool
 	fetch    fetch.State
-	sent     uint64          // refreshes sent
-	applied  uint64          // the refresh whose answer is applied
-	flying   map[string]bool // the items with an action in flight
-	creating bool            // a create in flight
+	sent     uint64                  // refreshes sent
+	applied  uint64                  // the refresh whose answer is applied
+	flying   map[string]bool         // the items with an action in flight
+	creating bool                    // a create in flight
+	extra    map[string]api.WorkItem // goals the list lacks, read one by one, by ID
+	asked    map[string]bool         // the IDs of those reads sent
 }
 
 // New is an empty store that calls the server through c; with a nil c it only applies the messages it is given.
@@ -169,7 +178,19 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 			s.fetch = s.fetch.Fail(msg.Err)
 		} else {
 			s.list, s.loaded, s.fetch = msg.List, true, s.fetch.OK()
+			return s.readMissing()
 		}
+	case Shown:
+		s.asked = maps.Clone(s.asked)
+		if msg.Err != nil {
+			delete(s.asked, msg.ID) // asked again after the next list
+			return s, nil
+		}
+		s.extra = maps.Clone(s.extra)
+		if s.extra == nil {
+			s.extra = map[string]api.WorkItem{}
+		}
+		s.extra[msg.ID] = msg.Item
 	case Approved:
 		return s.finish(msg.ID, msg.Err)
 	case SentBack:
@@ -198,6 +219,32 @@ func (s Store) finish(id string, err error) (Store, tea.Cmd) {
 	return s, nil
 }
 
+// readMissing reads each parent that a listed item names and the list lacks, once.
+func (s Store) readMissing() (Store, tea.Cmd) {
+	have := map[string]bool{}
+	for _, it := range s.list.Items {
+		have[it.ID] = true
+	}
+	var cmds []tea.Cmd
+	for _, it := range s.list.Items {
+		id := it.Parent
+		if id == "" || have[id] || s.asked[id] || s.client == nil {
+			continue
+		}
+		s.asked = maps.Clone(s.asked)
+		if s.asked == nil {
+			s.asked = map[string]bool{}
+		}
+		s.asked[id] = true
+		c := s.client
+		cmds = append(cmds, func() tea.Msg {
+			item, err := c.Show(context.Background(), id)
+			return Shown{Item: item, ID: id, Err: err}
+		})
+	}
+	return s, tea.Batch(cmds...)
+}
+
 func (s Store) poll() (Store, tea.Cmd) {
 	s, refresh := s.Refresh()
 	if refresh == nil {
@@ -208,6 +255,17 @@ func (s Store) poll() (Store, tea.Cmd) {
 
 // Items are the work items of the last list, in the order the server gave them.
 func (s Store) Items() []api.WorkItem { return s.list.Items }
+
+// Item is the item with this ID: from the list, else from a read of a goal the list lacks.
+func (s Store) Item(id string) (api.WorkItem, bool) {
+	for _, it := range s.list.Items {
+		if it.ID == id {
+			return it, true
+		}
+	}
+	it, ok := s.extra[id]
+	return it, ok
+}
 
 // Loading reports whether a refresh is waiting on the server.
 func (s Store) Loading() bool { return s.loading }
