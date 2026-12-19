@@ -80,6 +80,21 @@ func TestEscCancelsTheEditor(t *testing.T) {
 	assert.Equal(t, inlinecomment.Editing, inlinecomment.Editing)
 }
 
+func TestOnAPhoneEnterOnAnEmptyCommentCancelsTheEditor(t *testing.T) {
+	f, _ := openThreads(t, 46)
+	n := len(f.sent)
+	press(f, "c")
+	require.Contains(t, f.text(), "╭")
+	press(f, "enter")
+	assert.NotContains(t, f.text(), "╭", "a phone has no esc, so enter on an empty comment closes the editor")
+	assert.NotContains(t, f.text(), "the comment is empty")
+	assert.Len(t, f.sent, n)
+
+	g, _ := openThreads(t, 100)
+	press(g, "c", "enter")
+	assert.Contains(t, g.text(), "the comment is empty", "off a phone enter on an empty comment is refused")
+}
+
 func TestEEditsTheDraftAtTheCursor(t *testing.T) {
 	f, _ := openThreads(t, 100)
 	press(f, "j", "j", "j") // tail, which has the draft

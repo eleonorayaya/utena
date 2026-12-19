@@ -50,6 +50,13 @@ func (p *Page) draftAtCursor() (api.Comment, bool) {
 	return got, ok
 }
 
+// newEditor is a comment editor holding initial; on a phone enter on an empty comment and b cancel it.
+func (p *Page) newEditor(initial string) *inlinecomment.Model {
+	m := inlinecomment.New(p.theme, 4, initial)
+	m.SetPhone(p.phone())
+	return m
+}
+
 // commentKey runs c, v, e and d on the cursor's line; it reports whether the key was one of them.
 func (p *Page) commentKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	files := p.files()
@@ -66,13 +73,13 @@ func (p *Page) commentKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 	case key.Matches(msg, p.keys.Comment):
 		lo, hi := p.selection()
-		p.edit = &editor{m: inlinecomment.New(p.theme, 4, ""), from: p.ats[lo], to: p.ats[hi], at: p.ats[hi], side: p.side, ref: ref}
+		p.edit = &editor{m: p.newEditor(""), from: p.ats[lo], to: p.ats[hi], at: p.ats[hi], side: p.side, ref: ref}
 		p.edit.from, p.edit.to = min(p.ats[lo], p.ats[hi]), max(p.ats[lo], p.ats[hi])
 		p.mark = -1
 		p.relay()
 	case key.Matches(msg, p.keys.Edit):
 		if c, ok := p.draftAtCursor(); ok {
-			p.edit = &editor{m: inlinecomment.New(p.theme, 4, c.Body), at: p.ats[p.cur], side: p.side, number: c.Number, ref: ref}
+			p.edit = &editor{m: p.newEditor(c.Body), at: p.ats[p.cur], side: p.side, number: c.Number, ref: ref}
 			p.relay()
 		}
 	case key.Matches(msg, p.keys.Delete):
