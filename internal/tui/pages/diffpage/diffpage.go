@@ -33,6 +33,7 @@ type Page struct {
 	diff    *diff.Store
 	cmts    *comments.Store       // the threads on the diff artifacts; nil shows none
 	byAt    map[int][]api.Comment // the placed threads of the selected file, by the artifact line they sit under
+	counts  string                // the summary's row of the threads
 	loose   []api.Comment         // the threads with no line in this version, shown above the first file of their repo
 	theme   *theme.Theme
 	id      string
@@ -356,6 +357,7 @@ func (p *Page) move(d int) {
 // fill sizes the scrolling area for what is above it and puts the selected file's hunks into it, the cursor on the
 // first line.
 func (p *Page) fill() {
+	p.counts = p.threadCounts()
 	p.width = p.total
 	if p.treeShown() && p.pane() {
 		p.width = p.total - treeWidth - 1
@@ -406,8 +408,8 @@ func (p *Page) top() []string {
 	for _, r := range e.Repos {
 		out = append(out, layout.Fit(repoLine(t, r), p.total))
 	}
-	if s := p.threadCounts(); s != "" {
-		out = append(out, muted.Render(layout.Fit(s, p.total)))
+	if p.counts != "" {
+		out = append(out, muted.Render(layout.Fit(p.counts, p.total)))
 	}
 	files := p.files()
 	if p.sel >= len(files) {

@@ -90,6 +90,28 @@ func TestThreadsSitInTheHalfOfTheirSideInSideBySide(t *testing.T) {
 	assert.Greater(t, strings.LastIndex(rows[i], "│"), j, "the faint bar between the halves stays")
 }
 
+func TestADraftAndAnOutdatedThreadInSideBySide(t *testing.T) {
+	f, _ := openThreads(t, 130)
+	got := f.text()
+	i, rows := rowOf(t, got, "┆ draft · not sent")
+	assert.Greater(t, strings.Index(rows[i], "┆"), 65, "a draft on a context line is in the right half")
+	assert.Contains(t, rows[i+1], "needs a test")
+	i, rows = rowOf(t, got, "rev · outdated")
+	assert.Less(t, i, 8, "an outdated thread is above the first row of code")
+	assert.Contains(t, rows[i+1], "gone line")
+	assert.Contains(t, rows[i+2], "left behind")
+}
+
+func TestAThreadOnNoLineOfCodeIsNotCounted(t *testing.T) {
+	fc2 := tuitest.NewFakeComments(api.Comment{Number: 9, Artifact: "diff-utena", Version: 2, LineFrom: 4, LineTo: 4, CurVersion: 2, Author: "rev", Body: "on the hunk header", Sent: true})
+	d, c := diff.New(tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {{Name: "diff-utena", Body: v2, ContentType: diff.ContentType, At: at}}})), comments.New(fc2)
+	g := &frame{t: t, d: &d, c: &c, page: diffpage.New("t1", &d, tuitest.PlainTheme()).WithComments(&c)}
+	g.send(tea.WindowSizeMsg{Width: 70, Height: 20})
+	g.run(g.page.Init())
+	assert.NotContains(t, g.text(), "open ·")
+	assert.NotContains(t, g.text(), "hunk header")
+}
+
 func TestAnUnlistedDiffShowsNoThreadRowsAndNoCounts(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	assert.NotContains(t, f.text(), "open ·")

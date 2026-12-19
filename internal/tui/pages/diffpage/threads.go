@@ -54,12 +54,40 @@ func lines(c api.Comment, v int) (from, to int, ok bool) {
 	return 0, 0, false
 }
 
+// anchor is the last of the ascending artifact lines ats that is within from..to.
+func anchor(ats []int, from, to int) (int, bool) {
+	i, _ := slices.BinarySearch(ats, to+1)
+	if i--; i >= 0 && ats[i] >= from {
+		return ats[i], true
+	}
+	return 0, false
+}
+
+// atsOf are the artifact lines of the code lines of the files, ascending.
+func atsOf(files ...diff.File) []int {
+	var ats []int
+	for _, f := range files {
+		for _, h := range f.Hunks {
+			for _, l := range h.Lines {
+				ats = append(ats, l.At)
+			}
+		}
+	}
+	return ats
+}
+
 // threadCounts is the summary's row of the threads: the sent ones that are open, the drafts, the resolved ones and
 // the outdated; "" when there are none.
 func (p *Page) threadCounts() string {
 	var open, draft, done, old int
 	for _, r := range p.diff.Of(p.id).Repos {
+		ats := atsOf(r.Files...)
 		for _, c := range p.threadsOf(r) {
+			if from, to, ok := lines(c, r.Version); ok {
+				if _, on := anchor(ats, from, to); !on {
+					continue // on no line of code, so drawn nowhere
+				}
+			}
 			switch {
 			case !c.Sent:
 				draft++
@@ -87,24 +115,18 @@ func (p *Page) threadCounts() string {
 // threads with no line in this version, which the repo's first file starts with.
 func (p *Page) loadThreads(e entry) []drow {
 	p.byAt, p.loose = nil, nil
-	var ats []int
-	for _, h := range e.file.Hunks {
-		for _, l := range h.Lines {
-			ats = append(ats, l.At)
-		}
-	}
+	ats := atsOf(e.file)
 	for _, c := range p.threadsOf(e.repo) {
 		from, to, ok := lines(c, e.repo.Version)
 		if !ok {
 			p.loose = append(p.loose, c)
 			continue
 		}
-		i, _ := slices.BinarySearch(ats, to+1) // the last line at or before to
-		if i--; i >= 0 && ats[i] >= from {
+		if at, on := anchor(ats, from, to); on {
 			if p.byAt == nil {
 				p.byAt = map[int][]api.Comment{}
 			}
-			p.byAt[ats[i]] = append(p.byAt[ats[i]], c)
+			p.byAt[at] = append(p.byAt[at], c)
 		}
 	}
 	if len(e.repo.Files) == 0 || e.repo.Files[0].Path != e.file.Path {
