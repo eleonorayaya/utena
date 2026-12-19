@@ -67,9 +67,14 @@ func (p *Page) previous() (int, bool) {
 // loaded; it does nothing again until the version on the page changes.
 func (p *Page) mark() {
 	prev, ok := p.previous()
-	if !ok || p.markedFor == (versionPair{p.version, prev}) {
+	if !ok {
+		p.marked, p.markedFor = nil, versionPair{}
 		return
 	}
+	if p.markedFor == (versionPair{p.version, prev}) {
+		return
+	}
+	p.marked, p.markedFor = nil, versionPair{}
 	cur, old := p.art.Body(p.item, p.name, p.version), p.art.Body(p.item, p.name, prev)
 	if !cur.Loaded || !old.Loaded || cur.Err != nil || old.Err != nil || !utf8.Valid(cur.Data) || !utf8.Valid(old.Data) {
 		return

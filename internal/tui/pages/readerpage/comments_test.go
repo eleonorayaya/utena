@@ -381,6 +381,18 @@ func TestTheChangedLinesAreWorkedOutOnceNotOnEveryKey(t *testing.T) {
 	assert.Equal(t, 1, n, "a version read again is not compared again")
 }
 
+func TestGoingBackToTheFirstVersionDropsTheChangedLineMarks(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('k'))
+	assert.Contains(t, r.text(), "+2  new")
+	r.keys(tea.KeyPressMsg{Code: tea.KeyEscape}, tuitest.Key('['), tuitest.Key('v'))
+	got := r.text()
+	assert.Contains(t, got, "v1 of 2")
+	assert.Contains(t, got, " 2  beta")
+	assert.NotContains(t, got, "+")
+}
+
 func TestTheFirstVersionHasNoChangedLines(t *testing.T) {
 	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tuitest.Key('v'))
