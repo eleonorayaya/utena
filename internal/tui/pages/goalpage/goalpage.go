@@ -314,7 +314,7 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		if key.Matches(msg, p.keys.SendBack) && p.awaitingMe() {
 			_, tasks, _ := p.goal()
-			p.form = form.New(nil, field.NewInput(p.theme, field.Options{Name: "reason", Label: "Send back " + tasks[p.cursor(tasks)].Title + ": reason", Validate: func(s string) error {
+			p.form = form.New(nil, field.NewInput(p.theme, field.Options{Name: "reason", Label: "Send back " + tasks[p.cursor(tasks)].ID + " " + tasks[p.cursor(tasks)].Title + ": reason", Validate: func(s string) error {
 				if strings.TrimSpace(s) == "" {
 					return errors.New("a reason is needed")
 				}

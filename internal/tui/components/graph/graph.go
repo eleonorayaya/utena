@@ -302,6 +302,16 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			title = title.Bold(true)
 		}
 		head := title.Render(t.Title)
+		if needsYou { // the person approves by ID, so the card they act on shows it
+			room := max(w-4-2*r.width, 0)
+			if !phone { // the side and the role share the title's row; on a phone they sit on the line below
+				room -= ansi.StringWidth(side(t)) + 1
+				if t.Assignee != "" {
+					room -= 2 + ansi.StringWidth(role(t.Assignee))
+				}
+			}
+			head = selrow.WithID(th, head, t.ID, room)
+		}
 		if t.Assignee != "" && !phone {
 			head += "  " + muted.Render(role(t.Assignee))
 		}

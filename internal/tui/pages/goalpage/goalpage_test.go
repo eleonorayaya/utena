@@ -117,6 +117,40 @@ func TestTheHeaderCountsTheTasksAwaitingMeAndTheFirstIsSelectedAndMarked(t *test
 	assert.Equal(t, 1, strings.Count(got, "◆ needs you"))
 }
 
+func TestTheReviewCardAndTheSendBackFormShowTheTaskIDAtEveryWidth(t *testing.T) {
+	for _, w := range []int{120, 80, 40} {
+		p := awaitingPage()
+		p.Update(tea.WindowSizeMsg{Width: w, Height: 40})
+		got := ansi.Strip(p.View())
+		assert.Regexp(t, "(?m)^▍ .*Test it  t2", got, w)
+		assert.NotRegexp(t, "(?m)Build it  t1", got, w, "only the card that waits on me shows it")
+		press(p, tuitest.Key('s'))
+		assert.Contains(t, ansi.Strip(p.View()), "Send back t2 Test it: reason"[:min(len("Send back t2 Test it: reason"), w-2)], w)
+	}
+}
+
+func TestTheReviewCardKeepsTheTaskIDNextToALongTitleWhenItHasAnAssignee(t *testing.T) {
+	for _, w := range []int{80, 40} {
+		s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+		it := items()
+		it[2].Done, it[2].Approver, it[2].Assignee = true, "owner", "ws-x.impl"
+		it[2].Title = strings.Repeat("A rather long title ", 4)
+		s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+		p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+		p.Update(tea.WindowSizeMsg{Width: w, Height: 40})
+		got := ansi.Strip(p.View())
+		want := "(?m)^▍ .*…  t2  impl"
+		if w < 52 { // the phone layout puts the role on the line below
+			want = "(?m)^▍ .*…  t2$"
+			assert.Contains(t, got, "impl", w)
+		}
+		assert.Regexp(t, want, got, w)
+		for _, l := range strings.Split(got, "\n") {
+			assert.LessOrEqual(t, ansi.StringWidth(l), w, l)
+		}
+	}
+}
+
 func TestNothingIsMarkedWhenNothingAwaitsMe(t *testing.T) {
 	got, _ := text(t, "g1")
 	assert.NotContains(t, got, "◆")
@@ -675,7 +709,7 @@ func TestSOpensTheReasonFormForTheSelectedTaskAndEnterSendsItBack(t *testing.T) 
 	assert.Empty(t, press(p, tuitest.Key('s')))
 	assert.True(t, p.Focused())
 	got := ansi.Strip(p.View())
-	assert.Contains(t, got, "Send back Test it: reason")
+	assert.Contains(t, got, "Send back t2 Test it: reason")
 	assert.Contains(t, got, "Build it", "the graph stays on the page")
 
 	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "an empty reason is not sent")
@@ -684,7 +718,7 @@ func TestSOpensTheReasonFormForTheSelectedTaskAndEnterSendsItBack(t *testing.T) 
 
 	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t2", Reason: "q ?"}}, press(p, append(typeText("q ?"), tea.KeyPressMsg{Code: tea.KeyEnter})...), "q and ? are text in the form")
 	assert.False(t, p.Focused())
-	assert.NotContains(t, ansi.Strip(p.View()), "Send back Test it")
+	assert.NotContains(t, ansi.Strip(p.View()), "Send back t2 Test it")
 }
 
 func TestEscClosesTheReasonFormWithoutSendingAndSDoesNothingOnATaskNotAwaitingMe(t *testing.T) {

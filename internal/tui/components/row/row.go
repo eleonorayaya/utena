@@ -4,7 +4,9 @@ package row
 
 import (
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -35,6 +37,16 @@ func Title(t *theme.Theme, selected bool, role theme.Role) lipgloss.Style {
 		return t.Bold(theme.RoleTextStrong)
 	}
 	return t.Fg(role)
+}
+
+// WithID is a title the caller has styled with the work ID after it, muted, in at most w cells: the title is cut
+// first, so the ID stays whole. It is how every page shows which item a title is, since the person approves by ID.
+func WithID(t *theme.Theme, title, id string, w int) string {
+	room := w - ansi.StringWidth(id) - 2
+	if room < 1 {
+		return ansi.Truncate(t.Fg(theme.RoleTextMuted).Render(id), max(w, 0), "…")
+	}
+	return layout.Fit(title, room) + "  " + t.Fg(theme.RoleTextMuted).Render(id)
 }
 
 // Section is the title of a section of a page: bold, in sentence case as the caller gives it.

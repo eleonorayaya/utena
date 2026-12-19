@@ -163,14 +163,15 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 	if p.marked[it.ID] {
 		bar = row.Marked(t)
 	}
-	left := bar + status.Needs.Glyph(t) + " " + title.Render(it.Title)
-	note := doneNote(work.DoneReason(it))
-	if it.Type == "goal" {
-		goal, note = "", fmt.Sprintf("All %d tasks done · add tasks or mark the goal done", tasks)
-	}
 	right := t.Fg(theme.RoleTextMuted).Render(age(it))
 	if p.fresh[it.ID] {
 		right = strings.TrimSpace(t.Fg(theme.RoleNew).Render("new") + "  " + right)
+	}
+	lead := bar + status.Needs.Glyph(t) + " "
+	left := lead + row.WithID(t, title.Render(it.Title), it.ID, p.width-ansi.StringWidth(lead)-ansi.StringWidth(right)-1)
+	note := doneNote(work.DoneReason(it))
+	if it.Type == "goal" {
+		goal, note = "", fmt.Sprintf("All %d tasks done · add tasks or mark the goal done", tasks)
 	}
 	// The goal title follows the title when both fit, else it takes a line of its own, so a narrow screen shows it.
 	// On a phone it always takes its own line, and the note wraps under it.

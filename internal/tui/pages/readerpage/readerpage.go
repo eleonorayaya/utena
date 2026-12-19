@@ -16,6 +16,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
@@ -356,11 +357,12 @@ func (p *Page) head() []string {
 	}
 	rows := []string{t.Bold(theme.RoleTextStrong).Render(layout.Spread(p.name, right, p.width))}
 	if task, goal, ok := p.names(); ok {
-		on := "on " + task
-		if goal != "" {
-			on += " · " + goal
+		muted := t.Fg(theme.RoleTextMuted)
+		on := muted.Render("on ") + row.WithID(t, muted.Render(task), p.item, p.width-3)
+		if left := p.width - ansi.StringWidth(on); goal != "" && left > 3 { // the goal gives way, the ID stays
+			on += muted.Render(layout.Fit(" · "+goal, left))
 		}
-		rows = append(rows, t.Fg(theme.RoleTextMuted).Render(layout.Fit(on, p.width)))
+		rows = append(rows, on)
 	}
 	var notes []string
 	if drafts := p.drafts(); drafts > 0 {

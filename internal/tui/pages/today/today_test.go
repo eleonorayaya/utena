@@ -81,7 +81,7 @@ func TestTheThreeSectionsListWhatNeedsMeTheGoalsInProgressAndTheRest(t *testing.
 		"",
 		"Needs you",
 		"",
-		"▍ ◆ Build it   Review goal                                2h",
+		"▍ ◆ Build it  t1   Review goal                            2h",
 		"    PR 1",
 		"",
 		"",
@@ -152,8 +152,8 @@ func TestAnItemThatArrivesNeedingMeIsMarkedNewUntilSelected(t *testing.T) {
 	list(task("a"))
 	assert.NotContains(t, page.View(), "new", "the first read marks nothing")
 	list(task("b"), task("a"))
-	assert.Regexp(t, "Task b +new", page.View())
-	assert.NotRegexp(t, "Task a +new", page.View())
+	assert.Regexp(t, "Task b  b +new", page.View())
+	assert.NotRegexp(t, "Task a  a +new", page.View())
 	assert.Contains(t, ansi.Strip(page.View()), "▍ ◆ Task a", "B sorts first, the bar stays on A")
 	page, _ = page.Update(tuitest.Key('k'))
 	assert.NotContains(t, page.View(), "new", "selecting it clears the mark")
@@ -221,6 +221,23 @@ func TestAtPhoneWidthTheNeedsRowShowsTheNoteWithoutTheAgentAndTheGoal(t *testing
 	assert.Contains(t, s, "Goal title here")
 	assert.NotContains(t, s, "Done by")
 	assert.NotContains(t, s, "tui-keybar-nav")
+}
+
+func TestTheNeedsRowShowsTheWorkIDMutedAtEveryWidth(t *testing.T) {
+	long := strings.Repeat("long title ", 8)
+	l := []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "Goal title here"},
+		{ID: "ut-14.1", Type: "task", Status: "in_progress", Title: long, Parent: "g1", Done: true, Approver: "owner", Notes: "Done by a.b: PR 1", UpdatedAt: ago(2 * time.Hour)},
+	}
+	for _, w := range []int{120, 80, 46} {
+		got, _ := run(t, tuitest.PlainTheme(), storeWith(l), &agents.Store{}, w, 30)
+		rows := strings.Split(ansi.Strip(got), "\n")
+		i := slices.IndexFunc(rows, func(r string) bool { return strings.Contains(r, "◆ long title") })
+		require.GreaterOrEqual(t, i, 0, w)
+		assert.Contains(t, rows[i], "  ut-14.1", w)
+		assert.LessOrEqual(t, ansi.StringWidth(rows[i]), w, w)
+		assert.True(t, strings.HasSuffix(rows[i], "2h"), "the age stays at the right: %q", rows[i])
+	}
 }
 
 func TestShiftNOpensTheNewGoalDialog(t *testing.T) {
@@ -437,7 +454,7 @@ func TestOnAPhoneANeedsYouItemTakesThreeLinesAndTheNoteWraps(t *testing.T) {
 	l[1].Notes = "Done by a.b: PR 1 is open with the fixes for the pause refusals"
 	got, _ := run(t, tuitest.PlainTheme(), storeWith(l), &agents.Store{}, 43, 30)
 	assert.Contains(t, tuitest.Trimmed(ansi.Strip(got)), strings.Join([]string{
-		"▍ ◆ Build it                             2h",
+		"▍ ◆ Build it  t1                         2h",
 		"    Review goal",
 		"      PR 1 is open with the fixes for the",
 		"      pause refusals",

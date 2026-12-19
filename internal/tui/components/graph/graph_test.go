@@ -53,7 +53,7 @@ func TestAClosedBlockerIsNotWaitedOn(t *testing.T) {
 func TestATaskThatNeedsMeSaysSoWhereTheDateGoes(t *testing.T) {
 	tasks := graph.Order([]api.WorkItem{task("a", "in_progress")})
 	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "a", 60, func(id string) bool { return id == "a" }, nil, nil))
-	assert.Equal(t, "▍ ●   Task a"+strings.Repeat(" ", 37)+"◆ needs you", lines(got)[0])
+	assert.Equal(t, "▍ ●   Task a  a"+strings.Repeat(" ", 34)+"◆ needs you", lines(got)[0])
 }
 
 func TestACardShowsRoleDateAndDescriptionLine(t *testing.T) {
@@ -1002,7 +1002,7 @@ func TestAtPhoneWidthEveryCardHasRoleAndDateAndOnlyTheSelectedOpens(t *testing.T
 		"  │   builder · Dec 8",
 		"  │",
 		"  │",
-		"▍ ●   Task b",
+		"▍ ●   Task b  b",
 		"▍ │   ◆ needs you",
 		"▍ │   Second task.",
 		"▍ │   after Task a",
