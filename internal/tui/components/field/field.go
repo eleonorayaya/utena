@@ -89,9 +89,9 @@ func ExtractCursor(frame string) (string, *tea.Cursor) {
 	return strings.Join(lines, "\n"), cur
 }
 
-// Shaped is c, the editor's cursor, as a bar in insert mode and a block in normal mode; nil when the field is not
+// shaped is c, the editor's cursor, as a bar in insert mode and a block in normal mode; nil when the field is not
 // focused.
-func Shaped(c *tea.Cursor, normal bool) *tea.Cursor {
+func shaped(c *tea.Cursor, normal bool) *tea.Cursor {
 	if c == nil {
 		return nil
 	}

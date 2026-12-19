@@ -44,9 +44,6 @@ type Model struct {
 	line   key.Binding
 }
 
-// Like a form field, the focused box marks its cursor with field.Mark, for the root model to turn into the terminal's
-// own bar cursor. It has no normal mode: esc cancels.
-
 // New is an editor holding initial, drawn with t, in a box of width columns.
 func New(t *theme.Theme, width int, initial string) *Model {
 	m := &Model{
@@ -117,15 +114,20 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// Lines are the rows of the box, each exactly as wide as the box, and under it the reason of a refusal.
+// Lines are the rows of the box, each exactly as wide as the box, and under it the reason of a refusal. Like a form
+// field's, the cursor is marked in the row with field.Mark, for the root model to turn into the terminal's own
+// cursor; it is always a bar, as the box has no normal mode (esc cancels).
 func (m *Model) Lines() []string {
 	edge := m.t.Fg(theme.RoleBrand)
 	inner := m.width - 2
 	out := []string{edge.Render("╭" + strings.Repeat("─", inner) + "╮")}
-	cur := field.Shaped(m.in.Cursor(), false)
+	cur := m.in.Cursor() // nil unless focused
+	if cur != nil {
+		cur.Shape, cur.Blink = tea.CursorBar, true
+	}
 	for y, l := range strings.Split(m.in.View(), "\n") {
 		l = ansi.Truncate(l, inner, "")
-		if cur != nil && cur.Y == y && cur.X <= inner {
+		if cur != nil && cur.Y == y {
 			l = ansi.Cut(l, 0, cur.X) + field.Mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
 		}
 		out = append(out, edge.Render("│")+l+strings.Repeat(" ", max(inner-ansi.StringWidth(l), 0))+edge.Render("│"))

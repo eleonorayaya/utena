@@ -61,7 +61,7 @@ func (f *Area) Normal() bool      { return f.vim.normal }
 func (f *Area) SetNormal(on bool) { f.vim.setNormal(on) }
 
 // Cursor is the terminal cursor: a bar in insert mode, a block in normal mode; nil while unfocused.
-func (f *Area) Cursor() *tea.Cursor { return Shaped(f.in.Cursor(), f.vim.normal) }
+func (f *Area) Cursor() *tea.Cursor { return shaped(f.in.Cursor(), f.vim.normal) }
 
 func (f *Area) text() string       { return f.in.Value() }
 func (f *Area) cursor() (int, int) { return f.in.Line(), f.in.Column() }
