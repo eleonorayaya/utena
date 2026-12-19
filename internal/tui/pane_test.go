@@ -50,9 +50,12 @@ func TestTabOpensAndClosesThePaneAndTheColumnRecentres(t *testing.T) {
 
 func TestTheHeaderSpansThePaneAndTheColumn(t *testing.T) {
 	m := withData(sized(New(Options{Root: root(&testPage{}), NoColor: true}), 120, 20))
+	needs(m, 3)
 	send(m, "tab")
 	head := lines(m)[0]
 	assert.True(t, strings.HasPrefix(head, "utena"), head)
+	assert.True(t, strings.HasSuffix(head, "◆ 3 need you"), head)
+	assert.Equal(t, 120, len([]rune(head)), "the count sits at the right edge of the whole terminal")
 	assert.Contains(t, lines(m)[2], "Goals")
 	assert.Contains(t, lines(m)[2], "│")
 }
