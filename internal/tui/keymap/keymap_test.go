@@ -25,6 +25,15 @@ func TestPageKeysAndNoKeys(t *testing.T) {
 	assert.Empty(t, NoKeys.FullHelp())
 }
 
+func TestIsNavIsTrueOnlyForABindingOfNavigationKeysOnly(t *testing.T) {
+	assert.True(t, IsNav(Bind("j", "down", "j", "down")))
+	assert.True(t, IsNav(Bind("pgup", "scroll up", "pgup", "ctrl+u")))
+	assert.False(t, IsNav(Bind("j", "pick", "j", "enter")), "one key that is not navigation")
+	assert.False(t, IsNav(Bind("enter", "open", "enter")))
+	assert.False(t, IsNav(Bind("]c", "next hunk")), "a binding with no keys")
+	assert.False(t, IsNav(Act("h", "old side", "h", "left")), "made with Act")
+}
+
 func TestADisabledBindingIsNotEnabled(t *testing.T) {
 	a := Bind("n", "next", "n")
 	a.SetEnabled(false)

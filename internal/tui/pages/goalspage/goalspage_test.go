@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalspage"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -54,6 +55,25 @@ func TestItListsEveryOpenGoalWithItsStateTaskCountAndNeedsMark(t *testing.T) {
 		"  ‖ Paused goal                             0 of 0",
 	}, "\n")
 	assert.Equal(t, want, tuitest.Trimmed(got))
+}
+
+func TestTheKeyBarHasNoNavigationKeysButKeepsTheOthers(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	km := goalspage.New(&s, tuitest.PlainTheme()).Keys()
+	var b keybar.Model
+	b, _ = b.Update(tea.WindowSizeMsg{Width: 200, Height: 1})
+	got := ansi.Strip(b.View(tuitest.PlainTheme(), "", km))
+	assert.NotContains(t, got, "down")
+	assert.NotContains(t, got, "up")
+	assert.Contains(t, got, "open")
+	assert.Contains(t, got, "back")
+	var inFull []string
+	for _, g := range km.FullHelp() {
+		for _, x := range g {
+			inFull = append(inFull, x.Help().Key)
+		}
+	}
+	assert.Contains(t, inFull, "j")
 }
 
 func TestCShowsAndHidesTheClosedGoals(t *testing.T) {

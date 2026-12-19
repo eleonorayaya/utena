@@ -17,11 +17,22 @@ func Bind(helpKey, desc string, keys ...string) key.Binding {
 
 var navKeys = map[string]bool{
 	"j": true, "k": true, "h": true, "l": true, "up": true, "down": true, "left": true, "right": true,
-	"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true, "home": true, "end": true,
+	"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true,
 }
 
-// IsNav reports whether b only moves the cursor or scrolls: all of its keys are navigation keys (j/k, h/l, arrows,
-// page keys). The key bar leaves these out, since they are a given; the ? overlay still lists them.
+// notNav holds the bindings made with Act, by their help key and description.
+var notNav = map[[2]string]bool{}
+
+// Act is Bind for a binding that uses navigation keys but does something more than move the cursor (the diff page's
+// h and l choose the side a comment attaches to). The key bar keeps it.
+func Act(helpKey, desc string, keys ...string) key.Binding {
+	notNav[[2]string{helpKey, desc}] = true
+	return Bind(helpKey, desc, keys...)
+}
+
+// IsNav reports whether b only moves the cursor or scrolls: it has keys, all of them navigation keys (j/k, h/l,
+// arrows, page keys), and it was not made with Act. The key bar leaves these out, since they are a given; the ?
+// overlay still lists them.
 func IsNav(b key.Binding) bool {
 	ks := b.Keys()
 	for _, k := range ks {
@@ -29,7 +40,8 @@ func IsNav(b key.Binding) bool {
 			return false
 		}
 	}
-	return len(ks) > 0
+	h := b.Help()
+	return len(ks) > 0 && !notNav[[2]string{h.Key, h.Desc}]
 }
 
 // PageKeys is the plain KeyMap: the keys of the key bar and the groups of the ? overlay.
