@@ -482,11 +482,8 @@ func TestCardTextBelowTheTitleWrapsToTheWidthLeftOfTheDate(t *testing.T) {
 		}
 		words := strings.Join(strings.Fields(strings.Join(text, " ")), " ")
 		assert.Contains(t, words, "Grants scoped to owned", "width %d", w)
-		if w == 44 {
-			assert.Contains(t, words, "…", "width %d", w)
-		} else {
-			assert.Contains(t, words, "delegated on subtrees only, never upward.", "width %d", w)
-		}
+		assert.Contains(t, words, "…", "width %d", w)
+		assert.NotContains(t, words, "never upward", "width %d", w)
 		assert.Contains(t, words, "blocked by Task a unblocks goal done", "width %d", w)
 	}
 }
@@ -552,18 +549,17 @@ func TestASentBackReasonIsCappedAtTwoLinesEndingInAnEllipsis(t *testing.T) {
 	assert.NotContains(t, strings.Join(draw(a), "\n"), "…")
 }
 
-func TestADescriptionIsCappedAtTwoLinesEndingInAnEllipsis(t *testing.T) {
+func TestADescriptionIsOneLineEndingInAnEllipsisWhenCut(t *testing.T) {
 	long := "Grants scoped to owned subtrees, and approval can be delegated on subtrees only, never upward, and never past the goal."
 	short := "Grants scoped to owned subtrees."
 	for _, w := range []int{60, 30} {
 		a := task("a", "open")
 		a.Description = long
 		got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{a}, "", w, never, nil, nil)))
-		assert.Len(t, got[1:len(got)-3], 2, "width %d: %q", w, got)
-		assert.True(t, strings.HasSuffix(got[2], "…"), "width %d: %q", w, got[2])
-		assert.NotContains(t, got[1], "…")
-		assert.LessOrEqual(t, ansi.StringWidth(got[2]), w)
-		assert.True(t, strings.HasPrefix(strings.Join(strings.Fields(got[1]+" "+got[2]), " "), "│ Grants scoped to owned"), "width %d: %q", w, got)
+		assert.Len(t, got[1:len(got)-3], 1, "width %d: %q", w, got)
+		assert.True(t, strings.HasSuffix(got[1], "…"), "width %d: %q", w, got[1])
+		assert.LessOrEqual(t, ansi.StringWidth(got[1]), w)
+		assert.True(t, strings.HasPrefix(strings.Join(strings.Fields(got[1]), " "), "│ Grants scoped to"), "width %d: %q", w, got)
 	}
 	a := task("a", "open")
 	a.Description = short
@@ -625,7 +621,7 @@ func TestArtifactsShareTheApproverLineOrStandAlone(t *testing.T) {
 		return map[string][]string{"a": {"model.md", "plan.md"}, "b": {"notes.md"}}[id]
 	}
 	got := strings.Join(lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order([]api.WorkItem{a, b}), "", 80, never, names, nil))), "\n")
-	assert.Contains(t, got, "approved by reviewer · Fri 11 Dec   ▤ model.md   ▤ plan.md\n")
+	assert.Contains(t, got, "approved by reviewer · Fri 11 Dec   ▤ model.md +1\n")
 	assert.Contains(t, got, "│   ▤ notes.md")
 }
 
@@ -639,4 +635,17 @@ func TestACardHasTwoBlankLinesBeforeTheNextOne(t *testing.T) {
 		blank++
 	}
 	assert.Equal(t, 2, blank)
+}
+
+func TestACardShowsAtMostOneArtifactNameAndHowManyMore(t *testing.T) {
+	names := func(n ...string) func(string) []string { return func(string) []string { return n } }
+	drawn := func(a func(string) []string) string {
+		return ansi.Strip(graph.Draw(tuitest.PlainTheme(), []api.WorkItem{task("a", "open")}, "", 80, never, a, nil))
+	}
+	assert.Contains(t, drawn(names("plan.md")), "▤ plan.md")
+	assert.NotContains(t, drawn(names("plan.md")), "+")
+	got := drawn(names("diff-page-spec.md", "index.html", "phone.html", "utena-hifi.html", "design-language.html"))
+	assert.Contains(t, got, "▤ diff-page-spec.md +4")
+	assert.NotContains(t, got, "index.html")
+	assert.NotContains(t, drawn(names()), "▤")
 }

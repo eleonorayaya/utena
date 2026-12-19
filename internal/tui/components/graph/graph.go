@@ -413,7 +413,7 @@ func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 }
 
 // Draw is the rail and a card per task of the ordered tasks, w wide, then the Goal done node. A card is the title, its
-// role and date (or that it needs the person), the first line of the description wrapped to at most two lines, the last ending in an ellipsis when it is cut, and, while the task waits, what it
+// role and date (or that it needs the person), the first line of the description cut to one line with an ellipsis, and, while the task waits, what it
 // is blocked by and unblocks. The date stays right-aligned on the title row, and the lines below it wrap to the width
 // left of the date column. The selected task has a bar at the left and a bold title.
 func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool, artifacts func(id string) []string, diffs func(id string) (added, removed int, ok bool)) string {
@@ -469,7 +469,7 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		var below [][]span
 		var desc []string
 		if d := firstLine(t.Description); d != "" {
-			desc = capLines(th.Fg(theme.RoleTextSecondary), wrapSpans([]span{{d, th.Fg(theme.RoleTextSecondary)}}, text), descLines)
+			desc = capLines(th.Fg(theme.RoleTextSecondary), wrapSpans([]span{{d, th.Fg(theme.RoleTextSecondary)}}, text), 1)
 		}
 		if blocked := titles(tasks, Waiting(tasks, t), t.ID); blocked != "" {
 			var unblocks []string
@@ -507,8 +507,12 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			add(span{a, muted})
 		}
 		if artifacts != nil {
-			for _, name := range artifacts(t.ID) {
-				add(span{"▤ " + name, th.Fg(theme.RoleLink)})
+			if names := artifacts(t.ID); len(names) > 0 {
+				s := "▤ " + names[0]
+				if len(names) > 1 {
+					s += fmt.Sprintf(" +%d", len(names)-1)
+				}
+				add(span{s, th.Fg(theme.RoleLink)})
 			}
 		}
 		if len(last) > 0 {
