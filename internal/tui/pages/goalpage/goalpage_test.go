@@ -739,9 +739,9 @@ func TestEnterOnAFoldShowsItsTasksAndEnterOnATaskOpensIt(t *testing.T) {
 	assert.Contains(t, got, "Closed two")
 	assert.Equal(t, 1, strings.Count(got, "2 done"), "the header counts them, the fold row is gone")
 	assert.Contains(t, selected(got), "Closed one", "the cursor stays on the first task of the run")
-	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "c1"}}, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}))
 	press(p, tuitest.Key('j'))
 	assert.Contains(t, selected(ansi.Strip(p.View())), "Closed two", "j moves task by task through an expanded run")
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "c2"}}, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "enter opens any task of the run but its first")
 }
 
 func TestTheKeyBarOffersExpandOnAFoldAndOpenOnATask(t *testing.T) {
@@ -770,4 +770,24 @@ func TestAngleBracketsSkipTheTasksOfAFoldAndDoNothingOnIt(t *testing.T) {
 	assert.Contains(t, selected(ansi.Strip(p.View())), "Open two")
 	press(p, tuitest.Key('<'))
 	assert.Contains(t, selected(ansi.Strip(p.View())), "Open one")
+}
+
+func TestEnterOnTheFirstTaskOfAnExpandedRunFoldsItAgain(t *testing.T) {
+	p := foldedPage()
+	folded := ansi.Strip(p.View())
+	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}))
+	assert.NotEqual(t, folded, ansi.Strip(p.View()))
+	assert.Contains(t, keyDescs(p), "fold")
+	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "enter folds, it does not open the task")
+	assert.Equal(t, folded, ansi.Strip(p.View()), "the drawing is the folded one again")
+	assert.Contains(t, selected(ansi.Strip(p.View())), "2 done", "the cursor is on the run's first task, now the fold")
+	assert.Contains(t, keyDescs(p), "expand")
+}
+
+func keyDescs(p *goalpage.Page) []string {
+	var out []string
+	for _, b := range p.Keys().ShortHelp() {
+		out = append(out, b.Help().Desc)
+	}
+	return out
 }
