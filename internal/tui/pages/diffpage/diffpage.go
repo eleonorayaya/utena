@@ -77,6 +77,10 @@ func (p *Page) Title() string { return "Diff " + p.id }
 
 func (p *Page) Keys() keymap.KeyMap {
 	pg := p.scroll.Keys()
+	if p.phone() && p.diff.Of(p.id).Err == nil {
+		k := []key.Binding{p.keys.PhoneFiles, p.keys.PhoneBack}
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	}
 	k := append([]key.Binding{p.keys.Down, p.keys.Up, p.keys.Next, p.keys.Prev, p.keys.NextHunk, p.keys.PrevHunk}, pg...)
 	if p.sbs() {
 		k = append(k, p.keys.Left, p.keys.Right)
@@ -139,9 +143,9 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.toggleTree()
 		case key.Matches(msg, p.keys.Open) && p.treeShown() && p.pane():
 			p.treeKeys = true
-		case key.Matches(msg, p.keys.Back) && p.treeShown() && !p.pane():
+		case p.back(msg) && p.treeShown() && !p.pane():
 			p.toggleTree()
-		case key.Matches(msg, p.keys.Back):
+		case p.back(msg):
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Retry):
 			return p, p.fetch()
@@ -428,8 +432,24 @@ func counts(t *theme.Theme, f diff.File) string {
 	return t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("-"+strconv.Itoa(r))
 }
 
-// gutterWidth is the width of the old and new line numbers with their spaces.
-const gutterWidth = 10
+// phoneWidth is the width under which the page is the phone layout: one line number and a 7-cell prefix (the cursor
+// mark, the number and the sign) instead of two numbers and 12 cells, and a key bar of the keys a phone has.
+const phoneWidth = 60
+
+func (p *Page) phone() bool { return p.width < phoneWidth }
+
+// back reports whether msg goes back: esc, or b on a phone, which has no esc.
+func (p *Page) back(msg tea.KeyPressMsg) bool {
+	return key.Matches(msg, p.keys.Back) || p.phone() && key.Matches(msg, p.keys.PhoneBack)
+}
+
+// gutterWidth is the width of the line numbers with their spaces: old and new, or only the one a phone shows.
+func (p *Page) gutterWidth() int {
+	if p.phone() {
+		return 5
+	}
+	return 10
+}
 
 // tint is the band behind an added or removed line: the role's colour mixed into the page background, a quarter
 // of it; nil for a plain theme.
@@ -470,7 +490,7 @@ func (p *Page) rows() []drow {
 	if f.Binary {
 		return []drow{{raw: t.Fg(theme.RoleTextMuted).Render("Binary file.")}}
 	}
-	w := max(p.width-gutterWidth-2, 1)
+	w := max(p.width-p.gutterWidth()-2, 1)
 	var out []drow
 	var head, first int
 	open := func(i, n int) []drow { // the separator in front of hunk i, which is at row n; its lines start here
@@ -491,12 +511,15 @@ func (p *Page) rows() []drow {
 			p.lines = append(p.lines, len(out))
 			sign := sign(l.Kind)
 			gutter := fmt.Sprintf("%4s %4s ", num(l.Old), num(l.New))
+			if p.phone() {
+				gutter = fmt.Sprintf("%4s ", num(max(l.New, l.Old)))
+			}
 			text := strings.ReplaceAll(l.Text, "\t", "    ")
 			off := 0
 			for i, r := range wrap(text, w) {
 				g, sg := gutter, sign
 				if i > 0 {
-					g, sg = strings.Repeat(" ", gutterWidth), "↪"
+					g, sg = strings.Repeat(" ", p.gutterWidth()), "↪"
 				}
 				out = append(out, drow{kind: l.Kind, gutter: g, sign: sg, text: r, line: text, off: off})
 				off += utf8.RuneCountInString(r)
