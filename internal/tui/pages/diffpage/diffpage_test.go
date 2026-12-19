@@ -2,6 +2,7 @@ package diffpage_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -419,13 +420,36 @@ func TestAHunkWithNoFunctionContextOrGapHasNoSeparatorRow(t *testing.T) {
 	assert.Contains(t, lines[3], "▸")
 }
 
-func TestASeparatorIsDrawnMuted(t *testing.T) {
+func TestAHunkBandIsDrawnMutedOnTheHunkRole(t *testing.T) {
 	th := tuitest.Theme()
 	f := open(t, th, diffs(map[string]string{"utena": "--- a/a\n+++ b/a\n@@ -1 +1 @@ func Run()\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n"}))
 	f.send(tea.WindowSizeMsg{Width: 60, Height: 20})
 	view := f.page.View()
-	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "func Run()")
-	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "⋯ 7 unchanged lines")
+	band := lipgloss.NewStyle().Background(th.Color(theme.RoleDiffHunk)).Foreground(th.Color(theme.RoleTextMuted))
+	assert.Contains(t, view, band.Render(" func Run()"+strings.Repeat(" ", 60-len(" func Run()"))), "the first hunk's band is full width on the hunk role")
+	assert.Contains(t, view, band.Render(" ⋯ 7 unchanged lines"+strings.Repeat(" ", 60-ansi.StringWidth(" ⋯ 7 unchanged lines"))))
+}
+
+func TestABandHasNoBlankOrGapRowBesideIt(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": "--- a/a\n+++ b/a\n@@ -1 +1 @@ func Run()\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n"}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 20})
+	lines := strings.Split(f.text(), "\n")
+	i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "⋯ 7 unchanged lines") })
+	require.Positive(t, i)
+	for _, l := range lines[i-1 : i+2] {
+		assert.NotEmpty(t, strings.TrimSpace(l))
+		assert.NotContains(t, l, "@@")
+	}
+	assert.Contains(t, lines[i-1], "+b")
+	assert.Contains(t, lines[i+1], "-c")
+}
+
+func TestTheFirstHunkBandCountsTheLinesAboveIt(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": "--- a/a\n+++ b/a\n@@ -5 +5 @@ func Run()\n-a\n+b\n"}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	got := f.text()
+	assert.Contains(t, got, "⋯ 4 unchanged lines · func Run()")
+	assert.NotContains(t, got, "@@")
 }
 
 func TestARowHasOneLineNumberThenTheSignOnPhoneWidthToo(t *testing.T) {
