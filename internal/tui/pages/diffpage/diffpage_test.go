@@ -92,9 +92,11 @@ func TestOpeningTheDiffShowsTheSummaryTheFileHeaderAndTheFirstOnesHunks(t *testi
 	assert.Equal(t, []string{"list t1", "read t1 diff-utena 1"}, fake.Calls())
 	got := f.text()
 	lines := strings.Split(got, "\n")
-	assert.Equal(t, "Diff t1 · diff v1 · captured "+at.Local().Format("2006-01-02 15:04"), strings.TrimSpace(lines[0]))
-	assert.Regexp(t, "^utena  \\+30 -2  +2 files$", strings.TrimSpace(lines[1]))
+	assert.Regexp(t, "^2 files \\+30 −2 +diff v1 · "+at.Local().Format("15:04")+"$", strings.TrimSpace(lines[0]))
+	assert.Empty(t, strings.TrimSpace(lines[1]))
 	assert.Regexp(t, "^a.go \\+1 -1 +1 of 2$", strings.TrimSpace(lines[2]))
+	assert.NotContains(t, got, "Diff t1", "the page has no title of its own")
+	assert.NotContains(t, got, "utena", "no repo row for one repo")
 	assert.NotContains(t, got, "b.go")
 	assert.NotContains(t, got, "@@")
 	assert.Contains(t, got, "▸   1    1  keep")
@@ -195,13 +197,6 @@ func TestTheKeyBarListsLineFileHunkAndScrollKeys(t *testing.T) {
 	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "t files", "esc back"}, got)
 }
 
-func TestTheSummaryNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
-	body := "# utena-diff\n# repo: utena\n# base: origin/next abc1234 (merge-base)\n# head: def5678\n" + text
-	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
-	f.send(tea.WindowSizeMsg{Width: 90, Height: 12})
-	assert.Contains(t, f.text(), "utena: origin/next abc1234 → def5678  +30 -2")
-}
-
 func TestNAndPMoveBetweenFilesAndStopAtTheEnds(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	f.send(tuitest.Key('p'))
@@ -273,7 +268,7 @@ func TestFilesAreGroupedUnderTheirRepoWithWhenTheDiffWasTaken(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 70, Height: 12})
 	f.run(f.page.Init())
 	got := f.text()
-	assert.Regexp(t, "(?s)docs  \\+1 -1 +1 files.*utena  \\+30 -2 +2 files.*readme \\+1 -1 +1 of 3", got)
+	assert.Regexp(t, "(?s)3 files \\+31 −3.*readme \\+1 -1 +1 of 3", got)
 	f.send(tuitest.Key('n'))
 	assert.Contains(t, f.text(), "a.go +1 -1")
 	assert.Contains(t, f.text(), "2 of 3", "the next file is the next repo's first")
@@ -328,7 +323,7 @@ func TestTheSummaryAndFileHeaderStayWhileTheHunksScroll(t *testing.T) {
 		f.send(tuitest.Key('j'))
 	}
 	lines := strings.Split(f.text(), "\n")
-	assert.Contains(t, lines[0], "Diff t1 · diff v1")
+	assert.Contains(t, lines[0], "2 files +30 −2")
 	assert.Contains(t, lines[2], "b.go +29 -1")
 	assert.Contains(t, f.text(), "+LAST")
 }
@@ -532,7 +527,7 @@ func TestUOpensTheGoalOnlyWhenOpenedFromATask(t *testing.T) {
 
 func TestTOpensTheTreeOverThePageBelow160AndEnterOpensTheFileUnderItsCursor(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
-	assert.NotContains(t, f.text(), "−", "the tree starts closed")
+	assert.NotContains(t, f.text(), "+29 −1", "the tree starts closed")
 	f.send(key("t"))
 	got := f.text()
 	assert.Contains(t, got, "a.go")
@@ -543,7 +538,7 @@ func TestTOpensTheTreeOverThePageBelow160AndEnterOpensTheFileUnderItsCursor(t *t
 	got = f.text()
 	assert.Contains(t, got, "b.go +29 -1")
 	assert.Contains(t, got, "2 of 2")
-	assert.NotContains(t, got, "−", "enter closes the list")
+	assert.NotContains(t, got, "+29 −1", "enter closes the list")
 }
 
 func TestTClosesTheListOverThePage(t *testing.T) {
@@ -572,7 +567,7 @@ func TestFrom160ColumnsTheTreeIsAPaneBesideTheRowsOpenByDefault(t *testing.T) {
 	assert.Contains(t, got, "+29 −1", "the pane stays open")
 	f.send(key("t"))
 	got = f.text()
-	assert.NotContains(t, got, "−")
+	assert.NotContains(t, got, "+29 −1")
 	assert.Contains(t, got, "2 of 2")
 	f.send(key("t"))
 	assert.Contains(t, f.text(), "+29 −1")
@@ -608,7 +603,7 @@ func TestInFullscreenTabMovesTheKeysBetweenTheTreeAndTheRows(t *testing.T) {
 func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	f.send(tea.WindowSizeMsg{Width: 159, Height: 12})
-	assert.NotContains(t, f.text(), "−")
+	assert.NotContains(t, f.text(), "+29 −1")
 }
 
 func TestEscInThePaneHandsTheKeysBackToTheRowsAndTheTreeStaysOpen(t *testing.T) {
@@ -630,5 +625,5 @@ func TestResizingPast160AppliesTheDefaultOfTheNewWidth(t *testing.T) {
 	assert.Contains(t, f.text(), "+29 −1", "the pane is open by default")
 	f.send(key("t"))
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 12})
-	assert.NotContains(t, f.text(), "−", "the list is closed by default")
+	assert.NotContains(t, f.text(), "+29 −1", "the list is closed by default")
 }

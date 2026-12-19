@@ -1,6 +1,6 @@
-// Package filetree is the list of the files of a diff: one section per repo, its directories folded into one row
+// Package filetree is the list of the files of a diff: one section per repo (no repo row for a single repo), its directories folded into one row
 // when a directory holds only another (a/b/), and under them the files with their +/- counts and a mark with the
-// number of comments. The cursor moves over the files; a repo or directory row is a heading.
+// number of comments. The cursor moves over the files; a repo or directory row is a heading, and a blank row separates directories.
 package filetree
 
 import (
@@ -48,6 +48,7 @@ const (
 	repoRow kind = iota
 	dirRow
 	fileRow
+	blankRow
 )
 
 type node struct {
@@ -172,12 +173,14 @@ func (m Model) View(t *theme.Theme) string {
 func (m Model) draw(t *theme.Theme, i int) string {
 	l := m.lines[i]
 	sel := i == m.cursor
-	pad := strings.Repeat("  ", l.depth)
+	pad := strings.Repeat(" ", l.depth)
 	var left, right string
 	switch l.kind {
 	case repoRow:
 		left = row.Bar(t, false) + t.Bold(theme.RoleTextStrong).Render(l.text)
 		right = counts(t, l.added, l.removed)
+	case blankRow:
+		return ""
 	case dirRow:
 		left = row.Bar(t, false) + pad + t.Fg(theme.RoleTextMuted).Render(l.text)
 	default:
@@ -206,12 +209,16 @@ func firstFile(lines []line) int {
 func build(repos []Repo) []line {
 	var out []line
 	for ri, r := range repos {
-		head := line{kind: repoRow, text: r.Name}
-		for _, f := range r.Files {
-			head.added += f.Added
-			head.removed += f.Removed
+		depth := 0
+		if len(repos) > 1 {
+			head := line{kind: repoRow, text: r.Name}
+			for _, f := range r.Files {
+				head.added += f.Added
+				head.removed += f.Removed
+			}
+			out = append(out, head)
+			depth = 1
 		}
-		out = append(out, head)
 		root := &node{}
 		for fi, f := range r.Files {
 			dir, _ := splitPath(f.Path)
@@ -226,7 +233,7 @@ func build(repos []Repo) []line {
 			}
 			n.files = append(n.files, fi)
 		}
-		out = walk(out, r, ri, root, 1)
+		out = walk(out, r, ri, root, depth)
 	}
 	return out
 }
@@ -234,9 +241,12 @@ func build(repos []Repo) []line {
 func walk(out []line, r Repo, ri int, n *node, depth int) []line {
 	slices.SortFunc(n.dirs, func(a, b *node) int { return strings.Compare(a.name, b.name) })
 	slices.SortFunc(n.files, func(a, b int) int { return strings.Compare(r.Files[a].Path, r.Files[b].Path) })
-	for _, d := range n.dirs {
+	for di, d := range n.dirs {
 		for len(d.dirs) == 1 && len(d.files) == 0 {
 			d = &node{name: d.name + "/" + d.dirs[0].name, dirs: d.dirs[0].dirs, files: d.dirs[0].files}
+		}
+		if di > 0 {
+			out = append(out, line{kind: blankRow})
 		}
 		out = append(out, line{kind: dirRow, depth: depth, text: d.name + "/"})
 		out = walk(out, r, ri, d, depth+1)
