@@ -36,3 +36,5 @@ func (w *fakeWorld) agent(ws, name string, tags ...string) {
 	w.t.Helper()
 	w.server.AddAgent(ws, name, tags...)
 }
+
+func (w *fakeWorld) rows() int64 { return int64(w.server.Stores.Assignments.Len()) }
