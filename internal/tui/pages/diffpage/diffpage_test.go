@@ -529,6 +529,34 @@ func TestSideBySideHalvesHaveNoRuleBetweenThem(t *testing.T) {
 	assert.NotContains(t, wide(t, 120).text(), "│")
 }
 
+func TestTheHalvesLineUpAtOddAndEvenWidthsWithA3CellGap(t *testing.T) {
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-" + strings.Repeat("x", 400) + "\n+" + strings.Repeat("y", 400) + "\n"
+	for _, width := range []int{120, 121, 122, 160, 161} {
+		f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+		f.send(tea.WindowSizeMsg{Width: width, Height: 30})
+		var rows [][]rune
+		for _, l := range strings.Split(f.text(), "\n") {
+			if strings.Contains(l, "xx") {
+				rows = append(rows, []rune(l))
+			}
+		}
+		require.Greater(t, len(rows), 2, "width %d", width)
+		first := slices.Index(rows[0], 'y')
+		for _, r := range rows {
+			assert.Equal(t, first, slices.Index(r, 'y'), "the right side starts in the same cell on every row at width %d", width)
+		}
+		lastX := -1
+		for i, c := range rows[0] {
+			if c == 'x' {
+				lastX = i
+			}
+		}
+		right := slices.Index(rows[0], '▸')
+		require.Positive(t, right)
+		assert.Equal(t, 2, right-lastX-1, "the left code ends 2 cells before the right cursor cell, a 3-cell gap to the right gutter at width %d", width)
+	}
+}
+
 func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T) {
 	got := wide(t, 120).text()
 	var row string

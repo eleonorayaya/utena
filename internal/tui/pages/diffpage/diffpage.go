@@ -716,7 +716,7 @@ func sideRow(c Cell, i int) drow {
 // sideRows lays the rows of SideBySide out as rows of the viewport: a row of code is its left side with the right
 // side as its pair, as many screen rows as the taller side wraps to. The cursor moves over the lines of its side.
 func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shut func()) []drow {
-	rows := SideBySide(f.Hunks, p.width-2)
+	rows := SideBySide(f.Hunks, p.width-3)
 	var has [2]bool
 	for _, r := range rows {
 		has[0], has[1] = has[0] || !r.Left.Blank(), has[1] || !r.Right.Blank()
