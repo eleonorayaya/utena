@@ -6,7 +6,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 )
 
-type keys struct{ Back, Older, Newer, Select, Mark, Comment, Edit, Delete, Review, Reply, Resolve, Expand, Down, Up key.Binding }
+type keys struct{ Back, Older, Newer, Select, Mark, Comment, Edit, Delete, Review, Reply, Resolve, Expand, Down, Up, Goal key.Binding }
 
 func defaultKeys() keys {
 	return keys{
@@ -24,5 +24,6 @@ func defaultKeys() keys {
 		Expand:  keymap.Bind("o", "open or fold", "o"),
 		Down:    keymap.Bind("j", "next line", "j", "down"),
 		Up:      keymap.Bind("k", "previous line", "k", "up"),
+		Goal:    keymap.Bind("u", "goal", "u"),
 	}
 }

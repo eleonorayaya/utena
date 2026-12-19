@@ -139,7 +139,8 @@ func TestTheFieldDrawsWithTheThemeRoles(t *testing.T) {
 		assert.Contains(t, got, th.Fg(theme.RoleTextMuted).Render("Reason"), "label")
 		assert.Contains(t, got, th.Fg(theme.RoleBrand).Background(th.Color(theme.RoleBgRaised)).Render("▎"), "bar")
 		assert.Contains(t, got, "abc", "text")
-		assert.Contains(t, got, th.Fg(theme.RoleCursor).Reverse(true).Render(" "), "cursor")
+		_, cur := field.ExtractCursor(got)
+		assert.NotNil(t, cur, "cursor")
 		assert.Contains(t, got, th.Fg(theme.RoleError).Render("no"), "error")
 	}
 }

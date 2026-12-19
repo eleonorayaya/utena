@@ -79,6 +79,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.awaitingMe() {
 		k = []key.Binding{p.keys.Approve, p.keys.SendBack, p.keys.Edit, p.keys.Back}
 	}
+	if p.ParentID() != "" {
+		k = append([]key.Binding{p.keys.Goal}, k...)
+	}
 	if p.hasDiff() {
 		k = append([]key.Binding{p.keys.Diff}, k...)
 	}
@@ -144,10 +147,14 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 			p.sel = max(p.sel-1, 0)
 		case key.Matches(msg, p.keys.Open):
 			if a := p.attachments(); p.sel < len(a) {
-				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme)
+				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme).WithParent(p.ParentID())
 				return func() tea.Msg { return common.ShowPanelMsg{Page: page} }
 			} else if p.hasDiff() && p.sel == len(a) {
 				return p.openDiff
+			}
+		case key.Matches(msg, p.keys.Goal):
+			if g := p.ParentID(); g != "" {
+				return common.OpenGoal(g)
 			}
 		case key.Matches(msg, p.keys.Edit):
 			if i := slices.IndexFunc(p.work.Items(), func(it api.WorkItem) bool { return it.ID == p.id }); i >= 0 {
@@ -180,7 +187,7 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 
 // openDiff shows the diff in the side panel, or as a full page on a narrow terminal.
 func (p *Page) openDiff() tea.Msg {
-	return common.ShowPanelMsg{Page: diffpage.New(p.id, p.diff, p.theme)}
+	return common.ShowPanelMsg{Page: diffpage.New(p.id, p.diff, p.theme).WithParent(p.ParentID())}
 }
 
 // hasDiff reports whether the task has a diff artifact to show.
@@ -214,6 +221,15 @@ func (p *Page) diffRow() string {
 		s += fmt.Sprintf(" +%d −%d", add, del)
 	}
 	return s
+}
+
+// ParentID is the goal of the task, once the work list has it.
+func (p *Page) ParentID() string {
+	i := slices.IndexFunc(p.work.Items(), func(it api.WorkItem) bool { return it.ID == p.id })
+	if i < 0 {
+		return ""
+	}
+	return p.work.Items()[i].Parent
 }
 
 func (p *Page) awaitingMe() bool {

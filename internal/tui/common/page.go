@@ -64,3 +64,12 @@ type (
 	PushMsg struct{ Page Page }
 	PopMsg  struct{}
 )
+
+// Parenter is a page, or a panel, that shows something with a parent: ParentID is the ID of the goal that holds
+// the item shown, or empty when there is none. The frame opens it on g p.
+type Parenter interface{ ParentID() string }
+
+// OpenGoal is the command that opens the page of the goal with this ID.
+func OpenGoal(id string) tea.Cmd {
+	return func() tea.Msg { return OpenMsg{Route: "goal", ID: id} }
+}

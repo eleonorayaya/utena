@@ -10,6 +10,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/errline"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/pane"
@@ -520,8 +521,18 @@ func (m *Model) goToKey(k string) tea.Cmd {
 	switch k {
 	case "t":
 		m.pages, m.overlays = m.pages[:1], nil
-	case "g", "a":
-		m.pane = m.pane.Jump(map[string]pane.Section{"g": pane.Goals, "a": pane.Agents}[k]).Blur()
+	case "g":
+		return func() tea.Msg { return common.OpenMsg{Route: "goals"} }
+	case "p":
+		shown := m.page()
+		if m.panelOpen() && m.panelFocus {
+			shown = m.panel
+		}
+		if p, ok := shown.(common.Parenter); ok && p.ParentID() != "" {
+			return common.OpenGoal(p.ParentID())
+		}
+	case "s", "a":
+		m.pane = m.pane.Jump(map[string]pane.Section{"s": pane.Goals, "a": pane.Agents}[k]).Blur()
 		m.paneOpen = true
 		cmd := m.resize()
 		if k == "a" && m.paneShown() {
@@ -560,7 +571,9 @@ func (m *Model) failure() string {
 
 // View draws header, body and key bar in the centred column.
 func (m *Model) View() tea.View {
-	v := tea.NewView(m.render())
+	frame, cur := field.ExtractCursor(m.render())
+	v := tea.NewView(frame)
+	v.Cursor = cur
 	v.AltScreen = true
 	return v
 }

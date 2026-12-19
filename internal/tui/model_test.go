@@ -478,7 +478,7 @@ func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *tes
 		"    Everywhere", "",
 		"      ?       show or hide all keys",
 		"      tab     goals & agents",
-		"      g       go to: t first page, g goals, a agents",
+		"      g       go to: t first page, g goals, p parent, s side pane, a agents",
 		"      q       quit",
 		"      ctrl+c  quit", "",
 		"    ! theme.json: 2 values ignored",

@@ -80,5 +80,5 @@ func (f *Picks) View() string {
 	if len(lines) == 0 {
 		lines = append(lines, f.band(f.t.Fg(theme.RoleTextMuted)).Render("none"))
 	}
-	return f.view(strings.Join(lines, "\n"), "")
+	return f.view(strings.Join(lines, "\n"), "", nil)
 }

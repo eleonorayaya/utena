@@ -56,5 +56,5 @@ func (f *Choice) View() string {
 	if f.focused && len(f.choices) > 1 {
 		text = "◂ " + text + " ▸"
 	}
-	return f.view(f.band(f.t.Fg(theme.RoleText)).Render(text), "")
+	return f.view(f.band(f.t.Fg(theme.RoleText)).Render(text), "", nil)
 }
