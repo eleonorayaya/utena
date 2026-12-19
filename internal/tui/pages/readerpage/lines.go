@@ -322,10 +322,10 @@ func (p *Page) linesView(src []string) string {
 		}
 		at[line] = append(at[line], p.thread(c, max(g.side, 1))...)
 	}
-	selFrom, selTo := -1, -2
+	selFrom, selTo, ranged := -1, -2, false
 	if p.lineMode && p.cur <= len(src) && len(us) > 0 {
 		lo, hi := p.selection()
-		selFrom, selTo = unitAt(us, lo), unitAt(us, hi)
+		selFrom, selTo, ranged = unitAt(us, lo), unitAt(us, hi), lo < hi
 	}
 	editAt := -1
 	if p.edit != nil {
@@ -354,6 +354,9 @@ func (p *Page) linesView(src []string) string {
 			}
 			if selected {
 				mark = t.Fg(theme.RoleBrand).Render("▌")
+				if ranged {
+					row = t.Selected().Render(ansi.Strip(row))
+				}
 			}
 			if changed && j == 0 {
 				plus = t.Fg(theme.RoleModified).Render("+")

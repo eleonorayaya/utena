@@ -37,6 +37,7 @@ const (
 	RoleSynNumber     Role = "syn-number"
 	RoleSynType       Role = "syn-type"
 	RoleDiffHunk      Role = "diff-hunk"
+	RoleBgSelected    Role = "bg-selected"
 )
 
 // Roles lists every role; config.ThemeTokens must accept each of them.
@@ -46,7 +47,7 @@ var Roles = []Role{
 	RoleDone, RoleProgress, RoleWorking, RoleBlocked, RoleSentBack, RoleExternal,
 	RoleLink, RoleCode, RoleHeading, RoleAdded, RoleRemoved, RoleModified,
 	RoleError, RoleOnError, RoleCursor,
-	RoleLineNumber, RoleSynString, RoleSynNumber, RoleSynType, RoleDiffHunk,
+	RoleLineNumber, RoleSynString, RoleSynNumber, RoleSynType, RoleDiffHunk, RoleBgSelected,
 }
 
 // fallbackRole is the role a missing role borrows from before the built-in default is used, so a theme that
