@@ -218,6 +218,30 @@ func TestWhileEditingTheKeysGoToTheEditor(t *testing.T) {
 	assert.Contains(t, r.text(), "jvd")
 }
 
+func TestTheEditorCaptionNamesTheLinesAndTheKeys(t *testing.T) {
+	r, _, _ := openWith(t, 60, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 60, Height: 30})
+	r.keys(tuitest.Key('v'), tuitest.Key('c'))
+	assert.Contains(t, r.text(), "line 1 · enter comment · esc cancel")
+	r.send(tea.KeyPressMsg{Code: tea.KeyEscape})
+	r.keys(tuitest.Key('j'), tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('c'))
+	got := r.text()
+	assert.Contains(t, got, "lines 2-3 · enter comment · esc cancel")
+	rows := strings.Split(got, "\n")
+	for i, l := range rows {
+		if strings.Contains(l, "lines 2-3") {
+			assert.Contains(t, rows[i-1], "╰", "the caption is the row under the box")
+		}
+	}
+}
+
+func TestTheCaptionOfAnEditNamesTheDraftsLinesAndOfAReplyNamesTheReply(t *testing.T) {
+	r, _, _ := openWith(t, 60, []api.Comment{draft(3, 2, 3, "first")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 60, Height: 30})
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('e'))
+	assert.Contains(t, r.text(), "lines 2-3 · enter comment · esc cancel")
+}
+
 func TestEEditsTheDraftUnderTheCursor(t *testing.T) {
 	r, _, fc := openWith(t, 60, []api.Comment{draft(3, 2, 2, "first")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tuitest.Key('v'))
@@ -626,6 +650,19 @@ func TestPhoneEnterOrBOnAnEmptyCommentCancelsAndBGoesBackOnlyOutsideTheEditor(t 
 	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "add")
 	r.send(tuitest.Key('b'))
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, r.sent)
+}
+
+func TestPhoneCaptionNamesBInPlaceOfEscWhileTheCommentIsEmpty(t *testing.T) {
+	r, _ := phoneReader(t)
+	r.keys(tuitest.Key('j'), tuitest.Key('c'))
+	got := r.text()
+	assert.Contains(t, got, "line 2 · enter comment · b cancel")
+	assert.NotContains(t, got, "esc")
+	r.keys(typed("x")...)
+	got = r.text()
+	assert.Contains(t, got, "line 2 · enter comment")
+	assert.NotContains(t, got, "cancel", "b types a letter once there is text")
+	assert.NotContains(t, got, "esc")
 }
 
 func TestPhoneKeyBarsAreHonestAboutB(t *testing.T) {
