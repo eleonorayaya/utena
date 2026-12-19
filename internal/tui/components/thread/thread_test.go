@@ -9,6 +9,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/components/thread"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
@@ -35,6 +36,14 @@ func TestTheBarLookMarksSentAndDraftAndQuotesAnOutdatedThread(t *testing.T) {
 	r := sent
 	r.Resolved = &api.CommentResolved{In: 2}
 	assert.Equal(t, "│ ✓ #3 rev resolved in v2 · why?", text(thread.Lines(th, r, 40, look, true, false)))
+}
+
+func TestTheBarLookDrawsTheAuthorSecondaryAndBoldAndTheRuleFaint(t *testing.T) {
+	th := tuitest.RoleTheme()
+	frame := strings.Join(thread.Lines(th, sent, 30, thread.Look{Bar: true}, false, false), "\n")
+	tuitest.RequireBold(t, th, frame, theme.RoleTextSecondary, "#3 rev")
+	tuitest.RequireFg(t, th, frame, theme.RoleTextFaint, "│")
+	assert.NotContains(t, frame, th.Fg(theme.RoleBrand).Render("#3 rev"))
 }
 
 func TestTheRowsFitTheWidthIncludingTheBar(t *testing.T) {
