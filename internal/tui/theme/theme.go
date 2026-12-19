@@ -81,7 +81,7 @@ func (t *Theme) Fg(r Role) lipgloss.Style {
 func (t *Theme) Bold(r Role) lipgloss.Style { return t.Fg(r).Bold(true) }
 
 // Selected is text in the selection: strong text on the selection background, reversed in a plain theme. A
-// visual selection, a range of lines in the reader and the range of a diff all use it.
+// visual selection and a range of lines in the reader use it. The diff page has no range selection yet.
 func (t *Theme) Selected() lipgloss.Style {
 	if t.plain {
 		return lipgloss.NewStyle().Reverse(true)
