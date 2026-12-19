@@ -43,7 +43,7 @@ func New(t *theme.Theme, item api.WorkItem) dialog.Model {
 		}
 		return nil
 	}})
-	return dialog.New("Edit "+item.ID, form.New("edit", title, desc, acc), func(v map[string]string) tea.Msg {
+	return dialog.New(item.Title, form.New("edit", title, desc, acc).WithLabels("Save", "Cancel"), func(v map[string]string) tea.Msg {
 		e := work.EditMsg{ID: item.ID}
 		if title := strings.TrimSpace(v["title"]); title != item.Title {
 			e.Title = &title
