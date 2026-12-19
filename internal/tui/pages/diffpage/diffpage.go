@@ -60,8 +60,8 @@ type Page struct {
 }
 
 const (
-	// treePaneWidth is the page width from which the tree is a pane beside the rows, open by default. The page is
-	// that wide only in fullscreen. Below it the tree is a list over the rows, opened by t. treeWidth is the pane.
+	// treePaneWidth is the page width, in fullscreen, from which the tree is a pane beside the rows, open by default.
+	// In the panel and below it the tree is a list over the rows, opened by t. treeWidth is the pane.
 	treePaneWidth = 160
 	treeWidth     = 40
 )
@@ -135,10 +135,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		if wasPane := p.pane(); p.total != 0 && wasPane != (msg.Width >= treePaneWidth) {
-			p.treeToggled = false // t at the other width does not carry over: the default of this width applies
-		}
+		was := p.pane()
 		p.total, p.height = msg.Width, msg.Height
+		p.resetTree(was)
 		p.fill()
 		return p, nil
 	case diff.Fetched:
@@ -152,10 +151,13 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		return p, nil
 	case common.FullscreenMsg:
+		was := p.pane()
 		p.fullscreen = msg.On
-		if !msg.On && p.pane() {
+		p.resetTree(was)
+		if !msg.On {
 			p.treeKeys = false
 		}
+		p.fill()
 		return p, nil
 	case tea.KeyPressMsg:
 		if p.fullscreen && p.treeShown() && p.pane() && key.Matches(msg, p.keys.Focus) {
@@ -264,8 +266,16 @@ func (p *Page) treePos() (filetree.Pos, bool) {
 	return filetree.Pos{}, false
 }
 
-// pane is whether the tree is a pane beside the rows where it shows.
-func (p *Page) pane() bool { return p.total >= treePaneWidth }
+// pane is whether the tree is a pane beside the rows where it shows: only in fullscreen, from treePaneWidth.
+func (p *Page) pane() bool { return p.fullscreen && p.total >= treePaneWidth }
+
+// resetTree drops t when the tree changed between pane and list: t at the other layout does not carry over, the
+// default of the new one applies.
+func (p *Page) resetTree(wasPane bool) {
+	if wasPane != p.pane() {
+		p.treeToggled = false
+	}
+}
 
 // treeShown is whether the tree shows: a pane is open until t closes it, the list over the rows is closed until t.
 func (p *Page) treeShown() bool { return p.pane() != p.treeToggled }
@@ -313,11 +323,10 @@ func (p *Page) chord(b rune, k string) bool {
 // step moves the cursor n lines, and stops at the first and last line of the file.
 func (p *Page) step(n int) { p.cur = min(max(p.cur+n, 0), max(len(p.lines)-1, 0)) }
 
-// sbsWidth is the page width from which the rows are side by side. The page has no way to tell fullscreen from the
-// panel, which is narrower than this except on a terminal over about 270 columns.
+// sbsWidth is the page width from which the rows are side by side, in fullscreen only: the side panel is unified.
 const sbsWidth = 120
 
-func (p *Page) sbs() bool { return p.total >= sbsWidth }
+func (p *Page) sbs() bool { return p.fullscreen && p.total >= sbsWidth }
 
 // switchSide puts the cursor on side s, at the line of that side nearest the row it is on.
 func (p *Page) switchSide(s int) {
