@@ -95,7 +95,11 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.diff.Of(p.id).Err != nil {
 		k = []key.Binding{p.keys.Retry, p.keys.Back}
 	}
-	return keymap.PageKeys{Short: k, Full: [][]key.Binding{append(k[:len(k):len(k)], p.keys.Retry)}}
+	full := append(k[:len(k):len(k)], p.keys.NextFile, p.keys.PrevFile)
+	if p.diff.Of(p.id).Err == nil { // a failed load already lists r in the key bar
+		full = append(full, p.keys.Retry)
+	}
+	return keymap.PageKeys{Short: k, Full: [][]key.Binding{full}}
 }
 
 // Init asks for the diff.

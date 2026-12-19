@@ -605,3 +605,36 @@ func TestResizingPast160AppliesTheDefaultOfTheNewWidth(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 12})
 	assert.NotContains(t, f.text(), "−", "the list is closed by default")
 }
+
+func fullHelp(f *frame) []string {
+	var got []string
+	for _, g := range f.page.Keys().FullHelp() {
+		for _, b := range g {
+			got = append(got, b.Help().Key+" "+b.Help().Desc)
+		}
+	}
+	return got
+}
+
+func TestTheHelpListsTheFileChordsAndRetryOnce(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	got := fullHelp(f)
+	assert.Contains(t, got, "]f next file")
+	assert.Contains(t, got, "[f previous file")
+	assert.Equal(t, 1, count(got, "r retry"))
+
+	fake := diffs(map[string]string{"utena": text})
+	fake.ListErr = errors.New("server down")
+	f = open(t, tuitest.PlainTheme(), fake)
+	assert.Equal(t, 1, count(fullHelp(f), "r retry"), "a failed load lists r once in the help")
+}
+
+func count(all []string, s string) int {
+	n := 0
+	for _, a := range all {
+		if a == s {
+			n++
+		}
+	}
+	return n
+}
