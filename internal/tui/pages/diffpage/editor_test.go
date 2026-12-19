@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -119,7 +120,9 @@ func TestRShowsTheSendDialogAndTheKeyBarCountsDrafts(t *testing.T) {
 	require.NotEmpty(t, f.sent)
 	show, ok := f.sent[len(f.sent)-1].(common.ShowMsg)
 	require.True(t, ok, "%T", f.sent[len(f.sent)-1])
-	assert.Contains(t, show.Overlay.View(tuitest.PlainTheme()), "Send review on t1")
+	view := ansi.Strip(show.Overlay.View(tuitest.PlainTheme()))
+	assert.Contains(t, view, "Send review on t1")
+	assert.Contains(t, view, "a.go:3 needs a test", "the reason starts with the draft as file:line and text")
 }
 
 func TestTheDraftsClearAfterTheReviewIsSentAndStayWhenItFails(t *testing.T) {
