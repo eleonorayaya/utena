@@ -25,6 +25,7 @@ var ThemeTokens = []string{
 	"bg", "bg-raised", "text-strong", "text-secondary", "text-muted", "text-faint",
 	"brand", "on-brand", "needs", "new", "mark", "progress", "sentback", "external",
 	"link", "code", "heading", "added", "removed", "modified", "on-error", "cursor",
+	"line-number", "syn-string", "syn-number", "syn-type", "diff-hunk",
 }
 
 type ThemeColor struct {

@@ -32,4 +32,9 @@ var builtin = map[Role]config.ThemeColor{
 	RoleError:         {Light: "#c42a2a", Dark: "#d0679d"},
 	RoleOnError:       {Light: "#fbeef6", Dark: "#1a1e28"},
 	RoleCursor:        {Light: "#a80848", Dark: "#ffffff"},
+	RoleLineNumber:    {Light: "#7d5560", Dark: "#9096b2"},
+	RoleSynString:     {Light: "#8f4e0c", Dark: "#fffac2"},
+	RoleSynNumber:     {Light: "#7e3fb4", Dark: "#fcc5e9"},
+	RoleSynType:       {Light: "#0c6d75", Dark: "#e4f0fb"},
+	RoleDiffHunk:      {Light: "#e8e2f5", Dark: "#1f2a44"},
 }
