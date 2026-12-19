@@ -185,3 +185,27 @@ func TestBeforeTheFirstReadTheAgentsAreLoadingNotNone(t *testing.T) {
 	assert.Contains(t, view(failed), "could not read agents")
 	assert.NotContains(t, view(failed), "loading")
 }
+
+func TestManyGoalsDoNotCutOffTheAgents(t *testing.T) {
+	var many []api.WorkItem
+	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		many = append(many, api.WorkItem{ID: id, Type: "goal", Status: "open", Title: "Goal " + id})
+	}
+	view := func(height int, list []agents.Agent) string {
+		m, _ := pane.Model{}.Update(tea.WindowSizeMsg{Width: pane.Width, Height: height})
+		w, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: many}})
+		a, _ := agents.New(nil).Update(agents.Listed{Agents: list})
+		return ansi.Strip(m.View(tuitest.PlainTheme(), w, a))
+	}
+
+	out := view(10, nil)
+	assert.Contains(t, out, "Agents")
+	assert.Contains(t, out, "none")
+	assert.Contains(t, out, "+6 more", "the goals that are cut are counted")
+	assert.Len(t, strings.Split(out, "\n"), 10)
+
+	out = view(10, list)
+	assert.Contains(t, out, "a.lead")
+	assert.Contains(t, out, "+2 more")
+	assert.Len(t, strings.Split(out, "\n"), 10)
+}

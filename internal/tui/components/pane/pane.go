@@ -4,11 +4,13 @@
 package pane
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
@@ -219,9 +221,18 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		}
 		list = append(list, muted.Render(text))
 	}
-	lines := append(goals, list...)
+	var lines []string
 	if m.start == Agents {
-		lines = lines[len(goals)+2:]
+		lines = list[2:]
+	} else {
+		// Each section gets a fair share of a pane that is too short, so the agents are never cut off whole.
+		// The agents get at least their header, one row and the line that counts the rest.
+		share := max(m.height/2, min(6, m.height-3))
+		if len(goals)+len(list) > m.height {
+			share = min(len(list), share)
+			goals, list = more(muted, goals, m.height-share), more(muted, list, share)
+		}
+		lines = append(goals, list...)
 	}
 	for len(lines) < m.height {
 		lines = append(lines, "")
@@ -231,6 +242,14 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		lines[i] = pad(layout.Fit(lines[i], m.width-2), m.width-2) + divider
 	}
 	return strings.Join(lines[:m.height], "\n")
+}
+
+// more cuts a section to n lines, the last of them saying how many rows are left out.
+func more(muted lipgloss.Style, lines []string, n int) []string {
+	if len(lines) <= n || n < 1 {
+		return lines
+	}
+	return append(lines[:n-1:n-1], muted.Render(fmt.Sprintf("  +%d more", len(lines)-n+1)))
 }
 
 func pad(s string, w int) string { return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0)) }
