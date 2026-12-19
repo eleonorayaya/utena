@@ -532,6 +532,11 @@ func TestAVersionWithAnOpenThreadOpensInLineMode(t *testing.T) {
 	assert.Contains(t, got, "look here")
 }
 
+func TestAVersionWithOnlyADraftOpensInLineMode(t *testing.T) {
+	r, _, _ := openWith(t, 40, []api.Comment{draft(1, 2, 2, "my draft")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	assert.Contains(t, r.text(), "▌1  alpha")
+}
+
 func TestAVersionWithNoOpenThreadOpensInReadingMode(t *testing.T) {
 	done := openThread(1)
 	done.Resolved = &api.CommentResolved{In: 1}

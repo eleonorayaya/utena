@@ -56,10 +56,15 @@ func (p *Page) resolved() (done, all int) {
 	return done, all
 }
 
-// open counts the sent threads of the version that are not resolved.
+// open counts the threads of the version that are not resolved; an unsent draft is one.
 func (p *Page) open() int {
-	done, all := p.resolved()
-	return all - done
+	n := 0
+	for _, c := range p.threads() {
+		if c.Resolved == nil {
+			n++
+		}
+	}
+	return n
 }
 
 // previous is the version before the one on the page, if there is one.
