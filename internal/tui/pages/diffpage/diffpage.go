@@ -95,9 +95,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.diff.Of(p.id).Err != nil {
 		k = []key.Binding{p.keys.Retry, p.keys.Back}
 	}
-	full := append(k[:len(k):len(k)], p.keys.NextFile, p.keys.PrevFile)
-	if p.diff.Of(p.id).Err == nil { // a failed load already lists r in the key bar
-		full = append(full, p.keys.Retry)
+	full := k[:len(k):len(k)]
+	if p.diff.Of(p.id).Err == nil { // on a failed load the key bar already lists r, and the file chords do nothing
+		full = append(full, p.keys.NextFile, p.keys.PrevFile, p.keys.Retry)
 	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{full}}
 }

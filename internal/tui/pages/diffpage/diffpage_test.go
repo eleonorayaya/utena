@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -606,35 +608,28 @@ func TestResizingPast160AppliesTheDefaultOfTheNewWidth(t *testing.T) {
 	assert.NotContains(t, f.text(), "−", "the list is closed by default")
 }
 
-func fullHelp(f *frame) []string {
-	var got []string
-	for _, g := range f.page.Keys().FullHelp() {
-		for _, b := range g {
-			got = append(got, b.Help().Key+" "+b.Help().Desc)
-		}
-	}
-	return got
+// overlay is the text of the real ? overlay for the page.
+func overlay(f *frame) string {
+	closeKey, quitKey := keymap.Bind("?", "close", "?", "esc"), keymap.Bind("q", "quit", "q")
+	o, _ := help.New(f.page.Keys(), keymap.NoKeys, "", closeKey, quitKey).Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	return ansi.Strip(o.View(tuitest.PlainTheme()))
 }
 
-func TestTheHelpListsTheFileChordsAndRetryOnce(t *testing.T) {
+func TestTheOverlayListsTheChordsAndRetryOnce(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
-	got := fullHelp(f)
-	assert.Contains(t, got, "]f next file")
-	assert.Contains(t, got, "[f previous file")
-	assert.Equal(t, 1, count(got, "r retry"))
+	got := overlay(f)
+	for _, want := range []string{"]f", "[f", "]c", "[c"} {
+		assert.Contains(t, got, want)
+	}
+	assert.Equal(t, 1, strings.Count(got, "retry"))
+}
 
+func TestTheOverlayOfAFailedLoadListsRetryOnceAndNoChords(t *testing.T) {
 	fake := diffs(map[string]string{"utena": text})
 	fake.ListErr = errors.New("server down")
-	f = open(t, tuitest.PlainTheme(), fake)
-	assert.Equal(t, 1, count(fullHelp(f), "r retry"), "a failed load lists r once in the help")
-}
-
-func count(all []string, s string) int {
-	n := 0
-	for _, a := range all {
-		if a == s {
-			n++
-		}
-	}
-	return n
+	f := open(t, tuitest.PlainTheme(), fake)
+	got := overlay(f)
+	assert.Equal(t, 1, strings.Count(got, "retry"))
+	assert.NotContains(t, got, "]f")
+	assert.NotContains(t, got, "[f")
 }
