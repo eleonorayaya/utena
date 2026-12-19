@@ -150,9 +150,9 @@ func (b *base) view(value, mode string, cur *tea.Cursor) string {
 		margin = b.band(b.t.Fg(theme.RoleBrand)).Render(bar) + b.band(lipgloss.NewStyle()).Render(" ")
 	}
 	for y, l := range strings.Split(value, "\n") {
-		if b.focused && cur != nil && cur.Position.Y == y {
-			l += strings.Repeat(" ", max(cur.Position.X-ansi.StringWidth(l), 0))
-			l = ansi.Cut(l, 0, cur.Position.X) + mark(cur) + ansi.Cut(l, cur.Position.X, ansi.StringWidth(l))
+		if b.focused && cur != nil && cur.Y == y {
+			l += strings.Repeat(" ", max(cur.X-ansi.StringWidth(l), 0))
+			l = ansi.Cut(l, 0, cur.X) + mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
 		}
 		if pad := b.width - ansi.StringWidth(l) - len(indent); b.focused && pad > 0 {
 			l += b.band(lipgloss.NewStyle()).Render(strings.Repeat(" ", pad))

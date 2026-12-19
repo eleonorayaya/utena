@@ -43,11 +43,11 @@ func (f *Area) Blur()             { f.focused = false; f.in.Blur() }
 func (f *Area) Multiline() bool   { return true }
 func (f *Area) Check() bool       { return f.check(f.Value()) }
 func (f *Area) View() string      { return f.view(f.in.View(), f.vim.label(), f.Cursor()) }
+func (f *Area) Normal() bool      { return f.vim.normal }
+func (f *Area) SetNormal(on bool) { f.vim.setNormal(on) }
 
 // Cursor is the terminal cursor: a bar in insert mode, a block in normal mode; nil while unfocused.
 func (f *Area) Cursor() *tea.Cursor { return shaped(f.in.Cursor(), f.vim.normal) }
-func (f *Area) Normal() bool      { return f.vim.normal }
-func (f *Area) SetNormal(on bool) { f.vim.setNormal(on) }
 
 func (f *Area) text() string       { return f.in.Value() }
 func (f *Area) cursor() (int, int) { return f.in.Line(), f.in.Column() }

@@ -48,8 +48,8 @@ func TestTheMarkerInAViewTakesNoWidthAndGivesTheCursorItsPlace(t *testing.T) {
 		}
 		if assert.NotNil(t, cur) {
 			assert.Equal(t, tea.CursorBar, cur.Shape)
-			assert.Equal(t, 1, cur.Position.Y)
-			assert.Equal(t, 5, cur.Position.X)
+			assert.Equal(t, 1, cur.Y)
+			assert.Equal(t, 5, cur.X)
 		}
 		f.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 		_, cur = field.ExtractCursor(f.View())
@@ -71,8 +71,8 @@ func TestCentringAViewWithTheMarkerPlacesTheCursorAndLeavesTheText(t *testing.T)
 		frame, cur := field.ExtractCursor(framed)
 		assert.Equal(t, ansi.Strip(plain), ansi.Strip(frame))
 		if assert.NotNil(t, cur) {
-			assert.Equal(t, 20+5, cur.Position.X)
-			assert.Equal(t, 1, cur.Position.Y)
+			assert.Equal(t, 20+5, cur.X)
+			assert.Equal(t, 1, cur.Y)
 		}
 	}
 }
