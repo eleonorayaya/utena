@@ -117,3 +117,13 @@ func TestARefusedCreateShowsAToastAndSelectsNothing(t *testing.T) {
 	assert.Empty(t, p.sel)
 	assert.Contains(t, ansi.Strip(m.render()), "Could not create the item: refused")
 }
+
+func TestNarrowBClosesTheDialogWhileTheTitleIsEmpty(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{})
+	m := sized(New(Options{Root: root(&createPage{}), Work: fake, NoColor: true}), 46, 20)
+	_, _ = m.Update(common.ShowMsg{Overlay: newDialog()})
+	assert.Contains(t, ansi.Strip(m.View().Content), "b  cancel")
+	deliver(m, send(m, "b"))
+	assert.Empty(t, m.overlays)
+	assert.Empty(t, fake.Calls())
+}

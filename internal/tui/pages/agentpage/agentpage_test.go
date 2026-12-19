@@ -54,6 +54,20 @@ func view(p *agentpage.Page) string { return ansi.Strip(p.View()) }
 
 func lines(p *agentpage.Page) []string { return strings.Split(view(p), "\n") }
 
+func TestAt46ColumnsTheQuestionAndAnswersWrapWithAHangingIndent(t *testing.T) {
+	a := blocked
+	a.Question = "permission Allow git push to github.com for this whole workspace?"
+	p := agentpage.New("ws-a", "impl", store(a, dialog), tuitest.PlainTheme())
+	_, _ = p.Update(tea.WindowSizeMsg{Width: 46, Height: 30})
+	for _, l := range lines(p) {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 46, l)
+	}
+	got := view(p)
+	assert.Contains(t, got, "!  permission Allow git push to github.com for\n   this whole workspace?\n")
+	assert.Contains(t, got, "   2  Yes, and don't ask again for this\n      workspace\n")
+	assert.Contains(t, got, "   3  No, and tell Claude what to do\n      differently (esc)\n")
+}
+
 func TestInitAsksForTheScreenOfTheAgent(t *testing.T) {
 	cmd := page(store(blocked, "")).Init()
 	require.NotNil(t, cmd)
