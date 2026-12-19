@@ -1,6 +1,7 @@
 package taskpage_test
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -32,6 +33,14 @@ func withArtifacts(vs ...tuitest.Version) common.Page {
 	return page
 }
 
+func trimLines(s string) string {
+	ls := strings.Split(s, "\n")
+	for i, l := range ls {
+		ls[i] = strings.TrimRight(l, " ")
+	}
+	return strings.Join(ls, "\n")
+}
+
 func hasDiffKey(page common.Page) bool {
 	for _, k := range page.Keys().ShortHelp() {
 		if k.Help().Desc == "diff" {
@@ -53,11 +62,14 @@ func TestDOpensTheDiffInTheSidePanelOfATaskWithDiffArtifacts(t *testing.T) {
 
 func TestTheDiffArtifactsAreNotListedAndOneDiffRowOpensTheDiffInThePanel(t *testing.T) {
 	page := withArtifacts(tuitest.Version{Name: "plan.md", Body: "x", ContentType: "text/markdown"}, tuitest.Version{Name: "diff-utena", Body: "x", ContentType: diff.ContentType}, tuitest.Version{Name: "diff-rex", Body: "x", ContentType: diff.ContentType})
-	got := ansi.Strip(page.View())
+	got := trimLines(ansi.Strip(page.View()))
 	assert.NotContains(t, got, "diff-utena")
 	assert.NotContains(t, got, "diff-rex")
 	assert.Contains(t, got, "plan.md")
-	assert.Regexp(t, "(?m)^  Diff", got)
+	assert.Regexp(t, "(?m)^Diff$", got)
+	assert.Regexp(t, "(?m)^  Diff", got) // the row, until the diff is loaded
+	assert.Less(t, strings.Index(got, "Attachments"), strings.Index(got, "plan.md"))
+	assert.Less(t, strings.Index(got, "plan.md"), strings.Index(got, "\nDiff\n"))
 	page, _ = page.Update(tuitest.Key('j'))
 	assert.Regexp(t, "(?m)^▸ Diff", ansi.Strip(page.View()))
 	_, cmd := page.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -79,7 +91,10 @@ func TestTheDiffRowShowsTheLinesAddedAndRemoved(t *testing.T) {
 	listed := cmd()
 	a, _ = a.Update(listed)
 	page, _ = page.Update(listed)
-	assert.Contains(t, ansi.Strip(page.View()), "Diff +2 −1")
+	got := trimLines(ansi.Strip(page.View()))
+	assert.Contains(t, got, "+2 −1 · 1 file")
+	assert.NotContains(t, got, "Attachments")
+	assert.Regexp(t, "(?m)^Diff$", got)
 }
 
 func TestDDoesNothingOnATaskWithoutDiffArtifacts(t *testing.T) {

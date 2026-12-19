@@ -114,10 +114,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		case key.Matches(msg, down), key.Matches(msg, up):
 			m.move(btoi(key.Matches(msg, down))-btoi(key.Matches(msg, up)), true)
 			return nil
-		case !f.Multiline() && key.Matches(msg, lineDown):
+		case f.AtEdge(true) && key.Matches(msg, lineDown):
 			m.move(1, true)
 			return nil
-		case !f.Multiline() && key.Matches(msg, lineUp):
+		case f.AtEdge(false) && key.Matches(msg, lineUp):
 			m.move(-1, true)
 			return nil
 		}

@@ -82,7 +82,8 @@ func TestPlainThemeHasNoColour(t *testing.T) {
 
 func TestTheReaderShowsTheNameVersionAndTheCodeBlocksIndentedWithTheirTextIntact(t *testing.T) {
 	r, _ := openIn(t, tuitest.RoleTheme(), 80, 40, "doc.md", tuitest.Version{Name: "doc.md", Body: highlighted})
-	want := "doc.md  v1 of 1  100%\n\n" +
+	right := "v1 of 1  100%"
+	want := "doc.md" + strings.Repeat(" ", 80-len("doc.md")-len(right)) + right + "\n\n" +
 		"  Code\n\n" +
 		"    package main\n\n" +
 		"    // hello\n" +

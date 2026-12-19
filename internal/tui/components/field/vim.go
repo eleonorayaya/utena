@@ -1,6 +1,7 @@
 package field
 
 import (
+	"strings"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +12,7 @@ type buffer interface {
 	text() string
 	cursor() (row, col int)
 	put(text string, row, col int) // replaces the text and puts the cursor at row, col
+	moveRow(down bool)             // moves the cursor one displayed (wrapped) row down or up, keeping its column
 }
 
 // snapshot is the text and the cursor in it, for undo.
@@ -24,13 +26,13 @@ type snapshot struct {
 // but esc goes to the editor. In normal mode a printable key is a command and is not passed on; any other key
 // (an arrow, say) still reaches the editor.
 //
-// It has i a I A o O, h l 0 $ w b e (and j k in a multi-line field), x dd D cw ciw and u. It has no counts,
+// It has i a I A o O, h l 0 $ w b e W B E gg G (and j k in a multi-line field), x dd D cw ciw and u. It has no counts,
 // registers, p, visual mode, other operators or repeat: each is more than a small layer.
 type vim struct {
 	buf     buffer
 	multi   bool
 	normal  bool
-	pending string     // the operator keys typed so far: "d", "c" or "ci"
+	pending string     // the operator keys typed so far: "d", "c", "ci" or "g"
 	undo    []snapshot // the text before each change, latest last
 	base    *snapshot  // the text when the current insert began; pushed on esc if the insert changed it
 }
@@ -171,7 +173,9 @@ func (v *vim) command(s string) {
 	case "ciw":
 		v.save()
 		v.change(r, wordStart(r, pos), pos)
-	case "d", "c", "ci":
+	case "gg":
+		v.store(r, 0)
+	case "d", "c", "ci", "g":
 		v.pending = pending + s
 	}
 	if pending != "" {
@@ -206,15 +210,19 @@ func (v *vim) command(s string) {
 		v.store(r, start)
 	case "$":
 		v.store(r, onChar(r, end))
-	case "w":
-		v.store(r, onChar(r, nextWord(r, pos)))
-	case "e":
-		v.store(r, wordEnd(r, pos))
-	case "b":
-		v.store(r, prevWord(r, pos))
+	case "w", "W":
+		v.store(r, onChar(r, nextWord(r, pos, classOf(s))))
+	case "e", "E":
+		v.store(r, wordEnd(r, pos, classOf(s)))
+	case "b", "B":
+		v.store(r, prevWord(r, pos, classOf(s)))
+	case "G":
+		last, _ := lineBounds(r, len(r))
+		v.store(r, last)
 	case "j", "k":
 		if v.multi {
-			v.store(r, moveLine(r, pos, s == "j"))
+			v.buf.moveRow(s == "j")
+			v.clamp()
 		}
 	case "x":
 		if pos < end {
@@ -287,24 +295,6 @@ func deleteLine(r []rune, pos int) ([]rune, int) {
 	return r, prev
 }
 
-// moveLine is pos one line down or up, in the same column or at the end of a shorter line.
-func moveLine(r []rune, pos int, down bool) int {
-	start, end := lineBounds(r, pos)
-	col := pos - start
-	if down {
-		if end >= len(r) {
-			return pos
-		}
-		start, end = lineBounds(r, end+1)
-	} else {
-		if start == 0 {
-			return pos
-		}
-		start, end = lineBounds(r, start-1)
-	}
-	return onChar(r, min(start+col, end))
-}
-
 // class is 0 for a space or newline, 1 for a letter, digit or underscore, 2 for any other character.
 func class(c rune) int {
 	switch {
@@ -314,6 +304,15 @@ func class(c rune) int {
 		return 1
 	}
 	return 2
+}
+
+// classOf is the class function a motion uses: a lower-case key is a word, an upper-case key a WORD, where
+// anything that is not a space is one class.
+func classOf(key string) func(rune) int {
+	if key == strings.ToUpper(key) {
+		return func(c rune) int { return min(class(c), 1) }
+	}
+	return class
 }
 
 // runEnd is the offset after the run of characters of pos's class that starts at pos, within a line.
@@ -335,7 +334,7 @@ func wordStart(r []rune, pos int) int {
 	return pos
 }
 
-func nextWord(r []rune, pos int) int {
+func nextWord(r []rune, pos int, class func(rune) int) int {
 	i := pos
 	if i < len(r) && class(r[i]) != 0 {
 		for i < len(r) && class(r[i]) == class(r[pos]) {
@@ -348,7 +347,7 @@ func nextWord(r []rune, pos int) int {
 	return i
 }
 
-func wordEnd(r []rune, pos int) int {
+func wordEnd(r []rune, pos int, class func(rune) int) int {
 	i := pos + 1
 	for i < len(r) && class(r[i]) == 0 {
 		i++
@@ -362,7 +361,7 @@ func wordEnd(r []rune, pos int) int {
 	return i
 }
 
-func prevWord(r []rune, pos int) int {
+func prevWord(r []rune, pos int, class func(rune) int) int {
 	i := pos - 1
 	for i >= 0 && class(r[i]) == 0 {
 		i--

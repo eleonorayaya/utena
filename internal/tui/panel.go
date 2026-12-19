@@ -181,9 +181,12 @@ func (m *Model) panelKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return m.closePanel(), true
 	case key.Matches(msg, m.panelKeys.Focus):
-		if !m.fullscreen {
-			m.panelFocus = !m.panelFocus
+		if m.fullscreen {
+			var cmd tea.Cmd // the page in the panel has tab, not the frame's pane
+			m.panel, cmd = m.panel.Update(msg)
+			return cmd, true
 		}
+		m.panelFocus = !m.panelFocus
 		return nil, true
 	case m.panelFocus && key.Matches(msg, m.panelKeys.Fullscreen):
 		m.fullscreen = !m.fullscreen

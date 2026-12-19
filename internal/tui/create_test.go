@@ -74,7 +74,8 @@ func TestSubmittingTheDialogCreatesTheItemReadsTheListAgainAndSelectsIt(t *testi
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Eventually(t, func() bool {
 		c := fake.Calls()
-		return slices.Contains(c, "new my task g1") && c[len(c)-1] == "list"
+		i := slices.Index(c, "new my task g1")
+		return i >= 0 && slices.Contains(c[i:], "list")
 	}, 2*time.Second, 10*time.Millisecond)
 	m := finish(t, tm)
 	assert.Equal(t, "ut-new", p.sel)

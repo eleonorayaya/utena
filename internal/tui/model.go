@@ -132,7 +132,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Completed, work.Edited, work.Created:
+	case work.Identified, work.Listed, work.Polled, work.Approved, work.SentBack, work.Completed, work.Edited, work.Created, work.Shown:
 		var cmd tea.Cmd
 		*m.stores.Work, cmd = m.stores.Work.Update(msg)
 		switch a := msg.(type) {
@@ -445,6 +445,7 @@ func (m *Model) resize() tea.Cmd {
 	var cmds []tea.Cmd
 	if m.panelOpen() {
 		var cmd tea.Cmd
+		m.panel, _ = m.panel.Update(common.FullscreenMsg{On: m.fullscreen})
 		m.panel, cmd = m.panel.Update(m.panelSize())
 		cmds = append(cmds, cmd)
 	}

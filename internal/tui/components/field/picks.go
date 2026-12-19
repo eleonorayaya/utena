@@ -40,6 +40,7 @@ func (f *Picks) Focus()             { f.focused = true }
 func (f *Picks) Blur()              { f.focused = false }
 func (f *Picks) SetWidth(width int) { f.width = width }
 func (f *Picks) Multiline() bool    { return false }
+func (f *Picks) AtEdge(bool) bool   { return true }
 func (f *Picks) Check() bool        { return f.check(f.Value()) }
 func (f *Picks) Normal() bool       { return true }
 func (f *Picks) SetNormal(bool)     {}

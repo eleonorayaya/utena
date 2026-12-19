@@ -45,6 +45,22 @@ var (
 	more = keymap.Bind("?", "more", "?")
 )
 
+func TestNavigationKeysAreLeftOutOfTheBar(t *testing.T) {
+	km := keymap.PageKeys{
+		Short: []key.Binding{
+			keymap.Bind("j", "down", "j", "down"), keymap.Bind("k", "up", "k", "up"),
+			keymap.Bind("h", "old side", "h", "left"), keymap.Bind("pgup", "scroll up", "pgup", "ctrl+u"),
+			next, open,
+		},
+	}
+	got := text(t, 80, km.Short...)
+	assert.Contains(t, got, "n next")
+	assert.Contains(t, got, "enter open")
+	for _, s := range []string{"down", "up", "old side", "scroll"} {
+		assert.NotContains(t, got, s)
+	}
+}
+
 func TestTheKeysOfSeveralMapsAreDrawnOnOneLineSeparatedByThreeSpaces(t *testing.T) {
 	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), short(next, open), short(more)), 80, 4).(*tuitest.Host)
 	require.True(t, ok)

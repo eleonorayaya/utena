@@ -28,7 +28,7 @@ func editFrame(t *testing.T, page func(*store.Stores, *theme.Theme) common.Page,
 	tm := teatest.NewTestModel(t, New(Options{Root: page, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First"))
 	tm.Send(tuitest.Key('e'))
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Edit "))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Save"))
 	return tm
 }
 
@@ -64,7 +64,7 @@ func TestEOnTheTaskPageEditsTheTask(t *testing.T) {
 	}, Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("First"))
 	tm.Send(tuitest.Key('e'))
-	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Edit t1"))
+	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Save"))
 	typeText(tm, "!")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Eventually(t, func() bool { return slices.Contains(fake.Calls(), "edit t1 title=First!") }, 2*time.Second, 10*time.Millisecond)

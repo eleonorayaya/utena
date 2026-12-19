@@ -32,6 +32,11 @@ const (
 	RoleError         Role = "error"
 	RoleOnError       Role = "on-error"
 	RoleCursor        Role = "cursor"
+	RoleLineNumber    Role = "line-number"
+	RoleSynString     Role = "syn-string"
+	RoleSynNumber     Role = "syn-number"
+	RoleSynType       Role = "syn-type"
+	RoleDiffHunk      Role = "diff-hunk"
 )
 
 // Roles lists every role; config.ThemeTokens must accept each of them.
@@ -41,6 +46,7 @@ var Roles = []Role{
 	RoleDone, RoleProgress, RoleWorking, RoleBlocked, RoleSentBack, RoleExternal,
 	RoleLink, RoleCode, RoleHeading, RoleAdded, RoleRemoved, RoleModified,
 	RoleError, RoleOnError, RoleCursor,
+	RoleLineNumber, RoleSynString, RoleSynNumber, RoleSynType, RoleDiffHunk,
 }
 
 // fallbackRole is the role a missing role borrows from before the built-in default is used, so a theme that
@@ -60,4 +66,9 @@ var fallbackRole = map[Role]Role{
 	RoleExternal:      RoleMark,
 	RoleOnError:       RoleBg,
 	RoleCursor:        RoleBrand,
+	RoleLineNumber:    RoleTextFaint,
+	RoleSynString:     RoleModified,
+	RoleSynNumber:     RoleCode,
+	RoleSynType:       RoleLink,
+	RoleDiffHunk:      RoleBgRaised,
 }

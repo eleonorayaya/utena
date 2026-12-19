@@ -7,6 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
@@ -20,6 +21,7 @@ const chrome = 4
 // Model is a dialog holding a form. OnSubmit makes the message the frame is sent with the form's values.
 type Model struct {
 	Title    string
+	width    int
 	form     *form.Model
 	onSubmit func(values map[string]string) tea.Msg
 }
@@ -38,6 +40,7 @@ func (m Model) Keys() keymap.KeyMap { return m.form.Keys() }
 // as it is; once the form is done its command only says what the state already does.
 func (m Model) Update(msg tea.Msg) (common.Overlay, tea.Cmd) {
 	if s, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width = s.Width
 		s.Height = max(s.Height-chrome, 1)
 		msg = s
 	}
@@ -66,5 +69,9 @@ func (m Model) View(t *theme.Theme) string {
 		}
 		actions = append(actions, t.Fg(theme.RoleTextMuted).Render(h.Key)+"  "+t.Fg(theme.RoleText).Render(h.Desc))
 	}
-	return t.Bold(theme.RoleTextStrong).Render(m.Title) + "\n\n" + m.form.View() + "\n\n" + strings.Join(actions, "   ")
+	title := m.Title
+	if m.width > 0 {
+		title = ansi.Truncate(title, m.width, "…")
+	}
+	return t.Bold(theme.RoleTextStrong).Render(title) + "\n\n" + m.form.View() + "\n\n" + strings.Join(actions, "   ")
 }

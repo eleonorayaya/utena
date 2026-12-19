@@ -17,6 +17,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -41,6 +42,7 @@ diff --git a/b.go b/b.go
 type frame struct {
 	t    *testing.T
 	d    *diff.Store
+	c    *comments.Store
 	page common.Page
 	sent []tea.Msg
 }
@@ -61,6 +63,11 @@ func (f *frame) run(cmd tea.Cmd) {
 		case diff.Fetched:
 			*f.d, _ = f.d.Update(m)
 			f.page, cmd = f.page.Update(m)
+		case comments.ListMsg:
+			*f.c, cmd = f.c.List(m.Ref)
+		case comments.Listed:
+			*f.c, cmd = f.c.Update(m)
+			f.page, _ = f.page.Update(m)
 		default:
 			f.sent = append(f.sent, out)
 		}
@@ -196,6 +203,25 @@ func TestTheKeyBarListsLineFileHunkAndScrollKeys(t *testing.T) {
 		got = append(got, b.Help().Key+" "+b.Help().Desc)
 	}
 	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "t files", "esc back"}, got)
+}
+
+func barOf(km keymap.KeyMap) string {
+	var b keybar.Model
+	b, _ = b.Update(tea.WindowSizeMsg{Width: 200, Height: 1})
+	return ansi.Strip(b.View(tuitest.PlainTheme(), "", km))
+}
+
+func TestTheKeyBarHasNoNavigationKeysButKeepsTheSideKeysOfASideBySideDiff(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 130, Height: 12})
+	got := barOf(f.page.Keys())
+	for _, s := range []string{"next line", "previous line", "scroll up", "scroll down"} {
+		assert.NotContains(t, got, s)
+	}
+	assert.Contains(t, got, "n next file")
+	assert.Contains(t, got, "h old side")
+	assert.Contains(t, got, "l new side")
+	assert.Contains(t, got, "esc back")
 }
 
 func TestTheSummaryNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
@@ -581,6 +607,33 @@ func TestFrom160ColumnsTheTreeIsAPaneBesideTheRowsOpenByDefault(t *testing.T) {
 	assert.Contains(t, f.text(), "+29 −1")
 }
 
+func TestInFullscreenTabMovesTheKeysBetweenTheTreeAndTheRows(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
+	f.send(key("tab"))
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "old line", "outside fullscreen tab does nothing and j moves the rows")
+	f.send(common.FullscreenMsg{On: true})
+	assert.Equal(t, "tab", f.page.Keys().ShortHelp()[0].Help().Key, "the key bar offers tab")
+	f.send(key("tab"))
+	f.send(key("j"))
+	f.send(key("enter"))
+	got := f.text()
+	assert.Contains(t, got, "b.go +29 -1", "j and enter in the tree open b.go")
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "b.go +29 -1", "enter handed the keys back to the rows")
+	f.send(key("tab"))
+	f.send(key("k"))
+	f.send(key("down"))
+	f.send(key("up"))
+	f.send(key("enter"))
+	assert.Contains(t, f.text(), "a.go +1 -1", "k, down, up and enter work in the tree")
+	f.send(key("tab"))
+	f.send(key("tab"))
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "old line", "a second tab gives the keys back to the rows")
+}
+
 func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	f.send(tea.WindowSizeMsg{Width: 159, Height: 12})
@@ -635,19 +688,14 @@ func TestTheOverlayOfAFailedLoadListsRetryOnceAndNoChords(t *testing.T) {
 	assert.NotContains(t, got, "[f")
 }
 
-// TestTheKeyBarIsTheSameAsBeforeTheChordsWereListed pins the whole bar at the widths where it is cut and where it
-// fits: the chords are not in it, and "t files" and "esc back" are.
-func TestTheKeyBarIsTheSameAsBeforeTheChordsWereListed(t *testing.T) {
+// TestTheKeyBarHasNoChordsAndStillShowsTheWayBack pins the whole bar: the chords are in the ? overlay only, and
+// "t files" and "esc back" stay on the bar at every width where it fits (main's bar leaves out j, k and the scroll keys).
+func TestTheKeyBarHasNoChordsAndStillShowsTheWayBack(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
-	const head = "j next line   k previous line   n next file   p previous file   pgup scroll up   pgdn scroll down"
-	for w, want := range map[int]string{
-		100: head + " …",
-		120: head + "   t files   esc back",
-		160: head + "   t files   esc back",
-	} {
+	for _, w := range []int{80, 100, 120, 160} {
 		var kb keybar.Model
 		kb, _ = kb.Update(tea.WindowSizeMsg{Width: w, Height: 1})
 		got := strings.TrimRight(ansi.Strip(kb.View(tuitest.PlainTheme(), "", f.page.Keys())), " ")
-		assert.Equal(t, want, got, "%d columns", w)
+		assert.Equal(t, "n next file   p previous file   t files   esc back", got, "%d columns", w)
 	}
 }

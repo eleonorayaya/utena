@@ -49,6 +49,9 @@ func newAgentNew(service *workspace.Service, lookup hostLookup, claims *claimHoo
 				return fmt.Errorf("--task: %w", err)
 			}
 		}
+		if _, err := sessionCaller(lookup.env); err != nil {
+			return err
+		}
 		opts := follow.options()
 		n := positionalCount(c, args)
 		extra := args[n:]

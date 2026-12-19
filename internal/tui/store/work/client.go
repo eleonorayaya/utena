@@ -10,6 +10,8 @@ import (
 type Client interface {
 	// List reads every work item, open and closed, in one call.
 	List(ctx context.Context) (api.WorkListResponse, error)
+	// Show reads one item.
+	Show(ctx context.Context, id string) (api.WorkItem, error)
 	// Whoami is the caller's own principal as the items name it (owner, person:NAME, WS.AGENT).
 	Whoami(ctx context.Context) (string, error)
 	// Approve approves the item, with an optional text.
@@ -31,6 +33,11 @@ func NewClient(c *api.Client) Client { return server{c} }
 
 func (s server) List(ctx context.Context) (api.WorkListResponse, error) {
 	return s.c.ListWork(ctx, api.WorkQuery{All: true})
+}
+
+func (s server) Show(ctx context.Context, id string) (api.WorkItem, error) {
+	out, err := s.c.ShowWork(ctx, id)
+	return out.Item, err
 }
 
 func (s server) Whoami(ctx context.Context) (string, error) {

@@ -76,19 +76,9 @@ func resolveCaller(cmd *cobra.Command, env environment, c caller) (caller, error
 	if hasW != hasAs {
 		return caller{}, errors.New("-w and --as go together, and neither is needed: the caller is the session")
 	}
-	ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
-	session := caller{}
-	if ws != "" || agent != "" {
-		if ws == "" || agent == "" {
-			return caller{}, fmt.Errorf("%s and %s go together: set both or neither", envWorkspace, envAgent)
-		}
-		session = caller{ws: ws, agent: agent}
-		if !api.CallerPattern().MatchString(ws) {
-			return caller{}, fmt.Errorf("%s %q must match %s", envWorkspace, ws, api.CallerPattern())
-		}
-		if !api.CallerPattern().MatchString(agent) {
-			return caller{}, fmt.Errorf("%s %q must match %s", envAgent, agent, api.CallerPattern())
-		}
+	session, err := sessionCaller(env)
+	if err != nil {
+		return caller{}, err
 	}
 	if hasW && c != session {
 		who := "the person"
@@ -98,6 +88,24 @@ func resolveCaller(cmd *cobra.Command, env environment, c caller) (caller, error
 		return caller{}, fmt.Errorf("-w %s --as %s names another identity than this session's (%s): the caller is the session, so set %s=%s and %s=%s to act as that agent", c.ws, c.agent, who, envWorkspace, c.ws, envAgent, c.agent)
 	}
 	return session, nil
+}
+
+// sessionCaller is the agent named by UTENA_WORKSPACE and UTENA_AGENT, or the zero caller (the person) when neither is set.
+func sessionCaller(env environment) (caller, error) {
+	ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
+	if ws == "" && agent == "" {
+		return caller{}, nil
+	}
+	if ws == "" || agent == "" {
+		return caller{}, fmt.Errorf("%s and %s go together: set both or neither", envWorkspace, envAgent)
+	}
+	if !api.CallerPattern().MatchString(ws) {
+		return caller{}, fmt.Errorf("%s %q must match %s", envWorkspace, ws, api.CallerPattern())
+	}
+	if !api.CallerPattern().MatchString(agent) {
+		return caller{}, fmt.Errorf("%s %q must match %s", envAgent, agent, api.CallerPattern())
+	}
+	return caller{ws: ws, agent: agent}, nil
 }
 
 func (e workCtx) identify(cmd *cobra.Command, step string, c caller) (identity, error) {

@@ -791,3 +791,15 @@ func keyDescs(p *goalpage.Page) []string {
 	}
 	return out
 }
+
+func TestAGoalReadApartFromTheListShowsItsTitleAndItsTasks(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{{ID: "g9.1", Type: "task", Status: "open", Title: "Orphan task", Parent: "g9"}}}})
+	s, _ = s.Update(work.Shown{ID: "g9", Item: api.WorkItem{ID: "g9", Type: "goal", Status: "open", Title: "Hidden goal"}})
+	p := goalpage.New("g9", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	got := ansi.Strip(p.View())
+	assert.Contains(t, got, "Hidden goal")
+	assert.Contains(t, got, "Orphan task")
+	assert.NotContains(t, got, "No goal")
+	assert.Equal(t, "Hidden goal", p.Title())
+}

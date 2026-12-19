@@ -11,6 +11,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
@@ -55,8 +56,8 @@ func (p *Page) Title() string { return "Today" }
 func (p *Page) Keys() keymap.KeyMap {
 	if n := len(p.marked); n > 0 {
 		approve, sendBack := p.keys.Approve, p.keys.SendBack
-		approve.SetHelp("a", fmt.Sprintf("approve %d", n))
-		sendBack.SetHelp("s", fmt.Sprintf("send back %d", n))
+		approve.SetHelp("a", fmt.Sprintf("approve (%d marked)", n))
+		sendBack.SetHelp("s", "send back")
 		k := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
@@ -82,16 +83,15 @@ type block struct {
 // blocks are the three sections: what needs the person, the goals in progress, and the other open goals with their tasks.
 func (p *Page) blocks() (needs []block, all []block) {
 	t := p.theme
-	byID := map[string]api.WorkItem{}
 	kids := map[string][]api.WorkItem{}
 	for _, it := range p.work.Items() {
-		byID[it.ID] = it
 		kids[it.Parent] = append(kids[it.Parent], it)
 	}
+	goalTitle := func(id string) string { g, _ := p.work.Item(id); return g.Title }
 	waiting := map[string]bool{}
 	for _, it := range work.NeedsMe(*p.work) {
 		waiting[it.ID] = true
-		needs = append(needs, block{id: it.ID, item: it, draw: func(sel bool) []string { return p.needsRow(it, byID[it.Parent].Title, len(kids[it.ID]), sel) }})
+		needs = append(needs, block{id: it.ID, item: it, draw: func(sel bool) []string { return p.needsRow(it, goalTitle(it.Parent), len(kids[it.ID]), sel) }})
 	}
 	var progress, rest []block
 	for _, g := range p.work.Items() {
@@ -157,22 +157,39 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 		bar = row.Marked(t)
 	}
 	left := bar + status.Needs.Glyph(t) + " " + title.Render(it.Title)
-	note := work.DoneReason(it)
+	note := doneNote(work.DoneReason(it))
 	if it.Type == "goal" {
 		goal, note = "", fmt.Sprintf("All %d tasks done · add tasks or mark the goal done", tasks)
-	}
-	if goal != "" {
-		left += "   " + t.Fg(theme.RoleTextMuted).Render(goal)
 	}
 	right := t.Fg(theme.RoleTextMuted).Render(age(it))
 	if p.fresh[it.ID] {
 		right = strings.TrimSpace(t.Fg(theme.RoleNew).Render("new") + "  " + right)
 	}
-	lines := []string{layout.Spread(left, right, p.width)}
+	// The goal title follows the title when both fit, else it takes a line of its own, so a narrow screen shows it.
+	var lines []string
+	if goal != "" {
+		beside := left + "   " + t.Fg(theme.RoleTextMuted).Render(goal)
+		if ansi.StringWidth(beside)+1+ansi.StringWidth(right) <= p.width {
+			left = beside
+			goal = ""
+		}
+	}
+	lines = append(lines, layout.Spread(left, right, p.width))
+	if goal != "" {
+		lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextMuted).Render(goal), p.width))
+	}
 	if note != "" {
 		lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextSecondary).Render(note), p.width))
 	}
 	return append(lines, "")
+}
+
+// doneNote is a "Done by ws.name: text" note as its text: the agent's name takes the room the text needs.
+func doneNote(s string) string {
+	if _, text, ok := strings.Cut(s, ": "); ok && strings.HasPrefix(s, "Done by ") {
+		return text
+	}
+	return s
 }
 
 func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []string {
