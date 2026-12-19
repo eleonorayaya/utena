@@ -243,7 +243,7 @@ func (p *Page) moveTo(id string) tea.Cmd {
 
 // openDiff shows the diff in the side panel, or as a full page on a narrow terminal.
 func (p *Page) openDiff() tea.Msg {
-	return common.ShowPanelMsg{Page: diffpage.New(p.id, p.diff, p.theme).WithParent(p.ParentID())}
+	return common.ShowPanelMsg{Page: diffpage.New(p.id, p.diff, p.theme).WithComments(p.cmts).WithParent(p.ParentID())}
 }
 
 // hasDiff reports whether the task has a diff artifact to show.
