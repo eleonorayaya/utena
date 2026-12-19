@@ -31,8 +31,8 @@ type SideRow struct {
 
 // SideBySide lays the hunks out as side-by-side rows for a view width cells wide: a hunk header row, then its
 // lines. A context line is on both sides; a run of removed lines is paired, row by row, with the run of added
-// lines after it, and the side with fewer lines is blank for the rest. The two sides and the "│" between them
-// share the width, and each side wraps its code on its own, so nothing is lost off the edge.
+// lines after it, and the side with fewer lines is blank for the rest. The two sides and the 1-cell gap between
+// them share the width, and each side wraps its code on its own, so nothing is lost off the edge.
 func SideBySide(hunks []diff.Hunk, width int) []SideRow {
 	w := max((width-1)/2-numWidth-2, 1) // a side: number, space, sign, code
 	cell := func(l diff.Line, n int) Cell {
