@@ -320,7 +320,7 @@ func (p *Page) linesView(src []string) string {
 		if g.wide {
 			line = first
 		}
-		at[line] = append(at[line], p.thread(c, max(g.side, 1))...)
+		at[line] = append(at[line], p.thread(c, max(g.side, 1), from, to)...)
 	}
 	selFrom, selTo, ranged := -1, -2, false
 	if p.lineMode && p.cur <= len(src) && len(us) > 0 {
@@ -417,7 +417,7 @@ func (p *Page) linesView(src []string) string {
 				p.editEnd = len(out) - 1
 				continue
 			}
-			out = append(out, p.thread(c, max(p.width-2, 1))...)
+			out = append(out, p.thread(c, max(p.width-2, 1), 0, 0)...)
 			if p.replying(c) {
 				p.edit.m.SetWidth(max(p.width-2, 4))
 				for _, l := range p.edit.m.Lines() {
@@ -509,9 +509,17 @@ func beside(left, right []string, leftW int) []string {
 	return out
 }
 
-// thread is the lines of one thread: who wrote it and what state it is in, the text, and the replies.
-func (p *Page) thread(c api.Comment, w int) []string {
-	return thread.Lines(p.theme, c, w, thread.Look{}, c.Resolved != nil && c.Sent && !p.unfolded[c.Number], c.Outdated)
+// thread is the lines of one thread: the shared rail look with the lines it is on (none when it is outdated), and a
+// resolved thread folded to one muted line.
+func (p *Page) thread(c api.Comment, w, from, to int) []string {
+	if c.Resolved != nil && c.Sent && !p.unfolded[c.Number] {
+		return thread.Lines(p.theme, c, w, thread.Look{}, true, c.Outdated)
+	}
+	look := thread.Look{Bar: true, Nest: true}
+	if from >= 1 {
+		look.Lines = rangeLabel(from, to)
+	}
+	return thread.Lines(p.theme, c, w, look, false, c.Outdated)
 }
 
 // lineKey is a key press while the lines are numbered: it moves the cursor and the range, and opens the dialogs of
