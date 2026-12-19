@@ -34,11 +34,11 @@ func TestTheBoxIsBorderedAndExactlyAsWideAsAsked(t *testing.T) {
 	m := newModel("hello")
 	rows := strings.Split(text(m), "\n")
 	assert.Greater(t, len(rows), 2)
-	for _, r := range rows {
+	for _, r := range rows[:len(rows)-1] {
 		assert.Equal(t, 20, ansi.StringWidth(r), r)
 	}
 	assert.True(t, strings.HasPrefix(rows[0], "╭"))
-	assert.True(t, strings.HasPrefix(rows[len(rows)-1], "╰"))
+	assert.True(t, strings.HasPrefix(rows[len(rows)-2], "╰"), "the caption is under the box")
 	assert.Contains(t, rows[1], "hello")
 	m.SetWidth(30)
 	assert.Equal(t, 30, ansi.StringWidth(strings.Split(text(m), "\n")[0]))
@@ -89,7 +89,27 @@ func TestTheBoxGrowsWithTheTextUpToALimit(t *testing.T) {
 	}
 	after := len(m.Lines())
 	assert.Greater(t, after, before)
-	assert.LessOrEqual(t, after, 10)
+	assert.LessOrEqual(t, after, 11, "eight rows of text, the box edges and the caption")
+}
+
+func TestTheCaptionNamesTheLabelAndTheKeys(t *testing.T) {
+	m := inlinecomment.New(tuitest.PlainTheme(), 50, "")
+	rows := strings.Split(text(m), "\n")
+	assert.Equal(t, "enter comment · esc cancel", strings.TrimSpace(rows[len(rows)-1]))
+	m.SetLabel("lines 8-9")
+	rows = strings.Split(text(m), "\n")
+	assert.Equal(t, "lines 8-9 · enter comment · esc cancel", strings.TrimSpace(rows[len(rows)-1]))
+	for _, r := range rows {
+		assert.LessOrEqual(t, ansi.StringWidth(r), 50, r)
+	}
+}
+
+func TestTheCaptionStaysAboveARefusal(t *testing.T) {
+	m := inlinecomment.New(tuitest.PlainTheme(), 50, "")
+	m.Update(enter)
+	rows := strings.Split(text(m), "\n")
+	assert.Contains(t, rows[len(rows)-2], "esc cancel")
+	assert.Contains(t, rows[len(rows)-1], "the comment is empty")
 }
 
 func TestKeysNameSaveNewlineAndCancel(t *testing.T) {
