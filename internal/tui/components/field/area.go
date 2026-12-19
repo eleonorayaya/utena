@@ -31,6 +31,7 @@ func NewArea(t *theme.Theme, o Options) *Area {
 	// Enter belongs to the form, which sends on it. Shift+enter is what a terminal with the enhanced keyboard
 	// protocol reports; alt+enter is the fallback for one that cannot tell it from enter.
 	f.in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("shift+enter", "alt+enter"), key.WithHelp("shift+enter", "newline"))
+	f.in.SetVirtualCursor(false)
 	f.in.SetValue(o.Initial)
 	f.vim = newVim(f, true)
 	return f
@@ -41,7 +42,10 @@ func (f *Area) Focus()            { f.focused = true; f.in.Focus() }
 func (f *Area) Blur()             { f.focused = false; f.in.Blur() }
 func (f *Area) Multiline() bool   { return true }
 func (f *Area) Check() bool       { return f.check(f.Value()) }
-func (f *Area) View() string      { return f.view(f.in.View(), f.vim.label()) }
+func (f *Area) View() string      { return f.view(f.in.View(), f.vim.label(), f.Cursor()) }
+
+// Cursor is the terminal cursor: a bar in insert mode, a block in normal mode; nil while unfocused.
+func (f *Area) Cursor() *tea.Cursor { return shaped(f.in.Cursor(), f.vim.normal) }
 func (f *Area) Normal() bool      { return f.vim.normal }
 func (f *Area) SetNormal(on bool) { f.vim.setNormal(on) }
 
