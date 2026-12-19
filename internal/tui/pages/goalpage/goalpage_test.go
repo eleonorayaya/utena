@@ -791,3 +791,60 @@ func keyDescs(p *goalpage.Page) []string {
 	}
 	return out
 }
+
+func wordyGoal(w, h int, keys ...rune) (*goalpage.Page, string) {
+	var words []string
+	for i := 1; i <= 120; i++ {
+		words = append(words, fmt.Sprintf("word%d", i))
+	}
+	it := items()
+	it[0].Description = strings.Join(words, " ")
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	for _, k := range keys {
+		p.Update(tuitest.Key(k))
+	}
+	return p, ansi.Strip(p.View())
+}
+
+func TestGoalPage_ALongDescriptionShowsFourLinesEndingInAnEllipsisAndTheGraphIsOnTheFirstScreen(t *testing.T) {
+	t.Parallel()
+	for _, size := range [][2]int{{120, 36}, {46, 30}} {
+		_, got := wordyGoal(size[0], size[1])
+		lines := strings.Split(got, "\n")
+		require.LessOrEqual(t, len(lines), size[1])
+		assert.True(t, strings.HasPrefix(lines[0], "First goal"), "the title is on the first row at %dx%d", size[0], size[1])
+		start := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "word1 ") })
+		require.Positive(t, start)
+		assert.True(t, strings.HasSuffix(strings.TrimRight(lines[start+3], " "), "…"), "the fourth line ends in an ellipsis")
+		assert.NotContains(t, got, "word120")
+		assert.Contains(t, got, "Build it", "the graph shows at %dx%d", size[0], size[1])
+	}
+}
+
+func TestGoalPage_MShowsTheWholeDescriptionAndHidesItAgain(t *testing.T) {
+	t.Parallel()
+	for _, size := range [][2]int{{120, 36}, {46, 30}} {
+		p, _ := wordyGoal(size[0], size[1])
+		p.Update(tuitest.Key('m'))
+		assert.Contains(t, strings.Join(strings.Fields(ansi.Strip(p.View())), " "), "word118 word119 word120")
+		p.Update(tuitest.Key('m'))
+		assert.NotContains(t, ansi.Strip(p.View()), "word120")
+	}
+}
+
+func TestGoalPage_TheKeyIsInTheKeyBarOnlyForALongDescription(t *testing.T) {
+	t.Parallel()
+	helps := func(p *goalpage.Page) (out []string) {
+		for _, b := range p.Keys().ShortHelp() {
+			out = append(out, b.Help().Key)
+		}
+		return out
+	}
+	p, _ := wordyGoal(80, 30)
+	assert.Contains(t, helps(p), "m")
+	assert.NotContains(t, helps(awaitingPage()), "m")
+	got, _ := text(t, "g1", tuitest.Key('m'))
+	assert.Contains(t, got, "Make it work.")
+}
