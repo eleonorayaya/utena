@@ -88,6 +88,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Stopgap: the stock runner image has no C compiler, so Go turns cgo off and go test -race fails.
+      # Remove it when the homelab image has gcc preinstalled
+      - if: runner.environment == 'self-hosted'
+        run: command -v gcc || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends gcc libc6-dev)
+
       # The module and build caches live on the homelab runner volume, so setup-go's own cache is off
       - uses: actions/setup-go@v7
         with:
