@@ -17,6 +17,9 @@ const (
 	themeMaxBytes = 64 << 10
 )
 
+// ThemeTokens are the names a theme file may set. "selection" is the legacy token of the old TUI's palette;
+// "bg-selected" is the new TUI's selection role (theme.RoleBgSelected). They are separate tokens, and neither
+// falls back to the other.
 var ThemeTokens = []string{
 	"accent", "accent_alt", "text", "muted", "faint", "border", "selection", "bar", "on_accent",
 	"wait", "blocked", "working", "ok", "done", "error",
