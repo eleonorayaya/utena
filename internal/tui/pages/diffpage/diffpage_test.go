@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
@@ -200,6 +202,25 @@ func TestTheKeyBarListsLineFileHunkAndScrollKeys(t *testing.T) {
 		got = append(got, b.Help().Key+" "+b.Help().Desc)
 	}
 	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "t files", "esc back"}, got)
+}
+
+func barOf(km keymap.KeyMap) string {
+	var b keybar.Model
+	b, _ = b.Update(tea.WindowSizeMsg{Width: 200, Height: 1})
+	return ansi.Strip(b.View(tuitest.PlainTheme(), "", km))
+}
+
+func TestTheKeyBarHasNoNavigationKeysButKeepsTheSideKeysOfASideBySideDiff(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 130, Height: 12})
+	got := barOf(f.page.Keys())
+	for _, s := range []string{"next line", "previous line", "scroll up", "scroll down"} {
+		assert.NotContains(t, got, s)
+	}
+	assert.Contains(t, got, "n next file")
+	assert.Contains(t, got, "h old side")
+	assert.Contains(t, got, "l new side")
+	assert.Contains(t, got, "esc back")
 }
 
 func TestTheSummaryNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
