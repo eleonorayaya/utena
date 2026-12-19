@@ -64,8 +64,8 @@ func TestAParagraphThatCannotBeMatchedLineForLineShowsTheNumberOfItsFirstSourceL
 }
 
 func TestAWrappedParagraphIsNotMatchedLineForLineEvenWhenTheCountsAgree(t *testing.T) {
-	body := "alpha beta gamma\ndelta epsilon zeta\neta theta iota\n"
-	r, _, _ := openWith(t, 22, nil, "p.md", tuitest.Version{Name: "p.md", Body: body})
+	body := "alpha beta gamma delta epsilon zeta eta\ntheta iota kappa lambda mu nu xi omicron\npi rho sigma tau upsilon phi chi psi omega\n"
+	r, _, _ := openWith(t, 60, nil, "p.md", tuitest.Version{Name: "p.md", Body: body})
 	got := r.text()
 	assert.Contains(t, got, " 1  alpha beta gamma")
 	assert.Empty(t, rowsWith(r, " 2  "), "three lines that wrap to three rows are still one paragraph")
@@ -95,7 +95,7 @@ func TestVStartsAtTheFirstLineOnScreen(t *testing.T) {
 	for i := 1; i <= 30; i++ {
 		b.WriteString("para\n\n")
 	}
-	r, _, fc := openWith(t, 40, nil, "long.md", tuitest.Version{Name: "long.md", Body: b.String()})
+	r, _, fc := openWith(t, 60, nil, "long.md", tuitest.Version{Name: "long.md", Body: b.String()})
 	r.keys(tea.KeyPressMsg{Code: tea.KeyPgDown}, tuitest.Key('v'), tuitest.Key('c'))
 	r.keys(append(typed("x"), enter())...)
 	calls := strings.Join(fc.Calls(), "\n")
@@ -120,8 +120,8 @@ func TestAChangedLineKeepsItsPlusBesideTheBar(t *testing.T) {
 }
 
 func TestAListItemKeepsItsOwnSourceLineWhenAnotherWrapsAndABlankLineSitsBetween(t *testing.T) {
-	body := "- item one is long enough to wrap around here\n- two\n\n- three\n- four\n"
-	r, _, fc := openWith(t, 30, nil, "l.md", tuitest.Version{Name: "l.md", Body: body})
+	body := "- item one is long enough to wrap around here and then some more words go on and on\n- two\n\n- three\n- four\n"
+	r, _, fc := openWith(t, 60, nil, "l.md", tuitest.Version{Name: "l.md", Body: body})
 	rows := rowsWith(r, "two")
 	require.Len(t, rows, 1)
 	assert.Contains(t, rows[0], "2  • two", "the blank line 3 is not its number")
@@ -134,7 +134,7 @@ func TestAListItemKeepsItsOwnSourceLineWhenAnotherWrapsAndABlankLineSitsBetween(
 
 func TestATableWhoseRowCountEqualsItsLineCountIsNotMatchedRowForRow(t *testing.T) {
 	body := "| a | b |\n|---|---|\n| x | y |\n| z | w |\n"
-	r, _, _ := openWith(t, 30, nil, "t.md", tuitest.Version{Name: "t.md", Body: body})
+	r, _, _ := openWith(t, 60, nil, "t.md", tuitest.Version{Name: "t.md", Body: body})
 	got := r.text()
 	assert.Contains(t, got, " 1  ")
 	for _, n := range []string{" 2  ", " 3  ", " 4  "} {
