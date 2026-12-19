@@ -26,7 +26,9 @@ func withArtifacts(vs ...tuitest.Version) common.Page {
 	page, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 28})
 	var cmd tea.Cmd
 	a, cmd = a.List("t1")
-	a, _ = a.Update(cmd())
+	listed := cmd()
+	a, _ = a.Update(listed)
+	page, _ = page.Update(listed)
 	return page
 }
 
@@ -74,7 +76,9 @@ func TestTheDiffRowShowsTheLinesAddedAndRemoved(t *testing.T) {
 	page, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 28})
 	var cmd tea.Cmd
 	a, cmd = a.List("t1")
-	a, _ = a.Update(cmd())
+	listed := cmd()
+	a, _ = a.Update(listed)
+	page, _ = page.Update(listed)
 	assert.Contains(t, ansi.Strip(page.View()), "Diff +2 −1")
 }
 
