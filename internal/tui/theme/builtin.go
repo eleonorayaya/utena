@@ -32,4 +32,5 @@ var builtin = map[Role]config.ThemeColor{
 	RoleError:         {Light: "#c42a2a", Dark: "#d0679d"},
 	RoleOnError:       {Light: "#fbeef6", Dark: "#1a1e28"},
 	RoleCursor:        {Light: "#a80848", Dark: "#ffffff"},
+	RoleBgSelected:    {Light: "#efc3d9", Dark: "#3b4258"},
 }

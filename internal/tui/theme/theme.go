@@ -80,6 +80,15 @@ func (t *Theme) Fg(r Role) lipgloss.Style {
 // Bold is bold text in the role's colour.
 func (t *Theme) Bold(r Role) lipgloss.Style { return t.Fg(r).Bold(true) }
 
+// Selected is text in the selection: strong text on the selection background, reversed in a plain theme. A
+// visual selection and a range of lines in the reader use it. The diff page has no range selection yet.
+func (t *Theme) Selected() lipgloss.Style {
+	if t.plain {
+		return lipgloss.NewStyle().Reverse(true)
+	}
+	return lipgloss.NewStyle().Foreground(t.c[RoleTextStrong]).Background(t.c[RoleBgSelected])
+}
+
 // Filled is a label on a filled background: the one primary action of a screen.
 func (t *Theme) Filled(bg, fg Role) lipgloss.Style {
 	if t.plain {

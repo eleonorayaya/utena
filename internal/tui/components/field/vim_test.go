@@ -514,10 +514,10 @@ func TestUndoRevertsEachVisualEditAndPaste(t *testing.T) {
 	assert.Equal(t, "one\ntwo", f.Value())
 }
 
-func TestAColourThemeDrawsTheSelectionInOnBrandOnBrand(t *testing.T) {
+func TestAColourThemeDrawsTheSelectionInTheSelectionRole(t *testing.T) {
 	th := theme.New(config.Theme{}, true, false)
 	drawn := func(c string) string {
-		return lipgloss.NewStyle().Foreground(th.Color(theme.RoleOnBrand)).Background(th.Color(theme.RoleBrand)).Render(c)
+		return lipgloss.NewStyle().Foreground(th.Color(theme.RoleTextStrong)).Background(th.Color(theme.RoleBgSelected)).Render(c)
 	}
 	for _, kind := range kinds {
 		f := kind(th, field.Options{Initial: "abc def"})
