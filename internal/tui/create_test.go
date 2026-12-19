@@ -25,7 +25,8 @@ import (
 // sends as a create request; it selects what the frame says was created.
 type createPage struct {
 	testPage
-	sel string
+	sel   string
+	heard chan struct{} // gets a value for each p the page itself receives; keys go to an open dialog first
 }
 
 func (p *createPage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
@@ -33,8 +34,14 @@ func (p *createPage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	case work.Created:
 		p.sel = msg.ID
 	case tea.KeyPressMsg:
-		if msg.String() == "n" {
+		switch msg.String() {
+		case "n":
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: newDialog()} }
+		case "p":
+			select {
+			case p.heard <- struct{}{}:
+			default:
+			}
 		}
 	}
 	return p, nil
@@ -50,7 +57,7 @@ func newDialog() common.Overlay {
 // run starts the frame on the page, opens the dialog and types the title; it returns once the dialog shows.
 func run(t *testing.T, fake *tuitest.FakeWork) (*teatest.TestModel, *createPage) {
 	t.Helper()
-	p := &createPage{}
+	p := &createPage{heard: make(chan struct{}, 1)}
 	tm := teatest.NewTestModel(t, New(Options{Root: root(p), Work: fake, NoColor: true}), teatest.WithInitialTermSize(100, 20))
 	tm.Send(tuitest.Key('n'))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New task"))
@@ -76,6 +83,17 @@ func TestSubmittingTheDialogCreatesTheItemReadsTheListAgainAndSelectsIt(t *testi
 		c := fake.Calls()
 		i := slices.Index(c, "new my task g1")
 		return i >= 0 && slices.Contains(c[i:], "list")
+	}, 2*time.Second, 10*time.Millisecond)
+	// The dialog closes on a message of its own, unordered with the create and the read: wait until a key reaches
+	// the page, which it does only once the dialog is gone.
+	require.Eventually(t, func() bool {
+		tm.Send(tuitest.Key('p'))
+		select {
+		case <-p.heard:
+			return true
+		case <-time.After(50 * time.Millisecond):
+			return false
+		}
 	}, 2*time.Second, 10*time.Millisecond)
 	m := finish(t, tm)
 	assert.Equal(t, "ut-new", p.sel)
