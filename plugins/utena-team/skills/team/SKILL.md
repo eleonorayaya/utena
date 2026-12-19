@@ -10,7 +10,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 ## Who does what
 
 - **Lead**: is assigned the goal. Splits it into tasks, starts the agents, keeps the goal, gives each its task by assigning the task (not the goal) to that agent, in any workspace, before telling the agent (a tag or a message gives no task), answers their prompts, and tells the person what needs them. May make a small change itself, reviewed by a separate agent.
-- **Single agent**: small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with one agent, which may build, self-check and merge the PR without a separate reviewer when the person asked for it that way.
+- **Single agent**: small independent work (one PR that doesn't depend on a running goal's branch or agents) gets a new workspace with one agent, which may build and self-check the PR without a separate reviewer when the person asked for it that way. It never merges the PR.
 - **Implementer**: builds one task, usually as one draft PR.
 - **Reviewer**: reviews one implementer task: approves it, or sends it back with what to change.
 - **Designer**: writes a short spec, only for a change that needs design.
@@ -22,7 +22,7 @@ This skill says who does what. It names no utena commands: use the `utena:work` 
 3. If the change needs design, a designer's spec comes first and is attached to the task. The person approves it, or the reviewer does when the person has delegated that on the goal. Then it goes to the implementer.
 4. The reviewer is the reviewer of the implementer's task. The implementer builds, attaches what it made and marks the task done, which needs review. The reviewer checks the work against the task's acceptance criteria and approves it, or sends it back quoting the unmet part. Approval is on tasks only: a goal is never sent to the person or the reviewer for approval. When every task of a goal is closed, the lead either adds a task or marks the goal done, which closes it. A task the person is to approve is created with the person as its approver.
 5. When a task is sent back a second time, the lead stops, reconsiders the change, and tells the person.
-6. The lead merges only when the repo's rules let it. Otherwise it leaves the PR to the person.
+6. No agent merges a PR into `main`: only the person does. Work starts from `main` and PRs target `main`. While the person is away the facilitator says so: leads then branch from `dev` and target `dev`, and only the facilitator session merges reviewed PRs into `dev`. The person merges `dev` into `main` when back, and open PRs go back to `main`. Why: the person sees everything that lands on `main`, and work still moves while they are away.
 
 Whether a change needs design is a judgement about its size: a change whose approach is clear and fits one small PR goes straight to an implementer, and one that sets an interface others rely on, or whose approach is open, gets a designer's spec first. Work that doesn't fit one small PR is split, whichever it is.
 
