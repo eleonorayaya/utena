@@ -138,7 +138,7 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.allDone() {
 		k = append(k, p.keys.Done)
 	}
-	if p.canStartAgent() && !p.awaitingMe() { // a approves instead while the selected task awaits me
+	if p.canStartAgent() {
 		k = append(k, p.keys.Agent)
 	}
 	k = append(k, p.scroll.Keys()...)
