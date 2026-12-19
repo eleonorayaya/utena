@@ -558,19 +558,27 @@ func funcContext(h string) string {
 // row when it has none; the range of the hunk header is shown nowhere.
 func (p *Page) separator(hs []diff.Hunk, i int) []drow {
 	var sep []string
+	n := diff.Before(hs[i])
 	if i > 0 {
-		if n := diff.Gap(hs[i-1], hs[i]); n > 0 {
-			sep = append(sep, fmt.Sprintf("⋯ %d unchanged %s", n, plural(n)))
-		}
+		n = diff.Gap(hs[i-1], hs[i])
+	}
+	if n > 0 {
+		sep = append(sep, fmt.Sprintf("⋯ %d unchanged %s", n, plural(n)))
 	}
 	if c := funcContext(hs[i].Header); c != "" {
 		sep = append(sep, c)
 	}
 	var out []drow
 	for _, r := range wrap(strings.Join(sep, " · "), p.width-1) {
-		if r != "" {
-			out = append(out, drow{raw: " " + p.theme.Fg(theme.RoleTextMuted).Render(r)})
+		if r == "" {
+			continue
 		}
+		row := " " + r
+		if !p.theme.Plain() {
+			st := lipgloss.NewStyle().Background(p.theme.Color(theme.RoleDiffHunk)).Foreground(p.theme.Color(theme.RoleTextMuted))
+			row = st.Render(row + strings.Repeat(" ", max(p.width-ansi.StringWidth(row), 0)))
+		}
+		out = append(out, drow{raw: row})
 	}
 	return out
 }
