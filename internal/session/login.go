@@ -33,7 +33,7 @@ type Params struct {
 	Audience string
 	ClientID string
 	Port     int
-	// Listener, when set, takes the redirect callback instead of a new listener on Port; Port is then its port.
+	// Listener, when set, takes the redirect callback instead of a new listener on Port. Run then uses the listener's port, whatever Port holds.
 	Listener net.Listener
 }
 
@@ -99,6 +99,7 @@ func (l *Login) Run(ctx context.Context, p Params) (string, error) {
 			return "", fail(exitcode.Failure, "port %d is not free for the login redirect; choose another with --port: %v", p.Port, err)
 		}
 	}
+	p.Port = ln.Addr().(*net.TCPAddr).Port
 	redirect := fmt.Sprintf("http://127.0.0.1:%d/callback", p.Port)
 	results := make(chan callback, 2)
 	srv := &http.Server{Handler: callbackHandler(results), ReadHeaderTimeout: l.timeout}

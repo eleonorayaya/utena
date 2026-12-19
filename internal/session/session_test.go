@@ -210,6 +210,21 @@ func TestLogin_AnAnswerWithNoRefreshTokenExitsFourAndWritesNothing(t *testing.T)
 	assert.False(t, exists)
 }
 
+func TestLogin_AnInjectedListenerWinsOverAPortThatDisagreesWithIt(t *testing.T) {
+	t.Parallel()
+	w := newLoginWorld(t)
+	real := w.params.Port
+	w.params.Port = 1
+
+	_, err := w.login(session.Console{Open: w.follow})
+
+	require.NoError(t, err)
+	auth := w.p.Authorizations()
+	require.Len(t, auth, 1)
+	assert.Equal(t, fmt.Sprintf("http://127.0.0.1:%d/callback", real), auth[0].Get("redirect_uri"))
+	assert.Contains(t, w.out.String(), fmt.Sprintf("-L %d:127.0.0.1:%d", real, real))
+}
+
 func TestLogin_ATakenPortExitsOneNamingItAndTheFlag(t *testing.T) {
 	t.Parallel()
 	w := newLoginWorld(t)
