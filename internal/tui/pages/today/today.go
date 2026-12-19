@@ -53,19 +53,21 @@ func New(w *work.Store, a *agents.Store, ps *projects.Store, t *theme.Theme) *Pa
 
 func (p *Page) Title() string { return "Today" }
 
+// Keys: the key bar shows only the mark keys while rows are marked; ? shows every page key with them added.
 func (p *Page) Keys() keymap.KeyMap {
-	if n := len(p.marked); n > 0 {
-		approve, sendBack := p.keys.Approve, p.keys.SendBack
-		approve.SetHelp("a", fmt.Sprintf("approve (%d marked)", n))
-		sendBack.SetHelp("s", "send back")
-		k := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
-		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
-	}
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
 	if p.ParentID() != "" {
 		k = append(k, p.keys.Goal)
 	}
-	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	n := len(p.marked)
+	if n == 0 {
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	}
+	approve, sendBack := p.keys.Approve, p.keys.SendBack
+	approve.SetHelp("a", fmt.Sprintf("approve (%d marked)", n))
+	sendBack.SetHelp("s", "send back")
+	short := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
+	return keymap.PageKeys{Short: short, Full: [][]key.Binding{slices.Concat(k, short[1:])}}
 }
 
 func (p *Page) Focused() bool { return false }

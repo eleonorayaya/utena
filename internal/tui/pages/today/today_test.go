@@ -295,6 +295,18 @@ func TestSpaceMarksATaskThatNeedsMeAndTheKeyBarActsOnTheMarked(t *testing.T) {
 	assert.Equal(t, []string{"j down", "k up", "enter open", "n next", "N new goal", "space select", "u goal"}, helps(page))
 }
 
+func TestHelpWithRowsMarkedListsEveryPageKeyAndTheMarkKeys(t *testing.T) {
+	page := newPage(twoAwaiting())
+	page, _ = page.Update(space)
+	var got []string
+	for _, g := range page.Keys().FullHelp() {
+		for _, b := range g {
+			got = append(got, b.Help().Key+" "+b.Help().Desc)
+		}
+	}
+	assert.Equal(t, []string{"j down", "k up", "enter open", "n next", "N new goal", "space select", "u goal", "a approve (1 marked)", "s send back", "esc clear"}, got)
+}
+
 func TestAMarkedRowHasABarInTheMarkRoleAndKeepsItsKindGlyph(t *testing.T) {
 	th := tuitest.RoleTheme()
 	frame, _ := run(t, th, storeWith(twoAwaiting()), &agents.Store{}, 60, 30, space, tuitest.Key('j'))
