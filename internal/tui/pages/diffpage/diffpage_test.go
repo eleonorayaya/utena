@@ -495,6 +495,17 @@ func TestFullscreenAt200ColumnsIsSideBySideWithTheTreeOpenAndLeavingFullscreenGo
 	assert.NotContains(t, got, "+29 −1")
 }
 
+func TestTheEmptySideOfAnUnpairedRowIsOnTheRecessBackgroundWithNoGlyph(t *testing.T) {
+	th := tuitest.RoleTheme()
+	f := open(t, th, diffs(map[string]string{"utena": "--- a/a.go\n+++ b/a.go\n@@ -1 +0,0 @@\n-gone\n"}))
+	f.send(common.FullscreenMsg{On: true})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 12})
+	view := f.page.View()
+	require.NotNil(t, diffpage.Recess(th))
+	assert.Contains(t, view, lipgloss.NewStyle().Background(diffpage.Recess(th)).Render(strings.Repeat(" ", 59)), "the empty side is a plain darker band")
+	assert.NotContains(t, view, "╱")
+}
+
 func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T) {
 	got := wide(t, 120).text()
 	var row string
