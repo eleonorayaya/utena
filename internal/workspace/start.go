@@ -78,9 +78,11 @@ func (s *Service) startSession(ctx context.Context, target rex.Target, name stri
 			}
 			return "", err
 		}
-		// The watcher runs before any agent resumes, so it sees their first turns.
 		if err = s.startWatcher(ctx, sessionTarget, name); err != nil {
-			return id, err
+			if killErr := s.client.KillSession(ctx, target, id); killErr != nil {
+				return "", &Error{Code: codeOf(err), Err: fmt.Errorf("%w; session %s was left: %v", err, id, killErr)}
+			}
+			return "", err
 		}
 		return id, s.resumeAgents(ctx, sessionTarget, name, records)
 	}

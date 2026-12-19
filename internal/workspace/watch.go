@@ -45,7 +45,6 @@ printf '%s\n' "$3" > "$d/from.tmp" && mv "$d/from.tmp" "$d/from"`
 // reconnect does not leave the workspace without one; the workspace's session ending closes it.
 const WatchLoop = `while :; do utena agent watch "$1"; sleep 5; done`
 
-// startWatcher opens the turn-watch pane of workspace ws.
 func (s *Service) startWatcher(ctx context.Context, target rex.Target, ws string) error {
 	if _, err := s.client.RunPane(ctx, target, WatchLabel, WatchLoop, []string{ws}); err != nil {
 		return classifyStep("start", err)
