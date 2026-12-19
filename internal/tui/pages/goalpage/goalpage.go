@@ -48,6 +48,7 @@ type Page struct {
 	form   *form.Model // the send-back reason of the selected task, while it is open
 	asked  map[string]string
 	counts map[ref][2]int
+	full   bool            // the whole description shows, not its first lines
 	open   map[string]bool // the folds of closed tasks that are expanded, by the ID of their first task
 }
 
@@ -141,6 +142,9 @@ func (p *Page) Keys() keymap.KeyMap {
 		k = append(k, p.keys.BlockedBy, p.keys.Unblocks)
 	}
 	k = append(k, p.keys.New, p.keys.Edit)
+	if p.clamped() {
+		k = append(k, p.keys.More)
+	}
 	if p.allDone() {
 		k = append(k, p.keys.Done)
 	}
@@ -338,6 +342,10 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		if g, _, ok := p.goal(); ok && key.Matches(msg, p.keys.Edit) {
 			o := edit.New(p.theme, g)
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
+		}
+		if key.Matches(msg, p.keys.More) && (p.full || p.clamped()) {
+			p.full = !p.full
+			return p, nil
 		}
 		if key.Matches(msg, p.keys.Done) && p.allDone() {
 			return p, func() tea.Msg { return work.DoneMsg{ID: p.id} }
