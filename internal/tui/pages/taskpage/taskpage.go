@@ -334,7 +334,7 @@ func (p *Page) body() string {
 	}
 	if goal.ID != "" {
 		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), graph.Compact(t, p.tasks(), p.id, p.width))
-		if l := p.neighbours(task); l != "" {
+		if l := p.neighbours(task); l != "" && !layout.Narrow(p.width) {
 			out = append(out, l)
 		}
 		out = append(out, "")
