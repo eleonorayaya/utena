@@ -15,6 +15,12 @@ tasks:
 
   test:
     cmds:
+      - go test {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
+    env:
+      UTENA_TEST_DATABASE: ''
+
+  test:race:
+    cmds:
       - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
     env:
       UTENA_TEST_DATABASE: ''

@@ -234,9 +234,9 @@
 ## Tooling
 
 - Task is the only way to build, run, test, format and lint. Nobody runs `go` directly.
-- `task test` runs with the race detector, and so does CI. Measured on a 12-core Mac with the fast suite: 30 s with it, 24.5 s without, so switching it off does not pay. Why: a saving under half is not worth a local run that misses races CI then finds.
+- `task test` runs without the race detector; `task test:race` is the same suite with it. CI runs `task test` on every PR and `task test:race` on the merge queue and on `main`, so a race is caught before it lands on `main`, not on every push to a PR. Why: the race detector needs cgo and a C compiler, which the self-hosted runners that run `task test` do not have, and it slows the run (30 s with it against 24.5 s without on a 12-core Mac). The other suites (`test:db`, `test:integration`) still run with it.
 - `task fmt` and `task lint` both run through golangci-lint.
-- CI runs on PRs into `main`: `task lint` (which also checks formatting), `task test` (fast), `task test:db` on SQLite, `task test:db:postgres` (the dialect surface only), `task test:integration` and `task build` with `CGO_ENABLED=0`, a start-and-health check of the server on each database, and a build-and-health check of the image. Run by hand only what CI can't: checks specific to a task (such as greps), the private-name scan, and anything needing a real Rex, agent or OIDC provider.
+- CI runs on PRs into `main`: `task lint` (which also checks formatting), `task test` (fast, no race detector), `task test:race` (on the merge queue and `main` only), `task test:db` on SQLite, `task test:db:postgres` (the dialect surface only), `task test:integration` and `task build` with `CGO_ENABLED=0`, a start-and-health check of the server on each database, and a build-and-health check of the image. Run by hand only what CI can't: checks specific to a task (such as greps), the private-name scan, and anything needing a real Rex, agent or OIDC provider.
 - `task install` builds and installs `utena-server` and `utena`.
 - Dependency versions are pinned. Tools such as golangci-lint are pinned with `go tool` in a separate `tools/go.mod`, so their dependencies stay out of the main module, and are never installed globally.
 - No per-package `CLAUDE.md` files. The root `CLAUDE.md` and this doc are the guidance.

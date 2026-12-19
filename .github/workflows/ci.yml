@@ -23,9 +23,24 @@ permissions:
   contents: read
 
 jobs:
+  # Fails a pull request whose head repo is not this repo (a fork, or a deleted head repo), so it gets a red check
+  # and not a skipped one. Every other job needs it. It runs on a GitHub-hosted runner, checks out nothing and runs
+  # no PR code. A pull_request run uses the PR's own ci.yml, so a fork author can edit this job: it is a clear
+  # message for honest contributors, not a security boundary
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          echo "::error::CI does not run for pull requests from forks (head repo: ${HEAD_REPO:-deleted}). Push a branch to this repo instead."
+          exit 1
+
   # A pull request runs the image job only when the image's inputs change, and the integration jobs only when
   # server or CLI code changes; every other event runs both
   changes:
+    needs: guard
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.changes.outputs.image }}
@@ -39,16 +54,16 @@ jobs:
         run: sh .github/ci/changes.sh "${{ github.event_name }}" "origin/${{ github.base_ref }}" >>"$GITHUB_OUTPUT"
 
   lint:
-    runs-on: ubuntu-latest
+    runs-on: homelab
+    needs: guard
     steps:
       - uses: actions/checkout@v5
 
+      # The module and build caches live on the homelab runner volume, so setup-go's own cache is off
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            tools/go.sum
+          cache: false
 
       # Same pin as the Dockerfile; change both together
       - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
@@ -56,6 +71,7 @@ jobs:
       - run: task lint
 
   plugin-version:
+    needs: guard
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -67,6 +83,27 @@ jobs:
       - run: sh .github/ci/plugin-version.sh "origin/${{ github.base_ref }}"
 
   test:
+    runs-on: homelab
+    needs: guard
+    steps:
+      - uses: actions/checkout@v5
+
+      # The module and build caches live on the homelab runner volume, so setup-go's own cache is off
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # Same pin as the Dockerfile; change both together
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+
+      - run: task test
+
+  # The race detector needs cgo and so a C compiler, which the homelab image lacks, so it runs on a GitHub-hosted
+  # runner, and only where a break must not land: the merge queue and main. On a pull request it is skipped
+  test-race:
+    needs: guard
+    if: github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -81,9 +118,10 @@ jobs:
       # Same pin as the Dockerfile; change both together
       - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
-      - run: task test
+      - run: task test:race
 
   test-db:
+    needs: guard
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -105,7 +143,7 @@ jobs:
       - run: task test:db${{ matrix.database == 'postgres' && ':postgres' || '' }}
 
   test-integration:
-    needs: changes
+    needs: [guard, changes]
     if: needs.changes.outputs.integration == 'true'
     runs-on: ubuntu-latest
     strategy:
@@ -138,6 +176,7 @@ jobs:
       - run: task test:integration -- ${{ matrix.package }}
 
   server-check:
+    needs: guard
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -205,7 +244,7 @@ jobs:
         run: cat "$RUNNER_TEMP/server.log"
 
   image:
-    needs: changes
+    needs: [guard, changes]
     if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -262,7 +301,7 @@ jobs:
 
   # On main only, after the integration suite passed, so a break that slips past a pull request never reaches the deploy
   publish-image:
-    needs: [test-integration, image]
+    needs: [guard, test-integration, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # One run at a time, queued in push order, so an older run can't finish after a newer one and overwrite the main tag
