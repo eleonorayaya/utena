@@ -394,6 +394,7 @@ func TestASeparatorIsDrawnMuted(t *testing.T) {
 	view := f.page.View()
 	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "func Run()")
 	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "⋯ 7 unchanged lines")
+}
 
 func TestUnderSixtyColumnsTheRowsHaveASevenCellPrefixWithOneLineNumber(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
