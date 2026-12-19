@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -89,8 +90,15 @@ func TestRoleNamesAreTheDesignsNames(t *testing.T) {
 	assert.Equal(t, []string{
 		"bg", "bg-raised", "text-strong", "text", "text-secondary", "text-muted", "text-faint",
 		"brand", "on-brand", "needs", "new", "mark", "done", "progress", "working", "blocked", "sentback", "external",
-		"link", "code", "heading", "added", "removed", "modified", "error", "on-error", "cursor",
+		"link", "code", "heading", "added", "removed", "modified", "error", "on-error", "cursor", "bg-selected",
 	}, got)
+}
+
+func TestSelectedIsStrongTextOnTheSelectionBackground(t *testing.T) {
+	th := New(config.Theme{Tokens: map[string]config.ThemeColor{"bg-selected": {Light: "#010203", Dark: "#040506"}}}, true, false)
+	assert.Equal(t, lipgloss.NewStyle().Foreground(th.Color(RoleTextStrong)).Background(lipgloss.Color("#040506")).Render("x"), th.Selected().Render("x"))
+	assert.Equal(t, lipgloss.Color(builtin[RoleBgSelected].Dark), New(config.Theme{}, true, false).Color(RoleBgSelected), "the built-in is the fallback")
+	assert.Equal(t, lipgloss.NewStyle().Reverse(true).Render("x"), New(config.Theme{}, true, true).Selected().Render("x"))
 }
 
 func TestPlainThemePaintsNothing(t *testing.T) {

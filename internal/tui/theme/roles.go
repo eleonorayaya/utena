@@ -32,6 +32,7 @@ const (
 	RoleError         Role = "error"
 	RoleOnError       Role = "on-error"
 	RoleCursor        Role = "cursor"
+	RoleBgSelected    Role = "bg-selected"
 )
 
 // Roles lists every role; config.ThemeTokens must accept each of them.
@@ -40,7 +41,7 @@ var Roles = []Role{
 	RoleBrand, RoleOnBrand, RoleNeeds, RoleNew, RoleMark,
 	RoleDone, RoleProgress, RoleWorking, RoleBlocked, RoleSentBack, RoleExternal,
 	RoleLink, RoleCode, RoleHeading, RoleAdded, RoleRemoved, RoleModified,
-	RoleError, RoleOnError, RoleCursor,
+	RoleError, RoleOnError, RoleCursor, RoleBgSelected,
 }
 
 // fallbackRole is the role a missing role borrows from before the built-in default is used, so a theme that

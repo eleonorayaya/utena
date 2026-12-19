@@ -24,7 +24,7 @@ var ThemeTokens = []string{
 	// The roles of the new TUI (internal/tui).
 	"bg", "bg-raised", "text-strong", "text-secondary", "text-muted", "text-faint",
 	"brand", "on-brand", "needs", "new", "mark", "progress", "sentback", "external",
-	"link", "code", "heading", "added", "removed", "modified", "on-error", "cursor",
+	"link", "code", "heading", "added", "removed", "modified", "on-error", "cursor", "bg-selected",
 }
 
 type ThemeColor struct {
