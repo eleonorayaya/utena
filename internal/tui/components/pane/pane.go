@@ -213,7 +213,6 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		list = append(list, bar+" "+m.glyph(t, ag.State)+" "+title.Render(name))
 	}
 	if len(a.Items()) == 0 && a.Fetch().Err() == nil {
-		// Before the first answer there is nothing to say "none" about.
 		text := "  none"
 		if a.Fetch().At().IsZero() {
 			text = "  loading"

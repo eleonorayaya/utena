@@ -175,7 +175,7 @@ func TestBeforeTheFirstReadTheAgentsAreLoadingNotNone(t *testing.T) {
 
 	fresh := agents.New(nil)
 	assert.Contains(t, view(fresh), "loading")
-	assert.NotContains(t, view(fresh), "none\n", "no read has answered yet")
+	assert.NotRegexp(t, "(?m)^  none ", view(fresh), "no read has answered yet")
 
 	answered, _ := fresh.Update(agents.Listed{})
 	assert.NotContains(t, view(answered), "loading")
