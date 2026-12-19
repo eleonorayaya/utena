@@ -2,6 +2,7 @@ package tuitest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -27,6 +28,8 @@ type FakeWork struct {
 	EditErr error
 	// NewErr makes New fail; when nil, New adds a task ut-new with the title to the list.
 	NewErr error
+	// Hidden are items Show finds and List does not.
+	Hidden []api.WorkItem
 	calls  []string
 }
 
@@ -45,6 +48,23 @@ func (f *FakeWork) List(context.Context) (api.WorkListResponse, error) {
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "list")
 	return f.list, f.err
+}
+
+func (f *FakeWork) Show(_ context.Context, id string) (api.WorkItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "show "+id)
+	if i := slices.IndexFunc(f.Hidden, func(it api.WorkItem) bool { return it.ID == id }); i >= 0 {
+		return f.Hidden[i], nil
+	}
+	return api.WorkItem{}, errors.New("not found")
+}
+
+// ListNow is the list List answers, without recording a call.
+func (f *FakeWork) ListNow() api.WorkListResponse {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.list
 }
 
 func (f *FakeWork) Whoami(context.Context) (string, error) {

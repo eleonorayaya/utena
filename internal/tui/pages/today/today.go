@@ -82,16 +82,15 @@ type block struct {
 // blocks are the three sections: what needs the person, the goals in progress, and the other open goals with their tasks.
 func (p *Page) blocks() (needs []block, all []block) {
 	t := p.theme
-	byID := map[string]api.WorkItem{}
 	kids := map[string][]api.WorkItem{}
 	for _, it := range p.work.Items() {
-		byID[it.ID] = it
 		kids[it.Parent] = append(kids[it.Parent], it)
 	}
+	goalTitle := func(id string) string { g, _ := p.work.Item(id); return g.Title }
 	waiting := map[string]bool{}
 	for _, it := range work.NeedsMe(*p.work) {
 		waiting[it.ID] = true
-		needs = append(needs, block{id: it.ID, item: it, draw: func(sel bool) []string { return p.needsRow(it, byID[it.Parent].Title, len(kids[it.ID]), sel) }})
+		needs = append(needs, block{id: it.ID, item: it, draw: func(sel bool) []string { return p.needsRow(it, goalTitle(it.Parent), len(kids[it.ID]), sel) }})
 	}
 	var progress, rest []block
 	for _, g := range p.work.Items() {

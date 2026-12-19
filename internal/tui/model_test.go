@@ -1146,3 +1146,29 @@ func TestTheDiffPageInThePanelClosesOnEscAndBDoesNotPopThePageBeside(t *testing.
 	assert.Nil(t, m.panel)
 	assert.Len(t, m.pages, 1)
 }
+
+func TestTheFrameReadsAGoalTheListLacksAndRoutesTheAnswerToTheWorkStore(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{})
+	fake.Hidden = []api.WorkItem{{ID: "g9", Type: "goal", Title: "Hidden goal"}}
+	m := New(Options{Root: root(&testPage{}), Work: fake, NoColor: true})
+	_, cmd := m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{{ID: "g9.1", Type: "task", Status: "open", Parent: "g9"}}}})
+	var run func(c tea.Cmd)
+	run = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		switch msg := c().(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				run(c)
+			}
+		case work.Shown:
+			_, next := m.Update(msg)
+			run(next)
+		}
+	}
+	run(cmd)
+	g, ok := m.stores.Work.Item("g9")
+	require.True(t, ok)
+	assert.Equal(t, "Hidden goal", g.Title)
+}
