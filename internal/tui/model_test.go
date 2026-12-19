@@ -450,7 +450,7 @@ func TestThePageSitsInTheColumnBetweenTheHeaderAndTheKeyBar(t *testing.T) {
 	opts := Options{Root: root(&goldenPage{}), NoColor: true}
 	got := rows(drive(t, opts, 5, 80, 24))
 	require.Len(t, got, 24)
-	assert.True(t, strings.HasPrefix(got[0], "    Today"), got[0])
+	assert.True(t, strings.HasPrefix(got[0], "    utena  Today"), got[0])
 	assert.True(t, strings.HasSuffix(got[0], "◆ 5 need you"), got[0])
 	assert.Equal(t, "", got[1])
 	assert.Equal(t, "    word word word word word word word word word word word word word word w…", got[2])
@@ -460,7 +460,7 @@ func TestThePageSitsInTheColumnBetweenTheHeaderAndTheKeyBar(t *testing.T) {
 
 func TestThePageIsCutToTheNarrowerColumnAt46Columns(t *testing.T) {
 	got := rows(drive(t, Options{Root: root(&goldenPage{}), NoColor: true}, 5, 46, 24))
-	assert.Equal(t, "    Today                     ◆ 5 need you", got[0])
+	assert.Equal(t, "    utena  Today              ◆ 5 need you", got[0])
 	assert.Equal(t, "    word word word word word word word wo…", got[2])
 	assert.Equal(t, "    Needs you", got[3])
 	assert.Equal(t, "    n next   enter open …   ? more", got[23])
@@ -469,7 +469,7 @@ func TestThePageIsCutToTheNarrowerColumnAt46Columns(t *testing.T) {
 func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *testing.T) {
 	opts := Options{Root: root(&goldenPage{}), NoColor: true, Warning: "theme.json: 2 values ignored"}
 	got := rows(drive(t, opts, 5, 80, 24, tuitest.Key('?')))
-	assert.True(t, strings.HasPrefix(got[0], "    Today"), got[0])
+	assert.True(t, strings.HasPrefix(got[0], "    utena  Today"), got[0])
 	assert.Equal(t, []string{
 		"    Keys", "",
 		"      n       next",
@@ -939,7 +939,7 @@ func TestThePanelIsBesideThePageFullscreenOrAPageByWidthAndKeyWithItsOwnKeyBar(t
 				send(m, k)
 			}
 			got := rows(m.render())
-			assert.True(t, strings.HasPrefix(got[0], "    reader"), got[0])
+			assert.True(t, strings.HasPrefix(got[0], "    utena  reader"), got[0])
 			assert.True(t, strings.HasSuffix(got[0], "◆ 2 need you"), got[0])
 			assert.Equal(t, c.page, got[2])
 			assert.Equal(t, c.keyBar, got[23])

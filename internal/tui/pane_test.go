@@ -28,7 +28,7 @@ func all(m *Model) string { return strings.Join(lines(m), "\n") }
 
 func TestTabOpensAndClosesThePaneAndTheColumnRecentres(t *testing.T) {
 	m := withData(sized(New(Options{Root: root(&testPage{}), NoColor: true}), 120, 20))
-	indent := func() int { return strings.Index(lines(m)[0], "Today") }
+	indent := func() int { return strings.Index(lines(m)[0], "utena") }
 	closed := indent()
 	assert.NotContains(t, all(m), "Ship the pane")
 	assert.Contains(t, lines(m)[len(lines(m))-1], "tab goals & agents")

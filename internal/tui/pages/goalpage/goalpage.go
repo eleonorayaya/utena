@@ -111,7 +111,13 @@ func (p *Page) diffSize(item string) (added, removed int, ok bool) {
 	return added, removed, ok
 }
 
-func (p *Page) Title() string { return "Goal " + p.id }
+// Title is the goal's title, or its ID while the goal is not in the store.
+func (p *Page) Title() string {
+	if g, _, ok := p.goal(); ok && g.Title != "" {
+		return g.Title
+	}
+	return p.id
+}
 
 func (p *Page) Keys() keymap.KeyMap {
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.New, p.keys.Edit}
