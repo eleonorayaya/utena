@@ -100,6 +100,8 @@ func TestEscClosesTheDialogWithoutCreating(t *testing.T) {
 	_, _ = m.Update(common.ShowMsg{Overlay: newDialog()})
 	require.Len(t, m.overlays, 1)
 	deliver(m, send(m, "esc"))
+	require.Len(t, m.overlays, 1, "the first esc leaves insert mode")
+	deliver(m, send(m, "esc"))
 	assert.Empty(t, m.overlays)
 	assert.Empty(t, fake.Calls())
 }

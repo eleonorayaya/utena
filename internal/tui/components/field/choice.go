@@ -32,6 +32,8 @@ func (f *Choice) Blur()              { f.focused = false }
 func (f *Choice) SetWidth(width int) { f.width = width }
 func (f *Choice) Multiline() bool    { return false }
 func (f *Choice) Check() bool        { return f.check(f.Value()) }
+func (f *Choice) Normal() bool       { return true }
+func (f *Choice) SetNormal(bool)     {}
 
 func (f *Choice) Update(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok && f.focused && len(f.choices) > 1 {
@@ -53,5 +55,5 @@ func (f *Choice) View() string {
 	if f.focused && len(f.choices) > 1 {
 		text = "◂ " + text + " ▸"
 	}
-	return f.view(f.band(f.t.Fg(theme.RoleText)).Render(text))
+	return f.view(f.band(f.t.Fg(theme.RoleText)).Render(text), "")
 }

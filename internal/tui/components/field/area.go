@@ -11,7 +11,8 @@ import (
 // Area is a multi-line field over a textarea.
 type Area struct {
 	base
-	in textarea.Model
+	in  textarea.Model
+	vim *vim
 }
 
 // NewArea is an unfocused multi-line field.
@@ -31,22 +32,45 @@ func NewArea(t *theme.Theme, o Options) *Area {
 	// protocol reports; alt+enter is the fallback for one that cannot tell it from enter.
 	f.in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("shift+enter", "alt+enter"), key.WithHelp("shift+enter", "newline"))
 	f.in.SetValue(o.Initial)
+	f.vim = newVim(f, true)
 	return f
 }
 
-func (f *Area) Value() string   { return f.in.Value() }
-func (f *Area) Focus()          { f.focused = true; f.in.Focus() }
-func (f *Area) Blur()           { f.focused = false; f.in.Blur() }
-func (f *Area) Multiline() bool { return true }
-func (f *Area) Check() bool     { return f.check(f.Value()) }
-func (f *Area) View() string    { return f.view(f.in.View()) }
+func (f *Area) Value() string     { return f.in.Value() }
+func (f *Area) Focus()            { f.focused = true; f.in.Focus() }
+func (f *Area) Blur()             { f.focused = false; f.in.Blur() }
+func (f *Area) Multiline() bool   { return true }
+func (f *Area) Check() bool       { return f.check(f.Value()) }
+func (f *Area) View() string      { return f.view(f.in.View(), f.vim.label()) }
+func (f *Area) Normal() bool      { return f.vim.normal }
+func (f *Area) SetNormal(on bool) { f.vim.setNormal(on) }
+
+func (f *Area) text() string       { return f.in.Value() }
+func (f *Area) cursor() (int, int) { return f.in.Line(), f.in.Column() }
+
+// put sets the text and walks the cursor down to its row, which the textarea has no call for.
+func (f *Area) put(text string, row, col int) {
+	f.in.SetValue(text)
+	f.in.MoveToBegin()
+	for i := 0; f.in.Line() < row && i < len(text)+row; i++ {
+		f.in.CursorDown()
+	}
+	f.in.SetCursorColumn(col)
+}
+
 func (f *Area) SetWidth(width int) {
 	f.width = width
 	f.in.SetWidth(max(width-len(indent), 1))
 }
 
 func (f *Area) Update(msg tea.Msg) tea.Cmd {
+	if f.focused && f.vim.update(msg) {
+		return nil
+	}
 	var cmd tea.Cmd
 	f.in, cmd = f.in.Update(msg)
+	if f.vim.normal {
+		f.vim.clamp()
+	}
 	return cmd
 }

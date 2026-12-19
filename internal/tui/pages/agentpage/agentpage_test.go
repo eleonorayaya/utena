@@ -152,6 +152,8 @@ func TestAnEmptyMessageIsNotSentAndEscCancelsTheForm(t *testing.T) {
 		_, isAnswer := cmd().(agents.AnswerMsg)
 		assert.False(t, isAnswer)
 	}
+	_, _ = p.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.True(t, p.Focused(), "the first esc leaves insert mode")
 	_, cmd = p.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.NotNil(t, cmd)
 	_, _ = p.Update(cmd())

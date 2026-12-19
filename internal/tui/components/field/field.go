@@ -23,6 +23,8 @@ type Field interface {
 	Update(msg tea.Msg) tea.Cmd // gives the message to the input and returns the command it asks for
 	View() string               // the label, the input and the reason of a refusal
 	Multiline() bool            // whether shift+enter and alt+enter are a new line in the input; enter sends the form either way
+	Normal() bool               // whether the field is in vim normal mode, where the form takes esc, enter and the keys that move between fields; a choice is always
+	SetNormal(on bool)          // puts the field in normal or insert mode, so a form carries the mode from one field to the next
 }
 
 // Options says what a field asks for.
@@ -75,11 +77,15 @@ func (b *base) check(value string) bool {
 	return b.err == nil
 }
 
-// view is the label on its own line, the value lines under it and the error under them. A value line starts with
+// view is the label on its own line, with the vim mode after it while the field is focused, the value lines under it and the error under them. A value line starts with
 // the margin, or with the brand bar while the field is focused, and a focused field's lines are padded to the
 // width so the band runs across it.
-func (b *base) view(value string) string {
-	lines := []string{b.t.Fg(theme.RoleTextMuted).Render(b.opts.Label)}
+func (b *base) view(value, mode string) string {
+	label := b.t.Fg(theme.RoleTextMuted).Render(b.opts.Label)
+	if b.focused && mode != "" {
+		label += "  " + b.t.Fg(theme.RoleTextFaint).Render(mode)
+	}
+	lines := []string{label}
 	margin := indent
 	if b.focused {
 		margin = b.band(b.t.Fg(theme.RoleBrand)).Render(bar) + b.band(lipgloss.NewStyle()).Render(" ")
