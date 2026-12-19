@@ -16,6 +16,8 @@ permissions:
   contents: read
 
 jobs:
+  # In the merge queue, a failed work job cancels the run (.github/actions/cancel-run) so ci-ok fails at once and the
+  # entry is ejected without waiting for the other jobs. Pull requests keep running to show every failure.
   # What changed decides what runs (.github/ci/plan.sh, also used by server.yml): scope tui (only internal/tui/) skips
   # db and integration, image and plugins say whether those checks run. If the plan can't be computed it says run all
   plan:
@@ -40,19 +42,33 @@ jobs:
 
   lint:
     runs-on: homelab
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-go-task
       - run: task lint
+      - if: failure() && github.event_name == 'merge_group'
+        uses: ./.github/actions/cancel-run
+        with:
+          token: ${{ github.token }}
 
   # The race detector needs cgo and so a C compiler, which the runner image has. It runs where a break must not land:
   # the merge queue
   unit:
     runs-on: homelab
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-go-task
       - run: task ${{ github.event_name == 'merge_group' && 'test:race' || 'test' }}
+      - if: failure() && github.event_name == 'merge_group'
+        uses: ./.github/actions/cancel-run
+        with:
+          token: ${{ github.token }}
 
   # SQLite needs nothing outside the Go test binary, so it runs on the homelab. Postgres is started with docker (task
   # postgres:up), and the runner image has no docker client and nothing shows the scale set's docker daemon is
@@ -61,6 +77,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.scope == 'all'
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -73,11 +92,18 @@ jobs:
         with:
           hosted: ${{ matrix.runner != 'homelab' }}
       - run: task ci:db:${{ matrix.database }}
+      - if: failure() && github.event_name == 'merge_group'
+        uses: ./.github/actions/cancel-run
+        with:
+          token: ${{ github.token }}
 
   integration:
     needs: plan
     if: needs.plan.outputs.scope == 'all'
     runs-on: homelab
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -86,11 +112,18 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-go-task
       - run: task test:integration -- ${{ matrix.package }}
+      - if: failure() && github.event_name == 'merge_group'
+        uses: ./.github/actions/cancel-run
+        with:
+          token: ${{ github.token }}
 
   plugin-version:
     needs: plan
     if: needs.plan.outputs.plugins == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -100,6 +133,10 @@ jobs:
           hosted: true
       # An empty base (the plan could not compute it) makes the task compare against HEAD^1
       - run: task check:plugin-version BASE=${{ needs.plan.outputs.base }}
+      - if: failure() && github.event_name == 'merge_group'
+        uses: ./.github/actions/cancel-run
+        with:
+          token: ${{ github.token }}
 
   # The one required check. always() is essential: without it a failed need makes this job skipped, and a skipped
   # required check counts as passing. A skipped need is fine (the job was not wanted). image, server-check and

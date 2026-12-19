@@ -1,0 +1,16 @@
+name: Cancel the run
+description: Cancels this workflow run, so the gate job (ci-ok, server-ok) ends at once and the merge queue ejects the entry. Call it as the last step of a work job with "if: failure() && github.event_name == 'merge_group'"; the job's own failure stands.
+
+inputs:
+  token:
+    description: The job's GITHUB_TOKEN; the job needs permissions actions: write
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: sh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+      run: gh run cancel "${{ github.run_id }}"
