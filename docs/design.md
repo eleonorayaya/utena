@@ -25,6 +25,10 @@ Work items live in bd, in a Dolt database named `ut`, separate from the utena se
 
 The agent harnesses call hidden `utena hook` commands, which never fail a call (exit 0, whatever happens). `utena hook bash` is a Claude Code PreToolUse hook that makes an agent's `utena agent send` and `utena agent new ... PROMPT` run as the harness's background commands, so the agent is not blocked for a whole turn and learns how it ended from the background task's notification. The command, not a shell script, decides, so it parses the flags with the cobra flag sets of `agent new` and `agent send` and cannot drift from them. It changes a call only when it is one plain simple command it fully understands, leaves a Code Mode script's own call (`tool_use_id` starting `repl_`) alone, and sets no permission decision. The CLI's own behaviour is unchanged.
 
+## Turn reports
+
+A turn end is seen only inside a CLI call, so a turn nobody waits for would end unseen. `utena agent watch WS` (one pane per workspace) holds one Rex subscription, counts turns and, when a turn ends, reports it. State is files under `$HOME/utena/workspaces/WS/.utena/turn/NAME/` on the agent's host, written through Rex: `parent` (who last gave the agent work), `from` (whose report began the turn), `turn` (a counter), `lease.ID` (a waiting call) and `done.N`. A waiting call and the watcher both `mkdir done.N`; the one that fails to has lost, so a turn is reported at most once, and the watcher also stops for a lease younger than the stuck window. The counter never resets, so an old `done.N` hides no new turn. The watcher sends the final message to the parent as `[report from WS.NAME]` through the no-wait send path, one report to a parent at a time, and drops it with a stderr line when the parent is gone or stays blocked on a dialog for the stuck window. A person parent, a loop back to the reporter and a blank message are skipped. A turn that ends while no watcher runs is not reported.
+
 ## Artifact store
 
 An artifact is a file kept with a work item: any bytes (a plan, a review, evidence, a log, a screenshot, a binary). The utena server is its only writer.
