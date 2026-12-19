@@ -9,7 +9,7 @@ utena drives coding agents that run in Rex panes. Read before changing anything:
 - `docs/design.md`: the design. The code follows it.
 - `docs/code-standards.md`: how the code is written.
 - utena interacts with agents only through Rex (panes, keys, capture, events), so it works for agents on any host. Never read an agent's files, transcripts or local servers. Reviewers send back anything that does.
-- Build a PR's binary with `task build` into `out/` and run it by path. Never install a branch build over `~/go/bin/utena`: only a lead reinstalls, from `next`, after a merge.
+- Build a PR's binary with `task build` into `out/` and run it by path. Never install a branch build over `~/go/bin/utena`: only a lead reinstalls, from `main`, after a merge.
 
 ## Building
 
@@ -21,8 +21,8 @@ utena drives coding agents that run in Rex panes. Read before changing anything:
 
 ## Changes and merging
 
-- PRs go into `next`. No direct pushes to `next`.
-- A PR is merged once its review passes on the current head, its CI checks pass, and `next` hasn't moved since.
+- PRs go into the repo's default branch, `main`. No direct pushes to `main`.
+- A PR is merged once its review passes on the current head, its CI checks pass, and `main` hasn't moved since.
 - Don't add a module to go.mod, direct or indirect, without the person's approval (`docs/requirements.md`).
 - `docs/requirements.md` changes only with the person's approval.
 - Reviewers check a PR against the checklists in `docs/review` that apply to what it touches.
