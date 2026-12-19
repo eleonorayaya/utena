@@ -53,6 +53,20 @@ tasks:
       UTENA_TEST_DATABASE: postgres
       UTENA_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
 
+  # What CI's db job runs. task B adds the server check to both
+  ci:db:sqlite:
+    cmds:
+      - task: test:db
+
+  ci:db:postgres:
+    cmds:
+      - task: test:db:postgres
+
+  # BASE is a commit-ish (the PR's base or the merge queue's base sha); empty means the parent of HEAD
+  check:plugin-version:
+    cmds:
+      - sh .github/ci/plugin-version.sh {{.BASE | default "HEAD^1"}}
+
   tidy:
     cmds:
       - go mod tidy

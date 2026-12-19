@@ -1,0 +1,26 @@
+name: Set up Go and task
+description: Go from go.mod, and task when the runner has none. Run after checkout (a local action exists only then).
+
+inputs:
+  hosted:
+    description: "true on a GitHub-hosted runner: turn setup-go's cache on and install task"
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # On the homelab runners the image has this Go version in its tool cache, so setup-go only selects it, and the
+    # module and build caches live on the runner volume, so setup-go's own cache is off. task and golangci-lint come
+    # from the image
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache: ${{ inputs.hosted }}
+        cache-dependency-path: |
+          go.sum
+          tools/go.sum
+
+    # Same pin as images/arc-runner/Dockerfile and the Dockerfile; change all three together
+    - if: inputs.hosted == 'true'
+      shell: sh
+      run: command -v task >/dev/null || go install github.com/go-task/task/v3/cmd/task@v3.54.0
