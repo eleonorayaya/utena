@@ -50,9 +50,31 @@ func (p *Page) draftAtCursor() (api.Comment, bool) {
 	return got, ok
 }
 
+// drafts counts the drafts on the versions of every repo's diff.
+func (p *Page) drafts() int {
+	n := 0
+	for _, r := range p.diff.Of(p.id).Repos {
+		for _, c := range p.threadsOf(r) {
+			if !c.Sent {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// review asks the frame to show the dialog that sends the drafts on the item as one review.
+func (p *Page) review() tea.Cmd {
+	o := commentdlg.Send(p.theme, p.id)
+	return func() tea.Msg { return common.ShowMsg{Overlay: o} }
+}
+
 // commentKey runs c, v, e and d on the cursor's line; it reports whether the key was one of them.
 func (p *Page) commentKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	files := p.files()
+	if p.cmts != nil && key.Matches(msg, p.keys.Review) {
+		return p.review(), true
+	}
 	if p.cmts == nil || p.sel >= len(files) || len(p.lines) == 0 {
 		return nil, false
 	}
