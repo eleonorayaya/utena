@@ -190,7 +190,7 @@ func TestATaskNotAwaitingMeShowsNoApprovalBlock(t *testing.T) {
 func TestEscAndBGoBack(t *testing.T) {
 	for _, k := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyEscape}, tuitest.Key('b')} {
 		_, sent := text(t, "t2", k)
-		assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
+		assert.Equal(t, []tea.Msg{common.BackMsg{ID: "t2"}}, sent)
 	}
 }
 
@@ -391,7 +391,7 @@ func TestLessAndGreaterMoveToTheTasksItWaitsOnAndUnblocks(t *testing.T) {
 
 func TestBackAfterMovingStillPopsOnce(t *testing.T) {
 	_, sent := text(t, "t2", tuitest.Key('>'), tuitest.Key('b'))
-	assert.Equal(t, []tea.Msg{artifacts.ListMsg{Item: "t3"}, common.PopMsg{}}, sent)
+	assert.Equal(t, []tea.Msg{artifacts.ListMsg{Item: "t3"}, common.BackMsg{ID: "t3"}}, sent)
 }
 
 func TestTheKeyBarListsLessAndGreaterOnlyWhereTheyMove(t *testing.T) {

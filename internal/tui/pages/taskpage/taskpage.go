@@ -148,7 +148,8 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, p.keys.Back):
-			return func() tea.Msg { return common.PopMsg{} }
+			id := p.id
+			return func() tea.Msg { return common.BackMsg{ID: id} }
 		case key.Matches(msg, p.keys.Blocker), key.Matches(msg, p.keys.Unblocks):
 			if id := p.next(key.Matches(msg, p.keys.Blocker)); id != "" {
 				return p.moveTo(id)

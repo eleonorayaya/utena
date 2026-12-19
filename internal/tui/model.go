@@ -321,7 +321,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch msg.(type) {
-	case common.ShowMsg, common.PushMsg, common.PopMsg, common.OpenMsg, common.CloseOverlayMsg:
+	case common.ShowMsg, common.PushMsg, common.PopMsg, common.BackMsg, common.OpenMsg, common.CloseOverlayMsg:
 		m.goTo = false
 	}
 	switch msg := msg.(type) {
@@ -357,6 +357,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		page, cmd := msg.Page.Update(m.pageSize())
 		m.pages = append(m.pages, page)
 		return m, tea.Batch(msg.Page.Init(), cmd)
+	case common.BackMsg:
+		_, cmd := m.update(common.PopMsg{})
+		return m, tea.Batch(cmd, m.deliver(msg))
 	case common.PopMsg:
 		m.closePanelNow()
 		if len(m.pages) > 1 {

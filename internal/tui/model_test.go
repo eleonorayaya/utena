@@ -244,6 +244,54 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 	assert.Contains(t, ansi.Strip(m.render()), "●   Test it")
 }
 
+func backModel() *Model {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return goalpage.New(id, s.Work, s.Artifacts, s.Agents, "", t)
+		},
+		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, s.Diff, t)
+		},
+	}})
+	sized(m, 80, 40)
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "t1", Type: "task", Status: "open", Title: "Build it", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", After: []string{"t1"}, Description: "Run them."},
+	}}})
+	return m
+}
+
+func TestGoingBackFromATaskReachedByGreaterSelectsThatTaskOnTheGoal(t *testing.T) {
+	m := backModel()
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runAll(m, cmd)
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runAll(m, cmd)
+	assert.Contains(t, ansi.Strip(m.render()), "First goal › Build it")
+	runAll(m, send(m, ">"))
+	assert.Contains(t, ansi.Strip(m.render()), "First goal › Test it")
+	runAll(m, send(m, "esc"))
+	var marked []string
+	for _, l := range lines(m) {
+		if strings.HasPrefix(strings.TrimSpace(l), "▍") {
+			marked = append(marked, l)
+		}
+	}
+	require.NotEmpty(t, marked, ansi.Strip(m.render()))
+	assert.Contains(t, marked[0], "Test it")
+}
+
+func TestGoingBackFromATaskOpenedOnTodayIsUnchanged(t *testing.T) {
+	m := backModel()
+	before := ansi.Strip(m.render())
+	_, cmd := m.Update(common.OpenMsg{Route: "task", ID: "t2"})
+	runAll(m, cmd)
+	assert.Contains(t, ansi.Strip(m.render()), "Run them.")
+	runAll(m, send(m, "esc"))
+	assert.Equal(t, before, ansi.Strip(m.render()))
+}
+
 func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *testing.T) {
 	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
