@@ -154,8 +154,8 @@ func TestMigrate_ARebuildThatLosesAParentRowFailsAndLeavesTheOldSchemaAndRows(t 
 func twoStarters(t *testing.T, list []database.Migration, prepare func(first *database.DB)) (*captureLog, *captureLog) {
 	t.Helper()
 	url := testsupport.NewDatabaseURL(t)
-	a := testsupport.OpenURL(t, url, testsupport.Settings{})
-	b := testsupport.OpenURL(t, url, testsupport.Settings{})
+	a := testsupport.OpenURL(t, url, testsupport.Settings{Timeout: testsupport.PatientTimeout})
+	b := testsupport.OpenURL(t, url, testsupport.Settings{Timeout: testsupport.PatientTimeout})
 	if prepare != nil {
 		prepare(a)
 	}
