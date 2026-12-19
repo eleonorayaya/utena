@@ -9,18 +9,18 @@ import (
 )
 
 // The state of a turn is files under $HOME/utena/workspaces/WS/.utena/turn/NAME/ on the agent's
-// host, written through Rex: parent (who gave the agent work last), lease.ID (a call that waits for
+// host, written through Rex: parent (who gave the agent work last), from (whose report began the turn), lease.ID (a call that waits for
 // the turn to end), turn (a counter), and done.N (the turn N has ended; made with mkdir, which is
 // atomic, so only one of a waiting call and a watcher marks it).
 const (
 	// registerScript writes the parent ($3, when not empty) and takes or refreshes the lease ($4, when not empty).
 	registerScript = `d="$HOME/utena/workspaces/$1/.utena/turn/$2" && mkdir -p "$d" || exit 1
-if [ -n "$3" ]; then printf '%s\n' "$3" > "$d/parent.$$" && mv "$d/parent.$$" "$d/parent" || exit 1; fi
+if [ -n "$3" ]; then printf '%s\n' "$3" > "$d/parent.$" && mv "$d/parent.$" "$d/parent" && rm -f "$d/from" || exit 1; fi
 if [ -n "$4" ]; then : > "$d/lease.$4" || exit 1; fi`
 	// endScript marks the turn done when $4 is "done", then removes the lease $3: in that order, so a
 	// watcher that finds no lease finds the mark too.
 	endScript = `d="$HOME/utena/workspaces/$1/.utena/turn/$2"
-if [ "$4" = done ]; then n=$(cat "$d/turn" 2>/dev/null || echo 0); mkdir "$d/done.$n" 2>/dev/null; fi
+if [ "$4" = done ]; then n=$(cat "$d/turn" 2>/dev/null || echo 0); mkdir "$d/done.$n" 2>/dev/null; rm -f "$d/from"; fi
 rm -f "$d/lease.$3"`
 )
 

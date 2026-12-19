@@ -11,6 +11,9 @@ const (
 	CheckoutScript = checkoutScript
 	RegisterScript = registerScript
 	EndScript      = endScript
+	ClaimScript    = claimScript
+	CountScript    = countScript
+	FromScript     = fromScript
 )
 
 func FixedSuffix(suffix string) func() string {
