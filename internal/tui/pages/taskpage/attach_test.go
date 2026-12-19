@@ -54,7 +54,7 @@ func TestEnterOpensTheSelectedAttachmentInTheReader(t *testing.T) {
 	require.True(t, ok)
 	r, ok := show.Page.(*readerpage.Page)
 	require.True(t, ok)
-	assert.Equal(t, "notes.txt", r.Title())
+	assert.Equal(t, "First goal › Test it › notes.txt", r.Title(), "the breadcrumb of the task, then the file")
 }
 
 func TestWithoutAttachmentsEnterDoesNothing(t *testing.T) {

@@ -160,7 +160,7 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 			p.sel = max(p.sel-1, 0)
 		case key.Matches(msg, p.keys.Open):
 			if a := p.attachments(); p.sel < len(a) {
-				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme).WithParent(p.ParentID())
+				page := readerpage.New(p.id, a[p.sel].Name, p.art, p.cmts, p.theme).WithParent(p.ParentID()).WithWork(p.work)
 				return func() tea.Msg { return common.ShowPanelMsg{Page: page} }
 			} else if p.hasDiff() && p.sel == len(a) {
 				return p.openDiff
