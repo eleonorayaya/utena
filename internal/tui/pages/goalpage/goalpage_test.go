@@ -64,15 +64,15 @@ func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *te
 	assert.Equal(t, "First goal"+strings.Repeat(" ", 66)+"Open\nGoal\n\nMake it work.\n\nNow   ◐ 1 in progress   ! 1 blocked\n\n"+
 		"  ●     Build it\n"+
 		"  │\n"+
-		"  └─╮\n"+
-		"▍ ● │   Test it\n"+
+		"  │\n"+
+		"▍ │ ●   Test it\n"+
 		"  │ │\n"+
-		"  └─┤\n"+
-		"    ○   Ship it\n"+
-		"    │   blocked by Build it, Test it   unblocks goal done\n"+
-		"    │\n"+
-		"    │\n"+
-		"    ◇   Goal done\n\n"+
+		"  ├─╯\n"+
+		"  ○     Ship it\n"+
+		"  │     blocked by Build it, Test it   unblocks goal done\n"+
+		"  │\n"+
+		"  │\n"+
+		"  ◇     Goal done\n\n"+
 		"        Goal acceptance criteria\n"+
 		"        ○ It works.", tuitest.Trimmed(got))
 }
@@ -701,4 +701,73 @@ func TestAngleBracketsMoveToWhatTheSelectedTaskIsBlockedByAndWhatItUnblocks(t *t
 	assert.Contains(t, selected(ansi.Strip(p.View())), "Build it", "it is blocked by nothing")
 	press(p, tuitest.Key('>'))
 	assert.Contains(t, selected(ansi.Strip(p.View())), "Ship it")
+}
+
+// foldedPage is a goal with two closed tasks, c1 and c2, which fold, and two open ones after them.
+func foldedPage() *goalpage.Page {
+	its := []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "c1", Type: "task", Status: "closed", Title: "Closed one", Parent: "g1"},
+		{ID: "c2", Type: "task", Status: "closed", Title: "Closed two", Parent: "g1", After: []string{"c1"}},
+		{ID: "o1", Type: "task", Status: "open", Title: "Open one", Parent: "g1", After: []string{"c2"}},
+		{ID: "o2", Type: "task", Status: "open", Title: "Open two", Parent: "g1", After: []string{"o1"}},
+	}
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: its}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	return p
+}
+
+func TestARunOfClosedTasksIsOneRowThatTheCursorStartsOnAndJAndKStepOverAsOne(t *testing.T) {
+	p := foldedPage()
+	got := ansi.Strip(p.View())
+	assert.Contains(t, selected(got), "✓ 2 done")
+	assert.NotContains(t, got, "Closed one")
+	press(p, tuitest.Key('j'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Open one", "one j steps over the whole fold")
+	press(p, tuitest.Key('k'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "2 done")
+	press(p, tuitest.Key('k'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "2 done", "k stops at the top")
+}
+
+func TestEnterOnAFoldShowsItsTasksAndEnterOnATaskOpensIt(t *testing.T) {
+	p := foldedPage()
+	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "enter on a fold opens nothing")
+	got := ansi.Strip(p.View())
+	assert.Contains(t, got, "Closed one")
+	assert.Contains(t, got, "Closed two")
+	assert.Equal(t, 1, strings.Count(got, "2 done"), "the header counts them, the fold row is gone")
+	assert.Contains(t, selected(got), "Closed one", "the cursor stays on the first task of the run")
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "c1"}}, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}))
+	press(p, tuitest.Key('j'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Closed two", "j moves task by task through an expanded run")
+}
+
+func TestTheKeyBarOffersExpandOnAFoldAndOpenOnATask(t *testing.T) {
+	desc := func(p *goalpage.Page) []string {
+		var out []string
+		for _, b := range p.Keys().ShortHelp() {
+			out = append(out, b.Help().Desc)
+		}
+		return out
+	}
+	p := foldedPage()
+	assert.Contains(t, desc(p), "expand")
+	assert.NotContains(t, desc(p), "open")
+	press(p, tuitest.Key('j'))
+	assert.Contains(t, desc(p), "open")
+	assert.NotContains(t, desc(p), "expand")
+}
+
+func TestAngleBracketsSkipTheTasksOfAFoldAndDoNothingOnIt(t *testing.T) {
+	p := foldedPage()
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "2 done", "a fold unblocks nothing")
+	press(p, tuitest.Key('j'), tuitest.Key('<'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Open one", "o1 waits only on a task in a fold")
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Open two")
+	press(p, tuitest.Key('<'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Open one")
 }
