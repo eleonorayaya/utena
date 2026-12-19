@@ -21,6 +21,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/components/status"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
 	"github.com/eleonorayaya/utena/internal/tui/format"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -38,6 +39,8 @@ type Page struct {
 	agents   *agents.Store
 	projects *projects.Store
 	theme    *theme.Theme
+	host     string // the host the new-agent form starts on
+	start    bool   // the goal being created gets an agent once it is made
 	sel      string
 	known    map[string]bool // the ids that needed me at the last read
 	fresh    map[string]bool // those that arrived since, until selected
@@ -46,9 +49,9 @@ type Page struct {
 	height   int
 }
 
-// New is the Today page; it reads the stores and draws with t.
-func New(w *work.Store, a *agents.Store, ps *projects.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), work: w, agents: a, projects: ps, theme: t}
+// New is the Today page; it reads the stores and draws with t. host is the host the new-agent form starts on.
+func New(w *work.Store, a *agents.Store, ps *projects.Store, host string, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), work: w, agents: a, projects: ps, host: host, theme: t}
 }
 
 func (p *Page) Title() string { return "Today" }
@@ -301,8 +304,16 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		return p, p.each(func(id string) tea.Msg { return work.SendBackMsg{ID: id, Reason: msg.reason} })
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
+	case newgoal.Submitted:
+		p.start = msg.Start
+		return p, func() tea.Msg { return work.CreateMsg{Req: msg.Req} }
 	case work.Created:
 		p.sel = msg.ID
+		if p.start {
+			p.start = false
+			o := newagent.New(p.theme, msg.ID, p.host)
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
+		}
 	case work.Listed:
 		if msg.Err == nil {
 			_, all := p.blocks()

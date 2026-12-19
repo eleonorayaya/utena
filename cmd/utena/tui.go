@@ -56,7 +56,9 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, service *w
 			},
 			Claims: claims,
 		}),
-		Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) },
+		Root: func(s *store.Stores, t *theme.Theme) common.Page {
+			return today.New(s.Work, s.Agents, s.Projects, host, t)
+		},
 		Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 			"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 				return goalpage.New(id, s.Work, s.Artifacts, s.Agents, host, t)

@@ -12,7 +12,6 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
-	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
@@ -33,13 +32,13 @@ func typed(s string) (out []tea.Msg) {
 	return out
 }
 
-// created runs a command and returns the work.CreateMsg it, or a command inside it, makes.
-func created(cmd tea.Cmd) (work.CreateMsg, bool) {
+// created runs a command and returns the newgoal.Submitted it, or a command inside it, makes.
+func created(cmd tea.Cmd) (newgoal.Submitted, bool) {
 	if cmd == nil {
-		return work.CreateMsg{}, false
+		return newgoal.Submitted{}, false
 	}
 	switch m := cmd().(type) {
-	case work.CreateMsg:
+	case newgoal.Submitted:
 		return m, true
 	case tea.BatchMsg:
 		for _, c := range m {
@@ -48,7 +47,7 @@ func created(cmd tea.Cmd) (work.CreateMsg, bool) {
 			}
 		}
 	}
-	return work.CreateMsg{}, false
+	return newgoal.Submitted{}, false
 }
 
 func TestEnterOnATitleAsksTheFrameToCreateAGoalInTheProjectItStartedOn(t *testing.T) {
@@ -57,6 +56,19 @@ func TestEnterOnATitleAsksTheFrameToCreateAGoalInTheProjectItStartedOn(t *testin
 	got, ok := created(cmd)
 	require.True(t, ok)
 	assert.Equal(t, api.NewWorkRequest{Title: "Ship it", Project: "other"}, got.Req)
+	assert.False(t, got.Start, "work is not started unless asked")
+}
+
+func TestTheStartWorkChoiceMakesTheSubmissionStartWork(t *testing.T) {
+	var d common.Overlay = newgoal.New(tuitest.PlainTheme(), []string{"ut"}, "ut")
+	d, _ = send(d, typed("Ship it")...)
+	tab := tea.KeyPressMsg{Code: tea.KeyTab}
+	d, _ = send(d, tab, tab, tab, tab, tea.KeyPressMsg{Code: tea.KeyRight})
+	assert.Contains(t, ansi.Strip(d.View(tuitest.PlainTheme())), "Start work")
+	_, cmd := send(d, tea.KeyPressMsg{Code: tea.KeyEnter})
+	got, ok := created(cmd)
+	require.True(t, ok)
+	assert.True(t, got.Start)
 }
 
 func TestAnEmptyTitleIsRefusedInPlace(t *testing.T) {
@@ -95,7 +107,8 @@ func TestTheFormShowsTheTypedTitleFirstThenTheOtherFieldsThenTheProjectAndTheKey
 	assert.Less(t, at("Title"), at("Description"))
 	assert.Less(t, at("Description"), at("Acceptance"))
 	assert.Less(t, at("Acceptance"), at("Project"))
-	assert.Less(t, at("Project"), at("enter  Create"))
+	assert.Less(t, at("Project"), at("Start work"))
+	assert.Less(t, at("Start work"), at("enter  Create"))
 	assert.Contains(t, view, "Project\n  ut")
 	assert.True(t, strings.HasSuffix(view, "enter  Create    esc  normal mode"), view)
 }
