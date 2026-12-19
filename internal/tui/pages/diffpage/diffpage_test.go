@@ -69,7 +69,7 @@ func (f *frame) text() string { return ansi.Strip(f.page.View()) }
 func open(t *testing.T, th *theme.Theme, fake *tuitest.FakeArtifacts) *frame {
 	d := diff.New(fake)
 	f := &frame{t: t, d: &d, page: diffpage.New("t1", &d, th)}
-	f.send(tea.WindowSizeMsg{Width: 40, Height: 12})
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
 	f.run(f.page.Init())
 	return f
 }
