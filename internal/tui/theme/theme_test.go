@@ -90,7 +90,23 @@ func TestRoleNamesAreTheDesignsNames(t *testing.T) {
 		"bg", "bg-raised", "text-strong", "text", "text-secondary", "text-muted", "text-faint",
 		"brand", "on-brand", "needs", "new", "mark", "done", "progress", "working", "blocked", "sentback", "external",
 		"link", "code", "heading", "added", "removed", "modified", "error", "on-error", "cursor",
+		"line-number", "syn-string", "syn-number", "syn-type", "diff-hunk",
 	}, got)
+}
+
+func TestNewDiffRolesFallBackWhenAThemeLacksThem(t *testing.T) {
+	file := config.Theme{Tokens: map[string]config.ThemeColor{
+		"text-faint": {Light: "#010101", Dark: "#010101"},
+		"modified":   {Light: "#020202", Dark: "#020202"},
+		"code":       {Light: "#030303", Dark: "#030303"},
+		"link":       {Light: "#040404", Dark: "#040404"},
+		"bg-raised":  {Light: "#050505", Dark: "#050505"},
+	}}
+	th := New(file, false, false)
+	for role, want := range map[Role]uint32{RoleLineNumber: 1, RoleSynString: 2, RoleSynNumber: 3, RoleSynType: 4, RoleDiffHunk: 5} {
+		r, g, b, _ := th.Color(role).RGBA()
+		assert.Equal(t, [3]uint32{want, want, want}, [3]uint32{r >> 8, g >> 8, b >> 8}, role)
+	}
 }
 
 func TestPlainThemePaintsNothing(t *testing.T) {
