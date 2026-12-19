@@ -14,6 +14,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -38,6 +39,7 @@ diff --git a/b.go b/b.go
 type frame struct {
 	t    *testing.T
 	d    *diff.Store
+	c    *comments.Store
 	page common.Page
 	sent []tea.Msg
 }
@@ -58,6 +60,11 @@ func (f *frame) run(cmd tea.Cmd) {
 		case diff.Fetched:
 			*f.d, _ = f.d.Update(m)
 			f.page, cmd = f.page.Update(m)
+		case comments.ListMsg:
+			*f.c, cmd = f.c.List(m.Ref)
+		case comments.Listed:
+			*f.c, cmd = f.c.Update(m)
+			f.page, _ = f.page.Update(m)
 		default:
 			f.sent = append(f.sent, out)
 		}

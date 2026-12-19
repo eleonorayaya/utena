@@ -15,12 +15,14 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/filetree"
 	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/highlight"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -29,6 +31,9 @@ import (
 type Page struct {
 	keys    keys
 	diff    *diff.Store
+	cmts    *comments.Store       // the threads on the diff artifacts; nil shows none
+	byAt    map[int][]api.Comment // the placed threads of the selected file, by the artifact line they sit under
+	loose   []api.Comment         // the threads with no line in this version, shown above the first file of their repo
 	theme   *theme.Theme
 	id      string
 	total   int // the width of the page
@@ -67,6 +72,12 @@ func New(id string, d *diff.Store, t *theme.Theme) *Page {
 // WithParent gives the page the goal of its item, which u and g p open.
 func (p *Page) WithParent(goal string) *Page {
 	p.parent = goal
+	return p
+}
+
+// WithComments gives the page the comments store, whose threads it draws under their lines.
+func (p *Page) WithComments(c *comments.Store) *Page {
+	p.cmts = c
 	return p
 }
 
@@ -123,6 +134,11 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.sel = min(p.sel, max(len(p.files())-1, 0))
 		p.tree = p.tree.SetRepos(treeRepos(p.diff.Of(p.id).Repos))
 		p.fill()
+		return p, p.listComments(msg)
+	case comments.Listed:
+		if msg.Item == p.id {
+			p.relay()
+		}
 		return p, nil
 	case tea.KeyPressMsg:
 		if b := p.bracket; b != 0 {
@@ -361,6 +377,13 @@ func (p *Page) fill() {
 	p.scroll.Follow()
 }
 
+// relay lays the rows out again, the cursor where it was, for rows that changed under it: the threads arrived.
+func (p *Page) relay() {
+	cur := p.cur
+	p.fill()
+	p.cur = min(cur, max(len(p.lines)-1, 0))
+}
+
 // top is the lines above the scrolling area: the state of the fetch, the summary of the repos and the header of the
 // selected file.
 func (p *Page) top() []string {
@@ -382,6 +405,9 @@ func (p *Page) top() []string {
 	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(title(p.id, e.Repos), p.total)))
 	for _, r := range e.Repos {
 		out = append(out, layout.Fit(repoLine(t, r), p.total))
+	}
+	if s := p.threadCounts(); s != "" {
+		out = append(out, muted.Render(layout.Fit(s, p.total)))
 	}
 	files := p.files()
 	if p.sel >= len(files) {
@@ -491,7 +517,7 @@ func (p *Page) rows() []drow {
 		return []drow{{raw: t.Fg(theme.RoleTextMuted).Render("Binary file.")}}
 	}
 	w := max(p.width-p.gutterWidth()-2, 1)
-	var out []drow
+	out := p.loadThreads(files[p.sel])
 	var head, first int
 	open := func(i, n int) []drow { // the separator in front of hunk i, which is at row n; its lines start here
 		head, first = n, len(p.lines)
@@ -524,6 +550,7 @@ func (p *Page) rows() []drow {
 				out = append(out, drow{kind: l.Kind, gutter: g, sign: sg, text: r, line: text, off: off})
 				off += utf8.RuneCountInString(r)
 			}
+			out = append(out, p.under(l.At, 0, 0)...)
 		}
 		shut()
 	}
@@ -628,6 +655,10 @@ func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shu
 			l.pair = &rt
 			out = append(out, l)
 		}
+		if r.Left.Kind == diff.Del {
+			out = append(out, p.under(r.Left.At, 0, 1)...)
+		}
+		out = append(out, p.under(r.Right.At, 1, 1)...)
 	}
 	shut()
 	return out
