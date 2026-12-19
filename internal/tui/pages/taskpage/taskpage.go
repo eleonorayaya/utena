@@ -18,6 +18,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
+	"github.com/eleonorayaya/utena/internal/tui/components/status"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
@@ -329,17 +330,21 @@ func (p *Page) body() string {
 		acceptance = "" // the approval block shows it
 	}
 	var out []string
-	if awaiting && p.form == nil {
-		out = append(out, p.approval(task), "")
-	}
 	if goal.ID != "" {
-		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), graph.Compact(t, p.tasks(), p.id, p.width))
+		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)))
+		if d := clamp(goal.Description, p.width, goalDescriptionLines); d != "" {
+			out = append(out, t.Fg(theme.RoleTextSecondary).Render(d))
+		}
+		out = append(out, graph.Compact(t, p.tasks(), p.id, p.width))
 		if l := p.neighbours(task); l != "" {
 			out = append(out, l)
 		}
-		out = append(out, "")
+		out = append(out, t.Fg(theme.RoleTextFaint).Render(strings.Repeat("─", p.width)), "")
 	}
-	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, p.width)), muted.Render(layout.Fit(task.Status, p.width)))
+	out = append(out, p.titleLine(task))
+	if awaiting && p.form == nil {
+		out = append(out, "", p.approval(task))
+	}
 	if p.form != nil {
 		p.selAt = len(out) + 1
 		out = append(out, "", p.form.View())
@@ -386,7 +391,7 @@ func (p *Page) body() string {
 	}
 	for _, s := range []struct{ name, text string }{
 		{"Description", task.Description},
-		{"Acceptance", acceptance},
+		{"Acceptance criteria", acceptance},
 		{"Completion note", completion},
 		{"Activity", strings.Join(notes, "\n\n")},
 		{"Blocked by", strings.Join(blocking, "\n")},
@@ -396,6 +401,47 @@ func (p *Page) body() string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// goalDescriptionLines is how many lines of the goal's description the page shows.
+const goalDescriptionLines = 3
+
+// clamp wraps s to width and keeps its first n lines, ending the last with "…" when more follow.
+func clamp(s string, width, n int) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	lines := strings.Split(ansi.Wrap(s, width, ""), "\n")
+	if len(lines) <= n {
+		return strings.Join(lines, "\n")
+	}
+	lines = lines[:n]
+	lines[n-1] = layout.Fit(strings.TrimRight(lines[n-1], " ")+"…", width)
+	return strings.Join(lines, "\n")
+}
+
+// titleLine is the task's title with its state, in words and the colour of its role, at the right.
+func (p *Page) titleLine(task api.WorkItem) string {
+	k := status.Of(*p.work, task)
+	word := strings.ToUpper(k.Word()[:1]) + k.Word()[1:]
+	var role theme.Role
+	switch k {
+	case status.Done:
+		role = theme.RoleDone
+	case status.Progress:
+		role = theme.RoleProgress
+	case status.Needs:
+		role = theme.RoleNeeds
+	case status.Blocked:
+		role = theme.RoleBlocked
+	default:
+		role = theme.RoleTextMuted
+	}
+	w := ansi.StringWidth(word)
+	title := p.theme.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, max(p.width-w-1, 1)))
+	gap := max(p.width-ansi.StringWidth(title)-w, 1)
+	return title + strings.Repeat(" ", gap) + p.theme.Fg(role).Render(word)
 }
 
 // neighbours is the line "blocked by TITLE  unblocks TITLE": the open tasks this one waits on and the tasks that wait on
@@ -435,7 +481,7 @@ func (p *Page) approval(task api.WorkItem) string {
 		out = append(out, t.Fg(theme.RoleLink).Render(layout.Fit(l, p.width)))
 	}
 	if task.Acceptance != "" {
-		out = append(out, "", muted.Render("Acceptance"), ansi.Wrap(task.Acceptance, p.width, ""))
+		out = append(out, "", muted.Render("Acceptance criteria"), ansi.Wrap(task.Acceptance, p.width, ""))
 	}
 	if p.form != nil { // a and s type into the field
 		return strings.Join(out, "\n")
