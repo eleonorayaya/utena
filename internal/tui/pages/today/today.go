@@ -143,6 +143,17 @@ func inProgress(tasks []api.WorkItem) (api.WorkItem, bool) {
 	return tasks[i], true
 }
 
+// ageGap is the cells kept between a title and the age or count at the right of its row.
+const ageGap = 2
+
+// spread puts right at the end of a row, with ageGap cells before it: the left cuts to an ellipsis to keep them.
+func (p *Page) spread(left, right string) string {
+	if right == "" {
+		return layout.Fit(left, p.width)
+	}
+	return layout.Spread(layout.Fit(left, p.width-ansi.StringWidth(right)-ageGap), right, p.width)
+}
+
 func age(it api.WorkItem) string {
 	if it.UpdatedAt == nil {
 		return ""
@@ -170,12 +181,12 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 	var lines []string
 	if goal != "" {
 		beside := left + "   " + t.Fg(theme.RoleTextMuted).Render(goal)
-		if ansi.StringWidth(beside)+1+ansi.StringWidth(right) <= p.width {
+		if ansi.StringWidth(beside)+ageGap+ansi.StringWidth(right) <= p.width {
 			left = beside
 			goal = ""
 		}
 	}
-	lines = append(lines, layout.Spread(left, right, p.width))
+	lines = append(lines, p.spread(left, right))
 	if goal != "" {
 		lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextMuted).Render(goal), p.width))
 	}
@@ -204,7 +215,7 @@ func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []str
 	}
 	left := row.Bar(t, sel) + status.Progress.Glyph(t) + " " + title.Render(g.Title)
 	count := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, len(tasks)))
-	lines := []string{layout.Spread(left, count, p.width)}
+	lines := []string{p.spread(left, count)}
 	if task, ok := inProgress(tasks); ok {
 		line := "on " + task.Title
 		if task.Assignee != "" {
