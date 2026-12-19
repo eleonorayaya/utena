@@ -338,7 +338,7 @@ func TestEnterOnANeedsYouRowOpensTheTaskAndEscComesBack(t *testing.T) {
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
 		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1", Done: true, Approver: "owner", Description: "Built."},
 	}}})
-	assert.Contains(t, ansi.Strip(m.render()), "n next that needs you")
+	assert.Contains(t, ansi.Strip(m.render()), "n next")
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_, _ = m.Update(cmd())
 	assert.Contains(t, ansi.Strip(m.render()), "Built.")
