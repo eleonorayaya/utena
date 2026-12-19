@@ -668,7 +668,7 @@ func TestEscClosesTheReasonFormWithoutSendingAndSDoesNothingOnATaskNotAwaitingMe
 	p := awaitingPage()
 	assert.Empty(t, press(p, tuitest.Key('s'), tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyEscape}), "the first esc leaves insert mode, the second cancels")
 	assert.False(t, p.Focused())
-	assert.NotContains(t, ansi.Strip(p.View()), "Send back")
+	assert.NotContains(t, ansi.Strip(p.View()), "Send back Test it")
 
 	press(p, tuitest.Key('j'), tuitest.Key('s'))
 	assert.False(t, p.Focused())
@@ -847,4 +847,94 @@ func TestGoalPage_TheKeyIsInTheKeyBarOnlyForALongDescription(t *testing.T) {
 	assert.NotContains(t, helps(awaitingPage()), "m")
 	got, _ := text(t, "g1", tuitest.Key('m'))
 	assert.Contains(t, got, "Make it work.")
+}
+
+// reviewPage is the goal page at this width with t2 and t4 awaiting me and t2 holding the given acceptance.
+func reviewPage(width int, acceptance string) *goalpage.Page {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	it := items()
+	it[2].Done, it[2].Approver, it[2].Acceptance = true, "owner", acceptance
+	it[4].Done, it[4].Approver = true, "owner"
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: width, Height: 60})
+	return p
+}
+
+// card is the rows of the selected card: the ones that start with the selection bar.
+func card(s string) string {
+	var out []string
+	for _, l := range strings.Split(ansi.Strip(s), "\n") {
+		if strings.HasPrefix(l, "▍") {
+			out = append(out, strings.TrimRight(l, " "))
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestGoalPage_TheSelectedCardOfATaskAwaitingMeOpensIntoItsAcceptanceAndTheActionRow(t *testing.T) {
+	got := card(reviewPage(80, "- It builds\n- It has tests").View())
+	assert.Contains(t, got, "Test it")
+	assert.Contains(t, got, "• It builds")
+	assert.Contains(t, got, "• It has tests")
+	assert.Contains(t, got, "a  Approve    s  Send back   enter  Open task")
+	assert.Less(t, strings.Index(got, "It has tests"), strings.Index(got, "Approve"), "the row is under the acceptance")
+}
+
+func TestGoalPage_OnlyTheSelectedCardOpensAndNoOtherCardGainsTheRow(t *testing.T) {
+	p := reviewPage(80, "- It builds")
+	assert.Equal(t, 1, strings.Count(ansi.Strip(p.View()), "Approve"), "t4 awaits me too but is not selected")
+
+	press(p, tuitest.Key('j')) // t4: awaits me, no acceptance
+	got := ansi.Strip(p.View())
+	assert.Equal(t, 1, strings.Count(got, "Approve"))
+	assert.NotContains(t, got, "It builds", "the acceptance of t2 closes with its card")
+	assert.Contains(t, card(got), "Ship it")
+
+	nothing, _ := text(t, "g1")
+	assert.NotContains(t, nothing, "Approve", "no task awaits me")
+	assert.NotContains(t, nothing, "Open task")
+}
+
+func TestGoalPage_ATaskAwaitingMeWithNoAcceptanceStillShowsTheActionRow(t *testing.T) {
+	got := card(reviewPage(80, "").View())
+	assert.Contains(t, got, "a  Approve    s  Send back   enter  Open task")
+	assert.NotContains(t, got, "•")
+}
+
+func TestGoalPage_OnAPhoneTheActionsAreOneToALineAndTheAcceptanceWraps(t *testing.T) {
+	got := card(reviewPage(40, "It builds and the whole suite passes on a clean checkout").View())
+	rows := strings.Split(got, "\n")
+	for _, l := range rows {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 40, l)
+	}
+	assert.Contains(t, got, "  a  Approve")
+	assert.Contains(t, got, "  s  Send back\n")
+	assert.Contains(t, got, "enter  Open task")
+	assert.NotContains(t, got, "Approve    s")
+	assert.Contains(t, got, "• It builds and")
+}
+
+func TestGoalPage_TheActionRowGoesWhileTheSendBackFormIsOpen(t *testing.T) {
+	p := reviewPage(80, "- It builds")
+	press(p, tuitest.Key('s'))
+	assert.NotContains(t, ansi.Strip(p.View()), "Open task")
+	assert.True(t, p.Focused())
+}
+
+func TestGoalPage_TheActionRowIsFilledInTheBrandColour(t *testing.T) {
+	th := tuitest.Theme()
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	it := items()
+	it[2].Done, it[2].Approver = true, "owner"
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", th)
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 60})
+	var row string
+	for _, l := range strings.Split(p.View(), "\n") {
+		if strings.Contains(ansi.Strip(l), "Approve") {
+			row = l
+		}
+	}
+	assert.Contains(t, row, th.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" a  Approve "))
 }
