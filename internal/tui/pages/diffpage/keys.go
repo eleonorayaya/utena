@@ -7,8 +7,8 @@ import (
 )
 
 type keys struct {
-	Back, Next, Prev, NextHunk, PrevHunk, Down, Up, Left, Right, Retry, Goal, Tree, Open key.Binding
-	PhoneBack, PhoneFiles                                                                key.Binding // the key bar's "b back" and "n p file" under phoneWidth
+	Back, Next, Prev, NextHunk, PrevHunk, Down, Up, Left, Right, Retry, Goal, Tree, Open, Focus key.Binding
+	PhoneBack, PhoneFiles                                                                       key.Binding // the key bar's "b back" and "n p file" under phoneWidth
 }
 
 func defaultKeys() keys {
@@ -26,6 +26,7 @@ func defaultKeys() keys {
 		Goal:       keymap.Bind("u", "goal", "u"),
 		Tree:       keymap.Bind("t", "files", "t"),
 		Open:       keymap.Bind("enter", "open file", "enter"),
+		Focus:      keymap.Bind("tab", "switch side", "tab"),
 		PhoneBack:  keymap.Bind("b", "back", "b"),
 		PhoneFiles: keymap.Bind("n p", "file", "n", "p"),
 	}
