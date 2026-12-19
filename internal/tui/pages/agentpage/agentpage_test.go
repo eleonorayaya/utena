@@ -54,6 +54,15 @@ func view(p *agentpage.Page) string { return ansi.Strip(p.View()) }
 
 func lines(p *agentpage.Page) []string { return strings.Split(view(p), "\n") }
 
+func TestAt46ColumnsEveryAnswerFitsTheLine(t *testing.T) {
+	p := agentpage.New("ws-a", "impl", store(blocked, dialog), tuitest.PlainTheme())
+	_, _ = p.Update(tea.WindowSizeMsg{Width: 46, Height: 30})
+	for _, l := range lines(p) {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 46, l)
+	}
+	assert.Contains(t, view(p), "   3  No, and tell Claude what to do")
+}
+
 func TestInitAsksForTheScreenOfTheAgent(t *testing.T) {
 	cmd := page(store(blocked, "")).Init()
 	require.NotNil(t, cmd)

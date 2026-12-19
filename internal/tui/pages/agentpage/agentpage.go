@@ -156,11 +156,11 @@ func (p *Page) View() string {
 		tail = []string{"", muted.Render("Sending…")}
 	default:
 		if a.Question != "" {
-			tail = append(tail, "", t.Fg(theme.RoleBlocked).Render("!")+"  "+t.Bold(theme.RoleTextStrong).Render(a.Question))
+			tail = append(tail, "", t.Fg(theme.RoleBlocked).Render("!")+"  "+t.Bold(theme.RoleTextStrong).Render(layout.Fit(a.Question, p.width-3)))
 		}
 		tail = append(tail, "")
 		for _, o := range opts {
-			tail = append(tail, "   "+t.Bold(theme.RoleTextStrong).Render(o.Number)+"  "+t.Fg(theme.RoleTextSecondary).Render(o.Label))
+			tail = append(tail, "   "+t.Bold(theme.RoleTextStrong).Render(o.Number)+"  "+t.Fg(theme.RoleTextSecondary).Render(layout.Fit(o.Label, p.width-6)))
 		}
 		if len(opts) > 0 {
 			tail = append(tail, "")
