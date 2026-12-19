@@ -578,6 +578,33 @@ func TestFrom160ColumnsTheTreeIsAPaneBesideTheRowsOpenByDefault(t *testing.T) {
 	assert.Contains(t, f.text(), "+29 −1")
 }
 
+func TestInFullscreenTabMovesTheKeysBetweenTheTreeAndTheRows(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
+	f.send(key("tab"))
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "old line", "outside fullscreen tab does nothing and j moves the rows")
+	f.send(common.FullscreenMsg{On: true})
+	assert.Equal(t, "tab", f.page.Keys().ShortHelp()[0].Help().Key, "the key bar offers tab")
+	f.send(key("tab"))
+	f.send(key("j"))
+	f.send(key("enter"))
+	got := f.text()
+	assert.Contains(t, got, "b.go +29 -1", "j and enter in the tree open b.go")
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "b.go +29 -1", "enter handed the keys back to the rows")
+	f.send(key("tab"))
+	f.send(key("k"))
+	f.send(key("down"))
+	f.send(key("up"))
+	f.send(key("enter"))
+	assert.Contains(t, f.text(), "a.go +1 -1", "k, down, up and enter work in the tree")
+	f.send(key("tab"))
+	f.send(key("tab"))
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "old line", "a second tab gives the keys back to the rows")
+}
+
 func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	f.send(tea.WindowSizeMsg{Width: 159, Height: 12})
