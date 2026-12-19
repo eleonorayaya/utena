@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -574,4 +575,27 @@ func TestAnOpenThreadDoesNotTakeOverTheModeThePersonChose(t *testing.T) {
 	require.NotContains(t, r.text(), "▌1")
 	r.send(comments.Listed{Ref: comments.Ref{Item: "t1", Name: "a.txt", Version: 1}, Comments: []api.Comment{openThread(1)}})
 	assert.NotContains(t, r.text(), "▌1")
+}
+
+func TestTheRenderedKeyBarShowsUWhenThereIsAGoal(t *testing.T) {
+	bar := func(r *reader, width int) string {
+		var kb keybar.Model
+		kb, _ = kb.Update(tea.WindowSizeMsg{Width: width, Height: 1})
+		return ansi.Strip(kb.View(tuitest.PlainTheme(), "", r.page.Keys()))
+	}
+	for _, line := range []bool{false, true} {
+		r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+		if line {
+			r.keys(tuitest.Key('v'))
+		}
+		for _, w := range []int{80, 120} {
+			assert.NotContains(t, bar(r, w), "u goal", "no goal, no u")
+		}
+		page, ok := r.page.(*readerpage.Page)
+		require.True(t, ok)
+		r.page = page.WithParent("g1")
+		for _, w := range []int{80, 120} {
+			assert.Contains(t, bar(r, w), "u goal", "line mode %v, %d columns", line, w)
+		}
+	}
 }

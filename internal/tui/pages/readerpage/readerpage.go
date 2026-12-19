@@ -78,11 +78,14 @@ func (p *Page) Keys() keymap.KeyMap {
 			return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 		}
 		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Reply, p.keys.Resolve, p.keys.Expand, p.keys.Review, p.keys.Back}
+		if p.parent != "" {
+			k = append([]key.Binding{p.keys.Goal}, k...) // first: a narrow key bar cuts keys from its end
+		}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
 	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer, p.keys.Select, p.keys.Review}
 	if p.parent != "" {
-		k = append(k, p.keys.Goal)
+		k = append([]key.Binding{p.keys.Goal}, k...)
 	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
