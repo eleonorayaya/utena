@@ -315,4 +315,22 @@ func TestJAndKInAnAreaMoveBetweenLinesAndAtItsFirstAndLastLineMoveToTheNextAndPr
 	assert.Equal(t, map[string]string{"before": "Z", "a": "one\nXtwo", "after": "Y"}, got)
 }
 
+func TestGGAndGAndTheEdgeJInAGrownAreaWithWrappedLinesReachTheFirstLastLineAndTheNextField(t *testing.T) {
+	long := strings.Repeat("word ", 20) // wraps at the form's width
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Label: "A", Initial: long + "\nmid\n" + long})
+	after := text("after", field.Options{})
+	f := form.New("t", a, after)
+	f.Update(tea.WindowSizeMsg{Width: 40, Height: 8})
+	send(f, escape())
+	send(f, typed("GiX")...)
+	send(f, escape())
+	send(f, typed("ggiY")...)
+	send(f, escape())
+	assert.Equal(t, "Y"+long+"\nmid\nX"+long, a.Value(), "G is the last logical line and gg the first, wrapped or not")
+	send(f, typed("jjj")...)
+	send(f, typed("iQ")...)
+	got := valuesOf(send(f, enter()))
+	assert.Equal(t, "Q", got.Values["after"], "j on the last line goes to the next field")
+}
+
 func valuesOf(m tea.Msg) form.Submitted { s, _ := m.(form.Submitted); return s }

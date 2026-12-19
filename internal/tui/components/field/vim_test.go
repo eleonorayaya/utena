@@ -1,7 +1,6 @@
 package field_test
 
 import (
-	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -240,7 +239,7 @@ func TestAChoiceIsAlwaysNormalSoTheFormKeysApply(t *testing.T) {
 	assert.NotContains(t, ansi.Strip(f.View()), "NORMAL")
 }
 
-// at is the text a field holds after typing s in normal mode on text, with the cursor marked by | in the text.
+// cursorAt types s in normal mode, then inserts a | at the cursor, and returns the text.
 func cursorAt(t *testing.T, f field.Field, s string) string {
 	t.Helper()
 	typed(f, s)
@@ -260,7 +259,7 @@ func TestWBAndEMoveByWhitespaceSeparatedWordsWhereWBAndEStopAtPunctuation(t *tes
 		{"$B", "foo.bar  |baz-qux x"},
 		{"$BB", "|foo.bar  baz-qux x"},
 	} {
-		assert.Equal(t, c.want, strings.Replace(cursorAt(t, normal(kinds[1], text), c.keys), "|", "|", 1), c.keys)
+		assert.Equal(t, c.want, cursorAt(t, normal(kinds[1], text), c.keys), c.keys)
 	}
 }
 
