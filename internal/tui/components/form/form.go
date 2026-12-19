@@ -11,6 +11,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
 )
 
 // Submitted is the message of a form that was sent: the value of each field by its name.
@@ -19,7 +20,7 @@ type Submitted struct {
 	Values map[string]string
 }
 
-// Cancelled is the message of a form that was closed with esc.
+// Cancelled is the message of a form that was closed with esc, or with b on a narrow layout while its field is empty.
 type Cancelled struct{ Tag any }
 
 // Model is the form.
@@ -31,6 +32,7 @@ type Model struct {
 	values map[string]string
 	send   string // the wording of the send key, "send" when empty
 	close  string // the wording of the esc key, "cancel" when empty
+	width  int    // the columns the form was sized to; 0 when not known
 	height int    // the lines the form may fill; 0 when not known, and then its fields take what they want
 }
 
@@ -90,7 +92,7 @@ func (m *Model) layout() {
 func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.height = msg.Height
+		m.width, m.height = msg.Width, msg.Height
 		for _, f := range m.fields {
 			f.SetWidth(msg.Width)
 		}
@@ -106,6 +108,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		case key.Matches(msg, m.sendKey()):
 			return m.submit()
+		case m.backCancels() && key.Matches(msg, back):
+			m.state = Closed
+			return func() tea.Msg { return Cancelled{m.tag} }
 		case !f.Normal():
 			// In insert mode every other key, esc included, is the field's.
 		case key.Matches(msg, cancel):
@@ -123,6 +128,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	return m.fields[m.focus].Update(msg)
+}
+
+// backCancels is whether b cancels: on a narrow layout, which has no esc key, while the focused field is empty.
+// So a value there cannot start with b.
+func (m *Model) backCancels() bool {
+	return m.width > 0 && layout.Narrow(m.width) && m.fields[m.focus].Value() == ""
 }
 
 // move focuses the field by places on. With carry the field takes the mode of the one left, so j and k keep
@@ -190,6 +201,7 @@ func (m *Model) View() string {
 
 var (
 	cancel   = keymap.Bind("esc", "cancel", "esc")
+	back     = keymap.Bind("b", "cancel", "b")
 	down     = keymap.Bind("ctrl+j", "next field", "ctrl+j")
 	up       = keymap.Bind("ctrl+k", "previous field", "ctrl+k")
 	lineDown = keymap.Bind("j", "next field", "j")
@@ -224,6 +236,9 @@ func (m *Model) Keys() keymap.KeyMap {
 		short = append(short, keymap.Bind("esc", label(m.close, "cancel"), "esc"))
 	} else {
 		short = append(short, keymap.Bind("esc", "normal mode", "esc"))
+	}
+	if m.backCancels() {
+		short = append(short, keymap.Bind("b", label(m.close, "cancel"), "b"))
 	}
 	return keymap.PageKeys{Short: short, Full: [][]key.Binding{short}}
 }
