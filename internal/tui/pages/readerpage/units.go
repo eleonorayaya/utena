@@ -1,12 +1,12 @@
 package readerpage
 
 import (
+	"hash/fnv"
 	"sort"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/ast"
-	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -23,6 +23,7 @@ type unitKey struct {
 	version, width int
 	markdown       bool
 	style          string
+	body           uint64 // a hash of the text
 }
 
 // block is the source lines from..to of one top-level markdown block; inner is the part of a fenced code block
@@ -30,12 +31,16 @@ type unitKey struct {
 type block struct {
 	from, to       int
 	innerFrom, end int
-	lineWise       bool // lists and tables: a line is a row, when the counts agree
+	items          [][2]int // the source lines of each item of a list
 }
 
 // units are the units of the version on the page, drawn width cells wide.
 func (p *Page) units(src []string, width int) []unit {
-	k := unitKey{p.version, width, p.markdown(), p.styleName()}
+	h := fnv.New64a()
+	for _, l := range src {
+		_, _ = h.Write([]byte(l + "\n"))
+	}
+	k := unitKey{p.version, width, p.markdown(), p.styleName(), h.Sum64()}
 	if p.cache.key == k && p.cache.units != nil {
 		return p.cache.units
 	}
@@ -62,10 +67,7 @@ func (p *Page) markdownUnits(src []string, width int) []unit {
 			for i, r := range rows {
 				us = append(us, unit{from: b.innerFrom + i, to: b.innerFrom + i, rows: []string{r}})
 			}
-		case b.lineWise && b.to > b.from && len(rows) == b.to-b.from+1:
-			for i, r := range rows {
-				us = append(us, unit{from: b.from + i, to: b.from + i, rows: []string{r}})
-			}
+		case b.items != nil && p.itemUnits(src, b, rows, width, &us):
 		default:
 			us = append(us, unit{from: b.from, to: b.to, rows: rows})
 		}
@@ -74,6 +76,30 @@ func (p *Page) markdownUnits(src []string, width int) []unit {
 		}
 	}
 	return us
+}
+
+// itemUnits gives each item of a list the rows it is drawn in, when they can be told: every item is drawn on its
+// own to count its rows, and the counts must add up to the rows of the whole list, apart from blank rows between
+// items. It reports false, and adds nothing, when they do not.
+func (p *Page) itemUnits(src []string, b block, rows []string, width int, us *[]unit) bool {
+	var got []unit
+	pos := 0
+	for _, it := range b.items {
+		n := len(p.renderRows(strings.Join(src[it[0]-1:it[1]], "\n"), width))
+		if pos+n > len(rows) {
+			return false
+		}
+		got = append(got, unit{from: it[0], to: it[1], rows: rows[pos : pos+n]})
+		pos += n
+		for pos < len(rows) && strings.TrimSpace(ansi.Strip(rows[pos])) == "" {
+			pos++
+		}
+	}
+	if pos != len(rows) {
+		return false
+	}
+	*us = append(*us, got...)
+	return true
 }
 
 // renderRows is the markdown drawn width cells wide, as rows with no blank ones at either end.
@@ -99,11 +125,8 @@ func blocksOf(src []string) []block {
 	}
 	lineOf := func(off int) int { return sort.SearchInts(starts, off+1) } // the 1-based line holding byte off
 	doc := fenceParser.Parse(text.NewReader(data))
-	var out []block
-	prevEnd := 0
-	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
-		lo, hi := 0, 0
-		var fenced *block
+	// extent is the source lines node n covers, and for a fenced code block the lines between its fences.
+	extent := func(n ast.Node) (lo, hi int, fenced *block) {
 		see := func(l int) {
 			if l < 1 {
 				return
@@ -141,10 +164,20 @@ func blocksOf(src []string) []block {
 			}
 			return ast.WalkContinue, nil
 		})
+		return lo, hi, fenced
+	}
+	var out []block
+	prevEnd := 0
+	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		lo, hi, fenced := extent(n)
 		b := block{from: lo, to: hi}
 		switch n.(type) {
-		case *ast.List, *extast.Table:
-			b.lineWise = true
+		case *ast.List:
+			for it := n.FirstChild(); it != nil; it = it.NextSibling() {
+				if a, z, _ := extent(it); a > 0 {
+					b.items = append(b.items, [2]int{a, z})
+				}
+			}
 		case *ast.FencedCodeBlock:
 			if fenced != nil {
 				b.innerFrom, b.end = fenced.innerFrom, fenced.end
