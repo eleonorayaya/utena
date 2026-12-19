@@ -206,6 +206,15 @@ func TestATaskAwaitingMeLeadsWithTheApprovalBlock(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(got, "It is reviewed."), "the acceptance is not shown twice")
 }
 
+func TestAt46ColumnsApproveAndSendBackAreStackedAndTheKeysWork(t *testing.T) {
+	got, _ := textAt(t, 46, "t4")
+	assert.Contains(t, got, "It is reviewed.\n\n a  Approve\n s  Send back\n")
+	_, sent := textAt(t, 46, "t4", tuitest.Key('a'))
+	assert.Equal(t, []tea.Msg{work.ApproveMsg{ID: "t4"}}, sent)
+	_, sent = textAt(t, 46, "t4", tuitest.Key('s'), tuitest.Key('x'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t4", Reason: "x"}}, sent)
+}
+
 func TestAnApprovedTaskGoesBackAndAFailedApproveStays(t *testing.T) {
 	_, sent := text(t, "t4", work.Approved{ID: "t4"})
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
