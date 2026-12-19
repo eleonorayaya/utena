@@ -2,6 +2,8 @@ package pane_test
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -99,7 +101,7 @@ func TestJumpingToAgentsStartsTheListThere(t *testing.T) {
 }
 
 func TestEmptySections(t *testing.T) {
-	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), nil, nil, pane.Goals), pane.Width, 6).(*tuitest.Host)
+	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), nil, nil, pane.Goals), pane.Width, 8).(*tuitest.Host)
 	require.True(t, ok)
 	out := ansi.Strip(h.Frame())
 	assert.Contains(t, out, "none open")
@@ -186,26 +188,82 @@ func TestBeforeTheFirstReadTheAgentsAreLoadingNotNone(t *testing.T) {
 	assert.NotContains(t, view(failed), "loading")
 }
 
-func TestManyGoalsDoNotCutOffTheAgents(t *testing.T) {
-	var many []api.WorkItem
-	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
-		many = append(many, api.WorkItem{ID: id, Type: "goal", Status: "open", Title: "Goal " + id})
+func TestShortPanesCutEachSectionAndCountWhatIsHidden(t *testing.T) {
+	mk := func(g, n int) ([]api.WorkItem, []agents.Agent) {
+		var gs []api.WorkItem
+		var as []agents.Agent
+		for i := range g {
+			gs = append(gs, api.WorkItem{ID: fmt.Sprint("g", i), Type: "goal", Status: "open", Title: fmt.Sprint("item", i)})
+		}
+		for i := range n {
+			as = append(as, agents.Agent{Workspace: "ws-a", Name: fmt.Sprint("n", i), State: "idle"})
+		}
+		return gs, as
 	}
-	view := func(height int, list []agents.Agent) string {
-		m, _ := pane.Model{}.Update(tea.WindowSizeMsg{Width: pane.Width, Height: height})
-		w, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: many}})
-		a, _ := agents.New(nil).Update(agents.Listed{Agents: list})
-		return ansi.Strip(m.View(tuitest.PlainTheme(), w, a))
+	count := func(rows []string, prefix string) (shown int, hidden int) {
+		for _, r := range rows {
+			r = strings.TrimSpace(strings.TrimSuffix(r, "│ "))
+			switch {
+			case strings.Contains(r, prefix):
+				shown++
+			case strings.HasPrefix(r, "+"):
+				_, err := fmt.Sscanf(r, "+%d more", &hidden)
+				require.NoError(t, err)
+			}
+		}
+		return shown, hidden
 	}
+	for _, h := range []int{0, 1, 2, 3, 5, 6, 10, 40} {
+		for _, c := range [][2]int{{0, 0}, {0, 1}, {0, 8}, {1, 0}, {1, 1}, {8, 0}, {8, 1}, {8, 8}, {3, 3}, {4, 5}, {5, 5}} {
+			name := fmt.Sprintf("height %d, %d goals, %d agents", h, c[0], c[1])
+			gs, as := mk(c[0], c[1])
+			m, _ := pane.Model{}.Update(tea.WindowSizeMsg{Width: pane.Width, Height: h})
+			w, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: gs}})
+			a, _ := agents.New(nil).Update(agents.Listed{Agents: as})
+			out := ansi.Strip(m.View(tuitest.PlainTheme(), w, a))
+			rows := strings.Split(out, "\n")
+			if h == 0 {
+				assert.Empty(t, out, name)
+				continue
+			}
+			require.Len(t, rows, h, name)
+			split := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "Agents") })
+			if h >= 3 {
+				require.GreaterOrEqual(t, split, 0, name+": the Agents header is there")
+			}
+			if split < 0 {
+				split = len(rows)
+			}
+			gShown, gHidden := count(rows[:split], "item")
+			if split-2 >= 3 || c[0] == 0 {
+				assert.Equal(t, c[0], gShown+gHidden, name+": goals shown and counted")
+			}
+			if split < len(rows) {
+				aShown, aHidden := count(rows[split:], ".n")
+				if len(rows)-split >= 5 || c[1] == 0 {
+					assert.Equal(t, c[1], aShown+aHidden, name+": agents shown and counted")
+				}
+				if h >= 6 && c[1] > 0 {
+					assert.Positive(t, aShown, name)
+				}
+			}
+		}
+	}
+}
 
-	out := view(10, nil)
-	assert.Contains(t, out, "Agents")
-	assert.Contains(t, out, "none")
-	assert.Contains(t, out, "+6 more", "the goals that are cut are counted")
-	assert.Len(t, strings.Split(out, "\n"), 10)
-
-	out = view(10, list)
-	assert.Contains(t, out, "a.lead")
-	assert.Contains(t, out, "+2 more")
-	assert.Len(t, strings.Split(out, "\n"), 10)
+func TestACutAgentListKeepsTheCursorRowVisible(t *testing.T) {
+	var as []agents.Agent
+	for i := range 8 {
+		as = append(as, agents.Agent{Workspace: "ws-a", Name: fmt.Sprint("n", i), State: "idle"})
+	}
+	a, _ := agents.New(nil).Update(agents.Listed{Agents: as})
+	w, _ := work.New(nil).Update(work.Listed{})
+	m, _ := pane.Model{}.Focus().Update(tea.WindowSizeMsg{Width: pane.Width, Height: 7})
+	keys := pane.DefaultKeys()
+	for range 5 {
+		m, _, _ = m.Press(tea.KeyPressMsg{Code: 'j', Text: "j"}, keys, a)
+	}
+	out := ansi.Strip(m.View(tuitest.PlainTheme(), w, a))
+	assert.Contains(t, out, "▍ · a.n5")
+	assert.Contains(t, out, "+")
 }
