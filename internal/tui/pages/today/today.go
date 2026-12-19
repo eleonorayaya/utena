@@ -121,13 +121,12 @@ func (p *Page) blocks() (needs []block, all []block) {
 		bs   []block
 	}{{"Needs you", needs}, {"In progress", progress}, {"Open goals", rest}} {
 		if len(s.bs) > 0 {
-			head, gap := row.Section(t, s.name), len(all) > 0
-			all = append(all, block{draw: func(bool) []string {
-				if gap { // the rows above end in a blank line: with this one, two set the section apart
-					return []string{"", head, ""}
-				}
-				return []string{head, ""}
-			}})
+			// Two blank lines set a section apart, the first one too. The rows above a later section end in one.
+			head, lead := row.Section(t, s.name), []string{"", ""}
+			if len(all) > 0 {
+				lead = []string{""}
+			}
+			all = append(all, block{draw: func(bool) []string { return append(slices.Clone(lead), head, "") }})
 			all = append(all, s.bs...)
 		}
 	}

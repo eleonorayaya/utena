@@ -141,6 +141,17 @@ func TestEscEndsTheRangeThenTheModeThenLeavesThePage(t *testing.T) {
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, r.sent)
 }
 
+func TestUTypedInTheEditorDoesNotOpenTheGoal(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	page, ok := r.page.(*readerpage.Page)
+	require.True(t, ok)
+	r.page = page.WithParent("g1")
+	r.keys(tuitest.Key('v'), tuitest.Key('c'))
+	r.keys(typed("u")...)
+	assert.NotContains(t, r.sent, common.OpenMsg{Route: "goal", ID: "g1"})
+	assert.Contains(t, r.text(), "u")
+}
+
 func TestCOpensTheEditorUnderTheLinesWithTheDocumentAroundIt(t *testing.T) {
 	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tea.WindowSizeMsg{Width: 40, Height: 30})

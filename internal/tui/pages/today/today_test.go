@@ -2,6 +2,7 @@ package today_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,8 @@ func text(t *testing.T, s *work.Store, msgs ...tea.Msg) (string, []tea.Msg) {
 func TestTheThreeSectionsListWhatNeedsMeTheGoalsInProgressAndTheRest(t *testing.T) {
 	got, _ := text(t, storeWith(items()))
 	want := strings.Join([]string{
+		"",
+		"",
 		"Needs you",
 		"",
 		"▍ ◆ Build it   Review goal                                2h",
@@ -182,7 +185,7 @@ func TestTheOpenGoalsTasksAreInTheOrderOfTheGoalPage(t *testing.T) {
 	l := []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "Goal"}, task("d", "b"), task("o"), task("b", "a"), task("a")}
 	got, _ := text(t, storeWith(l))
 	var titles []string
-	for _, line := range strings.Split(got, "\n")[2:] {
+	for _, line := range strings.Split(got, "\n")[4:] {
 		titles = append(titles, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "▍")))
 	}
 	assert.Equal(t, []string{"○ Goal", "○ task o", "○ task a", "! task b", "! task d"}, titles)
@@ -201,8 +204,8 @@ func TestAtPhoneWidthEveryRowFitsAndTheCountAndAgeStay(t *testing.T) {
 	for _, r := range rows {
 		assert.LessOrEqual(t, ansi.StringWidth(r), 46, r)
 	}
-	assert.True(t, strings.HasSuffix(rows[2], "2h"), rows[2])
-	assert.True(t, strings.HasSuffix(rows[8], "0 of 1"), rows[8])
+	assert.True(t, strings.HasSuffix(rows[4], "2h"), rows[4])
+	assert.True(t, strings.HasSuffix(rows[10], "0 of 1"), rows[10])
 }
 
 func TestShiftNOpensTheNewGoalDialog(t *testing.T) {
@@ -372,16 +375,34 @@ func TestUIsOnTheKeyBarOnlyForATask(t *testing.T) {
 	assert.NotContains(t, listed(), "u")
 }
 
-func TestEverySectionButTheFirstHasTwoBlankLinesAboveIt(t *testing.T) {
+func TestEverySectionHasTwoBlankLinesAboveIt(t *testing.T) {
 	got, _ := text(t, storeWith(items()))
 	lines := strings.Split(got, "\n")
+	seen := 0
 	for i, l := range lines {
 		switch l {
-		case "Needs you":
-			assert.Zero(t, i, "no blank lines above the first")
-		case "In progress", "Open goals":
+		case "Needs you", "In progress", "Open goals":
+			seen++
+			require.GreaterOrEqual(t, i, 2, l)
 			assert.Equal(t, []string{"", ""}, lines[i-2:i], l)
-			assert.NotEmpty(t, lines[i-3], l)
+			if i > 2 {
+				assert.NotEmpty(t, lines[i-3], l)
+			}
 		}
 	}
+	assert.Equal(t, 3, seen)
+}
+
+func TestWithOnlySomeSectionsTheFirstOneHasTwoBlankLinesToo(t *testing.T) {
+	got, _ := text(t, storeWith([]api.WorkItem{
+		{ID: "g3", Type: "goal", Status: "open", Title: "Quiet goal"},
+		{ID: "t4", Type: "task", Status: "open", Title: "Todo", Parent: "g3"},
+		{ID: "g2", Type: "goal", Status: "in_progress", Title: "Running goal"},
+	}))
+	lines := strings.Split(got, "\n")
+	assert.Equal(t, []string{"", "", "In progress"}, lines[:3])
+	i := slices.Index(lines, "Open goals")
+	require.Positive(t, i)
+	assert.Equal(t, []string{"", ""}, lines[i-2:i])
+	assert.NotContains(t, got, "Needs you")
 }
