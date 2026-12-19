@@ -58,14 +58,14 @@ func (s *Service) register(ctx context.Context, target rex.Target, ws, name stri
 func refreshEvery(stuck time.Duration) time.Duration { return stuck / 2 }
 
 // refresh keeps the lease young while the call polls, at most once per refreshEvery; now is the time
-// of the poll. A failed refresh is ignored: the lease then ages out, and the worst case is a second
-// report of the same turn.
+// of the poll. A failed refresh is not recorded, so the next poll tries again; the call goes on either way.
 func (l *lease) refresh(ctx context.Context, s *Service, now time.Time) {
 	if l == nil || l.released || now.Sub(l.touched) < refreshEvery(s.stuckAfter()) {
 		return
 	}
-	l.touched = now
-	_ = s.client.RunScript(ctx, l.target, registerScript, []string{l.ws, l.name, "", l.id})
+	if err := s.client.RunScript(ctx, l.target, registerScript, []string{l.ws, l.name, "", l.id}); err == nil {
+		l.touched = now
+	}
 }
 
 // release ends the call's wait: when the turn ended (done, idle or error), it marks the turn done,
