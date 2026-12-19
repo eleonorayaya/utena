@@ -387,5 +387,5 @@ func TestAHunkHeaderShowsItsFunctionContextInTheTextColour(t *testing.T) {
 	assert.Contains(t, f.text(), "@@ -1 +1 @@ func Run()")
 	view := f.page.View()
 	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "@@ -1 +1 @@")
-	tuitest.RequireFg(t, th, view, theme.RoleText, "func Run()")
+	tuitest.RequireFg(t, th, view, theme.RoleText, " func Run()")
 }

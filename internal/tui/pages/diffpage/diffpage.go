@@ -352,7 +352,7 @@ func (p *Page) header(h string) []drow {
 	t := p.theme
 	cut := len(h)
 	if i := strings.Index(h[min(2, len(h)):], "@@"); i >= 0 {
-		cut = min(i+5, len(h)) // the range and the space after it
+		cut = min(i+4, len(h))
 	}
 	var out []drow
 	off := 0
