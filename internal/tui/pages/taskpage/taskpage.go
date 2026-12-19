@@ -138,7 +138,7 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 		p.form = nil
 		return nil
 	}
-	if k, ok := msg.(tea.KeyPressMsg); ok && p.form == nil && p.scroll.Update(k) { // with the form open every key goes to it
+	if k, ok := msg.(tea.KeyPressMsg); ok && (p.form == nil || k.Code == tea.KeyPgUp || k.Code == tea.KeyPgDown) && p.scroll.Update(k) { // with the form open only pgup and pgdn scroll; every other key goes to it
 		return nil
 	}
 	if p.form != nil {
@@ -333,12 +333,9 @@ func (p *Page) body() string {
 		out = append(out, p.approval(task), "")
 	}
 	if goal.ID != "" {
-		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)))
-		if p.form == nil { // the graph would push the form off a short screen
-			out = append(out, graph.Compact(t, p.tasks(), p.id, p.width))
-			if l := p.neighbours(task); l != "" {
-				out = append(out, l)
-			}
+		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), graph.Compact(t, p.tasks(), p.id, p.width))
+		if l := p.neighbours(task); l != "" {
+			out = append(out, l)
 		}
 		out = append(out, "")
 	}

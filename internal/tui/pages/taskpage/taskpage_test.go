@@ -71,7 +71,7 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
 	var sent []tea.Msg
-	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 100}}, msgs...)...).(*tuitest.Host)
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 100, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 100}}, msgs...)...).(*tuitest.Host)
 	require.True(t, ok)
 	lines := strings.Split(ansi.Strip(got.Frame()), "\n")
 	for i := range lines {
@@ -258,11 +258,30 @@ func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t
 		at := func(s string) int {
 			return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, s) })
 		}
-		title, label, errLine, approval := at("Long one"), at("Send back: reason"), at("a reason is needed"), at("Waiting for your approval")
-		assert.Greater(t, label, title, size)
+		label, errLine, approval := at("Send back: reason"), at("a reason is needed"), at("Waiting for your approval")
+		require.GreaterOrEqual(t, label, 0, "the form is scrolled into view: %v", size)
 		assert.Greater(t, errLine, label, size)
-		assert.Greater(t, approval, errLine, size)
 		assert.Less(t, errLine, size[1], size)
+		assert.LessOrEqual(t, len(lines), size[1], size)
+		assert.True(t, approval < 0 || approval > errLine, size)
+		var down []tea.Msg
+		for range 30 {
+			down = append(down, tea.KeyPressMsg{Code: tea.KeyPgDown})
+		}
+		bottom, ok := tuitest.Run(t, h, size[0], size[1], down...).(*tuitest.Host)
+		require.True(t, ok)
+		assert.Contains(t, ansi.Strip(bottom.Frame()), "acceptance line.", size, "the end of the page is reachable with the form open")
+		assert.NotContains(t, ansi.Strip(bottom.Frame()), "Goal: First goal", size)
+		// the title and the graph are above, reachable by scrolling up
+		var up []tea.Msg
+		for range 30 {
+			up = append(up, tea.KeyPressMsg{Code: tea.KeyPgUp})
+		}
+		top, ok := tuitest.Run(t, h, size[0], size[1], up...).(*tuitest.Host)
+		require.True(t, ok)
+		frame := ansi.Strip(top.Frame())
+		assert.Contains(t, frame, "Goal: First goal", size)
+		assert.Contains(t, frame, "Long one", size)
 	}
 }
 
