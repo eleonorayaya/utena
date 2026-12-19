@@ -82,7 +82,7 @@ func TestTheThreeSectionsListWhatNeedsMeTheGoalsInProgressAndTheRest(t *testing.
 		"Needs you",
 		"",
 		"▍ ◆ Build it   Review goal                                2h",
-		"    Done by a.b: PR 1",
+		"    PR 1",
 		"",
 		"",
 		"In progress",
@@ -205,7 +205,20 @@ func TestAtPhoneWidthEveryRowFitsAndTheCountAndAgeStay(t *testing.T) {
 		assert.LessOrEqual(t, ansi.StringWidth(r), 46, r)
 	}
 	assert.True(t, strings.HasSuffix(rows[4], "2h"), rows[4])
-	assert.True(t, strings.HasSuffix(rows[10], "0 of 1"), rows[10])
+	assert.True(t, strings.HasSuffix(rows[11], "0 of 1"), rows[11])
+}
+
+func TestAtPhoneWidthTheNeedsRowShowsTheNoteWithoutTheAgentAndTheGoal(t *testing.T) {
+	l := []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "Goal title here"},
+		{ID: "t1", Type: "task", Status: "in_progress", Title: "A task with a fairly long title", Parent: "g1", Done: true, Approver: "owner", Notes: "Done by tui-keybar-nav.impl: PR https://x/1", UpdatedAt: ago(2 * time.Hour)},
+	}
+	got, _ := run(t, tuitest.PlainTheme(), storeWith(l), &agents.Store{}, 46, 30)
+	s := ansi.Strip(got)
+	assert.Contains(t, s, "    PR https://x/1")
+	assert.Contains(t, s, "Goal title here")
+	assert.NotContains(t, s, "Done by")
+	assert.NotContains(t, s, "tui-keybar-nav")
 }
 
 func TestShiftNOpensTheNewGoalDialog(t *testing.T) {
@@ -271,15 +284,15 @@ func helps(p common.Page) []string {
 
 func TestSpaceMarksATaskThatNeedsMeAndTheKeyBarActsOnTheMarked(t *testing.T) {
 	page := newPage(twoAwaiting())
-	assert.NotContains(t, helps(page), "a approve 1")
+	assert.NotContains(t, helps(page), "a approve (1 marked)")
 	page, _ = page.Update(space)
 	page, _ = page.Update(tuitest.Key('j'))
 	page, _ = page.Update(space)
-	assert.Equal(t, []string{"space select", "a approve 2", "s send back 2", "esc clear"}, helps(page))
+	assert.Equal(t, []string{"space select", "a approve (2 marked)", "s send back", "esc clear"}, helps(page))
 	page, _ = page.Update(space)
-	assert.Contains(t, helps(page), "a approve 1", "space again unmarks")
+	assert.Contains(t, helps(page), "a approve (1 marked)", "space again unmarks")
 	page, _ = page.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	assert.Equal(t, []string{"j down", "k up", "enter open", "n next that needs you", "N new goal", "space select", "u goal"}, helps(page))
+	assert.Equal(t, []string{"j down", "k up", "enter open", "n next", "N new goal", "space select", "u goal"}, helps(page))
 }
 
 func TestAMarkedRowHasABarInTheMarkRoleAndKeepsItsKindGlyph(t *testing.T) {

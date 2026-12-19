@@ -13,7 +13,7 @@ func defaultKeys() keys {
 		Down:     keymap.Bind("j", "down", "j", "down"),
 		Up:       keymap.Bind("k", "up", "k", "up"),
 		Open:     keymap.Bind("enter", "open", "enter"),
-		Next:     keymap.Bind("n", "next that needs you", "n"),
+		Next:     keymap.Bind("n", "next", "n"),
 		NewGoal:  keymap.Bind("N", "new goal", "N"),
 		Mark:     keymap.Bind("space", "select", "space"),
 		Approve:  keymap.Bind("a", "approve", "a"),
