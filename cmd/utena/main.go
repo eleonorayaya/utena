@@ -132,9 +132,27 @@ func main() {
 	client := rex.NewClient(rex.NewExec(rexBinary(os.LookupEnv)))
 	utena := newUtenaClient(osEnvironment(nil))
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localHome()), rex: client, utena: utena})
+	svc := workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localHome())
+	svc.Caller = callerPrincipal(osEnvironment(nil))
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: svc, rex: client, utena: utena})
 	stop()
 	os.Exit(code)
+}
+
+// callerPrincipal is who the session is: WS.NAME in an agent's pane, person:NAME for a person, or ""
+// when neither is known.
+func callerPrincipal(env environment) string {
+	ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
+	switch {
+	case ws != "" && agent != "":
+		return ws + "." + agent
+	case ws != "" || agent != "":
+		return ""
+	}
+	if name := api.OSUsername(); name != "" {
+		return "person:" + name
+	}
+	return ""
 }
 
 // rexBinary is the rex utena runs: UTENA_REX when set (a launch script sets it to
