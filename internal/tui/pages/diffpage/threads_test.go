@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
@@ -42,6 +43,7 @@ func openThreads(t *testing.T, width int) (*frame, *tuitest.FakeComments) {
 	)
 	d, c := diff.New(fake), comments.New(fc)
 	f := &frame{t: t, d: &d, c: &c, page: diffpage.New("t1", &d, tuitest.PlainTheme()).WithComments(&c)}
+	f.send(common.FullscreenMsg{On: true}) // side by side only in fullscreen
 	f.send(tea.WindowSizeMsg{Width: width, Height: 40})
 	f.run(f.page.Init())
 	return f, fc
