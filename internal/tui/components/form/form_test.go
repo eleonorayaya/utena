@@ -355,3 +355,36 @@ func TestKOnTheFirstDisplayedRowOfAWrappedLineGoesToThePreviousFieldAndJAndKInsi
 }
 
 func valuesOf(m tea.Msg) form.Submitted { s, _ := m.(form.Submitted); return s }
+
+func sized(f *form.Model, width int) *form.Model {
+	f.Update(tea.WindowSizeMsg{Width: width, Height: 20})
+	return f
+}
+
+func TestNarrowBCancelsWhileTheFieldIsEmpty(t *testing.T) {
+	f := sized(form.New("t1", text("a", field.Options{})), 46)
+	assert.Contains(t, keys(f), "b cancel")
+	assert.Equal(t, form.Cancelled{Tag: "t1"}, send(f, tuitest.Key('b')))
+}
+
+func TestNarrowBAfterTextIsALetter(t *testing.T) {
+	f := sized(form.New("t1", text("a", field.Options{})), 46)
+	assert.Nil(t, send(f, typed("ab")...))
+	assert.NotContains(t, keys(f), "b cancel")
+	assert.Equal(t, form.Submitted{Tag: "t1", Values: map[string]string{"a": "ab"}}, send(f, enter()))
+}
+
+func TestWideBIsALetter(t *testing.T) {
+	f := sized(form.New("t1", text("a", field.Options{})), 80)
+	assert.NotContains(t, keys(f), "b cancel")
+	assert.Nil(t, send(f, tuitest.Key('b')))
+	assert.Equal(t, form.Submitted{Tag: "t1", Values: map[string]string{"a": "b"}}, send(f, enter()))
+}
+
+func keys(f *form.Model) string {
+	var out []string
+	for _, b := range f.Keys().ShortHelp() {
+		out = append(out, b.Help().Key+" "+b.Help().Desc)
+	}
+	return strings.Join(out, " | ")
+}
