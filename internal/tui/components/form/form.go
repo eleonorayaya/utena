@@ -31,6 +31,7 @@ type Model struct {
 	values map[string]string
 	send   string // the wording of the send key, "send" when empty
 	close  string // the wording of the esc key, "cancel" when empty
+	height int    // the lines the form may fill; 0 when not known, and then its fields take what they want
 }
 
 // State is where a form is: still being edited, sent, or cancelled.
@@ -60,8 +61,36 @@ func (m *Model) WithLabels(send, cancel string) *Model {
 // the fields. Tab and shift+tab move the focus; the send key sends the values if every field accepts its own;
 // esc cancels. The command it returns carries the result, or is what the field wants run.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	cmd := m.update(msg)
+	m.layout()
+	return cmd
+}
+
+// layout shares the height among the fields that grow. Each keeps its floor; what is left after every field is
+// drawn at its floor goes to the focused one first, up to what its text takes, then to the others in order.
+func (m *Model) layout() {
+	if m.height == 0 {
+		return
+	}
+	for _, f := range m.fields {
+		_, floor := f.Rows()
+		f.SetRows(floor)
+	}
+	free := m.height - strings.Count(m.View(), "\n") - 1
+	order := append([]field.Field{m.fields[m.focus]}, m.fields[:m.focus]...)
+	order = append(order, m.fields[m.focus+1:]...)
+	for _, f := range order {
+		want, floor := f.Rows()
+		grant := max(min(want-floor, free), 0)
+		f.SetRows(floor + grant)
+		free -= grant
+	}
+}
+
+func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		m.height = msg.Height
 		for _, f := range m.fields {
 			f.SetWidth(msg.Width)
 		}

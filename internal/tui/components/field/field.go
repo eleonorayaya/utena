@@ -24,6 +24,8 @@ type Field interface {
 	View() string               // the label, the input and the reason of a refusal
 	Multiline() bool            // whether shift+enter and alt+enter are a new line in the input; enter sends the form either way
 	Normal() bool               // whether the field is in vim normal mode, where the form takes esc, enter and the keys that move between fields; a choice is always
+	Rows() (want, floor int)    // the lines the input would fill with all its text shown, and the fewest it may be shown in
+	SetRows(n int)              // shows n lines of the input, at least floor; one that has fewer lines of text scrolls
 	SetNormal(on bool)          // puts the field in normal or insert mode, so a form carries the mode from one field to the next
 }
 
@@ -67,6 +69,10 @@ func (b *base) raised(s lipgloss.Style) lipgloss.Style {
 }
 
 func (b *base) Name() string { return b.opts.Name }
+
+// Rows and SetRows are for an input of one line, which never grows.
+func (b *base) Rows() (want, floor int) { return 1, 1 }
+func (b *base) SetRows(int)             {}
 
 // check validates value and keeps the error.
 func (b *base) check(value string) bool {
