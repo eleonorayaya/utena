@@ -1,5 +1,5 @@
 // Package keybar is the line of keys at the bottom: the short keys of the key maps it is given, each key in
-// bold text, its label muted, three spaces between. Disabled bindings are left out; a bar that does not fit drops keys from
+// bold text, its label muted, three spaces between. Disabled bindings and navigation keys (keymap.IsNav) are left out; a bar that does not fit drops keys from
 // its end, keeps "? more" and shows an ellipsis where it cut.
 package keybar
 
@@ -33,7 +33,7 @@ func (m Model) View(t *theme.Theme, status string, maps ...keymap.KeyMap) string
 	pinned := ""
 	for _, km := range maps {
 		for _, b := range km.ShortHelp() {
-			if !b.Enabled() {
+			if !b.Enabled() || keymap.IsNav(b) {
 				continue
 			}
 			h := b.Help()

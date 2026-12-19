@@ -15,6 +15,23 @@ func Bind(helpKey, desc string, keys ...string) key.Binding {
 	return key.NewBinding(key.WithKeys(keys...), key.WithHelp(helpKey, desc))
 }
 
+var navKeys = map[string]bool{
+	"j": true, "k": true, "h": true, "l": true, "up": true, "down": true, "left": true, "right": true,
+	"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true, "home": true, "end": true,
+}
+
+// IsNav reports whether b only moves the cursor or scrolls: all of its keys are navigation keys (j/k, h/l, arrows,
+// page keys). The key bar leaves these out, since they are a given; the ? overlay still lists them.
+func IsNav(b key.Binding) bool {
+	ks := b.Keys()
+	for _, k := range ks {
+		if !navKeys[k] {
+			return false
+		}
+	}
+	return len(ks) > 0
+}
+
 // PageKeys is the plain KeyMap: the keys of the key bar and the groups of the ? overlay.
 type PageKeys struct {
 	Short []key.Binding
