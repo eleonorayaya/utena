@@ -280,10 +280,12 @@ func TestSpaceMarksATaskThatNeedsMeAndTheKeyBarActsOnTheMarked(t *testing.T) {
 func TestAMarkedRowHasABarInTheMarkRoleAndKeepsItsKindGlyph(t *testing.T) {
 	th := tuitest.RoleTheme()
 	frame, _ := run(t, th, storeWith(twoAwaiting()), &agents.Store{}, 60, 30, space, tuitest.Key('j'))
-	tuitest.RequireFg(t, th, frame, theme.RoleMark, "▍")
-	assert.Contains(t, ansi.Strip(frame), "▍ ◆ Build it")
+	tuitest.RequireFg(t, th, frame, theme.RoleMark, "▌")
+	got := ansi.Strip(frame)
+	assert.Contains(t, got, "▌ ◆ Build it", "the marked row has the half bar and keeps its kind glyph")
+	assert.Contains(t, got, "▍ ◆ ", "the cursor keeps the three-quarter bar")
 	frame, _ = run(t, th, storeWith(twoAwaiting()), &agents.Store{}, 60, 30, tuitest.Key('j'))
-	assert.NotContains(t, frame, th.Fg(theme.RoleMark).Render("▍"))
+	assert.NotContains(t, frame, th.Fg(theme.RoleMark).Render("▌"))
 }
 
 func TestAnItemThatDoesNotNeedMeIsNotMarked(t *testing.T) {

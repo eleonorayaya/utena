@@ -22,8 +22,12 @@ func Bar(t *theme.Theme, selected bool) string {
 	return "  "
 }
 
-// Marked is the start of a row marked for an action: the same bar in the mark colour.
-func Marked(t *theme.Theme) string { return t.Fg(theme.RoleMark).Render(Mark) + " " }
+// MarkedBar is the bar of a row marked for an action: a half block in the mark colour, so a marked row that is
+// not under the cursor does not look selected, also with no colour.
+const MarkedBar = "▌"
+
+// Marked is the start of a row marked for an action: the half-block bar in the mark colour.
+func Marked(t *theme.Theme) string { return t.Fg(theme.RoleMark).Render(MarkedBar) + " " }
 
 // Title is the style of a row's title: bold and strong when selected, else role.
 func Title(t *theme.Theme, selected bool, role theme.Role) lipgloss.Style {
