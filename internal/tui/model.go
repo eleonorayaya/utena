@@ -437,7 +437,6 @@ func (m *Model) resize() tea.Cmd {
 	m.reconcilePanel()
 	line := tea.WindowSizeMsg{Width: m.column(), Height: 1}
 	m.pane, _ = m.pane.Update(tea.WindowSizeMsg{Width: pane.Width, Height: BodyHeight(m.height)})
-	m.header, _ = m.header.Update(line)
 	m.errline, _ = m.errline.Update(line)
 	m.toast, _ = m.toast.Update(line)
 	m.keybar, _ = m.keybar.Update(line)
@@ -587,7 +586,13 @@ func (m *Model) render() string {
 		return ""
 	}
 	col := m.column()
-	head := m.header.View(m.theme, m.title(), *m.stores.Work)
+	// The header spans the pane and the column when the pane is shown.
+	hw := col
+	if m.paneShown() {
+		hw = w
+	}
+	hdr, _ := m.header.Update(tea.WindowSizeMsg{Width: hw, Height: 1})
+	head := hdr.View(m.theme, m.title(), *m.stores.Work)
 	var body, keys string
 	if top := len(m.overlays) - 1; top >= 0 {
 		body = m.overlays[top].View(m.theme)
@@ -607,9 +612,12 @@ func (m *Model) render() string {
 	out := []string{head, m.errline.View(m.theme, m.failure()), fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {
 		out = []string{head}
+		if m.paneShown() {
+			return head
+		}
 	}
 	if !m.paneShown() {
 		return center(strings.Join(out, "\n"), col, w)
 	}
-	return beside(m.pane.View(m.theme, *m.stores.Work, *m.stores.Agents), center(strings.Join(out, "\n"), col, m.space()), 2)
+	return head + "\n" + beside(m.pane.View(m.theme, *m.stores.Work, *m.stores.Agents), center(strings.Join(out[1:], "\n"), col, m.space()), 1)
 }
