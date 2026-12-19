@@ -26,8 +26,10 @@ func intp(n int) *int { return &n }
 func openComments(t *testing.T, w int) *Model {
 	t.Helper()
 	at := func(n, line int, sent bool, body string) api.Comment {
-		return api.Comment{Number: n, Artifact: "a.txt", Version: 1, LineFrom: line, LineTo: line, Author: "ann", Body: body,
-			Sent: sent, CurVersion: 1, CurFrom: intp(line), CurTo: intp(line), CreatedAt: time.Now()}
+		return api.Comment{
+			Number: n, Artifact: "a.txt", Version: 1, LineFrom: line, LineTo: line, Author: "ann", Body: body,
+			Sent: sent, CurVersion: 1, CurFrom: intp(line), CurTo: intp(line), CreatedAt: time.Now(),
+		}
 	}
 	m := New(Options{
 		Artifacts: tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t2": {{Name: "a.txt", Body: "alpha\nbeta\ngamma\ndelta"}}}),
