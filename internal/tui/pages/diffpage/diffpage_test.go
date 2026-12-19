@@ -394,6 +394,36 @@ func TestASeparatorIsDrawnMuted(t *testing.T) {
 	view := f.page.View()
 	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "func Run()")
 	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "⋯ 7 unchanged lines")
+
+func TestUnderSixtyColumnsTheRowsHaveASevenCellPrefixWithOneLineNumber(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 59, Height: 12})
+	got := f.text()
+	assert.Contains(t, got, "▸   1  keep")
+	assert.Contains(t, got, "    2 -old line")
+	assert.Contains(t, got, "    2 +new line")
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	assert.Contains(t, f.text(), "▸   1    1  keep")
+}
+
+func TestUnderSixtyColumnsTheKeyBarIsFilesAndBackAndBGoesBack(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 59, Height: 12})
+	var got []string
+	for _, b := range f.page.Keys().ShortHelp() {
+		got = append(got, b.Help().Key+" "+b.Help().Desc)
+	}
+	assert.Equal(t, []string{"n p file", "b back"}, got)
+	f.send(tuitest.Key('b'))
+	require.Len(t, f.sent, 1)
+	assert.IsType(t, common.PopMsg{}, f.sent[0])
+}
+
+func TestBDoesNotGoBackFromTheWideLayout(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	f.send(tuitest.Key('b'))
+	assert.Empty(t, f.sent)
 }
 
 func wide(t *testing.T, width int) *frame {
