@@ -138,7 +138,7 @@ func TestCodeIsHighlightedByTheFilesLanguageOverTheTint(t *testing.T) {
 	}
 	view := f.page.View()
 	assert.Contains(t, view, on(theme.RoleMark, "return"), "a keyword has the keyword role, on the added tint")
-	assert.Contains(t, view, on(theme.RoleNeeds, "1"), "a number has the number role")
+	assert.Contains(t, view, on(theme.RoleSynNumber, "1"), "a number has the number role")
 }
 
 func TestALongLineWrapsOntoMoreRowsAndLosesNothing(t *testing.T) {

@@ -46,7 +46,7 @@ func TestCodeBlocksAreHighlightedInTheThemesColours(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := shown(t, th, highlighted)
-			for _, role := range []theme.Role{theme.RoleMark, theme.RoleDone, theme.RoleNeeds, theme.RoleTextFaint, theme.RoleLink, theme.RoleCode} {
+			for _, role := range []theme.Role{theme.RoleMark, theme.RoleSynString, theme.RoleSynNumber, theme.RoleTextFaint, theme.RoleLink, theme.RoleCode} {
 				assert.Contains(t, got, sgr(th, role), "role %s", role)
 			}
 		})
@@ -65,7 +65,7 @@ func TestUnknownOrMissingLanguageStaysPlain(t *testing.T) {
 		closing := strings.TrimSpace(fence)[:3]
 		got := shown(t, th, fence+"package main\nfunc main() { return \"x\" }\n"+closing+"\n")
 		require.Contains(t, got, "package main")
-		for _, role := range []theme.Role{theme.RoleMark, theme.RoleDone, theme.RoleNeeds, theme.RoleLink} {
+		for _, role := range []theme.Role{theme.RoleMark, theme.RoleSynString, theme.RoleSynNumber, theme.RoleLink} {
 			assert.NotContains(t, got, sgr(th, role), "fence %q role %s", fence, role)
 		}
 	}
