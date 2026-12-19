@@ -340,4 +340,18 @@ func TestGGAndGAndTheEdgeJInAGrownAreaWithWrappedLinesReachTheFirstLastLineAndTh
 	assert.Equal(t, "Q", got.Values["after"], "j on the last line goes to the next field")
 }
 
+func TestKOnTheFirstDisplayedRowOfAWrappedLineGoesToThePreviousFieldAndJAndKInsideStayInTheArea(t *testing.T) {
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Label: "A", Initial: strings.Repeat("word ", 40)}) // one logical line, several rows
+	f := form.New("t", text("before", field.Options{}), a)
+	f.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	send(f, tab(), escape(), tuitest.Key('g'), tuitest.Key('g'), tuitest.Key('0'))
+	require.True(t, a.AtEdge(false), "the cursor starts on the first row")
+	require.False(t, a.AtEdge(true), "and the line has more rows")
+	send(f, typed("jk")...) // down a row and back, still in the area
+	send(f, typed("iX")...)
+	assert.True(t, strings.HasPrefix(a.Value(), "X"), "j then k stay in the area, back on the first row: %q", a.Value())
+	send(f, escape(), tuitest.Key('k'), tuitest.Key('i'), tuitest.Key('Z'))
+	assert.Equal(t, "Z", valuesOf(send(f, enter())).Values["before"], "k on the first row goes to the previous field")
+}
+
 func valuesOf(m tea.Msg) form.Submitted { s, _ := m.(form.Submitted); return s }
