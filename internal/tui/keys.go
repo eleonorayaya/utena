@@ -39,7 +39,12 @@ func (g GlobalKeys) ShortHelp() []key.Binding { return []key.Binding{g.Help, g.P
 func (g GlobalKeys) FullHelp() [][]key.Binding {
 	help := g.Help
 	help.SetHelp("?", "show or hide all keys")
-	goTo := g.GoTo
-	goTo.SetHelp("g", "go to: t first page, g goals, p parent, s side pane, a agents")
-	return [][]key.Binding{{help, g.Pane, goTo, g.Quit, g.ForceQuit}}
+	// Each chord is a line of its own, so none is cut at a narrow width.
+	chord := func(second, desc string) key.Binding { return keymap.Bind("g "+second, desc, "g") }
+	return [][]key.Binding{{
+		help, g.Pane,
+		chord("t", "go to the first page"), chord("g", "go to goals"), chord("p", "go to the parent"),
+		chord("s", "go to the side pane"), chord("a", "go to agents"),
+		g.Quit, g.ForceQuit,
+	}}
 }
