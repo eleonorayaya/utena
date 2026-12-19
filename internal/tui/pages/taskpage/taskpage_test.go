@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -37,9 +38,16 @@ func items() []api.WorkItem {
 		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "Done by ws.impl: PR 13", Done: true, Approver: "owner", Acceptance: "It is reviewed.", Links: []string{"https://example.test/pull/13"}},
 		{ID: "t5", Type: "task", Status: "in_review", Title: "Long one", Parent: "g1", Notes: "Done by ws.impl: " + strings.Repeat("Many words of a long note. ", 40), Done: true, Approver: "owner", Links: []string{"https://example.test/pull/14"}, Acceptance: strings.Repeat("A long acceptance line. ", 30)},
 		{ID: "t6", Type: "task", Status: "open", Title: "Everything", Parent: "g1", After: []string{"t1"}, Description: "Say it.", Acceptance: "It is said.", Notes: "A note."},
-		{ID: "t7", Type: "task", Status: "closed", Title: "Shipped", Parent: "g1", Notes: "Sent back by me: fix it\nDone by ws.impl: PR 9\nA later note.", Links: []string{"https://example.test/pull/9"}},
+		{ID: "t7", Type: "task", Status: "closed", Title: "Shipped", Parent: "g1", Creator: "lead", CreatedAt: stamp(11, 8, 31), ClosedAt: stamp(12, 9, 5), CloseReason: "Approved by me", Notes: "Sent back by me: fix it\nDone by ws.impl: PR 9\nA later note.", Links: []string{"https://example.test/pull/9"}},
+		{ID: "t9", Type: "task", Status: "open", Title: "Chatty", Parent: "g1", Notes: strings.Repeat("A long note with many words. ", 20) + "\nShort."},
 		{ID: "t8", Type: "task", Status: "open", Title: "Redo", Parent: "g1", Notes: "Done by ws.impl: PR 8\nSent back by me: no"},
 	}
+}
+
+// stamp is a December day and time, in the local zone the page draws in.
+func stamp(day, hour, min int) *time.Time {
+	t := time.Date(2026, time.December, day, hour, min, 0, 0, time.Local)
+	return &t
 }
 
 func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
@@ -96,12 +104,12 @@ func TestAPlainTaskIsGoalTitleStateThenItsSectionsInOrder(t *testing.T) {
 
 func TestATaskAwaitingMeShowsTheGoalTitleAndStateThenTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "t4", "Needs you")+"\nreviewer owner · PR #13\n\n◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "t4", "Needs you")+"\nreviewer owner · PR #13\n\n◆ Waiting for your approval  t4\n\nCompletion note\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheSendBackFormReplacesTheKeysAndSitsBetweenTheTitleAndTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4", tuitest.Key('s'))
-	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "t4", "Needs you")+"\nreviewer owner · PR #13\n\nSend back t4: reason  INSERT\n▎\n\n◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "t4", "Needs you")+"\nreviewer owner · PR #13\n\nSend back t4: reason  INSERT\n▎\n\n◆ Waiting for your approval  t4\n\nCompletion note\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
@@ -192,14 +200,14 @@ func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
 
 func TestTheCompletionNoteShowsOnceWithItsLinkAndTheRestIsActivitySetApart(t *testing.T) {
 	got, _ := text(t, "t7")
-	assert.Equal(t, "Goal: First goal\n\n"+titled("Shipped", "t7", "Done")+"\nPR #9\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Shipped", "t7", "Done")+"\nPR #9\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nDec 11 08:31 Created by lead\n1. Sent back by me: fix it\n3. A later note.\nDec 12 09:05 Closed: Approved by me", flat(tuitest.Trimmed(got)))
 	assert.Equal(t, 1, strings.Count(got, "Done by ws.impl: PR 9"))
 }
 
 func TestANoteAfterASendBackIsActivityNotACompletionNote(t *testing.T) {
 	got, _ := text(t, "t8")
 	assert.NotContains(t, got, "Completion note")
-	assert.Contains(t, got, "Activity\nDone by ws.impl: PR 8\n\nSent back by me: no")
+	assert.Contains(t, got, "Activity\n1. Done by ws.impl: PR 8\n2. Sent back by me: no")
 }
 
 func TestTheTaskIDShowsBesideTheTitleAndInTheApprovalBlockAtEveryWidth(t *testing.T) {
@@ -230,7 +238,7 @@ func TestALongIDIsNotCutInTheApprovalHeading(t *testing.T) {
 
 func TestTheApprovalBlockFollowsTheTaskTitleAndState(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.Contains(t, got, titled("Review it", "t4", "Needs you")+"\nreviewer owner · PR #13\n\n◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back")
+	assert.Contains(t, got, titled("Review it", "t4", "Needs you")+"\nreviewer owner · PR #13\n\n◆ Waiting for your approval  t4\n\nCompletion note\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back")
 	assert.Equal(t, 1, strings.Count(got, "It is reviewed."), "the acceptance is not shown twice")
 }
 
@@ -314,7 +322,7 @@ func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 
 func TestDescriptionAcceptanceNotesAndBlockedByComeInThatOrder(t *testing.T) {
 	got, _ := text(t, "t6")
-	assert.Equal(t, "Goal: First goal\n\n"+titled("Everything", "t6", "Open")+"\n\nDescription\nSay it.\n\nAcceptance criteria\nIt is said.\n\nActivity\nA note.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Everything", "t6", "Open")+"\n\nDescription\nSay it.\n\nAcceptance criteria\nIt is said.\n\nActivity\n1. A note.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t *testing.T) {
@@ -609,4 +617,56 @@ func TestTheLineUnderTheTitleIsInTheMutedRole(t *testing.T) {
 	got, ok := tuitest.Run(t, h, 80, 100, tea.WindowSizeMsg{Width: 80, Height: 100}).(*tuitest.Host)
 	require.True(t, ok)
 	assert.Contains(t, got.Frame(), th.Fg(theme.RoleTextMuted).Render("reviewer owner · PR #13"))
+}
+
+func TestActivityIsOneEntryPerLineWithNumbersAndDatesWhereTheDataHasThem(t *testing.T) {
+	got, _ := text(t, "t7")
+	assert.Contains(t, got, "Activity\nDec 11 08:31 Created by lead\n1. Sent back by me: fix it\n3. A later note.\nDec 12 09:05 Closed: Approved by me")
+}
+
+func TestALongNoteIsClampedToThreeLinesAndTheNotesKeyOpensIt(t *testing.T) {
+	lines := func(s string) []string {
+		var out []string
+		for _, l := range strings.Split(s, "\n") {
+			if strings.HasPrefix(l, "1. ") || strings.HasPrefix(l, "   ") && !strings.Contains(l, "Activity") {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	closed, _ := text(t, "t9")
+	shown := lines(closed[strings.Index(closed, "Activity"):])
+	require.Len(t, shown, 3)
+	assert.True(t, strings.HasSuffix(shown[2], "…"), shown)
+	assert.Contains(t, closed[strings.Index(closed, "Activity"):], "2. Short.")
+	opened, _ := text(t, "t9", tuitest.Key('m'))
+	full := opened[strings.Index(opened, "Activity"):]
+	assert.NotContains(t, full, "…")
+	assert.Greater(t, len(lines(full)), 3)
+	again, _ := text(t, "t9", tuitest.Key('m'), tuitest.Key('m'))
+	assert.Equal(t, closed, again)
+}
+
+func TestTheNotesKeyIsOnTheKeyBarOnlyWhenANoteIsLong(t *testing.T) {
+	long := page(t, "t9")
+	short := page(t, "t6")
+	assert.Contains(t, keyNames(long), "m")
+	assert.NotContains(t, keyNames(short), "m")
+}
+
+func page(t *testing.T, id string) *taskpage.Page {
+	t.Helper()
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	p := taskpage.New(id, &s, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 60, Height: 40})
+	return p
+}
+
+func keyNames(p *taskpage.Page) []string {
+	var out []string
+	for _, b := range p.Keys().ShortHelp() {
+		out = append(out, b.Help().Key)
+	}
+	return out
 }
