@@ -2,6 +2,7 @@
 package goalpage
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/components/row"
@@ -42,6 +45,7 @@ type Page struct {
 	scroll scroll.Model
 	cardAt int
 	cardTo int
+	form   *form.Model // the send-back reason of the selected task, while it is open
 	asked  map[string]string
 	counts map[ref][2]int
 }
@@ -120,7 +124,17 @@ func (p *Page) Title() string {
 }
 
 func (p *Page) Keys() keymap.KeyMap {
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.New, p.keys.Edit}
+	if p.form != nil {
+		return p.form.Keys()
+	}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open}
+	if p.awaitingMe() {
+		k = append(k, p.keys.Approve, p.keys.SendBack)
+	}
+	if b, u := p.neighbours(); b != "" || u != "" {
+		k = append(k, p.keys.BlockedBy, p.keys.Unblocks)
+	}
+	k = append(k, p.keys.New, p.keys.Edit)
 	if p.allDone() {
 		k = append(k, p.keys.Done)
 	}
@@ -166,7 +180,37 @@ func (p *Page) canStartAgent() bool {
 	return ok && g.Status != "closed" && g.Assignee == ""
 }
 
-func (p *Page) Focused() bool { return false }
+// awaitingMe reports whether the selected task awaits the person's approval.
+func (p *Page) awaitingMe() bool {
+	_, tasks, _ := p.goal()
+	if len(tasks) == 0 {
+		return false
+	}
+	id := tasks[p.cursor(tasks)].ID
+	return slices.ContainsFunc(work.AwaitingMyApproval(*p.work), func(it api.WorkItem) bool { return it.ID == id })
+}
+
+// neighbours are the IDs of the first task the selected one is blocked by and of the first it unblocks, in the order
+// of the graph; empty when there is none.
+func (p *Page) neighbours() (blockedBy, unblocks string) {
+	_, tasks, _ := p.goal()
+	if len(tasks) == 0 {
+		return "", ""
+	}
+	sel := tasks[p.cursor(tasks)]
+	for _, t := range tasks {
+		if blockedBy == "" && slices.Contains(sel.After, t.ID) {
+			blockedBy = t.ID
+		}
+		if unblocks == "" && slices.Contains(t.After, sel.ID) {
+			unblocks = t.ID
+		}
+	}
+	return blockedBy, unblocks
+}
+
+// Focused is true while the reason form is open.
+func (p *Page) Focused() bool { return p.form.Focused() }
 func (p *Page) Init() tea.Cmd { return p.listArtifacts() }
 
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
@@ -189,11 +233,49 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.sel = "" // the next task that needs the person
 			p.scroll.Follow()
 		}
+	case form.Submitted:
+		p.form = nil
+		_, tasks, _ := p.goal()
+		id := tasks[p.cursor(tasks)].ID
+		return p, func() tea.Msg { return work.SendBackMsg{ID: id, Reason: strings.TrimSpace(msg.Values["reason"])} }
+	case form.Cancelled:
+		p.form = nil
 	case tea.WindowSizeMsg:
 		p.width = msg.Width
 		p.scroll.Update(msg)
+		if p.form != nil {
+			return p, p.form.Update(msg)
+		}
 	case tea.KeyPressMsg:
+		if p.form != nil { // with the form open every key goes to it
+			return p, p.form.Update(msg)
+		}
 		if p.scroll.Update(msg) {
+			return p, nil
+		}
+		if key.Matches(msg, p.keys.Approve) && p.awaitingMe() {
+			_, tasks, _ := p.goal()
+			id := tasks[p.cursor(tasks)].ID
+			return p, func() tea.Msg { return work.ApproveMsg{ID: id} }
+		}
+		if key.Matches(msg, p.keys.SendBack) && p.awaitingMe() {
+			_, tasks, _ := p.goal()
+			p.form = form.New(nil, field.NewInput(p.theme, field.Options{Name: "reason", Label: "Send back " + tasks[p.cursor(tasks)].Title + ": reason", Validate: func(s string) error {
+				if strings.TrimSpace(s) == "" {
+					return errors.New("a reason is needed")
+				}
+				return nil
+			}})).WithLabels("Send back", "Cancel")
+			p.scroll.Follow()
+			return p, p.form.Update(tea.WindowSizeMsg{Width: p.width})
+		}
+		b, u := p.neighbours()
+		if key.Matches(msg, p.keys.BlockedBy) && b != "" {
+			p.sel = b
+			return p, nil
+		}
+		if key.Matches(msg, p.keys.Unblocks) && u != "" {
+			p.sel = u
 			return p, nil
 		}
 		if key.Matches(msg, p.keys.New) {
@@ -243,6 +325,9 @@ func (p *Page) layout() {
 		i := p.cursor(tasks)
 		sel.ID, sel.Last = tasks[i].ID, i == len(tasks)-1
 	}
+	if p.form != nil {
+		sel = scroll.Selection{ID: "form", From: p.cardAt, To: p.cardTo}
+	}
 	p.scroll.Layout(body, sel)
 }
 
@@ -256,6 +341,13 @@ func (p *Page) body() string {
 	out := p.header(g, tasks)
 	if p.allDone() {
 		out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
+	}
+	var formAt, formTo int
+	if p.form != nil {
+		out = append(out, "")
+		formAt = len(out) + 1
+		out = append(out, p.form.View())
+		formTo = formAt + strings.Count(p.form.View(), "\n")
 	}
 	out = append(out, "")
 	if len(tasks) == 0 {
@@ -284,6 +376,9 @@ func (p *Page) body() string {
 		}
 		out = append(out, drawn)
 		out = append(out, p.acceptance(g, drawn)...)
+	}
+	if p.form != nil {
+		p.cardAt, p.cardTo = formAt, formTo
 	}
 	return strings.Join(out, "\n")
 }

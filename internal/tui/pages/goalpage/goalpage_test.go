@@ -14,6 +14,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
@@ -160,26 +161,26 @@ func TestAGoalTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
 	assert.Equal(t, "No goal gone.", tuitest.Trimmed(got))
 }
 
-func pressA(t *testing.T, goal api.WorkItem) []tea.Msg {
+func pressW(t *testing.T, goal api.WorkItem) []tea.Msg {
 	t.Helper()
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{goal}}})
-	_, cmd := goalpage.New(goal.ID, &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Update(tuitest.Key('a'))
+	_, cmd := goalpage.New(goal.ID, &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Update(tuitest.Key('w'))
 	if cmd == nil {
 		return nil
 	}
 	return []tea.Msg{cmd()}
 }
 
-func TestAOpensTheNewAgentFormOnlyForAnOpenGoalWithNoAssignee(t *testing.T) {
+func TestWOpensTheNewAgentFormOnlyForAnOpenGoalWithNoAssignee(t *testing.T) {
 	open := api.WorkItem{ID: "g1", Type: "goal", Status: "open"}
-	got := pressA(t, open)
+	got := pressW(t, open)
 	require.Len(t, got, 1)
 	_, ok := got[0].(common.ShowMsg)
 	assert.True(t, ok)
 
 	open.Assignee = "ws.lead"
-	assert.Empty(t, pressA(t, open), "an assigned goal")
-	assert.Empty(t, pressA(t, api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}), "a closed goal")
+	assert.Empty(t, pressW(t, open), "an assigned goal")
+	assert.Empty(t, pressW(t, api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}), "a closed goal")
 }
 
 func TestTheGoalPageSaysWhileAnAgentIsBeingStartedForIt(t *testing.T) {
@@ -593,4 +594,109 @@ func TestTheTitleIsTheGoalsTitleNotItsID(t *testing.T) {
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
 	assert.Equal(t, "First goal", goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Title())
 	assert.Equal(t, "nope", goalpage.New("nope", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Title(), "a goal not in the store")
+}
+
+// press sends the messages to the page and returns what its commands answered; the answer of the reason form goes
+// back to the page, as the frame does.
+func press(p *goalpage.Page, msgs ...tea.Msg) []tea.Msg {
+	var sent []tea.Msg
+	for _, m := range msgs {
+		_, cmd := p.Update(m)
+		for cmd != nil {
+			out := cmd()
+			cmd = nil
+			switch out.(type) {
+			case form.Submitted, form.Cancelled:
+				_, cmd = p.Update(out)
+			case nil:
+			default:
+				sent = append(sent, out)
+			}
+		}
+	}
+	return sent
+}
+
+func typeText(s string) []tea.Msg {
+	var out []tea.Msg
+	for _, r := range s {
+		out = append(out, tuitest.Key(r))
+	}
+	return out
+}
+
+func keyLabels(p *goalpage.Page) []string {
+	var out []string
+	for _, b := range p.Keys().ShortHelp() {
+		out = append(out, b.Help().Key)
+	}
+	return out
+}
+
+func TestAApprovesOnlyTheSelectedTaskThatAwaitsMeAndWStartsAnAgentOnEither(t *testing.T) {
+	p := awaitingPage() // t2 awaits me and is selected
+	assert.Equal(t, []tea.Msg{work.ApproveMsg{ID: "t2"}}, press(p, tuitest.Key('a')))
+
+	assert.Empty(t, press(p, tuitest.Key('j'), tuitest.Key('a')), "t4 does not await me: a does nothing")
+
+	got := press(p, tuitest.Key('w'))
+	require.Len(t, got, 1)
+	_, ok := got[0].(common.ShowMsg)
+	assert.True(t, ok, "w opens the new-agent form")
+}
+
+func TestSOpensTheReasonFormForTheSelectedTaskAndEnterSendsItBack(t *testing.T) {
+	p := awaitingPage()
+	assert.Empty(t, press(p, tuitest.Key('s')))
+	assert.True(t, p.Focused())
+	got := ansi.Strip(p.View())
+	assert.Contains(t, got, "Send back Test it: reason")
+	assert.Contains(t, got, "Build it", "the graph stays on the page")
+
+	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "an empty reason is not sent")
+	assert.Contains(t, ansi.Strip(p.View()), "a reason is needed")
+	assert.True(t, p.Focused())
+
+	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t2", Reason: "q ?"}}, press(p, append(typeText("q ?"), tea.KeyPressMsg{Code: tea.KeyEnter})...), "q and ? are text in the form")
+	assert.False(t, p.Focused())
+	assert.NotContains(t, ansi.Strip(p.View()), "Send back Test it")
+}
+
+func TestEscClosesTheReasonFormWithoutSendingAndSDoesNothingOnATaskNotAwaitingMe(t *testing.T) {
+	p := awaitingPage()
+	assert.Empty(t, press(p, tuitest.Key('s'), tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyEscape}), "the first esc leaves insert mode, the second cancels")
+	assert.False(t, p.Focused())
+	assert.NotContains(t, ansi.Strip(p.View()), "Send back")
+
+	press(p, tuitest.Key('j'), tuitest.Key('s'))
+	assert.False(t, p.Focused())
+}
+
+func TestTheKeyBarOffersApproveAndSendBackOnlyOnATaskAwaitingMeAndTheFormsKeysWhileItIsOpen(t *testing.T) {
+	p := awaitingPage()
+	assert.Subset(t, keyLabels(p), []string{"a", "s", "<", ">", "w"})
+	press(p, tuitest.Key('j'))
+	assert.NotContains(t, keyLabels(p), "a")
+	assert.Contains(t, keyLabels(p), "w")
+	press(p, tuitest.Key('k'))
+	press(p, tuitest.Key('j'))
+	assert.NotContains(t, keyLabels(p), "s")
+	assert.Contains(t, keyLabels(p), "<")
+	press(p, tuitest.Key('k'), tuitest.Key('s'))
+	assert.Contains(t, keyLabels(p), "esc")
+	assert.NotContains(t, keyLabels(p), "<")
+}
+
+func TestAngleBracketsMoveToWhatTheSelectedTaskIsBlockedByAndWhatItUnblocks(t *testing.T) {
+	p := awaitingPage() // t2 is selected; t4 waits on t1 and t2
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Ship it")
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Ship it", "it unblocks nothing")
+	press(p, tuitest.Key('<'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Build it", "the first it is blocked by, in the order of the graph")
+	press(p, tuitest.Key('<'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Build it", "it is blocked by nothing")
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Ship it")
 }
