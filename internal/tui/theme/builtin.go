@@ -37,4 +37,5 @@ var builtin = map[Role]config.ThemeColor{
 	RoleSynNumber:     {Light: "#7e3fb4", Dark: "#fcc5e9"},
 	RoleSynType:       {Light: "#0c6d75", Dark: "#e4f0fb"},
 	RoleDiffHunk:      {Light: "#e8e2f5", Dark: "#1f2a44"},
+	RoleBgSelected:    {Light: "#efc3d9", Dark: "#3b4258"},
 }

@@ -250,6 +250,11 @@ func (p *Page) linesView(src []string) string {
 			num = t.Bold(theme.RoleTextStrong).Render(pad(strconv.Itoa(n), numW, true))
 		}
 		body := strings.Split(ansi.Wrap(text, textW, ""), "\n")
+		if lo <= n && n <= hi && hi > lo {
+			for j, b := range body {
+				body[j] = t.Selected().Render(ansi.Strip(b))
+			}
+		}
 		left := make([]string, len(body))
 		for j, b := range body {
 			gutter := strings.Repeat(" ", numW)

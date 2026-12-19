@@ -6,12 +6,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// selected is view, the editor's drawing of the text, with the open visual selection drawn highlighted. The theme
-// has no selection role, so it is the brand colours, or reversed in a plain theme.
+// selected is view, the editor's drawing of the text, with the open visual selection drawn in the theme's selection.
 // A field that is not focused has no cursor, and draws no selection.
 func (b *base) selected(view string, v *vim, cur *tea.Cursor) string {
 	if v.visual == 0 || cur == nil {
@@ -19,11 +16,7 @@ func (b *base) selected(view string, v *vim, cur *tea.Cursor) string {
 	}
 	r, pos := v.load()
 	lo, hi := v.span(r, pos)
-	style := lipgloss.NewStyle().Reverse(true)
-	if !b.t.Plain() {
-		style = b.t.Fg(theme.RoleOnBrand).Background(b.t.Color(theme.RoleBrand))
-	}
-	return highlight(view, r, lo, hi, pos, cur, style)
+	return highlight(view, r, lo, hi, pos, cur, b.t.Selected())
 }
 
 // highlight draws the text r[lo:hi] in style inside view, which is the editor's drawing of part of r with the
