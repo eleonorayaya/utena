@@ -88,11 +88,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Stopgap: the stock runner image has no C compiler, so Go turns cgo off and go test -race fails.
-      # Remove it when the homelab image has gcc preinstalled
-      - if: runner.environment == 'self-hosted'
-        run: command -v gcc || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends gcc libc6-dev)
-
       # The module and build caches live on the homelab runner volume, so setup-go's own cache is off
       - uses: actions/setup-go@v7
         with:
@@ -103,6 +98,27 @@ jobs:
       - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       - run: task test
+
+  # The race detector needs cgo and so a C compiler, which the homelab image lacks, so it runs on a GitHub-hosted
+  # runner, and only where a break must not land: the merge queue and main. On a pull request it is skipped
+  test-race:
+    needs: guard
+    if: github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      # Same pin as the Dockerfile; change both together
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+
+      - run: task test:race
 
   test-db:
     needs: guard
