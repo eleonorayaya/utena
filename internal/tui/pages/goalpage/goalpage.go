@@ -400,7 +400,8 @@ func (p *Page) body() string {
 	if p.allDone() {
 		if layout.Narrow(p.width) {
 			out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done", len(tasks))),
-				t.Bold(theme.RoleTextStrong).Render("d")+"  Mark goal done", t.Bold(theme.RoleTextStrong).Render("t")+"  Add task")
+				t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+p.keys.Done.Help().Key+"  Mark goal done "),
+				t.Fg(theme.RoleTextSecondary).Render(" "+p.keys.New.Help().Key+"  Add task"))
 		} else {
 			out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
 		}
