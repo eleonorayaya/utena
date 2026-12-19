@@ -41,6 +41,7 @@ type Model struct {
 	save   key.Binding
 	cancel key.Binding
 	line   key.Binding
+	label  string
 }
 
 // New is an editor holding initial, drawn with t, in a box of width columns.
@@ -66,6 +67,10 @@ func New(t *theme.Theme, width int, initial string) *Model {
 	m.SetWidth(width)
 	return m
 }
+
+// SetLabel names what the comment is on, for the caption under the box ("lines 8-9"); the caption always ends
+// with the keys that save and cancel.
+func (m *Model) SetLabel(label string) { m.label = label }
 
 // SetWidth sizes the box, borders included, to width columns.
 func (m *Model) SetWidth(width int) {
@@ -112,7 +117,17 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// Lines are the rows of the box, each exactly as wide as the box, and under it the reason of a refusal.
+// caption is the label, when there is one, then what enter and esc do.
+func (m *Model) caption() string {
+	parts := []string{m.save.Help().Key + " comment", m.cancel.Help().Key + " cancel"}
+	if m.label != "" {
+		parts = append([]string{m.label}, parts...)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// Lines are the rows of the box, each exactly as wide as the box, under it the caption, and under that the reason
+// of a refusal.
 func (m *Model) Lines() []string {
 	edge := m.t.Fg(theme.RoleBrand)
 	inner := m.width - 2
@@ -122,6 +137,7 @@ func (m *Model) Lines() []string {
 		out = append(out, edge.Render("│")+l+strings.Repeat(" ", max(inner-ansi.StringWidth(l), 0))+edge.Render("│"))
 	}
 	out = append(out, edge.Render("╰"+strings.Repeat("─", inner)+"╯"))
+	out = append(out, m.t.Fg(theme.RoleTextMuted).Render(ansi.Truncate(m.caption(), m.width, "…")))
 	if m.refuse != "" {
 		out = append(out, m.t.Fg(theme.RoleError).Render(m.refuse))
 	}
