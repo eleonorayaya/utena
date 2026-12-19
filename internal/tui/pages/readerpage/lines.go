@@ -328,7 +328,7 @@ func (p *Page) linesView(src []string) string {
 		if g.wide {
 			line = first
 		}
-		at[line] = append(at[line], p.thread(c, max(g.side, 1))...)
+		at[line] = append(at[line], p.thread(c, max(g.side, 1), from, to)...)
 	}
 	selFrom, selTo := -1, -2
 	if p.lineMode && p.cur <= len(src) && len(us) > 0 {
@@ -415,7 +415,7 @@ func (p *Page) linesView(src []string) string {
 				p.editEnd = len(out) - 1
 				continue
 			}
-			out = append(out, p.thread(c, max(p.width-2, 1))...)
+			out = append(out, p.thread(c, max(p.width-2, 1), 0, 0)...)
 			if p.replying(c) {
 				p.edit.m.SetWidth(max(p.width-2, 4))
 				for _, l := range p.edit.m.Lines() {
@@ -500,12 +500,13 @@ func beside(left, right []string, leftW int) []string {
 	return out
 }
 
-// thread is the lines of one thread: who wrote it and what state it is in, the text, and the replies.
-func (p *Page) thread(c api.Comment, w int) []string {
+// thread is the lines of one thread, each behind a rail: who wrote it, the lines it is on (none when it is
+// outdated) and what state it is in, the text under that, and the replies indented. A resolved thread folds to one
+// muted line.
+func (p *Page) thread(c api.Comment, w, from, to int) []string {
 	t := p.theme
-	head := "#" + strconv.Itoa(c.Number) + " " + c.Author
 	if c.Resolved != nil && c.Sent && !p.unfolded[c.Number] {
-		fold := head + " [resolved in v" + strconv.Itoa(c.Resolved.In) + "] " + firstLine(c.Body)
+		fold := "#" + strconv.Itoa(c.Number) + " " + c.Author + " [resolved in v" + strconv.Itoa(c.Resolved.In) + "] " + firstLine(c.Body)
 		return []string{t.Fg(theme.RoleTextMuted).Render(ansi.Truncate(fold, w, "…"))}
 	}
 	var tags []string
@@ -518,6 +519,10 @@ func (p *Page) thread(c api.Comment, w int) []string {
 	if c.Resolved != nil {
 		tags = append(tags, "resolved")
 	}
+	head := c.Author
+	if from >= 1 {
+		head += "  " + rangeLabel(from, to)
+	}
 	if len(tags) > 0 {
 		head += " [" + strings.Join(tags, ", ") + "]"
 	}
@@ -525,13 +530,19 @@ func (p *Page) thread(c api.Comment, w int) []string {
 	if !c.Sent {
 		role = theme.RoleSentBack
 	}
-	out := strings.Split(ansi.Wrap(head, w, ""), "\n")
-	for i := range out {
-		out[i] = t.Fg(role).Render(out[i])
+	rail := t.Fg(role).Render("│") + " "
+	tw := max(w-2, 1)
+	var out []string
+	for _, l := range strings.Split(ansi.Wrap(head, tw, ""), "\n") {
+		out = append(out, rail+t.Fg(role).Render(l))
 	}
-	out = slices.Concat(out, strings.Split(ansi.Wrap(c.Body, w, ""), "\n"))
+	for _, l := range strings.Split(ansi.Wrap(c.Body, tw, ""), "\n") {
+		out = append(out, rail+l)
+	}
 	for _, r := range c.Replies {
-		out = slices.Concat(out, strings.Split(ansi.Wrap("↳ "+r.Author+": "+r.Body, w, ""), "\n"))
+		for _, l := range strings.Split(ansi.Wrap("↳ "+r.Author+": "+r.Body, max(tw-2, 1), ""), "\n") {
+			out = append(out, rail+"  "+l)
+		}
 	}
 	return out
 }

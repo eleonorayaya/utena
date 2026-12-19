@@ -104,5 +104,5 @@ func TestLineModeKeepsTheLeftColumnWhenAThreadSitsBesideTheText(t *testing.T) {
 		}
 	}
 	assert.Greater(t, len(rows), 1, "wrapped in the left column")
-	assert.Contains(t, r.text(), "#1 ann")
+	assert.Contains(t, r.text(), "│ ann  line 1")
 }

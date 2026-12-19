@@ -287,8 +287,33 @@ func TestThreadsSitBesideTheirLinesWhenWide(t *testing.T) {
 			row = l
 		}
 	}
-	assert.Contains(t, row, "#1 ann")
+	assert.Contains(t, row, "│ ann  line 2", "the head sits on the first line of the range")
 	assert.Contains(t, r.text(), "↳ bo: agreed")
+}
+
+func TestAThreadHasARailAndItsRangeInTheHeadAndTheRepliesAreIndented(t *testing.T) {
+	c := thread(1, 2, 3, "needs a source")
+	c.Replies = []api.CommentReply{{Number: 2, Author: "bo", Body: "agreed"}}
+	r, _, _ := openWith(t, 50, []api.Comment{c}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 50, Height: 20})
+	r.send(tuitest.Key('v'))
+	got := r.text()
+	assert.Contains(t, got, "│ ann  lines 2-3")
+	assert.Contains(t, got, "│ needs a source")
+	assert.Contains(t, got, "│   ↳ bo: agreed")
+	assert.NotContains(t, got, "#1 ann")
+}
+
+func TestAnOutdatedThreadHasARailAndNoRange(t *testing.T) {
+	gone := thread(2, 2, 2, "gone")
+	gone.CurVersion, gone.CurFrom, gone.CurTo, gone.Outdated, gone.Quote = 2, nil, nil, true, "beta"
+	r, _, _ := openWith(t, 50, []api.Comment{gone}, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
+	r.send(tea.WindowSizeMsg{Width: 50, Height: 20})
+	r.send(tuitest.Key('v'))
+	got := r.text()
+	assert.Contains(t, got, "│ ann [outdated]")
+	assert.NotContains(t, got, "line 2")
 }
 
 func TestThreadsSitUnderTheirLinesWhenNarrow(t *testing.T) {
@@ -303,9 +328,9 @@ func TestThreadsSitUnderTheirLinesWhenNarrow(t *testing.T) {
 		}
 		return -1
 	}
-	require.NotEqual(t, -1, at("#1 ann"))
-	assert.Greater(t, at("#1 ann"), at("gamma"), "after the last line of the range")
-	assert.Less(t, at("#1 ann"), at("delta"))
+	require.NotEqual(t, -1, at("│ ann  lines 2-3"))
+	assert.Greater(t, at("│ ann"), at("gamma"), "after the last line of the range")
+	assert.Less(t, at("│ ann"), at("delta"))
 }
 
 func TestAThreadFollowsItsLinesToALaterVersionOrShowsAsOutdated(t *testing.T) {
@@ -326,8 +351,8 @@ func TestAThreadFollowsItsLinesToALaterVersionOrShowsAsOutdated(t *testing.T) {
 		}
 		return -1
 	}
-	assert.Greater(t, idx("#1 ann"), idx("gamma"), "the moved thread sits at its new line")
-	assert.Less(t, idx("#1 ann"), idx("delta"))
+	assert.Greater(t, idx("│ ann  line 3"), idx("gamma"), "the moved thread sits at its new line")
+	assert.Less(t, idx("│ ann  line 3"), idx("delta"))
 	assert.Contains(t, r.text(), "[outdated]")
 	assert.Contains(t, r.text(), "Outdated")
 }
