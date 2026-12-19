@@ -272,6 +272,11 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		return p, p.listArtifacts()
 	case artifacts.Listed:
 		return p, p.readDiffs(msg.Item)
+	case common.BackMsg: // back from one of the tasks: its card is the selected one
+		if _, tasks, _ := p.goal(); slices.ContainsFunc(tasks, func(t api.WorkItem) bool { return t.ID == msg.ID }) {
+			p.sel = msg.ID
+			p.scroll.Follow()
+		}
 	case work.Created:
 		p.sel = msg.ID
 		p.scroll.Follow()

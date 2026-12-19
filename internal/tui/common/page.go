@@ -55,6 +55,10 @@ type ShowMsg struct{ Overlay Overlay }
 // not know opens nothing.
 type OpenMsg struct{ Route, ID string }
 
+// BackMsg is what a page sends to go back to the page below and tell it which item the person leaves, by ID. The
+// frame pops the page and gives the message to the page revealed; a page that has no use for it ignores it.
+type BackMsg struct{ ID string }
+
 type ShowPanelMsg struct{ Page Page }
 
 type ClosePanelMsg struct{}
