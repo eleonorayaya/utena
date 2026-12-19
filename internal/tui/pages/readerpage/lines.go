@@ -177,6 +177,36 @@ func (p *Page) loose(n int) []api.Comment {
 	return out
 }
 
+// moveCursor is the cursor moved d units: from the last unit it goes on to the outdated threads, one position each.
+func (p *Page) moveCursor(src []string, d int) int {
+	n, out := len(src), len(p.loose(len(src)))
+	if p.cur > n {
+		if d > 0 {
+			return min(p.cur+1, n+out)
+		}
+		if p.cur > n+1 {
+			return p.cur - 1
+		}
+		us, _ := p.unitsFor(src)
+		if len(us) == 0 {
+			return 1
+		}
+		return us[len(us)-1].from
+	}
+	us, _ := p.unitsFor(src)
+	i := unitAt(us, p.cur) + d
+	switch {
+	case i < 0 || len(us) == 0:
+		return p.cur
+	case i >= len(us):
+		if out > 0 {
+			return n + 1
+		}
+		return p.cur
+	}
+	return us[i].from
+}
+
 // threadAtCursor is the sent thread whose lines hold the cursor, or the outdated sent thread the cursor is on.
 func (p *Page) threadAtCursor(n int) (api.Comment, bool) {
 	if p.cur > n {
@@ -209,77 +239,162 @@ func (p *Page) draftAtCursor(n int) (api.Comment, bool) {
 	return api.Comment{}, false
 }
 
-// linesView draws the source with a gutter, and the threads beside their lines when the page is wide and under
-// them when it is not; threads with no lines in this version come last.
+// geometry is how the page is laid out for a version of n lines: whether threads sit beside the text, the width
+// of the gutter, and the widths of the text and of a thread.
+type geometry struct {
+	wide                 bool
+	prefixW, textW, side int
+	leftW                int
+}
+
+func (p *Page) geometry(n int) geometry {
+	g := geometry{wide: p.width >= wideWidth && p.anyBeside(n)}
+	g.prefixW = len(strconv.Itoa(n)) + 4 // the bar, the changed mark, the number and two spaces
+	if p.phone() {
+		g.prefixW = 3 // the phone draws no line numbers: the mark and two spaces
+	}
+	g.leftW, g.side = p.width, p.width-g.prefixW
+	if g.wide {
+		g.leftW = p.width * 3 / 5
+		g.side = p.width - g.leftW - 1
+	}
+	g.textW = max(g.leftW-g.prefixW, 1)
+	return g
+}
+
+// unitsFor are the units of the version on the page, drawn for the page's layout.
+func (p *Page) unitsFor(src []string) ([]unit, geometry) {
+	g := p.geometry(len(src))
+	return p.units(src, g.textW), g
+}
+
+// firstOnScreen is the first source line of the first unit that starts on screen: where the cursor begins.
+func (p *Page) firstOnScreen(src []string) int {
+	us, _ := p.unitsFor(src)
+	for _, u := range us {
+		if u.from < len(p.rowOf) && p.rowOf[u.from] >= p.view.YOffset() {
+			return u.from
+		}
+	}
+	if len(us) > 0 {
+		return us[len(us)-1].from
+	}
+	return 1
+}
+
+// barRole is the role of the bar on a commented line: a thread to answer first, then a draft, then a resolved one.
+func barRole(c api.Comment) (theme.Role, int) {
+	switch {
+	case c.Resolved != nil:
+		return theme.RoleTextMuted, 1
+	case !c.Sent:
+		return theme.RoleSentBack, 2
+	}
+	return theme.RoleMark, 3
+}
+
+// linesView draws the version with a gutter of source line numbers: the text as it reads, a bar on the lines with
+// comments, the lines changed since the previous version, and the cursor and range when the page is selecting;
+// threads sit beside their lines when the page is wide and under them when it is not; threads with no lines in
+// this version come last.
 func (p *Page) linesView(src []string) string {
 	t := p.theme
-	wide := p.width >= wideWidth && p.anyBeside(len(src))
-	numW := len(strconv.Itoa(len(src)))
-	if p.phone() {
-		numW = 0 // the phone draws no line numbers, only the mark
-	}
-	leftW, rightW := p.width, p.width-numW-3
-	if wide {
-		leftW = p.width * 3 / 5
-		rightW = p.width - leftW - 1
-	}
-	textW := max(leftW-numW-3, 1)
+	us, g := p.unitsFor(src)
 	at := map[int][]string{}
+	bar := map[int]theme.Role{}
+	rank := map[int]int{}
 	loose := p.loose(len(src))
 	for _, c := range p.threads() {
 		from, to, ok := c.LinesIn(p.version)
 		if !ok || from < 1 || to > len(src) || p.editing(c) {
 			continue
 		}
-		line := to
-		if wide {
-			line = from
+		first, last := unitAt(us, from), unitAt(us, to)
+		role, r := barRole(c)
+		for i := first; i <= last; i++ {
+			if r > rank[i] {
+				bar[i], rank[i] = role, r
+			}
 		}
-		at[line] = append(at[line], p.thread(c, max(rightW, 1))...)
+		line := last
+		if g.wide {
+			line = first
+		}
+		at[line] = append(at[line], p.thread(c, max(g.side, 1))...)
 	}
-	lo, hi := p.selection()
+	selFrom, selTo := -1, -2
+	if p.lineMode && p.cur <= len(src) && len(us) > 0 {
+		lo, hi := p.selection()
+		selFrom, selTo = unitAt(us, lo), unitAt(us, hi)
+	}
+	editAt := -1
+	if p.edit != nil {
+		if l := p.editLine(len(src)); l >= 1 {
+			editAt = unitAt(us, l)
+		}
+	}
+	numW, phone := max(g.prefixW-4, 0), p.phone()
 	p.rowOf = make([]int, len(src)+len(loose)+1)
 	p.editEnd = -1
 	var out []string
-	for i, text := range src {
-		n := i + 1
-		p.rowOf[n] = len(out)
-		mark, num := " ", ""
-		if numW > 0 {
-			num = t.Fg(theme.RoleTextMuted).Render(pad(strconv.Itoa(n), numW, true))
+	for i, u := range us {
+		for l := u.from; l <= u.to; l++ {
+			p.rowOf[l] = len(out)
 		}
-		if p.marked[n] {
-			mark = t.Fg(theme.RoleModified).Render("+")
+		changed := false
+		for l := u.from; l <= u.to; l++ {
+			changed = changed || p.marked[l]
 		}
-		if lo <= n && n <= hi {
-			mark = t.Fg(theme.RoleBrand).Render("▌")
-			if numW > 0 {
-				num = t.Bold(theme.RoleTextStrong).Render(pad(strconv.Itoa(n), numW, true))
+		selected := selFrom <= i && i <= selTo
+		left := make([]string, len(u.rows))
+		for j, row := range u.rows {
+			mark, plus, num := " ", " ", strings.Repeat(" ", numW)
+			if role, ok := bar[i]; ok {
+				mark = t.Fg(role).Render("▌")
 			}
-		}
-		body := strings.Split(ansi.Wrap(text, textW, ""), "\n")
-		left := make([]string, len(body))
-		for j, b := range body {
-			gutter := strings.Repeat(" ", numW)
+			if selected {
+				mark = t.Fg(theme.RoleBrand).Render("▌")
+			}
+			if changed && j == 0 {
+				plus = t.Fg(theme.RoleModified).Render("+")
+			}
+			if phone { // no line numbers: the mark, and the + only where no bar is
+				if mark == " " {
+					mark = plus
+				}
+				left[j] = mark + "  " + row
+				continue
+			}
 			if j == 0 {
-				gutter = num
+				num = t.Fg(theme.RoleTextMuted).Render(pad(strconv.Itoa(u.from), numW, true))
+				if selected {
+					num = t.Bold(theme.RoleTextStrong).Render(pad(strconv.Itoa(u.from), numW, true))
+				}
 			}
-			left[j] = mark + gutter + "  " + b
+			left[j] = mark + plus + num + "  " + row
 		}
-		if wide {
-			out = append(out, beside(left, at[n], leftW)...)
+		if g.wide {
+			out = append(out, beside(left, at[i], g.leftW)...)
 		} else {
 			out = append(out, left...)
-			for _, l := range at[n] {
-				out = append(out, strings.Repeat(" ", numW+3)+l)
+			for _, l := range at[i] {
+				out = append(out, strings.Repeat(" ", g.prefixW)+l)
 			}
 		}
-		if p.edit != nil && p.editLine(len(src)) == n {
-			p.edit.m.SetWidth(textW)
+		if editAt == i {
+			p.edit.m.SetWidth(g.textW)
 			for _, l := range p.edit.m.Lines() {
-				out = append(out, strings.Repeat(" ", numW+3)+l)
+				out = append(out, strings.Repeat(" ", g.prefixW)+l)
 			}
 			p.editEnd = len(out) - 1
+		}
+		if u.gap && i < len(us)-1 {
+			out = append(out, "")
+		}
+	}
+	for l := 1; l <= len(src); l++ { // the lines no unit draws share the row of the unit before them
+		if l > 1 && p.rowOf[l] == 0 && (len(us) == 0 || l > us[0].to) {
+			p.rowOf[l] = p.rowOf[l-1]
 		}
 	}
 	if len(loose) > 0 {
@@ -420,12 +535,12 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 			p.lineMode, p.chosen = false, true
 		}
 	case key.Matches(msg, p.keys.Down):
-		p.cur = min(p.cur+1, len(src)+len(p.loose(len(src))))
+		p.cur = p.moveCursor(src, +1)
 		if p.cur > len(src) {
 			p.anchor = 0
 		}
 	case key.Matches(msg, p.keys.Up):
-		p.cur = max(p.cur-1, 1)
+		p.cur = p.moveCursor(src, -1)
 	case key.Matches(msg, p.keys.Mark) && !p.phone():
 		if p.cur <= len(src) {
 			p.anchor = p.cur
@@ -434,7 +549,9 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		return p, p.review()
 	case key.Matches(msg, p.keys.Comment):
 		if p.cur <= len(src) {
+			us, _ := p.unitsFor(src)
 			lo, hi := p.selection()
+			lo, hi = span(us, lo, hi)
 			p.edit = &editor{m: p.newEditor(""), from: lo, to: hi}
 			p.edit.m.SetLabel(rangeLabel(lo, hi))
 		}

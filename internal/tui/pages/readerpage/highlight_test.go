@@ -84,16 +84,17 @@ func TestTheReaderShowsTheNameVersionAndTheCodeBlocksIndentedWithTheirTextIntact
 	r, _ := openIn(t, tuitest.RoleTheme(), 80, 40, "doc.md", tuitest.Version{Name: "doc.md", Body: highlighted})
 	right := "v1 of 1  100%"
 	want := "doc.md" + strings.Repeat(" ", 80-len("doc.md")-len(right)) + right + "\n\n" +
-		"  Code\n\n" +
-		"    package main\n\n" +
-		"    // hello\n" +
-		"    func main() { println(\"hi\", 42) }\n\n" +
-		"    echo \"hi\" # greet\n\n" +
-		"    {\"a\": [1, true, \"b\"]}\n\n" +
-		"    name: utena\n" +
-		"    items:\n" +
-		"      - 1\n\n" +
-		"  Use \xc2\xa0inline\xc2\xa0 code."
+		"   1  Code\n\n" +
+		"   4    package main\n" +
+		"   5\n" +
+		"   6    // hello\n" +
+		"   7    func main() { println(\"hi\", 42) }\n\n" +
+		"  11    echo \"hi\" # greet\n\n" +
+		"  15    {\"a\": [1, true, \"b\"]}\n\n" +
+		"  19    name: utena\n" +
+		"  20    items:\n" +
+		"  21      - 1\n\n" +
+		"  24  Use \xc2\xa0inline\xc2\xa0 code."
 	assert.Equal(t, want, tuitest.Trimmed(r.page.View()))
 }
 
