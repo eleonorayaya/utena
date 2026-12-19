@@ -156,18 +156,11 @@ func (w *watcher) run(ctx context.Context, script, name string, extra ...string)
 	return err
 }
 
-// leaseMinutes is the -mmin bound for a live lease: the stuck window in whole minutes plus one. BSD
-// find rounds a file's age up to whole minutes, so -mmin -N sees only N-1 of them there; with the
-// extra minute a lease touched within the stuck window is seen as alive on both finds, and a dead
-// one is ignored at most a minute late.
-func leaseMinutes(stuck time.Duration) int {
-	return int(math.Ceil(stuck.Minutes())) + 1
-}
-
 // end claims the end of a turn and, when it is the watcher's to report, delivers it. The claim is
 // made here, in event order; only the delivery, which may wait for a blocked parent, runs apart.
 func (w *watcher) end(ctx context.Context, name string) {
-	if err := w.run(ctx, claimScript, name, strconv.Itoa(leaseMinutes(w.svc.stuckAfter()))); err != nil {
+	window := max(int(math.Ceil(w.svc.stuckAfter().Minutes())), 1)
+	if err := w.run(ctx, claimScript, name, strconv.Itoa(window)); err != nil {
 		return
 	}
 	parent, from, err := w.readTurn(ctx, name)

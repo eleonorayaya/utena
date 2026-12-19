@@ -215,6 +215,24 @@ func TestAgentWatch_TwoReportsToOneParentAreTypedOneAfterTheOther(t *testing.T) 
 	equal(t, []string{wantReport, "key:enter", wantReport, "key:enter"}, c.w.sent())
 }
 
+func TestAgentWatch_ABlockLabelledLaterIsReported(t *testing.T) {
+	t.Parallel()
+
+	c := watchRunWith(t, "demo.lead", "", nil, func(r *watchRunner, w *world) {
+		listed := false
+		r.OnRun = func(args []string) ([]byte, error) {
+			if cmd, sub := commandOf(args); cmd == "block" && sub == "ls" && !listed {
+				listed = true
+				return []byte(`{"blocks":[{"block_id":"block:a1","label":""}]}`), nil
+			}
+			return w.onRun(args)
+		}
+	}, working(a1Pane), ended(a1Pane, "done"))
+
+	equal(t, 1, c.scripts("claim"))
+	equal(t, []string{wantReport, "key:enter"}, c.w.sent())
+}
+
 func TestAgentWatch_APaneLabelThatIsNotAnAgentNameIsIgnored(t *testing.T) {
 	t.Parallel()
 
