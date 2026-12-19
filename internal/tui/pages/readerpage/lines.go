@@ -56,6 +56,12 @@ func (p *Page) resolved() (done, all int) {
 	return done, all
 }
 
+// open counts the sent threads of the version that are not resolved.
+func (p *Page) open() int {
+	done, all := p.resolved()
+	return all - done
+}
+
 // previous is the version before the one on the page, if there is one.
 func (p *Page) previous() (int, bool) {
 	v := p.versions()
@@ -402,7 +408,7 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		if p.anchor != 0 {
 			p.anchor = 0
 		} else {
-			p.lineMode = false
+			p.lineMode, p.chosen = false, true
 		}
 	case key.Matches(msg, p.keys.Down):
 		p.cur = min(p.cur+1, len(src)+len(p.loose(len(src))))
