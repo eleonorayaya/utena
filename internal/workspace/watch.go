@@ -72,8 +72,6 @@ func (s *Service) WatchTurns(ctx context.Context, server, ws string, opts WatchO
 	if !namePattern.MatchString(ws) {
 		return usageError("WS %q must match %s", ws, namePattern)
 	}
-	// Without a configured, reachable utena server no final message can be read, so every turn would be
-	// claimed and nothing delivered, silently: fail at start, where the pane shows it.
 	if err := s.requireServer(); err != nil {
 		return err
 	}
