@@ -49,6 +49,9 @@ type Service struct {
 	// StuckAfter is how long a silent pane may stay silent before a turn is called stuck.
 	// Zero is DefaultStuck; a negative value turns the check off. Tests set it to run fast.
 	StuckAfter time.Duration
+	// Caller is who the agents' reports go to: WS.NAME for an agent, person:NAME for a person, or
+	// empty when unknown. Agent new and agent send write it as the agent's parent.
+	Caller string
 }
 
 func (s *Service) stuckAfter() time.Duration {

@@ -7,7 +7,11 @@ import (
 	"sync"
 )
 
-const CheckoutScript = checkoutScript
+const (
+	CheckoutScript = checkoutScript
+	RegisterScript = registerScript
+	EndScript      = endScript
+)
 
 func FixedSuffix(suffix string) func() string {
 	return func() string { return suffix }

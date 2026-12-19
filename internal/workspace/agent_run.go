@@ -77,6 +77,13 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 	}
 	defer stream.Close()
 
+	// The lease is taken before the pane starts, so a launch prompt that ends at once finds it.
+	l, err := s.register(ctx, target, ws, name, follow != nil && prompt != "" && refused == nil)
+	if err != nil {
+		return "", nil, undo(err)
+	}
+	defer s.release(ctx, l, Turn{}, errors.New("not followed"))
+
 	script, scriptArgs := kind.Launch(ws, name, prompt, conversation, opts)
 	id, window, err := s.client.RunPaneWindow(ctx, target, name, script, scriptArgs)
 	if err != nil {
@@ -96,7 +103,7 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 	if follow == nil || refused != nil {
 		return name, nil, refused
 	}
-	turn, err := s.followNew(ctx, ws, name, agentPane{target: target, id: id, stream: stream}, *follow)
+	turn, err := s.followNew(ctx, ws, name, agentPane{target: target, id: id, stream: stream}, *follow, l)
 	if err != nil {
 		return name, nil, err
 	}
@@ -105,10 +112,11 @@ func (s *Service) RunAgent(ctx context.Context, server, ws, name, prompt, task s
 
 // followNew follows the turn the launch prompt started, on the stream RunAgent subscribed before it
 // started the pane.
-func (s *Service) followNew(parent context.Context, ws, name string, pane agentPane, opts FollowOptions) (Turn, error) {
+func (s *Service) followNew(parent context.Context, ws, name string, pane agentPane, opts FollowOptions, l *lease) (Turn, error) {
 	opts.Stuck = s.stuckAfter()
-	f := &follower{svc: s, parent: parent, ctx: parent, opts: opts, pane: pane, typed: "yes"}
+	f := &follower{svc: s, parent: parent, ctx: parent, opts: opts, pane: pane, typed: "yes", lease: l}
 	turn, err := f.followNewTurn()
+	s.release(parent, l, turn, err)
 	turn.Typed = ""
 	return s.withReply(parent, pane.target.Server, ws, name, turn, err)
 }
