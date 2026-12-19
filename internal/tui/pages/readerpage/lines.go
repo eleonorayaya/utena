@@ -338,6 +338,14 @@ func (p *Page) replying(c api.Comment) bool {
 	return p.edit != nil && p.edit.reply && p.edit.number == c.Number
 }
 
+// rangeLabel names lines from..to: "line 8" or "lines 8-9".
+func rangeLabel(from, to int) string {
+	if from >= to {
+		return "line " + strconv.Itoa(from)
+	}
+	return "lines " + strconv.Itoa(from) + "-" + strconv.Itoa(to)
+}
+
 // editLine is the line the editor is drawn under: the last line of the comment it holds, or 0 when it takes the
 // place of an outdated draft, which has no line.
 func (p *Page) editLine(n int) int {
@@ -428,10 +436,12 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		if p.cur <= len(src) {
 			lo, hi := p.selection()
 			p.edit = &editor{m: p.newEditor(""), from: lo, to: hi}
+			p.edit.m.SetLabel(rangeLabel(lo, hi))
 		}
 	case key.Matches(msg, p.keys.Reply):
 		if c, ok := p.threadAtCursor(len(src)); ok {
 			p.edit = &editor{m: p.newEditor(""), number: c.Number, reply: true}
+			p.edit.m.SetLabel("reply")
 		}
 	case key.Matches(msg, p.keys.Resolve):
 		if c, ok := p.threadAtCursor(len(src)); ok && !p.cmts.InFlight(p.ref()) {
@@ -450,6 +460,11 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 	case key.Matches(msg, p.keys.Edit):
 		if c, ok := p.draftAtCursor(len(src)); ok {
 			p.edit = &editor{m: p.newEditor(c.Body), number: c.Number}
+			if from, to, placed := c.LinesIn(p.version); placed {
+				p.edit.m.SetLabel(rangeLabel(from, to))
+			} else {
+				p.edit.m.SetLabel("outdated")
+			}
 		}
 	case key.Matches(msg, p.keys.Delete):
 		if c, ok := p.draftAtCursor(len(src)); ok {
