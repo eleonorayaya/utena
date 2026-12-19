@@ -1,0 +1,44 @@
+package thread_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/components/thread"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+func text(rows []string) string { return ansi.Strip(strings.Join(rows, "\n")) }
+
+var sent = api.Comment{Number: 3, Author: "rev", Body: "why?", Sent: true, Replies: []api.CommentReply{{Author: "impl", Body: "so"}}}
+
+func TestTheReadersLookHasNoBarAndTagsItsStates(t *testing.T) {
+	th := tuitest.PlainTheme()
+	assert.Equal(t, "#3 rev\nwhy?\n↳ impl: so", text(thread.Lines(th, sent, 30, thread.Look{}, false, false)))
+	d := api.Comment{Number: 4, Author: "me", Body: "x", Outdated: true}
+	assert.Equal(t, "#4 me [draft, outdated]\nx", text(thread.Lines(th, d, 30, thread.Look{}, false, true)))
+	r := sent
+	r.Resolved = &api.CommentResolved{In: 2}
+	assert.Equal(t, "#3 rev [resolved in v2] why?", text(thread.Lines(th, r, 40, thread.Look{}, true, false)))
+}
+
+func TestTheBarLookMarksSentAndDraftAndQuotesAnOutdatedThread(t *testing.T) {
+	th := tuitest.PlainTheme()
+	look := thread.Look{Bar: true}
+	assert.Equal(t, "│ #3 rev\n│ why?\n│ ↳ impl: so", text(thread.Lines(th, sent, 30, look, false, false)))
+	d := api.Comment{Number: 4, Body: "x", Quote: "old"}
+	assert.Equal(t, "┆ draft · not sent · outdated\n┆ old\n┆ x", text(thread.Lines(th, d, 30, look, false, true)))
+	r := sent
+	r.Resolved = &api.CommentResolved{In: 2}
+	assert.Equal(t, "│ ✓ #3 rev resolved in v2 · why?", text(thread.Lines(th, r, 40, look, true, false)))
+}
+
+func TestTheRowsFitTheWidthIncludingTheBar(t *testing.T) {
+	for _, row := range thread.Lines(tuitest.PlainTheme(), sent, 8, thread.Look{Bar: true}, false, false) {
+		assert.LessOrEqual(t, ansi.StringWidth(row), 8)
+	}
+}

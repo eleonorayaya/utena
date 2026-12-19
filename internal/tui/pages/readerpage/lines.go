@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/inlinecomment"
+	"github.com/eleonorayaya/utena/internal/tui/components/thread"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/commentdlg"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -145,18 +146,6 @@ func (p *Page) source() ([]string, bool) {
 	return strings.Split(strings.TrimSuffix(string(e.Data), "\n"), "\n"), true
 }
 
-// place is the lines a thread covers in the version on the page; false when it has none there, which is
-// when it is outdated.
-func (p *Page) place(c api.Comment) (from, to int, ok bool) {
-	switch {
-	case c.Version == p.version:
-		return c.LineFrom, c.LineTo, true
-	case c.CurVersion == p.version && c.CurFrom != nil && c.CurTo != nil:
-		return *c.CurFrom, *c.CurTo, true
-	}
-	return 0, 0, false
-}
-
 // selection is the lines from the anchor to the cursor, or the cursor's line alone.
 func (p *Page) selection() (lo, hi int) {
 	if p.anchor == 0 {
@@ -170,7 +159,7 @@ func (p *Page) selection() (lo, hi int) {
 func (p *Page) loose(n int) []api.Comment {
 	var out []api.Comment
 	for _, c := range p.threads() {
-		if from, to, ok := p.place(c); !ok || from < 1 || to > n {
+		if from, to, ok := c.LinesIn(p.version); !ok || from < 1 || to > n {
 			out = append(out, c)
 		}
 	}
@@ -186,7 +175,7 @@ func (p *Page) threadAtCursor(n int) (api.Comment, bool) {
 		return api.Comment{}, false
 	}
 	for _, c := range p.threads() {
-		if from, to, ok := p.place(c); ok && c.Sent && from <= p.cur && p.cur <= to {
+		if from, to, ok := c.LinesIn(p.version); ok && c.Sent && from <= p.cur && p.cur <= to {
 			return c, true
 		}
 	}
@@ -202,7 +191,7 @@ func (p *Page) draftAtCursor(n int) (api.Comment, bool) {
 		return api.Comment{}, false
 	}
 	for _, c := range p.threads() {
-		if from, to, ok := p.place(c); ok && !c.Sent && from <= p.cur && p.cur <= to {
+		if from, to, ok := c.LinesIn(p.version); ok && !c.Sent && from <= p.cur && p.cur <= to {
 			return c, true
 		}
 	}
@@ -224,7 +213,7 @@ func (p *Page) linesView(src []string) string {
 	at := map[int][]string{}
 	loose := p.loose(len(src))
 	for _, c := range p.threads() {
-		from, to, ok := p.place(c)
+		from, to, ok := c.LinesIn(p.version)
 		if !ok || from < 1 || to > len(src) || p.editing(c) {
 			continue
 		}
@@ -322,7 +311,7 @@ func (p *Page) editLine(n int) int {
 	}
 	for _, c := range p.threads() {
 		if c.Number == p.edit.number {
-			if from, to, ok := p.place(c); ok && from >= 1 && to <= n {
+			if from, to, ok := c.LinesIn(p.version); ok && from >= 1 && to <= n {
 				return to
 			}
 		}
@@ -361,38 +350,7 @@ func beside(left, right []string, leftW int) []string {
 
 // thread is the lines of one thread: who wrote it and what state it is in, the text, and the replies.
 func (p *Page) thread(c api.Comment, w int) []string {
-	t := p.theme
-	head := "#" + strconv.Itoa(c.Number) + " " + c.Author
-	if c.Resolved != nil && c.Sent && !p.unfolded[c.Number] {
-		fold := head + " [resolved in v" + strconv.Itoa(c.Resolved.In) + "] " + firstLine(c.Body)
-		return []string{t.Fg(theme.RoleTextMuted).Render(ansi.Truncate(fold, w, "…"))}
-	}
-	var tags []string
-	if !c.Sent {
-		tags = append(tags, "draft")
-	}
-	if c.Outdated {
-		tags = append(tags, "outdated")
-	}
-	if c.Resolved != nil {
-		tags = append(tags, "resolved")
-	}
-	if len(tags) > 0 {
-		head += " [" + strings.Join(tags, ", ") + "]"
-	}
-	role := theme.RoleMark
-	if !c.Sent {
-		role = theme.RoleSentBack
-	}
-	out := strings.Split(ansi.Wrap(head, w, ""), "\n")
-	for i := range out {
-		out[i] = t.Fg(role).Render(out[i])
-	}
-	out = slices.Concat(out, strings.Split(ansi.Wrap(c.Body, w, ""), "\n"))
-	for _, r := range c.Replies {
-		out = slices.Concat(out, strings.Split(ansi.Wrap("↳ "+r.Author+": "+r.Body, w, ""), "\n"))
-	}
-	return out
+	return thread.Lines(p.theme, c, w, thread.Look{}, c.Resolved != nil && c.Sent && !p.unfolded[c.Number], c.Outdated)
 }
 
 // lineKey is a key press while the lines are numbered: it moves the cursor and the range, and opens the dialogs of
@@ -457,7 +415,7 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		}
 	case key.Matches(msg, p.keys.Delete):
 		if c, ok := p.draftAtCursor(len(src)); ok {
-			from, to, placed := p.place(c)
+			from, to, placed := c.LinesIn(p.version)
 			if !placed {
 				from, to = c.LineFrom, c.LineTo
 			}

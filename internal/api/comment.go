@@ -28,6 +28,18 @@ type Comment struct {
 	Replies    []CommentReply   `json:"replies"`
 }
 
+// LinesIn is the lines the comment covers in version v of its artifact; false when it has none there, which is when
+// it is outdated there.
+func (c Comment) LinesIn(v int) (from, to int, ok bool) {
+	switch {
+	case c.Version == v:
+		return c.LineFrom, c.LineTo, true
+	case c.CurVersion == v && c.CurFrom != nil && c.CurTo != nil:
+		return *c.CurFrom, *c.CurTo, true
+	}
+	return 0, 0, false
+}
+
 type CommentResolved struct {
 	By string    `json:"by"`
 	In int       `json:"in"`
