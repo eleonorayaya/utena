@@ -132,6 +132,9 @@ func (p *Page) loadThreads(e entry) []drow {
 func (p *Page) under(at, side, sides int) []drow {
 	var out []drow
 	for _, c := range p.byAt[at] {
+		if p.edit != nil && p.edit.number == c.Number {
+			continue // its editor is drawn in its place
+		}
 		if sides == 0 {
 			for _, l := range p.threadLines(c, p.width-p.gutterWidth()-2, false) {
 				out = append(out, drow{raw: strings.Repeat(" ", 1+p.gutterWidth()) + l})

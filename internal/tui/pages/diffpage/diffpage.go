@@ -50,6 +50,10 @@ type Page struct {
 	heads   []int    // the row of laid each hunk's header starts at
 	cur     int      // the cursor: an index in lines
 	side    int      // the side of the side-by-side rows the cursor is on: 0 old on the left, 1 new on the right
+	ats     []int    // the artifact line of each line in lines
+	mark    int      // the line the selection of v started at, an index in lines, or -1
+	edit    *editor  // the inline comment editor, when open
+	editEnd int      // the row of laid its box ends at, or -1
 	bracket rune     // "[" or "]" typed and waiting for its f or c, else 0
 	parent  string   // the goal of the item, when the page was opened from its task
 
@@ -67,7 +71,7 @@ const (
 
 // New is the page of the diff of the item with this ID; it reads d and draws with t.
 func New(id string, d *diff.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New(), side: 1, tree: filetree.New()}
+	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New(), side: 1, mark: -1, editEnd: -1, tree: filetree.New()}
 }
 
 // WithParent gives the page the goal of its item, which u and g p open.
@@ -98,6 +102,12 @@ func (p *Page) Keys() keymap.KeyMap {
 		k = append(k, p.keys.Left, p.keys.Right)
 	}
 	k = append(k, p.keys.Tree, p.keys.Back)
+	if p.cmts != nil {
+		k = append([]key.Binding{p.keys.Comment, p.keys.Mark}, k...)
+	}
+	if p.edit != nil {
+		k = p.edit.m.Keys()
+	}
 	if p.treeKeys {
 		k = append(append(p.tree.Keys(), p.keys.Open), p.keys.Tree, p.keys.Back)
 	}
@@ -142,6 +152,9 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		return p, nil
 	case tea.KeyPressMsg:
+		if p.edit != nil {
+			return p.editKey(msg)
+		}
 		if b := p.bracket; b != 0 {
 			p.bracket = 0
 			if p.chord(b, msg.String()) {
@@ -155,7 +168,12 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		if p.treeKeys {
 			return p.treeKey(msg)
 		}
+		if cmd, ok := p.commentKey(msg); ok {
+			return p, cmd
+		}
 		switch {
+		case key.Matches(msg, p.keys.Back) && p.mark >= 0:
+			p.mark = -1
 		case key.Matches(msg, p.keys.Tree):
 			p.toggleTree()
 		case key.Matches(msg, p.keys.Open) && p.treeShown() && p.pane():
@@ -293,7 +311,7 @@ func (p *Page) switchSide(s int) {
 		return
 	}
 	at := p.lines[p.cur]
-	p.side = s
+	p.side, p.mark = s, -1
 	p.laid = p.rows()
 	p.drawn = make([]string, len(p.laid))
 	p.cur = 0
@@ -363,6 +381,7 @@ func (p *Page) fill() {
 		p.width = p.total - treeWidth - 1
 	}
 	p.treeKeys = p.treeShown() && (p.treeKeys || !p.pane())
+	p.mark = -1
 	p.laid = p.rows()
 	p.drawn = make([]string, len(p.laid))
 	p.cur = 0
@@ -507,7 +526,7 @@ type drow struct {
 // rows lays the hunks of the selected file out as the rows of the viewport and notes the row each hunk starts at.
 // A separator (the unchanged lines before a hunk and its function context), a line and its wrapped rest are cut into rows at the width, so nothing is lost off the right edge.
 func (p *Page) rows() []drow {
-	p.lines, p.hunks, p.heads = nil, nil, nil
+	p.lines, p.hunks, p.heads, p.ats, p.editEnd = nil, nil, nil, nil, -1
 	files := p.files()
 	if p.sel >= len(files) {
 		return nil
@@ -536,7 +555,7 @@ func (p *Page) rows() []drow {
 	for i, h := range f.Hunks {
 		out = append(out, open(i, len(out))...)
 		for _, l := range h.Lines {
-			p.lines = append(p.lines, len(out))
+			p.lines, p.ats = append(p.lines, len(out)), append(p.ats, l.At)
 			sign := sign(l.Kind)
 			gutter := fmt.Sprintf("%4s %4s ", num(l.Old), num(l.New))
 			if p.phone() {
@@ -552,7 +571,7 @@ func (p *Page) rows() []drow {
 				out = append(out, drow{kind: l.Kind, gutter: g, sign: sg, text: r, line: text, off: off})
 				off += utf8.RuneCountInString(r)
 			}
-			out = append(out, p.under(l.At, 0, 0)...)
+			out = p.withEditor(append(out, p.under(l.At, 0, 0)...), l.At, 0, 0)
 		}
 		shut()
 	}
@@ -650,7 +669,7 @@ func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shu
 			continue
 		}
 		if !([2]Cell{r.Left, r.Right}[p.side]).Blank() {
-			p.lines = append(p.lines, len(out))
+			p.lines, p.ats = append(p.lines, len(out)), append(p.ats, [2]Cell{r.Left, r.Right}[p.side].At)
 		}
 		for n := range r.Height {
 			l, rt := sideRow(r.Left, n), sideRow(r.Right, n)
@@ -658,9 +677,9 @@ func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shu
 			out = append(out, l)
 		}
 		if r.Left.Kind == diff.Del {
-			out = append(out, p.under(r.Left.At, 0, 1)...)
+			out = p.withEditor(append(out, p.under(r.Left.At, 0, 1)...), r.Left.At, 0, 1)
 		}
-		out = append(out, p.under(r.Right.At, 1, 1)...)
+		out = p.withEditor(append(out, p.under(r.Right.At, 1, 1)...), r.Right.At, 1, 1)
 	}
 	shut()
 	return out
@@ -764,6 +783,15 @@ func (p *Page) layout() {
 	}
 	shown := slices.Clone(p.drawn)
 	shown[row] = p.draw(p.laid[row], true)
+	if p.mark >= 0 && p.mark < len(p.lines) {
+		lo, hi := p.selection()
+		for _, r := range p.lines[lo : hi+1] {
+			shown[r] = p.draw(p.laid[r], true)
+		}
+	}
+	if p.edit != nil && p.editEnd > end {
+		end = p.editEnd
+	}
 	from := row
 	if i, ok := slices.BinarySearch(p.hunks, p.cur); ok {
 		from = p.heads[i]

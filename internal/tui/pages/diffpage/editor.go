@@ -1,0 +1,144 @@
+package diffpage
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/inlinecomment"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/commentdlg"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
+
+// editor is the inline editor of a comment: a new draft on the artifact lines from..to, or a change to draft number.
+// It is drawn under the artifact line at, on the side it was opened on.
+type editor struct {
+	m        *inlinecomment.Model
+	from, to int
+	at       int
+	side     int
+	number   int
+	ref      comments.Ref
+}
+
+// selection is the range of lines the cursor and the mark span, as indexes in lines.
+func (p *Page) selection() (int, int) {
+	if p.mark < 0 || p.mark >= len(p.lines) {
+		return p.cur, p.cur
+	}
+	return min(p.mark, p.cur), max(p.mark, p.cur)
+}
+
+// draftAtCursor is the last draft sitting under the cursor's line.
+func (p *Page) draftAtCursor() (api.Comment, bool) {
+	if p.cur >= len(p.ats) {
+		return api.Comment{}, false
+	}
+	var got api.Comment
+	var ok bool
+	for _, c := range p.byAt[p.ats[p.cur]] {
+		if !c.Sent {
+			got, ok = c, true
+		}
+	}
+	return got, ok
+}
+
+// commentKey runs c, v, e and d on the cursor's line; it reports whether the key was one of them.
+func (p *Page) commentKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	files := p.files()
+	if p.cmts == nil || p.sel >= len(files) || len(p.lines) == 0 {
+		return nil, false
+	}
+	ref := p.ref(files[p.sel].repo)
+	switch {
+	case key.Matches(msg, p.keys.Mark):
+		if p.mark >= 0 {
+			p.mark = -1
+		} else {
+			p.mark = p.cur
+		}
+	case key.Matches(msg, p.keys.Comment):
+		lo, hi := p.selection()
+		p.edit = &editor{m: inlinecomment.New(p.theme, 4, ""), from: p.ats[lo], to: p.ats[hi], at: p.ats[hi], side: p.side, ref: ref}
+		p.edit.from, p.edit.to = min(p.ats[lo], p.ats[hi]), max(p.ats[lo], p.ats[hi])
+		p.mark = -1
+		p.relay()
+	case key.Matches(msg, p.keys.Edit):
+		if c, ok := p.draftAtCursor(); ok {
+			p.edit = &editor{m: inlinecomment.New(p.theme, 4, c.Body), at: p.ats[p.cur], side: p.side, number: c.Number, ref: ref}
+			p.relay()
+		}
+	case key.Matches(msg, p.keys.Delete):
+		if c, ok := p.draftAtCursor(); ok {
+			from, to, placed := c.LinesIn(ref.Version)
+			if !placed {
+				from, to = c.LineFrom, c.LineTo
+			}
+			o := commentdlg.Delete(ref, c, from, to)
+			return func() tea.Msg { return common.ShowMsg{Overlay: o} }, true
+		}
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// editKey gives a key to the editor, and ends it when the comment is saved or cancelled; a saved one goes to the
+// store as an add or an edit.
+func (p *Page) editKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
+	e := p.edit
+	cmd := e.m.Update(msg)
+	if e.m.State() == inlinecomment.Editing {
+		p.relay()
+		return p, cmd
+	}
+	p.edit = nil
+	p.relay()
+	if e.m.State() == inlinecomment.Cancelled {
+		return p, nil
+	}
+	body := e.m.Body()
+	if e.number == 0 {
+		return p, func() tea.Msg { return comments.AddMsg{Ref: e.ref, From: e.from, To: e.to, Body: body} }
+	}
+	return p, func() tea.Msg { return comments.EditMsg{Ref: e.ref, Number: e.number, Body: body} }
+}
+
+// withEditor appends the editor's rows to out when it sits under artifact line at on this side: in unified (sides 0)
+// at the width of the page, in side by side (sides 1) in the half of its side, the other half blank.
+func (p *Page) withEditor(out []drow, at, side, sides int) []drow {
+	e := p.edit
+	if e == nil || e.at != at || (sides == 1 && e.side != side) {
+		return out
+	}
+	if sides == 0 {
+		pad := strings.Repeat(" ", 1+p.gutterWidth())
+		e.m.SetWidth(p.width - len(pad) - 1)
+		for _, l := range e.m.Lines() {
+			out = append(out, drow{raw: pad + l})
+		}
+	} else {
+		w := p.sideWidth()
+		bar := p.theme.Fg(theme.RoleTextFaint).Render("│")
+		blank := strings.Repeat(" ", w)
+		e.m.SetWidth(w - numWidth - 3)
+		for _, l := range e.m.Lines() {
+			l = strings.Repeat(" ", 1+numWidth+1) + l
+			l += strings.Repeat(" ", max(w-ansi.StringWidth(l), 0))
+			if side == 0 {
+				out = append(out, drow{raw: l + bar + blank})
+			} else {
+				out = append(out, drow{raw: blank + bar + l})
+			}
+		}
+	}
+	p.editEnd = len(out) - 1
+	return out
+}
