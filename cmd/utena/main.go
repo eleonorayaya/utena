@@ -133,29 +133,29 @@ func main() {
 	utena := newUtenaClient(osEnvironment(nil))
 	ctx, stop := newContext(context.Background())
 	svc := workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localHome())
-	svc.Caller = callerPrincipal(osEnvironment(nil))
+	// A bad identity in the environment is reported by the commands that need it (agent new, agent send).
+	svc.Caller, _ = callerPrincipal(osEnvironment(nil), api.OSUsername())
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: svc, rex: client, utena: utena})
 	stop()
 	os.Exit(code)
 }
 
-// callerPrincipal is who the session is: WS.NAME in an agent's pane, person:NAME for a person, or ""
-// when neither is known.
-func callerPrincipal(env environment) string {
-	ws, agent := env.lookupValue(envWorkspace), env.lookupValue(envAgent)
+// callerPrincipal is who the session is: WS.NAME in an agent's pane, person:USER for a person
+// (USER is the name of the OS user, empty when unknown), or "" when that is unknown too.
+func callerPrincipal(env environment, user string) (string, error) {
+	who, err := sessionCaller(env)
 	switch {
-	case ws != "" && agent != "":
-		return ws + "." + agent
-	case ws != "" || agent != "":
-		return ""
+	case err != nil:
+		return "", err
+	case who.ws != "":
+		return who.ws + "." + who.agent, nil
+	case user != "":
+		return "person:" + user, nil
 	}
-	if name := api.OSUsername(); name != "" {
-		return "person:" + name
-	}
-	return ""
+	return "", nil
 }
 
-// rexBinary is the rex utena runs: UTENA_REX when set (a launch script sets it to
+// rexBinary is the rex is the rex utena runs: UTENA_REX when set (a launch script sets it to
 // the real rex for an agent whose PATH has a refusing stub), else rex from PATH.
 func rexBinary(lookup func(string) (string, bool)) string {
 	if path, ok := lookup("UTENA_REX"); ok && path != "" {

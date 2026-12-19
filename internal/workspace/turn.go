@@ -14,7 +14,7 @@ import (
 const (
 	// registerScript writes the parent ($3, when not empty) and takes or refreshes the lease ($4, when not empty).
 	registerScript = `d="$HOME/utena/workspaces/$1/.utena/turn/$2" && mkdir -p "$d" || exit 1
-if [ -n "$3" ]; then printf '%s\n' "$3" > "$d/parent.tmp" && mv "$d/parent.tmp" "$d/parent" || exit 1; fi
+if [ -n "$3" ]; then printf '%s\n' "$3" > "$d/parent.$$" && mv "$d/parent.$$" "$d/parent" || exit 1; fi
 if [ -n "$4" ]; then : > "$d/lease.$4" || exit 1; fi`
 	// endScript marks the turn done when $4 is "done", then removes the lease $3: in that order, so a
 	// watcher that finds no lease finds the mark too.
@@ -35,14 +35,14 @@ type lease struct {
 // runs before the text is typed, so a turn that ends at once still finds the lease. A call that
 // neither waits nor knows its caller has nothing to write.
 func (s *Service) register(ctx context.Context, target rex.Target, ws, name string, wait bool) (*lease, error) {
+	if s.Caller == "" && !wait {
+		return nil, nil
+	}
 	var l *lease
 	id := ""
 	if wait {
 		l = &lease{target: target, ws: ws, name: name, id: s.suffix()}
 		id = l.id
-	}
-	if s.Caller == "" && !wait {
-		return nil, nil
 	}
 	if err := s.client.RunScript(ctx, target, registerScript, []string{ws, name, s.Caller, id}); err != nil {
 		return nil, classifyStep("turn", fmt.Errorf("record the caller of %s: %w", name, err))
