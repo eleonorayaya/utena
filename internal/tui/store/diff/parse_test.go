@@ -137,6 +137,12 @@ func TestLineNumbersOfTheTextRunAcrossFiles(t *testing.T) {
 	assert.Equal(t, 10, files[1].Hunks[0].Lines[1].At)
 }
 
+func TestBefore_CountsTheUnchangedLinesAboveAHunk(t *testing.T) {
+	for header, want := range map[string]int{"@@ -5 +5 @@": 4, "@@ -1,3 +1,4 @@": 0, "@@ -3,0 +4,2 @@": 3, "garbage": 0} {
+		assert.Equal(t, want, diff.Before(diff.Hunk{Header: header}), header)
+	}
+}
+
 func TestGap_CountsTheUnchangedLinesBetweenTwoHunks(t *testing.T) {
 	h := func(s string) diff.Hunk { return diff.Hunk{Header: s} }
 	assert.Equal(t, 36, diff.Gap(h("@@ -1,4 +1,4 @@"), h("@@ -41,3 +41,3 @@")))
