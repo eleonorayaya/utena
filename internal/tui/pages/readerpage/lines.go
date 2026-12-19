@@ -407,6 +407,9 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 	if p.edit != nil {
 		return p.editKey(msg)
 	}
+	if p.phone() && p.back(msg) {
+		return p, func() tea.Msg { return common.PopMsg{} }
+	}
 	var open common.Overlay
 	switch {
 	case key.Matches(msg, p.keys.Back):
@@ -422,7 +425,7 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		}
 	case key.Matches(msg, p.keys.Up):
 		p.cur = max(p.cur-1, 1)
-	case key.Matches(msg, p.keys.Mark):
+	case key.Matches(msg, p.keys.Mark) && !p.phone():
 		if p.cur <= len(src) {
 			p.anchor = p.cur
 		}
