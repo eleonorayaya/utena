@@ -15,7 +15,7 @@ func defaultKeys() keys {
 		Open:   keymap.Bind("enter", "open", "enter"),
 		Expand: keymap.Bind("enter", "expand", "enter"),
 		Fold:   keymap.Bind("enter", "fold", "enter"),
-		Back:   keymap.Bind("esc", "back", "esc"),
+		Back:   keymap.Bind("esc", "back", "esc", "b"),
 		New:    keymap.Bind("t", "new task", "t"),
 		Edit:   keymap.Bind("e", "edit", "e"),
 		Done:   keymap.Bind("d", "mark goal done", "d"),
