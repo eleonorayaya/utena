@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -47,6 +48,7 @@ type Page struct {
 	form         *form.Model  // the send-back reason, while it is open
 	scroll       scroll.Model // the whole page, so the frame never cuts it
 	selAt, selTo int          // the lines of the selected row, or of the open form
+	notesOpen    bool         // every note of the activity in full, not clamped
 }
 
 // New is the page of the task with this ID; it reads w and a, hands c to the readers it opens and d to the diff, and draws with t.
@@ -94,6 +96,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	}
 	if p.next(false) != "" {
 		k = append([]key.Binding{p.keys.Unblocks}, k...)
+	}
+	if p.notesOpen || p.longNotes() {
+		k = append([]key.Binding{p.keys.Notes}, k...)
 	}
 	if p.rows() > 0 {
 		k = append([]key.Binding{p.keys.Open, p.keys.Down, p.keys.Up}, k...)
@@ -167,6 +172,8 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 			} else if p.hasDiff() && p.sel == len(a) {
 				return p.openDiff
 			}
+		case key.Matches(msg, p.keys.Notes):
+			p.notesOpen = !p.notesOpen
 		case key.Matches(msg, p.keys.Goal):
 			if g := p.ParentID(); g != "" {
 				return common.OpenGoal(g)
@@ -238,7 +245,7 @@ func (p *Page) next(blocker bool) string {
 
 // moveTo shows another task of the goal in this page, from its top, and asks for its attachments.
 func (p *Page) moveTo(id string) tea.Cmd {
-	p.id, p.sel, p.form, p.scroll = id, 0, nil, scroll.New()
+	p.id, p.sel, p.form, p.scroll, p.notesOpen = id, 0, nil, scroll.New(), false
 	p.scroll.Update(tea.WindowSizeMsg{Width: p.width, Height: p.height})
 	return p.Init()
 }
@@ -389,27 +396,122 @@ func (p *Page) body() string {
 		}
 	}
 	// The completion note shows once: in the approval block while it waits for me, else in its own section.
-	// Every other note is activity, each set apart by a blank line.
-	notes := api.NoteLines(task.Notes)
+	// Every other note is activity.
 	var completion string
-	if done := work.DoneReason(task); done != "" {
-		notes = slices.Delete(notes, slices.Index(notes, done), slices.Index(notes, done)+1)
-		if !awaiting {
-			completion = strings.Join(append([]string{done}, task.Links...), "\n")
-		}
+	if done := work.DoneReason(task); done != "" && !awaiting {
+		completion = strings.Join(append([]string{done}, task.Links...), "\n")
 	}
 	for _, s := range []struct{ name, text string }{
 		{"Description", task.Description},
 		{"Acceptance criteria", acceptance},
 		{"Completion note", completion},
-		{"Activity", strings.Join(notes, "\n\n")},
+		{"Activity", p.activity(task)},
 		{"Blocked by", strings.Join(blocking, "\n")},
 	} {
 		if s.text != "" {
-			out = append(out, "", muted.Render(s.name), ansi.Wrap(s.text, p.width, ""))
+			if s.name != "Activity" { // the activity is wrapped line by line already
+				s.text = ansi.Wrap(s.text, p.width, "")
+			}
+			out = append(out, "", muted.Render(s.name), s.text)
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// noteLines is how many lines of a note the activity shows until the notes are opened.
+const noteLines = 3
+
+// note is one note of the item: its number as work show gives it, and its text.
+type note struct {
+	n    int
+	text string
+}
+
+// notes are the item's notes in order but the completion note, which has its own place; each keeps its number.
+func notes(task api.WorkItem) []note {
+	lines := api.NoteLines(task.Notes)
+	skip := -1
+	if done := work.DoneReason(task); done != "" {
+		skip = slices.Index(lines, done)
+		for i := skip + 1; i < len(lines); i++ {
+			if lines[i] == done {
+				skip = i
+			}
+		}
+	}
+	var out []note
+	for i, l := range lines {
+		if i != skip {
+			out = append(out, note{i + 1, l})
+		}
+	}
+	return out
+}
+
+// longNotes reports whether a note is longer than the activity shows until it is opened.
+func (p *Page) longNotes() bool {
+	task, ok := p.task()
+	if !ok {
+		return false
+	}
+	for _, n := range notes(task) {
+		if len(strings.Split(ansi.Wrap(n.text, max(p.width-len(fmt.Sprintf("%d. ", n.n)), 1), ""), "\n")) > noteLines {
+			return true
+		}
+	}
+	return false
+}
+
+// task is the page's task, when the store has it.
+func (p *Page) task() (api.WorkItem, bool) {
+	i := slices.IndexFunc(p.work.Items(), func(it api.WorkItem) bool { return it.ID == p.id })
+	if i < 0 {
+		return api.WorkItem{}, false
+	}
+	return p.work.Items()[i], true
+}
+
+// activity is one entry per line, wrapped under its own start: the creation and the close with the day and time the
+// item has for them, and every note between them with its number (a note carries no date). A note is clamped to
+// noteLines lines until the notes are opened.
+func (p *Page) activity(task api.WorkItem) string {
+	var lines []string
+	add := func(prefix, text string, limit int) {
+		w := max(p.width-ansi.StringWidth(prefix), 1)
+		body := strings.Split(ansi.Wrap(text, w, ""), "\n")
+		if limit > 0 && len(body) > limit {
+			body = strings.Split(clamp(text, w, limit), "\n")
+		}
+		for i, l := range body {
+			if i > 0 {
+				prefix = strings.Repeat(" ", ansi.StringWidth(prefix))
+			}
+			lines = append(lines, prefix+l)
+		}
+	}
+	stamp := func(t *time.Time) string { return t.Local().Format("Jan 2 15:04") + " " }
+	if task.CreatedAt != nil {
+		text := "Created"
+		if task.Creator != "" {
+			text += " by " + task.Creator
+		}
+		add(stamp(task.CreatedAt), text, 0)
+	}
+	limit := noteLines
+	if p.notesOpen {
+		limit = 0
+	}
+	for _, n := range notes(task) {
+		add(fmt.Sprintf("%d. ", n.n), n.text, limit)
+	}
+	if task.Status == "closed" && task.ClosedAt != nil {
+		text := "Closed"
+		if task.CloseReason != "" {
+			text += ": " + task.CloseReason
+		}
+		add(stamp(task.ClosedAt), text, 0)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // goalDescriptionLines is how many lines of the goal's description the page shows.
@@ -518,7 +620,7 @@ func (p *Page) approval(task api.WorkItem) string {
 	muted := t.Fg(theme.RoleTextMuted)
 	out := []string{needsyou.Mark(t) + " " + t.Bold(theme.RoleTextStrong).Render("Waiting for your approval")}
 	if r := work.DoneReason(task); r != "" {
-		out = append(out, ansi.Wrap(r, p.width, ""))
+		out = append(out, "", muted.Render("Completion note"), ansi.Wrap(r, p.width, ""))
 	}
 	for _, l := range task.Links {
 		out = append(out, t.Fg(theme.RoleLink).Render(layout.Fit(l, p.width)))
