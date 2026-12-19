@@ -141,6 +141,17 @@ func TestEscEndsTheRangeThenTheModeThenLeavesThePage(t *testing.T) {
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, r.sent)
 }
 
+func TestUTypedInTheEditorDoesNotOpenTheGoal(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	page, ok := r.page.(*readerpage.Page)
+	require.True(t, ok)
+	r.page = page.WithParent("g1")
+	r.keys(tuitest.Key('v'), tuitest.Key('c'))
+	r.keys(typed("u")...)
+	assert.NotContains(t, r.sent, common.OpenMsg{Route: "goal", ID: "g1"})
+	assert.Contains(t, r.text(), "u")
+}
+
 func TestCOpensTheEditorUnderTheLinesWithTheDocumentAroundIt(t *testing.T) {
 	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tea.WindowSizeMsg{Width: 40, Height: 30})
@@ -354,6 +365,89 @@ func TestAResolvedThreadFoldsToOneLineAndAnOpenOneShowsTheReply(t *testing.T) {
 	assert.Contains(t, got, "↳ bo: fixed in v2")
 }
 
+func TestRRepliesToTheThreadUnderTheCursorAndTheReplyShows(t *testing.T) {
+	r, _, fc := openWith(t, 50, []api.Comment{thread(1, 2, 2, "why this")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 50, Height: 20})
+	r.keys(tuitest.Key('v'), tuitest.Key('r'))
+	assert.Empty(t, r.sent, "no thread on line 1")
+	assert.NotContains(t, strings.Join(fc.Calls(), " "), "reply")
+	r.keys(tuitest.Key('j'), tuitest.Key('r'))
+	assert.Contains(t, r.text(), "why this", "the thread stays while the reply is written")
+	r.keys(append(typed("fixed"), enter())...)
+	assert.Contains(t, fc.Calls(), "reply t1 1 fixed")
+	assert.Equal(t, "list t1 a.txt 1", fc.Calls()[len(fc.Calls())-1], "the version is read again")
+	assert.Contains(t, r.text(), "↳ you: fixed")
+}
+
+func TestAnEmptyOrCancelledReplyIsNotSent(t *testing.T) {
+	r, _, fc := openWith(t, 50, []api.Comment{thread(1, 1, 1, "why this")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.keys(tuitest.Key('v'), tuitest.Key('r'), enter())
+	r.keys(tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.NotContains(t, strings.Join(fc.Calls(), " "), "reply")
+	assert.Contains(t, r.text(), "▌1  alpha", "esc left the editor and kept the line mode")
+}
+
+func TestRRepliesToAnOutdatedThreadToo(t *testing.T) {
+	gone := thread(6, 2, 2, "sent")
+	gone.CurVersion, gone.CurFrom, gone.CurTo, gone.Outdated, gone.Quote = 2, nil, nil, true, "beta"
+	r, _, fc := openWith(t, 50, []api.Comment{gone}, "a.txt",
+		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
+	r.send(tea.WindowSizeMsg{Width: 50, Height: 20})
+	r.keys(tuitest.Key('v'))
+	for range 4 {
+		r.send(tuitest.Key('j'))
+	}
+	r.keys(tuitest.Key('r'))
+	r.keys(append(typed("ok"), enter())...)
+	assert.Contains(t, fc.Calls(), "reply t1 6 ok")
+}
+
+func TestXResolvesTheThreadUnderTheCursorAndItFolds(t *testing.T) {
+	r, _, fc := openWith(t, 50, []api.Comment{thread(1, 2, 2, "why this")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 50, Height: 20})
+	r.keys(tuitest.Key('v'), tuitest.Key('x'))
+	assert.NotContains(t, strings.Join(fc.Calls(), " "), "resolve", "no thread on line 1")
+	r.keys(tuitest.Key('j'), tuitest.Key('x'))
+	assert.Contains(t, fc.Calls(), "resolve t1 1")
+	assert.Contains(t, r.text(), "#1 ann [resolved in v1] why this")
+	assert.Contains(t, r.text(), "1 of 1 comments resolved")
+}
+
+func TestXOnAThreadResolvedMeanwhileAsksTheServerAndTheConflictIsLeftToTheFrame(t *testing.T) {
+	done := thread(1, 2, 2, "why this")
+	done.Resolved = &api.CommentResolved{By: "bo", In: 1}
+	r, _, fc := openWith(t, 50, []api.Comment{done}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('x'))
+	assert.Contains(t, fc.Calls(), "resolve t1 1", "the server decides")
+	assert.NotContains(t, r.text(), "saving", "a refused call is not in flight any more")
+}
+
+func TestOUnfoldsAResolvedThreadAndFoldsItAgain(t *testing.T) {
+	done := thread(2, 2, 2, "settled\nsecond line of it")
+	done.Resolved = &api.CommentResolved{By: "ann", In: 1}
+	done.Replies = []api.CommentReply{{Number: 9, Author: "bo", Body: "the reply"}}
+	r, _, _ := openWith(t, 60, []api.Comment{done}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.WindowSizeMsg{Width: 60, Height: 20})
+	r.keys(tuitest.Key('v'), tuitest.Key('o'))
+	assert.NotContains(t, r.text(), "second line of it", "no thread on line 1")
+	r.keys(tuitest.Key('j'), tuitest.Key('o'))
+	got := r.text()
+	assert.Contains(t, got, "second line of it")
+	assert.Contains(t, got, "↳ bo: the reply")
+	assert.NotContains(t, got, "resolved in v1")
+	r.keys(tuitest.Key('o'))
+	assert.NotContains(t, r.text(), "second line of it")
+}
+
+func TestRepliesCanBeWrittenOnAResolvedThreadToo(t *testing.T) {
+	done := thread(2, 2, 2, "settled")
+	done.Resolved = &api.CommentResolved{By: "ann", In: 1}
+	r, _, fc := openWith(t, 60, []api.Comment{done}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('r'))
+	r.keys(append(typed("late"), enter())...)
+	assert.Contains(t, fc.Calls(), "reply t1 2 late")
+}
+
 func TestLinesThatChangedSinceThePreviousVersionAreMarked(t *testing.T) {
 	r, _, _ := openWith(t, 40, nil, "a.txt",
 		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta\nomega"})
@@ -438,4 +532,46 @@ func TestRCanSendTheItemBackWithAReason(t *testing.T) {
 	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "send", "send back needs a reason")
 	r.answer(o, append(typed("redo"), ctrlS())...)
 	assert.Contains(t, fc.Calls(), "send t1 true redo")
+}
+
+func openThread(n int) api.Comment { return thread(n, 2, 2, "look here") }
+
+func TestAVersionWithAnOpenThreadOpensInLineMode(t *testing.T) {
+	r, _, _ := openWith(t, 40, []api.Comment{openThread(1)}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	got := r.text()
+	assert.Contains(t, got, "▌1  alpha")
+	assert.Contains(t, got, "look here")
+}
+
+func TestAVersionWithOnlyADraftOpensInLineMode(t *testing.T) {
+	r, _, _ := openWith(t, 40, []api.Comment{draft(1, 2, 2, "my draft")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	assert.Contains(t, r.text(), "▌1  alpha")
+}
+
+func TestAVersionWithNoOpenThreadOpensInReadingMode(t *testing.T) {
+	done := openThread(1)
+	done.Resolved = &api.CommentResolved{In: 1}
+	for _, threads := range [][]api.Comment{nil, {done}} {
+		r, _, _ := openWith(t, 40, threads, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+		got := r.text()
+		assert.NotContains(t, got, "▌1")
+		assert.NotContains(t, got, " 2  beta")
+		assert.Contains(t, got, "alpha")
+	}
+}
+
+func TestEachVersionDecidesItsOwnMode(t *testing.T) {
+	old := openThread(1)
+	r, _, _ := openWith(t, 40, []api.Comment{old}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: doc})
+	assert.NotContains(t, r.text(), "▌1", "v2 has no thread")
+	r.send(tuitest.Key('['))
+	assert.Contains(t, r.text(), "▌1  alpha")
+}
+
+func TestAnOpenThreadDoesNotTakeOverTheModeThePersonChose(t *testing.T) {
+	r, _, _ := openWith(t, 40, []api.Comment{openThread(1)}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tea.KeyPressMsg{Code: tea.KeyEscape})
+	require.NotContains(t, r.text(), "▌1")
+	r.send(comments.Listed{Ref: comments.Ref{Item: "t1", Name: "a.txt", Version: 1}, Comments: []api.Comment{openThread(1)}})
+	assert.NotContains(t, r.text(), "▌1")
 }

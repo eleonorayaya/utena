@@ -31,6 +31,7 @@ type Model struct {
 	values map[string]string
 	send   string // the wording of the send key, "send" when empty
 	close  string // the wording of the esc key, "cancel" when empty
+	height int    // the lines the form may fill; 0 when not known, and then its fields take what they want
 }
 
 // State is where a form is: still being edited, sent, or cancelled.
@@ -60,34 +61,87 @@ func (m *Model) WithLabels(send, cancel string) *Model {
 // the fields. Tab and shift+tab move the focus; the send key sends the values if every field accepts its own;
 // esc cancels. The command it returns carries the result, or is what the field wants run.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	cmd := m.update(msg)
+	m.layout()
+	return cmd
+}
+
+// layout shares the height among the fields that grow. Each keeps its floor; what is left after every field is
+// drawn at its floor goes to the focused one first, up to what its text takes, then to the others in order.
+func (m *Model) layout() {
+	if m.height == 0 {
+		return
+	}
+	for _, f := range m.fields {
+		_, floor := f.Rows()
+		f.SetRows(floor)
+	}
+	free := m.height - strings.Count(m.View(), "\n") - 1
+	order := append([]field.Field{m.fields[m.focus]}, m.fields[:m.focus]...)
+	order = append(order, m.fields[m.focus+1:]...)
+	for _, f := range order {
+		want, floor := f.Rows()
+		grant := max(min(want-floor, free), 0)
+		f.SetRows(floor + grant)
+		free -= grant
+	}
+}
+
+func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		m.height = msg.Height
 		for _, f := range m.fields {
 			f.SetWidth(msg.Width)
 		}
 		return nil
 	case tea.KeyPressMsg:
+		f := m.fields[m.focus]
 		switch {
-		case key.Matches(msg, cancel):
-			m.state = Closed
-			return func() tea.Msg { return Cancelled{m.tag} }
 		case key.Matches(msg, next):
-			m.move(1)
+			m.move(1, false)
 			return nil
 		case key.Matches(msg, prev):
-			m.move(-1)
+			m.move(-1, false)
 			return nil
 		case key.Matches(msg, m.sendKey()):
 			return m.submit()
+		case !f.Normal():
+			// In insert mode every other key, esc included, is the field's.
+		case key.Matches(msg, cancel):
+			m.state = Closed
+			return func() tea.Msg { return Cancelled{m.tag} }
+		case key.Matches(msg, down), key.Matches(msg, up):
+			m.move(btoi(key.Matches(msg, down))-btoi(key.Matches(msg, up)), true)
+			return nil
+		case !f.Multiline() && key.Matches(msg, lineDown):
+			m.move(1, true)
+			return nil
+		case !f.Multiline() && key.Matches(msg, lineUp):
+			m.move(-1, true)
+			return nil
 		}
 	}
 	return m.fields[m.focus].Update(msg)
 }
 
-func (m *Model) move(by int) {
-	m.fields[m.focus].Blur()
+// move focuses the field by places on. With carry the field takes the mode of the one left, so j and k keep
+// the person in normal mode; tab leaves each field in its own mode.
+func (m *Model) move(by int, carry bool) {
+	old := m.fields[m.focus]
+	old.Blur()
 	m.focus = (m.focus + by + len(m.fields)) % len(m.fields)
 	m.fields[m.focus].Focus()
+	if carry {
+		m.fields[m.focus].SetNormal(old.Normal())
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // submit checks every field so each shows its own reason, focuses the first that refuses, and sends the values
@@ -135,9 +189,13 @@ func (m *Model) View() string {
 }
 
 var (
-	cancel = keymap.Bind("esc", "cancel", "esc")
-	next   = keymap.Bind("tab", "next field", "tab")
-	prev   = keymap.Bind("shift+tab", "previous field", "shift+tab")
+	cancel   = keymap.Bind("esc", "cancel", "esc")
+	down     = keymap.Bind("ctrl+j", "next field", "ctrl+j")
+	up       = keymap.Bind("ctrl+k", "previous field", "ctrl+k")
+	lineDown = keymap.Bind("j", "next field", "j")
+	lineUp   = keymap.Bind("k", "previous field", "k")
+	next     = keymap.Bind("tab", "next field", "tab")
+	prev     = keymap.Bind("shift+tab", "previous field", "shift+tab")
 )
 
 // label is the form's own wording, or the generic one when it has none.
@@ -162,6 +220,10 @@ func (m *Model) Keys() keymap.KeyMap {
 	if len(m.fields) > 1 {
 		short = append(short, next)
 	}
-	short = append(short, keymap.Bind("esc", label(m.close, "cancel"), "esc"))
+	if m.fields[m.focus].Normal() {
+		short = append(short, keymap.Bind("esc", label(m.close, "cancel"), "esc"))
+	} else {
+		short = append(short, keymap.Bind("esc", "normal mode", "esc"))
+	}
 	return keymap.PageKeys{Short: short, Full: [][]key.Binding{short}}
 }

@@ -66,7 +66,7 @@ func approvalWorkItem(id, typ, status, assignee, creator string, labels ...strin
 
 func (w *fakeWorld) createLabels() []string {
 	var out []string
-	for _, c := range w.work.Shim.Calls() {
+	for _, c := range w.work.BD.Calls() {
 		if c.Args[4] == "create" {
 			for i, a := range c.Args {
 				if a == "-l" {
@@ -82,7 +82,7 @@ func TestWorkNew_TheApproverIsResolvedAndCheckedBeforeAnyCreate(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
 	w.agent("ws-a", "impl")
-	w.work.Shim.ReplyFor("create", "ut-9\n", "", 0)
+	w.work.BD.ReplyFor("create", "ut-9\n", "", 0)
 	ctx := context.Background()
 	for _, approver := range []string{"", "me", "none", "person:ann", "ws-a.impl"} {
 		_, err := w.c.NewWork(ctx, api.NewWorkRequest{Title: "G", Project: "alpha", Approver: approver})
@@ -109,7 +109,7 @@ func TestWorkDone_ARouteForEachVerbAndItsStateRules(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("children", "[]", "", 0)
 
 	shim.ReplyFor("show", items(approvalWorkItem("ut-1.1", "task", "in_progress", "owner", "owner", "utena:approver:none")), "", 0)
@@ -133,7 +133,7 @@ func TestWorkList_TheFiltersResolveMeAndAreChecked(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("list", items(approvalWorkItem("ut-1.1", "task", "in_progress", "owner", "owner", "utena:approver:owner", "utena:done"), approvalWorkItem("ut-1.2", "task", "in_progress", "owner", "ws-a.impl")), "", 0)
 
 	got, err := w.c.ListWork(ctx, api.WorkQuery{Assignee: "me", Approver: "me", Done: true})
@@ -160,7 +160,7 @@ func TestWorkAssign_AGoalGivenToAnAgentGetsThatAgentAsHolderAndReleaseClearsIt(t
 	w := newFakeWorld(t)
 	w.agent("ws-a", "impl")
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", items(workItem("ut-7", "epic", "ws-a.impl", "project:alpha")), "", 0)
 	shim.ReplyFor("list", "[]", "", 0)
 
@@ -185,7 +185,7 @@ func TestWorkDone_AGoalGivenToAnAgentIsClosedByThatAgent(t *testing.T) {
 	w := newFakeWorld(t)
 	w.agent("ws-a", "impl")
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	goal := approvalWorkItem("ut-7", "epic", "in_progress", "ws-a.impl", "owner", "project:alpha", "utena:approver:owner")
 	shim.ReplyFor("show", items(goal), "", 0)
 	shim.ReplyFor("list", "[]", "", 0)
@@ -212,7 +212,7 @@ func TestWorkRelease_AMarkedTaskIsKeptByEveryReleasePath(t *testing.T) {
 	w := newFakeWorld(t)
 	w.agent("ws-a", "impl")
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	marked := approvalWorkItem("ut-pj.1", "task", "in_progress", "ws-a.impl", "owner", "utena:approver:owner", "utena:done")
 	shim.ReplyFor("show", items(marked), "", 0)
 	shim.ReplyFor("list", items(marked, approvalWorkItem("ut-pj.2", "task", "in_progress", "ws-a.impl", "owner")), "", 0)
@@ -234,7 +234,7 @@ func TestWorkRelease_AMarkedTaskIsKeptByEveryReleasePath(t *testing.T) {
 func TestWorkTake_AMarkedTaskIsNotFreeEvenForItsHolder(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", items(approvalWorkItem("ut-1.1", "task", "in_progress", "owner", "owner", "utena:done")), "", 0)
 
 	_, err := w.c.TakeWork(context.Background(), "ut-1.1")

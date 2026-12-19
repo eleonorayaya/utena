@@ -27,12 +27,12 @@ func agentFrame(t *testing.T, fake *tuitest.FakeAgents) *teatest.TestModel {
 	}
 	tm := teatest.NewTestModel(t, New(Options{Root: root, Work: work, Agents: fake, NoColor: true}), teatest.WithInitialTermSize(100, 40))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("A goal"))
-	tm.Send(tuitest.Key('a'))
+	tm.Send(tuitest.Key('w'))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New agent"))
 	return tm
 }
 
-func TestAOnTheGoalPageStartsAnAgentOnTheGoalFromTheForm(t *testing.T) {
+func TestWOnTheGoalPageStartsAnAgentOnTheGoalFromTheForm(t *testing.T) {
 	fake := tuitest.NewFakeAgents()
 	tm := agentFrame(t, fake)
 	for range 4 {
@@ -72,7 +72,7 @@ func TestACreateStartedWhileOneIsInFlightIsRefusedWithAToastNotDropped(t *testin
 	tm := agentFrame(t, fake)
 	fillPrompt(tm)
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Starting an agent"))
-	tm.Send(tuitest.Key('a'))
+	tm.Send(tuitest.Key('w'))
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("New agent"))
 	fillPrompt(tm)
 	teatest.WaitFor(t, tm.Output(), tuitest.Contains("Already starting an agent"))

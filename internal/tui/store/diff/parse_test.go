@@ -136,3 +136,12 @@ func TestLineNumbersOfTheTextRunAcrossFiles(t *testing.T) {
 	assert.Equal(t, 8, files[1].Hunks[0].At)
 	assert.Equal(t, 10, files[1].Hunks[0].Lines[1].At)
 }
+
+func TestGap_CountsTheUnchangedLinesBetweenTwoHunks(t *testing.T) {
+	h := func(s string) diff.Hunk { return diff.Hunk{Header: s} }
+	assert.Equal(t, 36, diff.Gap(h("@@ -1,4 +1,4 @@"), h("@@ -41,3 +41,3 @@")))
+	assert.Equal(t, 1, diff.Gap(h("@@ -1,2 +1,2 @@"), h("@@ -4 +4 @@")))
+	assert.Equal(t, 5, diff.Gap(h("@@ -3,0 +4,2 @@"), h("@@ -9,2 +11,2 @@")), "a hunk that only adds names the line before it")
+	assert.Zero(t, diff.Gap(h("@@ -1,2 +1,2 @@"), h("@@ -3 +3 @@")))
+	assert.Zero(t, diff.Gap(h("junk"), h("@@ -3 +3 @@")))
+}

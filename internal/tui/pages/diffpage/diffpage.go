@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/filetree"
 	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/highlight"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
@@ -30,7 +31,8 @@ type Page struct {
 	diff    *diff.Store
 	theme   *theme.Theme
 	id      string
-	width   int
+	total   int // the width of the page
+	width   int // the width of the rows: the page, less the pane of the tree when it shows
 	height  int
 	sel     int // the selected file, counted over the files of all repos
 	scroll  scroll.Model
@@ -41,20 +43,55 @@ type Page struct {
 	hunks   []int    // the index in lines of each hunk's first line
 	heads   []int    // the row of laid each hunk's header starts at
 	cur     int      // the cursor: an index in lines
+	side    int      // the side of the side-by-side rows the cursor is on: 0 old on the left, 1 new on the right
 	bracket rune     // "[" or "]" typed and waiting for its f or c, else 0
+	parent  string   // the goal of the item, when the page was opened from its task
+
+	tree        filetree.Model
+	treeToggled bool // t was pressed: the tree is closed where it opens by default and open where it does not
+	treeKeys    bool // the tree has the keys j, k and enter; enter opens the file under its cursor and gives them back
 }
+
+const (
+	// treePaneWidth is the page width from which the tree is a pane beside the rows, open by default. The page is
+	// that wide only in fullscreen. Below it the tree is a list over the rows, opened by t. treeWidth is the pane.
+	treePaneWidth = 160
+	treeWidth     = 40
+)
 
 // New is the page of the diff of the item with this ID; it reads d and draws with t.
 func New(id string, d *diff.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New()}
+	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New(), side: 1, tree: filetree.New()}
 }
+
+// WithParent gives the page the goal of its item, which u and g p open.
+func (p *Page) WithParent(goal string) *Page {
+	p.parent = goal
+	return p
+}
+
+// ParentID is the goal given by WithParent.
+func (p *Page) ParentID() string { return p.parent }
 
 func (p *Page) Title() string { return "Diff " + p.id }
 
 func (p *Page) Keys() keymap.KeyMap {
 	pg := p.scroll.Keys()
+	if p.phone() && p.diff.Of(p.id).Err == nil {
+		k := []key.Binding{p.keys.PhoneFiles, p.keys.PhoneBack}
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	}
 	k := append([]key.Binding{p.keys.Down, p.keys.Up, p.keys.Next, p.keys.Prev, p.keys.NextHunk, p.keys.PrevHunk}, pg...)
-	k = append(k, p.keys.Back)
+	if p.sbs() {
+		k = append(k, p.keys.Left, p.keys.Right)
+	}
+	k = append(k, p.keys.Tree, p.keys.Back)
+	if p.treeKeys {
+		k = append(append(p.tree.Keys(), p.keys.Open), p.keys.Tree, p.keys.Back)
+	}
+	if p.parent != "" {
+		k = append([]key.Binding{p.keys.Goal}, k...)
+	}
 	if p.diff.Of(p.id).Err != nil {
 		k = []key.Binding{p.keys.Retry, p.keys.Back}
 	}
@@ -76,11 +113,15 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		p.width, p.height = msg.Width, msg.Height
+		if wasPane := p.pane(); p.total != 0 && wasPane != (msg.Width >= treePaneWidth) {
+			p.treeToggled = false // t at the other width does not carry over: the default of this width applies
+		}
+		p.total, p.height = msg.Width, msg.Height
 		p.fill()
 		return p, nil
 	case diff.Fetched:
 		p.sel = min(p.sel, max(len(p.files())-1, 0))
+		p.tree = p.tree.SetRepos(treeRepos(p.diff.Of(p.id).Repos))
 		p.fill()
 		return p, nil
 	case tea.KeyPressMsg:
@@ -94,11 +135,22 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.bracket = rune(s[0])
 			return p, nil
 		}
+		if p.treeKeys {
+			return p.treeKey(msg)
+		}
 		switch {
-		case key.Matches(msg, p.keys.Back):
+		case key.Matches(msg, p.keys.Tree):
+			p.toggleTree()
+		case key.Matches(msg, p.keys.Open) && p.treeShown() && p.pane():
+			p.treeKeys = true
+		case p.back(msg) && p.treeShown() && !p.pane():
+			p.toggleTree()
+		case p.back(msg):
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Retry):
 			return p, p.fetch()
+		case key.Matches(msg, p.keys.Goal) && p.parent != "":
+			return p, common.OpenGoal(p.parent)
 		case key.Matches(msg, p.keys.Next):
 			p.move(1)
 			return p, nil
@@ -109,6 +161,10 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.step(1)
 		case key.Matches(msg, p.keys.Up):
 			p.step(-1)
+		case p.sbs() && key.Matches(msg, p.keys.Left):
+			p.switchSide(0)
+		case p.sbs() && key.Matches(msg, p.keys.Right):
+			p.switchSide(1)
 		case key.Matches(msg, p.scroll.Keys()[0]):
 			p.step(-p.page())
 		case key.Matches(msg, p.scroll.Keys()[1]):
@@ -116,6 +172,76 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 	}
 	return p, nil
+}
+
+// treeKey gives a key to the tree: enter opens the file under its cursor.
+func (p *Page) treeKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
+	switch {
+	case key.Matches(msg, p.keys.Tree), key.Matches(msg, p.keys.Back) && !p.pane():
+		p.toggleTree()
+	case key.Matches(msg, p.keys.Back):
+		p.treeKeys = false
+	case key.Matches(msg, p.keys.Open):
+		if pos, ok := p.tree.Selected(); ok {
+			p.sel = p.index(pos)
+		}
+		p.treeKeys = false
+		p.treeToggled = p.treeToggled && p.pane()
+		p.fill()
+	default:
+		p.tree, _ = p.tree.Update(msg)
+	}
+	return p, nil
+}
+
+// index is the place in files of the file at pos.
+func (p *Page) index(pos filetree.Pos) int {
+	n := 0
+	for _, r := range p.diff.Of(p.id).Repos[:pos.Repo] {
+		n += len(r.Files)
+	}
+	return n + pos.File
+}
+
+// treePos is the selected file as a place in the tree.
+func (p *Page) treePos() (filetree.Pos, bool) {
+	n := p.sel
+	for i, r := range p.diff.Of(p.id).Repos {
+		if n < len(r.Files) {
+			return filetree.Pos{Repo: i, File: n}, true
+		}
+		n -= len(r.Files)
+	}
+	return filetree.Pos{}, false
+}
+
+// pane is whether the tree is a pane beside the rows where it shows.
+func (p *Page) pane() bool { return p.total >= treePaneWidth }
+
+// treeShown is whether the tree shows: a pane is open until t closes it, the list over the rows is closed until t.
+func (p *Page) treeShown() bool { return p.pane() != p.treeToggled }
+
+// toggleTree opens or closes the tree, keeping the cursor on its line. The list over the rows takes the keys when
+// it opens; the pane leaves them with the rows.
+func (p *Page) toggleTree() {
+	p.treeToggled = !p.treeToggled
+	p.treeKeys = p.treeShown() && !p.pane()
+	cur := p.cur
+	p.fill()
+	p.cur = min(cur, max(len(p.lines)-1, 0))
+}
+
+// treeRepos are the repos and files for the tree.
+func treeRepos(repos []diff.Repo) []filetree.Repo {
+	out := make([]filetree.Repo, len(repos))
+	for i, r := range repos {
+		out[i].Name = r.Name
+		for _, f := range r.Files {
+			a, d := f.Counts()
+			out[i].Files = append(out[i].Files, filetree.File{Path: f.Path, Added: a, Removed: d})
+		}
+	}
+	return out
 }
 
 // chord runs "]f", "[f", "]c" or "[c" (b, then k) and reports whether k completed one.
@@ -137,6 +263,31 @@ func (p *Page) chord(b rune, k string) bool {
 
 // step moves the cursor n lines, and stops at the first and last line of the file.
 func (p *Page) step(n int) { p.cur = min(max(p.cur+n, 0), max(len(p.lines)-1, 0)) }
+
+// sbsWidth is the page width from which the rows are side by side. The page has no way to tell fullscreen from the
+// panel, which is narrower than this except on a terminal over about 270 columns.
+const sbsWidth = 120
+
+func (p *Page) sbs() bool { return p.total >= sbsWidth }
+
+// switchSide puts the cursor on side s, at the line of that side nearest the row it is on.
+func (p *Page) switchSide(s int) {
+	if s == p.side || len(p.lines) == 0 {
+		return
+	}
+	at := p.lines[p.cur]
+	p.side = s
+	p.laid = p.rows()
+	p.drawn = make([]string, len(p.laid))
+	p.cur = 0
+	for i, a := range p.lines {
+		if abs(a-at) < abs(p.lines[p.cur]-at) {
+			p.cur = i
+		}
+	}
+}
+
+func abs(n int) int { return max(n, -n) }
 
 // page is how many lines a page moves the cursor.
 func (p *Page) page() int { return max(p.height-len(p.top())-1, 1) }
@@ -189,10 +340,24 @@ func (p *Page) move(d int) {
 // fill sizes the scrolling area for what is above it and puts the selected file's hunks into it, the cursor on the
 // first line.
 func (p *Page) fill() {
+	p.width = p.total
+	if p.treeShown() && p.pane() {
+		p.width = p.total - treeWidth - 1
+	}
+	p.treeKeys = p.treeShown() && (p.treeKeys || !p.pane())
 	p.laid = p.rows()
 	p.drawn = make([]string, len(p.laid))
 	p.cur = 0
-	p.scroll.Update(tea.WindowSizeMsg{Width: p.width, Height: p.height - len(p.top())})
+	h := p.height - len(p.top())
+	p.scroll.Update(tea.WindowSizeMsg{Width: p.width, Height: h})
+	w := p.total
+	if p.pane() {
+		w = treeWidth
+	}
+	p.tree, _ = p.tree.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	if pos, ok := p.treePos(); ok {
+		p.tree = p.tree.Select(pos)
+	}
 	p.scroll.Follow()
 }
 
@@ -205,25 +370,29 @@ func (p *Page) top() []string {
 	var out []string
 	switch {
 	case e.Err != nil:
-		out = append(out, t.Fg(theme.RoleError).Render(layout.Fit("Diff failed (r to retry): "+e.Err.Error(), p.width)))
+		out = append(out, t.Fg(theme.RoleError).Render(layout.Fit("Diff failed (r to retry): "+e.Err.Error(), p.total)))
 	case !e.Loaded:
 		out = append(out, muted.Render("Loading…"))
 	case len(e.Repos) == 0:
-		out = append(out, muted.Render(layout.Fit("No diff yet: the agent attaches it when it marks the task done.", p.width)))
+		out = append(out, muted.Render(layout.Fit("No diff yet: the agent attaches it when it marks the task done.", p.total)))
 	}
 	if len(e.Repos) == 0 {
 		return out
 	}
-	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(title(p.id, e.Repos), p.width)))
+	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(title(p.id, e.Repos), p.total)))
 	for _, r := range e.Repos {
-		out = append(out, layout.Fit(repoLine(t, r), p.width))
+		out = append(out, layout.Fit(repoLine(t, r), p.total))
 	}
 	files := p.files()
 	if p.sel >= len(files) {
 		return out
 	}
 	f := files[p.sel].file
-	return append(out, layout.Spread(t.Bold(theme.RoleTextStrong).Render(f.Path)+" "+counts(t, f), muted.Render(fmt.Sprintf("%d of %d", p.sel+1, len(files))), p.width))
+	of := muted.Render(fmt.Sprintf("%d of %d", p.sel+1, len(files)))
+	if p.treeShown() && p.pane() {
+		of = ""
+	}
+	return append(out, layout.Spread(t.Bold(theme.RoleTextStrong).Render(f.Path)+" "+counts(t, f), of, p.total))
 }
 
 // title names the item and the newest diff of its repos, and when that was captured.
@@ -263,8 +432,24 @@ func counts(t *theme.Theme, f diff.File) string {
 	return t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("-"+strconv.Itoa(r))
 }
 
-// gutterWidth is the width of the old and new line numbers with their spaces.
-const gutterWidth = 10
+// phoneWidth is the width under which the page is the phone layout: one line number and a 7-cell prefix (the cursor
+// mark, the number and the sign) instead of two numbers and 12 cells, and a key bar of the keys a phone has.
+const phoneWidth = 60
+
+func (p *Page) phone() bool { return p.width < phoneWidth }
+
+// back reports whether msg goes back: esc, or b on a phone, which has no esc.
+func (p *Page) back(msg tea.KeyPressMsg) bool {
+	return key.Matches(msg, p.keys.Back) || p.phone() && key.Matches(msg, p.keys.PhoneBack)
+}
+
+// gutterWidth is the width of the line numbers with their spaces: old and new, or only the one a phone shows.
+func (p *Page) gutterWidth() int {
+	if p.phone() {
+		return 5
+	}
+	return 10
+}
 
 // tint is the band behind an added or removed line: the role's colour mixed into the page background, a quarter
 // of it; nil for a plain theme.
@@ -287,10 +472,12 @@ type drow struct {
 	text   string // what this row shows of the line
 	line   string // the whole line, tabs expanded, which the lexer needs to see
 	off    int    // the runes of line before text
+	pair   *drow  // the right side, when this row is the left side of a side-by-side row
+	blank  bool   // a side with no line
 }
 
 // rows lays the hunks of the selected file out as the rows of the viewport and notes the row each hunk starts at.
-// A header, a line and its wrapped rest are cut into rows at the width, so nothing is lost off the right edge.
+// A separator (the unchanged lines before a hunk and its function context), a line and its wrapped rest are cut into rows at the width, so nothing is lost off the right edge.
 func (p *Page) rows() []drow {
 	p.lines, p.hunks, p.heads = nil, nil, nil
 	files := p.files()
@@ -303,42 +490,163 @@ func (p *Page) rows() []drow {
 	if f.Binary {
 		return []drow{{raw: t.Fg(theme.RoleTextMuted).Render("Binary file.")}}
 	}
-	w := max(p.width-gutterWidth-2, 1)
+	w := max(p.width-p.gutterWidth()-2, 1)
 	var out []drow
-	for _, h := range f.Hunks {
-		p.heads = append(p.heads, len(out))
-		p.hunks = append(p.hunks, len(p.lines))
-		for _, r := range wrap(h.Header, p.width-1) {
-			out = append(out, drow{raw: " " + t.Fg(theme.RoleTextMuted).Render(r)})
+	var head, first int
+	open := func(i, n int) []drow { // the separator in front of hunk i, which is at row n; its lines start here
+		head, first = n, len(p.lines)
+		return p.separator(f.Hunks, i)
+	}
+	shut := func() { // a hunk with no line on the cursor's side has nothing to move to
+		if len(p.lines) > first {
+			p.heads, p.hunks = append(p.heads, head), append(p.hunks, first)
 		}
+	}
+	if p.sbs() {
+		return p.sideRows(f, out, open, shut)
+	}
+	for i, h := range f.Hunks {
+		out = append(out, open(i, len(out))...)
 		for _, l := range h.Lines {
 			p.lines = append(p.lines, len(out))
-			sign := " "
-			switch l.Kind {
-			case diff.Add:
-				sign = "+"
-			case diff.Del:
-				sign = "-"
-			}
+			sign := sign(l.Kind)
 			gutter := fmt.Sprintf("%4s %4s ", num(l.Old), num(l.New))
+			if p.phone() {
+				gutter = fmt.Sprintf("%4s ", num(max(l.New, l.Old)))
+			}
 			text := strings.ReplaceAll(l.Text, "\t", "    ")
 			off := 0
 			for i, r := range wrap(text, w) {
 				g, sg := gutter, sign
 				if i > 0 {
-					g, sg = strings.Repeat(" ", gutterWidth), "↪"
+					g, sg = strings.Repeat(" ", p.gutterWidth()), "↪"
 				}
 				out = append(out, drow{kind: l.Kind, gutter: g, sign: sg, text: r, line: text, off: off})
 				off += utf8.RuneCountInString(r)
 			}
 		}
+		shut()
 	}
 	return out
 }
 
-// draw is row i drawn: a line of code on its band, with the highlighting over the tint.
+func plural(n int) string {
+	if n == 1 {
+		return "line"
+	}
+	return "lines"
+}
+
+// funcContext is what git writes after the range of a hunk header, "@@ -1,3 +1,4 @@ func main", or "".
+func funcContext(h string) string {
+	if i := strings.Index(h[min(2, len(h)):], "@@"); i >= 0 {
+		return strings.TrimSpace(h[min(2, len(h))+i+2:])
+	}
+	return ""
+}
+
+// separator is the rows in front of hunk i: how many lines the diff leaves out since the hunk before it, and the
+// function git put the hunk in, on one muted row across the width. The first hunk has only its function, and no
+// row when it has none; the range of the hunk header is shown nowhere.
+func (p *Page) separator(hs []diff.Hunk, i int) []drow {
+	var sep []string
+	if i > 0 {
+		if n := diff.Gap(hs[i-1], hs[i]); n > 0 {
+			sep = append(sep, fmt.Sprintf("⋯ %d unchanged %s", n, plural(n)))
+		}
+	}
+	if c := funcContext(hs[i].Header); c != "" {
+		sep = append(sep, c)
+	}
+	var out []drow
+	for _, r := range wrap(strings.Join(sep, " · "), p.width-1) {
+		if r != "" {
+			out = append(out, drow{raw: " " + p.theme.Fg(theme.RoleTextMuted).Render(r)})
+		}
+	}
+	return out
+}
+
+// codeWidth is the cells of code on a side: the rows of a side leave a cell for the cursor and one between the
+// sides, and SideBySide is given the width less the two that its numbers and signs do not count.
+func (p *Page) codeWidth() int { return max((p.width-3)/2-numWidth-2, 1) }
+
+// sideWidth is the cells of a side: the cursor, the number, a space, the sign and the code.
+func (p *Page) sideWidth() int { return p.codeWidth() + numWidth + 3 }
+
+// sign is the mark in front of a line of code.
+func sign(k diff.Kind) string {
+	switch k {
+	case diff.Add:
+		return "+"
+	case diff.Del:
+		return "-"
+	}
+	return " "
+}
+
+// sideRow is row i of a cell of a side-by-side row.
+func sideRow(c Cell, i int) drow {
+	if c.Blank() || i >= len(c.Text) {
+		return drow{blank: true}
+	}
+	r := drow{kind: c.Kind, gutter: fmt.Sprintf("%4s ", num(c.Num)), sign: sign(c.Kind), text: c.Text[i], line: strings.Join(c.Text, "")}
+	if i > 0 {
+		r.gutter, r.sign = strings.Repeat(" ", numWidth+1), "↪"
+	}
+	for _, t := range c.Text[:i] {
+		r.off += utf8.RuneCountInString(t)
+	}
+	return r
+}
+
+// sideRows lays the rows of SideBySide out as rows of the viewport: a row of code is its left side with the right
+// side as its pair, as many screen rows as the taller side wraps to. The cursor moves over the lines of its side.
+func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shut func()) []drow {
+	rows := SideBySide(f.Hunks, p.width-2)
+	var has [2]bool
+	for _, r := range rows {
+		has[0], has[1] = has[0] || !r.Left.Blank(), has[1] || !r.Right.Blank()
+	}
+	if !has[p.side] {
+		p.side = 1 - p.side
+	}
+	hunk := -1
+	for _, r := range rows {
+		if r.Header != "" {
+			if hunk++; hunk > 0 {
+				shut()
+			}
+			out = append(out, open(hunk, len(out))...)
+			continue
+		}
+		if !([2]Cell{r.Left, r.Right}[p.side]).Blank() {
+			p.lines = append(p.lines, len(out))
+		}
+		for n := range r.Height {
+			l, rt := sideRow(r.Left, n), sideRow(r.Right, n)
+			l.pair = &rt
+			out = append(out, l)
+		}
+	}
+	shut()
+	return out
+}
+
+// draw is row i drawn: a line of code on its band, with the highlighting over the tint. A side-by-side row is its
+// two sides with a faint "│" between, the cursor on the side it is on.
 func (p *Page) draw(r drow, cursor bool) string {
-	if r.raw != "" {
+	if r.pair == nil {
+		return p.drawSide(r, cursor, p.width)
+	}
+	w := p.sideWidth()
+	left, right := p.drawSide(r, cursor && p.side == 0, w), p.drawSide(*r.pair, cursor && p.side == 1, w)
+	return left + strings.Repeat(" ", max(w-ansi.StringWidth(left), 0)) + p.theme.Fg(theme.RoleTextFaint).Render("│") + right
+}
+
+// drawSide is a line of code in w cells, or a header or message as it is.
+func (p *Page) drawSide(r drow, cursor bool, w int) string {
+	if r.raw != "" || r.blank {
 		return r.raw
 	}
 	t := p.theme
@@ -363,7 +671,7 @@ func (p *Page) draw(r drow, cursor bool) string {
 	cut, _ := take(rest, utf8.RuneCountInString(r.text))
 	row := band.Foreground(t.Color(theme.RoleBrand)).Render(mark) + band.Foreground(t.Color(theme.RoleTextFaint)).Render(r.gutter) + band.Foreground(t.Color(role)).Render(r.sign) + code(t, band, cut)
 	if r.kind != diff.Context {
-		row += band.Render(strings.Repeat(" ", max(p.width-ansi.StringWidth(mark+r.gutter+r.sign+r.text), 0)))
+		row += band.Render(strings.Repeat(" ", max(w-ansi.StringWidth(mark+r.gutter+r.sign+r.text), 0)))
 	}
 	return row
 }
@@ -408,7 +716,7 @@ func num(n int) string {
 // layout draws the rows near the cursor that are not drawn yet, and scrolls so the cursor is in view. The cursor
 // keeps the rows in view within a page of it, so those are the rows that can be seen.
 func (p *Page) layout() {
-	if len(p.laid) == 0 {
+	if len(p.laid) == 0 || len(p.lines) == 0 {
 		return
 	}
 	row, end := p.lines[p.cur], len(p.laid)-1
@@ -427,10 +735,16 @@ func (p *Page) layout() {
 	if i, ok := slices.BinarySearch(p.hunks, p.cur); ok {
 		from = p.heads[i]
 	}
-	p.scroll.Layout(strings.Join(shown, "\n"), scroll.Selection{ID: fmt.Sprintf("%d/%d", p.sel, p.cur), From: from, To: end})
+	p.scroll.Layout(strings.Join(shown, "\n"), scroll.Selection{ID: fmt.Sprintf("%d/%d/%d", p.sel, p.side, p.cur), From: from, To: end})
 }
 
 // View is the summary, the file header and the rows in view as Update drew them; it changes nothing.
 func (p *Page) View() string {
+	switch {
+	case p.treeShown() && p.pane():
+		return strings.Join(append(p.top(), layout.SideBySide(p.tree.View(p.theme), p.scroll.View(), treeWidth, p.width, p.theme.Fg(theme.RoleTextFaint).Render("│"))), "\n")
+	case p.treeShown():
+		return strings.Join(append(p.top(), p.tree.View(p.theme)), "\n")
+	}
 	return strings.Join(append(p.top(), p.scroll.View()), "\n")
 }

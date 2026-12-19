@@ -47,7 +47,12 @@ type Page struct {
 	marked    map[int]bool // the lines the previous version does not have, for markedFor
 	markedFor versionPair
 	edit      *editor
-	editEnd   int // the last row of the editor in the viewport
+	unfolded  map[int]bool // the resolved threads shown in full, by number
+	editEnd   int          // the last row of the editor in the viewport
+	parent    string       // the goal of the item, when the page was opened from its task
+	chosen    bool         // the person pressed v or esc on this version: its mode is theirs
+	decided   bool         // the comments of this version have arrived and set its mode
+	toLines   bool         // open threads arrived and the body has not, so line mode waits for it
 }
 
 // New is the page of the artifact with this name on the item; it reads a and c and draws with t.
@@ -55,7 +60,16 @@ func New(item, name string, a *artifacts.Store, c *comments.Store, t *theme.Them
 	return &Page{diff: lineDiff, keys: defaultKeys(), art: a, cmts: c, theme: t, item: item, name: name, view: viewport.New()}
 }
 
-func (p *Page) Title() string { return p.item + " " + p.name }
+// WithParent gives the page the goal of its item, which u and g p open.
+func (p *Page) WithParent(goal string) *Page {
+	p.parent = goal
+	return p
+}
+
+// ParentID is the goal given by WithParent.
+func (p *Page) ParentID() string { return p.parent }
+
+func (p *Page) Title() string { return p.name }
 
 func (p *Page) Keys() keymap.KeyMap {
 	if p.lineMode {
@@ -63,10 +77,13 @@ func (p *Page) Keys() keymap.KeyMap {
 			k := p.edit.m.Keys()
 			return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 		}
-		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Review, p.keys.Back}
+		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Reply, p.keys.Resolve, p.keys.Expand, p.keys.Review, p.keys.Back}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
 	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer, p.keys.Select, p.keys.Review}
+	if p.parent != "" {
+		k = append(k, p.keys.Goal)
+	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -86,6 +103,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.fill()
 		return p, nil
 	case comments.Listed:
+		if msg.Ref == p.ref() && msg.Err == nil && !p.decided {
+			p.decided, p.toLines = true, p.open() > 0
+		}
+		p.autoLines()
 		if p.lineMode {
 			p.fill()
 		}
@@ -95,6 +116,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		if v := p.versions(); p.version == 0 && len(v) > 0 {
 			cmd = p.show(v[len(v)-1].Version)
 		}
+		p.autoLines()
 		p.fill()
 		return p, cmd
 	case tea.PasteMsg:
@@ -104,13 +126,16 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			return p, cmd
 		}
 	case tea.KeyPressMsg:
+		if p.edit == nil && p.parent != "" && key.Matches(msg, p.keys.Goal) {
+			return p, common.OpenGoal(p.parent)
+		}
 		if p.lineMode {
 			return p.lineKey(msg)
 		}
 		switch {
 		case key.Matches(msg, p.keys.Select):
 			if _, ok := p.source(); ok {
-				p.lineMode, p.cur, p.anchor = true, 1, 0
+				p.lineMode, p.cur, p.anchor, p.chosen = true, 1, 0, true
 				p.fill()
 			}
 			return p, nil
@@ -146,6 +171,7 @@ func (p *Page) step(d int) tea.Cmd {
 // show makes version n the one on the page and reads it.
 func (p *Page) show(n int) tea.Cmd {
 	p.version, p.cur, p.anchor = n, 1, 0
+	p.chosen, p.decided, p.toLines = false, false, false
 	read := func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
 	list := func() tea.Msg { return comments.ListMsg{Ref: p.ref()} }
 	cmds := []tea.Cmd{read, list}
@@ -153,6 +179,17 @@ func (p *Page) show(n int) tea.Cmd {
 		cmds = append(cmds, func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: prev} })
 	}
 	return tea.Batch(cmds...)
+}
+
+// autoLines opens the version in line mode once its comments have said it has open threads and its body is there,
+// unless the person has chosen a mode on this version.
+func (p *Page) autoLines() {
+	if !p.toLines || p.chosen {
+		return
+	}
+	if _, ok := p.source(); ok {
+		p.lineMode, p.cur, p.anchor, p.toLines = true, 1, 0, false
+	}
 }
 
 // fill puts what the page has to show into the viewport, from the top.

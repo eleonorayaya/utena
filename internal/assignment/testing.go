@@ -26,6 +26,12 @@ func NewFakeStore() *FakeStore { return &FakeStore{now: time.Unix(0, 0).UTC()} }
 
 func (f *FakeStore) Fail(err error) { f.mu.Lock(); f.fail = err; f.mu.Unlock() }
 
+func (f *FakeStore) Len() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.rows)
+}
+
 func (f *FakeStore) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

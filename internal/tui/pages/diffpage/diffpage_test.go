@@ -69,7 +69,7 @@ func (f *frame) text() string { return ansi.Strip(f.page.View()) }
 func open(t *testing.T, th *theme.Theme, fake *tuitest.FakeArtifacts) *frame {
 	d := diff.New(fake)
 	f := &frame{t: t, d: &d, page: diffpage.New("t1", &d, th)}
-	f.send(tea.WindowSizeMsg{Width: 40, Height: 12})
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
 	f.run(f.page.Init())
 	return f
 }
@@ -96,7 +96,7 @@ func TestOpeningTheDiffShowsTheSummaryTheFileHeaderAndTheFirstOnesHunks(t *testi
 	assert.Regexp(t, "^utena  \\+30 -2  +2 files$", strings.TrimSpace(lines[1]))
 	assert.Regexp(t, "^a.go \\+1 -1 +1 of 2$", strings.TrimSpace(lines[2]))
 	assert.NotContains(t, got, "b.go")
-	assert.Contains(t, got, "@@ -1,2 +1,2 @@")
+	assert.NotContains(t, got, "@@")
 	assert.Contains(t, got, "▸   1    1  keep")
 	assert.Contains(t, got, "    2      -old line")
 	assert.Contains(t, got, "         2 +new line")
@@ -111,7 +111,6 @@ func TestAddedAndRemovedLinesAreDrawnInTheirRoles(t *testing.T) {
 		assert.Contains(t, view, lipgloss.NewStyle().Foreground(th.Color(role)).Background(diffpage.Tint(th, role)).Render(sign))
 	}
 	tuitest.RequireFg(t, th, view, theme.RoleText, "keep")
-	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "@@ -1,2 +1,2 @@")
 }
 
 // band is text drawn on the tint of a role, as the page draws an added or removed line.
@@ -163,18 +162,18 @@ const twoHunks = "--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\n@@ -40 +40 @@\n-c\n+d\n
 func TestBracketCAndBracketCMoveBetweenHunks(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": twoHunks}))
 	f.send(tea.WindowSizeMsg{Width: 40, Height: 8}) // the viewport is 4 rows, under the header and one file
-	assert.Contains(t, f.text(), "@@ -1 +1 @@")
+	assert.Contains(t, f.text(), "-a")
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('c'))
 	got := f.text()
-	assert.NotContains(t, got, "@@ -1 +1 @@")
-	assert.Contains(t, got, "@@ -40 +40 @@")
+	assert.NotContains(t, got, "-a")
+	assert.Contains(t, got, "⋯ 38 unchanged lines")
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('c'))
-	assert.Contains(t, f.text(), "@@ -80 +80 @@")
+	assert.Contains(t, f.text(), "⋯ 39 unchanged lines")
 	f.send(tuitest.Key('['))
 	f.send(tuitest.Key('c'))
-	assert.Contains(t, f.text(), "@@ -40 +40 @@")
+	assert.Contains(t, f.text(), "⋯ 38 unchanged lines")
 }
 
 func TestBracketFMovesBetweenFilesLikeNAndP(t *testing.T) {
@@ -193,7 +192,7 @@ func TestTheKeyBarListsLineFileHunkAndScrollKeys(t *testing.T) {
 	for _, b := range f.page.Keys().ShortHelp() {
 		got = append(got, b.Help().Key+" "+b.Help().Desc)
 	}
-	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "esc back"}, got)
+	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "t files", "esc back"}, got)
 }
 
 func TestTheSummaryNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
@@ -210,7 +209,7 @@ func TestNAndPMoveBetweenFilesAndStopAtTheEnds(t *testing.T) {
 	f.send(tuitest.Key('n'))
 	got := f.text()
 	assert.Contains(t, got, "b.go +29 -1")
-	assert.Contains(t, got, "@@ -1 +1,30 @@")
+	assert.Contains(t, got, "-x")
 	assert.NotContains(t, got, "old line")
 	f.send(tuitest.Key('n'))
 	assert.Contains(t, f.text(), "2 of 2")
@@ -227,10 +226,10 @@ func TestJScrollsTheHunksOfTheFile(t *testing.T) {
 	}
 	got := f.text()
 	assert.Contains(t, got, "+LAST")
-	assert.NotContains(t, got, "@@ -1 +1,30 @@")
+	assert.NotContains(t, got, "-x")
 	f.send(tuitest.Key('p'))
 	f.send(tuitest.Key('n'))
-	assert.Contains(t, f.text(), "@@ -1 +1,30 @@", "a file opens at its top")
+	assert.Contains(t, f.text(), "-x", "a file opens at its top")
 }
 
 func TestAFailedFetchIsAnErrorLineAndRRetriesIt(t *testing.T) {
@@ -367,4 +366,242 @@ func TestViewChangesNoState(t *testing.T) {
 	f.page.View()
 	assert.Equal(t, before, diffpage.DrawnCount(f.page))
 	assert.NotZero(t, before)
+}
+
+func TestSeparatorsBetweenHunksShowHowManyLinesTheyHideAndTheFunctionContext(t *testing.T) {
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@ func First()\n-a\n+b\n@@ -40 +40 @@ func Run(x int)\n-c\n+d\n@@ -80 +80 @@\n-e\n+f\n"
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 30})
+	got := f.text()
+	assert.NotContains(t, got, "@@")
+	i, j, k := strings.Index(got, "func First()"), strings.Index(got, "⋯ 38 unchanged lines · func Run(x int)"), strings.Index(got, "⋯ 39 unchanged lines")
+	assert.Positive(t, i)
+	assert.Greater(t, j, i)
+	assert.Greater(t, k, j)
+}
+
+func TestAHunkWithNoFunctionContextOrGapHasNoSeparatorRow(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	lines := strings.Split(f.text(), "\n")
+	assert.Contains(t, lines[3], "▸")
+}
+
+func TestASeparatorIsDrawnMuted(t *testing.T) {
+	th := tuitest.Theme()
+	f := open(t, th, diffs(map[string]string{"utena": "--- a/a\n+++ b/a\n@@ -1 +1 @@ func Run()\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n"}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 20})
+	view := f.page.View()
+	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "func Run()")
+	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "⋯ 7 unchanged lines")
+}
+
+func TestUnderSixtyColumnsTheRowsHaveASevenCellPrefixWithOneLineNumber(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 59, Height: 12})
+	got := f.text()
+	assert.Contains(t, got, "▸   1  keep")
+	assert.Contains(t, got, "    2 -old line")
+	assert.Contains(t, got, "    2 +new line")
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	assert.Contains(t, f.text(), "▸   1    1  keep")
+}
+
+func TestUnderSixtyColumnsTheKeyBarIsFilesAndBackAndBGoesBack(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 59, Height: 12})
+	var got []string
+	for _, b := range f.page.Keys().ShortHelp() {
+		got = append(got, b.Help().Key+" "+b.Help().Desc)
+	}
+	assert.Equal(t, []string{"n p file", "b back"}, got)
+	f.send(tuitest.Key('b'))
+	require.Len(t, f.sent, 1)
+	assert.IsType(t, common.PopMsg{}, f.sent[0])
+}
+
+func TestBDoesNotGoBackFromTheWideLayout(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	f.send(tuitest.Key('b'))
+	assert.Empty(t, f.sent)
+}
+
+func wide(t *testing.T, width int) *frame {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: width, Height: 12})
+	return f
+}
+
+func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T) {
+	got := wide(t, 120).text()
+	var row string
+	for _, l := range strings.Split(got, "\n") {
+		if strings.Contains(l, "old line") {
+			row = l
+		}
+	}
+	require.NotEmpty(t, row)
+	assert.Regexp(t, "^ +2 -old line +│ +2 \\+new line", row)
+	assert.Regexp(t, "(?m)^ +1  keep +│▸ +1  keep", got)
+}
+
+func TestUnder120ColumnsTheRowsAreUnified(t *testing.T) {
+	got := wide(t, 119).text()
+	assert.NotContains(t, got, "│")
+	assert.Contains(t, got, "    2      -old line")
+}
+
+func TestHAndLSwitchTheSideAndJAndKMoveOverThatSidesLines(t *testing.T) {
+	f := wide(t, 120)
+	f.send(tuitest.Key('j'))
+	assert.Regexp(t, "(?m)^ +2 -old line +│▸ +2 \\+new line", f.text(), "the cursor starts on the new side")
+	f.send(tuitest.Key('h'))
+	assert.Regexp(t, "(?m)^▸ +2 -old line", f.text())
+	f.send(tuitest.Key('j'))
+	assert.Regexp(t, "(?m)^▸ +2 -old line", f.text(), "the old side has no line after the removed one")
+	f.send(tuitest.Key('l'))
+	assert.Regexp(t, "(?m)│▸ +2 \\+new line", f.text())
+	f.send(tuitest.Key('k'))
+	assert.Regexp(t, "(?m)│▸ +1  keep", f.text())
+	assert.Equal(t, 1, strings.Count(f.text(), "▸"))
+}
+
+func TestTheKeyBarOffersTheSideKeysOnlyWhenTheRowsAreSideBySide(t *testing.T) {
+	names := func(p common.Page) string {
+		var s []string
+		for _, b := range p.Keys().ShortHelp() {
+			s = append(s, b.Help().Desc)
+		}
+		return strings.Join(s, ",")
+	}
+	assert.Contains(t, names(wide(t, 120).page), "old side")
+	assert.NotContains(t, names(wide(t, 119).page), "old side")
+}
+
+const removalOnly = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,3 @@\n keep\n+added\n tail\n@@ -20,2 +21,0 @@\n-gone one\n-gone two\n"
+
+func TestBracketCSkipsAHunkWithNoLineOnTheCursorsSide(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": removalOnly}))
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 16})
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)│▸ +1  keep", f.text(), "the new side has no line in the second hunk, so the cursor stays")
+	f.send(tuitest.Key('h'))
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)^▸ +20 -gone one", f.text(), "the old side has lines in it")
+	f.send(tuitest.Key('['))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)^▸ +1  keep", f.text())
+}
+
+func TestSideBySideShowsNoHunkRangeAndOneGapRowAcrossBothHalves(t *testing.T) {
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@ func First()\n-a\n+b\n@@ -40 +40 @@ func Run(x int)\n-c\n+d\n@@ -80 +80 @@\n-e\n+f\n"
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	got := f.text()
+	assert.NotContains(t, got, "@@")
+	assert.Equal(t, 1, strings.Count(got, "⋯ 38 unchanged lines · func Run(x int)"))
+	assert.Equal(t, 1, strings.Count(got, "⋯ 39 unchanged lines"))
+	for _, l := range strings.Split(got, "\n") {
+		if strings.Contains(l, "unchanged") || strings.Contains(l, "func ") {
+			assert.NotContains(t, l, "│", "a separator is one row across both halves")
+		}
+	}
+}
+
+func TestTheUnifiedRowsShowNoHunkRangeEither(t *testing.T) {
+	assert.NotContains(t, wide(t, 119).text(), "@@")
+	assert.NotContains(t, wide(t, 120).text(), "@@")
+}
+
+func TestUOpensTheGoalOnlyWhenOpenedFromATask(t *testing.T) {
+	d := diff.Store{}
+	page := diffpage.New("t1", &d, tuitest.PlainTheme())
+	_, cmd := page.Update(tuitest.Key('u'))
+	assert.Nil(t, cmd)
+	assert.Empty(t, page.ParentID())
+
+	page = page.WithParent("g1")
+	_, cmd = page.Update(tuitest.Key('u'))
+	require.NotNil(t, cmd)
+	assert.Equal(t, common.OpenMsg{Route: "goal", ID: "g1"}, cmd())
+	assert.Equal(t, "g1", page.ParentID())
+}
+
+func TestTOpensTheTreeOverThePageBelow160AndEnterOpensTheFileUnderItsCursor(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	assert.NotContains(t, f.text(), "−", "the tree starts closed")
+	f.send(key("t"))
+	got := f.text()
+	assert.Contains(t, got, "a.go")
+	assert.Contains(t, got, "b.go")
+	assert.NotContains(t, got, "keep")
+	f.send(key("j"))
+	f.send(key("enter"))
+	got = f.text()
+	assert.Contains(t, got, "b.go +29 -1")
+	assert.Contains(t, got, "2 of 2")
+	assert.NotContains(t, got, "−", "enter closes the list")
+}
+
+func TestTClosesTheListOverThePage(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(key("t"))
+	f.send(key("t"))
+	got := f.text()
+	assert.Contains(t, got, "keep")
+	assert.Contains(t, got, "1 of 2")
+}
+
+func TestFrom160ColumnsTheTreeIsAPaneBesideTheRowsOpenByDefault(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
+	got := f.text()
+	assert.Contains(t, got, "+29 −1", "the tree shows the counts of b.go")
+	assert.Contains(t, got, "keep")
+	assert.NotContains(t, got, "1 of 2")
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "old line", "j still moves the rows")
+	f.send(key("enter"))
+	f.send(key("j"))
+	f.send(key("enter"))
+	got = f.text()
+	assert.Contains(t, got, "b.go +29 -1", "enter then j enter opens b.go from the tree")
+	assert.Contains(t, got, "+29 −1", "the pane stays open")
+	f.send(key("t"))
+	got = f.text()
+	assert.NotContains(t, got, "−")
+	assert.Contains(t, got, "2 of 2")
+	f.send(key("t"))
+	assert.Contains(t, f.text(), "+29 −1")
+}
+
+func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 159, Height: 12})
+	assert.NotContains(t, f.text(), "−")
+}
+
+func TestEscInThePaneHandsTheKeysBackToTheRowsAndTheTreeStaysOpen(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
+	f.send(key("enter"))
+	f.send(key("esc"))
+	f.send(key("j"))
+	got := f.text()
+	assert.Contains(t, got, "old line", "j moves the rows")
+	assert.Contains(t, got, "+29 −1", "the pane stays open")
+	assert.Empty(t, f.sent, "esc did not leave the page")
+}
+
+func TestResizingPast160AppliesTheDefaultOfTheNewWidth(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(key("t"))
+	f.send(tea.WindowSizeMsg{Width: 170, Height: 12})
+	assert.Contains(t, f.text(), "+29 −1", "the pane is open by default")
+	f.send(key("t"))
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 12})
+	assert.NotContains(t, f.text(), "−", "the list is closed by default")
 }

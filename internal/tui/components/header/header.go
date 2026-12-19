@@ -1,5 +1,6 @@
-// Package header is the top line: where you are on the left and "◆ N need you" on the right, shown only when
-// N is above 0. N is work.NeedYou of the work store it is given. The location truncates first.
+// Package header is the top line: "utena" in the brand colour, then where you are (a page's title, a breadcrumb
+// of titles joined by " › "), and "◆ N need you" on the right, shown only when N is above 0. N is work.NeedYou of
+// the work store it is given. The left side truncates first.
 package header
 
 import (
@@ -22,9 +23,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// View draws the location and the work store's need-you count, at most as wide as the last size it was given.
+// View draws the brand, the location and the work store's need-you count, at most as wide as the last size it was given.
 func (m Model) View(t *theme.Theme, title string, w work.Store) string {
-	left := t.Bold(theme.RoleTextStrong).Render(title)
+	left := t.Bold(theme.RoleBrand).Render("utena")
+	if title != "" {
+		left += "  " + t.Bold(theme.RoleTextStrong).Render(title)
+	}
 	right := ""
 	if n := work.NeedYou(w); n > 0 {
 		right = needsyou.Count(t, n)

@@ -3,6 +3,7 @@
 package field
 
 import (
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -23,6 +24,10 @@ type Field interface {
 	Update(msg tea.Msg) tea.Cmd // gives the message to the input and returns the command it asks for
 	View() string               // the label, the input and the reason of a refusal
 	Multiline() bool            // whether shift+enter and alt+enter are a new line in the input; enter sends the form either way
+	Normal() bool               // whether the field is in vim normal mode, where the form takes esc, enter and the keys that move between fields; a choice is always
+	Rows() (want, floor int)    // the lines the input would fill with all its text shown, and the fewest it may be shown in
+	SetRows(n int)              // shows n lines of the input, at least floor; one that has fewer lines of text scrolls
+	SetNormal(on bool)          // puts the field in normal or insert mode, so a form carries the mode from one field to the next
 }
 
 // Options says what a field asks for.
@@ -38,6 +43,64 @@ const (
 	indent = "  "
 	bar    = "▎"
 )
+
+// A focused field marks its cursor in its view with a zero-width escape sequence, which survives layout (it takes
+// no width). The root model finds it in the whole frame with ExtractCursor, strips it and puts the terminal's own
+// cursor there, in the shape of the mode.
+const (
+	markStart = "\x1b_utena-cursor;"
+	markEnd   = "\x1b\\"
+)
+
+// mark is the marker for a cursor of the shape and blink of c.
+func mark(c *tea.Cursor) string {
+	return markStart + strconv.Itoa(int(c.Shape)) + ";" + strconv.FormatBool(c.Blink) + markEnd
+}
+
+// ExtractCursor strips the cursor markers from frame and returns the terminal cursor at the first one, or nil.
+func ExtractCursor(frame string) (string, *tea.Cursor) {
+	if !strings.Contains(frame, markStart) {
+		return frame, nil
+	}
+	var cur *tea.Cursor
+	lines := strings.Split(frame, "\n")
+	for y, l := range lines {
+		for {
+			i := strings.Index(l, markStart)
+			if i < 0 {
+				break
+			}
+			j := strings.Index(l[i:], markEnd)
+			if j < 0 {
+				break
+			}
+			if cur == nil {
+				cur = tea.NewCursor(ansi.StringWidth(l[:i]), y)
+				if p := strings.Split(l[i+len(markStart):i+j], ";"); len(p) == 2 {
+					n, _ := strconv.Atoi(p[0])
+					cur.Shape = tea.CursorShape(n)
+					cur.Blink = p[1] == "true"
+				}
+			}
+			l = l[:i] + l[i+j+len(markEnd):]
+		}
+		lines[y] = l
+	}
+	return strings.Join(lines, "\n"), cur
+}
+
+// shaped is c, the editor's cursor, as a bar in insert mode and a block in normal mode; nil when the field is not
+// focused.
+func shaped(c *tea.Cursor, normal bool) *tea.Cursor {
+	if c == nil {
+		return nil
+	}
+	c.Shape, c.Blink = tea.CursorBar, true
+	if normal {
+		c.Shape, c.Blink = tea.CursorBlock, false
+	}
+	return c
+}
 
 // base is what both kinds share.
 type base struct {
@@ -66,6 +129,10 @@ func (b *base) raised(s lipgloss.Style) lipgloss.Style {
 
 func (b *base) Name() string { return b.opts.Name }
 
+// Rows and SetRows are for an input of one line, which never grows.
+func (b *base) Rows() (want, floor int) { return 1, 1 }
+func (b *base) SetRows(int)             {}
+
 // check validates value and keeps the error.
 func (b *base) check(value string) bool {
 	b.err = nil
@@ -75,16 +142,23 @@ func (b *base) check(value string) bool {
 	return b.err == nil
 }
 
-// view is the label on its own line, the value lines under it and the error under them. A value line starts with
+// view is the label on its own line, with the vim mode after it while the field is focused, the value lines under it and the error under them. A value line starts with
 // the margin, or with the brand bar while the field is focused, and a focused field's lines are padded to the
 // width so the band runs across it.
-func (b *base) view(value string) string {
-	lines := []string{b.t.Fg(theme.RoleTextMuted).Render(b.opts.Label)}
+func (b *base) view(value, mode string, cur *tea.Cursor) string {
+	label := b.t.Fg(theme.RoleTextMuted).Render(b.opts.Label)
+	if b.focused && mode != "" {
+		label += "  " + b.t.Fg(theme.RoleTextFaint).Render(mode)
+	}
+	lines := []string{label}
 	margin := indent
 	if b.focused {
 		margin = b.band(b.t.Fg(theme.RoleBrand)).Render(bar) + b.band(lipgloss.NewStyle()).Render(" ")
 	}
-	for _, l := range strings.Split(value, "\n") {
+	for y, l := range strings.Split(value, "\n") {
+		if b.focused && cur != nil && cur.Y == y {
+			l = ansi.Cut(l, 0, cur.X) + mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
+		}
 		if pad := b.width - ansi.StringWidth(l) - len(indent); b.focused && pad > 0 {
 			l += b.band(lipgloss.NewStyle()).Render(strings.Repeat(" ", pad))
 		}

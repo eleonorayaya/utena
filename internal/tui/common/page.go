@@ -55,6 +55,10 @@ type ShowMsg struct{ Overlay Overlay }
 // not know opens nothing.
 type OpenMsg struct{ Route, ID string }
 
+// BackMsg is what a page sends to go back to the page below and tell it which item the person leaves, by ID. The
+// frame pops the page and gives the message to the page revealed; a page that has no use for it ignores it.
+type BackMsg struct{ ID string }
+
 type ShowPanelMsg struct{ Page Page }
 
 type ClosePanelMsg struct{}
@@ -64,3 +68,12 @@ type (
 	PushMsg struct{ Page Page }
 	PopMsg  struct{}
 )
+
+// Parenter is a page, or a panel, that shows something with a parent: ParentID is the ID of the goal that holds
+// the item shown, or empty when there is none. The frame opens it on g p.
+type Parenter interface{ ParentID() string }
+
+// OpenGoal is the command that opens the page of the goal with this ID.
+func OpenGoal(id string) tea.Cmd {
+	return func() tea.Msg { return OpenMsg{Route: "goal", ID: id} }
+}

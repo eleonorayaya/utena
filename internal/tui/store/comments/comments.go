@@ -1,6 +1,6 @@
 // Package comments is the store of the inline comments on versions of artifacts: for each version its threads
 // and the last error of reading them, the drafts being written, changed or removed, and its own calls to the
-// server. After a draft is added, edited or deleted the store reads the version again. It imports api and
+// server. After a draft is added, edited or deleted, or a thread is replied to or resolved, the store reads the version again. It imports api and
 // store/fetch, nothing else from internal/tui.
 package comments
 
@@ -27,8 +27,16 @@ type Listed struct {
 	Err      error
 }
 
-// Added answers Add, Edited answers Edit and Deleted answers Delete.
+// Added answers Add, Edited answers Edit, Deleted answers Delete, Replied answers Reply and Resolved answers Resolve.
 type (
+	Replied struct {
+		Ref
+		Err error
+	}
+	Resolved struct {
+		Ref
+		Err error
+	}
 	Added struct {
 		Ref
 		Err error
@@ -62,6 +70,19 @@ type EditMsg struct {
 
 // DeleteMsg asks the frame to remove draft Number, which sits on Ref.
 type DeleteMsg struct {
+	Ref
+	Number int
+}
+
+// ReplyMsg asks the frame to reply to thread Number, which sits on Ref.
+type ReplyMsg struct {
+	Ref
+	Number int
+	Body   string
+}
+
+// ResolveMsg asks the frame to mark thread Number, which sits on Ref, resolved.
+type ResolveMsg struct {
 	Ref
 	Number int
 }
@@ -132,6 +153,22 @@ func (s Store) Delete(v Ref, number int) (Store, tea.Cmd) {
 	})
 }
 
+// Reply adds a reply to a thread that sits on the version.
+func (s Store) Reply(v Ref, number int, body string) (Store, tea.Cmd) {
+	c := s.client
+	return s.start(v), call(c, func() tea.Msg {
+		return Replied{Ref: v, Err: c.Reply(context.Background(), v.Item, number, body)}
+	})
+}
+
+// Resolve marks a thread that sits on the version resolved.
+func (s Store) Resolve(v Ref, number int) (Store, tea.Cmd) {
+	c := s.client
+	return s.start(v), call(c, func() tea.Msg {
+		return Resolved{Ref: v, Err: c.Resolve(context.Background(), v.Item, number)}
+	})
+}
+
 // Send sends the drafts on the item as one review, unless one is already on its way.
 func (s Store) Send(item, body string, sendBack bool) (Store, tea.Cmd) {
 	c := s.client
@@ -181,11 +218,15 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 		return s.finish(msg.Ref, msg.Err)
 	case Deleted:
 		return s.finish(msg.Ref, msg.Err)
+	case Replied:
+		return s.finish(msg.Ref, msg.Err)
+	case Resolved:
+		return s.finish(msg.Ref, msg.Err)
 	}
 	return s, nil
 }
 
-// finish ends the draft's wait and reads the version again when it worked.
+// finish ends the wait of a draft, reply or resolve and reads the version again when it worked.
 func (s Store) finish(v Ref, err error) (Store, tea.Cmd) {
 	s.pending = set(s.pending, v, max(s.pending[v]-1, 0))
 	if err != nil {

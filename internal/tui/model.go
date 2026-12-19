@@ -10,6 +10,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/errline"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/pane"
@@ -268,6 +269,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.Delete(msg.Ref, msg.Number)
 		return m, cmd
+	case comments.ReplyMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Reply(msg.Ref, msg.Number, msg.Body)
+		return m, cmd
+	case comments.ResolveMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Resolve(msg.Ref, msg.Number)
+		return m, cmd
 	case comments.SendMsg:
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.Send(msg.Item, msg.Body, msg.SendBack)
@@ -282,7 +291,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = tea.Batch(cmd, refresh)
 		}
 		return m, cmd
-	case comments.Added, comments.Edited, comments.Deleted:
+	case comments.Added, comments.Edited, comments.Deleted, comments.Replied, comments.Resolved:
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.Update(msg)
 		switch a := msg.(type) {
@@ -292,6 +301,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.failed("Could not change the comment", a.Err)
 		case comments.Deleted:
 			m.failed("Could not delete the comment", a.Err)
+		case comments.Replied:
+			m.failed("Could not reply to the comment", a.Err)
+		case comments.Resolved:
+			m.failed("Could not resolve the comment", a.Err)
 		}
 		return m, cmd
 	case comments.Listed:
@@ -309,7 +322,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch msg.(type) {
-	case common.ShowMsg, common.PushMsg, common.PopMsg, common.OpenMsg, common.CloseOverlayMsg:
+	case common.ShowMsg, common.PushMsg, common.PopMsg, common.BackMsg, common.OpenMsg, common.CloseOverlayMsg:
 		m.goTo = false
 	}
 	switch msg := msg.(type) {
@@ -345,6 +358,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		page, cmd := msg.Page.Update(m.pageSize())
 		m.pages = append(m.pages, page)
 		return m, tea.Batch(msg.Page.Init(), cmd)
+	case common.BackMsg:
+		_, cmd := m.update(common.PopMsg{})
+		return m, tea.Batch(cmd, m.deliver(msg))
 	case common.PopMsg:
 		m.closePanelNow()
 		if len(m.pages) > 1 {
@@ -508,8 +524,18 @@ func (m *Model) goToKey(k string) tea.Cmd {
 	switch k {
 	case "t":
 		m.pages, m.overlays = m.pages[:1], nil
-	case "g", "a":
-		m.pane = m.pane.Jump(map[string]pane.Section{"g": pane.Goals, "a": pane.Agents}[k]).Blur()
+	case "g":
+		return func() tea.Msg { return common.OpenMsg{Route: "goals"} }
+	case "p":
+		shown := m.page()
+		if m.panelOpen() && m.panelFocus {
+			shown = m.panel
+		}
+		if p, ok := shown.(common.Parenter); ok && p.ParentID() != "" {
+			return common.OpenGoal(p.ParentID())
+		}
+	case "s", "a":
+		m.pane = m.pane.Jump(map[string]pane.Section{"s": pane.Goals, "a": pane.Agents}[k]).Blur()
 		m.paneOpen = true
 		cmd := m.resize()
 		if k == "a" && m.paneShown() {
@@ -548,7 +574,9 @@ func (m *Model) failure() string {
 
 // View draws header, body and key bar in the centred column.
 func (m *Model) View() tea.View {
-	v := tea.NewView(m.render())
+	frame, cur := field.ExtractCursor(m.render())
+	v := tea.NewView(frame)
+	v.Cursor = cur
 	v.AltScreen = true
 	return v
 }

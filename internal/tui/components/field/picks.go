@@ -41,6 +41,8 @@ func (f *Picks) Blur()              { f.focused = false }
 func (f *Picks) SetWidth(width int) { f.width = width }
 func (f *Picks) Multiline() bool    { return false }
 func (f *Picks) Check() bool        { return f.check(f.Value()) }
+func (f *Picks) Normal() bool       { return true }
+func (f *Picks) SetNormal(bool)     {}
 
 func (f *Picks) Update(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok && f.focused && len(f.picks) > 0 {
@@ -77,5 +79,5 @@ func (f *Picks) View() string {
 	if len(lines) == 0 {
 		lines = append(lines, f.band(f.t.Fg(theme.RoleTextMuted)).Render("none"))
 	}
-	return f.view(strings.Join(lines, "\n"))
+	return f.view(strings.Join(lines, "\n"), "", nil)
 }

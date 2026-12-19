@@ -1,7 +1,11 @@
 name: CI
 
 on:
+  # PRs into main, and into dev (the running branch used while the person is away); a push to dev runs nothing
   pull_request:
+    branches:
+      - main
+      - dev
   push:
     branches:
       - main
@@ -283,10 +287,7 @@ jobs:
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=image
           cache-to: type=gha,scope=image,mode=max
-          # next-* is published from main too until the deploy side watches main-*; then drop the two next lines
           tags: |
             ghcr.io/${{ github.repository }}:main
             ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
             ghcr.io/${{ github.repository }}:main-${{ github.run_number }}
-            ghcr.io/${{ github.repository }}:next
-            ghcr.io/${{ github.repository }}:next-${{ github.run_number }}

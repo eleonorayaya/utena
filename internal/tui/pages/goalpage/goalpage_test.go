@@ -14,6 +14,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
@@ -63,15 +64,15 @@ func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *te
 	assert.Equal(t, "First goal"+strings.Repeat(" ", 66)+"Open\nGoal\n\nMake it work.\n\nNow   ◐ 1 in progress   ! 1 blocked\n\n"+
 		"  ●     Build it\n"+
 		"  │\n"+
-		"  └─╮\n"+
-		"▍ ● │   Test it\n"+
+		"  │\n"+
+		"▍ │ ●   Test it\n"+
 		"  │ │\n"+
-		"  └─┤\n"+
-		"    ○   Ship it\n"+
-		"    │   blocked by Build it, Test it   unblocks goal done\n"+
-		"    │\n"+
-		"    │\n"+
-		"    ◇   Goal done\n\n"+
+		"  ├─╯\n"+
+		"  ○     Ship it\n"+
+		"  │     blocked by Build it, Test it   unblocks goal done\n"+
+		"  │\n"+
+		"  │\n"+
+		"  ◇     Goal done\n\n"+
 		"        Goal acceptance criteria\n"+
 		"        ○ It works.", tuitest.Trimmed(got))
 }
@@ -160,26 +161,26 @@ func TestAGoalTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
 	assert.Equal(t, "No goal gone.", tuitest.Trimmed(got))
 }
 
-func pressA(t *testing.T, goal api.WorkItem) []tea.Msg {
+func pressW(t *testing.T, goal api.WorkItem) []tea.Msg {
 	t.Helper()
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{goal}}})
-	_, cmd := goalpage.New(goal.ID, &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Update(tuitest.Key('a'))
+	_, cmd := goalpage.New(goal.ID, &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Update(tuitest.Key('w'))
 	if cmd == nil {
 		return nil
 	}
 	return []tea.Msg{cmd()}
 }
 
-func TestAOpensTheNewAgentFormOnlyForAnOpenGoalWithNoAssignee(t *testing.T) {
+func TestWOpensTheNewAgentFormOnlyForAnOpenGoalWithNoAssignee(t *testing.T) {
 	open := api.WorkItem{ID: "g1", Type: "goal", Status: "open"}
-	got := pressA(t, open)
+	got := pressW(t, open)
 	require.Len(t, got, 1)
 	_, ok := got[0].(common.ShowMsg)
 	assert.True(t, ok)
 
 	open.Assignee = "ws.lead"
-	assert.Empty(t, pressA(t, open), "an assigned goal")
-	assert.Empty(t, pressA(t, api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}), "a closed goal")
+	assert.Empty(t, pressW(t, open), "an assigned goal")
+	assert.Empty(t, pressW(t, api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}), "a closed goal")
 }
 
 func TestTheGoalPageSaysWhileAnAgentIsBeingStartedForIt(t *testing.T) {
@@ -284,9 +285,10 @@ func TestACardShowsTheNamesOfItsTasksArtifactsInTheLinkColour(t *testing.T) {
 	p := goalpage.New("g1", &s, &as, &agents.Store{}, "", th)
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	got := p.View()
-	assert.Contains(t, ansi.Strip(got), "▤ plan.md   ▤ notes.md")
+	assert.Contains(t, ansi.Strip(got), "▤ plan.md +1")
+	assert.NotContains(t, ansi.Strip(got), "notes.md")
 	assert.Equal(t, 1, strings.Count(ansi.Strip(got), "plan.md"))
-	assert.Contains(t, got, th.Fg(theme.RoleLink).Render("▤ plan.md"))
+	assert.Contains(t, got, th.Fg(theme.RoleLink).Render("▤ plan.md +1"))
 }
 
 func TestACardLeavesOutTheDiffArtifacts(t *testing.T) {
@@ -300,6 +302,7 @@ func TestACardLeavesOutTheDiffArtifacts(t *testing.T) {
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	got := ansi.Strip(p.View())
 	assert.Contains(t, got, "▤ plan.md")
+	assert.NotContains(t, got, "plan.md +", "a diff artifact is not counted")
 	assert.NotContains(t, got, "diff-utena")
 }
 
@@ -587,4 +590,204 @@ func TestEachDiffVersionIsReadOnce(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, reads)
+}
+
+func TestTheTitleIsTheGoalsTitleNotItsID(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	assert.Equal(t, "First goal", goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Title())
+	assert.Equal(t, "nope", goalpage.New("nope", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Title(), "a goal not in the store")
+}
+
+// press sends the messages to the page and returns what its commands answered; the answer of the reason form goes
+// back to the page, as the frame does.
+func press(p *goalpage.Page, msgs ...tea.Msg) []tea.Msg {
+	var sent []tea.Msg
+	for _, m := range msgs {
+		_, cmd := p.Update(m)
+		for cmd != nil {
+			out := cmd()
+			cmd = nil
+			switch out.(type) {
+			case form.Submitted, form.Cancelled:
+				_, cmd = p.Update(out)
+			case nil:
+			default:
+				sent = append(sent, out)
+			}
+		}
+	}
+	return sent
+}
+
+func typeText(s string) []tea.Msg {
+	var out []tea.Msg
+	for _, r := range s {
+		out = append(out, tuitest.Key(r))
+	}
+	return out
+}
+
+func keyLabels(p *goalpage.Page) []string {
+	var out []string
+	for _, b := range p.Keys().ShortHelp() {
+		out = append(out, b.Help().Key)
+	}
+	return out
+}
+
+func TestAApprovesOnlyTheSelectedTaskThatAwaitsMeAndWStartsAnAgentOnEither(t *testing.T) {
+	p := awaitingPage() // t2 awaits me and is selected
+	assert.Equal(t, []tea.Msg{work.ApproveMsg{ID: "t2"}}, press(p, tuitest.Key('a')))
+
+	assert.Empty(t, press(p, tuitest.Key('j'), tuitest.Key('a')), "t4 does not await me: a does nothing")
+
+	got := press(p, tuitest.Key('w'))
+	require.Len(t, got, 1)
+	_, ok := got[0].(common.ShowMsg)
+	assert.True(t, ok, "w opens the new-agent form")
+}
+
+func TestSOpensTheReasonFormForTheSelectedTaskAndEnterSendsItBack(t *testing.T) {
+	p := awaitingPage()
+	assert.Empty(t, press(p, tuitest.Key('s')))
+	assert.True(t, p.Focused())
+	got := ansi.Strip(p.View())
+	assert.Contains(t, got, "Send back Test it: reason")
+	assert.Contains(t, got, "Build it", "the graph stays on the page")
+
+	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "an empty reason is not sent")
+	assert.Contains(t, ansi.Strip(p.View()), "a reason is needed")
+	assert.True(t, p.Focused())
+
+	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t2", Reason: "q ?"}}, press(p, append(typeText("q ?"), tea.KeyPressMsg{Code: tea.KeyEnter})...), "q and ? are text in the form")
+	assert.False(t, p.Focused())
+	assert.NotContains(t, ansi.Strip(p.View()), "Send back Test it")
+}
+
+func TestEscClosesTheReasonFormWithoutSendingAndSDoesNothingOnATaskNotAwaitingMe(t *testing.T) {
+	p := awaitingPage()
+	assert.Empty(t, press(p, tuitest.Key('s'), tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyEscape}), "the first esc leaves insert mode, the second cancels")
+	assert.False(t, p.Focused())
+	assert.NotContains(t, ansi.Strip(p.View()), "Send back")
+
+	press(p, tuitest.Key('j'), tuitest.Key('s'))
+	assert.False(t, p.Focused())
+}
+
+func TestTheKeyBarOffersApproveAndSendBackOnlyOnATaskAwaitingMeAndTheFormsKeysWhileItIsOpen(t *testing.T) {
+	p := awaitingPage()
+	assert.Subset(t, keyLabels(p), []string{"a", "s", "<", ">", "w"})
+	press(p, tuitest.Key('j'))
+	assert.NotContains(t, keyLabels(p), "a")
+	assert.Contains(t, keyLabels(p), "w")
+	press(p, tuitest.Key('k'))
+	press(p, tuitest.Key('j'))
+	assert.NotContains(t, keyLabels(p), "s")
+	assert.Contains(t, keyLabels(p), "<")
+	press(p, tuitest.Key('k'), tuitest.Key('s'))
+	assert.Contains(t, keyLabels(p), "esc")
+	assert.NotContains(t, keyLabels(p), "<")
+}
+
+func TestAngleBracketsMoveToWhatTheSelectedTaskIsBlockedByAndWhatItUnblocks(t *testing.T) {
+	p := awaitingPage() // t2 is selected; t4 waits on t1 and t2
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Ship it")
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Ship it", "it unblocks nothing")
+	press(p, tuitest.Key('<'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Build it", "the first it is blocked by, in the order of the graph")
+	press(p, tuitest.Key('<'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Build it", "it is blocked by nothing")
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Ship it")
+}
+
+// foldedPage is a goal with two closed tasks, c1 and c2, which fold, and two open ones after them.
+func foldedPage() *goalpage.Page {
+	its := []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "c1", Type: "task", Status: "closed", Title: "Closed one", Parent: "g1"},
+		{ID: "c2", Type: "task", Status: "closed", Title: "Closed two", Parent: "g1", After: []string{"c1"}},
+		{ID: "o1", Type: "task", Status: "open", Title: "Open one", Parent: "g1", After: []string{"c2"}},
+		{ID: "o2", Type: "task", Status: "open", Title: "Open two", Parent: "g1", After: []string{"o1"}},
+	}
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: its}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	return p
+}
+
+func TestARunOfClosedTasksIsOneRowThatTheCursorStartsOnAndJAndKStepOverAsOne(t *testing.T) {
+	p := foldedPage()
+	got := ansi.Strip(p.View())
+	assert.Contains(t, selected(got), "✓ 2 done")
+	assert.NotContains(t, got, "Closed one")
+	press(p, tuitest.Key('j'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Open one", "one j steps over the whole fold")
+	press(p, tuitest.Key('k'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "2 done")
+	press(p, tuitest.Key('k'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "2 done", "k stops at the top")
+}
+
+func TestEnterOnAFoldShowsItsTasksAndEnterOnATaskOpensIt(t *testing.T) {
+	p := foldedPage()
+	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "enter on a fold opens nothing")
+	got := ansi.Strip(p.View())
+	assert.Contains(t, got, "Closed one")
+	assert.Contains(t, got, "Closed two")
+	assert.Equal(t, 1, strings.Count(got, "2 done"), "the header counts them, the fold row is gone")
+	assert.Contains(t, selected(got), "Closed one", "the cursor stays on the first task of the run")
+	press(p, tuitest.Key('j'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Closed two", "j moves task by task through an expanded run")
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "c2"}}, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "enter opens any task of the run but its first")
+}
+
+func TestTheKeyBarOffersExpandOnAFoldAndOpenOnATask(t *testing.T) {
+	desc := func(p *goalpage.Page) []string {
+		var out []string
+		for _, b := range p.Keys().ShortHelp() {
+			out = append(out, b.Help().Desc)
+		}
+		return out
+	}
+	p := foldedPage()
+	assert.Contains(t, desc(p), "expand")
+	assert.NotContains(t, desc(p), "open")
+	press(p, tuitest.Key('j'))
+	assert.Contains(t, desc(p), "open")
+	assert.NotContains(t, desc(p), "expand")
+}
+
+func TestAngleBracketsSkipTheTasksOfAFoldAndDoNothingOnIt(t *testing.T) {
+	p := foldedPage()
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "2 done", "a fold unblocks nothing")
+	press(p, tuitest.Key('j'), tuitest.Key('<'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Open one", "o1 waits only on a task in a fold")
+	press(p, tuitest.Key('>'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Open two")
+	press(p, tuitest.Key('<'))
+	assert.Contains(t, selected(ansi.Strip(p.View())), "Open one")
+}
+
+func TestEnterOnTheFirstTaskOfAnExpandedRunFoldsItAgain(t *testing.T) {
+	p := foldedPage()
+	folded := ansi.Strip(p.View())
+	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}))
+	assert.NotEqual(t, folded, ansi.Strip(p.View()))
+	assert.Contains(t, keyDescs(p), "fold")
+	assert.Empty(t, press(p, tea.KeyPressMsg{Code: tea.KeyEnter}), "enter folds, it does not open the task")
+	assert.Equal(t, folded, ansi.Strip(p.View()), "the drawing is the folded one again")
+	assert.Contains(t, selected(ansi.Strip(p.View())), "2 done", "the cursor is on the run's first task, now the fold")
+	assert.Contains(t, keyDescs(p), "expand")
+}
+
+func keyDescs(p *goalpage.Page) []string {
+	var out []string
+	for _, b := range p.Keys().ShortHelp() {
+		out = append(out, b.Help().Desc)
+	}
+	return out
 }

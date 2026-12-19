@@ -1,6 +1,7 @@
 package readerpage
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,11 +20,13 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// editor is the inline editor of a comment: on lines from..to of a new draft, or in place of draft number.
+// editor is the inline editor of a comment: on lines from..to of a new draft, in place of draft number, or
+// under thread number when reply is set.
 type editor struct {
 	m        *inlinecomment.Model
 	number   int
 	from, to int
+	reply    bool
 }
 
 // wideWidth is the width from which threads sit beside their lines; narrower, they sit under them.
@@ -51,6 +54,17 @@ func (p *Page) resolved() (done, all int) {
 		}
 	}
 	return done, all
+}
+
+// open counts the threads of the version that are not resolved; an unsent draft is one.
+func (p *Page) open() int {
+	n := 0
+	for _, c := range p.threads() {
+		if c.Resolved == nil {
+			n++
+		}
+	}
+	return n
 }
 
 // previous is the version before the one on the page, if there is one.
@@ -163,6 +177,22 @@ func (p *Page) loose(n int) []api.Comment {
 	return out
 }
 
+// threadAtCursor is the sent thread whose lines hold the cursor, or the outdated sent thread the cursor is on.
+func (p *Page) threadAtCursor(n int) (api.Comment, bool) {
+	if p.cur > n {
+		if l := p.loose(n); p.cur-n <= len(l) && l[p.cur-n-1].Sent {
+			return l[p.cur-n-1], true
+		}
+		return api.Comment{}, false
+	}
+	for _, c := range p.threads() {
+		if from, to, ok := p.place(c); ok && c.Sent && from <= p.cur && p.cur <= to {
+			return c, true
+		}
+	}
+	return api.Comment{}, false
+}
+
 // draftAtCursor is the draft whose lines hold the cursor, or the outdated draft the cursor is on.
 func (p *Page) draftAtCursor(n int) (api.Comment, bool) {
 	if p.cur > n {
@@ -262,12 +292,27 @@ func (p *Page) linesView(src []string) string {
 				continue
 			}
 			out = append(out, p.thread(c, max(p.width-2, 1))...)
+			if p.replying(c) {
+				p.edit.m.SetWidth(max(p.width-2, 4))
+				for _, l := range p.edit.m.Lines() {
+					out = append(out, " "+l)
+				}
+				p.editEnd = len(out) - 1
+			}
 		}
 	}
 	return strings.Join(out, "\n")
 }
 
-func (p *Page) editing(c api.Comment) bool { return p.edit != nil && p.edit.number == c.Number }
+// editing reports whether the editor takes the place of the thread c: it holds a change to the draft c.
+func (p *Page) editing(c api.Comment) bool {
+	return p.edit != nil && !p.edit.reply && p.edit.number == c.Number
+}
+
+// replying reports whether the editor is a reply to the thread c, drawn under it.
+func (p *Page) replying(c api.Comment) bool {
+	return p.edit != nil && p.edit.reply && p.edit.number == c.Number
+}
 
 // editLine is the line the editor is drawn under: the last line of the comment it holds, or 0 when it takes the
 // place of an outdated draft, which has no line.
@@ -318,7 +363,7 @@ func beside(left, right []string, leftW int) []string {
 func (p *Page) thread(c api.Comment, w int) []string {
 	t := p.theme
 	head := "#" + strconv.Itoa(c.Number) + " " + c.Author
-	if c.Resolved != nil && c.Sent {
+	if c.Resolved != nil && c.Sent && !p.unfolded[c.Number] {
 		fold := head + " [resolved in v" + strconv.Itoa(c.Resolved.In) + "] " + firstLine(c.Body)
 		return []string{t.Fg(theme.RoleTextMuted).Render(ansi.Truncate(fold, w, "…"))}
 	}
@@ -368,7 +413,7 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		if p.anchor != 0 {
 			p.anchor = 0
 		} else {
-			p.lineMode = false
+			p.lineMode, p.chosen = false, true
 		}
 	case key.Matches(msg, p.keys.Down):
 		p.cur = min(p.cur+1, len(src)+len(p.loose(len(src))))
@@ -387,6 +432,24 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		if p.cur <= len(src) {
 			lo, hi := p.selection()
 			p.edit = &editor{m: inlinecomment.New(p.theme, p.width, ""), from: lo, to: hi}
+		}
+	case key.Matches(msg, p.keys.Reply):
+		if c, ok := p.threadAtCursor(len(src)); ok {
+			p.edit = &editor{m: inlinecomment.New(p.theme, p.width, ""), number: c.Number, reply: true}
+		}
+	case key.Matches(msg, p.keys.Resolve):
+		if c, ok := p.threadAtCursor(len(src)); ok && !p.cmts.InFlight(p.ref()) {
+			ref := p.ref()
+			p.fill()
+			return p, func() tea.Msg { return comments.ResolveMsg{Ref: ref, Number: c.Number} }
+		}
+	case key.Matches(msg, p.keys.Expand):
+		if c, ok := p.threadAtCursor(len(src)); ok && c.Resolved != nil {
+			p.unfolded = maps.Clone(p.unfolded)
+			if p.unfolded == nil {
+				p.unfolded = map[int]bool{}
+			}
+			p.unfolded[c.Number] = !p.unfolded[c.Number]
 		}
 	case key.Matches(msg, p.keys.Edit):
 		if c, ok := p.draftAtCursor(len(src)); ok {
@@ -423,6 +486,9 @@ func (p *Page) editKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		return p, nil
 	}
 	ref, body := p.ref(), e.m.Body()
+	if e.reply {
+		return p, func() tea.Msg { return comments.ReplyMsg{Ref: ref, Number: e.number, Body: body} }
+	}
 	if e.number == 0 {
 		return p, func() tea.Msg { return comments.AddMsg{Ref: ref, From: e.from, To: e.to, Body: body} }
 	}

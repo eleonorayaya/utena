@@ -1,7 +1,10 @@
-// Package graph draws the tasks of a goal as a rail beside one card per task. A task sits in a column of the rail
-// that is free from the first line running into it, so a chain is one column and the rail is as wide as the tasks
-// that run side by side. A line runs from each blocker inside the goal down to its task, and the columns nothing
-// waits on run on to the Goal done node. A line that crosses another column is drawn ╪, so it does not read as a join.
+// Package graph draws the tasks of a goal as a rail beside one card per task. A line runs from a blocker inside the
+// goal down to the task that waits on it, unless the task is also reached through another of its blockers; the lines
+// of the tasks nothing waits on run on to the Goal done node. A task sits in the column its line arrives in, so a chain
+// is one column, and lanes left-pack: when a lane ends, those on its right move into the free column over a ╱. The
+// rail is at most a quarter of the width, and a line that does not fit is not drawn; the card still names the
+// blocker. A run of closed tasks folds into one row. A line that crosses another column is drawn ╪, so it does not
+// read as a join.
 package graph
 
 import (
@@ -75,176 +78,6 @@ type row struct {
 	cells       []cell
 	bar         bool
 	text, right string
-}
-
-// A position is a place in the vertical order: card i is 2i, and the connector row below it is 2i+1.
-func gap(i int) int { return 2*i + 1 }
-
-type seg struct{ col, from, to int }
-
-type arms struct{ up, down, left, right bool }
-
-var glyphs = map[arms]string{
-	{up: true, down: true}: "│", {left: true, right: true}: "─",
-	{up: true, right: true}: "└", {up: true, left: true}: "╯",
-	{down: true, right: true}: "╭", {down: true, left: true}: "╮",
-	{up: true, down: true, right: true}: "├", {up: true, down: true, left: true}: "┤",
-	{left: true, right: true, down: true}: "┬", {left: true, right: true, up: true}: "┴",
-	{up: true, down: true, left: true, right: true}: "┼",
-}
-
-// rail gives every task a column. A column is busy from the first line that runs into it down to the row below the
-// task's card, where its lines to other columns leave, and further down to a dependant that continues it; nothing
-// waits on a task whose column runs to Goal done. A task takes the lowest free column, or continues the column of a
-// blocker that has not been continued. A line runs from each blocker inside the goal to its task: down the column
-// when they share one, else across the row below the blocker's card and down the task's column.
-type rail struct {
-	col   []int
-	segs  []seg
-	forks [][]int
-	runs  []bool
-	goal  int
-	ends  []int
-	width int
-}
-
-func newRail(tasks []api.WorkItem) *rail {
-	n := len(tasks)
-	blockers, succ := make([][]int, n), make([][]int, n)
-	for j, t := range tasks {
-		for i := range j {
-			if tasks[i].ID != t.ID && slices.Contains(t.After, tasks[i].ID) {
-				blockers[j] = append(blockers[j], i)
-				succ[i] = append(succ[i], j)
-			}
-		}
-	}
-	r := &rail{col: make([]int, n), forks: make([][]int, n), runs: make([]bool, n), goal: -1}
-	var until, tail []int
-	for t := range tasks {
-		first := 2 * t
-		for _, b := range blockers[t] {
-			first = min(first, gap(b))
-		}
-		c := 0
-		for ; c < len(until); c++ {
-			x := tail[c]
-			continues := slices.Contains(blockers[t], x) && until[c] == gap(x) && first >= 2*x
-			if until[c] < first || continues {
-				break
-			}
-		}
-		if c == len(until) {
-			until, tail = append(until, 0), append(tail, 0)
-		}
-		r.col[t], tail[c] = c, t
-		until[c] = 2*n + 1
-		if len(succ[t]) > 0 {
-			until[c] = gap(t)
-		}
-		r.width = max(r.width, c+1)
-	}
-	for t := range tasks {
-		for _, b := range blockers[t] {
-			if r.col[b] == r.col[t] {
-				r.runs[b] = true
-				r.segs = append(r.segs, seg{r.col[t], 2 * b, 2 * t})
-				continue
-			}
-			r.segs = append(r.segs, seg{r.col[t], gap(b), 2 * t})
-			if len(r.forks[b]) == 0 {
-				r.segs = append(r.segs, seg{r.col[b], 2 * b, gap(b)})
-			}
-			if !slices.Contains(r.forks[b], r.col[t]) {
-				r.forks[b] = append(r.forks[b], r.col[t])
-			}
-		}
-		if len(succ[t]) == 0 && (r.goal < 0 || r.col[t] < r.col[r.goal]) {
-			r.goal = t
-		}
-	}
-	for t := range tasks {
-		switch {
-		case len(succ[t]) > 0:
-		case t == r.goal:
-			r.segs = append(r.segs, seg{r.col[t], 2 * t, 2 * n})
-		default:
-			r.ends = append(r.ends, r.col[t])
-			r.segs = append(r.segs, seg{r.col[t], 2 * t, gap(n - 1)})
-		}
-	}
-	return r
-}
-
-// forkRows are the rows below the card of task b where its lines leave for other columns: one row for the lines that
-// start new columns, then one row for each line that joins a column that already carries a line. A row never runs past
-// the column it joins, so a junction is never a crossing.
-func (r *rail) forkRows(b int) [][]cell {
-	at := gap(b)
-	var starts, joins []int
-	for _, c := range r.forks[b] {
-		if r.carries(c, at) {
-			joins = append(joins, c)
-		} else {
-			starts = append(starts, c)
-		}
-	}
-	var out [][]cell
-	if len(starts) > 0 {
-		out = append(out, r.connect(at, r.col[b], starts, false, r.runs[b] || len(joins) > 0))
-	}
-	for i, c := range joins {
-		out = append(out, r.connect(at, r.col[b], []int{c}, false, r.runs[b] || i < len(joins)-1))
-	}
-	return out
-}
-
-// carries reports whether column c already has a line coming down into position at.
-func (r *rail) carries(c, at int) bool {
-	return slices.ContainsFunc(r.segs, func(s seg) bool { return s.col == c && s.from < at && at <= s.to })
-}
-
-func (r *rail) active(c, at int) bool {
-	return slices.ContainsFunc(r.segs, func(s seg) bool { return s.col == c && s.from <= at && at <= s.to })
-}
-
-func (r *rail) plain(at int) []cell {
-	out := make([]cell, r.width)
-	for c := range out {
-		out[c] = cell{" ", " ", false}
-		if r.active(c, at) {
-			out[c] = cell{"│", " ", false}
-		}
-	}
-	return out
-}
-
-// connect is the row at position at that runs a line from column from to each of the columns to, or, when up is
-// true, joins them into from. The column from runs on below the row when runsOn is true.
-func (r *rail) connect(at, from int, to []int, up, runsOn bool) []cell {
-	out := r.plain(at)
-	lo, hi := min(from, slices.Min(to)), max(from, slices.Max(to))
-	for c := lo; c <= hi; c++ {
-		a, crossing := arms{left: c > lo, right: c < hi}, false
-		switch {
-		case c == from:
-			a.up, a.down = true, runsOn
-		case slices.Contains(to, c):
-			a.up, a.down = up || r.carries(c, at), !up
-		case r.active(c, at):
-			a.up, a.down = true, true
-			crossing = true
-		}
-		fill := "─"
-		if c == hi {
-			fill = " "
-		}
-		out[c] = cell{glyphs[a], fill, false}
-		if crossing {
-			out[c].glyph = "╪"
-		}
-	}
-	return out
 }
 
 func role(assignee string) string {
@@ -412,15 +245,21 @@ func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
 	return th.Fg(theme.RoleTextMuted).Render("○")
 }
 
-// Draw is the rail and a card per task of the ordered tasks, w wide, then the Goal done node. A card is the title, its
-// role and date (or that it needs the person), the first line of the description wrapped to at most two lines, the last ending in an ellipsis when it is cut, and, while the task waits, what it
+// Draw is the rail and a card per task of the ordered tasks, w wide, then the Goal done node. A run of two or more
+// closed tasks is one row, "✓ N done", unless Expanded names it. A card is the title, its
+// role and date (or that it needs the person), the first line of the description cut to one line with an ellipsis, and, while the task waits, what it
 // is blocked by and unblocks. The date stays right-aligned on the title row, and the lines below it wrap to the width
 // left of the date column. The selected task has a bar at the left and a bold title.
-func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool, artifacts func(id string) []string, diffs func(id string) (added, removed int, ok bool)) string {
+func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(id string) bool, artifacts func(id string) []string, diffs func(id string) (added, removed int, ok bool), opts ...Option) string {
 	if len(tasks) == 0 {
 		return ""
 	}
-	r := newRail(tasks)
+	var cfg config
+	for _, o := range opts {
+		o(&cfg)
+	}
+	ents := entries(tasks, cfg.expanded)
+	r := newRail(tasks, ents, max(w/8, 3))
 	muted := th.Fg(theme.RoleTextMuted)
 	side := func(t api.WorkItem) string {
 		switch {
@@ -432,25 +271,25 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		return ""
 	}
 	dates := 0
-	for _, t := range tasks {
-		dates = max(dates, ansi.StringWidth(side(t)))
+	for _, en := range ents {
+		if !en.fold {
+			dates = max(dates, ansi.StringWidth(side(tasks[en.first])))
+		}
 	}
 	text := max(w-4-2*r.width-dates, 1)
 	if dates > 0 {
 		text = max(text-2, 1)
 	}
 	var rows []row
-	for i, t := range tasks {
-		if i > 0 {
-			rows = append(rows, row{cells: r.plain(2 * (i - 1))})
-			if f := r.forkRows(i - 1); len(f) > 0 {
-				for _, cells := range f {
-					rows = append(rows, row{cells: cells})
-				}
-			} else {
-				rows = append(rows, row{cells: r.plain(gap(i - 1))})
+	for i, en := range ents {
+		if en.fold {
+			rows = append(rows, foldRow(th, tasks[en.first:en.last+1], sel, r.during[i]))
+			for _, cells := range r.after[i] {
+				rows = append(rows, row{cells: cells})
 			}
+			continue
 		}
+		t := tasks[en.first]
 		isSel := t.ID == sel
 		needsYou := needs(t.ID)
 		title := th.Fg(theme.RoleTextStrong)
@@ -469,7 +308,7 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		var below [][]span
 		var desc []string
 		if d := firstLine(t.Description); d != "" {
-			desc = capLines(th.Fg(theme.RoleTextSecondary), wrapSpans([]span{{d, th.Fg(theme.RoleTextSecondary)}}, text), descLines)
+			desc = capLines(th.Fg(theme.RoleTextSecondary), wrapSpans([]span{{d, th.Fg(theme.RoleTextSecondary)}}, text), 1)
 		}
 		if blocked := titles(tasks, Waiting(tasks, t), t.ID); blocked != "" {
 			var unblocks []string
@@ -507,33 +346,80 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			add(span{a, muted})
 		}
 		if artifacts != nil {
-			for _, name := range artifacts(t.ID) {
-				add(span{"▤ " + name, th.Fg(theme.RoleLink)})
+			if names := artifacts(t.ID); len(names) > 0 {
+				s := "▤ " + names[0]
+				if len(names) > 1 {
+					s += fmt.Sprintf(" +%d", len(names)-1)
+				}
+				add(span{s, th.Fg(theme.RoleLink)})
 			}
 		}
 		if len(last) > 0 {
 			card = append(card, wrapSpans(last, text)...)
 		}
 		for j, text := range card {
-			c := row{cells: r.plain(2 * i), bar: isSel, text: text}
+			c := row{cells: slices.Clone(r.during[i]), bar: isSel, text: text}
 			if j == 0 {
-				c.cells[r.col[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
+				c.cells[r.slot[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
 				c.right = side(t)
 			}
 			rows = append(rows, c)
 		}
+		for _, cells := range r.after[i] {
+			rows = append(rows, row{cells: cells})
+		}
 	}
-	last := gap(len(tasks) - 1)
-	rows = append(rows, row{cells: r.plain(2 * (len(tasks) - 1))})
-	if len(r.ends) > 0 {
-		rows = append(rows, row{cells: r.connect(last, r.col[r.goal], r.ends, true, true)})
-	} else {
-		rows = append(rows, row{cells: r.plain(last)})
-	}
-	goal := r.plain(2 * len(tasks))
-	goal[r.col[r.goal]] = cell{glyph: th.Fg(theme.RoleDone).Render("◇"), fill: " ", styled: true}
+	goal := slices.Clone(r.during[len(ents)])
+	goal[r.slot[len(ents)]] = cell{glyph: th.Fg(theme.RoleDone).Render("◇"), fill: " ", styled: true}
 	rows = append(rows, row{cells: goal, text: th.Bold(theme.RoleTextStrong).Render("Goal done")})
 
+	return strings.Join(render(th, rows, r, w), "\n")
+}
+
+// Compact is the rail with one line per task, its mark and title, and the Goal done node. The task with the sel ID
+// has the bar and a bold title; a line is only drawn between two tasks where a branch forks or joins.
+func Compact(th *theme.Theme, tasks []api.WorkItem, sel string, w int) string {
+	if len(tasks) == 0 {
+		return ""
+	}
+	ents := make([]entry, len(tasks))
+	for i := range tasks {
+		ents[i] = entry{first: i, last: i}
+	}
+	r := newRail(tasks, ents, max(w/8, 3))
+	var rows []row
+	for i, t := range tasks {
+		isSel := t.ID == sel
+		title := th.Fg(theme.RoleText)
+		switch {
+		case isSel:
+			title = th.Bold(theme.RoleTextStrong)
+		case t.Status == closed || len(Waiting(tasks, t)) > 0:
+			title = th.Fg(theme.RoleTextMuted)
+		}
+		c := row{cells: slices.Clone(r.during[i]), bar: isSel, text: title.Render(t.Title)}
+		c.cells[r.slot[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
+		rows = append(rows, c)
+		for _, cells := range r.after[i] {
+			if bends(cells) {
+				rows = append(rows, row{cells: cells})
+			}
+		}
+	}
+	n := len(tasks)
+	goal := slices.Clone(r.during[n])
+	goal[r.slot[n]] = cell{glyph: th.Fg(theme.RoleDone).Render("◇"), fill: " ", styled: true}
+	rows = append(rows, row{cells: goal, text: th.Bold(theme.RoleTextStrong).Render("Goal done")})
+	return strings.Join(render(th, rows, r, w), "\n")
+}
+
+// bends reports whether a rail row has more than lanes running straight down: a fork, a join or a lane moving over.
+func bends(cells []cell) bool {
+	return slices.ContainsFunc(cells, func(c cell) bool { return (c.glyph != "│" && c.glyph != " ") || c.fill != " " })
+}
+
+// render draws the rows: the bar, the rail cells, then the text, with its right part at the right edge.
+func render(th *theme.Theme, rows []row, r *rail, w int) []string {
 	faint := th.Fg(theme.RoleTextFaint)
 	cw := max(w-4-2*r.width, 0)
 	lines := make([]string, len(rows))
@@ -544,8 +430,8 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			if !x.styled && x.glyph != " " {
 				x.glyph = faint.Render(x.glyph)
 			}
-			if x.fill == "─" {
-				x.fill = faint.Render("─")
+			if x.fill == "─" || x.fill == diagonal {
+				x.fill = faint.Render(x.fill)
 			}
 			b.WriteString(x.glyph + x.fill)
 		}
@@ -555,5 +441,5 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		}
 		lines[i] = strings.TrimRight(layout.Fit(b.String(), w), " ")
 	}
-	return strings.Join(lines, "\n")
+	return lines
 }

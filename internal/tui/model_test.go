@@ -244,6 +244,54 @@ func TestOpeningATaskAndGoingBackSelectsItOnTheGoal(t *testing.T) {
 	assert.Contains(t, ansi.Strip(m.render()), "●   Test it")
 }
 
+func backModel() *Model {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
+		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return goalpage.New(id, s.Work, s.Artifacts, s.Agents, "", t)
+		},
+		"task": func(id string, s *store.Stores, t *theme.Theme) common.Page {
+			return taskpage.New(id, s.Work, s.Artifacts, s.Comments, s.Diff, t)
+		},
+	}})
+	sized(m, 80, 40)
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
+		{ID: "t1", Type: "task", Status: "open", Title: "Build it", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", After: []string{"t1"}, Description: "Run them."},
+	}}})
+	return m
+}
+
+func TestGoingBackFromATaskReachedByGreaterSelectsThatTaskOnTheGoal(t *testing.T) {
+	m := backModel()
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runAll(m, cmd)
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	runAll(m, cmd)
+	assert.Contains(t, ansi.Strip(m.render()), "First goal › Build it")
+	runAll(m, send(m, ">"))
+	assert.Contains(t, ansi.Strip(m.render()), "First goal › Test it")
+	runAll(m, send(m, "esc"))
+	var marked []string
+	for _, l := range lines(m) {
+		if strings.HasPrefix(strings.TrimSpace(l), "▍") {
+			marked = append(marked, l)
+		}
+	}
+	require.NotEmpty(t, marked, ansi.Strip(m.render()))
+	assert.Contains(t, marked[0], "Test it")
+}
+
+func TestGoingBackFromATaskOpenedOnTodayIsUnchanged(t *testing.T) {
+	m := backModel()
+	before := ansi.Strip(m.render())
+	_, cmd := m.Update(common.OpenMsg{Route: "task", ID: "t2"})
+	runAll(m, cmd)
+	assert.Contains(t, ansi.Strip(m.render()), "Run them.")
+	runAll(m, send(m, "esc"))
+	assert.Equal(t, before, ansi.Strip(m.render()))
+}
+
 func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *testing.T) {
 	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }, Routes: map[string]func(string, *store.Stores, *theme.Theme) common.Page{
 		"goal": func(id string, s *store.Stores, t *theme.Theme) common.Page {
@@ -450,7 +498,7 @@ func TestThePageSitsInTheColumnBetweenTheHeaderAndTheKeyBar(t *testing.T) {
 	opts := Options{Root: root(&goldenPage{}), NoColor: true}
 	got := rows(drive(t, opts, 5, 80, 24))
 	require.Len(t, got, 24)
-	assert.True(t, strings.HasPrefix(got[0], "    Today"), got[0])
+	assert.True(t, strings.HasPrefix(got[0], "    utena  Today"), got[0])
 	assert.True(t, strings.HasSuffix(got[0], "◆ 5 need you"), got[0])
 	assert.Equal(t, "", got[1])
 	assert.Equal(t, "    word word word word word word word word word word word word word word w…", got[2])
@@ -460,7 +508,7 @@ func TestThePageSitsInTheColumnBetweenTheHeaderAndTheKeyBar(t *testing.T) {
 
 func TestThePageIsCutToTheNarrowerColumnAt46Columns(t *testing.T) {
 	got := rows(drive(t, Options{Root: root(&goldenPage{}), NoColor: true}, 5, 46, 24))
-	assert.Equal(t, "    Today                     ◆ 5 need you", got[0])
+	assert.Equal(t, "    utena  Today              ◆ 5 need you", got[0])
 	assert.Equal(t, "    word word word word word word word wo…", got[2])
 	assert.Equal(t, "    Needs you", got[3])
 	assert.Equal(t, "    n next   enter open …   ? more", got[23])
@@ -469,7 +517,7 @@ func TestThePageIsCutToTheNarrowerColumnAt46Columns(t *testing.T) {
 func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *testing.T) {
 	opts := Options{Root: root(&goldenPage{}), NoColor: true, Warning: "theme.json: 2 values ignored"}
 	got := rows(drive(t, opts, 5, 80, 24, tuitest.Key('?')))
-	assert.True(t, strings.HasPrefix(got[0], "    Today"), got[0])
+	assert.True(t, strings.HasPrefix(got[0], "    utena  Today"), got[0])
 	assert.Equal(t, []string{
 		"    Keys", "",
 		"      n       next",
@@ -478,7 +526,7 @@ func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *tes
 		"    Everywhere", "",
 		"      ?       show or hide all keys",
 		"      tab     goals & agents",
-		"      g       go to: t first page, g goals, a agents",
+		"      g       go to: t first page, g goals, p parent, s side pane, a agents",
 		"      q       quit",
 		"      ctrl+c  quit", "",
 		"    ! theme.json: 2 values ignored",
@@ -679,6 +727,34 @@ func TestCommentRequestsGoThroughTheFramesStoreAndAFailedDraftIsAToast(t *testin
 	m.Update(cmd())
 	assert.Contains(t, ansi.Strip(m.View().Content), "Could not write the comment")
 	assert.Equal(t, []string{"list t1 a.txt 1", "add t1 a.txt 1 1-1 x"}, fake.Calls())
+}
+
+func TestAFailedReplyOrResolveIsAToastAndResolvingTwiceIsTheServersConflict(t *testing.T) {
+	done := api.Comment{
+		Number: 1, Artifact: "a.txt", Version: 1, LineFrom: 1, LineTo: 1, Sent: true, CurVersion: 1,
+		Resolved: &api.CommentResolved{By: "ann", In: 1},
+	}
+	fake := tuitest.NewFakeComments(done)
+	m := New(Options{Comments: fake, NoColor: true})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	ref := comments.Ref{Item: "t1", Name: "a.txt", Version: 1}
+	_, cmd := m.Update(comments.ResolveMsg{Ref: ref, Number: 1})
+	assert.True(t, m.stores.Comments.InFlight(ref), "in flight until the server answers")
+	m.Update(cmd())
+	assert.False(t, m.stores.Comments.InFlight(ref))
+	got := ansi.Strip(m.View().Content)
+	assert.Contains(t, got, "Could not resolve the comment")
+	assert.Contains(t, got, "comment 1 is already resolved")
+}
+
+func TestAFailedReplyIsAToast(t *testing.T) {
+	fake := tuitest.NewFakeComments()
+	fake.Fail = errors.New("nope")
+	m := New(Options{Comments: fake, NoColor: true})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	_, cmd := m.Update(comments.ReplyMsg{Ref: comments.Ref{Item: "t1", Name: "a.txt", Version: 1}, Number: 1, Body: "x"})
+	m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.View().Content), "Could not reply to the comment: nope")
 }
 
 // runCmd runs cmd and the commands of any batch it returns, and gives back the messages they made.
@@ -939,7 +1015,7 @@ func TestThePanelIsBesideThePageFullscreenOrAPageByWidthAndKeyWithItsOwnKeyBar(t
 				send(m, k)
 			}
 			got := rows(m.render())
-			assert.True(t, strings.HasPrefix(got[0], "    reader"), got[0])
+			assert.True(t, strings.HasPrefix(got[0], "    utena  reader"), got[0])
 			assert.True(t, strings.HasSuffix(got[0], "◆ 2 need you"), got[0])
 			assert.Equal(t, c.page, got[2])
 			assert.Equal(t, c.keyBar, got[23])
