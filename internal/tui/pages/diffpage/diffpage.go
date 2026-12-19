@@ -151,6 +151,9 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		return p, nil
 	case common.FullscreenMsg:
+		if p.fullscreen == msg.On {
+			return p, nil
+		}
 		was := p.pane()
 		p.fullscreen = msg.On
 		p.resetTree(was)
