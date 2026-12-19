@@ -19,7 +19,7 @@ func TestLineCutsAGoLineIntoSpansOfTheRolesOfItsTokens(t *testing.T) {
 	}
 	assert.Equal(t, `return "x" // why`, text)
 	assert.Equal(t, theme.RoleMark, roles["return"])
-	assert.Equal(t, theme.RoleDone, roles[`"x"`])
+	assert.Equal(t, theme.RoleSynString, roles[`"x"`])
 	assert.Equal(t, theme.RoleTextFaint, roles["// why"])
 }
 
