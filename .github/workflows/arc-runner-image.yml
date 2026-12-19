@@ -98,6 +98,9 @@ jobs:
             golangci-lint --version
             gcc --version | head -n 1
             git --version
+            perl -MJSON::PP -e1
+            sh -c true
+            bash --version | head -n 1
             test -f "/opt/hostedtoolcache/go/$GO_VERSION/x64.complete"
             test -w /opt/hostedtoolcache/go
             test "$RUNNER_TOOL_CACHE" = /opt/hostedtoolcache

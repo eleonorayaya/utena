@@ -44,9 +44,10 @@ ARG GO_VERSION
 
 USER root
 
-# git is a no-op if the base has it; utena's tests run git
+# git, perl and bash are no-ops if the base has them. utena's tests run git, and run internal/workspace/merge.pl, which
+# needs JSON::PP: the full perl package has it, perl-base does not. Jobs also need bash and a POSIX sh
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential git ca-certificates \
+    && apt-get install -y --no-install-recommends build-essential git perl bash ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /opt/hostedtoolcache \
     && chown runner:runner /opt/hostedtoolcache
