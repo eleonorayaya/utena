@@ -119,7 +119,7 @@ func (p *Page) withEditor(out []drow, at, side, sides int) []drow {
 		return out
 	}
 	if sides == 0 {
-		pad := strings.Repeat(" ", 1+p.gutterWidth())
+		pad := strings.Repeat(" ", 1+gutterWidth)
 		e.m.SetWidth(p.width - len(pad) - 1)
 		for _, l := range e.m.Lines() {
 			out = append(out, drow{raw: pad + l})
