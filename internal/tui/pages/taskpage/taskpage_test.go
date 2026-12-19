@@ -206,6 +206,20 @@ func TestTheTaskIDShowsBesideTheTitleAndInTheApprovalBlockAtEveryWidth(t *testin
 	}
 }
 
+func TestALongIDIsNotCutInTheApprovalHeading(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	it := items()
+	it[4].ID = "ut-v8xs.100"
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	for _, w := range []int{40, 30} {
+		var page common.Page = taskpage.New("ut-v8xs.100", &s, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme())
+		page.Update(tea.WindowSizeMsg{Width: w, Height: 40})
+		head := strings.Split(ansi.Strip(page.View()), "\n")[0]
+		assert.Contains(t, head, "  ut-v8xs.100", w)
+		assert.LessOrEqual(t, ansi.StringWidth(head), w, w)
+	}
+}
+
 func TestATaskAwaitingMeLeadsWithTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4")
 	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n"), got)

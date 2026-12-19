@@ -301,7 +301,11 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		}
 		head := title.Render(t.Title)
 		if needsYou { // the person approves by ID, so the card they act on shows it
-			head = selrow.WithID(th, head, t.ID, max(w-4-2*r.width, 0)-ansi.StringWidth(side(t))-1)
+			room := max(w-4-2*r.width, 0) - ansi.StringWidth(side(t)) - 1
+			if t.Assignee != "" {
+				room -= 2 + ansi.StringWidth(role(t.Assignee))
+			}
+			head = selrow.WithID(th, head, t.ID, room)
 		}
 		if t.Assignee != "" {
 			head += "  " + muted.Render(role(t.Assignee))

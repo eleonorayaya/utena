@@ -124,6 +124,23 @@ func TestTheReviewCardAndTheSendBackFormShowTheTaskIDAtEveryWidth(t *testing.T) 
 	}
 }
 
+func TestTheReviewCardKeepsTheTaskIDNextToALongTitleWhenItHasAnAssignee(t *testing.T) {
+	for _, w := range []int{80, 40} {
+		s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+		it := items()
+		it[2].Done, it[2].Approver, it[2].Assignee = true, "owner", "ws-x.impl"
+		it[2].Title = "A rather long title for the task that waits on me"
+		s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+		p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+		p.Update(tea.WindowSizeMsg{Width: w, Height: 40})
+		got := ansi.Strip(p.View())
+		assert.Regexp(t, "(?m)^▍ .*  t2  impl", got, w)
+		for _, l := range strings.Split(got, "\n") {
+			assert.LessOrEqual(t, ansi.StringWidth(l), w, l)
+		}
+	}
+}
+
 func TestNothingIsMarkedWhenNothingAwaitsMe(t *testing.T) {
 	got, _ := text(t, "g1")
 	assert.NotContains(t, got, "◆")

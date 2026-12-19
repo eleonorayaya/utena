@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -49,6 +50,17 @@ func TestTheTitleBlockKeepsTheTaskIDWhenNarrow(t *testing.T) {
 	for _, w := range []int{120, 80, 40} {
 		r := openOn(t, workList(tasks...), w, nil, "# Plan")
 		assert.Contains(t, strings.Split(r.text(), "\n")[1], "on Title block  t1", w)
+	}
+}
+
+func TestTheTitleBlockKeepsTheTaskIDWhenTheTaskTitleIsLongOnAPhone(t *testing.T) {
+	long := strings.Repeat("t", 53)
+	w := workList(api.WorkItem{ID: "g1", Title: "Reader redesign"}, api.WorkItem{ID: "t1", Title: long, Parent: "g1"})
+	for _, width := range []int{40, 30} {
+		r := openOn(t, w, width, nil, "# Plan")
+		line := strings.Split(r.text(), "\n")[1]
+		assert.Contains(t, line, "…  t1", width)
+		assert.LessOrEqual(t, ansi.StringWidth(line), width, width)
 	}
 }
 

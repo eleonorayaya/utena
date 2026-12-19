@@ -17,10 +17,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
+	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
-	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
@@ -435,7 +435,7 @@ func (p *Page) neighbours(task api.WorkItem) string {
 func (p *Page) approval(task api.WorkItem) string {
 	t := p.theme
 	muted := t.Fg(theme.RoleTextMuted)
-	out := []string{needsyou.Mark(t) + " " + t.Bold(theme.RoleTextStrong).Render("Waiting for your approval") + "  " + muted.Render(task.ID)}
+	out := []string{needsyou.Mark(t) + " " + row.WithID(t, t.Bold(theme.RoleTextStrong).Render("Waiting for your approval"), task.ID, p.width-2)}
 	if r := work.DoneReason(task); r != "" {
 		out = append(out, ansi.Wrap(r, p.width, ""))
 	}
