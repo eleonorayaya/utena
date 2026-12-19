@@ -221,6 +221,30 @@ func TestAtPhoneWidthTheNeedsRowShowsTheNoteWithoutTheAgentAndTheGoal(t *testing
 	assert.NotContains(t, s, "tui-keybar-nav")
 }
 
+func TestALongTitleIsCutToAnEllipsisWithTwoCellsBeforeTheAgeOrCount(t *testing.T) {
+	long := strings.Repeat("a long title ", 30)
+	l := []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "Goal"},
+		{ID: "t1", Type: "task", Status: "in_progress", Title: long, Parent: "g1", Done: true, Approver: "owner", Notes: "Done by a.b: PR 1", UpdatedAt: ago(2 * time.Hour)},
+		{ID: "g2", Type: "goal", Status: "in_progress", Title: long},
+		{ID: "t2", Type: "task", Status: "closed", Title: "x", Parent: "g2"},
+	}
+	for _, w := range []int{46, 120, 210} {
+		got, _ := run(t, tuitest.PlainTheme(), storeWith(l), &agents.Store{}, w, 30)
+		var checked int
+		for _, r := range strings.Split(ansi.Strip(got), "\n") {
+			for _, end := range []string{"2h", "1 of 1"} {
+				if strings.Contains(r, "a long title") && strings.HasSuffix(r, end) {
+					checked++
+					assert.Equal(t, w, ansi.StringWidth(r), r)
+					assert.Contains(t, r, "…  "+end, "an ellipsis, two cells, then the right side")
+				}
+			}
+		}
+		assert.Equal(t, 2, checked, "the Needs you row and the goal row at %d", w)
+	}
+}
+
 func TestShiftNOpensTheNewGoalDialog(t *testing.T) {
 	_, sent := text(t, storeWith(items()), tea.KeyPressMsg{Code: 'N', Text: "N"})
 	require.Len(t, sent, 1)
