@@ -97,7 +97,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	}
 	full := k[:len(k):len(k)]
 	if p.diff.Of(p.id).Err == nil { // on a failed load the key bar already lists r, and the file chords do nothing
-		full = append(full, p.keys.NextFile, p.keys.PrevFile, p.keys.Retry)
+		// the hunk chords are keyless in the bar, which leaves out disabled keys; the overlay lists them as enabled copies
+		hunk := func(b key.Binding) key.Binding { return keymap.Bind(b.Help().Key, b.Help().Desc, b.Help().Key) }
+		full = append(full, hunk(p.keys.NextHunk), hunk(p.keys.PrevHunk), p.keys.NextFile, p.keys.PrevFile, p.keys.Retry)
 	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{full}}
 }

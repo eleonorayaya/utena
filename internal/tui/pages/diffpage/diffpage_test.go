@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
@@ -632,4 +633,17 @@ func TestTheOverlayOfAFailedLoadListsRetryOnceAndNoChords(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(got, "retry"))
 	assert.NotContains(t, got, "]f")
 	assert.NotContains(t, got, "[f")
+}
+
+func TestTheKeyBarLeavesOutTheChordsAtEveryWidth(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	for _, w := range []int{80, 120} {
+		var kb keybar.Model
+		kb, _ = kb.Update(tea.WindowSizeMsg{Width: w, Height: 1})
+		bar := ansi.Strip(kb.View(tuitest.PlainTheme(), "", f.page.Keys()))
+		for _, chord := range []string{"]c", "[c", "]f", "[f"} {
+			assert.NotContains(t, bar, chord, "%d columns", w)
+		}
+		assert.Contains(t, bar, "n next file")
+	}
 }
