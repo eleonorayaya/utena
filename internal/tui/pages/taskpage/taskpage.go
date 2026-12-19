@@ -263,18 +263,21 @@ func (p *Page) rows() int {
 	return n
 }
 
-// diffRow is the row that opens the diff page: Diff, with the lines added and removed over all repos once known.
+// diffRow is the row that opens the diff page: the lines added and removed and the files changed over all repos, once known.
 func (p *Page) diffRow() string {
-	s := "Diff"
-	var add, del int
+	if !p.diff.Of(p.id).Loaded {
+		return "Diff"
+	}
+	var add, del, files int
 	for _, r := range p.diff.Of(p.id).Repos {
 		for _, f := range r.Files {
 			a, d := f.Counts()
-			add, del = add+a, del+d
+			add, del, files = add+a, del+d, files+1
 		}
 	}
-	if p.diff.Of(p.id).Loaded {
-		s += fmt.Sprintf(" +%d −%d", add, del)
+	s := fmt.Sprintf("+%d −%d · %d file", add, del, files)
+	if files != 1 {
+		s += "s"
 	}
 	return s
 }
@@ -348,8 +351,7 @@ func (p *Page) body() string {
 			out = append(out, "", p.approval(task))
 		}
 	}
-	if a := p.attachments(); p.rows() > 0 {
-		out = append(out, "", muted.Render("Attachments"))
+	{
 		line := func(i int, name, info string) {
 			mark, st := "  ", t.Fg(theme.RoleText)
 			if i == p.sel {
@@ -361,10 +363,15 @@ func (p *Page) body() string {
 			}
 			out = append(out, layout.Fit(fmt.Sprintf("%s%s  %s", mark, st.Render(name), muted.Render(info)), p.width))
 		}
+		a := p.attachments()
+		if len(a) > 0 {
+			out = append(out, "", muted.Render("Attachments"))
+		}
 		for i, x := range a {
 			line(i, x.Name, attachmentInfo(x))
 		}
 		if p.hasDiff() {
+			out = append(out, "", muted.Render("Diff"))
 			line(len(a), p.diffRow(), "")
 		}
 	}
