@@ -51,12 +51,21 @@ func (f *Area) Rows() (want, floor int) { return f.want, areaFloor }
 // SetRows shows n lines of the text and scrolls inside them when it is longer.
 func (f *Area) SetRows(n int) { f.in.SetHeight(n) }
 
-func (f *Area) Value() string     { return f.in.Value() }
-func (f *Area) Focus()            { f.focused = true; f.in.Focus() }
-func (f *Area) Blur()             { f.focused = false; f.in.Blur() }
-func (f *Area) Multiline() bool   { return true }
-func (f *Area) Check() bool       { return f.check(f.Value()) }
-func (f *Area) View() string      { return f.view(f.in.View(), f.vim.label(), f.Cursor()) }
+func (f *Area) Value() string   { return f.in.Value() }
+func (f *Area) Focus()          { f.focused = true; f.in.Focus() }
+func (f *Area) Blur()           { f.focused = false; f.in.Blur() }
+func (f *Area) Multiline() bool { return true }
+func (f *Area) Check() bool     { return f.check(f.Value()) }
+func (f *Area) View() string    { return f.view(f.in.View(), f.vim.label(), f.Cursor()) }
+
+// AtEdge is whether the cursor is on the first (k) or last (j) displayed row of the text.
+func (f *Area) AtEdge(down bool) bool {
+	li := f.in.LineInfo()
+	if down {
+		return f.in.Line() == f.in.LineCount()-1 && li.RowOffset+1 >= li.Height
+	}
+	return f.in.Line() == 0 && li.RowOffset == 0
+}
 func (f *Area) Normal() bool      { return f.vim.normal }
 func (f *Area) SetNormal(on bool) { f.vim.setNormal(on) }
 
@@ -65,6 +74,15 @@ func (f *Area) Cursor() *tea.Cursor { return shaped(f.in.Cursor(), f.vim.normal)
 
 func (f *Area) text() string       { return f.in.Value() }
 func (f *Area) cursor() (int, int) { return f.in.Line(), f.in.Column() }
+
+// moveRow moves by a displayed row, as the textarea does, not by a logical line.
+func (f *Area) moveRow(down bool) {
+	if down {
+		f.in.CursorDown()
+	} else {
+		f.in.CursorUp()
+	}
+}
 
 // put sets the text and walks the cursor down to its row, which the textarea has no call for.
 func (f *Area) put(text string, row, col int) {

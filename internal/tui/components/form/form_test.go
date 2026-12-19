@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
@@ -299,3 +300,58 @@ func TestTwoAreasShareWhatIsLeftAndTheFocusedOneTakesItFirst(t *testing.T) {
 	assert.Equal(t, 4, strings.Count(parts[0], "\n")+1)
 	assert.Equal(t, 9, strings.Count(parts[1], "\n")+1)
 }
+
+func TestJAndKInAnAreaMoveBetweenLinesAndAtItsFirstAndLastLineMoveToTheNextAndPreviousField(t *testing.T) {
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Initial: "one\ntwo"})
+	f := form.New("t", text("before", field.Options{}), a, text("after", field.Options{}))
+	send(f, tab(), escape())
+	send(f, typed("gg0jiX")...)
+	assert.Equal(t, "one\nXtwo", a.Value(), "j stays inside the area while there is a line below")
+	send(f, escape())
+	send(f, typed("jiY")...)
+	send(f, escape())
+	send(f, typed("kkkiZ")...)
+	assert.Equal(t, "one\nXtwo", a.Value(), "k from the field after enters the area, and k on its first line leaves it")
+	got := valuesOf(send(f, enter())).Values
+	assert.Equal(t, map[string]string{"before": "Z", "a": "one\nXtwo", "after": "Y"}, got)
+}
+
+func TestGGAndGAndTheEdgeJInAGrownAreaWithWrappedLinesReachTheFirstLastLineAndTheNextField(t *testing.T) {
+	long := strings.Repeat("word ", 20) // wraps at the form's width
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Label: "A", Initial: long + "\nmid\n" + long})
+	after := text("after", field.Options{})
+	f := form.New("t", a, after)
+	f.Update(tea.WindowSizeMsg{Width: 40, Height: 8})
+	send(f, escape())
+	send(f, typed("GiX")...)
+	send(f, escape())
+	send(f, typed("ggiY")...)
+	send(f, escape())
+	assert.Equal(t, "Y"+long+"\nmid\nX"+long, a.Value(), "G is the last logical line and gg the first, wrapped or not")
+	for range 20 { // j moves by displayed rows, so go down to the last one
+		if a.AtEdge(true) {
+			break
+		}
+		send(f, typed("j")...)
+	}
+	require.True(t, a.AtEdge(true), "j reaches the last displayed row")
+	send(f, typed("jiQ")...)
+	got := valuesOf(send(f, enter()))
+	assert.Equal(t, "Q", got.Values["after"], "j on the last line goes to the next field")
+}
+
+func TestKOnTheFirstDisplayedRowOfAWrappedLineGoesToThePreviousFieldAndJAndKInsideStayInTheArea(t *testing.T) {
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Label: "A", Initial: strings.Repeat("word ", 40)}) // one logical line, several rows
+	f := form.New("t", text("before", field.Options{}), a)
+	f.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	send(f, tab(), escape(), tuitest.Key('g'), tuitest.Key('g'), tuitest.Key('0'))
+	require.True(t, a.AtEdge(false), "the cursor starts on the first row")
+	require.False(t, a.AtEdge(true), "and the line has more rows")
+	send(f, typed("jk")...) // down a row and back, still in the area
+	send(f, typed("iX")...)
+	assert.True(t, strings.HasPrefix(a.Value(), "X"), "j then k stay in the area, back on the first row: %q", a.Value())
+	send(f, escape(), tuitest.Key('k'), tuitest.Key('i'), tuitest.Key('Z'))
+	assert.Equal(t, "Z", valuesOf(send(f, enter())).Values["before"], "k on the first row goes to the previous field")
+}
+
+func valuesOf(m tea.Msg) form.Submitted { s, _ := m.(form.Submitted); return s }
