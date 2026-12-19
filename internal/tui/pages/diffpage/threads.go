@@ -133,8 +133,8 @@ func (p *Page) under(at, side, sides int) []drow {
 	var out []drow
 	for _, c := range p.byAt[at] {
 		if sides == 0 {
-			for _, l := range p.threadLines(c, p.width-p.gutterWidth()-2, false) {
-				out = append(out, drow{raw: strings.Repeat(" ", 1+p.gutterWidth()) + l})
+			for _, l := range p.threadLines(c, p.width-gutterWidth-2, false) {
+				out = append(out, drow{raw: strings.Repeat(" ", 1+gutterWidth) + l})
 			}
 			continue
 		}

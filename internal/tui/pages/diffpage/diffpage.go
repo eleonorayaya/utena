@@ -504,8 +504,7 @@ func counts(t *theme.Theme, f diff.File) string {
 	return t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("-"+strconv.Itoa(r))
 }
 
-// phoneWidth is the width under which the page is the phone layout: one line number and a 7-cell prefix (the cursor
-// mark, the number and the sign) instead of two numbers and 12 cells, and a key bar of the keys a phone has.
+// phoneWidth is the width under which the page is the phone layout: a key bar of the keys a phone has.
 const phoneWidth = 60
 
 func (p *Page) phone() bool { return p.width < phoneWidth }
@@ -515,24 +514,36 @@ func (p *Page) back(msg tea.KeyPressMsg) bool {
 	return key.Matches(msg, p.keys.Back) || p.phone() && key.Matches(msg, p.keys.PhoneBack)
 }
 
-// gutterWidth is the width of the line numbers with their spaces: old and new, or only the one a phone shows.
-func (p *Page) gutterWidth() int {
-	if p.phone() {
-		return 5
-	}
-	return 10
-}
+// gutterWidth is the width of a line's one number with its space; the sign follows it, still in the gutter.
+const gutterWidth = numWidth + 1
 
-// tint is the band behind an added or removed line: the role's colour mixed into the page background, a quarter
-// of it; nil for a plain theme.
-func tint(t *theme.Theme, r theme.Role) color.Color {
+// The mix of a role's colour into the page background: behind the code of an added or removed line, and, stronger,
+// behind its gutter.
+const (
+	codeMix   = 12
+	gutterMix = 20
+)
+
+// tint is the role's colour mixed into the page background, pct percent of it; nil for a plain theme.
+func tint(t *theme.Theme, r theme.Role, pct uint32) color.Color {
 	if t.Plain() {
 		return nil
 	}
-	mix := func(a, b uint32) uint8 { return uint8((a*1 + b*3) / 4 >> 8) }
+	mix := func(a, b uint32) uint8 { return uint8((a*pct + b*(100-pct)) / 100 >> 8) }
 	ar, ag, ab, _ := t.Color(r).RGBA()
 	br, bg, bb, _ := t.Color(theme.RoleBg).RGBA()
 	return color.RGBA{mix(ar, br), mix(ag, bg), mix(ab, bb), 255}
+}
+
+// recess is the plain, slightly darker background of the side of a side-by-side row that has no line; nil for a
+// plain theme.
+func recess(t *theme.Theme) color.Color {
+	if t.Plain() {
+		return nil
+	}
+	r, g, b, _ := t.Color(theme.RoleBg).RGBA()
+	dim := func(c uint32) uint8 { return uint8(c * 88 / 100 >> 8) }
+	return color.RGBA{dim(r), dim(g), dim(b), 255}
 }
 
 // drow is one row of the viewport, laid out but not yet drawn: only the rows in view are lexed and styled.
@@ -562,7 +573,7 @@ func (p *Page) rows() []drow {
 	if f.Binary {
 		return []drow{{raw: t.Fg(theme.RoleTextMuted).Render("Binary file.")}}
 	}
-	w := max(p.width-p.gutterWidth()-2, 1)
+	w := max(p.width-gutterWidth-2, 1)
 	out := p.loadThreads(files[p.sel])
 	var head, first int
 	open := func(i, n int) []drow { // the separator in front of hunk i, which is at row n; its lines start here
@@ -582,16 +593,13 @@ func (p *Page) rows() []drow {
 		for _, l := range h.Lines {
 			p.lines = append(p.lines, len(out))
 			sign := sign(l.Kind)
-			gutter := fmt.Sprintf("%4s %4s ", num(l.Old), num(l.New))
-			if p.phone() {
-				gutter = fmt.Sprintf("%4s ", num(max(l.New, l.Old)))
-			}
+			gutter := fmt.Sprintf("%4s ", num(max(l.New, l.Old)))
 			text := strings.ReplaceAll(l.Text, "\t", "    ")
 			off := 0
 			for i, r := range wrap(text, w) {
 				g, sg := gutter, sign
 				if i > 0 {
-					g, sg = strings.Repeat(" ", p.gutterWidth()), "↪"
+					g, sg = strings.Repeat(" ", gutterWidth), "↪"
 				}
 				out = append(out, drow{kind: l.Kind, gutter: g, sign: sg, text: r, line: text, off: off})
 				off += utf8.RuneCountInString(r)
@@ -710,7 +718,7 @@ func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shu
 	return out
 }
 
-// draw is row i drawn: a line of code on its band, with the highlighting over the tint. A side-by-side row is its
+// draw is row i drawn: a line of code on its band, its number and sign on the gutter, with the highlighting over the tint. A side-by-side row is its
 // two sides with a faint "│" between, the cursor on the side it is on.
 func (p *Page) draw(r drow, cursor bool) string {
 	if r.pair == nil {
@@ -723,10 +731,15 @@ func (p *Page) draw(r drow, cursor bool) string {
 
 // drawSide is a line of code in w cells, or a header or message as it is.
 func (p *Page) drawSide(r drow, cursor bool, w int) string {
+	t := p.theme
+	if r.blank {
+		if c := recess(t); c != nil {
+			return lipgloss.NewStyle().Background(c).Render(strings.Repeat(" ", w))
+		}
+	}
 	if r.raw != "" || r.blank {
 		return r.raw
 	}
-	t := p.theme
 	mark := " "
 	if cursor {
 		mark = "▸"
@@ -734,19 +747,20 @@ func (p *Page) drawSide(r drow, cursor bool, w int) string {
 	if t.Plain() {
 		return mark + r.gutter + r.sign + r.text
 	}
-	role, band := theme.RoleText, lipgloss.NewStyle()
+	role, band, gutter := theme.RoleText, lipgloss.NewStyle(), lipgloss.NewStyle().Background(t.Color(theme.RoleBgRaised))
 	switch r.kind {
 	case diff.Add:
 		role = theme.RoleAdded
 	case diff.Del:
 		role = theme.RoleRemoved
 	}
-	if c := tint(t, role); c != nil && r.kind != diff.Context {
-		band = band.Background(c)
+	if r.kind != diff.Context {
+		band, gutter = band.Background(tint(t, role, codeMix)), gutter.Background(tint(t, role, gutterMix))
 	}
+	gutter = gutter.Foreground(t.Color(theme.RoleLineNumber))
 	_, rest := take(highlight.Line(p.path, r.line), r.off)
 	cut, _ := take(rest, utf8.RuneCountInString(r.text))
-	row := band.Foreground(t.Color(theme.RoleBrand)).Render(mark) + band.Foreground(t.Color(theme.RoleTextFaint)).Render(r.gutter) + band.Foreground(t.Color(role)).Render(r.sign) + code(t, band, cut)
+	row := band.Foreground(t.Color(theme.RoleBrand)).Render(mark) + gutter.Render(r.gutter+r.sign) + code(t, band, cut)
 	if r.kind != diff.Context {
 		row += band.Render(strings.Repeat(" ", max(w-ansi.StringWidth(mark+r.gutter+r.sign+r.text), 0)))
 	}
