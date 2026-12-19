@@ -11,6 +11,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
@@ -59,6 +60,13 @@ func (p *Page) Keys() keymap.KeyMap {
 		sendBack.SetHelp("s", fmt.Sprintf("send back %d", n))
 		k := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	}
+	if layout.Narrow(p.width) { // a phone has room for three keys
+		open, next := p.keys.Open, p.keys.Next
+		open.SetHelp("o", "open")
+		next.SetHelp("n", "next")
+		k := []key.Binding{next, open, p.keys.Approve}
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{{p.keys.Down, p.keys.Up, open, p.keys.Next, p.keys.Approve, p.keys.NewGoal, p.keys.Mark}}}
 	}
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
 	if p.ParentID() != "" {
@@ -161,12 +169,24 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 	if it.Type == "goal" {
 		goal, note = "", fmt.Sprintf("All %d tasks done · add tasks or mark the goal done", tasks)
 	}
-	if goal != "" {
-		left += "   " + t.Fg(theme.RoleTextMuted).Render(goal)
-	}
 	right := t.Fg(theme.RoleTextMuted).Render(age(it))
 	if p.fresh[it.ID] {
 		right = strings.TrimSpace(t.Fg(theme.RoleNew).Render("new") + "  " + right)
+	}
+	if layout.Narrow(p.width) { // the goal and the note get a line each; the note wraps
+		lines := []string{layout.Spread(left, right, p.width)}
+		if goal != "" {
+			lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextMuted).Render(goal), p.width))
+		}
+		for _, l := range strings.Split(ansi.Wrap(note, p.width-6, ""), "\n") {
+			if l != "" {
+				lines = append(lines, "      "+t.Fg(theme.RoleTextSecondary).Render(l))
+			}
+		}
+		return append(lines, "")
+	}
+	if goal != "" {
+		left += "   " + t.Fg(theme.RoleTextMuted).Render(goal)
 	}
 	lines := []string{layout.Spread(left, right, p.width)}
 	if note != "" {
@@ -315,6 +335,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.marked = nil
 		case key.Matches(msg, p.keys.Approve) && len(p.marked) > 0:
 			return p, p.each(func(id string) tea.Msg { return work.ApproveMsg{ID: id} })
+		case key.Matches(msg, p.keys.Approve) && layout.Narrow(p.width): // only the phone key bar shows it
+			if it := p.current(all, list); it.Type != "goal" && slices.ContainsFunc(needs, func(b block) bool { return b.id == it.ID }) {
+				return p, func() tea.Msg { return work.ApproveMsg{ID: it.ID} }
+			}
 		case key.Matches(msg, p.keys.SendBack) && len(p.marked) > 0:
 			d := p.sendBackDialog()
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }

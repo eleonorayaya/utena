@@ -107,9 +107,9 @@ func TestColumnWidth(t *testing.T) {
 	assert.Equal(t, 100, ColumnWidth(210))
 	assert.Equal(t, 100, ColumnWidth(108))
 	assert.Equal(t, 92, ColumnWidth(100))
-	assert.Equal(t, 38, ColumnWidth(46))
-	assert.Equal(t, 20, ColumnWidth(24))
-	assert.Equal(t, 10, ColumnWidth(10))
+	assert.Equal(t, 43, ColumnWidth(46), "a phone: one blank on the left, two on the right")
+	assert.Equal(t, 21, ColumnWidth(24))
+	assert.Equal(t, 7, ColumnWidth(10))
 }
 
 func TestFrameNeverOverflowsFrom46To210(t *testing.T) {
@@ -436,7 +436,7 @@ func TestThePageGetsTheSpaceLeftAfterTheChromeAsAWindowSizeMsg(t *testing.T) {
 	q := &testPage{}
 	m := sized(New(Options{Root: root(p)}), 46, 20)
 	_, _ = m.Update(common.PushMsg{Page: q})
-	assert.Equal(t, tea.WindowSizeMsg{Width: 38, Height: 16}, q.size, "a pushed page is sized before its first View")
+	assert.Equal(t, tea.WindowSizeMsg{Width: 43, Height: 16}, q.size, "a pushed page is sized before its first View")
 	_, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	assert.Equal(t, tea.WindowSizeMsg{Width: 100, Height: 36}, q.size)
 	assert.Equal(t, tea.WindowSizeMsg{Width: 100, Height: 36}, p.size, "every page on the stack follows")
@@ -508,10 +508,10 @@ func TestThePageSitsInTheColumnBetweenTheHeaderAndTheKeyBar(t *testing.T) {
 
 func TestThePageIsCutToTheNarrowerColumnAt46Columns(t *testing.T) {
 	got := rows(drive(t, Options{Root: root(&goldenPage{}), NoColor: true}, 5, 46, 24))
-	assert.Equal(t, "    utena  Today              ◆ 5 need you", got[0])
-	assert.Equal(t, "    word word word word word word word wo…", got[2])
-	assert.Equal(t, "    Needs you", got[3])
-	assert.Equal(t, "    n next   enter open …   ? more", got[23])
+	assert.Equal(t, " utena  Today                            ◆ 5", got[0])
+	assert.Equal(t, " word word word word word word word word wo…", got[2])
+	assert.Equal(t, " Needs you", got[3])
+	assert.Equal(t, " n next  enter open  ? more", got[23], "a phone's key bar has no tab")
 }
 
 func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *testing.T) {
@@ -1130,4 +1130,20 @@ func TestTheDiffPageInThePanelClosesOnEscAndBDoesNotPopThePageBeside(t *testing.
 	send(m, "esc")
 	assert.Nil(t, m.panel)
 	assert.Len(t, m.pages, 1)
+}
+
+func TestOnAPhoneTheFrameIsOneHeaderLineAndThreeKeysAndMore(t *testing.T) {
+	m := New(Options{Root: func(s *store.Stores, t *theme.Theme) common.Page { return today.New(s.Work, s.Agents, s.Projects, t) }})
+	sized(m, 46, 40)
+	_, _ = m.Update(work.Identified{Principal: "owner"})
+	_, _ = m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "Agent identity"},
+		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1", Done: true, Approver: "owner", Notes: "Done by a.b: PR 1"},
+	}}})
+	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	assert.Equal(t, " utena  Today                            ◆ 1", strings.TrimRight(lines[0], " "))
+	assert.Equal(t, " n next  o open  a approve  ? more", strings.TrimRight(lines[len(lines)-1], " "))
+	for _, l := range lines {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 46)
+	}
 }

@@ -205,7 +205,9 @@ func TestAtPhoneWidthEveryRowFitsAndTheCountAndAgeStay(t *testing.T) {
 		assert.LessOrEqual(t, ansi.StringWidth(r), 46, r)
 	}
 	assert.True(t, strings.HasSuffix(rows[4], "2h"), rows[4])
-	assert.True(t, strings.HasSuffix(rows[10], "0 of 1"), rows[10])
+	i := slices.IndexFunc(rows, func(r string) bool { return strings.Contains(r, "0 of 1") })
+	require.GreaterOrEqual(t, i, 0)
+	assert.True(t, strings.HasSuffix(rows[i], "0 of 1"), rows[i])
 }
 
 func TestShiftNOpensTheNewGoalDialog(t *testing.T) {
@@ -363,6 +365,7 @@ func TestUOpensTheGoalOfASelectedTaskAndNotOfAGoal(t *testing.T) {
 func TestUIsOnTheKeyBarOnlyForATask(t *testing.T) {
 	ps := projects.New(nil)
 	page := today.New(storeWith(items()), &agents.Store{}, &ps, tuitest.PlainTheme())
+	_, _ = page.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	listed := func() []string {
 		var out []string
 		for _, b := range page.Keys().ShortHelp() {
@@ -405,4 +408,45 @@ func TestWithOnlySomeSectionsTheFirstOneHasTwoBlankLinesToo(t *testing.T) {
 	require.Positive(t, i)
 	assert.Equal(t, []string{"", ""}, lines[i-2:i])
 	assert.NotContains(t, got, "Needs you")
+}
+
+func TestOnAPhoneANeedsYouItemTakesThreeLinesAndTheNoteWraps(t *testing.T) {
+	l := items()
+	l[1].Notes = "Done by a.b: PR 1 is open with the fixes for the pause refusals"
+	got, _ := run(t, tuitest.PlainTheme(), storeWith(l), &agents.Store{}, 43, 30)
+	assert.Contains(t, tuitest.Trimmed(ansi.Strip(got)), strings.Join([]string{
+		"▍ ◆ Build it                             2h",
+		"    Review goal",
+		"      Done by a.b: PR 1 is open with the",
+		"      fixes for the pause refusals",
+	}, "\n"))
+}
+
+func TestOnAPhoneTheKeysAreNextOpenAndApprove(t *testing.T) {
+	p := today.New(storeWith(items()), &agents.Store{}, &projects.Store{}, tuitest.PlainTheme())
+	_, _ = p.Update(tea.WindowSizeMsg{Width: 43, Height: 30})
+	var got []string
+	for _, b := range p.Keys().ShortHelp() {
+		got = append(got, b.Help().Key+" "+b.Help().Desc)
+	}
+	assert.Equal(t, []string{"n next", "o open", "a approve"}, got)
+}
+
+func TestOnAPhoneAApprovesTheSelectedItemThatNeedsMeAndOOpensIt(t *testing.T) {
+	_, sent := run(t, tuitest.PlainTheme(), storeWith(items()), &agents.Store{}, 46, 30, tuitest.Key('a'))
+	assert.Equal(t, []tea.Msg{work.ApproveMsg{ID: "t1"}}, sent)
+	_, sent = text(t, storeWith(items()), tuitest.Key('o'))
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "t1"}}, sent)
+}
+
+func TestAOnWideTodayWithNoMarksSendsNothing(t *testing.T) {
+	_, sent := run(t, tuitest.PlainTheme(), storeWith(items()), &agents.Store{}, 80, 30, tuitest.Key('a'))
+	assert.Empty(t, sent)
+}
+
+func TestAOnAPhoneActsOnTheMarksWhenThereAreSome(t *testing.T) {
+	l := append(items(), api.WorkItem{ID: "t6", Type: "task", Status: "in_progress", Title: "Other", Parent: "g1", Done: true, Approver: "owner", Notes: "Done by a.b: PR 2", UpdatedAt: ago(time.Hour)})
+	_, sent := run(t, tuitest.PlainTheme(), storeWith(l), &agents.Store{}, 46, 30, tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, tuitest.Key('k'), tuitest.Key('a'))
+	require.Len(t, sent, 1)
+	assert.Equal(t, work.ApproveMsg{ID: "t6"}, sent[0], "the marked item, not the selected one")
 }
