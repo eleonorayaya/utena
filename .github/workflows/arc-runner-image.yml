@@ -107,10 +107,13 @@ jobs:
             test -d /opt/gomod/cache/download
           '
 
+      # latest is for convenience: it follows the newest publish from main. The homelab pins the r<run>-... tag via
+      # Flux and never uses latest. When the hash is already published nothing is pushed, so latest stays where the
+      # last real publish left it
       - name: Publish
         if: env.PUBLISH == 'true' && steps.published.outputs.published != 'true'
         run: |
-          for t in "${{ steps.tag.outputs.tag }}" "hash-${{ steps.tag.outputs.hash }}"; do
+          for t in "${{ steps.tag.outputs.tag }}" "hash-${{ steps.tag.outputs.hash }}" latest; do
             docker tag arc-runner-ci "${{ steps.tag.outputs.image }}:$t"
             docker push "${{ steps.tag.outputs.image }}:$t"
           done
