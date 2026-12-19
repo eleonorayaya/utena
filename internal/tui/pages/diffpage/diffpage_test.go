@@ -253,7 +253,7 @@ func TestARefreshThatFailsKeepsTheFilesBelowTheError(t *testing.T) {
 
 func TestAnEmptyDiffSaysSo(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": ""}))
-	assert.Contains(t, f.text(), "0 files +0 −0")
+	assert.Contains(t, f.text(), "No changes.")
 }
 
 func TestATaskWithoutDiffArtifactsSaysWhenTheyComeAndOffersNoFiles(t *testing.T) {

@@ -241,11 +241,11 @@ func build(repos []Repo) []line {
 func walk(out []line, r Repo, ri int, n *node, depth int) []line {
 	slices.SortFunc(n.dirs, func(a, b *node) int { return strings.Compare(a.name, b.name) })
 	slices.SortFunc(n.files, func(a, b int) int { return strings.Compare(r.Files[a].Path, r.Files[b].Path) })
-	for _, d := range n.dirs {
+	for di, d := range n.dirs {
 		for len(d.dirs) == 1 && len(d.files) == 0 {
 			d = &node{name: d.name + "/" + d.dirs[0].name, dirs: d.dirs[0].dirs, files: d.dirs[0].files}
 		}
-		if len(out) > 0 && out[len(out)-1].kind != repoRow {
+		if di > 0 {
 			out = append(out, line{kind: blankRow})
 		}
 		out = append(out, line{kind: dirRow, depth: depth, text: d.name + "/"})
