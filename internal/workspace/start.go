@@ -78,6 +78,10 @@ func (s *Service) startSession(ctx context.Context, target rex.Target, name stri
 			}
 			return "", err
 		}
+		// The watcher runs before any agent resumes, so it sees their first turns.
+		if err = s.startWatcher(ctx, sessionTarget, name); err != nil {
+			return id, err
+		}
 		return id, s.resumeAgents(ctx, sessionTarget, name, records)
 	}
 	checkErr := classifyCheck(name, err)
