@@ -395,3 +395,92 @@ func TestASeparatorIsDrawnMuted(t *testing.T) {
 	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "func Run()")
 	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "⋯ 7 unchanged lines")
 }
+
+func wide(t *testing.T, width int) *frame {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: width, Height: 12})
+	return f
+}
+
+func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T) {
+	got := wide(t, 120).text()
+	var row string
+	for _, l := range strings.Split(got, "\n") {
+		if strings.Contains(l, "old line") {
+			row = l
+		}
+	}
+	require.NotEmpty(t, row)
+	assert.Regexp(t, "^ +2 -old line +│ +2 \\+new line", row)
+	assert.Regexp(t, "(?m)^ +1  keep +│▸ +1  keep", got)
+}
+
+func TestUnder120ColumnsTheRowsAreUnified(t *testing.T) {
+	got := wide(t, 119).text()
+	assert.NotContains(t, got, "│")
+	assert.Contains(t, got, "    2      -old line")
+}
+
+func TestHAndLSwitchTheSideAndJAndKMoveOverThatSidesLines(t *testing.T) {
+	f := wide(t, 120)
+	f.send(tuitest.Key('j'))
+	assert.Regexp(t, "(?m)^ +2 -old line +│▸ +2 \\+new line", f.text(), "the cursor starts on the new side")
+	f.send(tuitest.Key('h'))
+	assert.Regexp(t, "(?m)^▸ +2 -old line", f.text())
+	f.send(tuitest.Key('j'))
+	assert.Regexp(t, "(?m)^▸ +2 -old line", f.text(), "the old side has no line after the removed one")
+	f.send(tuitest.Key('l'))
+	assert.Regexp(t, "(?m)│▸ +2 \\+new line", f.text())
+	f.send(tuitest.Key('k'))
+	assert.Regexp(t, "(?m)│▸ +1  keep", f.text())
+	assert.Equal(t, 1, strings.Count(f.text(), "▸"))
+}
+
+func TestTheKeyBarOffersTheSideKeysOnlyWhenTheRowsAreSideBySide(t *testing.T) {
+	names := func(p common.Page) string {
+		var s []string
+		for _, b := range p.Keys().ShortHelp() {
+			s = append(s, b.Help().Desc)
+		}
+		return strings.Join(s, ",")
+	}
+	assert.Contains(t, names(wide(t, 120).page), "old side")
+	assert.NotContains(t, names(wide(t, 119).page), "old side")
+}
+
+const removalOnly = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,3 @@\n keep\n+added\n tail\n@@ -20,2 +21,0 @@\n-gone one\n-gone two\n"
+
+func TestBracketCSkipsAHunkWithNoLineOnTheCursorsSide(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": removalOnly}))
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 16})
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)│▸ +1  keep", f.text(), "the new side has no line in the second hunk, so the cursor stays")
+	f.send(tuitest.Key('h'))
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)^▸ +20 -gone one", f.text(), "the old side has lines in it")
+	f.send(tuitest.Key('['))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)^▸ +1  keep", f.text())
+}
+
+func TestSideBySideShowsNoHunkRangeAndOneGapRowAcrossBothHalves(t *testing.T) {
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@ func First()\n-a\n+b\n@@ -40 +40 @@ func Run(x int)\n-c\n+d\n@@ -80 +80 @@\n-e\n+f\n"
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	got := f.text()
+	assert.NotContains(t, got, "@@")
+	assert.Equal(t, 1, strings.Count(got, "⋯ 38 unchanged lines · func Run(x int)"))
+	assert.Equal(t, 1, strings.Count(got, "⋯ 39 unchanged lines"))
+	for _, l := range strings.Split(got, "\n") {
+		if strings.Contains(l, "unchanged") || strings.Contains(l, "func ") {
+			assert.NotContains(t, l, "│", "a separator is one row across both halves")
+		}
+	}
+}
+
+func TestTheUnifiedRowsShowNoHunkRangeEither(t *testing.T) {
+	assert.NotContains(t, wide(t, 119).text(), "@@")
+	assert.NotContains(t, wide(t, 120).text(), "@@")
+}
