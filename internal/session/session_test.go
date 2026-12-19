@@ -42,12 +42,12 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-func freePort(t *testing.T) int {
+func listenFree(t *testing.T) net.Listener {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	defer func() { _ = ln.Close() }()
-	return ln.Addr().(*net.TCPAddr).Port
+	t.Cleanup(func() { _ = ln.Close() })
+	return ln
 }
 
 type loginWorld struct {
@@ -63,10 +63,11 @@ func newLoginWorld(t *testing.T) *loginWorld {
 	t.Helper()
 	p := oidc.NewFakeProvider(t, audience)
 	dir := filepath.Join(t.TempDir(), "config-dir")
+	ln := listenFree(t)
 	return &loginWorld{
 		t: t, p: p, dir: dir, out: &syncBuffer{},
 		store:  session.NewStore(filepath.Join(dir, "oidc.json"), ""),
-		params: session.Params{Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID, Port: freePort(t)},
+		params: session.Params{Issuer: p.URL, Audience: audience, ClientID: oidc.FakeClientID, Port: ln.Addr().(*net.TCPAddr).Port, Listener: ln},
 	}
 }
 
@@ -212,11 +213,9 @@ func TestLogin_AnAnswerWithNoRefreshTokenExitsFourAndWritesNothing(t *testing.T)
 func TestLogin_ATakenPortExitsOneNamingItAndTheFlag(t *testing.T) {
 	t.Parallel()
 	w := newLoginWorld(t)
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", w.params.Port))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = ln.Close() })
+	w.params.Listener = nil // the world's own listener still holds the port
 
-	_, err = w.login(session.Console{Open: w.follow})
+	_, err := w.login(session.Console{Open: w.follow})
 
 	var loginErr *session.Error
 	require.ErrorAs(t, err, &loginErr)
