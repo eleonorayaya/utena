@@ -47,6 +47,10 @@ const (
 // host several forms.
 func New(tag any, fields ...field.Field) *Model {
 	fields[0].Focus()
+	reg := &field.Register{}
+	for _, f := range fields {
+		f.Share(reg)
+	}
 	return &Model{tag: tag, fields: fields}
 }
 

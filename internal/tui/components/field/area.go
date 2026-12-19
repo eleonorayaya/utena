@@ -57,7 +57,7 @@ func (f *Area) Blur()           { f.focused = false; f.in.Blur() }
 func (f *Area) Multiline() bool { return true }
 func (f *Area) Check() bool     { return f.check(f.Value()) }
 func (f *Area) View() string {
-	return f.view(f.selected(f.in.View(), f.vim), f.vim.label(), f.Cursor())
+	return f.view(f.selected(f.in.View(), f.vim, f.Cursor()), f.vim.label(), f.Cursor())
 }
 
 // AtEdge is whether the cursor is on the first (k) or last (j) displayed row of the text.
@@ -70,6 +70,7 @@ func (f *Area) AtEdge(down bool) bool {
 }
 func (f *Area) Normal() bool      { return f.vim.idle() }
 func (f *Area) SetNormal(on bool) { f.vim.setNormal(on) }
+func (f *Area) Share(r *Register) { f.vim.reg = r }
 
 // Cursor is the terminal cursor: a bar in insert mode, a block in normal mode; nil while unfocused.
 func (f *Area) Cursor() *tea.Cursor { return shaped(f.in.Cursor(), f.vim.normal) }
