@@ -39,8 +39,8 @@ jobs:
         run: sh .github/ci/changes.sh "${{ github.event_name }}" "origin/${{ github.base_ref }}" >>"$GITHUB_OUTPUT"
 
   lint:
-    # Fork PRs never run on the homelab runners; push, merge_group and same-repo PRs do
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'homelab' }}
+    # Only push, merge_group and PRs whose head is this repo run on the homelab runners; any other PR (a fork, or a deleted head repo) runs on GitHub's
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'homelab' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -70,8 +70,8 @@ jobs:
       - run: sh .github/ci/plugin-version.sh "origin/${{ github.base_ref }}"
 
   test:
-    # Fork PRs never run on the homelab runners; push, merge_group and same-repo PRs do
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'homelab' }}
+    # Only push, merge_group and PRs whose head is this repo run on the homelab runners; any other PR (a fork, or a deleted head repo) runs on GitHub's
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'homelab' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v5
 
