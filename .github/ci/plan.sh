@@ -1,6 +1,6 @@
 #!/bin/sh
 # Decides what CI runs from the files a change touches, and prints scope=, image=, plugins= and base= for
-# GITHUB_OUTPUT (the log goes to stderr). Used by ci.yml and server.yml.
+# GITHUB_OUTPUT (the log goes to stderr). Used by ci.yml.
 #   scope    tui when every changed file is under internal/tui/, else all
 #   image    true when a file the image is built from changed (Dockerfile, .dockerignore, go.mod, go.sum, .github/)
 #   plugins  true when a file under plugins/ changed

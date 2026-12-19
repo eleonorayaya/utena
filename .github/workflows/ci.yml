@@ -18,8 +18,8 @@ permissions:
 jobs:
   # Each branch is one matrix job with fail-fast, so a failing leg cancels its siblings, on pull requests too. In the
   # merge queue a failed leg also cancels the whole run (.github/actions/cancel-run), so backend-ok fails at once and the
-  # entry is ejected. Required checks: lint, test, backend-ok (and server-ok from server.yml). plugin-version is not.
-  # What changed decides what runs (.github/ci/plan.sh, also used by server.yml): scope tui (only internal/tui/) skips
+  # entry is ejected. Required checks: lint, test, backend-ok . plugin-version is not.
+  # What changed decides what runs (.github/ci/plan.sh): scope tui (only internal/tui/) skips
   # the backend jobs (db and integration), image and plugins say whether those checks run. If the plan can't be computed it says run all
   plan:
     runs-on: ubuntu-latest
