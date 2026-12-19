@@ -4,11 +4,13 @@
 package pane
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
@@ -176,7 +178,7 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		needs[it.Parent] = true
 	}
 	muted := t.Fg(theme.RoleTextMuted)
-	goals := []string{muted.Render("Goals"), ""}
+	goals := section{title: "Goals"}
 	first := true
 	for _, it := range w.Items() {
 		if it.Type != "goal" || it.Status == "closed" {
@@ -194,35 +196,35 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		if needs[it.ID] || it.TasksClosed {
 			mark = status.Needs.Glyph(t)
 		}
-		goals = append(goals, layout.Spread(bar+" "+title.Render(it.Title), mark, m.width-3))
+		goals.rows = append(goals.rows, layout.Spread(bar+" "+title.Render(it.Title), mark, m.width-3))
 	}
 	if first {
-		goals = append(goals, muted.Render("  none open"))
+		goals.msg = []string{muted.Render("  none open")}
 	}
-	list := []string{"", "", muted.Render("Agents"), ""}
+	list := section{title: "Agents", at: m.cursor(a)}
 	if err := a.Fetch().Err(); err != nil {
-		list = append(list, t.Fg(theme.RoleError).Render("  could not read agents"))
+		list.msg = []string{t.Fg(theme.RoleError).Render("  could not read agents")}
 	}
-	at := m.cursor(a)
 	for i, ag := range a.Items() {
 		name := strings.TrimPrefix(ag.Workspace, "ws-") + "." + ag.Name
 		bar, title := " ", t.Fg(theme.RoleTextSecondary)
-		if m.focus && i == at {
+		if m.focus && i == list.at {
 			bar, title = t.Fg(theme.RoleBrand).Render("▍"), t.Bold(theme.RoleTextStrong)
 		}
-		list = append(list, bar+" "+m.glyph(t, ag.State)+" "+title.Render(name))
+		list.rows = append(list.rows, bar+" "+m.glyph(t, ag.State)+" "+title.Render(name))
 	}
 	if len(a.Items()) == 0 && a.Fetch().Err() == nil {
 		text := "  none"
 		if a.Fetch().At().IsZero() {
 			text = "  loading"
 		}
-		list = append(list, muted.Render(text))
+		list.msg = []string{muted.Render(text)}
 	}
-	lines := append(goals, list...)
+	secs := []section{goals, list}
 	if m.start == Agents {
-		lines = lines[len(goals)+2:]
+		secs = secs[1:]
 	}
+	lines := layoutSections(muted, secs, m.height)
 	for len(lines) < m.height {
 		lines = append(lines, "")
 	}
@@ -231,6 +233,76 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		lines[i] = pad(layout.Fit(lines[i], m.width-2), m.width-2) + divider
 	}
 	return strings.Join(lines[:m.height], "\n")
+}
+
+type section struct {
+	title     string
+	msg, rows []string
+	at        int
+}
+
+func (s section) size() int { return 2 + len(s.msg) + len(s.rows) }
+
+func (s section) floor() int { return min(s.size(), 4+len(s.msg)) }
+
+func layoutSections(muted lipgloss.Style, secs []section, h int) []string {
+	if h <= 0 {
+		return nil
+	}
+	natural, floors := 0, 0
+	for _, s := range secs {
+		natural += s.size()
+		floors += s.floor()
+	}
+	n := make([]int, len(secs))
+	for i, s := range secs {
+		n[i] = s.size()
+	}
+	sep := 0
+	switch {
+	case natural+2*(len(secs)-1) <= h:
+		sep = 2
+	case natural <= h:
+	case len(secs) == 1:
+		n[0] = h
+	case floors <= h:
+		g, a := secs[0], secs[1]
+		extra, needs := h-floors, g.size()-g.floor()+a.size()-a.floor()
+		n[1] = a.floor() + extra*(a.size()-a.floor())/needs
+		n[0] = h - n[1]
+	default:
+		fewer := 0
+		if len(secs[1].rows) < len(secs[0].rows) {
+			fewer = 1
+		}
+		n[fewer], n[1-fewer] = 1, h-1
+	}
+	var lines []string
+	for i, s := range secs {
+		if i > 0 {
+			lines = append(lines, make([]string, sep)...)
+		}
+		lines = append(lines, s.draw(muted, n[i])...)
+	}
+	return lines
+}
+
+func (s section) draw(muted lipgloss.Style, n int) []string {
+	head := append([]string{muted.Render(s.title), ""}, s.msg...)
+	switch {
+	case n <= 0:
+		return nil
+	case s.size() <= n:
+		return append(head, s.rows...)
+	case len(s.rows) == 0:
+		return head[:n]
+	case n < len(head)+2:
+		return []string{muted.Render(fmt.Sprintf("%s (%d)", s.title, len(s.rows)))}
+	}
+	shown := n - len(head) - 1
+	from := min(max(s.at-shown+1, 0), len(s.rows)-shown)
+	head = append(head, s.rows[from:from+shown]...)
+	return append(head, muted.Render(fmt.Sprintf("  +%d more", len(s.rows)-shown)))
 }
 
 func pad(s string, w int) string { return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0)) }
