@@ -526,13 +526,27 @@ func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *tes
 		"    Everywhere", "",
 		"      ?       show or hide all keys",
 		"      tab     goals & agents",
-		"      g       go to: t first page, g goals, p parent, s side pane, a agents",
+		"      g t     go to the first page",
+		"      g g     go to goals",
+		"      g p     go to the parent",
+		"      g s     go to the side pane",
+		"      g a     go to agents",
 		"      q       quit",
 		"      ctrl+c  quit", "",
 		"    ! theme.json: 2 values ignored",
-	}, got[2:17])
+	}, got[2:21])
 	assert.NotContains(t, strings.Join(got, "\n"), "word word")
 	assert.Equal(t, "    ? close   q quit", got[23])
+}
+
+func TestTheGChordsAreShortLinesThatFitAt46And120Columns(t *testing.T) {
+	for _, w := range []int{46, 120} {
+		got := strings.Join(rows(drive(t, Options{Root: root(&goldenPage{}), NoColor: true}, 5, w, 24, tuitest.Key('?'))), "\n")
+		for _, line := range []string{"g t     go to the first page", "g g     go to goals", "g p     go to the parent", "g s     go to the side pane", "g a     go to agents"} {
+			assert.Contains(t, got, line, "width %d", w)
+		}
+		assert.NotContains(t, got, "…", "width %d", w)
+	}
 }
 
 func TestKeysDriveTheFrame(t *testing.T) {
