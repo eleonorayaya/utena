@@ -54,7 +54,10 @@ func (m Model) View(t *theme.Theme, status string, maps ...keymap.KeyMap) string
 	if right != "" {
 		w0 -= ansi.StringWidth(right) + 1
 	}
-	const sep = "   "
+	sep := "   "
+	if layout.Narrow(m.width) {
+		sep = "  "
+	}
 	if all := strings.Join(inOrder, sep); ansi.StringWidth(all) <= w0 {
 		return layout.Spread(all, right, m.width)
 	}
