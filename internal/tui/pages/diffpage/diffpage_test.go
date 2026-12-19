@@ -412,7 +412,7 @@ func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T)
 	}
 	require.NotEmpty(t, row)
 	assert.Regexp(t, "^ +2 -old line +│ +2 \\+new line", row)
-	assert.Regexp(t, "^ +1  keep +│▸ +1  keep", strings.Split(got, "\n")[4])
+	assert.Regexp(t, "(?m)^ +1  keep +│▸ +1  keep", got)
 }
 
 func TestUnder120ColumnsTheRowsAreUnified(t *testing.T) {
@@ -446,4 +446,21 @@ func TestTheKeyBarOffersTheSideKeysOnlyWhenTheRowsAreSideBySide(t *testing.T) {
 	}
 	assert.Contains(t, names(wide(t, 120).page), "old side")
 	assert.NotContains(t, names(wide(t, 119).page), "old side")
+}
+
+const removalOnly = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,3 @@\n keep\n+added\n tail\n@@ -20,2 +21,0 @@\n-gone one\n-gone two\n"
+
+func TestBracketCSkipsAHunkWithNoLineOnTheCursorsSide(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": removalOnly}))
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 16})
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)│▸ +1  keep", f.text(), "the new side has no line in the second hunk, so the cursor stays")
+	f.send(tuitest.Key('h'))
+	f.send(tuitest.Key(']'))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)^▸ +20 -gone one", f.text(), "the old side has lines in it")
+	f.send(tuitest.Key('['))
+	f.send(tuitest.Key('c'))
+	assert.Regexp(t, "(?m)^▸ +1  keep", f.text())
 }
