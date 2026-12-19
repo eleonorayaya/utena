@@ -162,6 +162,23 @@ func gitPath(s string) string {
 	return s
 }
 
+// Gap is how many unchanged lines lie between the end of prev and the start of next, which the diff leaves out; 0
+// when either header can't be read or the hunks touch.
+func Gap(prev, next Hunk) int {
+	o1, n1, _, _, ok1 := hunkRange(prev.Header)
+	o2, n2, _, _, ok2 := hunkRange(next.Header)
+	if !ok1 || !ok2 {
+		return 0
+	}
+	first := func(start, n int) int { // a hunk of 0 lines names the line before it
+		if n == 0 {
+			return start + 1
+		}
+		return start
+	}
+	return max(first(o2, n2)-first(o1, n1)-n1, 0)
+}
+
 // hunkRange reads "@@ -OLD[,N] +NEW[,N] @@".
 func hunkRange(h string) (old, oldN, new, newN int, ok bool) {
 	f := strings.Fields(h)

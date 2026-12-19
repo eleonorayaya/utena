@@ -368,3 +368,24 @@ func TestViewChangesNoState(t *testing.T) {
 	assert.Equal(t, before, diffpage.DrawnCount(f.page))
 	assert.NotZero(t, before)
 }
+
+func TestGapsBetweenHunksShowHowManyLinesTheyHide(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": twoHunks}))
+	f.send(tea.WindowSizeMsg{Width: 40, Height: 30})
+	got := f.text()
+	assert.Contains(t, got, "⋯ 38 unchanged lines")
+	assert.Contains(t, got, "⋯ 39 unchanged lines")
+	assert.Less(t, strings.Index(got, "@@ -1 +1 @@"), strings.Index(got, "⋯ 38"))
+	assert.Less(t, strings.Index(got, "⋯ 38"), strings.Index(got, "@@ -40 +40 @@"))
+}
+
+func TestAHunkHeaderShowsItsFunctionContextInTheTextColour(t *testing.T) {
+	th := tuitest.Theme()
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@ func Run()\n-a\n+b\n"
+	f := open(t, th, diffs(map[string]string{"utena": body}))
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	assert.Contains(t, f.text(), "@@ -1 +1 @@ func Run()")
+	view := f.page.View()
+	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "@@ -1 +1 @@")
+	tuitest.RequireFg(t, th, view, theme.RoleText, "func Run()")
+}

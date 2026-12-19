@@ -305,12 +305,15 @@ func (p *Page) rows() []drow {
 	}
 	w := max(p.width-gutterWidth-2, 1)
 	var out []drow
-	for _, h := range f.Hunks {
+	for i, h := range f.Hunks {
+		if i > 0 {
+			if n := diff.Gap(f.Hunks[i-1], h); n > 0 {
+				out = append(out, drow{raw: " " + t.Fg(theme.RoleTextFaint).Render(layout.Fit(fmt.Sprintf("⋯ %d unchanged %s", n, plural(n)), p.width-1))})
+			}
+		}
 		p.heads = append(p.heads, len(out))
 		p.hunks = append(p.hunks, len(p.lines))
-		for _, r := range wrap(h.Header, p.width-1) {
-			out = append(out, drow{raw: " " + t.Fg(theme.RoleTextMuted).Render(r)})
-		}
+		out = append(out, p.header(h.Header)...)
 		for _, l := range h.Lines {
 			p.lines = append(p.lines, len(out))
 			sign := " "
@@ -332,6 +335,31 @@ func (p *Page) rows() []drow {
 				off += utf8.RuneCountInString(r)
 			}
 		}
+	}
+	return out
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return "line"
+	}
+	return "lines"
+}
+
+// header is a hunk header cut into rows: the range "@@ -1,3 +1,4 @@" muted, the function context after it in the
+// text colour.
+func (p *Page) header(h string) []drow {
+	t := p.theme
+	cut := len(h)
+	if i := strings.Index(h[min(2, len(h)):], "@@"); i >= 0 {
+		cut = min(i+5, len(h)) // the range and the space after it
+	}
+	var out []drow
+	off := 0
+	for _, r := range wrap(h, p.width-1) {
+		k := min(max(cut-off, 0), len(r))
+		out = append(out, drow{raw: " " + t.Fg(theme.RoleTextMuted).Render(r[:k]) + t.Fg(theme.RoleText).Render(r[k:])})
+		off += len(r)
 	}
 	return out
 }
