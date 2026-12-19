@@ -380,6 +380,16 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 	return p, nil
 }
 
+// review opens the selected card into its acceptance and the action row while its task awaits the person; with the
+// reason form open the row would offer keys that type into the field, so it goes.
+func (p *Page) review(tasks []api.WorkItem) []graph.Option {
+	if len(tasks) == 0 || p.form != nil || !p.awaitingMe() {
+		return nil
+	}
+	t := tasks[p.cursor(tasks)]
+	return []graph.Option{graph.Opened(graph.Review{ID: t.ID, Criteria: criteria(t.Acceptance), Approve: p.keys.Approve.Help().Key, SendBack: p.keys.SendBack.Help().Key, Opens: p.keys.Open.Help().Key})}
+}
+
 func (p *Page) View() string { return p.scroll.View() }
 
 func (p *Page) layout() {
@@ -434,7 +444,7 @@ func (p *Page) body() string {
 				}
 			}
 			return names
-		}, p.diffSize, graph.Expanded(p.open))
+		}, p.diffSize, append([]graph.Option{graph.Expanded(p.open)}, p.review(tasks)...)...)
 		above := strings.Count(strings.Join(out, "\n"), "\n") + 1
 		p.cardAt, p.cardTo = above, above
 		first := true

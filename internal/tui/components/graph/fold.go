@@ -8,13 +8,27 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-type config struct{ expanded map[string]bool }
+type config struct {
+	expanded map[string]bool
+	review   *Review
+}
 
 // Option changes how Draw draws.
 type Option func(*config)
 
 // Expanded draws the runs of closed tasks named in runs as cards. A run is named by the ID of its first task.
 func Expanded(runs map[string]bool) Option { return func(c *config) { c.expanded = runs } }
+
+// Review is the task awaiting the person's approval whose card opens: its acceptance criteria, and under them the
+// action row, with the keys that Approve, SendBack and Open are bound to.
+type Review struct {
+	ID                       string
+	Criteria                 []string
+	Approve, SendBack, Opens string
+}
+
+// Opened opens the card of the task r names, if it is the selected one, into its acceptance and the action row.
+func Opened(r Review) Option { return func(c *config) { c.review = &r } }
 
 // entries is what Draw has a row group for: a task, or a fold of a run of two or more closed tasks, unless the run is
 // expanded.
