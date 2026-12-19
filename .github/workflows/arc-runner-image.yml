@@ -1,0 +1,114 @@
+name: Runner image
+
+# Builds the CI runner image (images/arc-runner/Dockerfile) and publishes it on main. The paths are the files that
+# define the image plus this workflow; a change that leaves the image's hash as it was publishes nothing.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - images/arc-runner/**
+      - go.mod
+      - go.sum
+      - tools/go.mod
+      - tools/go.sum
+      - .github/ci/arc-runner-tag.sh
+      - .github/workflows/arc-runner-image.yml
+  push:
+    branches:
+      - main
+    paths:
+      - images/arc-runner/**
+      - go.mod
+      - go.sum
+      - tools/go.mod
+      - tools/go.sum
+      - .github/ci/arc-runner-tag.sh
+      - .github/workflows/arc-runner-image.yml
+  workflow_dispatch:
+
+# A new push to a PR cancels the run for the old head; runs on main queue, so tags are published in run order
+concurrency:
+  group: arc-runner-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Only main publishes, and never a pull request
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tag
+        id: tag
+        run: |
+          sh .github/ci/arc-runner-tag.sh "$GITHUB_RUN_NUMBER" >>"$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/arc-runner" >>"$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # hash-<hash> is pushed with every tag and names the image's contents, so its presence means this content is
+      # published. Any failure of the lookup counts as absent: the worst outcome is one more tag
+      - name: Published already?
+        id: published
+        if: env.PUBLISH == 'true'
+        run: |
+          if docker buildx imagetools inspect "${{ steps.tag.outputs.image }}:hash-${{ steps.tag.outputs.hash }}" >/dev/null 2>&1; then
+            echo "published=true" >>"$GITHUB_OUTPUT"
+            echo "hash ${{ steps.tag.outputs.hash }} is already published: nothing to do"
+          fi
+
+      - if: steps.published.outputs.published != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: images/arc-runner/Dockerfile
+          build-args: GO_VERSION=${{ steps.tag.outputs.go_version }}
+          load: true
+          tags: arc-runner-ci
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=arc-runner
+          cache-to: type=gha,scope=arc-runner,mode=max
+
+      - name: Image check
+        if: steps.published.outputs.published != 'true'
+        env:
+          GO_VERSION: ${{ steps.tag.outputs.go_version }}
+        run: |
+          docker run --rm -e GO_VERSION --entrypoint sh arc-runner-ci -c '
+            set -eu
+            id
+            go version | grep -q "go$GO_VERSION "
+            task --version
+            golangci-lint --version
+            gcc --version | head -n 1
+            git --version
+            test -f "/opt/hostedtoolcache/go/$GO_VERSION/x64.complete"
+            test -w /opt/hostedtoolcache/go
+            test "$RUNNER_TOOL_CACHE" = /opt/hostedtoolcache
+            test -d /opt/gomod/cache/download
+          '
+
+      - name: Publish
+        if: env.PUBLISH == 'true' && steps.published.outputs.published != 'true'
+        run: |
+          for t in "${{ steps.tag.outputs.tag }}" "hash-${{ steps.tag.outputs.hash }}"; do
+            docker tag arc-runner-ci "${{ steps.tag.outputs.image }}:$t"
+            docker push "${{ steps.tag.outputs.image }}:$t"
+          done
+          echo "published ${{ steps.tag.outputs.image }}:${{ steps.tag.outputs.tag }}" >>"$GITHUB_STEP_SUMMARY"
