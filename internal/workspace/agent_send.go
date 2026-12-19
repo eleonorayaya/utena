@@ -30,6 +30,9 @@ const (
 type FollowOptions struct {
 	// NoWait types and submits the text, then returns once the confirm window has seen the turn start.
 	NoWait bool
+	// Report, when set, is WS.NAME of the agent whose report this text is: the call writes no parent or
+	// lease, and records the reporter as the one whose report begins the turn. Set with NoWait.
+	Report string
 	// Stuck is set from the service, not by callers.
 	Stuck time.Duration
 }
@@ -244,7 +247,12 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send can't tell when its turn ends. A parked agent wakes by itself and shows unknown in agent ls. If %s is not parked and agent ls shows it unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
 	}
 	f.pane = agentPane{target: target, id: id, stream: stream, root: root}
-	l, err := s.register(ctx, target, ws, name, !opts.NoWait)
+	var l *lease
+	if opts.Report != "" {
+		err = s.recordFrom(ctx, target, ws, name, opts.Report)
+	} else {
+		l, err = s.register(ctx, target, ws, name, !opts.NoWait)
+	}
 	if err != nil {
 		return Turn{}, err
 	}
