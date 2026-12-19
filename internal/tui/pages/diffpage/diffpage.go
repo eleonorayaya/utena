@@ -480,7 +480,14 @@ func summary(t *theme.Theme, repos []diff.Repo, width int) string {
 			a, d = a+fa, d+fd
 		}
 	}
-	left := fmt.Sprintf("%d files ", n) + t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("−"+strconv.Itoa(d))
+	left := t.Fg(theme.RoleTextMuted).Render("No changes.")
+	if n > 0 {
+		files := "files"
+		if n == 1 {
+			files = "file"
+		}
+		left = fmt.Sprintf("%d %s ", n, files) + t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("−"+strconv.Itoa(d))
+	}
 	right := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("diff v%d · %s", newest.Version, newest.At.Local().Format("15:04")))
 	row := layout.Spread(left, right, width)
 	if t.Plain() {

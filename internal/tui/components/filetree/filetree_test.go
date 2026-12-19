@@ -154,5 +154,17 @@ func TestRolesOfTheRowParts(t *testing.T) {
 	tuitest.RequireFg(t, th, frame, theme.RoleRemoved, "−1")
 	tuitest.RequireFg(t, th, frame, theme.RoleMark, "● 2")
 	tuitest.RequireFg(t, th, frame, theme.RoleTextMuted, "internal/tui/")
-		tuitest.RequireFg(t, th, frame, theme.RoleBrand, "▍")
+	tuitest.RequireFg(t, th, frame, theme.RoleBrand, "▍")
+}
+
+func TestTheRepoRowOfSeveralReposIsBoldAndStrong(t *testing.T) {
+	th := tuitest.RoleTheme()
+	frame := sized(60, 0, filetree.Repo{Name: "alpha", Files: []filetree.File{{Path: "x"}}}, filetree.Repo{Name: "beta", Files: []filetree.File{{Path: "y"}}}).View(th)
+	tuitest.RequireBold(t, th, frame, theme.RoleTextStrong, "alpha")
+	tuitest.RequireBold(t, th, frame, theme.RoleTextStrong, "beta")
+}
+
+func TestNoBlankRowBetweenADirectoryAndItsFirstSubdirectory(t *testing.T) {
+	m := sized(30, 0, filetree.Repo{Name: "r", Files: []filetree.File{{Path: "a/b/x.go"}, {Path: "a/c/y.go"}, {Path: "a/z.go"}}})
+	assert.Equal(t, []string{"  a/", "   b/", "▍   x.go                 +0 −0", "", "   c/", "    y.go                 +0 −0", "   z.go                  +0 −0"}, trimmed(lines(m)))
 }
