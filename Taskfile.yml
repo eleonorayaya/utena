@@ -53,7 +53,7 @@ tasks:
       UTENA_TEST_DATABASE: postgres
       UTENA_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
 
-  # What CI's db job runs. task B adds the server check to both
+  # What CI's db job runs
   ci:db:sqlite:
     cmds:
       - task: test:db

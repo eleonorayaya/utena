@@ -1,0 +1,140 @@
+name: Server
+
+# Builds the utena server image, checks it by running it (SQLite, then Postgres), and on a push to main pushes the very
+# image that was checked. It is one required check (server-ok) and so has no on.paths: a skipped workflow would leave
+# the check pending. plan decides whether the change touches the server, and the work is skipped when it doesn't.
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches:
+      - main
+
+# A new push to a PR cancels the run still going for the old head. Runs on main are never cancelled: they queue (GitHub
+# keeps only the newest waiting one), so an older run can't finish after a newer one and overwrite the main tag
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Anything outside internal/tui (the Dockerfile, go.mod and go.sum included) applies; a push to main always does,
+  # since it publishes. The same plan script as ci.yml; if the plan can't be computed it says run all
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      apply: ${{ steps.plan.outputs.apply }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ "$EVENT_NAME" = push ]; then
+            echo "apply=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sh .github/ci/plan.sh >"$RUNNER_TEMP/plan"
+          scope=$(sed -n 's/^scope=//p' "$RUNNER_TEMP/plan")
+          echo "apply=$([ "$scope" = all ] && echo true || echo false)" >>"$GITHUB_OUTPUT"
+
+  # GitHub-hosted: the checks need docker, and Docker on the homelab runners is not confirmed. In the merge queue a
+  # failed run cancels the whole run (.github/actions/cancel-run) so server-ok fails at once; pull requests keep going
+  server:
+    needs: plan
+    if: needs.plan.outputs.apply == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: write
+    services:
+      postgres:
+        image: postgres:18-alpine # Same as POSTGRES_IMAGE in Taskfile.yml
+        env:
+          POSTGRES_PASSWORD: utena
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v4
+
+      # The tag number is the time in seconds since the epoch, taken once per run. It must sort above every earlier
+      # main-<N> tag (the highest is about 963, from the run numbers CI used), because the deploy picks the highest
+      # number; github.run_number of this workflow starts again at 1. About 1.7 billion today, and it only grows
+      - id: ts
+        run: echo "ts=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      # Loaded into the local docker, not pushed. The gha cache scope is the one the removed publish-image.yml wrote, so a
+      # pull request starts from main's layers
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: utena-ci
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=image
+          cache-to: type=gha,scope=image,mode=max
+
+      - name: Server check, SQLite
+        run: sh .github/ci/server-check.sh utena-ci sqlite
+
+      - name: Server check, Postgres
+        run: sh .github/ci/server-check.sh utena-ci postgres
+
+      # The image's real sidecar and bd, at the default work dir, with a real Dolt: bd serve must answer
+      - name: Sidecar check
+        run: sh .github/ci/image-sidecar.sh utena-ci
+
+      - name: Sidecar entrypoint check
+        run: |
+          docker run --rm --entrypoint bd utena-ci version
+          code=0
+          err=$(docker run --rm -e UTENA_WORK_SERVE_ADDR=0.0.0.0:1 utena-ci bd 2>&1) || code=$?
+          test "$code" = 2 || { echo "server bd exited $code, not 2: $err" >&2; exit 1; }
+          case "$err" in *work.serve_addr*) ;; *) echo "no work.serve_addr in: $err" >&2; exit 1 ;; esac
+
+      # Only a push to main publishes, and it pushes the image the checks above ran
+      - if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - if: github.event_name == 'push'
+        env:
+          REPO: ghcr.io/${{ github.repository }}
+          TS: ${{ steps.ts.outputs.ts }}
+        run: |
+          for tag in main "main-$TS" "sha-$GITHUB_SHA"; do
+            docker tag utena-ci "$REPO:$tag"
+            docker push "$REPO:$tag"
+          done
+
+      - if: failure() && github.event_name == 'merge_group'
+        uses: ./.github/actions/cancel-run
+        with:
+          token: ${{ github.token }}
+
+  # The one required check of this workflow. always() is essential: without it a failed need makes this job skipped,
+  # and a skipped required check counts as passing. A skipped need is fine (the change doesn't touch the server)
+  server-ok:
+    if: always()
+    needs: [plan, server]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "a needed job failed or was cancelled" >&2
+          exit 1

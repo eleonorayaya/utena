@@ -20,12 +20,12 @@ jobs:
   # merge queue a failed leg also cancels the whole run (.github/actions/cancel-run), so backend-ok fails at once and the
   # entry is ejected. Required checks: lint, test, backend-ok (and server-ok from server.yml). plugin-version is not.
   # What changed decides what runs (.github/ci/plan.sh, also used by server.yml): scope tui (only internal/tui/) skips
-  # the backend jobs (db and integration), image and plugins say whether those checks run. If the plan can't be computed it says run all
+  # the backend jobs (db and integration), plugins says whether that check runs. If the plan can't be computed it says run all. The
+  # server (image build, server checks, publish) is server.yml's
   plan:
     runs-on: ubuntu-latest
     outputs:
       scope: ${{ steps.plan.outputs.scope }}
-      image: ${{ steps.plan.outputs.image }}
       plugins: ${{ steps.plan.outputs.plugins }}
       base: ${{ steps.plan.outputs.base }}
     steps:
@@ -119,7 +119,7 @@ jobs:
 
   # The backend branch's gate and its required check. always() is essential: without it a failed need makes this job
   # skipped, and a skipped required check counts as passing. A skipped need is fine (scope tui). A plan failure fails it
-  # too. image, server-check and publish-image are not in it
+  # too. The server is not in it: server-ok in server.yml gates that
   backend-ok:
     if: always()
     needs: [plan, backend]
@@ -129,133 +129,3 @@ jobs:
         run: |
           echo "a needed job failed or was cancelled" >&2
           exit 1
-
-  # As test-db: sqlite on the homelab, postgres (started with docker) on a GitHub-hosted runner
-  server-check:
-    needs: plan
-    if: needs.plan.outputs.scope == 'all'
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { database: sqlite, runner: homelab }
-          - { database: postgres, runner: ubuntu-latest }
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: ${{ matrix.runner != 'homelab' }}
-          cache-dependency-path: |
-            go.sum
-            tools/go.sum
-
-      # The homelab image has task. Same pin as the Dockerfile; change both together
-      - if: matrix.runner != 'homelab'
-        run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
-
-      - if: matrix.database == 'postgres'
-        run: task postgres:up
-
-      - run: task build
-        env:
-          CGO_ENABLED: "0"
-
-      # Boots the built binary, checks health, and stops it with SIGTERM
-      - name: Server check
-        id: server
-        env:
-          DATABASE: ${{ matrix.database }}
-          UTENA_LISTEN: 127.0.0.1:8484
-        run: |
-          UTENA_TOKEN=$(openssl rand -hex 32)
-          export UTENA_TOKEN
-          # /healthz reports the work service (a down sidecar adds a "work" entry to the body, so the exact body below
-          # proves the probe was answered). CI has no Dolt, so a static server stands in for bd serve:
-          # it answers the readiness probe with a file and ignores the token, so this proves the probe
-          # reaches the port, not that the token is sent (the Go tests and the contract test cover that)
-          export UTENA_WORK_DIR="$RUNNER_TEMP/work" UTENA_WORK_SERVE_ADDR=127.0.0.1:31412
-          mkdir -p "$UTENA_WORK_DIR/.beads"
-          openssl rand -hex 32 >"$UTENA_WORK_DIR/.beads/serve-token"
-          python3 -m http.server 31412 --bind 127.0.0.1 --directory .github/ci/bd-serve-stub >/dev/null 2>&1 &
-          sidecar=$!
-          curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors "http://$UTENA_WORK_SERVE_ADDR/v0/beads/ready" >/dev/null ||
-            { echo "the stand-in sidecar did not start" >&2; exit 1; }
-          if [ "$DATABASE" = sqlite ]; then
-            out/utena server --sqlite "$RUNNER_TEMP/utena/record.db" >"$RUNNER_TEMP/server.log" 2>&1 &
-          else
-            # Copy of POSTGRES_ADMIN_URL in Taskfile.yml
-            UTENA_DATABASE_URL=postgres://postgres:utena@127.0.0.1:54329/postgres \
-              out/utena server >"$RUNNER_TEMP/server.log" 2>&1 &
-          fi
-          pid=$!
-          body=$(curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors "http://$UTENA_LISTEN/healthz") ||
-            { echo "no healthy answer from /healthz" >&2; exit 1; }
-          test "$body" = '{"status":"ok"}' || { echo "unexpected /healthz body: $body" >&2; exit 1; }
-          echo "/healthz ok: $body"
-          kill -TERM "$pid"
-          wait "$pid" || { echo "server exited with status $? after SIGTERM" >&2; exit 1; }
-          echo "server stopped with exit 0 on SIGTERM"
-          kill "$sidecar"
-
-      - name: Server log
-        if: failure() && steps.server.outcome == 'failure'
-        run: cat "$RUNNER_TEMP/server.log"
-
-  image:
-    needs: plan
-    if: needs.plan.outputs.image == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: docker/setup-buildx-action@v4
-
-      # The same scope is written by publish-image.yml on main, so a PR starts from main's layers
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          tags: utena-ci
-          cache-from: type=gha,scope=image
-          cache-to: type=gha,scope=image,mode=max
-
-      - name: Image check
-        id: image
-        run: |
-          token=$(openssl rand -hex 32)
-          docker run -d --name utena-ci -p 127.0.0.1:8484:8484 \
-            -e UTENA_TOKEN="$token" -e UTENA_SQLITE=/data/record.db -e UTENA_WORK_SERVE_ADDR=127.0.0.1:31412 utena-ci
-          # /healthz reports the work service: a token file and the same static stand-in for bd serve as the
-          # server check, served by a pinned busybox container in the server's network; it ignores the token
-          docker exec utena-ci sh -c 'mkdir -p /srv/utena/work/.beads && head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n" >/srv/utena/work/.beads/serve-token'
-          docker run -d --name utena-ci-sidecar --network container:utena-ci -v "$PWD/.github/ci/bd-serve-stub:/stub:ro" \
-            docker.io/busybox:1.37.0 httpd -f -p 127.0.0.1:31412 -h /stub
-          for _ in $(seq 30); do
-            docker exec utena-ci wget -qO- http://127.0.0.1:31412/v0/beads/ready >/dev/null 2>&1 && break
-            sleep 1
-          done
-          docker exec utena-ci wget -qO- http://127.0.0.1:31412/v0/beads/ready >/dev/null ||
-            { echo "the stand-in sidecar did not start" >&2; exit 1; }
-          body=$(curl -fs --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors http://127.0.0.1:8484/healthz) ||
-            { echo "no healthy answer from /healthz" >&2; exit 1; }
-          test "$body" = '{"status":"ok"}' || { echo "unexpected /healthz body: $body" >&2; exit 1; }
-          echo "/healthz ok: $body"
-
-      # The image's real sidecar and bd, at the default work dir, with a real Dolt: bd serve must answer
-      - name: Sidecar check
-        run: sh .github/ci/image-sidecar.sh utena-ci
-
-      - name: Sidecar entrypoint check
-        run: |
-          docker run --rm --entrypoint bd utena-ci version
-          code=0
-          err=$(docker run --rm -e UTENA_WORK_SERVE_ADDR=0.0.0.0:1 utena-ci bd 2>&1) || code=$?
-          test "$code" = 2 || { echo "server bd exited $code, not 2: $err" >&2; exit 1; }
-          case "$err" in *work.serve_addr*) ;; *) echo "no work.serve_addr in: $err" >&2; exit 1 ;; esac
-
-      - name: Container log
-        if: failure() && steps.image.outcome == 'failure'
-        run: docker logs utena-ci
