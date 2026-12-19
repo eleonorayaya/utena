@@ -13,6 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -604,4 +607,47 @@ func TestResizingPast160AppliesTheDefaultOfTheNewWidth(t *testing.T) {
 	f.send(key("t"))
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 12})
 	assert.NotContains(t, f.text(), "−", "the list is closed by default")
+}
+
+// overlay is the text of the real ? overlay for the page.
+func overlay(f *frame) string {
+	closeKey, quitKey := keymap.Bind("?", "close", "?", "esc"), keymap.Bind("q", "quit", "q")
+	o, _ := help.New(f.page.Keys(), keymap.NoKeys, "", closeKey, quitKey).Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	return ansi.Strip(o.View(tuitest.PlainTheme()))
+}
+
+func TestTheOverlayListsTheChordsAndRetryOnce(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	got := overlay(f)
+	for _, want := range []string{"]f", "[f", "]c", "[c"} {
+		assert.Contains(t, got, want)
+	}
+	assert.Equal(t, 1, strings.Count(got, "retry"))
+}
+
+func TestTheOverlayOfAFailedLoadListsRetryOnceAndNoChords(t *testing.T) {
+	fake := diffs(map[string]string{"utena": text})
+	fake.ListErr = errors.New("server down")
+	f := open(t, tuitest.PlainTheme(), fake)
+	got := overlay(f)
+	assert.Equal(t, 1, strings.Count(got, "retry"))
+	assert.NotContains(t, got, "]f")
+	assert.NotContains(t, got, "[f")
+}
+
+// TestTheKeyBarIsTheSameAsBeforeTheChordsWereListed pins the whole bar at the widths where it is cut and where it
+// fits: the chords are not in it, and "t files" and "esc back" are.
+func TestTheKeyBarIsTheSameAsBeforeTheChordsWereListed(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	const head = "j next line   k previous line   n next file   p previous file   pgup scroll up   pgdn scroll down"
+	for w, want := range map[int]string{
+		100: head + " …",
+		120: head + "   t files   esc back",
+		160: head + "   t files   esc back",
+	} {
+		var kb keybar.Model
+		kb, _ = kb.Update(tea.WindowSizeMsg{Width: w, Height: 1})
+		got := strings.TrimRight(ansi.Strip(kb.View(tuitest.PlainTheme(), "", f.page.Keys())), " ")
+		assert.Equal(t, want, got, "%d columns", w)
+	}
 }
