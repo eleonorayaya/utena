@@ -10,6 +10,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/errline"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/pane"
@@ -570,7 +571,9 @@ func (m *Model) failure() string {
 
 // View draws header, body and key bar in the centred column.
 func (m *Model) View() tea.View {
-	v := tea.NewView(m.render())
+	frame, cur := field.ExtractCursor(m.render())
+	v := tea.NewView(frame)
+	v.Cursor = cur
 	v.AltScreen = true
 	return v
 }
