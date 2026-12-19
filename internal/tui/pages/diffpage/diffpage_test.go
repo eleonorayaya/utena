@@ -97,9 +97,9 @@ func TestOpeningTheDiffShowsTheSummaryTheFileHeaderAndTheFirstOnesHunks(t *testi
 	assert.Regexp(t, "^a.go \\+1 -1 +1 of 2$", strings.TrimSpace(lines[2]))
 	assert.NotContains(t, got, "b.go")
 	assert.NotContains(t, got, "@@")
-	assert.Contains(t, got, "▸   1    1  keep")
-	assert.Contains(t, got, "    2      -old line")
-	assert.Contains(t, got, "         2 +new line")
+	assert.Contains(t, got, "▸   1  keep")
+	assert.Contains(t, got, "   2 -old line")
+	assert.Contains(t, got, "   2 +new line")
 	assert.NotContains(t, got, "+LAST")
 }
 
@@ -108,14 +108,14 @@ func TestAddedAndRemovedLinesAreDrawnInTheirRoles(t *testing.T) {
 	f := open(t, th, diffs(map[string]string{"utena": text}))
 	view := f.page.View()
 	for sign, role := range map[string]theme.Role{"+": theme.RoleAdded, "-": theme.RoleRemoved} {
-		assert.Contains(t, view, lipgloss.NewStyle().Foreground(th.Color(role)).Background(diffpage.Tint(th, role)).Render(sign))
+		assert.Contains(t, view, lipgloss.NewStyle().Foreground(th.Color(theme.RoleLineNumber)).Background(diffpage.Tint(th, role, 20)).Render("   2 "+sign), "the number and the sign are faint, on the stronger gutter tint")
 	}
 	tuitest.RequireFg(t, th, view, theme.RoleText, "keep")
 }
 
 // band is text drawn on the tint of a role, as the page draws an added or removed line.
 func band(th *theme.Theme, role theme.Role, text string) string {
-	return lipgloss.NewStyle().Foreground(th.Color(theme.RoleText)).Background(diffpage.Tint(th, role)).Render(text)
+	return lipgloss.NewStyle().Foreground(th.Color(theme.RoleText)).Background(diffpage.Tint(th, role, 12)).Render(text)
 }
 
 func TestAddedAndRemovedLinesSitOnATintedBandOfTheirRoleAndContextDoesNot(t *testing.T) {
@@ -124,9 +124,16 @@ func TestAddedAndRemovedLinesSitOnATintedBandOfTheirRoleAndContextDoesNot(t *tes
 	view := f.page.View()
 	assert.Contains(t, view, band(th, theme.RoleAdded, "new"))
 	assert.Contains(t, view, band(th, theme.RoleRemoved, "old"))
-	assert.NotEqual(t, diffpage.Tint(th, theme.RoleAdded), diffpage.Tint(th, theme.RoleRemoved))
+	assert.NotEqual(t, diffpage.Tint(th, theme.RoleAdded, 12), diffpage.Tint(th, theme.RoleRemoved, 12))
 	assert.NotContains(t, view, band(th, theme.RoleAdded, "keep"))
 	assert.NotContains(t, view, band(th, theme.RoleRemoved, "keep"))
+}
+
+func TestAContextLineSitsOnTheRaisedGutterAndNoTint(t *testing.T) {
+	th := tuitest.RoleTheme()
+	view := open(t, th, diffs(map[string]string{"utena": text})).page.View()
+	gutter := lipgloss.NewStyle().Foreground(th.Color(theme.RoleLineNumber)).Background(th.Color(theme.RoleBgRaised))
+	assert.Contains(t, view, gutter.Render("   1  "))
 }
 
 func TestCodeIsHighlightedByTheFilesLanguageOverTheTint(t *testing.T) {
@@ -134,7 +141,7 @@ func TestCodeIsHighlightedByTheFilesLanguageOverTheTint(t *testing.T) {
 	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-x\n+return 1\n"
 	f := open(t, th, diffs(map[string]string{"utena": body}))
 	on := func(role theme.Role, s string) string {
-		return lipgloss.NewStyle().Foreground(th.Color(role)).Background(diffpage.Tint(th, theme.RoleAdded)).Render(s)
+		return lipgloss.NewStyle().Foreground(th.Color(role)).Background(diffpage.Tint(th, theme.RoleAdded, 12)).Render(s)
 	}
 	view := f.page.View()
 	assert.Contains(t, view, on(theme.RoleMark, "return"), "a keyword has the keyword role, on the added tint")
@@ -298,16 +305,16 @@ func TestEscGoesBack(t *testing.T) {
 func TestJAndKMoveTheCursorALineAndStopAtTheEnds(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	f.send(tuitest.Key('k'))
-	assert.Contains(t, f.text(), "▸   1    1  keep")
+	assert.Contains(t, f.text(), "▸   1  keep")
 	f.send(tuitest.Key('j'))
 	got := f.text()
-	assert.Contains(t, got, "▸   2      -old line")
+	assert.Contains(t, got, "▸   2 -old line")
 	assert.Equal(t, 1, strings.Count(got, "▸"))
 	f.send(tuitest.Key('j'))
 	f.send(tuitest.Key('j'))
-	assert.Contains(t, f.text(), "▸        2 +new line", "the cursor stays on the last line")
+	assert.Contains(t, f.text(), "▸   2 +new line", "the cursor stays on the last line")
 	f.send(tuitest.Key('k'))
-	assert.Contains(t, f.text(), "▸   2      -old line")
+	assert.Contains(t, f.text(), "▸   2 -old line")
 }
 
 func TestTheCursorMovesByAPageWithPgDnAndPgUp(t *testing.T) {
@@ -315,10 +322,10 @@ func TestTheCursorMovesByAPageWithPgDnAndPgUp(t *testing.T) {
 	f.send(tuitest.Key('n'))
 	f.send(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	got := f.text()
-	assert.NotContains(t, got, "▸   1      -x", "the cursor left the first line")
+	assert.NotContains(t, got, "▸   1 -x", "the cursor left the first line")
 	assert.Equal(t, 1, strings.Count(got, "▸"))
 	f.send(tea.KeyPressMsg{Code: tea.KeyPgUp})
-	assert.Contains(t, f.text(), "▸   1      -x")
+	assert.Contains(t, f.text(), "▸   1 -x")
 }
 
 func TestTheSummaryAndFileHeaderStayWhileTheHunksScroll(t *testing.T) {
@@ -337,14 +344,14 @@ func TestBracketCPutsTheCursorOnTheFirstLineOfTheHunk(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": twoHunks}))
 	f.send(tuitest.Key(']'))
 	f.send(tuitest.Key('c'))
-	assert.Contains(t, f.text(), "▸  40      -c")
+	assert.Contains(t, f.text(), "▸  40 -c")
 	f.send(tuitest.Key('j'))
 	f.send(tuitest.Key('['))
 	f.send(tuitest.Key('c'))
-	assert.Contains(t, f.text(), "▸  40      -c")
+	assert.Contains(t, f.text(), "▸  40 -c")
 	f.send(tuitest.Key('['))
 	f.send(tuitest.Key('c'))
-	assert.Contains(t, f.text(), "▸   1      -a")
+	assert.Contains(t, f.text(), "▸   1 -a")
 }
 
 func TestTabAndShiftTabNoLongerMoveBetweenFiles(t *testing.T) {
@@ -396,7 +403,7 @@ func TestASeparatorIsDrawnMuted(t *testing.T) {
 	tuitest.RequireFg(t, th, view, theme.RoleTextMuted, "⋯ 7 unchanged lines")
 }
 
-func TestUnderSixtyColumnsTheRowsHaveASevenCellPrefixWithOneLineNumber(t *testing.T) {
+func TestARowHasOneLineNumberThenTheSignOnPhoneWidthToo(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
 	f.send(tea.WindowSizeMsg{Width: 59, Height: 12})
 	got := f.text()
@@ -404,7 +411,7 @@ func TestUnderSixtyColumnsTheRowsHaveASevenCellPrefixWithOneLineNumber(t *testin
 	assert.Contains(t, got, "    2 -old line")
 	assert.Contains(t, got, "    2 +new line")
 	f.send(tea.WindowSizeMsg{Width: 60, Height: 12})
-	assert.Contains(t, f.text(), "▸   1    1  keep")
+	assert.Contains(t, f.text(), "▸   1  keep", "the same one gutter at any width")
 }
 
 func TestUnderSixtyColumnsTheKeyBarIsFilesAndBackAndBGoesBack(t *testing.T) {
@@ -433,6 +440,16 @@ func wide(t *testing.T, width int) *frame {
 	return f
 }
 
+func TestTheEmptySideOfAnUnpairedRowIsOnTheRecessBackgroundWithNoGlyph(t *testing.T) {
+	th := tuitest.RoleTheme()
+	f := open(t, th, diffs(map[string]string{"utena": "--- a/a.go\n+++ b/a.go\n@@ -1 +0,0 @@\n-gone\n"}))
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 12})
+	view := f.page.View()
+	require.NotNil(t, diffpage.Recess(th))
+	assert.Contains(t, view, lipgloss.NewStyle().Background(diffpage.Recess(th)).Render(strings.Repeat(" ", 59)), "the empty side is a plain darker band")
+	assert.NotContains(t, view, "╱")
+}
+
 func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T) {
 	got := wide(t, 120).text()
 	var row string
@@ -449,7 +466,8 @@ func TestFrom120ColumnsTheOldLineIsOnTheLeftAndTheNewOneOnTheRight(t *testing.T)
 func TestUnder120ColumnsTheRowsAreUnified(t *testing.T) {
 	got := wide(t, 119).text()
 	assert.NotContains(t, got, "│")
-	assert.Contains(t, got, "    2      -old line")
+	assert.Contains(t, got, "    2 -old line")
+	assert.NotContains(t, got, "    2    2")
 }
 
 func TestHAndLSwitchTheSideAndJAndKMoveOverThatSidesLines(t *testing.T) {
