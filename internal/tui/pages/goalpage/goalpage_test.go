@@ -53,8 +53,13 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 
 func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
+	return textAt(t, 80, id, msgs...)
+}
+
+func textAt(t *testing.T, width int, id string, msgs ...tea.Msg) (string, []tea.Msg) {
+	t.Helper()
 	var sent []tea.Msg
-	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 30}}, msgs...)...).(*tuitest.Host)
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), width, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: width, Height: 30}}, msgs...)...).(*tuitest.Host)
 	require.True(t, ok)
 	return ansi.Strip(got.Frame()), sent
 }
@@ -790,4 +795,23 @@ func keyDescs(p *goalpage.Page) []string {
 		out = append(out, b.Help().Desc)
 	}
 	return out
+}
+
+func TestAt46ColumnsOnlyTheSelectedTaskOpensAndTheNowCountsStack(t *testing.T) {
+	got, _ := textAt(t, 46, "g1", tuitest.Key('j'))
+	assert.Equal(t, "First goal                                Open\nGoal\n\nMake it work.\n\nNow\n  ◐ 1 in progress\n  ! 1 blocked\n\n"+
+		"  ●     Build it\n"+
+		"  │\n"+
+		"  │\n"+
+		"▍ │ ●   Test it\n"+
+		"▍ │ │   after start\n"+
+		"▍ │ │   then  Ship it\n"+
+		"  │ │\n"+
+		"  ├─╯\n"+
+		"  ○     Ship it\n"+
+		"  │\n"+
+		"  │\n"+
+		"  ◇     Goal done\n\n"+
+		"        Goal acceptance criteria\n"+
+		"        ○ It works.", tuitest.Trimmed(got))
 }
