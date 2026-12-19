@@ -215,6 +215,43 @@ func TestAgentWatch_TwoReportsToOneParentAreTypedOneAfterTheOther(t *testing.T) 
 	equal(t, []string{wantReport, "key:enter", wantReport, "key:enter"}, c.w.sent())
 }
 
+func TestAgentWatch_AnUnconfiguredClientFailsAtStartWithAMessage(t *testing.T) {
+	t.Parallel()
+
+	w := agentWorld("idle", "", "")
+	runner := w.runner()
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	client := rex.NewClient(runner)
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
+	code := runWithEnvironment(ctx, []string{"agent", "watch", "demo"}, &stdout, &stderr, svc, testEnv())
+
+	if code == 0 || stderr.Len() == 0 {
+		t.Errorf("exit %d, stderr %q", code, stderr.String())
+	}
+	equal(t, 0, len(runner.Calls()))
+}
+
+func TestAgentWatch_AnUnreachableServerFailsAtStart(t *testing.T) {
+	t.Parallel()
+
+	rw := newUtenaWorld(t, "", "demo")
+	rw.utena.Close()
+	w := agentWorld("idle", "", "")
+	runner := w.runner()
+	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	client := rex.NewClient(runner)
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, rw.client, testLocal()), rex: client, utena: rw.client}
+	code := runWithEnvironment(ctx, []string{"agent", "watch", "demo"}, &stdout, &stderr, svc, rw.env)
+
+	if code == 0 || !strings.Contains(stderr.String(), "server") {
+		t.Errorf("exit %d, stderr %q", code, stderr.String())
+	}
+}
+
 func TestAgentWatch_ABlockLabelledLaterIsReported(t *testing.T) {
 	t.Parallel()
 
