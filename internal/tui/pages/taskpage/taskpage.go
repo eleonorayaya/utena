@@ -333,9 +333,12 @@ func (p *Page) body() string {
 		out = append(out, p.approval(task), "")
 	}
 	if goal.ID != "" {
-		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), graph.Compact(t, p.tasks(), p.id, p.width))
-		if l := p.neighbours(task); l != "" {
-			out = append(out, l)
+		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)))
+		if p.form == nil { // the graph would push the form off a short screen
+			out = append(out, graph.Compact(t, p.tasks(), p.id, p.width))
+			if l := p.neighbours(task); l != "" {
+				out = append(out, l)
+			}
 		}
 		out = append(out, "")
 	}
