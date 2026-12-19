@@ -53,26 +53,31 @@ func New(w *work.Store, a *agents.Store, ps *projects.Store, t *theme.Theme) *Pa
 
 func (p *Page) Title() string { return "Today" }
 
+// Keys: the key bar shows only the mark keys while rows are marked; ? shows every page key with them added.
 func (p *Page) Keys() keymap.KeyMap {
-	if n := len(p.marked); n > 0 {
-		approve, sendBack := p.keys.Approve, p.keys.SendBack
-		approve.SetHelp("a", fmt.Sprintf("approve (%d marked)", n))
-		sendBack.SetHelp("s", "send back")
-		k := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
-		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	short := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
+	full := short
+	if p.ParentID() != "" {
+		short = append(short, p.keys.Goal)
+		full = short
 	}
 	if layout.Narrow(p.width) { // a phone has room for three keys
 		open, next := p.keys.Open, p.keys.Next
 		open.SetHelp("o", "open")
 		next.SetHelp("n", "next")
-		k := []key.Binding{next, open, p.keys.Approve}
-		return keymap.PageKeys{Short: k, Full: [][]key.Binding{{p.keys.Down, p.keys.Up, open, p.keys.Next, p.keys.Approve, p.keys.NewGoal, p.keys.Mark}}}
+		short = []key.Binding{next, open, p.keys.Approve}
+		full = []key.Binding{p.keys.Down, p.keys.Up, open, p.keys.Next, p.keys.Approve, p.keys.NewGoal, p.keys.Mark}
 	}
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
-	if p.ParentID() != "" {
-		k = append(k, p.keys.Goal)
+	n := len(p.marked)
+	if n == 0 {
+		return keymap.PageKeys{Short: short, Full: [][]key.Binding{full}}
 	}
-	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	approve, sendBack := p.keys.Approve, p.keys.SendBack
+	approve.SetHelp("a", fmt.Sprintf("approve (%d marked)", n))
+	sendBack.SetHelp("s", "send back")
+	marks := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
+	rest := slices.DeleteFunc(slices.Clone(full), func(b key.Binding) bool { return b.Help().Key == "a" })
+	return keymap.PageKeys{Short: marks, Full: [][]key.Binding{slices.Concat(rest, marks[1:])}}
 }
 
 func (p *Page) Focused() bool { return false }
