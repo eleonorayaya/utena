@@ -71,9 +71,12 @@ func (v *vim) label() string {
 	return "INSERT"
 }
 
+// leaveVisual closes a selection, as a field that loses focus does.
+func (v *vim) leaveVisual() { v.visual, v.pending = 0, "" }
+
 // setNormal puts the field in normal or insert mode.
 func (v *vim) setNormal(on bool) {
-	v.pending, v.visual = "", 0
+	v.leaveVisual()
 	if on && !v.normal {
 		v.normal = true
 		v.clamp()

@@ -12,6 +12,7 @@ import (
 
 // selected is view, the editor's drawing of the text, with the open visual selection drawn highlighted. The theme
 // has no selection role, so it is the brand colours, or reversed in a plain theme.
+// A field that is not focused has no cursor, and draws no selection.
 func (b *base) selected(view string, v *vim, cur *tea.Cursor) string {
 	if v.visual == 0 || cur == nil {
 		return view
@@ -55,8 +56,9 @@ func highlight(view string, r []rune, lo, hi, pos int, cur *tea.Cursor, style li
 		}
 		spans[y] = [2]int{min(spans[y][0], x), max(spans[y][1], x+1)}
 	}
-	walk(plain, r, pos, 1, cur.Y, x, mark)
-	walk(plain, r, pos-1, -1, cur.Y, x, mark)
+	g := grid(plain)
+	walk(g, r, pos, 1, cur.Y, x, mark)
+	walk(g, r, pos-1, -1, cur.Y, x, mark)
 	for y, sp := range spans {
 		if sp[1] == 0 {
 			continue
@@ -67,47 +69,54 @@ func highlight(view string, r []rune, lo, hi, pos int, cur *tea.Cursor, style li
 	return strings.Join(rows, "\n")
 }
 
-// walk finds r[p], r[p+d], ... (d is 1 or -1) in the rows of plain, starting between the runes of row y at x, and
-// calls at with the row and rune index of each it finds. A character is found after skipping spaces, which are
-// padding or what a wrap left; a space is found only right where it should be. It stops at a character it
-// cannot find, or at the end of the view.
-func walk(plain [][]rune, r []rune, p, d, y, x int, at func(p, y, x int)) {
+// grid is the rows of the editor's drawing, as runes without styling.
+type grid [][]rune
+
+// enter is where a walk going d starts in row y: its start going forward, its end going back.
+func (g grid) enter(y, d int) int {
+	if d < 0 {
+		return len(g[y])
+	}
+	return 0
+}
+
+// find looks in row y for c, going d from the boundary x. A character may follow spaces (padding, or what a wrap
+// left); a space must be right there. It says the index of what it found, or where the search ended.
+func (g grid) find(c rune, y, x, d int) (i int, ok bool) {
+	i = x + (d-1)/2 // the rune on the near side of the boundary
+	for c != ' ' && g.in(y, i) && g[y][i] == ' ' {
+		i += d
+	}
+	return i, g.in(y, i) && g[y][i] == c
+}
+
+func (g grid) in(y, i int) bool { return i >= 0 && i < len(g[y]) }
+
+// walk finds r[p], r[p+d], ... (d is 1 or -1) in the rows of g, starting at the boundary x of row y, and calls at
+// with the row and rune index of each it finds. A newline moves to the next row (the one before it, going back),
+// and so does a row with only spaces left. It stops at a character it cannot find, or at the end of the view.
+func walk(g grid, r []rune, p, d, y, x int, at func(p, y, x int)) {
 	for ; p >= 0 && p < len(r); p += d {
 		c := r[p]
 		if c == '\n' {
-			if y += d; y < 0 || y >= len(plain) {
+			if y += d; y < 0 || y >= len(g) {
 				return
 			}
-			x = 0
-			if d < 0 {
-				x = len(plain[y])
-			}
+			x = g.enter(y, d)
 			continue
 		}
-		for {
-			i := x // the rune this character would be
-			if d < 0 {
-				i = x - 1
-			}
-			for c != ' ' && i >= 0 && i < len(plain[y]) && plain[y][i] == ' ' {
-				i, x = i+d, x+d
-			}
-			if i >= 0 && i < len(plain[y]) && plain[y][i] == c {
-				at(p, y, i)
-				x += d
-				break
-			}
-			if c == ' ' {
-				break // a wrap dropped it
-			}
-			if y+d < 0 || y+d >= len(plain) || (d > 0 && i < len(plain[y])) || (d < 0 && i >= 0) {
-				return
-			}
-			y += d
-			x = 0
-			if d < 0 {
-				x = len(plain[y])
-			}
+		i, ok := g.find(c, y, x, d)
+		for !ok && c != ' ' && !g.in(y, i) && y+d >= 0 && y+d < len(g) {
+			y += d // only spaces were left in the row: the character is in the next one
+			x = g.enter(y, d)
+			i, ok = g.find(c, y, x, d)
+		}
+		switch {
+		case ok:
+			at(p, y, i)
+			x = i + (d+1)/2
+		case c != ' ':
+			return // another character is there, or the view ended
 		}
 	}
 }
