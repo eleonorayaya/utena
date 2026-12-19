@@ -1,6 +1,7 @@
 package pane_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -165,4 +166,22 @@ func TestFocusedPaneMovesOverTheAgentsAndOpensOnlyABlockedOne(t *testing.T) {
 	assert.Equal(t, idle, got)
 	_, _, handled = press(m, "x")
 	assert.False(t, handled)
+}
+
+func TestBeforeTheFirstReadTheAgentsAreLoadingNotNone(t *testing.T) {
+	m, _ := pane.Model{}.Update(tea.WindowSizeMsg{Width: pane.Width, Height: 10})
+	w, _ := work.New(nil).Update(work.Listed{})
+	view := func(a agents.Store) string { return ansi.Strip(m.View(tuitest.PlainTheme(), w, a)) }
+
+	fresh := agents.New(nil)
+	assert.Contains(t, view(fresh), "loading")
+	assert.NotRegexp(t, "(?m)^  none +│", view(fresh), "no read has answered yet")
+
+	answered, _ := fresh.Update(agents.Listed{})
+	assert.NotContains(t, view(answered), "loading")
+	assert.Regexp(t, "(?m)^  none +│", view(answered))
+
+	failed, _ := fresh.Update(agents.Listed{Err: errors.New("down")})
+	assert.Contains(t, view(failed), "could not read agents")
+	assert.NotContains(t, view(failed), "loading")
 }
