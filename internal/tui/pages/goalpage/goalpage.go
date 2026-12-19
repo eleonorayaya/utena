@@ -400,7 +400,13 @@ func (p *Page) body() string {
 	}
 	out := p.header(g, tasks)
 	if p.allDone() {
-		out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
+		if layout.Narrow(p.width) {
+			out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done", len(tasks))),
+				t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+p.keys.Done.Help().Key+"  Mark goal done "),
+				t.Fg(theme.RoleTextSecondary).Render(" "+p.keys.New.Help().Key+"  Add task"))
+		} else {
+			out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
+		}
 	}
 	var formAt, formTo int
 	if p.form != nil {
