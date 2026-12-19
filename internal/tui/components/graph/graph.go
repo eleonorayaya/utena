@@ -235,8 +235,10 @@ func approval(t api.WorkItem, now time.Time) string {
 	return out
 }
 
-func mark(th *theme.Theme, t api.WorkItem, selected bool) string {
+func mark(th *theme.Theme, t api.WorkItem, selected, needsYou bool) string {
 	switch {
+	case needsYou:
+		return needsyou.Mark(th)
 	case t.Status == closed:
 		return th.Fg(theme.RoleDone).Render("✓")
 	case t.Status == "in_progress" || selected:
@@ -321,7 +323,14 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 			if len(unblocks) > 0 {
 				next = titles(tasks, unblocks, t.ID)
 			}
-			below = append(below, []span{{"blocked by ", muted}, {blocked, normal}, {"   unblocks ", muted}, {next, normal}})
+			// The two clauses stay whole: on one line when both fit, else one line (or more) each.
+			by := []span{{"blocked by ", muted}, {blocked, normal}}
+			un := []span{{"unblocks ", muted}, {next, normal}}
+			if len(wrapSpans(append(append(slices.Clone(by), span{"   ", muted}), un...), text)) == 1 {
+				below = append(below, append(append(slices.Clone(by), span{"   ", muted}), un...))
+			} else {
+				below = append(below, by, un)
+			}
 		}
 		card = append(card, desc...)
 		if reason := sentBack(t.Notes); reason != "" {
@@ -363,7 +372,7 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		for j, text := range card {
 			c := row{cells: slices.Clone(r.during[i]), bar: isSel, text: text}
 			if j == 0 {
-				c.cells[r.slot[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
+				c.cells[r.slot[i]] = cell{glyph: mark(th, t, isSel, needsYou), fill: " ", styled: true}
 				c.right = side(t)
 			}
 			rows = append(rows, c)
@@ -428,7 +437,7 @@ func Compact(th *theme.Theme, tasks []api.WorkItem, sel string, w int) string {
 			title = th.Fg(theme.RoleTextMuted)
 		}
 		c := row{cells: slices.Clone(r.during[i]), bar: isSel, text: title.Render(t.Title)}
-		c.cells[r.slot[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
+		c.cells[r.slot[i]] = cell{glyph: mark(th, t, isSel, false), fill: " ", styled: true}
 		rows = append(rows, c)
 		for _, cells := range r.after[i] {
 			if bends(cells) {

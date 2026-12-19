@@ -53,7 +53,7 @@ func TestAClosedBlockerIsNotWaitedOn(t *testing.T) {
 func TestATaskThatNeedsMeSaysSoWhereTheDateGoes(t *testing.T) {
 	tasks := graph.Order([]api.WorkItem{task("a", "in_progress")})
 	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "a", 40, func(id string) bool { return id == "a" }, nil, nil))
-	assert.Equal(t, "▍ ●   Task a                 ◆ needs you", lines(got)[0])
+	assert.Equal(t, "▍ ◆   Task a                 ◆ needs you", lines(got)[0])
 }
 
 func TestACardShowsRoleDateAndDescriptionLine(t *testing.T) {
@@ -88,7 +88,7 @@ var glyphs = map[rune]arms{
 	'✓': {up: true, down: true}, '●': {up: true, down: true}, '○': {up: true, down: true}, '◇': {up: true, down: true},
 }
 
-func isMark(r rune) bool { return strings.ContainsRune("✓●○", r) }
+func isMark(r rune) bool { return strings.ContainsRune("✓●○◆", r) }
 
 // follows reports whether a line runs through the drawn glyphs from the mark at from to the mark at to. A line goes
 // down the column of its task, optionally across one row to the column of the task waiting on it, and down that
@@ -989,4 +989,28 @@ func TestCompactDrawsABranchAndItsJoinOnADiamond(t *testing.T) {
 
 func TestCompactOfNoTasksIsEmpty(t *testing.T) {
 	assert.Empty(t, graph.Compact(tuitest.PlainTheme(), nil, "", 40))
+}
+
+func TestAnUnblocksClauseNeverSplitsFromItsTitleAcrossTwoLines(t *testing.T) {
+	a, b, c := task("a", "in_progress"), task("b", "open", "a"), task("c", "open", "b")
+	a.Title, b.Title, c.Title = "Mark the turn end", "Workspace start launches the agent", "Ship the whole thing"
+	one := strings.Join(lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order([]api.WorkItem{a, b, c}), "", 100, never, nil, nil))), "\n")
+	assert.Contains(t, one, "blocked by Mark the turn end   unblocks Ship the whole thing", "both clauses on one line when they fit")
+	for _, w := range []int{60, 44, 36} {
+		for _, l := range lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order([]api.WorkItem{a, b, c}), "", w, never, nil, nil))) {
+			assert.False(t, strings.HasSuffix(strings.TrimSpace(l), "unblocks"), "width %d: the label is left alone at the end of %q", w, l)
+		}
+	}
+	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order([]api.WorkItem{a, b, c}), "", 60, never, nil, nil)))
+	i := slices.IndexFunc(got, func(l string) bool { return strings.Contains(l, "blocked by Mark the turn end") })
+	require.GreaterOrEqual(t, i, 0)
+	assert.NotContains(t, got[i], "unblocks")
+	assert.Contains(t, got[i+1], "unblocks Ship the whole thing")
+}
+
+func TestATaskThatNeedsMeHasTheNeedsMarkEvenWhenNotSelected(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "in_progress"), task("b", "in_progress")})
+	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "b", 40, func(id string) bool { return id == "a" }, nil, nil))
+	assert.Regexp(t, "◆ +Task a", got)
+	assert.Regexp(t, "● +Task b", got)
 }
