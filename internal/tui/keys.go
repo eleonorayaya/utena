@@ -40,6 +40,6 @@ func (g GlobalKeys) FullHelp() [][]key.Binding {
 	help := g.Help
 	help.SetHelp("?", "show or hide all keys")
 	goTo := g.GoTo
-	goTo.SetHelp("g", "go to: t first page, g goals, a agents")
+	goTo.SetHelp("g", "go to: t first page, g goals, p parent, s side pane, a agents")
 	return [][]key.Binding{{help, g.Pane, goTo, g.Quit, g.ForceQuit}}
 }

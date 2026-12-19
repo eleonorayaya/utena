@@ -520,8 +520,18 @@ func (m *Model) goToKey(k string) tea.Cmd {
 	switch k {
 	case "t":
 		m.pages, m.overlays = m.pages[:1], nil
-	case "g", "a":
-		m.pane = m.pane.Jump(map[string]pane.Section{"g": pane.Goals, "a": pane.Agents}[k]).Blur()
+	case "g":
+		return func() tea.Msg { return common.OpenMsg{Route: "goals"} }
+	case "p":
+		shown := m.page()
+		if m.panelOpen() && m.panelFocus {
+			shown = m.panel
+		}
+		if p, ok := shown.(common.Parenter); ok && p.ParentID() != "" {
+			return common.OpenGoal(p.ParentID())
+		}
+	case "s", "a":
+		m.pane = m.pane.Jump(map[string]pane.Section{"s": pane.Goals, "a": pane.Agents}[k]).Blur()
 		m.paneOpen = true
 		cmd := m.resize()
 		if k == "a" && m.paneShown() {

@@ -484,3 +484,17 @@ func TestTheUnifiedRowsShowNoHunkRangeEither(t *testing.T) {
 	assert.NotContains(t, wide(t, 119).text(), "@@")
 	assert.NotContains(t, wide(t, 120).text(), "@@")
 }
+
+func TestUOpensTheGoalOnlyWhenOpenedFromATask(t *testing.T) {
+	d := diff.Store{}
+	page := diffpage.New("t1", &d, tuitest.PlainTheme())
+	_, cmd := page.Update(tuitest.Key('u'))
+	assert.Nil(t, cmd)
+	assert.Empty(t, page.ParentID())
+
+	page = page.WithParent("g1")
+	_, cmd = page.Update(tuitest.Key('u'))
+	require.NotNil(t, cmd)
+	assert.Equal(t, common.OpenMsg{Route: "goal", ID: "g1"}, cmd())
+	assert.Equal(t, "g1", page.ParentID())
+}

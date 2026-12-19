@@ -163,3 +163,18 @@ func TestBinaryIsNotShown(t *testing.T) {
 	r, _ := open(t, "a.bin", tuitest.Version{Name: "a.bin", Body: "\xff\xfe"})
 	assert.Contains(t, r.text(), "Not text (2 bytes).")
 }
+
+func TestUOpensTheGoalOnlyWhenOpenedFromATask(t *testing.T) {
+	a, c := artifacts.Store{}, comments.Store{}
+	page := readerpage.New("t1", "spec.md", &a, &c, tuitest.PlainTheme())
+	_, cmd := page.Update(tuitest.Key('u'))
+	if cmd != nil {
+		assert.NotEqual(t, common.OpenMsg{Route: "goal", ID: "g1"}, cmd())
+	}
+
+	page = page.WithParent("g1")
+	_, cmd = page.Update(tuitest.Key('u'))
+	require.NotNil(t, cmd)
+	assert.Equal(t, common.OpenMsg{Route: "goal", ID: "g1"}, cmd())
+	assert.Equal(t, "g1", page.ParentID())
+}

@@ -67,7 +67,7 @@ func TestGoToKeys(t *testing.T) {
 	send(m, "a")
 	assert.Contains(t, lines(m)[2], "Agents")
 	send(m, "g")
-	send(m, "g")
+	send(m, "s")
 	assert.Contains(t, lines(m)[2], "Goals")
 
 	_, _ = m.Update(common.PushMsg{Page: &testPage{theme: m.theme}})
