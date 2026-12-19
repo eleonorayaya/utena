@@ -59,7 +59,10 @@ type watcher struct {
 	labels map[string]string // block id to agent label
 	state  map[string]string // block id to its last root state
 	errMu  sync.Mutex
-	wg     sync.WaitGroup
+	// parents holds one lock per parent, so two reports to it are typed one after the other.
+	parentsMu sync.Mutex
+	parents   map[string]*sync.Mutex
+	wg        sync.WaitGroup
 }
 
 // WatchTurns follows the agents of workspace ws through one Rex subscription and, when a turn ends
@@ -75,7 +78,7 @@ func (s *Service) WatchTurns(ctx context.Context, server, ws string, opts WatchO
 	}
 	w := &watcher{
 		svc: s, ws: ws, server: server, opts: opts, target: rex.Target{Session: session.SessionID, Server: server},
-		labels: map[string]string{}, state: map[string]string{},
+		labels: map[string]string{}, state: map[string]string{}, parents: map[string]*sync.Mutex{},
 	}
 	stream, err := s.client.Subscribe(ctx, w.target)
 	if err != nil {
@@ -111,7 +114,7 @@ func (w *watcher) handle(ctx context.Context, event rex.Event) {
 		name := w.label(ctx, event.BlockID)
 		before := w.state[event.BlockID]
 		w.state[event.BlockID] = event.State
-		if name == "" || name == WatchLabel {
+		if name == WatchLabel || !namePattern.MatchString(name) {
 			return
 		}
 		switch event.State {
@@ -138,7 +141,9 @@ func (w *watcher) label(ctx context.Context, id string) string {
 		return ""
 	}
 	for _, block := range blocks {
-		w.labels[block.BlockID] = block.Label
+		if block.Label != "" {
+			w.labels[block.BlockID] = block.Label
+		}
 	}
 	return w.labels[id]
 }
@@ -215,6 +220,9 @@ func (w *watcher) deliver(ctx context.Context, name, parent, from string) {
 	case parent == from:
 		return
 	}
+	lock := w.parentLock(parent)
+	lock.Lock()
+	defer lock.Unlock()
 	reply := strings.TrimSpace(w.svc.finalMessage(ctx, w.server, w.ws, name))
 	if reply == "" {
 		return
@@ -235,6 +243,15 @@ func (w *watcher) deliver(ctx context.Context, name, parent, from string) {
 	if err != nil && ctx.Err() == nil {
 		w.dropf("%s: report dropped: send to %s: %v", self, parent, err)
 	}
+}
+
+func (w *watcher) parentLock(parent string) *sync.Mutex {
+	w.parentsMu.Lock()
+	defer w.parentsMu.Unlock()
+	if w.parents[parent] == nil {
+		w.parents[parent] = &sync.Mutex{}
+	}
+	return w.parents[parent]
 }
 
 // parentReady waits while the parent is blocked on a dialog, for as long as the stuck window, and

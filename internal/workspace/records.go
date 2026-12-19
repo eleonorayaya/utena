@@ -18,10 +18,8 @@ const (
 	readRecordsScript = `[ -d "$HOME/utena/workspaces/$1/docs" ] || exit 8
 mkdir -p "$HOME/utena/workspaces/$1/.utena/agents"`
 
-	// deleteOpenCodeScript also clears the agent's turn files, so a reused name starts at turn 0 and
-	// no old done.N hides a real turn.
 	deleteOpenCodeScript = `[ -n "$1" ] && [ -n "$2" ] || exit 2
-rm -rf "$HOME/utena/workspaces/$1/.utena/opencode/$2" "$HOME/utena/workspaces/$1/.utena/turn/$2"`
+rm -rf "$HOME/utena/workspaces/$1/.utena/opencode/$2"`
 )
 
 var errRemovedKind = errors.New("kind removed")

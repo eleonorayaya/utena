@@ -100,16 +100,29 @@ func TestFromScript_IsTakenByTheClaimOnce(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(turnDir(home), "from.taken"), "the next turn has no from")
 }
 
-func TestForgetScript_ClearsTheTurnFilesSoAReusedNameStartsFresh(t *testing.T) {
+func TestClaimScript_TheCounterContinuesSoAnOldDoneMarkHidesNoNewTurn(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	runTurnScript(t, home, workspace.CountScript, "demo", "a1")
 	assert.Equal(t, 0, exitOf(t, home, workspace.ClaimScript, "demo", "a1", "1"))
 
-	runTurnScript(t, home, workspace.ForgetScript, "demo", "a1")
+	// The agent is removed and its name reused: the files stay, the counter goes on.
 	runTurnScript(t, home, workspace.CountScript, "demo", "a1")
 
-	assert.Equal(t, 0, exitOf(t, home, workspace.ClaimScript, "demo", "a1", "1"), "the old done.1 is gone")
+	assert.Equal(t, 0, exitOf(t, home, workspace.ClaimScript, "demo", "a1", "1"), "done.1 does not hide turn 2")
+	assert.DirExists(t, filepath.Join(turnDir(home), "done.2"))
+}
+
+func TestEndScript_ConsumesFrom(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	runTurnScript(t, home, workspace.FromScript, "demo", "a1", "demo.b2")
+	runTurnScript(t, home, workspace.CountScript, "demo", "a1")
+	runTurnScript(t, home, workspace.RegisterScript, "demo", "a1", "", "L1")
+
+	runTurnScript(t, home, workspace.EndScript, "demo", "a1", "L1", "done")
+
+	assert.NoFileExists(t, filepath.Join(turnDir(home), "from"))
 }
 
 func TestRegisterScript_ANewSendClearsFrom(t *testing.T) {
