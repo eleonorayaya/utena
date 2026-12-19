@@ -53,8 +53,13 @@ func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
 
 func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
+	return textAt(t, 80, id, msgs...)
+}
+
+func textAt(t *testing.T, width int, id string, msgs ...tea.Msg) (string, []tea.Msg) {
+	t.Helper()
 	var sent []tea.Msg
-	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 30}}, msgs...)...).(*tuitest.Host)
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), width, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: width, Height: 30}}, msgs...)...).(*tuitest.Host)
 	require.True(t, ok)
 	return ansi.Strip(got.Frame()), sent
 }
@@ -129,12 +134,17 @@ func TestTheReviewCardKeepsTheTaskIDNextToALongTitleWhenItHasAnAssignee(t *testi
 		s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
 		it := items()
 		it[2].Done, it[2].Approver, it[2].Assignee = true, "owner", "ws-x.impl"
-		it[2].Title = "A rather long title for the task that waits on me"
+		it[2].Title = strings.Repeat("A rather long title ", 4)
 		s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
 		p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
 		p.Update(tea.WindowSizeMsg{Width: w, Height: 40})
 		got := ansi.Strip(p.View())
-		assert.Regexp(t, "(?m)^▍ .*  t2  impl", got, w)
+		want := "(?m)^▍ .*…  t2  impl"
+		if w < 52 { // the phone layout puts the role on the line below
+			want = "(?m)^▍ .*…  t2$"
+			assert.Contains(t, got, "impl", w)
+		}
+		assert.Regexp(t, want, got, w)
 		for _, l := range strings.Split(got, "\n") {
 			assert.LessOrEqual(t, ansi.StringWidth(l), w, l)
 		}
@@ -831,4 +841,23 @@ func TestAGoalReadApartFromTheListShowsItsTitleAndItsTasks(t *testing.T) {
 	assert.Contains(t, got, "Orphan task")
 	assert.NotContains(t, got, "No goal")
 	assert.Equal(t, "Hidden goal", p.Title())
+}
+
+func TestAt46ColumnsOnlyTheSelectedTaskOpensAndTheNowCountsStack(t *testing.T) {
+	got, _ := textAt(t, 46, "g1", tuitest.Key('j'))
+	assert.Equal(t, "First goal                                Open\nGoal\n\nMake it work.\n\nNow\n  ◐ 1 in progress\n  ! 1 blocked\n\n"+
+		"  ●     Build it\n"+
+		"  │\n"+
+		"  │\n"+
+		"▍ │ ●   Test it\n"+
+		"▍ │ │   after start\n"+
+		"▍ │ │   then  Ship it\n"+
+		"  │ │\n"+
+		"  ├─╯\n"+
+		"  ○     Ship it\n"+
+		"  │\n"+
+		"  │\n"+
+		"  ◇     Goal done\n\n"+
+		"        Goal acceptance criteria\n"+
+		"        ○ It works.", tuitest.Trimmed(got))
 }

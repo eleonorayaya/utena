@@ -598,7 +598,9 @@ func (m *Model) render() string {
 		if m.panelOpen() {
 			body = m.panelBody()
 		}
-		keys = m.keybar.View(m.theme, m.offline(), m.focusedKeys(), m.globalKeys())
+		global := m.globalKeys()
+		global.Pane.SetEnabled(global.Pane.Enabled() && !layout.Narrow(w)) // a phone reaches the side pane through g
+		keys = m.keybar.View(m.theme, m.offline(), m.focusedKeys(), global)
 		if m.paneShown() && m.pane.Focused() {
 			keys = m.keybar.View(m.theme, m.offline(), m.pane.KeyMap(m.paneKeys, *m.stores.Agents), m.globalKeys())
 		}

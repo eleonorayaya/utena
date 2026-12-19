@@ -8,6 +8,7 @@
 package graph
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -270,9 +271,10 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		}
 		return ""
 	}
+	phone := layout.Narrow(w)
 	dates := 0
 	for _, en := range ents {
-		if !en.fold {
+		if !en.fold && !phone {
 			dates = max(dates, ansi.StringWidth(side(tasks[en.first])))
 		}
 	}
@@ -301,13 +303,16 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		}
 		head := title.Render(t.Title)
 		if needsYou { // the person approves by ID, so the card they act on shows it
-			room := max(w-4-2*r.width, 0) - ansi.StringWidth(side(t)) - 1
-			if t.Assignee != "" {
-				room -= 2 + ansi.StringWidth(role(t.Assignee))
+			room := max(w-4-2*r.width, 0)
+			if !phone { // the side and the role share the title's row; on a phone they sit on the line below
+				room -= ansi.StringWidth(side(t)) + 1
+				if t.Assignee != "" {
+					room -= 2 + ansi.StringWidth(role(t.Assignee))
+				}
 			}
 			head = selrow.WithID(th, head, t.ID, room)
 		}
-		if t.Assignee != "" {
+		if t.Assignee != "" && !phone {
 			head += "  " + muted.Render(role(t.Assignee))
 		}
 		card := []string{head}
@@ -317,17 +322,20 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		if d := firstLine(t.Description); d != "" {
 			desc = capLines(th.Fg(theme.RoleTextSecondary), wrapSpans([]span{{d, th.Fg(theme.RoleTextSecondary)}}, text), 1)
 		}
-		if blocked := titles(tasks, Waiting(tasks, t), t.ID); blocked != "" {
-			var unblocks []string
-			for _, x := range tasks {
-				if x.ID != t.ID && slices.Contains(x.After, t.ID) {
-					unblocks = append(unblocks, x.ID)
-				}
+		var unblocks []string
+		for _, x := range tasks {
+			if x.ID != t.ID && slices.Contains(x.After, t.ID) {
+				unblocks = append(unblocks, x.ID)
 			}
-			next := "goal done"
-			if len(unblocks) > 0 {
-				next = titles(tasks, unblocks, t.ID)
-			}
+		}
+		next := "goal done"
+		if len(unblocks) > 0 {
+			next = titles(tasks, unblocks, t.ID)
+		}
+		if phone { // the selected card says what it follows and what follows it, on a line each
+			after := cmp.Or(titles(tasks, t.After, t.ID), "start")
+			below = append(below, []span{{"after ", muted}, {after, normal}}, []span{{"then  ", muted}, {next, normal}})
+		} else if blocked := titles(tasks, Waiting(tasks, t), t.ID); blocked != "" {
 			below = append(below, []span{{"blocked by ", muted}, {blocked, normal}, {"   unblocks ", muted}, {next, normal}})
 		}
 		card = append(card, desc...)
@@ -364,11 +372,28 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		if len(last) > 0 {
 			card = append(card, wrapSpans(last, text)...)
 		}
+		if phone { // every card has its role and date under the title; only the selected one opens
+			var meta []string
+			if t.Assignee != "" {
+				meta = append(meta, muted.Render(role(t.Assignee)))
+			}
+			if s := side(t); s != "" {
+				meta = append(meta, s)
+			}
+			if !isSel {
+				card = card[:1]
+			}
+			if len(meta) > 0 {
+				card = slices.Insert(card, 1, strings.Join(meta, muted.Render(" · ")))
+			}
+		}
 		for j, text := range card {
 			c := row{cells: slices.Clone(r.during[i]), bar: isSel, text: text}
 			if j == 0 {
 				c.cells[r.slot[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
-				c.right = side(t)
+				if !phone {
+					c.right = side(t)
+				}
 			}
 			rows = append(rows, c)
 		}

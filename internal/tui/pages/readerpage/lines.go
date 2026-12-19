@@ -215,6 +215,9 @@ func (p *Page) linesView(src []string) string {
 	t := p.theme
 	wide := p.width >= wideWidth && p.anyBeside(len(src))
 	numW := len(strconv.Itoa(len(src)))
+	if p.phone() {
+		numW = 0 // the phone draws no line numbers, only the mark
+	}
 	leftW, rightW := p.width, p.width-numW-3
 	if wide {
 		leftW = p.width * 3 / 5
@@ -241,13 +244,18 @@ func (p *Page) linesView(src []string) string {
 	for i, text := range src {
 		n := i + 1
 		p.rowOf[n] = len(out)
-		mark, num := " ", t.Fg(theme.RoleTextMuted).Render(pad(strconv.Itoa(n), numW, true))
+		mark, num := " ", ""
+		if numW > 0 {
+			num = t.Fg(theme.RoleTextMuted).Render(pad(strconv.Itoa(n), numW, true))
+		}
 		if p.marked[n] {
 			mark = t.Fg(theme.RoleModified).Render("+")
 		}
 		if lo <= n && n <= hi {
 			mark = t.Fg(theme.RoleBrand).Render("▌")
-			num = t.Bold(theme.RoleTextStrong).Render(pad(strconv.Itoa(n), numW, true))
+			if numW > 0 {
+				num = t.Bold(theme.RoleTextStrong).Render(pad(strconv.Itoa(n), numW, true))
+			}
 		}
 		body := strings.Split(ansi.Wrap(text, textW, ""), "\n")
 		left := make([]string, len(body))
@@ -311,6 +319,13 @@ func (p *Page) anyBeside(n int) bool {
 		from, to, ok := c.LinesIn(p.version)
 		return ok && from >= 1 && to <= n && !p.editing(c)
 	})
+}
+
+// newEditor is a comment editor holding initial; on a phone enter on an empty comment and b cancel it.
+func (p *Page) newEditor(initial string) *inlinecomment.Model {
+	m := inlinecomment.New(p.theme, p.width, initial)
+	m.SetPhone(p.phone())
+	return m
 }
 
 // editing reports whether the editor takes the place of the thread c: it holds a change to the draft c.
@@ -385,6 +400,9 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 	if p.edit != nil {
 		return p.editKey(msg)
 	}
+	if p.phone() && p.back(msg) {
+		return p, func() tea.Msg { return common.PopMsg{} }
+	}
 	var open common.Overlay
 	switch {
 	case key.Matches(msg, p.keys.Back):
@@ -400,7 +418,7 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		}
 	case key.Matches(msg, p.keys.Up):
 		p.cur = max(p.cur-1, 1)
-	case key.Matches(msg, p.keys.Mark):
+	case key.Matches(msg, p.keys.Mark) && !p.phone():
 		if p.cur <= len(src) {
 			p.anchor = p.cur
 		}
@@ -409,11 +427,11 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 	case key.Matches(msg, p.keys.Comment):
 		if p.cur <= len(src) {
 			lo, hi := p.selection()
-			p.edit = &editor{m: inlinecomment.New(p.theme, p.width, ""), from: lo, to: hi}
+			p.edit = &editor{m: p.newEditor(""), from: lo, to: hi}
 		}
 	case key.Matches(msg, p.keys.Reply):
 		if c, ok := p.threadAtCursor(len(src)); ok {
-			p.edit = &editor{m: inlinecomment.New(p.theme, p.width, ""), number: c.Number, reply: true}
+			p.edit = &editor{m: p.newEditor(""), number: c.Number, reply: true}
 		}
 	case key.Matches(msg, p.keys.Resolve):
 		if c, ok := p.threadAtCursor(len(src)); ok && !p.cmts.InFlight(p.ref()) {
@@ -431,7 +449,7 @@ func (p *Page) lineKey(msg tea.KeyPressMsg) (common.Page, tea.Cmd) {
 		}
 	case key.Matches(msg, p.keys.Edit):
 		if c, ok := p.draftAtCursor(len(src)); ok {
-			p.edit = &editor{m: inlinecomment.New(p.theme, p.width, c.Body), number: c.Number}
+			p.edit = &editor{m: p.newEditor(c.Body), number: c.Number}
 		}
 	case key.Matches(msg, p.keys.Delete):
 		if c, ok := p.draftAtCursor(len(src)); ok {

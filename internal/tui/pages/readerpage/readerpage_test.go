@@ -81,7 +81,7 @@ func (r *reader) run(cmd tea.Cmd) {
 func (r *reader) text() string { return ansi.Strip(r.page.View()) }
 
 func open(t *testing.T, name string, versions ...tuitest.Version) (*reader, *tuitest.FakeArtifacts) {
-	return openIn(t, tuitest.PlainTheme(), 40, 8, name, versions...)
+	return openIn(t, tuitest.PlainTheme(), 60, 8, name, versions...)
 }
 
 func openIn(t *testing.T, th *theme.Theme, width, height int, name string, versions ...tuitest.Version) (*reader, *tuitest.FakeArtifacts) {
