@@ -41,6 +41,8 @@ type Model struct {
 	save   key.Binding
 	cancel key.Binding
 	line   key.Binding
+	phone  bool // no esc: enter or b on an empty comment cancels
+	back   key.Binding
 }
 
 // New is an editor holding initial, drawn with t, in a box of width columns.
@@ -51,6 +53,7 @@ func New(t *theme.Theme, width int, initial string) *Model {
 		save:   keymap.Bind("enter", "save", "enter"),
 		cancel: keymap.Bind("esc", "cancel", "esc"),
 		line:   keymap.Bind("shift+enter", "newline", "shift+enter", "alt+enter"),
+		back:   keymap.Bind("b", "cancel when empty", "b"),
 	}
 	m.in.ShowLineNumbers = false
 	m.in.Prompt = ""
@@ -66,6 +69,10 @@ func New(t *theme.Theme, width int, initial string) *Model {
 	m.SetWidth(width)
 	return m
 }
+
+// SetPhone makes the editor one for a phone, which has no esc: enter on an empty comment cancels it instead of
+// refusing, and so does b, which types a letter once there is text.
+func (m *Model) SetPhone(on bool) { m.phone = on }
 
 // SetWidth sizes the box, borders included, to width columns.
 func (m *Model) SetWidth(width int) {
@@ -83,7 +90,12 @@ func (m *Model) State() State { return m.state }
 func (m *Model) Body() string { return strings.TrimSpace(m.in.Value()) }
 
 // Keys are the keys of the editor, for a key bar.
-func (m *Model) Keys() []key.Binding { return []key.Binding{m.save, m.line, m.cancel} }
+func (m *Model) Keys() []key.Binding {
+	if m.phone {
+		return []key.Binding{m.save, m.back}
+	}
+	return []key.Binding{m.save, m.line, m.cancel}
+}
 
 // Update gives a message to the editor. Enter saves, unless the comment is empty, which it refuses with a line
 // under the box; esc cancels; everything else goes to the text area.
@@ -94,13 +106,17 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch {
 		case key.Matches(k, m.save):
+			if m.Body() == "" && m.phone {
+				m.state = Cancelled
+				return nil
+			}
 			if m.Body() == "" {
 				m.refuse = emptyText
 				return nil
 			}
 			m.state = Saved
 			return nil
-		case key.Matches(k, m.cancel):
+		case key.Matches(k, m.cancel), m.phone && m.Body() == "" && key.Matches(k, m.back):
 			m.state = Cancelled
 			return nil
 		}

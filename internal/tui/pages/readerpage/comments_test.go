@@ -38,7 +38,7 @@ func draft(n, from, to int, body string) api.Comment {
 func (r *reader) dialog() common.Overlay {
 	for i := len(r.sent) - 1; i >= 0; i-- {
 		if show, ok := r.sent[i].(common.ShowMsg); ok {
-			o, _ := show.Overlay.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
+			o, _ := show.Overlay.Update(tea.WindowSizeMsg{Width: 60, Height: 10})
 			r.sent = nil
 			return o
 		}
@@ -154,7 +154,7 @@ func TestUTypedInTheEditorDoesNotOpenTheGoal(t *testing.T) {
 
 func TestCOpensTheEditorUnderTheLinesWithTheDocumentAroundIt(t *testing.T) {
 	r, _, _ := openWith(t, 60, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
-	r.send(tea.WindowSizeMsg{Width: 40, Height: 30})
+	r.send(tea.WindowSizeMsg{Width: 60, Height: 30})
 	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('c'))
 	r.keys(typed("why")...)
 	rows := strings.Split(r.text(), "\n")
@@ -467,7 +467,7 @@ func TestTheChangedLinesAreWorkedOutOnceNotOnEveryKey(t *testing.T) {
 		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
 	var n int
 	r.page.(*readerpage.Page).CountDiffs(&n)
-	r.send(tea.WindowSizeMsg{Width: 40, Height: 8})
+	r.send(tea.WindowSizeMsg{Width: 60, Height: 8})
 	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('k'))
 	assert.Contains(t, r.text(), "+2  new")
 	assert.Equal(t, 1, n, "one run for the version on the page")
@@ -495,7 +495,7 @@ func TestTheFirstVersionHasNoChangedLines(t *testing.T) {
 
 func TestPastedTextShowsAtOnceAndAMultiLinePasteGrowsTheBoxOnScreen(t *testing.T) {
 	r, _, _ := openWith(t, 60, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
-	r.send(tea.WindowSizeMsg{Width: 40, Height: 12})
+	r.send(tea.WindowSizeMsg{Width: 60, Height: 12})
 	r.keys(tuitest.Key('v'), tuitest.Key('c'))
 	boxRows := func() int { return strings.Count(r.text(), "│") }
 	before := boxRows()
@@ -576,34 +576,71 @@ func TestAnOpenThreadDoesNotTakeOverTheModeThePersonChose(t *testing.T) {
 	assert.NotContains(t, r.text(), "▌1")
 }
 
-func TestPhoneOpensInLineModeAndCCommentsOnTheLineUnderTheCursor(t *testing.T) {
-	r, _, fc := openWith(t, 46, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
-	assert.Contains(t, r.text(), "▌1  alpha", "no v needed")
-	r.send(tuitest.Key('j'))
-	r.send(tuitest.Key('c'))
-	r.keys(append(typed("why"), enter())...)
-	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 2-2 why")
+// phoneReader opens a.txt at 46 columns, the phone layout.
+func phoneReader(t *testing.T, threads ...api.Comment) (*reader, *tuitest.FakeComments) {
+	r, _, fc := openWith(t, 46, threads, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	return r, fc
+}
+
+func TestPhoneOpensInLineModeWithNoNumbersAndEveryRowFits(t *testing.T) {
+	r, _ := phoneReader(t, thread(1, 2, 2, "a rather long comment that has to wrap inside the narrow column of a phone"))
+	got := r.text()
+	assert.Contains(t, got, "▌  alpha", "the mark stays, no v needed")
+	assert.NotContains(t, got, "1  alpha", "no line numbers")
+	for _, row := range strings.Split(got, "\n") {
+		assert.LessOrEqual(t, ansi.StringWidth(row), 46, row)
+	}
+}
+
+func TestPhoneCCommentsOnTheLineUnderTheCursorAndVStartsNoRange(t *testing.T) {
+	r, fc := phoneReader(t)
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('c'))
+	r.keys(append(typed("why b"), enter())...)
+	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 2-2 why b", "b types once there is text")
 	assert.Contains(t, r.text(), "[draft]")
 }
 
-func TestPhoneHasNoRangeAndBGoesBackButIsTypedInTheEditor(t *testing.T) {
-	r, _, fc := openWith(t, 46, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
-	r.send(tuitest.Key('v'))
-	r.send(tuitest.Key('j'))
-	assert.NotContains(t, r.text(), "▌1", "v starts no range")
-	r.send(tuitest.Key('c'))
-	r.keys(append(typed("b"), enter())...)
-	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 2-2 b")
+func TestPhoneEnterOrBOnAnEmptyCommentCancelsAndBGoesBackOnlyOutsideTheEditor(t *testing.T) {
+	r, fc := phoneReader(t)
+	r.keys(tuitest.Key('c'), enter())
+	assert.NotContains(t, r.text(), "the comment is empty")
+	assert.NotContains(t, r.text(), "╭", "the editor is closed")
+	r.keys(tuitest.Key('c'), tuitest.Key('b'))
+	assert.NotContains(t, r.text(), "╭")
 	assert.Empty(t, r.sent)
+	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "add")
 	r.send(tuitest.Key('b'))
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, r.sent)
 }
 
-func TestPhoneKeyBarHasTheSingleLetterKeys(t *testing.T) {
-	r, _, _ := openWith(t, 46, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
-	var got []string
-	for _, b := range r.page.Keys().ShortHelp() {
-		got = append(got, b.Help().Key)
+func TestPhoneKeyBarsAreHonestAboutB(t *testing.T) {
+	r, _ := phoneReader(t)
+	bar := func() []string {
+		var got []string
+		for _, b := range r.page.Keys().ShortHelp() {
+			got = append(got, b.Help().Key+" "+b.Help().Desc)
+		}
+		return got
 	}
-	assert.Equal(t, []string{"j", "k", "c", "R", "b"}, got)
+	assert.Equal(t, []string{"j next line", "k previous line", "c comment", "R send review", "b back"}, bar())
+	r.send(tuitest.Key('c'))
+	assert.Equal(t, []string{"enter save", "b cancel when empty"}, bar())
+}
+
+func TestPhoneRXEAndDWorkOnTheLineUnderTheCursor(t *testing.T) {
+	r, fc := phoneReader(t, thread(1, 1, 1, "sent"), draft(2, 2, 2, "mine"))
+	r.keys(tuitest.Key('r'))
+	r.keys(append(typed("re"), enter())...)
+	assert.Contains(t, fc.Calls(), "reply t1 1 re")
+	r.keys(tuitest.Key('x'))
+	assert.Contains(t, fc.Calls(), "resolve t1 1")
+	r.keys(tuitest.Key('j'), tuitest.Key('e'))
+	r.keys(append(typed("!"), enter())...)
+	assert.Contains(t, fc.Calls(), "edit t1 2 mine!")
+	r.keys(tuitest.Key('j'), tuitest.Key('d'))
+	r.answer(r.dialog(), tuitest.Key('b'))
+	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "delete", "b cancels the delete confirm")
+	r.send(tuitest.Key('d'))
+	r.answer(r.dialog(), enter())
+	assert.Contains(t, fc.Calls(), "delete t1 2")
 }

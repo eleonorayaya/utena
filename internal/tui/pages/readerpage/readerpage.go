@@ -186,11 +186,9 @@ func (p *Page) show(n int) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// phoneWidth is the width under which the page is the phone layout: the version opens in line mode, a line is the
-// unit to comment on (no ranges), and b goes back, as a phone has no esc.
-const phoneWidth = 60
-
-func (p *Page) phone() bool { return p.width > 0 && p.width < phoneWidth }
+// phone is the layout under layout.NarrowWidth, the one every page stacks at: the version opens in line mode, a line
+// is the unit to comment on (no ranges, no line numbers), and b goes back, as a phone has no esc.
+func (p *Page) phone() bool { return p.width > 0 && layout.Narrow(p.width) }
 
 // back reports whether msg goes back: esc, or b on a phone.
 func (p *Page) back(msg tea.KeyPressMsg) bool {

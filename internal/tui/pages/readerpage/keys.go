@@ -8,7 +8,7 @@ import (
 
 type keys struct {
 	Back, Older, Newer, Select, Mark, Comment, Edit, Delete, Review, Reply, Resolve, Expand, Down, Up, Goal key.Binding
-	PhoneBack                                                                                               key.Binding // "b back" under phoneWidth
+	PhoneBack                                                                                               key.Binding // "b back" on a phone
 }
 
 func defaultKeys() keys {
