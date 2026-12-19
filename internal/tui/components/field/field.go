@@ -52,8 +52,8 @@ const (
 	markEnd   = "\x1b\\"
 )
 
-// mark is the marker for a cursor of the shape and blink of c.
-func mark(c *tea.Cursor) string {
+// Mark is the marker for a cursor of the shape and blink of c.
+func Mark(c *tea.Cursor) string {
 	return markStart + strconv.Itoa(int(c.Shape)) + ";" + strconv.FormatBool(c.Blink) + markEnd
 }
 
@@ -89,9 +89,9 @@ func ExtractCursor(frame string) (string, *tea.Cursor) {
 	return strings.Join(lines, "\n"), cur
 }
 
-// shaped is c, the editor's cursor, as a bar in insert mode and a block in normal mode; nil when the field is not
+// Shaped is c, the editor's cursor, as a bar in insert mode and a block in normal mode; nil when the field is not
 // focused.
-func shaped(c *tea.Cursor, normal bool) *tea.Cursor {
+func Shaped(c *tea.Cursor, normal bool) *tea.Cursor {
 	if c == nil {
 		return nil
 	}
@@ -157,7 +157,7 @@ func (b *base) view(value, mode string, cur *tea.Cursor) string {
 	}
 	for y, l := range strings.Split(value, "\n") {
 		if b.focused && cur != nil && cur.Y == y {
-			l = ansi.Cut(l, 0, cur.X) + mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
+			l = ansi.Cut(l, 0, cur.X) + Mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
 		}
 		if pad := b.width - ansi.StringWidth(l) - len(indent); b.focused && pad > 0 {
 			l += b.band(lipgloss.NewStyle()).Render(strings.Repeat(" ", pad))

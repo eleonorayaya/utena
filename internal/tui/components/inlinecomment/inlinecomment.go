@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -43,6 +44,9 @@ type Model struct {
 	line   key.Binding
 }
 
+// Like a form field, the focused box marks its cursor with field.Mark, for the root model to turn into the terminal's
+// own bar cursor. It has no normal mode: esc cancels.
+
 // New is an editor holding initial, drawn with t, in a box of width columns.
 func New(t *theme.Theme, width int, initial string) *Model {
 	m := &Model{
@@ -61,6 +65,7 @@ func New(t *theme.Theme, width int, initial string) *Model {
 		Cursor:  textarea.CursorStyle{Color: t.Color(theme.RoleCursor), Shape: tea.CursorBlock},
 	})
 	m.in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys(m.line.Keys()...))
+	m.in.SetVirtualCursor(false)
 	m.in.SetValue(initial)
 	m.in.Focus()
 	m.SetWidth(width)
@@ -117,8 +122,12 @@ func (m *Model) Lines() []string {
 	edge := m.t.Fg(theme.RoleBrand)
 	inner := m.width - 2
 	out := []string{edge.Render("╭" + strings.Repeat("─", inner) + "╮")}
-	for _, l := range strings.Split(m.in.View(), "\n") {
+	cur := field.Shaped(m.in.Cursor(), false)
+	for y, l := range strings.Split(m.in.View(), "\n") {
 		l = ansi.Truncate(l, inner, "")
+		if cur != nil && cur.Y == y && cur.X <= inner {
+			l = ansi.Cut(l, 0, cur.X) + field.Mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
+		}
 		out = append(out, edge.Render("│")+l+strings.Repeat(" ", max(inner-ansi.StringWidth(l), 0))+edge.Render("│"))
 	}
 	out = append(out, edge.Render("╰"+strings.Repeat("─", inner)+"╯"))
