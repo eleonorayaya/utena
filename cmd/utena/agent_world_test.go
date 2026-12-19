@@ -105,6 +105,12 @@ func scriptKind(args []string) string {
 		return "delete"
 	case strings.HasSuffix(script, `kill "$1"`):
 		return "kill"
+	case script == workspace.ClaimScript:
+		return "claim"
+	case script == workspace.CountScript:
+		return "count"
+	case script == workspace.FromScript:
+		return "from"
 	case script == workspace.ParkScript:
 		return "park"
 	case strings.Contains(script, ".utena/park/$2") && strings.Contains(script, "exit 20"):
