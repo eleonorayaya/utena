@@ -71,14 +71,14 @@ func TestVNumbersTheLinesAndTheCursorMovesWithJAndK(t *testing.T) {
 	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tuitest.Key('v'))
 	got := r.text()
-	assert.Contains(t, got, "▌1  alpha")
+	assert.Contains(t, got, "▌ 1  alpha")
 	assert.Contains(t, got, " 2  beta")
 	r.send(tuitest.Key('j'))
 	r.send(tuitest.Key('j'))
 	r.send(tuitest.Key('k'))
 	got = r.text()
-	assert.Contains(t, got, "▌2  beta")
-	assert.NotContains(t, got, "▌1")
+	assert.Contains(t, got, "▌ 2  beta")
+	assert.NotContains(t, got, "▌ 1")
 }
 
 func (r *reader) keys(msgs ...tea.Msg) {
@@ -106,9 +106,9 @@ func TestASecondVStartsARangeThatCCommentsOn(t *testing.T) {
 	r.send(tuitest.Key('v'))
 	r.send(tuitest.Key('j'))
 	got := r.text()
-	assert.Contains(t, got, "▌2  beta")
-	assert.Contains(t, got, "▌3  gamma")
-	assert.NotContains(t, got, "▌4")
+	assert.Contains(t, got, "▌ 2  beta")
+	assert.Contains(t, got, "▌ 3  gamma")
+	assert.NotContains(t, got, "▌ 4")
 	r.send(tuitest.Key('c'))
 	r.keys(append(typed("x"), enter())...)
 	assert.Contains(t, fc.Calls(), "add t1 a.txt 1 2-3 x")
@@ -132,8 +132,8 @@ func TestEscEndsTheRangeThenTheModeThenLeavesThePage(t *testing.T) {
 	r.send(tuitest.Key('v'))
 	r.send(tuitest.Key('j'))
 	r.send(esc)
-	assert.NotContains(t, r.text(), "▌1", "the range is gone")
-	assert.Contains(t, r.text(), "▌2")
+	assert.NotContains(t, r.text(), "▌ 1", "the range is gone")
+	assert.Contains(t, r.text(), "▌ 2")
 	r.send(esc)
 	assert.NotContains(t, r.text(), "▌")
 	assert.Empty(t, r.sent)
@@ -172,7 +172,7 @@ func TestCOpensTheEditorUnderTheLinesWithTheDocumentAroundIt(t *testing.T) {
 	assert.Less(t, at("why"), at("╰"))
 	assert.Less(t, at("╰"), at("gamma"), "the lines below stay visible")
 	assert.Contains(t, rows[at("alpha")], "alpha")
-	assert.True(t, strings.HasPrefix(rows[at("╭")], "    ╭"), "the box is under the text column")
+	assert.True(t, strings.HasPrefix(rows[at("╭")], "     ╭"), "the box is under the text column")
 }
 
 func TestShiftEnterStartsANewLineAndEnterSavesBoth(t *testing.T) {
@@ -190,7 +190,7 @@ func TestEscCancelsTheEditorWithoutSavingAndKeepsTheMode(t *testing.T) {
 	r.keys(typed("nope")...)
 	r.send(tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.NotContains(t, r.text(), "╭")
-	assert.Contains(t, r.text(), "▌1  alpha", "still on the lines")
+	assert.Contains(t, r.text(), "▌ 1  alpha", "still on the lines")
 	assert.Empty(t, r.sent, "esc did not leave the page")
 	assert.NotContains(t, strings.Join(fc.Calls(), "\n"), "add")
 }
@@ -199,7 +199,7 @@ func TestWhileEditingTheKeysGoToTheEditor(t *testing.T) {
 	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.keys(tuitest.Key('v'), tuitest.Key('c'))
 	r.keys(typed("jvd")...)
-	assert.Contains(t, r.text(), "▌1  alpha", "j did not move the cursor")
+	assert.Contains(t, r.text(), "▌ 1  alpha", "j did not move the cursor")
 	assert.Contains(t, r.text(), "jvd")
 }
 
@@ -408,7 +408,7 @@ func TestAnEmptyOrCancelledReplyIsNotSent(t *testing.T) {
 	r.keys(tuitest.Key('v'), tuitest.Key('r'), enter())
 	r.keys(tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.NotContains(t, strings.Join(fc.Calls(), " "), "reply")
-	assert.Contains(t, r.text(), "▌1  alpha", "esc left the editor and kept the line mode")
+	assert.Contains(t, r.text(), "▌ 1  alpha", "esc left the editor and kept the line mode")
 }
 
 func TestRRepliesToAnOutdatedThreadToo(t *testing.T) {
@@ -479,7 +479,7 @@ func TestLinesThatChangedSinceThePreviousVersionAreMarked(t *testing.T) {
 	r.send(tuitest.Key('j'))
 	r.send(tuitest.Key('j'))
 	got := r.text()
-	assert.Contains(t, got, "+2  new")
+	assert.Contains(t, got, " +2  new")
 	assert.Contains(t, got, "+5  omega")
 	assert.Contains(t, got, " 1  alpha")
 	assert.Contains(t, got, " 4  delta")
@@ -493,7 +493,7 @@ func TestTheChangedLinesAreWorkedOutOnceNotOnEveryKey(t *testing.T) {
 	r.page.(*readerpage.Page).CountDiffs(&n)
 	r.send(tea.WindowSizeMsg{Width: 40, Height: 8})
 	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('k'))
-	assert.Contains(t, r.text(), "+2  new")
+	assert.Contains(t, r.text(), " +2  new")
 	assert.Equal(t, 1, n, "one run for the version on the page")
 	r.keys(tuitest.Key('['), tuitest.Key(']'))
 	assert.Equal(t, 1, n, "a version read again is not compared again")
@@ -503,7 +503,7 @@ func TestGoingBackToTheFirstVersionDropsTheChangedLineMarks(t *testing.T) {
 	r, _, _ := openWith(t, 40, nil, "a.txt",
 		tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: "alpha\nnew\ngamma\ndelta"})
 	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('k'))
-	assert.Contains(t, r.text(), "+2  new")
+	assert.Contains(t, r.text(), " +2  new")
 	r.keys(tea.KeyPressMsg{Code: tea.KeyEscape}, tuitest.Key('['), tuitest.Key('v'))
 	got := r.text()
 	assert.Contains(t, got, "v1 of 2")
@@ -563,13 +563,13 @@ func openThread(n int) api.Comment { return thread(n, 2, 2, "look here") }
 func TestAVersionWithAnOpenThreadOpensInLineMode(t *testing.T) {
 	r, _, _ := openWith(t, 40, []api.Comment{openThread(1)}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	got := r.text()
-	assert.Contains(t, got, "▌1  alpha")
+	assert.Contains(t, got, "▌ 1  alpha")
 	assert.Contains(t, got, "look here")
 }
 
 func TestAVersionWithOnlyADraftOpensInLineMode(t *testing.T) {
 	r, _, _ := openWith(t, 40, []api.Comment{draft(1, 2, 2, "my draft")}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
-	assert.Contains(t, r.text(), "▌1  alpha")
+	assert.Contains(t, r.text(), "▌ 1  alpha")
 }
 
 func TestAVersionWithNoOpenThreadOpensInReadingMode(t *testing.T) {
@@ -578,24 +578,25 @@ func TestAVersionWithNoOpenThreadOpensInReadingMode(t *testing.T) {
 	for _, threads := range [][]api.Comment{nil, {done}} {
 		r, _, _ := openWith(t, 40, threads, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 		got := r.text()
-		assert.NotContains(t, got, "▌1")
-		assert.NotContains(t, got, " 2  beta")
-		assert.Contains(t, got, "alpha")
+		assert.NotContains(t, got, "▌ 1")
+		assert.Contains(t, got, "  1  alpha", "the gutter numbers the text")
+		assert.Contains(t, got, "2  beta")
+		assert.NotContains(t, got, "▌ 1", "no cursor")
 	}
 }
 
 func TestEachVersionDecidesItsOwnMode(t *testing.T) {
 	old := openThread(1)
 	r, _, _ := openWith(t, 40, []api.Comment{old}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc}, tuitest.Version{Name: "a.txt", Body: doc})
-	assert.NotContains(t, r.text(), "▌1", "v2 has no thread")
+	assert.NotContains(t, r.text(), "▌ 1", "v2 has no thread")
 	r.send(tuitest.Key('['))
-	assert.Contains(t, r.text(), "▌1  alpha")
+	assert.Contains(t, r.text(), "▌ 1  alpha")
 }
 
 func TestAnOpenThreadDoesNotTakeOverTheModeThePersonChose(t *testing.T) {
 	r, _, _ := openWith(t, 40, []api.Comment{openThread(1)}, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
 	r.send(tea.KeyPressMsg{Code: tea.KeyEscape})
-	require.NotContains(t, r.text(), "▌1")
+	require.NotContains(t, r.text(), "▌ 1")
 	r.send(comments.Listed{Ref: comments.Ref{Item: "t1", Name: "a.txt", Version: 1}, Comments: []api.Comment{openThread(1)}})
-	assert.NotContains(t, r.text(), "▌1")
+	assert.NotContains(t, r.text(), "▌ 1")
 }
