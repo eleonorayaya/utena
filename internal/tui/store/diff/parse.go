@@ -162,6 +162,18 @@ func gitPath(s string) string {
 	return s
 }
 
+// Before is how many unchanged lines lie above h, which the diff leaves out; 0 when its header can't be read.
+func Before(h Hunk) int {
+	o, n, _, _, ok := hunkRange(h.Header)
+	if !ok {
+		return 0
+	}
+	if n == 0 { // a hunk of 0 lines names the line before it
+		return o
+	}
+	return max(o-1, 0)
+}
+
 // Gap is how many unchanged lines lie between the end of prev and the start of next, which the diff leaves out; 0
 // when either header can't be read or the hunks touch.
 func Gap(prev, next Hunk) int {
