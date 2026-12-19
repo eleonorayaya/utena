@@ -464,3 +464,23 @@ func TestBracketCSkipsAHunkWithNoLineOnTheCursorsSide(t *testing.T) {
 	f.send(tuitest.Key('c'))
 	assert.Regexp(t, "(?m)^▸ +1  keep", f.text())
 }
+
+func TestSideBySideShowsNoHunkRangeAndOneGapRowAcrossBothHalves(t *testing.T) {
+	body := "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@ func First()\n-a\n+b\n@@ -40 +40 @@ func Run(x int)\n-c\n+d\n@@ -80 +80 @@\n-e\n+f\n"
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": body}))
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	got := f.text()
+	assert.NotContains(t, got, "@@")
+	assert.Equal(t, 1, strings.Count(got, "⋯ 38 unchanged lines · func Run(x int)"))
+	assert.Equal(t, 1, strings.Count(got, "⋯ 39 unchanged lines"))
+	for _, l := range strings.Split(got, "\n") {
+		if strings.Contains(l, "unchanged") || strings.Contains(l, "func ") {
+			assert.NotContains(t, l, "│", "a separator is one row across both halves")
+		}
+	}
+}
+
+func TestTheUnifiedRowsShowNoHunkRangeEither(t *testing.T) {
+	assert.NotContains(t, wide(t, 119).text(), "@@")
+	assert.NotContains(t, wide(t, 120).text(), "@@")
+}
