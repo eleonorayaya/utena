@@ -37,6 +37,11 @@ tasks:
     env:
       UTENA_TEST_DATABASE: sqlite
 
+  # The path-filter script of CI (.github/ci/changes.sh)
+  test:ci:
+    cmds:
+      - sh .github/ci/changes_test.sh
+
   test:contract:
     cmds:
       - go test -race -count=1 -timeout 15m ./internal/bdcontract/

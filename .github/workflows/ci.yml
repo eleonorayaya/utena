@@ -38,17 +38,22 @@ jobs:
           exit 1
 
   # A pull request runs the image job only when the image's inputs change, and the integration jobs only when
-  # server or CLI code changes; every other event runs both
+  # server or CLI code changes; every other event runs both. A pull request that changes only internal/tui/ (backend
+  # false) tests only ./internal/tui/... and skips test-db and server-check; the merge queue and main run everything.
+  # A skipped required check passes
   changes:
     needs: guard
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.changes.outputs.image }}
       integration: ${{ steps.changes.outputs.integration }}
+      backend: ${{ steps.changes.outputs.backend }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+
+      - run: sh .github/ci/changes_test.sh
 
       - id: changes
         run: sh .github/ci/changes.sh "${{ github.event_name }}" "origin/${{ github.base_ref }}" >>"$GITHUB_OUTPUT"
@@ -82,7 +87,7 @@ jobs:
 
   test:
     runs-on: homelab
-    needs: guard
+    needs: [guard, changes]
     steps:
       - uses: actions/checkout@v5
 
@@ -93,7 +98,7 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - run: task test
+      - run: task test${{ needs.changes.outputs.backend == 'false' && ' -- ./internal/tui/...' || '' }}
 
   # The race detector needs cgo and so a C compiler, which the runner image has. It runs only where a break must not
   # land: the merge queue and main. On a pull request it is skipped
@@ -117,7 +122,8 @@ jobs:
   # postgres:up), and the runner image has no docker client and nothing here shows the scale set's docker daemon is
   # reachable, so postgres stays on a GitHub-hosted runner until that is checked
   test-db:
-    needs: guard
+    needs: [guard, changes]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -164,7 +170,8 @@ jobs:
 
   # As test-db: sqlite on the homelab, postgres (started with docker) on a GitHub-hosted runner
   server-check:
-    needs: guard
+    needs: [guard, changes]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
