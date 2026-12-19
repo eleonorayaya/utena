@@ -107,8 +107,8 @@ func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
 	muted := t.Fg(theme.RoleTextMuted)
 	k := status.Of(*p.work, g)
 	word, role := strings.ToUpper(k.Word()[:1])+k.Word()[1:], stateRole(k)
-	if w, r, ok := p.taskState(g, tasks); ok {
-		word, role = w, r
+	if w, ok := p.taskState(g); ok {
+		word, role = w, theme.RoleNeeds
 	}
 	out := []string{
 		layout.Spread(row.Section(t, layout.Fit(g.Title, max(p.width-ansi.StringWidth(word)-2, 1))), t.Fg(role).Render(word), p.width),
@@ -127,31 +127,17 @@ func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
 	return out
 }
 
-// taskState is the state of an open goal in words, from its tasks: how many await the person, else how many are
-// in progress. It is not ok for a closed goal or one with neither, which keep the state word of the goal.
-func (p *Page) taskState(g api.WorkItem, tasks []api.WorkItem) (string, theme.Role, bool) {
-	if g.Status == "closed" {
-		return "", "", false
+// taskState is the state of an open goal in words while tasks await the person: "1 task needs review" or "N tasks
+// need review". It is not ok otherwise, and the goal keeps its state word.
+func (p *Page) taskState(g api.WorkItem) (string, bool) {
+	n := needsyou.Tasks(p.work, p.id)
+	switch {
+	case g.Status == "closed" || n == 0:
+		return "", false
+	case n == 1:
+		return "1 task needs review", true
 	}
-	if n := needsyou.Tasks(p.work, p.id); n > 0 {
-		if n == 1 {
-			return "1 task needs review", theme.RoleNeeds, true
-		}
-		return strconv.Itoa(n) + " tasks need review", theme.RoleNeeds, true
-	}
-	n := 0
-	for _, x := range tasks {
-		if x.Status == "in_progress" && len(graph.Waiting(tasks, x)) == 0 {
-			n++
-		}
-	}
-	switch n {
-	case 0:
-		return "", "", false
-	case 1:
-		return "1 task in progress", theme.RoleProgress, true
-	}
-	return strconv.Itoa(n) + " tasks in progress", theme.RoleProgress, true
+	return strconv.Itoa(n) + " tasks need review", true
 }
 
 // descriptionLines is how many lines of the description show until the person opens the rest.
