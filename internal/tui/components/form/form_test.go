@@ -241,3 +241,61 @@ func TestAChoiceTakesJAndKAsFieldMovesAndEscCancels(t *testing.T) {
 	assert.Contains(t, ansi.Strip(f.View()), "NORMAL", "a choice is in normal mode, which the next field takes on j")
 	assert.Equal(t, form.Cancelled{Tag: "t"}, send(form.New("t", c), escape()))
 }
+
+// lines is n numbered lines of text.
+func lines(n int) string {
+	var l []string
+	for i := 1; i <= n; i++ {
+		l = append(l, "line "+string(rune('a'+i%26))+strings.Repeat("x", i))
+	}
+	return strings.Join(l, "\n")
+}
+
+func grown(initial string, h int, others ...field.Field) (*form.Model, string) {
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Name: "a", Label: "A", Initial: initial})
+	f := form.New(nil, append([]field.Field{a}, others...)...)
+	f.Update(tea.WindowSizeMsg{Width: 40, Height: h})
+	return f, ansi.Strip(f.View())
+}
+
+func TestAnAreaShowsAllItsLinesWhenTheFormHasRoom(t *testing.T) {
+	_, v := grown(lines(10), 30)
+	assert.Equal(t, 11, strings.Count(v, "\n")+1) // the label and ten lines
+	assert.Contains(t, v, "line "+string(rune('a'+10))+strings.Repeat("x", 10))
+}
+
+func TestAnAreaStopsGrowingAtTheHeightOfTheFormAndScrollsPastIt(t *testing.T) {
+	f, v := grown(lines(10), 6)
+	assert.Equal(t, 6, strings.Count(v, "\n")+1)
+	assert.NotContains(t, v, strings.Repeat("x", 10)+"\n")
+	// Typing more does not make it taller.
+	send(f, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
+	assert.Equal(t, 6, strings.Count(f.View(), "\n")+1)
+}
+
+func TestAnAreaHasAFloorOfThreeLinesWhateverTheHeight(t *testing.T) {
+	_, v := grown("a", 1)
+	assert.Equal(t, 4, strings.Count(v, "\n")+1)
+}
+
+func TestAnAreaShrinksAsTextIsDeleted(t *testing.T) {
+	f, v := grown("a\nb\nc\nd\ne", 30)
+	assert.Equal(t, 6, strings.Count(v, "\n")+1)
+	send(f, tea.KeyPressMsg{Code: tea.KeyBackspace}, tea.KeyPressMsg{Code: tea.KeyBackspace}, tea.KeyPressMsg{Code: tea.KeyBackspace}, tea.KeyPressMsg{Code: tea.KeyBackspace})
+	assert.Equal(t, 4, strings.Count(f.View(), "\n")+1) // the floor
+}
+
+func TestTwoAreasShareWhatIsLeftAndTheFocusedOneTakesItFirst(t *testing.T) {
+	b := field.NewArea(tuitest.PlainTheme(), field.Options{Name: "b", Label: "B", Initial: lines(10)})
+	f, _ := grown(lines(10), 14, b)
+	// Chrome: two labels and a blank line is 3, so 11 lines of value; floors are 3 each, 5 are free.
+	v := ansi.Strip(f.View())
+	assert.Equal(t, 14, strings.Count(v, "\n")+1)
+	parts := strings.Split(v, "\n\n")
+	assert.Equal(t, 9, strings.Count(parts[0], "\n")+1) // A: label and 8 lines
+	assert.Equal(t, 4, strings.Count(parts[1], "\n")+1) // B keeps its floor: label and 3 lines
+	send(f, tab())
+	parts = strings.Split(ansi.Strip(f.View()), "\n\n")
+	assert.Equal(t, 4, strings.Count(parts[0], "\n")+1)
+	assert.Equal(t, 9, strings.Count(parts[1], "\n")+1)
+}

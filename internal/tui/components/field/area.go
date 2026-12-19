@@ -8,11 +8,18 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
-// Area is a multi-line field over a textarea.
+// areaFloor is the fewest lines an Area shows, and areaMost the most it takes in.
+const (
+	areaFloor = 3
+	areaMost  = 1000
+)
+
+// Area is a multi-line field over a textarea. It is as tall as its wrapped text, as the form lets it.
 type Area struct {
 	base
-	in  textarea.Model
-	vim *vim
+	in   textarea.Model
+	vim  *vim
+	want int // the lines the whole text takes when wrapped, at least areaFloor
 }
 
 // NewArea is an unfocused multi-line field.
@@ -20,7 +27,7 @@ func NewArea(t *theme.Theme, o Options) *Area {
 	f := &Area{base: base{opts: o, t: t}, in: textarea.New()}
 	f.in.ShowLineNumbers = false
 	f.in.Prompt = ""
-	f.in.SetHeight(4)
+	f.in.DynamicHeight, f.in.MinHeight, f.in.MaxHeight = true, areaFloor, areaMost
 	text := t.Fg(theme.RoleText)
 	raised := f.raised(text)
 	f.in.SetStyles(textarea.Styles{
@@ -33,8 +40,15 @@ func NewArea(t *theme.Theme, o Options) *Area {
 	f.in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("shift+enter", "alt+enter"), key.WithHelp("shift+enter", "newline"))
 	f.in.SetValue(o.Initial)
 	f.vim = newVim(f, true)
+	f.want = f.in.Height()
 	return f
 }
+
+// Rows is the lines the text takes and the fewest it may be shown in.
+func (f *Area) Rows() (want, floor int) { return f.want, areaFloor }
+
+// SetRows shows n lines of the text and scrolls inside them when it is longer.
+func (f *Area) SetRows(n int) { f.in.SetHeight(n) }
 
 func (f *Area) Value() string     { return f.in.Value() }
 func (f *Area) Focus()            { f.focused = true; f.in.Focus() }
@@ -61,6 +75,7 @@ func (f *Area) put(text string, row, col int) {
 func (f *Area) SetWidth(width int) {
 	f.width = width
 	f.in.SetWidth(max(width-len(indent), 1))
+	f.want = f.in.Height()
 }
 
 func (f *Area) Update(msg tea.Msg) tea.Cmd {
@@ -69,6 +84,7 @@ func (f *Area) Update(msg tea.Msg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	f.in, cmd = f.in.Update(msg)
+	f.want = f.in.Height()
 	if f.vim.normal {
 		f.vim.clamp()
 	}
