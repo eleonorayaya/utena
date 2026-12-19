@@ -57,6 +57,7 @@ func (f *Area) put(text string, row, col int) {
 	}
 	f.in.SetCursorColumn(col)
 }
+
 func (f *Area) SetWidth(width int) {
 	f.width = width
 	f.in.SetWidth(max(width-len(indent), 1))
