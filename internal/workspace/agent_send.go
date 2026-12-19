@@ -101,6 +101,8 @@ type follower struct {
 	// prompt is the text typed, and earlier the turn a busy agent was running when it was typed.
 	prompt  string
 	earlier Turn
+	// lease is the waiting call's claim on the turn's end; nil when the call doesn't wait.
+	lease *lease
 }
 
 func (s *Service) SendAgent(ctx context.Context, server, ws, name, prompt string, opts FollowOptions) (Turn, error) {
@@ -242,7 +244,14 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("status: %s reports no status; send can't tell when its turn ends. A parked agent wakes by itself and shows unknown in agent ls. If %s is not parked and agent ls shows it unknown after a Rex restart, run: %s", name, name, RecoveryCommand(ws, name))}
 	}
 	f.pane = agentPane{target: target, id: id, stream: stream, root: root}
-	return f.sendTurn(prompt)
+	l, err := s.register(ctx, target, ws, name, !opts.NoWait)
+	if err != nil {
+		return Turn{}, err
+	}
+	f.lease = l
+	turn, err := f.sendTurn(prompt)
+	s.release(ctx, l, turn, err)
+	return turn, err
 }
 
 // answer types text, exactly as given and without Enter, into the dialog a blocked agent shows,
@@ -413,6 +422,7 @@ func (f *follower) poll(p *poller) (Turn, bool, error) {
 	}
 	masked := Activity(f.pane.root.App, screen)
 	now := time.Now()
+	f.lease.refresh(f.ctx, f.svc, now)
 	p.next = now.Add(p.interval)
 	if !p.have || masked != p.last {
 		p.have, p.last, p.since = true, masked, now
