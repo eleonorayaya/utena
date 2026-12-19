@@ -4,10 +4,10 @@ on:
   pull_request:
   push:
     branches:
-      - next
+      - main
   workflow_dispatch:
 
-# A new push to a PR cancels the run still going for the old head; runs on next all finish
+# A new push to a PR cancels the run still going for the old head; runs on main all finish
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -206,7 +206,7 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      # The same scope is written by publish-image on next, so a PR starts from next's layers
+      # The same scope is written by publish-image on main, so a PR starts from main's layers
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -253,12 +253,12 @@ jobs:
         if: failure() && steps.image.outcome == 'failure'
         run: docker logs utena-ci
 
-  # On next only, after the integration suite passed, so a break that slips past a pull request never reaches the deploy
+  # On main only, after the integration suite passed, so a break that slips past a pull request never reaches the deploy
   publish-image:
     needs: [test-integration, image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/next'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # One run at a time, queued in push order, so an older run can't finish after a newer one and overwrite the next tag
+    # One run at a time, queued in push order, so an older run can't finish after a newer one and overwrite the main tag
     concurrency:
       group: publish-image
       cancel-in-progress: false
@@ -283,7 +283,10 @@ jobs:
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=image
           cache-to: type=gha,scope=image,mode=max
+          # next-* is published from main too until the deploy side watches main-*; then drop the two next lines
           tags: |
-            ghcr.io/${{ github.repository }}:next
+            ghcr.io/${{ github.repository }}:main
             ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+            ghcr.io/${{ github.repository }}:main-${{ github.run_number }}
+            ghcr.io/${{ github.repository }}:next
             ghcr.io/${{ github.repository }}:next-${{ github.run_number }}
