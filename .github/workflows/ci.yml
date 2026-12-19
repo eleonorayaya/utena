@@ -1,7 +1,11 @@
 name: CI
 
 on:
+  # PRs into main, and into dev (the running branch used while the person is away); a push to dev runs nothing
   pull_request:
+    branches:
+      - main
+      - dev
   push:
     branches:
       - main
