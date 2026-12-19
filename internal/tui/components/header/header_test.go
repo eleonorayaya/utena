@@ -48,8 +48,8 @@ func TestTheLocationIsOnTheLeftAndTheCountOnTheRightEdge(t *testing.T) {
 }
 
 func TestALongLocationIsCutWithAnEllipsisAndTheCountStaysWhole(t *testing.T) {
-	got := text(t, "A very long location that has to give way to the count", 12, 46)
-	assert.Equal(t, "utena  A very long location tha… ◆ 12 need you", got)
+	got := text(t, "A very long location that has to give way to the count", 12, 52)
+	assert.Equal(t, "utena  A very long location that has … ◆ 12 need you", got)
 }
 
 func TestTheLocationIsStrongAndTheCountIsTheNeedsYouCount(t *testing.T) {
@@ -63,6 +63,10 @@ func TestTheLocationIsStrongAndTheCountIsTheNeedsYouCount(t *testing.T) {
 
 func TestTheCountIsWhatAwaitsTheCallerInTheWorkStore(t *testing.T) {
 	assert.Equal(t, "utena  Today", text(t, "Today", 0, 40))
-	assert.Equal(t, "utena  Today           ◆ 12 need you", text(t, "Today", 12, 36))
+	assert.Equal(t, "utena  Today                           ◆ 12 need you", text(t, "Today", 12, 52))
 	assert.Equal(t, "utena", text(t, "", 0, 40))
+}
+
+func TestOnAPhoneTheCountIsTheMarkAndTheNumber(t *testing.T) {
+	assert.Equal(t, "utena  Today                              ◆ 12", text(t, "Today", 12, 46))
 }

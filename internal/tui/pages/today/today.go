@@ -61,6 +61,13 @@ func (p *Page) Keys() keymap.KeyMap {
 		k := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
+	if layout.Narrow(p.width) { // a phone has room for three keys
+		open, next := p.keys.Open, p.keys.Next
+		open.SetHelp("o", "open")
+		next.SetHelp("n", "next")
+		k := []key.Binding{next, open, p.keys.Approve}
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{{p.keys.Down, p.keys.Up, open, p.keys.Next, p.keys.Approve, p.keys.NewGoal, p.keys.Mark}}}
+	}
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
 	if p.ParentID() != "" {
 		k = append(k, p.keys.Goal)
@@ -166,8 +173,10 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 		right = strings.TrimSpace(t.Fg(theme.RoleNew).Render("new") + "  " + right)
 	}
 	// The goal title follows the title when both fit, else it takes a line of its own, so a narrow screen shows it.
+	// On a phone it always takes its own line, and the note wraps under it.
+	narrow := layout.Narrow(p.width)
 	var lines []string
-	if goal != "" {
+	if goal != "" && !narrow {
 		beside := left + "   " + t.Fg(theme.RoleTextMuted).Render(goal)
 		if ansi.StringWidth(beside)+1+ansi.StringWidth(right) <= p.width {
 			left = beside
@@ -177,6 +186,14 @@ func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []str
 	lines = append(lines, layout.Spread(left, right, p.width))
 	if goal != "" {
 		lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextMuted).Render(goal), p.width))
+	}
+	if narrow {
+		for _, l := range strings.Split(ansi.Wrap(note, p.width-6, ""), "\n") {
+			if l != "" {
+				lines = append(lines, "      "+t.Fg(theme.RoleTextSecondary).Render(l))
+			}
+		}
+		return append(lines, "")
 	}
 	if note != "" {
 		lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextSecondary).Render(note), p.width))
@@ -332,6 +349,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.marked = nil
 		case key.Matches(msg, p.keys.Approve) && len(p.marked) > 0:
 			return p, p.each(func(id string) tea.Msg { return work.ApproveMsg{ID: id} })
+		case key.Matches(msg, p.keys.Approve):
+			if it := p.current(all, list); it.Type != "goal" && slices.ContainsFunc(needs, func(b block) bool { return b.id == it.ID }) {
+				return p, func() tea.Msg { return work.ApproveMsg{ID: it.ID} }
+			}
 		case key.Matches(msg, p.keys.SendBack) && len(p.marked) > 0:
 			d := p.sendBackDialog()
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
