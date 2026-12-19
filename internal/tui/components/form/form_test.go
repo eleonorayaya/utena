@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
@@ -327,9 +328,13 @@ func TestGGAndGAndTheEdgeJInAGrownAreaWithWrappedLinesReachTheFirstLastLineAndTh
 	send(f, typed("ggiY")...)
 	send(f, escape())
 	assert.Equal(t, "Y"+long+"\nmid\nX"+long, a.Value(), "G is the last logical line and gg the first, wrapped or not")
-	for !a.AtEdge(true) { // j moves by displayed rows, so go down to the last one
+	for range 20 { // j moves by displayed rows, so go down to the last one
+		if a.AtEdge(true) {
+			break
+		}
 		send(f, typed("j")...)
 	}
+	require.True(t, a.AtEdge(true), "j reaches the last displayed row")
 	send(f, typed("jiQ")...)
 	got := valuesOf(send(f, enter()))
 	assert.Equal(t, "Q", got.Values["after"], "j on the last line goes to the next field")
