@@ -16,8 +16,13 @@ import (
 // Look is how a thread is drawn. The zero Look is the reader's: a heading with its states in brackets and a fold
 // that is one muted row. With Bar every row has a faint bar down its left edge (a sent thread "│", a draft "┆"),
 // the heading names a draft "draft · not sent", an outdated thread quotes the lines it was on, and the fold is a
-// faint row marked with a tick.
-type Look struct{ Bar bool }
+// faint row marked with a tick. With Bar, Lines names the lines the thread is on after its heading ("lines 8-9"), and
+// Nest sets the replies in two cells under the text.
+type Look struct {
+	Bar   bool
+	Lines string
+	Nest  bool
+}
 
 // Lines are the rows of the thread c in w cells. A folded thread is one row. Outdated marks a thread as one with no
 // lines in the version shown.
@@ -58,6 +63,9 @@ func Lines(t *theme.Theme, c api.Comment, w int, look Look, folded, outdated boo
 		if outdated {
 			head += " · outdated"
 		}
+		if look.Lines != "" {
+			head += "  " + look.Lines
+		}
 	} else {
 		var tags []string
 		if !c.Sent {
@@ -74,18 +82,22 @@ func Lines(t *theme.Theme, c api.Comment, w int, look Look, folded, outdated boo
 		}
 	}
 	var out []string
-	add := func(r theme.Role, s string) {
-		for _, l := range strings.Split(ansi.Wrap(s, w, ""), "\n") {
-			out = append(out, row(r, l))
+	add := func(r theme.Role, s string, indent int) {
+		for _, l := range strings.Split(ansi.Wrap(s, max(w-indent, 1), ""), "\n") {
+			out = append(out, row(r, strings.Repeat(" ", indent)+l))
 		}
 	}
-	add(role, head)
+	add(role, head, 0)
 	if look.Bar && outdated && c.Quote != "" {
-		add(theme.RoleTextFaint, c.Quote)
+		add(theme.RoleTextFaint, c.Quote, 0)
 	}
-	add("", c.Body)
+	add("", c.Body, 0)
+	nest := 0
+	if look.Bar && look.Nest {
+		nest = 2
+	}
 	for _, r := range c.Replies {
-		add("", "↳ "+r.Author+": "+r.Body)
+		add("", "↳ "+r.Author+": "+r.Body, nest)
 	}
 	return out
 }
