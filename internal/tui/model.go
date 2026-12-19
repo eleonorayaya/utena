@@ -445,6 +445,7 @@ func (m *Model) resize() tea.Cmd {
 	var cmds []tea.Cmd
 	if m.panelOpen() {
 		var cmd tea.Cmd
+		m.panel, _ = m.panel.Update(common.FullscreenMsg{On: m.fullscreen})
 		m.panel, cmd = m.panel.Update(m.panelSize())
 		cmds = append(cmds, cmd)
 	}

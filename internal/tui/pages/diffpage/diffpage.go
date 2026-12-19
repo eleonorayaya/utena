@@ -49,6 +49,7 @@ type Page struct {
 
 	tree        filetree.Model
 	treeToggled bool // t was pressed: the tree is closed where it opens by default and open where it does not
+	fullscreen  bool // the panel is fullscreen, where tab moves the keys between the tree and the rows
 	treeKeys    bool // the tree has the keys j, k and enter; enter opens the file under its cursor and gives them back
 }
 
@@ -89,6 +90,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.treeKeys {
 		k = append(append(p.tree.Keys(), p.keys.Open), p.keys.Tree, p.keys.Back)
 	}
+	if p.fullscreen && p.treeShown() && p.pane() {
+		k = append([]key.Binding{p.keys.Focus}, k...)
+	}
 	if p.parent != "" {
 		k = append([]key.Binding{p.keys.Goal}, k...)
 	}
@@ -124,7 +128,17 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.tree = p.tree.SetRepos(treeRepos(p.diff.Of(p.id).Repos))
 		p.fill()
 		return p, nil
+	case common.FullscreenMsg:
+		p.fullscreen = msg.On
+		if !msg.On && p.pane() {
+			p.treeKeys = false
+		}
+		return p, nil
 	case tea.KeyPressMsg:
+		if p.fullscreen && p.treeShown() && p.pane() && key.Matches(msg, p.keys.Focus) {
+			p.treeKeys = !p.treeKeys
+			return p, nil
+		}
 		if b := p.bracket; b != 0 {
 			p.bracket = 0
 			if p.chord(b, msg.String()) {
@@ -172,6 +186,18 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 	}
 	return p, nil
+}
+
+// dim is s drawn faint.
+func dim(s string) string {
+	const faint = "\x1b[2m"
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		l = strings.ReplaceAll(l, "\x1b[m", "\x1b[m"+faint)
+		l = strings.ReplaceAll(l, "\x1b[0m", "\x1b[0m"+faint)
+		lines[i] = faint + l + "\x1b[m"
+	}
+	return strings.Join(lines, "\n")
 }
 
 // treeKey gives a key to the tree: enter opens the file under its cursor.
@@ -742,7 +768,11 @@ func (p *Page) layout() {
 func (p *Page) View() string {
 	switch {
 	case p.treeShown() && p.pane():
-		return strings.Join(append(p.top(), layout.SideBySide(p.tree.View(p.theme), p.scroll.View(), treeWidth, p.width, p.theme.Fg(theme.RoleTextFaint).Render("│"))), "\n")
+		tree := p.tree.View(p.theme)
+		if p.fullscreen && !p.treeKeys && !p.theme.Plain() {
+			tree = dim(tree) // the rows have the keys: the tree's cursor is dim
+		}
+		return strings.Join(append(p.top(), layout.SideBySide(tree, p.scroll.View(), treeWidth, p.width, p.theme.Fg(theme.RoleTextFaint).Render("│"))), "\n")
 	case p.treeShown():
 		return strings.Join(append(p.top(), p.tree.View(p.theme)), "\n")
 	}

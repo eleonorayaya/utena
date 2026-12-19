@@ -63,6 +63,10 @@ type ShowPanelMsg struct{ Page Page }
 
 type ClosePanelMsg struct{}
 
+// FullscreenMsg tells the panel page whether the panel is fullscreen. The frame sends it when the panel opens and
+// whenever fullscreen changes.
+type FullscreenMsg struct{ On bool }
+
 // PushMsg opens a page above the current one; PopMsg returns to the one below.
 type (
 	PushMsg struct{ Page Page }
