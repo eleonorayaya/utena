@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  # Every pull request runs the checks, so those into main and into dev (and stacked ones) are covered
   pull_request:
   push:
     branches:
@@ -253,7 +254,7 @@ jobs:
         if: failure() && steps.image.outcome == 'failure'
         run: docker logs utena-ci
 
-  # On main only, after the integration suite passed, so a break that slips past a pull request never reaches the deploy
+  # On main only (a push to dev publishes nothing), after the integration suite passed, so a break that slips past a pull request never reaches the deploy
   publish-image:
     needs: [test-integration, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
