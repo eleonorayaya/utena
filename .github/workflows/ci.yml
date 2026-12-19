@@ -44,18 +44,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The homelab runner image has Go and task preinstalled and keeps the Go caches on a volume
-      - if: runner.environment != 'self-hosted'
-        uses: actions/setup-go@v7
+      # On the homelab runners the module and build caches live on the runner volume, so setup-go's own cache is off there
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: |
             go.sum
             tools/go.sum
 
       # Same pin as the Dockerfile; change both together
-      - if: runner.environment != 'self-hosted'
-        run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       - run: task lint
 
@@ -76,18 +75,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The homelab runner image has Go and task preinstalled and keeps the Go caches on a volume
-      - if: runner.environment != 'self-hosted'
-        uses: actions/setup-go@v7
+      # On the homelab runners the module and build caches live on the runner volume, so setup-go's own cache is off there
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
           cache-dependency-path: |
             go.sum
             tools/go.sum
 
       # Same pin as the Dockerfile; change both together
-      - if: runner.environment != 'self-hosted'
-        run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       - run: task test
 
