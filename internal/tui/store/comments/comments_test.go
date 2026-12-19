@@ -46,6 +46,36 @@ func TestAWrittenEditedOrDeletedDraftMakesTheStoreReadTheVersionAgain(t *testing
 	assert.Empty(t, s.Of(v1).Data)
 }
 
+func TestARepliedOrResolvedThreadMakesTheStoreReadTheVersionAgain(t *testing.T) {
+	f := tuitest.NewFakeComments(api.Comment{Number: 1, Artifact: "plan.md", Version: 1, LineFrom: 1, LineTo: 1, Sent: true, CurVersion: 1})
+	s := comments.New(f)
+	for _, do := range []func() (comments.Store, tea.Cmd){
+		func() (comments.Store, tea.Cmd) { return s.Reply(v1, 1, "done") },
+		func() (comments.Store, tea.Cmd) { return s.Resolve(v1, 1) },
+	} {
+		var cmd tea.Cmd
+		s, cmd = do()
+		assert.True(t, s.InFlight(v1))
+		s, cmd = s.Update(cmd())
+		assert.False(t, s.InFlight(v1))
+		require.NotNil(t, cmd)
+		s, _ = s.Update(cmd())
+	}
+	assert.Equal(t, []string{"reply t1 1 done", "list t1 plan.md 1", "resolve t1 1", "list t1 plan.md 1"}, f.Calls())
+	require.Len(t, s.Of(v1).Data, 1)
+	assert.Equal(t, "done", s.Of(v1).Data[0].Replies[0].Body)
+	assert.NotNil(t, s.Of(v1).Data[0].Resolved)
+}
+
+func TestAFailedReplyOrResolveEndsItsWaitAndReadsNothing(t *testing.T) {
+	f := tuitest.NewFakeComments()
+	f.Fail = errors.New("nope")
+	s, cmd := comments.New(f).Resolve(v1, 1)
+	s, cmd = s.Update(cmd())
+	assert.Nil(t, cmd)
+	assert.False(t, s.InFlight(v1))
+}
+
 func TestAFailedReadIsInTheFetchStateAndRetryReadsOnlyTheVersionsThatFailed(t *testing.T) {
 	f := tuitest.NewFakeComments()
 	f.FailList = errors.New("down")

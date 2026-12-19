@@ -25,7 +25,7 @@ type FakeComments struct {
 func NewFakeComments(threads ...api.Comment) *FakeComments { return &FakeComments{comments: threads} }
 
 // Calls are the calls made so far: "list ITEM NAME VERSION", "add ITEM NAME VERSION FROM-TO BODY",
-// "edit ITEM NUMBER BODY", "delete ITEM NUMBER" and "send ITEM SENDBACK BODY".
+// "edit ITEM NUMBER BODY", "delete ITEM NUMBER", "reply ITEM NUMBER BODY", "resolve ITEM NUMBER" and "send ITEM SENDBACK BODY".
 func (f *FakeComments) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -74,6 +74,40 @@ func (f *FakeComments) Edit(_ context.Context, item string, number int, body str
 		return errors.New("no such comment")
 	}
 	f.comments[i].Body = body
+	return nil
+}
+
+func (f *FakeComments) Reply(_ context.Context, item string, number int, body string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("reply %s %d %s", item, number, body))
+	if f.Fail != nil {
+		return f.Fail
+	}
+	i := slices.IndexFunc(f.comments, func(c api.Comment) bool { return c.Number == number })
+	if i < 0 {
+		return errors.New("no such comment")
+	}
+	f.comments[i].Replies = append(slices.Clone(f.comments[i].Replies), api.CommentReply{Number: 100 + len(f.calls), Author: "you", Body: body, CreatedAt: time.Now()})
+	return nil
+}
+
+// Resolve fails like the server does for a thread that is already resolved.
+func (f *FakeComments) Resolve(_ context.Context, item string, number int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("resolve %s %d", item, number))
+	if f.Fail != nil {
+		return f.Fail
+	}
+	i := slices.IndexFunc(f.comments, func(c api.Comment) bool { return c.Number == number })
+	switch {
+	case i < 0:
+		return errors.New("no such comment")
+	case f.comments[i].Resolved != nil:
+		return fmt.Errorf("comment %d is already resolved", number)
+	}
+	f.comments[i].Resolved = &api.CommentResolved{By: "you", In: f.comments[i].CurVersion, At: time.Now()}
 	return nil
 }
 

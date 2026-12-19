@@ -681,6 +681,34 @@ func TestCommentRequestsGoThroughTheFramesStoreAndAFailedDraftIsAToast(t *testin
 	assert.Equal(t, []string{"list t1 a.txt 1", "add t1 a.txt 1 1-1 x"}, fake.Calls())
 }
 
+func TestAFailedReplyOrResolveIsAToastAndResolvingTwiceIsTheServersConflict(t *testing.T) {
+	done := api.Comment{
+		Number: 1, Artifact: "a.txt", Version: 1, LineFrom: 1, LineTo: 1, Sent: true, CurVersion: 1,
+		Resolved: &api.CommentResolved{By: "ann", In: 1},
+	}
+	fake := tuitest.NewFakeComments(done)
+	m := New(Options{Comments: fake, NoColor: true})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	ref := comments.Ref{Item: "t1", Name: "a.txt", Version: 1}
+	_, cmd := m.Update(comments.ResolveMsg{Ref: ref, Number: 1})
+	assert.True(t, m.stores.Comments.InFlight(ref), "in flight until the server answers")
+	m.Update(cmd())
+	assert.False(t, m.stores.Comments.InFlight(ref))
+	got := ansi.Strip(m.View().Content)
+	assert.Contains(t, got, "Could not resolve the comment")
+	assert.Contains(t, got, "comment 1 is already resolved")
+}
+
+func TestAFailedReplyIsAToast(t *testing.T) {
+	fake := tuitest.NewFakeComments()
+	fake.Fail = errors.New("nope")
+	m := New(Options{Comments: fake, NoColor: true})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	_, cmd := m.Update(comments.ReplyMsg{Ref: comments.Ref{Item: "t1", Name: "a.txt", Version: 1}, Number: 1, Body: "x"})
+	m.Update(cmd())
+	assert.Contains(t, ansi.Strip(m.View().Content), "Could not reply to the comment: nope")
+}
+
 // runCmd runs cmd and the commands of any batch it returns, and gives back the messages they made.
 func runCmd(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {

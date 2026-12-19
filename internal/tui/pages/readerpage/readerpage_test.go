@@ -56,6 +56,10 @@ func (r *reader) run(cmd tea.Cmd) {
 		*r.cmts, call = r.cmts.Add(m.Ref, m.From, m.To, m.Body)
 	case comments.EditMsg:
 		*r.cmts, call = r.cmts.Edit(m.Ref, m.Number, m.Body)
+	case comments.ReplyMsg:
+		*r.cmts, call = r.cmts.Reply(m.Ref, m.Number, m.Body)
+	case comments.ResolveMsg:
+		*r.cmts, call = r.cmts.Resolve(m.Ref, m.Number)
 	case comments.DeleteMsg:
 		*r.cmts, call = r.cmts.Delete(m.Ref, m.Number)
 	case comments.SendMsg:
@@ -66,7 +70,7 @@ func (r *reader) run(cmd tea.Cmd) {
 	case comments.Listed:
 		*r.cmts, _ = r.cmts.Update(m)
 		r.send(m)
-	case comments.Added, comments.Edited, comments.Deleted, comments.Sent:
+	case comments.Added, comments.Edited, comments.Deleted, comments.Replied, comments.Resolved, comments.Sent:
 		*r.cmts, call = r.cmts.Update(m)
 	default:
 		r.sent = append(r.sent, out)

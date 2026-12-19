@@ -268,6 +268,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.Delete(msg.Ref, msg.Number)
 		return m, cmd
+	case comments.ReplyMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Reply(msg.Ref, msg.Number, msg.Body)
+		return m, cmd
+	case comments.ResolveMsg:
+		var cmd tea.Cmd
+		*m.stores.Comments, cmd = m.stores.Comments.Resolve(msg.Ref, msg.Number)
+		return m, cmd
 	case comments.SendMsg:
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.Send(msg.Item, msg.Body, msg.SendBack)
@@ -282,7 +290,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = tea.Batch(cmd, refresh)
 		}
 		return m, cmd
-	case comments.Added, comments.Edited, comments.Deleted:
+	case comments.Added, comments.Edited, comments.Deleted, comments.Replied, comments.Resolved:
 		var cmd tea.Cmd
 		*m.stores.Comments, cmd = m.stores.Comments.Update(msg)
 		switch a := msg.(type) {
@@ -292,6 +300,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.failed("Could not change the comment", a.Err)
 		case comments.Deleted:
 			m.failed("Could not delete the comment", a.Err)
+		case comments.Replied:
+			m.failed("Could not reply to the comment", a.Err)
+		case comments.Resolved:
+			m.failed("Could not resolve the comment", a.Err)
 		}
 		return m, cmd
 	case comments.Listed:
