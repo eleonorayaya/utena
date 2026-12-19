@@ -130,10 +130,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	return m.fields[m.focus].Update(msg)
 }
 
-// backCancels is whether b cancels: on a narrow layout, which has no esc key, while the focused field is empty.
-// So a value there cannot start with b.
+// backCancels is whether b cancels: in a form of one field, on a narrow layout, which has no esc key, while the
+// field is empty. So a reason there cannot start with b. A form of several fields never takes b, so a title
+// that starts with b stays typable and a b in an empty second field does not drop the first.
 func (m *Model) backCancels() bool {
-	return m.width > 0 && layout.Narrow(m.width) && m.fields[m.focus].Value() == ""
+	return len(m.fields) == 1 && m.width > 0 && layout.Narrow(m.width) && m.fields[m.focus].Value() == ""
 }
 
 // move focuses the field by places on. With carry the field takes the mode of the one left, so j and k keep
