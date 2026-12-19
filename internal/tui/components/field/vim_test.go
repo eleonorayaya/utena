@@ -238,3 +238,94 @@ func TestAChoiceIsAlwaysNormalSoTheFormKeysApply(t *testing.T) {
 	assert.True(t, f.Normal())
 	assert.NotContains(t, ansi.Strip(f.View()), "NORMAL")
 }
+
+// cursorAt types s in normal mode, then inserts a | at the cursor, and returns the text.
+func cursorAt(t *testing.T, f field.Field, s string) string {
+	t.Helper()
+	typed(f, s)
+	f.Update(tuitest.Key('i'))
+	typed(f, "|")
+	return f.Value()
+}
+
+func TestWBAndEMoveByWhitespaceSeparatedWordsWhereWBAndEStopAtPunctuation(t *testing.T) {
+	const text = "foo.bar  baz-qux x"
+	for _, c := range []struct{ keys, want string }{
+		{"w", "foo|.bar  baz-qux x"},
+		{"W", "foo.bar  |baz-qux x"},
+		{"WW", "foo.bar  baz-qux |x"},
+		{"E", "foo.ba|r  baz-qux x"},
+		{"EE", "foo.bar  baz-qu|x x"},
+		{"$B", "foo.bar  |baz-qux x"},
+		{"$BB", "|foo.bar  baz-qux x"},
+	} {
+		assert.Equal(t, c.want, cursorAt(t, normal(kinds[1], text), c.keys), c.keys)
+	}
+}
+
+func TestGGAndGGoToTheFirstAndTheLastLineOfAnArea(t *testing.T) {
+	a := normal(kinds[1], "one\ntwo\nthree")
+	assert.Equal(t, "one\ntwo\n|three", cursorAt(t, a, "G"))
+	a.Update(esc)
+	assert.Equal(t, "|one\ntwo\n|three", cursorAt(t, a, "gg"))
+}
+
+func TestEveryMotionWorksOnWrappedLinesAndOnATextTallerThanTheArea(t *testing.T) {
+	const text = "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"
+	for _, c := range []struct{ keys, want string }{
+		{"0", "|aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"$", "aaa bbb ccc ddd eee ff|f\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"lll", "aaa| bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"www", "aaa bbb ccc |ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"$b", "aaa bbb ccc ddd eee |fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"eee", "aaa bbb cc|c ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"j", "aaa bbb |ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jj$", "aaa bbb ccc ddd eee ff|f\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jjj", "aaa bbb ccc ddd eee fff\n|l1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jjjjjjjjjj", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\n|l6"},
+		{"G", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\n|l6"},
+		{"Gkk", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\n|l4\nl5\nl6"},
+		{"Ggg", "|aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\nl4\nl5\nl6"},
+		{"jjjjjjjw", "aaa bbb ccc ddd eee fff\nl1\nl2 xxx yyy zzz www\nl3\n|l4\nl5\nl6"},
+	} {
+		a := field.NewArea(tuitest.PlainTheme(), field.Options{Initial: text})
+		a.SetWidth(12)
+		a.SetRows(3)
+		a.Focus()
+		a.Update(esc)
+		typed(a, "gg0")
+		assert.Equal(t, c.want, cursorAt(t, a, c.keys), c.keys)
+	}
+}
+
+func TestJAndKMoveByDisplayedRowsAndAtEdgeIsTheFirstAndLastRowOfOneLongWrappedLine(t *testing.T) {
+	a := field.NewArea(tuitest.PlainTheme(), field.Options{Initial: "aaa bbb ccc ddd eee fff ggg hhh"})
+	a.SetWidth(12) // wraps to rows of "aaa bbb " "ccc ddd " "eee fff " "ggg hhh"
+	a.Focus()
+	a.Update(esc)
+	typed(a, "0")
+	assert.True(t, a.AtEdge(false), "the first row")
+	assert.False(t, a.AtEdge(true), "more rows below")
+	typed(a, "j")
+	assert.Equal(t, "aaa bbb |ccc ddd eee fff ggg hhh", cursorAt(t, a, ""), "j goes down one row, in the same line")
+	a.Update(esc)
+	assert.False(t, a.AtEdge(false))
+	assert.False(t, a.AtEdge(true))
+	typed(a, "jj")
+	assert.True(t, a.AtEdge(true), "the last row")
+	assert.False(t, a.AtEdge(false))
+	typed(a, "k")
+	assert.False(t, a.AtEdge(true), "k goes back up a row")
+}
+
+func TestAtEdgeIsTrueOnTheFirstLineForKAndTheLastForJ(t *testing.T) {
+	a := normal(kinds[1], "a\nb\nc")
+	assert.True(t, a.AtEdge(false))
+	assert.False(t, a.AtEdge(true))
+	typed(a, "j")
+	assert.False(t, a.AtEdge(false))
+	assert.False(t, a.AtEdge(true))
+	typed(a, "j")
+	assert.True(t, a.AtEdge(true))
+	assert.True(t, normal(kinds[0], "a").AtEdge(true))
+}

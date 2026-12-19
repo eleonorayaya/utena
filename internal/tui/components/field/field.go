@@ -24,6 +24,7 @@ type Field interface {
 	Update(msg tea.Msg) tea.Cmd // gives the message to the input and returns the command it asks for
 	View() string               // the label, the input and the reason of a refusal
 	Multiline() bool            // whether shift+enter and alt+enter are a new line in the input; enter sends the form either way
+	AtEdge(down bool) bool      // whether j (down) or k (up) has no line left to move to in the field, so the form moves to the next or previous field; a one-line field always
 	Normal() bool               // whether the field is in vim normal mode, where the form takes esc, enter and the keys that move between fields; a choice is always
 	Rows() (want, floor int)    // the lines the input would fill with all its text shown, and the fewest it may be shown in
 	SetRows(n int)              // shows n lines of the input, at least floor; one that has fewer lines of text scrolls
