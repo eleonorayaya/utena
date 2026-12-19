@@ -132,9 +132,27 @@ func main() {
 	client := rex.NewClient(rex.NewExec(rexBinary(os.LookupEnv)))
 	utena := newUtenaClient(osEnvironment(nil))
 	ctx, stop := newContext(context.Background())
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localHome()), rex: client, utena: utena})
+	svc := workspace.NewService(client, osfiles.OS{}, randomSuffix, readyLimit, utena, localHome())
+	// A bad identity in the environment is reported by the commands that need it (agent new, agent send).
+	svc.Caller, _ = callerPrincipal(osEnvironment(nil), api.OSUsername())
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, services{workspace: svc, rex: client, utena: utena})
 	stop()
 	os.Exit(code)
+}
+
+// callerPrincipal is who the session is: WS.NAME in an agent's pane, person:USER for a person
+// (USER is the name of the OS user, empty when unknown), or "" when that is unknown too.
+func callerPrincipal(env environment, user string) (string, error) {
+	who, err := sessionCaller(env)
+	switch {
+	case err != nil:
+		return "", err
+	case who.ws != "":
+		return who.ws + "." + who.agent, nil
+	case user != "":
+		return "person:" + user, nil
+	}
+	return "", nil
 }
 
 // rexBinary is the rex utena runs: UTENA_REX when set (a launch script sets it to

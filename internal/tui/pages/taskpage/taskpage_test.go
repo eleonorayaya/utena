@@ -14,7 +14,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
+	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
@@ -119,6 +121,31 @@ func TestPageKeysScrollSoTheLastLineIsReachableAndNothingIsCut(t *testing.T) {
 	}
 	top, _ := text(t, "t5", tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp}, tea.KeyPressMsg{Code: tea.KeyPgUp})
 	assert.True(t, strings.HasPrefix(top, "◆ Waiting for your approval"), top)
+}
+
+func barOf(km keymap.KeyMap) string {
+	var b keybar.Model
+	b, _ = b.Update(tea.WindowSizeMsg{Width: 200, Height: 1})
+	return ansi.Strip(b.View(tuitest.PlainTheme(), "", km))
+}
+
+func TestTheKeyBarHasNoNavigationKeysButKeepsTheOthers(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	km := taskpage.New("t4", &s, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()).Keys()
+	got := barOf(km)
+	for _, s := range []string{"down", "up", "scroll up", "scroll down"} {
+		assert.NotContains(t, got, s)
+	}
+	assert.Contains(t, got, "approve")
+	assert.Contains(t, got, "send back")
+	var inFull []string
+	for _, g := range km.FullHelp() {
+		for _, b := range g {
+			inFull = append(inFull, b.Help().Key)
+		}
+	}
+	assert.Contains(t, inFull, "pgup", "the ? help still lists the page keys")
 }
 
 func TestTheKeyBarListsTheScrollKeys(t *testing.T) {

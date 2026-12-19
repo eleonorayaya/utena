@@ -22,6 +22,9 @@ func newAgentSend(service *workspace.Service, lookup hostLookup, claims *claimHo
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := sessionCaller(lookup.env); err != nil {
+				return err
+			}
 			opts := follow.options()
 			ws, name, rest, err := splitAgent(cmd, "send", &lt, args)
 			if err != nil {

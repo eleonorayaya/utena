@@ -13,7 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -38,6 +41,7 @@ diff --git a/b.go b/b.go
 type frame struct {
 	t    *testing.T
 	d    *diff.Store
+	c    *comments.Store
 	page common.Page
 	sent []tea.Msg
 }
@@ -58,6 +62,11 @@ func (f *frame) run(cmd tea.Cmd) {
 		case diff.Fetched:
 			*f.d, _ = f.d.Update(m)
 			f.page, cmd = f.page.Update(m)
+		case comments.ListMsg:
+			*f.c, cmd = f.c.List(m.Ref)
+		case comments.Listed:
+			*f.c, cmd = f.c.Update(m)
+			f.page, _ = f.page.Update(m)
 		default:
 			f.sent = append(f.sent, out)
 		}
@@ -193,6 +202,25 @@ func TestTheKeyBarListsLineFileHunkAndScrollKeys(t *testing.T) {
 		got = append(got, b.Help().Key+" "+b.Help().Desc)
 	}
 	assert.Equal(t, []string{"j next line", "k previous line", "n next file", "p previous file", "]c next hunk", "[c previous hunk", "pgup scroll up", "pgdn scroll down", "t files", "esc back"}, got)
+}
+
+func barOf(km keymap.KeyMap) string {
+	var b keybar.Model
+	b, _ = b.Update(tea.WindowSizeMsg{Width: 200, Height: 1})
+	return ansi.Strip(b.View(tuitest.PlainTheme(), "", km))
+}
+
+func TestTheKeyBarHasNoNavigationKeysButKeepsTheSideKeysOfASideBySideDiff(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 130, Height: 12})
+	got := barOf(f.page.Keys())
+	for _, s := range []string{"next line", "previous line", "scroll up", "scroll down"} {
+		assert.NotContains(t, got, s)
+	}
+	assert.Contains(t, got, "n next file")
+	assert.Contains(t, got, "h old side")
+	assert.Contains(t, got, "l new side")
+	assert.Contains(t, got, "esc back")
 }
 
 func TestTheSummaryNamesTheBaseAndHeadOfEachRepoFromTheArtifact(t *testing.T) {
@@ -576,6 +604,33 @@ func TestFrom160ColumnsTheTreeIsAPaneBesideTheRowsOpenByDefault(t *testing.T) {
 	assert.Contains(t, got, "2 of 2")
 	f.send(key("t"))
 	assert.Contains(t, f.text(), "+29 −1")
+}
+
+func TestInFullscreenTabMovesTheKeysBetweenTheTreeAndTheRows(t *testing.T) {
+	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 12})
+	f.send(key("tab"))
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "old line", "outside fullscreen tab does nothing and j moves the rows")
+	f.send(common.FullscreenMsg{On: true})
+	assert.Equal(t, "tab", f.page.Keys().ShortHelp()[0].Help().Key, "the key bar offers tab")
+	f.send(key("tab"))
+	f.send(key("j"))
+	f.send(key("enter"))
+	got := f.text()
+	assert.Contains(t, got, "b.go +29 -1", "j and enter in the tree open b.go")
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "b.go +29 -1", "enter handed the keys back to the rows")
+	f.send(key("tab"))
+	f.send(key("k"))
+	f.send(key("down"))
+	f.send(key("up"))
+	f.send(key("enter"))
+	assert.Contains(t, f.text(), "a.go +1 -1", "k, down, up and enter work in the tree")
+	f.send(key("tab"))
+	f.send(key("tab"))
+	f.send(key("j"))
+	assert.Contains(t, f.text(), "old line", "a second tab gives the keys back to the rows")
 }
 
 func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {

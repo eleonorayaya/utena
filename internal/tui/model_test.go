@@ -338,7 +338,7 @@ func TestEnterOnANeedsYouRowOpensTheTaskAndEscComesBack(t *testing.T) {
 		{ID: "g1", Type: "goal", Status: "open", Title: "First goal"},
 		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1", Done: true, Approver: "owner", Description: "Built."},
 	}}})
-	assert.Contains(t, ansi.Strip(m.render()), "n next that needs you")
+	assert.Contains(t, ansi.Strip(m.render()), "n next")
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_, _ = m.Update(cmd())
 	assert.Contains(t, ansi.Strip(m.render()), "Built.")
@@ -815,6 +815,7 @@ type sidePage struct {
 	title string
 	got   []string
 	size  tea.WindowSizeMsg
+	full  bool // the last FullscreenMsg
 }
 
 func (p *sidePage) Title() string { return p.title }
@@ -832,6 +833,8 @@ func (p *sidePage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.got = append(p.got, msg.String())
 	case tea.WindowSizeMsg:
 		p.size = msg
+	case common.FullscreenMsg:
+		p.full = msg.On
 	}
 	return p, nil
 }
@@ -885,6 +888,18 @@ func TestTabMovesFocusAndTheFocusedSideGetsTheKeys(t *testing.T) {
 	assert.Contains(t, bar, "fullscreen")
 	assert.NotContains(t, bar, "esc back", "esc closes the panel, so the page's esc is not listed")
 	assert.Contains(t, bar, "b back", "the page's other key for the same action still works")
+}
+
+func TestInFullscreenTabGoesToThePanelPageAndOtherwiseSwitchesSide(t *testing.T) {
+	m, _, side := withPanel(160)
+	send(m, "f")
+	assert.True(t, side.full, "the panel page is told it is fullscreen")
+	send(m, "tab")
+	assert.Equal(t, []string{"tab"}, side.got, "the panel page got tab")
+	send(m, "f")
+	assert.False(t, side.full, "and that it is not any more")
+	send(m, "tab")
+	assert.Equal(t, []string{"tab"}, side.got, "outside fullscreen tab switches side and the page does not get it")
 }
 
 func TestEscClosesThePanelAndFLeavesAndEntersFullscreen(t *testing.T) {
@@ -1130,4 +1145,30 @@ func TestTheDiffPageInThePanelClosesOnEscAndBDoesNotPopThePageBeside(t *testing.
 	send(m, "esc")
 	assert.Nil(t, m.panel)
 	assert.Len(t, m.pages, 1)
+}
+
+func TestTheFrameReadsAGoalTheListLacksAndRoutesTheAnswerToTheWorkStore(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{})
+	fake.Hidden = []api.WorkItem{{ID: "g9", Type: "goal", Title: "Hidden goal"}}
+	m := New(Options{Root: root(&testPage{}), Work: fake, NoColor: true})
+	_, cmd := m.Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{{ID: "g9.1", Type: "task", Status: "open", Parent: "g9"}}}})
+	var run func(c tea.Cmd)
+	run = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		switch msg := c().(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				run(c)
+			}
+		case work.Shown:
+			_, next := m.Update(msg)
+			run(next)
+		}
+	}
+	run(cmd)
+	g, ok := m.stores.Work.Item("g9")
+	require.True(t, ok)
+	assert.Equal(t, "Hidden goal", g.Title)
 }

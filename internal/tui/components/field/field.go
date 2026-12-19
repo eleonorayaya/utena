@@ -24,6 +24,7 @@ type Field interface {
 	Update(msg tea.Msg) tea.Cmd // gives the message to the input and returns the command it asks for
 	View() string               // the label, the input and the reason of a refusal
 	Multiline() bool            // whether shift+enter and alt+enter are a new line in the input; enter sends the form either way
+	AtEdge(down bool) bool      // whether j (down) or k (up) has no line left to move to in the field, so the form moves to the next or previous field; a one-line field always
 	Normal() bool               // whether the field is in vim normal mode, where the form takes esc, enter and the keys that move between fields; a choice is always
 	Rows() (want, floor int)    // the lines the input would fill with all its text shown, and the fewest it may be shown in
 	SetRows(n int)              // shows n lines of the input, at least floor; one that has fewer lines of text scrolls
@@ -52,8 +53,8 @@ const (
 	markEnd   = "\x1b\\"
 )
 
-// mark is the marker for a cursor of the shape and blink of c.
-func mark(c *tea.Cursor) string {
+// Mark is the marker for a cursor of the shape and blink of c.
+func Mark(c *tea.Cursor) string {
 	return markStart + strconv.Itoa(int(c.Shape)) + ";" + strconv.FormatBool(c.Blink) + markEnd
 }
 
@@ -157,7 +158,7 @@ func (b *base) view(value, mode string, cur *tea.Cursor) string {
 	}
 	for y, l := range strings.Split(value, "\n") {
 		if b.focused && cur != nil && cur.Y == y {
-			l = ansi.Cut(l, 0, cur.X) + mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
+			l = ansi.Cut(l, 0, cur.X) + Mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
 		}
 		if pad := b.width - ansi.StringWidth(l) - len(indent); b.focused && pad > 0 {
 			l += b.band(lipgloss.NewStyle()).Render(strings.Repeat(" ", pad))

@@ -15,12 +15,14 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/filetree"
 	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/highlight"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -29,6 +31,10 @@ import (
 type Page struct {
 	keys    keys
 	diff    *diff.Store
+	cmts    *comments.Store       // the threads on the diff artifacts; nil shows none
+	byAt    map[int][]api.Comment // the placed threads of the selected file, by the artifact line they sit under
+	counts  string                // the summary's row of the threads
+	loose   []api.Comment         // the threads with no line in this version, shown above the first file of their repo
 	theme   *theme.Theme
 	id      string
 	total   int // the width of the page
@@ -49,6 +55,7 @@ type Page struct {
 
 	tree        filetree.Model
 	treeToggled bool // t was pressed: the tree is closed where it opens by default and open where it does not
+	fullscreen  bool // the panel is fullscreen, where tab moves the keys between the tree and the rows
 	treeKeys    bool // the tree has the keys j, k and enter; enter opens the file under its cursor and gives them back
 }
 
@@ -70,6 +77,12 @@ func (p *Page) WithParent(goal string) *Page {
 	return p
 }
 
+// WithComments gives the page the comments store, whose threads it draws under their lines.
+func (p *Page) WithComments(c *comments.Store) *Page {
+	p.cmts = c
+	return p
+}
+
 // ParentID is the goal given by WithParent.
 func (p *Page) ParentID() string { return p.parent }
 
@@ -88,6 +101,9 @@ func (p *Page) Keys() keymap.KeyMap {
 	k = append(k, p.keys.Tree, p.keys.Back)
 	if p.treeKeys {
 		k = append(append(p.tree.Keys(), p.keys.Open), p.keys.Tree, p.keys.Back)
+	}
+	if p.fullscreen && p.treeShown() && p.pane() {
+		k = append([]key.Binding{p.keys.Focus}, k...)
 	}
 	if p.parent != "" {
 		k = append([]key.Binding{p.keys.Goal}, k...)
@@ -123,8 +139,23 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.sel = min(p.sel, max(len(p.files())-1, 0))
 		p.tree = p.tree.SetRepos(treeRepos(p.diff.Of(p.id).Repos))
 		p.fill()
+		return p, p.listComments(msg)
+	case comments.Listed:
+		if msg.Item == p.id {
+			p.relay()
+		}
+		return p, nil
+	case common.FullscreenMsg:
+		p.fullscreen = msg.On
+		if !msg.On && p.pane() {
+			p.treeKeys = false
+		}
 		return p, nil
 	case tea.KeyPressMsg:
+		if p.fullscreen && p.treeShown() && p.pane() && key.Matches(msg, p.keys.Focus) {
+			p.treeKeys = !p.treeKeys
+			return p, nil
+		}
 		if b := p.bracket; b != 0 {
 			p.bracket = 0
 			if p.chord(b, msg.String()) {
@@ -172,6 +203,18 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 	}
 	return p, nil
+}
+
+// dim is s drawn faint.
+func dim(s string) string {
+	const faint = "\x1b[2m"
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		l = strings.ReplaceAll(l, "\x1b[m", "\x1b[m"+faint)
+		l = strings.ReplaceAll(l, "\x1b[0m", "\x1b[0m"+faint)
+		lines[i] = faint + l + "\x1b[m"
+	}
+	return strings.Join(lines, "\n")
 }
 
 // treeKey gives a key to the tree: enter opens the file under its cursor.
@@ -340,6 +383,7 @@ func (p *Page) move(d int) {
 // fill sizes the scrolling area for what is above it and puts the selected file's hunks into it, the cursor on the
 // first line.
 func (p *Page) fill() {
+	p.counts = p.threadCounts()
 	p.width = p.total
 	if p.treeShown() && p.pane() {
 		p.width = p.total - treeWidth - 1
@@ -359,6 +403,13 @@ func (p *Page) fill() {
 		p.tree = p.tree.Select(pos)
 	}
 	p.scroll.Follow()
+}
+
+// relay lays the rows out again, the cursor where it was, for rows that changed under it: the threads arrived.
+func (p *Page) relay() {
+	cur := p.cur
+	p.fill()
+	p.cur = min(cur, max(len(p.lines)-1, 0))
 }
 
 // top is the lines above the scrolling area: the state of the fetch, the summary of the repos and the header of the
@@ -382,6 +433,9 @@ func (p *Page) top() []string {
 	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(title(p.id, e.Repos), p.total)))
 	for _, r := range e.Repos {
 		out = append(out, layout.Fit(repoLine(t, r), p.total))
+	}
+	if p.counts != "" {
+		out = append(out, muted.Render(layout.Fit(p.counts, p.total)))
 	}
 	files := p.files()
 	if p.sel >= len(files) {
@@ -491,7 +545,7 @@ func (p *Page) rows() []drow {
 		return []drow{{raw: t.Fg(theme.RoleTextMuted).Render("Binary file.")}}
 	}
 	w := max(p.width-p.gutterWidth()-2, 1)
-	var out []drow
+	out := p.loadThreads(files[p.sel])
 	var head, first int
 	open := func(i, n int) []drow { // the separator in front of hunk i, which is at row n; its lines start here
 		head, first = n, len(p.lines)
@@ -524,6 +578,7 @@ func (p *Page) rows() []drow {
 				out = append(out, drow{kind: l.Kind, gutter: g, sign: sg, text: r, line: text, off: off})
 				off += utf8.RuneCountInString(r)
 			}
+			out = append(out, p.under(l.At, 0, 0)...)
 		}
 		shut()
 	}
@@ -628,6 +683,10 @@ func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shu
 			l.pair = &rt
 			out = append(out, l)
 		}
+		if r.Left.Kind == diff.Del {
+			out = append(out, p.under(r.Left.At, 0, 1)...)
+		}
+		out = append(out, p.under(r.Right.At, 1, 1)...)
 	}
 	shut()
 	return out
@@ -742,7 +801,11 @@ func (p *Page) layout() {
 func (p *Page) View() string {
 	switch {
 	case p.treeShown() && p.pane():
-		return strings.Join(append(p.top(), layout.SideBySide(p.tree.View(p.theme), p.scroll.View(), treeWidth, p.width, p.theme.Fg(theme.RoleTextFaint).Render("│"))), "\n")
+		tree := p.tree.View(p.theme)
+		if p.fullscreen && !p.treeKeys && !p.theme.Plain() {
+			tree = dim(tree) // the rows have the keys: the tree's cursor is dim
+		}
+		return strings.Join(append(p.top(), layout.SideBySide(tree, p.scroll.View(), treeWidth, p.width, p.theme.Fg(theme.RoleTextFaint).Render("│"))), "\n")
 	case p.treeShown():
 		return strings.Join(append(p.top(), p.tree.View(p.theme)), "\n")
 	}

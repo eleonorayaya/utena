@@ -1,6 +1,7 @@
 package keymap
 
 import (
+	"sync"
 	"testing"
 
 	"charm.land/bubbles/v2/key"
@@ -23,6 +24,41 @@ func TestPageKeysAndNoKeys(t *testing.T) {
 	assert.Len(t, k.FullHelp(), 1)
 	assert.Empty(t, NoKeys.ShortHelp())
 	assert.Empty(t, NoKeys.FullHelp())
+}
+
+func TestIsNavIsTrueOnlyForABindingOfNavigationKeysOnly(t *testing.T) {
+	assert.True(t, IsNav(Bind("j", "down", "j", "down")))
+	assert.True(t, IsNav(Bind("pgup", "scroll up", "pgup", "ctrl+u")))
+	assert.False(t, IsNav(Bind("j", "pick", "j", "enter")), "one key that is not navigation")
+	assert.False(t, IsNav(Bind("enter", "open", "enter")))
+	assert.False(t, IsNav(Bind("]c", "next hunk")), "a binding with no keys")
+	assert.False(t, IsNav(Act("h", "old side", "h", "left")), "made with Act")
+}
+
+func TestABindingWithTheHelpOfAnActBindingIsStillNavigationWhenMadeWithBind(t *testing.T) {
+	Act("h", "old side", "h", "left")
+	assert.True(t, IsNav(Bind("h", "old side", "h", "left")))
+}
+
+func TestActAndIsNavCanRunAtOnce(t *testing.T) {
+	nav := Bind("j", "down", "j", "down")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for range 200 {
+				Act("h", "old side", "h", "left")
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for range 200 {
+				IsNav(nav)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestADisabledBindingIsNotEnabled(t *testing.T) {

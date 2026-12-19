@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
@@ -31,11 +32,13 @@ type Page struct {
 	keys      keys
 	art       *artifacts.Store
 	cmts      *comments.Store
+	work      *work.Store // for the titles of the item and its goal; nil when the page was not given it
 	theme     *theme.Theme
 	item      string
 	name      string
 	version   int // 0 until the versions arrive
 	width     int
+	height    int
 	rend      *glamour.TermRenderer // for the width and style it was built for
 	rendFor   renderKey
 	view      viewport.Model
@@ -66,10 +69,50 @@ func (p *Page) WithParent(goal string) *Page {
 	return p
 }
 
+// WithWork gives the page the work list it names the item and its goal from: the title block and the breadcrumb.
+func (p *Page) WithWork(w *work.Store) *Page {
+	p.work = w
+	return p
+}
+
 // ParentID is the goal given by WithParent.
 func (p *Page) ParentID() string { return p.parent }
 
-func (p *Page) Title() string { return p.name }
+// Title is the breadcrumb "Goal › Task › file"; the file name alone when the page has no work list or the task is
+// not in it, and without the goal when the goal is not.
+func (p *Page) Title() string {
+	task, goal, ok := p.names()
+	switch {
+	case !ok:
+		return p.name
+	case goal == "":
+		return task + " › " + p.name
+	}
+	return goal + " › " + task + " › " + p.name
+}
+
+// names are the titles of the item and of its goal; ok is false when the item is not in the work list, and the
+// goal is empty when it is not.
+func (p *Page) names() (task, goal string, ok bool) {
+	if p.work == nil {
+		return "", "", false
+	}
+	items := p.work.Items()
+	find := func(id string) (string, bool) {
+		i := slices.IndexFunc(items, func(it api.WorkItem) bool { return it.ID == id })
+		if i < 0 || items[i].Title == "" {
+			return "", false
+		}
+		return items[i].Title, true
+	}
+	if task, ok = find(p.item); !ok {
+		return "", "", false
+	}
+	if i := slices.IndexFunc(items, func(it api.WorkItem) bool { return it.ID == p.item }); items[i].Parent != "" {
+		goal, _ = find(items[i].Parent)
+	}
+	return task, goal, true
+}
 
 func (p *Page) Keys() keymap.KeyMap {
 	if p.lineMode {
@@ -100,9 +143,8 @@ func (p *Page) Focused() bool { return p.lineMode }
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		p.width = msg.Width
+		p.width, p.height = msg.Width, msg.Height
 		p.view.SetWidth(msg.Width)
-		p.view.SetHeight(max(msg.Height-2, 1))
 		p.fill()
 		return p, nil
 	case comments.Listed:
@@ -113,6 +155,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		if p.lineMode {
 			p.fill()
 		}
+		p.resize()
 		return p, nil
 	case artifacts.VersionsListed, artifacts.BodyRead:
 		var cmd tea.Cmd
@@ -197,6 +240,7 @@ func (p *Page) autoLines() {
 
 // fill puts what the page has to show into the viewport, from the top.
 func (p *Page) fill() {
+	p.resize()
 	p.mark()
 	if src, ok := p.source(); ok && p.lineMode {
 		p.view.SetContent(p.linesView(src))
@@ -282,17 +326,48 @@ func (p *Page) render(md string) string {
 	return strings.Trim(out, "\n")
 }
 
-func (p *Page) View() string {
+// resize gives the viewport what the title block leaves of the page.
+func (p *Page) resize() { p.view.SetHeight(max(p.height-len(p.head())-1, 1)) }
+
+// head is the title block: the file name with its version, the task and goal it is on, and what the person has
+// written or resolved.
+func (p *Page) head() []string {
 	t := p.theme
-	head := p.name
+	var right string
 	if v := p.versions(); p.version != 0 {
-		head += fmt.Sprintf("  v%d of %d  %d%%", p.version, len(v), int(p.view.ScrollPercent()*100))
-		if done, all := p.resolved(); all > 0 {
-			head += fmt.Sprintf("  %d of %d comments resolved", done, all)
-		}
+		right = fmt.Sprintf("v%d of %d  %d%%", p.version, len(v), int(p.view.ScrollPercent()*100))
 		if p.cmts.InFlight(p.ref()) || p.cmts.Sending(p.item) {
-			head += "  saving…"
+			right += "  saving…"
 		}
 	}
-	return t.Bold(theme.RoleTextStrong).Render(layout.Fit(head, p.width)) + "\n\n" + p.view.View()
+	rows := []string{t.Bold(theme.RoleTextStrong).Render(layout.Spread(p.name, right, p.width))}
+	if task, goal, ok := p.names(); ok {
+		on := "on " + task
+		if goal != "" {
+			on += " · " + goal
+		}
+		rows = append(rows, t.Fg(theme.RoleTextMuted).Render(layout.Fit(on, p.width)))
+	}
+	var notes []string
+	if drafts := p.drafts(); drafts > 0 {
+		notes = append(notes, fmt.Sprintf("%d %s · not sent", drafts, plural(drafts, "comment", "comments")))
+	}
+	if done, all := p.resolved(); all > 0 {
+		notes = append(notes, fmt.Sprintf("%d of %d comments resolved", done, all))
+	}
+	if len(notes) > 0 {
+		rows = append(rows, t.Fg(theme.RoleTextMuted).Render(layout.Fit(strings.Join(notes, " · "), p.width)))
+	}
+	return rows
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func (p *Page) View() string {
+	return strings.Join(p.head(), "\n") + "\n\n" + p.view.View()
 }

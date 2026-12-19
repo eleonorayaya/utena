@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
@@ -61,6 +62,7 @@ func New(t *theme.Theme, width int, initial string) *Model {
 		Cursor:  textarea.CursorStyle{Color: t.Color(theme.RoleCursor), Shape: tea.CursorBlock},
 	})
 	m.in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys(m.line.Keys()...))
+	m.in.SetVirtualCursor(false)
 	m.in.SetValue(initial)
 	m.in.Focus()
 	m.SetWidth(width)
@@ -112,13 +114,22 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// Lines are the rows of the box, each exactly as wide as the box, and under it the reason of a refusal.
+// Lines are the rows of the box, each exactly as wide as the box, and under it the reason of a refusal. Like a form
+// field's, the cursor is marked in the row with field.Mark, for the root model to turn into the terminal's own
+// cursor; it is always a bar, as the box has no normal mode (esc cancels).
 func (m *Model) Lines() []string {
 	edge := m.t.Fg(theme.RoleBrand)
 	inner := m.width - 2
 	out := []string{edge.Render("╭" + strings.Repeat("─", inner) + "╮")}
-	for _, l := range strings.Split(m.in.View(), "\n") {
+	cur := m.in.Cursor() // nil unless focused
+	if cur != nil {
+		cur.Shape, cur.Blink = tea.CursorBar, true
+	}
+	for y, l := range strings.Split(m.in.View(), "\n") {
 		l = ansi.Truncate(l, inner, "")
+		if cur != nil && cur.Y == y {
+			l = ansi.Cut(l, 0, cur.X) + field.Mark(cur) + ansi.Cut(l, cur.X, ansi.StringWidth(l))
+		}
 		out = append(out, edge.Render("│")+l+strings.Repeat(" ", max(inner-ansi.StringWidth(l), 0))+edge.Render("│"))
 	}
 	out = append(out, edge.Render("╰"+strings.Repeat("─", inner)+"╯"))

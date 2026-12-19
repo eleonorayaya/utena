@@ -12,6 +12,7 @@ import (
 
 	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
@@ -98,6 +99,20 @@ func TestCWritesADraftOnTheLineUnderTheCursor(t *testing.T) {
 	assert.Equal(t, "list t1 a.txt 1", fc.Calls()[len(fc.Calls())-1], "the version is read again")
 	assert.Contains(t, r.text(), "[draft]")
 	assert.Contains(t, r.text(), "why")
+}
+
+func TestTheCommentBoxHasTheRealBarCursorAfterTheTypedText(t *testing.T) {
+	r, _, _ := openWith(t, 40, nil, "a.txt", tuitest.Version{Name: "a.txt", Body: doc})
+	r.send(tuitest.Key('v'))
+	r.send(tuitest.Key('c'))
+	r.keys(typed("ab")...)
+	frame, cur := field.ExtractCursor(r.page.View())
+	require.NotNil(t, cur)
+	assert.Equal(t, tea.CursorBar, cur.Shape)
+	assert.NotContains(t, frame, "\x1b_")
+	lines := strings.Split(ansi.Strip(frame), "\n")
+	require.Less(t, cur.Y, len(lines))
+	assert.True(t, strings.HasSuffix(strings.TrimRight(ansi.Cut(lines[cur.Y], 0, cur.X), " "), "│ab"), "the cursor stands after the text: %q", lines[cur.Y])
 }
 
 func TestASecondVStartsARangeThatCCommentsOn(t *testing.T) {
