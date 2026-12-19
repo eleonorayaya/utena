@@ -16,10 +16,11 @@ permissions:
   contents: read
 
 jobs:
-  # In the merge queue, a failed work job cancels the run (.github/actions/cancel-run) so ci-ok fails at once and the
-  # entry is ejected without waiting for the other jobs. Pull requests keep running to show every failure.
+  # In the merge queue, a failed work job cancels the run (.github/actions/cancel-run) so backend-ok fails at once and
+  # the entry is ejected without waiting for the other jobs. Pull requests keep running to show every failure.
+  # Required checks: lint, test, backend-ok (and server-ok from server.yml). plugin-version is not required.
   # What changed decides what runs (.github/ci/plan.sh, also used by server.yml): scope tui (only internal/tui/) skips
-  # db and integration, image and plugins say whether those checks run. If the plan can't be computed it says run all
+  # the backend jobs (db and integration), image and plugins say whether those checks run. If the plan can't be computed it says run all
   plan:
     runs-on: ubuntu-latest
     outputs:
@@ -54,9 +55,9 @@ jobs:
         with:
           token: ${{ github.token }}
 
-  # The race detector needs cgo and so a C compiler, which the runner image has. It runs where a break must not land:
-  # the merge queue
-  unit:
+  # lint and test are the basic branch: they always run, need no plan, and are required by name. The race detector needs
+  # cgo and so a C compiler, which the runner image has. It runs where a break must not land: the merge queue
+  test:
     runs-on: homelab
     permissions:
       contents: read
@@ -138,12 +139,12 @@ jobs:
         with:
           token: ${{ github.token }}
 
-  # The one required check. always() is essential: without it a failed need makes this job skipped, and a skipped
-  # required check counts as passing. A skipped need is fine (the job was not wanted). image, server-check and
-  # publish-image are not in it
-  ci-ok:
+  # The backend branch's gate and its required check. always() is essential: without it a failed need makes this job
+  # skipped, and a skipped required check counts as passing. A skipped need is fine (scope tui). A plan failure fails it
+  # too. image, server-check and publish-image are not in it
+  backend-ok:
     if: always()
-    needs: [plan, lint, unit, db, integration, plugin-version]
+    needs: [plan, db, integration]
     runs-on: ubuntu-latest
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

@@ -1,5 +1,5 @@
 name: Cancel the run
-description: Cancels this workflow run, so the gate job (ci-ok, server-ok) ends at once and the merge queue ejects the entry. Call it as the last step of a work job with "if: failure() && github.event_name == 'merge_group'"; the job's own failure stands.
+description: Cancels this workflow run, so the gate job (backend-ok, server-ok) ends at once and the merge queue ejects the entry. Call it as the last step of a work job with "if: failure() && github.event_name == 'merge_group'"; the job's own failure stands.
 
 inputs:
   token:
