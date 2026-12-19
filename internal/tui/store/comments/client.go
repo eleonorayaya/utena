@@ -16,6 +16,10 @@ type Client interface {
 	Edit(ctx context.Context, item string, number int, body string) error
 	// Delete removes a draft.
 	Delete(ctx context.Context, item string, number int) error
+	// Reply adds a reply to a sent thread.
+	Reply(ctx context.Context, item string, number int, body string) error
+	// Resolve marks a sent thread resolved; one that already is, is a conflict.
+	Resolve(ctx context.Context, item string, number int) error
 	// Send sends every draft on the item as one review, and with sendBack sends the item back with body as the reason.
 	Send(ctx context.Context, item, body string, sendBack bool) (api.ReviewResult, error)
 }
@@ -36,6 +40,16 @@ func (s server) Add(ctx context.Context, item, name string, version, from, to in
 
 func (s server) Edit(ctx context.Context, item string, number int, body string) error {
 	_, err := s.c.EditComment(ctx, item, number, body)
+	return err
+}
+
+func (s server) Reply(ctx context.Context, item string, number int, body string) error {
+	_, err := s.c.ReplyComment(ctx, item, number, body)
+	return err
+}
+
+func (s server) Resolve(ctx context.Context, item string, number int) error {
+	_, err := s.c.ResolveComment(ctx, item, number)
 	return err
 }
 

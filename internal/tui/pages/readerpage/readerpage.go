@@ -47,7 +47,8 @@ type Page struct {
 	marked    map[int]bool // the lines the previous version does not have, for markedFor
 	markedFor versionPair
 	edit      *editor
-	editEnd   int // the last row of the editor in the viewport
+	unfolded  map[int]bool // the resolved threads shown in full, by number
+	editEnd   int          // the last row of the editor in the viewport
 }
 
 // New is the page of the artifact with this name on the item; it reads a and c and draws with t.
@@ -63,7 +64,7 @@ func (p *Page) Keys() keymap.KeyMap {
 			k := p.edit.m.Keys()
 			return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 		}
-		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Review, p.keys.Back}
+		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Reply, p.keys.Resolve, p.keys.Expand, p.keys.Review, p.keys.Back}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
 	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer, p.keys.Select, p.keys.Review}
