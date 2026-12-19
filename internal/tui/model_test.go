@@ -513,7 +513,7 @@ func TestThePageSitsInTheColumnBetweenTheHeaderAndTheKeyBar(t *testing.T) {
 	assert.Equal(t, "", got[1])
 	assert.Equal(t, "    word word word word word word word word word word word word word word w…", got[2])
 	assert.Equal(t, "    Needs you", got[3])
-	assert.Equal(t, "    n next   enter open   ? more   tab goals & agents", got[23])
+	assert.Equal(t, "    n next   enter open   ? more", got[23], "80 columns cannot show the pane, so tab is not listed")
 }
 
 func TestThePageIsCutToTheNarrowerColumnAt46Columns(t *testing.T) {
@@ -535,16 +535,13 @@ func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *tes
 		"      a       approve", "",
 		"    Everywhere", "",
 		"      ?       show or hide all keys",
-		"      tab     goals & agents",
 		"      g t     go to the first page",
 		"      g g     go to goals",
 		"      g p     go to the parent",
-		"      g s     go to the side pane",
-		"      g a     go to agents",
 		"      q       quit",
 		"      ctrl+c  quit", "",
 		"    ! theme.json: 2 values ignored",
-	}, got[2:21])
+	}, got[2:18])
 	assert.NotContains(t, strings.Join(got, "\n"), "word word")
 	assert.Equal(t, "    ? close   q quit", got[23])
 }
@@ -552,9 +549,12 @@ func TestTheHelpOverlayReplacesThePageWithTheKeysTheWarningAndTheCloseBar(t *tes
 func TestTheGChordsAreShortLinesThatFitAt46And120Columns(t *testing.T) {
 	for _, w := range []int{46, 120} {
 		got := strings.Join(rows(drive(t, Options{Root: root(&goldenPage{}), NoColor: true}, 5, w, 24, tuitest.Key('?'))), "\n")
-		for _, line := range []string{"g t     go to the first page", "g g     go to goals", "g p     go to the parent", "g s     go to the side pane", "g a     go to agents"} {
+		for _, line := range []string{"g t     go to the first page", "g g     go to goals", "g p     go to the parent"} {
 			assert.Contains(t, got, line, "width %d", w)
 		}
+		// The pane's chords are listed only where the pane can show.
+		assert.Equal(t, w >= 120, strings.Contains(got, "g s     go to the side pane"), "width %d", w)
+		assert.Equal(t, w >= 120, strings.Contains(got, "g a     go to agents"), "width %d", w)
 		assert.NotContains(t, got, "…", "width %d", w)
 	}
 }
@@ -1149,7 +1149,7 @@ func TestThePaneIsOnTheLeftOfThePageAndThePanelOnTheRight(t *testing.T) {
 	assert.Contains(t, got[0], "reader")
 	assert.True(t, strings.HasPrefix(got[2], "Goals"), got[2])
 	assert.True(t, strings.HasSuffix(got[2], "┃ PANEL"), got[2])
-	assert.True(t, strings.HasPrefix(got[4], "▍ Ship the pane"), got[4])
+	assert.True(t, strings.HasPrefix(got[4], "  Ship the pane"), got[4])
 	assert.True(t, strings.HasPrefix(got[7], "Agents"), got[7])
 	assert.True(t, strings.HasPrefix(got[9], "  ⠋ a.impl"), got[9])
 	for _, r := range got[2:22] {

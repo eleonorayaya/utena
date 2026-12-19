@@ -175,3 +175,45 @@ func TestAnAgentsReadErrorShowsInThePaneAndNotOnTheErrorLine(t *testing.T) {
 	assert.Contains(t, all(m), "could not read agents")
 	assert.NotContains(t, all(m), "rex down")
 }
+
+// barPage is a page with a selected row.
+type barPage struct{ testPage }
+
+func (p *barPage) View() string { return "▍ A selected row" }
+
+func (p *barPage) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	_, cmd := p.testPage.Update(msg)
+	return p, cmd
+}
+
+func TestOnlyTheFocusedSideShowsTheCursorBar(t *testing.T) {
+	m := withData(sized(New(Options{Root: root(&barPage{}), NoColor: true}), 120, 20))
+	assert.Equal(t, 1, strings.Count(all(m), "▍"), "the page alone")
+
+	send(m, "tab")
+	assert.Equal(t, 1, strings.Count(all(m), "▍"), "the pane open, the page still has the focus")
+	assert.Contains(t, all(m), "▍ A selected row")
+
+	send(m, "g")
+	send(m, "a")
+	assert.Equal(t, 1, strings.Count(all(m), "▍"), "the pane has the focus")
+	assert.Contains(t, all(m), "▍ ⠋ a.impl")
+	assert.NotContains(t, all(m), "▍ A selected row")
+}
+
+func TestAtPhoneWidthTabAndGoToThePaneAreNotListed(t *testing.T) {
+	m := withData(sized(New(Options{Root: root(&testPage{}), NoColor: true}), 46, 30))
+	assert.NotContains(t, lines(m)[len(lines(m))-1], "tab")
+
+	send(m, "?")
+	got := all(m)
+	assert.NotContains(t, got, "tab")
+	assert.NotContains(t, got, "side pane")
+	assert.NotContains(t, got, "agents")
+	assert.Equal(t, 3, strings.Count(got, "  go to "), "the chords t, g and p")
+	assert.Contains(t, got, "g t     go to the first page")
+
+	wide := withData(sized(New(Options{Root: root(&testPage{}), NoColor: true}), 120, 30))
+	send(wide, "?")
+	assert.Equal(t, 5, strings.Count(all(wide), "  go to "), "with s and a")
+}

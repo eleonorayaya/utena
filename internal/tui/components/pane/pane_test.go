@@ -60,7 +60,7 @@ func TestThePaneIsGoalsThenAgentsInOrderWithTheMarkAtTheRight(t *testing.T) {
 	for _, row := range strings.Split(ansi.Strip(h.Frame()), "\n") {
 		got = append(got, strings.TrimRight(strings.TrimSuffix(row, "│ "), " "))
 	}
-	assert.Equal(t, []string{"Goals", "", "▍ Build the pane", "  Waiting goal", "  All tasks closed                ◆", "", "", "Agents", "", "  ⠋ a.impl", "  ! a.rev", ""}, got)
+	assert.Equal(t, []string{"Goals", "", "  Build the pane", "  Waiting goal", "  All tasks closed                ◆", "", "", "Agents", "", "  ⠋ a.impl", "  ! a.rev", ""}, got)
 }
 
 func TestThePaneUsesTheRolesOfItsParts(t *testing.T) {
@@ -70,8 +70,7 @@ func TestThePaneUsesTheRolesOfItsParts(t *testing.T) {
 	f := h.Frame()
 	tuitest.RequireFg(t, th, f, theme.RoleTextMuted, "Goals")
 	tuitest.RequireFg(t, th, f, theme.RoleTextMuted, "Agents")
-	tuitest.RequireFg(t, th, f, theme.RoleBrand, "▍")
-	tuitest.RequireBold(t, th, f, theme.RoleTextStrong, "Build the pane")
+	tuitest.RequireFg(t, th, f, theme.RoleTextSecondary, "Build the pane")
 	tuitest.RequireFg(t, th, f, theme.RoleTextSecondary, "Waiting goal")
 	tuitest.RequireFg(t, th, f, theme.RoleTextFaint, "Paused goal")
 	tuitest.RequireFg(t, th, f, theme.RoleNeeds, "◆")
@@ -84,7 +83,7 @@ func TestItListsOpenGoalsAndAgentsWithTheirStates(t *testing.T) {
 	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), goals, list, pane.Goals), pane.Width, 14).(*tuitest.Host)
 	require.True(t, ok)
 	out := ansi.Strip(h.Frame())
-	for _, want := range []string{"▍ Build the pane", "  Waiting goal", "All tasks closed", "  Paused goal", "· a.lead", "⠋ a.impl", "! a.rev"} {
+	for _, want := range []string{"  Build the pane", "  Waiting goal", "All tasks closed", "  Paused goal", "· a.lead", "⠋ a.impl", "! a.rev"} {
 		assert.Contains(t, out, want)
 	}
 	assert.Regexp(t, "All tasks closed +◆", out)
@@ -254,12 +253,12 @@ func TestShortPanesSplitTheHeightByLength(t *testing.T) {
 		h, g, n int
 		want    []string
 	}{
-		{10, 8, 8, []string{"Goals", "", "▍ item0", "  item1", "  +6 more", "Agents", "", "  · a.n0", "  · a.n1", "  +6 more"}},
-		{10, 1, 8, []string{"Goals", "", "▍ item0", "Agents", "", "  · a.n0", "  · a.n1", "  · a.n2", "  · a.n3", "  +4 more"}},
-		{10, 8, 1, []string{"Goals", "", "▍ item0", "  item1", "  item2", "  item3", "  +4 more", "Agents", "", "  · a.n0"}},
+		{10, 8, 8, []string{"Goals", "", "  item0", "  item1", "  +6 more", "Agents", "", "  · a.n0", "  · a.n1", "  +6 more"}},
+		{10, 1, 8, []string{"Goals", "", "  item0", "Agents", "", "  · a.n0", "  · a.n1", "  · a.n2", "  · a.n3", "  +4 more"}},
+		{10, 8, 1, []string{"Goals", "", "  item0", "  item1", "  item2", "  item3", "  +4 more", "Agents", "", "  · a.n0"}},
 		{6, 8, 8, []string{"Goals (8)", "Agents", "", "  · a.n0", "  · a.n1", "  +6 more"}},
 		{6, 0, 0, []string{"Goals", "", "  none open", "Agents", "", "  none"}},
-		{12, 1, 1, []string{"Goals", "", "▍ item0", "", "", "Agents", "", "  · a.n0", "", "", "", ""}},
+		{12, 1, 1, []string{"Goals", "", "  item0", "", "", "Agents", "", "  · a.n0", "", "", "", ""}},
 	}
 	for _, c := range cases {
 		assert.Equal(t, strings.Join(c.want, "\n"), shortView(t, c.h, c.g, c.n, -1), fmt.Sprint(c.h, c.g, c.n))

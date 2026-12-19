@@ -179,26 +179,23 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 	}
 	muted := t.Fg(theme.RoleTextMuted)
 	goals := section{title: "Goals"}
-	first := true
+	none := true
 	for _, it := range w.Items() {
 		if it.Type != "goal" || it.Status == "closed" {
 			continue
 		}
-		bar, title := " ", t.Fg(theme.RoleTextSecondary)
-		switch {
-		case first:
-			bar, title = t.Fg(theme.RoleBrand).Render("▍"), t.Bold(theme.RoleTextStrong)
-		case it.Status == "paused":
+		title := t.Fg(theme.RoleTextSecondary)
+		if it.Status == "paused" {
 			title = t.Fg(theme.RoleTextFaint)
 		}
-		first = false
+		none = false
 		mark := ""
 		if needs[it.ID] || it.TasksClosed {
 			mark = status.Needs.Glyph(t)
 		}
-		goals.rows = append(goals.rows, layout.Spread(bar+" "+title.Render(it.Title), mark, m.width-3))
+		goals.rows = append(goals.rows, layout.Spread("  "+title.Render(it.Title), mark, m.width-3))
 	}
-	if first {
+	if none {
 		goals.msg = []string{muted.Render("  none open")}
 	}
 	list := section{title: "Agents", at: m.cursor(a)}
