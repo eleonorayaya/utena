@@ -59,7 +59,7 @@ type confirm struct {
 // from..to the person sees it on and its first line; enter deletes and esc cancels.
 func Delete(v comments.Ref, c api.Comment, from, to int) common.Overlay {
 	first := strings.SplitN(strings.TrimSpace(c.Body), "\n", 2)[0]
-	del, cancel := keymap.Bind("enter", "delete", "enter"), keymap.Bind("esc", "cancel", "esc")
+	del, cancel := keymap.Bind("enter", "delete", "enter"), keymap.Bind("esc/b", "cancel", "esc", "b")
 	short := []key.Binding{del, cancel}
 	return confirm{
 		title:  fmt.Sprintf("Delete draft %d", c.Number),

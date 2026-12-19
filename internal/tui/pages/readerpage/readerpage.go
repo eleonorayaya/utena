@@ -120,6 +120,10 @@ func (p *Page) Keys() keymap.KeyMap {
 			k := p.edit.m.Keys()
 			return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 		}
+		if p.phone() {
+			k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Reply, p.keys.Resolve, p.keys.Expand, p.keys.Review, p.keys.PhoneBack}
+			return keymap.PageKeys{Short: []key.Binding{p.keys.Down, p.keys.Up, p.keys.Comment, p.keys.Review, p.keys.PhoneBack}, Full: [][]key.Binding{k}}
+		}
 		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Reply, p.keys.Resolve, p.keys.Expand, p.keys.Review, p.keys.Back}
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
@@ -142,6 +146,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 		p.view.SetWidth(msg.Width)
+		p.autoLines()
 		p.fill()
 		return p, nil
 	case comments.Listed:
@@ -184,7 +189,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			return p, nil
 		case key.Matches(msg, p.keys.Review):
 			return p, p.review()
-		case key.Matches(msg, p.keys.Back):
+		case p.back(msg):
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Older):
 			return p, p.step(-1)
@@ -224,10 +229,19 @@ func (p *Page) show(n int) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// phone is the layout under layout.NarrowWidth, the one every page stacks at: the version opens in line mode, a line
+// is the unit to comment on (no ranges, no line numbers), and b goes back, as a phone has no esc.
+func (p *Page) phone() bool { return p.width > 0 && layout.Narrow(p.width) }
+
+// back reports whether msg goes back: esc, or b on a phone.
+func (p *Page) back(msg tea.KeyPressMsg) bool {
+	return key.Matches(msg, p.keys.Back) || p.phone() && key.Matches(msg, p.keys.PhoneBack)
+}
+
 // autoLines opens the version in line mode once its comments have said it has open threads and its body is there,
-// unless the person has chosen a mode on this version.
+// unless the person has chosen a mode on this version; on a phone it always opens in line mode.
 func (p *Page) autoLines() {
-	if !p.toLines || p.chosen {
+	if p.chosen || !p.toLines && !p.phone() {
 		return
 	}
 	if _, ok := p.source(); ok {
