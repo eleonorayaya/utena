@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
@@ -510,4 +512,35 @@ func TestUndoRevertsEachVisualEditAndPaste(t *testing.T) {
 	assert.Equal(t, "one\ntwo", f.Value())
 	keys(f, "yyjpu")
 	assert.Equal(t, "one\ntwo", f.Value())
+}
+
+func TestAColourThemeDrawsTheSelectionInOnBrandOnBrand(t *testing.T) {
+	th := theme.New(config.Theme{}, true, false)
+	drawn := func(c string) string {
+		return lipgloss.NewStyle().Foreground(th.Color(theme.RoleOnBrand)).Background(th.Color(theme.RoleBrand)).Render(c)
+	}
+	for _, kind := range kinds {
+		f := kind(th, field.Options{Initial: "abc def"})
+		f.Focus()
+		f.Update(esc)
+		typed(f, "0vl")
+		assert.Contains(t, f.View(), drawn("a"))
+		assert.Contains(t, f.View(), drawn("b"))
+		assert.NotContains(t, f.View(), drawn("c"))
+		f.Update(esc)
+		assert.NotContains(t, f.View(), drawn("a"))
+	}
+}
+
+func TestTheHighlightIsTheVisiblePartOfASelectionLongerThanTheView(t *testing.T) {
+	f := field.NewInput(tuitest.PlainTheme(), field.Options{Initial: "abcdefghijklmnopqrstuvwxyz"})
+	f.SetWidth(14)
+	f.Focus()
+	f.Update(esc)
+	keys(f, "0v"+strings.Repeat("l", 20))
+	shown := reversed(f.View())
+	assert.NotEmpty(t, shown)
+	assert.True(t, strings.HasSuffix(shown, "t"), "the text up to the cursor is shown (the input draws the cursor's own character past its window): %q", shown)
+	assert.Contains(t, "abcdefghijklmnopqrstuvwxyz", shown)
+	assert.Less(t, len(shown), 21, "the start of the selection is out of view")
 }

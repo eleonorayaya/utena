@@ -29,6 +29,7 @@ type Field interface {
 	Rows() (want, floor int)    // the lines the input would fill with all its text shown, and the fewest it may be shown in
 	SetRows(n int)              // shows n lines of the input, at least floor; one that has fewer lines of text scrolls
 	SetNormal(on bool)          // puts the field in normal or insert mode, so a form carries the mode from one field to the next
+	Share(r *Register)          // makes r the field's unnamed register, so the fields of a form yank and paste between each other
 }
 
 // Options says what a field asks for.
@@ -129,6 +130,9 @@ func (b *base) raised(s lipgloss.Style) lipgloss.Style {
 }
 
 func (b *base) Name() string { return b.opts.Name }
+
+// Share is for a field with no text to yank or paste.
+func (b *base) Share(*Register) {}
 
 // Rows and SetRows are for an input of one line, which never grows.
 func (b *base) Rows() (want, floor int) { return 1, 1 }

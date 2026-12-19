@@ -38,15 +38,21 @@ type vim struct {
 	pending string     // the operator keys typed so far: "d", "c", "ci", "y" or "g"
 	visual  rune       // 'v' or 'V' while a selection is open, else 0; it starts at anchor and ends at the cursor
 	anchor  int        // the offset where the selection started
-	reg     []rune     // the unnamed register
-	regLine bool       // whether reg is whole lines
+	reg     *Register  // the unnamed register; a form shares one among its fields
 	undo    []snapshot // the text before each change, latest last
 	base    *snapshot  // the text when the current insert began; pushed on esc if the insert changed it
 }
 
+// Register is the unnamed register: what the last dd, yy, x or visual d x c y took. A form gives one to all its
+// fields (Share), so a yank in one field pastes in another; a field alone has its own.
+type Register struct {
+	text  []rune
+	lines bool // whether text is whole lines
+}
+
 // newVim starts in insert mode.
 func newVim(buf buffer, multi bool) *vim {
-	v := &vim{buf: buf, multi: multi}
+	v := &vim{buf: buf, multi: multi, reg: &Register{}}
 	v.base = v.snap()
 	return v
 }
@@ -282,22 +288,22 @@ func (v *vim) motion(s string, r []rune, pos int) bool {
 }
 
 // setReg puts a copy of text in the register.
-func (v *vim) setReg(text []rune, lines bool) { v.reg, v.regLine = slices.Clone(text), lines }
+func (v *vim) setReg(text []rune, lines bool) { *v.reg = Register{slices.Clone(text), lines} }
 
 // paste puts the register after (p) or before (P) the cursor, or below or above its line when the register is
 // lines. A one-line field has no lines to paste: it pastes them as text.
 func (v *vim) paste(r []rune, pos int, after bool) {
-	if len(v.reg) == 0 && !v.regLine {
+	if len(v.reg.text) == 0 && !v.reg.lines {
 		return
 	}
 	start, end := lineBounds(r, pos)
-	lines := v.regLine && v.multi
-	at, ins, cur := pos, v.reg, 0
+	lines := v.reg.lines && v.multi
+	at, ins, cur := pos, v.reg.text, 0
 	switch {
 	case lines && after:
-		at, ins, cur = end, slices.Concat([]rune{'\n'}, v.reg), 1
+		at, ins, cur = end, slices.Concat([]rune{'\n'}, ins), 1
 	case lines:
-		at, ins = start, slices.Concat(v.reg, []rune{'\n'})
+		at, ins = start, slices.Concat(ins, []rune{'\n'})
 	case after && pos < end:
 		at = pos + 1
 	}
