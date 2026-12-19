@@ -50,6 +50,9 @@ type Page struct {
 	unfolded  map[int]bool // the resolved threads shown in full, by number
 	editEnd   int          // the last row of the editor in the viewport
 	parent    string       // the goal of the item, when the page was opened from its task
+	chosen    bool         // the person pressed v or esc on this version: its mode is theirs
+	decided   bool         // the comments of this version have arrived and set its mode
+	toLines   bool         // open threads arrived and the body has not, so line mode waits for it
 }
 
 // New is the page of the artifact with this name on the item; it reads a and c and draws with t.
@@ -100,6 +103,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		p.fill()
 		return p, nil
 	case comments.Listed:
+		if msg.Ref == p.ref() && msg.Err == nil && !p.decided {
+			p.decided, p.toLines = true, p.open() > 0
+		}
+		p.autoLines()
 		if p.lineMode {
 			p.fill()
 		}
@@ -109,6 +116,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		if v := p.versions(); p.version == 0 && len(v) > 0 {
 			cmd = p.show(v[len(v)-1].Version)
 		}
+		p.autoLines()
 		p.fill()
 		return p, cmd
 	case tea.PasteMsg:
@@ -127,7 +135,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		switch {
 		case key.Matches(msg, p.keys.Select):
 			if _, ok := p.source(); ok {
-				p.lineMode, p.cur, p.anchor = true, 1, 0
+				p.lineMode, p.cur, p.anchor, p.chosen = true, 1, 0, true
 				p.fill()
 			}
 			return p, nil
@@ -163,6 +171,7 @@ func (p *Page) step(d int) tea.Cmd {
 // show makes version n the one on the page and reads it.
 func (p *Page) show(n int) tea.Cmd {
 	p.version, p.cur, p.anchor = n, 1, 0
+	p.chosen, p.decided, p.toLines = false, false, false
 	read := func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
 	list := func() tea.Msg { return comments.ListMsg{Ref: p.ref()} }
 	cmds := []tea.Cmd{read, list}
@@ -170,6 +179,17 @@ func (p *Page) show(n int) tea.Cmd {
 		cmds = append(cmds, func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: prev} })
 	}
 	return tea.Batch(cmds...)
+}
+
+// autoLines opens the version in line mode once its comments have said it has open threads and its body is there,
+// unless the person has chosen a mode on this version.
+func (p *Page) autoLines() {
+	if !p.toLines || p.chosen {
+		return
+	}
+	if _, ok := p.source(); ok {
+		p.lineMode, p.cur, p.anchor, p.toLines = true, 1, 0, false
+	}
 }
 
 // fill puts what the page has to show into the viewport, from the top.
