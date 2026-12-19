@@ -387,6 +387,9 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 				card = slices.Insert(card, 1, strings.Join(meta, muted.Render(" · ")))
 			}
 		}
+		if rv := cfg.review; rv != nil && isSel && rv.ID == t.ID {
+			card = append(card, reviewLines(th, *rv, text)...)
+		}
 		for j, text := range card {
 			c := row{cells: slices.Clone(r.during[i]), bar: isSel, text: text}
 			if j == 0 {
@@ -406,6 +409,33 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 	rows = append(rows, row{cells: goal, text: th.Bold(theme.RoleTextStrong).Render("Goal done")})
 
 	return strings.Join(render(th, rows, r, w), "\n")
+}
+
+// reviewLines is what an opened card adds: the acceptance bullets, then the action row, in the style of the task
+// page's, "a Approve   s Send back   enter Open task". The row takes one line when it fits the width and a line per
+// action when it does not.
+func reviewLines(th *theme.Theme, rv Review, width int) []string {
+	var out []string
+	for _, c := range rv.Criteria {
+		for i, l := range wrapSpans([]span{{c, th.Fg(theme.RoleTextSecondary)}}, max(width-2, 1)) {
+			lead := "  "
+			if i == 0 {
+				lead = th.Fg(theme.RoleTextMuted).Render("• ")
+			}
+			out = append(out, lead+l)
+		}
+	}
+	second := th.Fg(theme.RoleTextSecondary)
+	acts := []string{
+		th.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" " + rv.Approve + "  Approve "),
+		second.Render(rv.SendBack + "  Send back"),
+		second.Render(rv.Opens + "  Open task"),
+	}
+	one := strings.Join(acts, "   ")
+	if ansi.StringWidth(one) <= width {
+		return append(out, "", one)
+	}
+	return append(append(out, ""), acts...)
 }
 
 // Compact is the rail with one line per task, its mark and title, and the Goal done node. The task with the sel ID
