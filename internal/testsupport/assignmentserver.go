@@ -42,17 +42,17 @@ func NewStores() Stores {
 type AssignmentServer struct {
 	URL     string
 	HTTP    *http.Client
-	Work    *Work
+	Work    *FakeWork
 	Stores  Stores
 	Service *assignment.Service
 }
 
-func NewAssignmentServer(t testing.TB, s Settings, w *Work) *AssignmentServer {
+func NewAssignmentServer(t testing.TB, s Settings, w *FakeWork) *AssignmentServer {
 	t.Helper()
 	return NewAssignmentServerOn(t, s, w, NewStores())
 }
 
-func NewAssignmentServerOn(t testing.TB, s Settings, w *Work, st Stores) *AssignmentServer {
+func NewAssignmentServerOn(t testing.TB, s Settings, w *FakeWork, st Stores) *AssignmentServer {
 	t.Helper()
 	logger := Logger()
 	if s.Log != nil {

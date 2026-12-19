@@ -400,3 +400,133 @@ func (f *FakeServe) SetContext(body string) {
 	defer f.mu.Unlock()
 	f.context = body
 }
+
+// FakeRunner answers bd calls in process: the same replies and call records as Shim, with no process per call.
+type FakeRunner struct {
+	t          T
+	dir        string
+	mu         sync.Mutex
+	def        Answer
+	forSub     map[string]Answer
+	when       []whenRule
+	calls      []Call
+	spans      []fakeSpan
+	clock      int
+	started    int
+	rendezvous int
+	wait       time.Duration
+	cond       *sync.Cond
+}
+
+type whenRule struct {
+	key string
+	r   Answer
+}
+
+type Answer struct {
+	Stdout string
+	Stderr string
+	Status int
+}
+
+type fakeSpan struct{ start, end int }
+
+func NewFakeRunner(t T) *FakeRunner {
+	t.Helper()
+	f := &FakeRunner{t: t, dir: t.TempDir(), forSub: map[string]Answer{}}
+	f.cond = sync.NewCond(&f.mu)
+	return f
+}
+
+func (f *FakeRunner) Reply(stdout, stderr string, status int) {
+	f.mu.Lock()
+	f.def = Answer{Stdout: stdout, Stderr: stderr, Status: status}
+	f.mu.Unlock()
+}
+
+func (f *FakeRunner) ReplyFor(subcommand, stdout, stderr string, status int) {
+	f.mu.Lock()
+	f.forSub[subcommand] = Answer{Stdout: stdout, Stderr: stderr, Status: status}
+	f.mu.Unlock()
+}
+
+func (f *FakeRunner) ReplyWhen(args []string, stdout, stderr string, status int) {
+	f.mu.Lock()
+	f.when = append(f.when, whenRule{key: joinKey(args), r: Answer{Stdout: stdout, Stderr: stderr, Status: status}})
+	f.mu.Unlock()
+}
+
+// Rendezvous makes each call wait until n calls have started, so a test can prove they ran side by side.
+func (f *FakeRunner) Rendezvous(n int, timeout time.Duration) {
+	f.mu.Lock()
+	f.rendezvous, f.wait = n, timeout
+	f.mu.Unlock()
+}
+
+func (f *FakeRunner) Run(ctx context.Context, actor string, args []string) ([]byte, error) {
+	if err := checkActor(actor); err != nil {
+		return nil, err
+	}
+	if err := deny(args); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	f.calls = append(f.calls, Call{Args: append([]string{"--actor", actor, "-C", f.dir}, args...), Env: map[string]string{}, Dir: f.dir})
+	f.clock++
+	span := len(f.spans)
+	f.spans = append(f.spans, fakeSpan{start: f.clock})
+	f.started++
+	f.cond.Broadcast()
+	if f.rendezvous > 0 {
+		deadline := time.AfterFunc(f.wait, func() { f.mu.Lock(); f.cond.Broadcast(); f.mu.Unlock() })
+		start := time.Now()
+		for f.started < f.rendezvous && time.Since(start) < f.wait {
+			f.cond.Wait()
+		}
+		deadline.Stop()
+		if f.started < f.rendezvous {
+			f.mu.Unlock()
+			return nil, &ExitError{Status: shimRefusalStatus, Stderr: "the rendezvous timed out"}
+		}
+	}
+	r := f.def
+	if sub, ok := f.forSub[args[0]]; ok {
+		r = sub
+	}
+	best := -1
+	key := joinKey(args)
+	for _, w := range f.when {
+		if strings.HasPrefix(key, w.key) && len(w.key) >= best {
+			best, r = len(w.key), w.r
+		}
+	}
+	f.clock++
+	f.spans[span].end = f.clock
+	f.mu.Unlock()
+	if r.Status != 0 {
+		return nil, &ExitError{Status: r.Status, Stderr: strings.TrimSpace(r.Stderr)}
+	}
+	return []byte(r.Stdout), nil
+}
+
+func (f *FakeRunner) Calls() []Call {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Call(nil), f.calls...)
+}
+
+func (f *FakeRunner) MaxOverlap() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	most := 0
+	for _, a := range f.spans {
+		running := 0
+		for _, b := range f.spans {
+			if b.start <= a.start && b.end > a.start {
+				running++
+			}
+		}
+		most = max(most, running)
+	}
+	return most
+}
