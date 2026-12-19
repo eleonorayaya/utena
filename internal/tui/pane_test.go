@@ -40,10 +40,33 @@ func TestTabOpensAndClosesThePaneAndTheColumnRecentres(t *testing.T) {
 	assert.NotContains(t, all(m), "ws-a")
 	assert.Contains(t, lines(m)[2], "│", "the divider runs down the body rows")
 	assert.NotContains(t, lines(m)[0], "│")
-	assert.Equal(t, pane.Width+(120-pane.Width-ColumnWidth(120-pane.Width))/2, indent())
+	assert.Equal(t, 0, indent(), "the header spans the pane and the column")
+	row := lines(m)[2]
+	assert.Equal(t, pane.Width+(120-pane.Width-ColumnWidth(120-pane.Width))/2, len([]rune(row[:strings.Index(row, "word")])), "the page recentres in the space beside the pane")
 
 	send(m, "tab")
 	assert.Equal(t, closed, indent())
+}
+
+func TestTheHeaderSpansThePaneAndTheColumn(t *testing.T) {
+	m := withData(sized(New(Options{Root: root(&testPage{}), NoColor: true}), 120, 20))
+	needs(m, 3)
+	send(m, "tab")
+	head := lines(m)[0]
+	assert.True(t, strings.HasPrefix(head, "utena"), head)
+	assert.True(t, strings.HasSuffix(head, "◆ 3 need you"), head)
+	assert.Equal(t, 120, len([]rune(head)), "the count sits at the right edge of the whole terminal")
+	assert.Contains(t, lines(m)[2], "Goals")
+	assert.Contains(t, lines(m)[2], "│")
+}
+
+func TestTabDoesNothingAndIsNotListedAt46Columns(t *testing.T) {
+	m := withData(sized(New(Options{Root: root(&testPage{}), NoColor: true}), 46, 20))
+	before := all(m)
+	send(m, "tab")
+	assert.Equal(t, before, all(m))
+	assert.NotContains(t, all(m), "Goals")
+	assert.NotContains(t, lines(m)[len(lines(m))-1], "tab")
 }
 
 func TestThePaneDoesNotOpenWhereTheColumnWouldGoNarrow(t *testing.T) {

@@ -48,6 +48,7 @@ type Page struct {
 	form   *form.Model // the send-back reason of the selected task, while it is open
 	asked  map[string]string
 	counts map[ref][2]int
+	full   bool            // the whole description shows, not its first lines
 	open   map[string]bool // the folds of closed tasks that are expanded, by the ID of their first task
 }
 
@@ -141,6 +142,9 @@ func (p *Page) Keys() keymap.KeyMap {
 		k = append(k, p.keys.BlockedBy, p.keys.Unblocks)
 	}
 	k = append(k, p.keys.New, p.keys.Edit)
+	if p.clamped() {
+		k = append(k, p.keys.More)
+	}
 	if p.allDone() {
 		k = append(k, p.keys.Done)
 	}
@@ -337,6 +341,10 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			o := edit.New(p.theme, g)
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
 		}
+		if key.Matches(msg, p.keys.More) && (p.full || p.clamped()) {
+			p.full = !p.full
+			return p, nil
+		}
 		if key.Matches(msg, p.keys.Done) && p.allDone() {
 			return p, func() tea.Msg { return work.DoneMsg{ID: p.id} }
 		}
@@ -398,7 +406,13 @@ func (p *Page) body() string {
 	}
 	out := p.header(g, tasks)
 	if p.allDone() {
-		out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
+		if layout.Narrow(p.width) {
+			out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done", len(tasks))),
+				t.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" "+p.keys.Done.Help().Key+"  Mark goal done "),
+				t.Fg(theme.RoleTextSecondary).Render(" "+p.keys.New.Help().Key+"  Add task"))
+		} else {
+			out = append(out, "", t.Fg(theme.RoleTextStrong).Render(fmt.Sprintf("All %d tasks done: d mark the goal done, t add a task", len(tasks))))
+		}
 	}
 	var formAt, formTo int
 	if p.form != nil {

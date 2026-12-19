@@ -16,7 +16,11 @@ const (
 )
 
 // ColumnWidth is the width of the one reading column: min(100, width-layout.Gutter), never wider than the screen.
+// On a phone (layout.Narrow) it is the width less 3: one blank cell on the left, two on the right.
 func ColumnWidth(width int) int {
+	if layout.Narrow(width) {
+		return max(width-3, 0)
+	}
 	c := min(maxColumn, width-layout.Gutter)
 	if c < minColumn {
 		c = min(width, minColumn)

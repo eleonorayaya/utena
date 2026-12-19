@@ -8,6 +8,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
@@ -156,11 +157,24 @@ func (p *Page) View() string {
 		tail = []string{"", muted.Render("Sending…")}
 	default:
 		if a.Question != "" {
-			tail = append(tail, "", t.Fg(theme.RoleBlocked).Render("!")+"  "+t.Bold(theme.RoleTextStrong).Render(a.Question))
+			tail = append(tail, "")
+			for i, l := range strings.Split(ansi.Wrap(a.Question, max(p.width-3, 1), ""), "\n") {
+				lead := "   "
+				if i == 0 {
+					lead = t.Fg(theme.RoleBlocked).Render("!") + "  "
+				}
+				tail = append(tail, lead+t.Bold(theme.RoleTextStrong).Render(l))
+			}
 		}
 		tail = append(tail, "")
 		for _, o := range opts {
-			tail = append(tail, "   "+t.Bold(theme.RoleTextStrong).Render(o.Number)+"  "+t.Fg(theme.RoleTextSecondary).Render(o.Label))
+			for i, l := range strings.Split(ansi.Wrap(o.Label, max(p.width-6, 1), ""), "\n") {
+				lead := "      "
+				if i == 0 {
+					lead = "   " + t.Bold(theme.RoleTextStrong).Render(o.Number) + "  "
+				}
+				tail = append(tail, lead+t.Fg(theme.RoleTextSecondary).Render(l))
+			}
 		}
 		if len(opts) > 0 {
 			tail = append(tail, "")

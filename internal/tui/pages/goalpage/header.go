@@ -68,9 +68,9 @@ func goalLine(g api.WorkItem) string {
 	return strings.Join(parts, " · ")
 }
 
-// nowLine is "Now" and the counts of the goal's tasks: done, in progress, blocked and awaiting the person; empty
-// when no count is above zero.
-func (p *Page) nowLine(tasks []api.WorkItem) string {
+// nowLines is "Now" and the counts of the goal's tasks: done, in progress, blocked and awaiting the person, on one
+// line, or one under the other when narrow; none when no count is above zero.
+func (p *Page) nowLines(tasks []api.WorkItem) []string {
 	t := p.theme
 	var done, active, blocked int
 	for _, x := range tasks {
@@ -95,10 +95,18 @@ func (p *Page) nowLine(tasks []api.WorkItem) string {
 	if n := needsyou.Tasks(p.work, p.id); n > 0 {
 		counts = append(counts, needsyou.Count(t, n))
 	}
-	if len(counts) == 0 {
-		return ""
+	now := t.Fg(theme.RoleTextMuted).Render("Now")
+	switch {
+	case len(counts) == 0:
+		return nil
+	case layout.Narrow(p.width):
+		out := []string{now}
+		for _, c := range counts {
+			out = append(out, "  "+c)
+		}
+		return out
 	}
-	return t.Fg(theme.RoleTextMuted).Render("Now") + "   " + strings.Join(counts, "   ")
+	return []string{now + "   " + strings.Join(counts, "   ")}
 }
 
 // header is the title with the state at the right, the goal line, the description and the Now counts.
@@ -114,13 +122,41 @@ func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
 	if p.agents != nil && p.agents.Starting(p.id) {
 		out = append(out, muted.Render(layout.Fit("Starting an agent…", p.width)))
 	}
-	if g.Description != "" {
-		out = append(out, "", ansi.Wrap(g.Description, p.width, ""))
+	if lines := p.description(g); len(lines) > 0 {
+		out = append(out, "")
+		out = append(out, lines...)
 	}
-	if now := p.nowLine(tasks); now != "" {
-		out = append(out, "", layout.Fit(now, p.width))
+	if now := p.nowLines(tasks); len(now) > 0 {
+		out = append(out, "")
+		for _, l := range now {
+			out = append(out, layout.Fit(l, p.width))
+		}
 	}
 	return out
+}
+
+// descriptionLines is how many lines of the description show until the person opens the rest.
+const descriptionLines = 4
+
+// description is the goal's description wrapped to the page: all of it, or while it is closed and longer than
+// descriptionLines the first lines with the last ending in an ellipsis.
+func (p *Page) description(g api.WorkItem) []string {
+	if g.Description == "" {
+		return nil
+	}
+	lines := strings.Split(ansi.Wrap(g.Description, p.width, ""), "\n")
+	if p.full || len(lines) <= descriptionLines {
+		return lines
+	}
+	lines = lines[:descriptionLines]
+	lines[descriptionLines-1] = ansi.Truncate(strings.TrimRight(lines[descriptionLines-1], " "), max(p.width-1, 1), "") + "…"
+	return lines
+}
+
+// clamped reports whether the description is longer than the lines it shows while closed.
+func (p *Page) clamped() bool {
+	g, _, ok := p.goal()
+	return ok && g.Description != "" && len(strings.Split(ansi.Wrap(g.Description, p.width, ""), "\n")) > descriptionLines
 }
 
 // criteria are the lines of the goal's acceptance, without a list marker.
