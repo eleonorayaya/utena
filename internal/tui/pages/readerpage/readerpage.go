@@ -49,12 +49,22 @@ type Page struct {
 	edit      *editor
 	unfolded  map[int]bool // the resolved threads shown in full, by number
 	editEnd   int          // the last row of the editor in the viewport
+	parent    string       // the goal of the item, when the page was opened from its task
 }
 
 // New is the page of the artifact with this name on the item; it reads a and c and draws with t.
 func New(item, name string, a *artifacts.Store, c *comments.Store, t *theme.Theme) *Page {
 	return &Page{diff: lineDiff, keys: defaultKeys(), art: a, cmts: c, theme: t, item: item, name: name, view: viewport.New()}
 }
+
+// WithParent gives the page the goal of its item, which u and g p open.
+func (p *Page) WithParent(goal string) *Page {
+	p.parent = goal
+	return p
+}
+
+// ParentID is the goal given by WithParent.
+func (p *Page) ParentID() string { return p.parent }
 
 func (p *Page) Title() string { return p.name }
 
@@ -68,6 +78,9 @@ func (p *Page) Keys() keymap.KeyMap {
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
 	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer, p.keys.Select, p.keys.Review}
+	if p.parent != "" {
+		k = append(k, p.keys.Goal)
+	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -105,6 +118,9 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			return p, cmd
 		}
 	case tea.KeyPressMsg:
+		if p.edit == nil && p.parent != "" && key.Matches(msg, p.keys.Goal) {
+			return p, common.OpenGoal(p.parent)
+		}
 		if p.lineMode {
 			return p.lineKey(msg)
 		}

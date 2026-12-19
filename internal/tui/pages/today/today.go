@@ -61,6 +61,9 @@ func (p *Page) Keys() keymap.KeyMap {
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
+	if p.ParentID() != "" {
+		k = append(k, p.keys.Goal)
+	}
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -118,8 +121,13 @@ func (p *Page) blocks() (needs []block, all []block) {
 		bs   []block
 	}{{"Needs you", needs}, {"In progress", progress}, {"Open goals", rest}} {
 		if len(s.bs) > 0 {
-			head := row.Section(t, s.name)
-			all = append(all, block{draw: func(bool) []string { return []string{head, ""} }})
+			head, gap := row.Section(t, s.name), len(all) > 0
+			all = append(all, block{draw: func(bool) []string {
+				if gap { // the rows above end in a blank line: with this one, two set the section apart
+					return []string{"", head, ""}
+				}
+				return []string{head, ""}
+			}})
 			all = append(all, s.bs...)
 		}
 	}
@@ -321,12 +329,25 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 				it := p.current(all, list)
 				return p, func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }
 			}
+		case key.Matches(msg, p.keys.Goal):
+			if g := p.current(all, list).Parent; g != "" {
+				return p, common.OpenGoal(g)
+			}
 		case key.Matches(msg, p.keys.Open):
 			it := p.current(all, list)
 			return p, func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }
 		}
 	}
 	return p, nil
+}
+
+// ParentID is the goal of the selected item when it is a task, else nothing.
+func (p *Page) ParentID() string {
+	_, all := p.blocks()
+	if list := ids(all); len(list) > 0 {
+		return p.current(all, list).Parent
+	}
+	return ""
 }
 
 func (p *Page) selectID(id string) {

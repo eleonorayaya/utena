@@ -81,10 +81,12 @@ func TestTheThreeSectionsListWhatNeedsMeTheGoalsInProgressAndTheRest(t *testing.
 		"▍ ◆ Build it   Review goal                                2h",
 		"    Done by a.b: PR 1",
 		"",
+		"",
 		"In progress",
 		"",
 		"  ◐ Running goal                                      1 of 2",
 		"    ws-x.impl on Second · 12m",
+		"",
 		"",
 		"Open goals",
 		"",
@@ -200,7 +202,7 @@ func TestAtPhoneWidthEveryRowFitsAndTheCountAndAgeStay(t *testing.T) {
 		assert.LessOrEqual(t, ansi.StringWidth(r), 46, r)
 	}
 	assert.True(t, strings.HasSuffix(rows[2], "2h"), rows[2])
-	assert.True(t, strings.HasSuffix(rows[7], "0 of 1"), rows[7])
+	assert.True(t, strings.HasSuffix(rows[8], "0 of 1"), rows[8])
 }
 
 func TestShiftNOpensTheNewGoalDialog(t *testing.T) {
@@ -274,7 +276,7 @@ func TestSpaceMarksATaskThatNeedsMeAndTheKeyBarActsOnTheMarked(t *testing.T) {
 	page, _ = page.Update(space)
 	assert.Contains(t, helps(page), "a approve 1", "space again unmarks")
 	page, _ = page.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	assert.Equal(t, []string{"j down", "k up", "enter open", "n next that needs you", "N new goal", "space select"}, helps(page))
+	assert.Equal(t, []string{"j down", "k up", "enter open", "n next that needs you", "N new goal", "space select", "u goal"}, helps(page))
 }
 
 func TestAMarkedRowHasABarInTheMarkRoleAndKeepsItsKindGlyph(t *testing.T) {
@@ -342,4 +344,42 @@ func TestAMarkIsDroppedWhenTheTaskNoLongerNeedsMe(t *testing.T) {
 	*s, _ = s.Update(l)
 	page, _ = page.Update(l)
 	assert.NotContains(t, helps(page), "esc clear")
+}
+
+func TestUOpensTheGoalOfASelectedTaskAndNotOfAGoal(t *testing.T) {
+	_, sent := text(t, storeWith(items()), tuitest.Key('u'))
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "goal", ID: "g1"}}, sent, "a task that needs me")
+	_, sent = text(t, storeWith(items()), tuitest.Key('j'), tuitest.Key('u'))
+	assert.Empty(t, sent, "an In progress row is a goal already")
+	_, sent = text(t, storeWith(items()), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('u'))
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "goal", ID: "g3"}}, sent, "a task under an open goal")
+}
+
+func TestUIsOnTheKeyBarOnlyForATask(t *testing.T) {
+	ps := projects.New(nil)
+	page := today.New(storeWith(items()), &agents.Store{}, &ps, tuitest.PlainTheme())
+	listed := func() []string {
+		var out []string
+		for _, b := range page.Keys().ShortHelp() {
+			out = append(out, b.Help().Key)
+		}
+		return out
+	}
+	assert.Contains(t, listed(), "u")
+	_, _ = page.Update(tuitest.Key('j'))
+	assert.NotContains(t, listed(), "u")
+}
+
+func TestEverySectionButTheFirstHasTwoBlankLinesAboveIt(t *testing.T) {
+	got, _ := text(t, storeWith(items()))
+	lines := strings.Split(got, "\n")
+	for i, l := range lines {
+		switch l {
+		case "Needs you":
+			assert.Zero(t, i, "no blank lines above the first")
+		case "In progress", "Open goals":
+			assert.Equal(t, []string{"", ""}, lines[i-2:i], l)
+			assert.NotEmpty(t, lines[i-3], l)
+		}
+	}
 }

@@ -43,12 +43,22 @@ type Page struct {
 	cur     int      // the cursor: an index in lines
 	side    int      // the side of the side-by-side rows the cursor is on: 0 old on the left, 1 new on the right
 	bracket rune     // "[" or "]" typed and waiting for its f or c, else 0
+	parent  string   // the goal of the item, when the page was opened from its task
 }
 
 // New is the page of the diff of the item with this ID; it reads d and draws with t.
 func New(id string, d *diff.Store, t *theme.Theme) *Page {
 	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New(), side: 1}
 }
+
+// WithParent gives the page the goal of its item, which u and g p open.
+func (p *Page) WithParent(goal string) *Page {
+	p.parent = goal
+	return p
+}
+
+// ParentID is the goal given by WithParent.
+func (p *Page) ParentID() string { return p.parent }
 
 func (p *Page) Title() string { return "Diff " + p.id }
 
@@ -59,6 +69,9 @@ func (p *Page) Keys() keymap.KeyMap {
 		k = append(k, p.keys.Left, p.keys.Right)
 	}
 	k = append(k, p.keys.Back)
+	if p.parent != "" {
+		k = append([]key.Binding{p.keys.Goal}, k...)
+	}
 	if p.diff.Of(p.id).Err != nil {
 		k = []key.Binding{p.keys.Retry, p.keys.Back}
 	}
@@ -103,6 +116,8 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			return p, func() tea.Msg { return common.PopMsg{} }
 		case key.Matches(msg, p.keys.Retry):
 			return p, p.fetch()
+		case key.Matches(msg, p.keys.Goal) && p.parent != "":
+			return p, common.OpenGoal(p.parent)
 		case key.Matches(msg, p.keys.Next):
 			p.move(1)
 			return p, nil

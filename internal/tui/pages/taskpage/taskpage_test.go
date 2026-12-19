@@ -306,3 +306,26 @@ func TestTheTitleIsTheGoalTitleThenTheTaskTitle(t *testing.T) {
 	orphan, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{{ID: "t9", Type: "task", Title: "Alone"}}}})
 	assert.Equal(t, "Alone", taskpage.New("t9", &orphan, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()).Title())
 }
+
+func TestUOpensTheGoalOfTheTask(t *testing.T) {
+	got, sent := text(t, "t2", tuitest.Key('u'))
+	assert.Contains(t, got, "Goal: First goal")
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "goal", ID: "g1"}}, sent)
+}
+
+func TestUIsOnTheKeyBarWhileTheTaskHasAGoal(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	page := func(id string) *taskpage.Page {
+		return taskpage.New(id, &s, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme())
+	}
+	listed := func(id string) []string {
+		var out []string
+		for _, b := range page(id).Keys().ShortHelp() {
+			out = append(out, b.Help().Key)
+		}
+		return out
+	}
+	assert.Contains(t, listed("t2"), "u")
+	assert.NotContains(t, listed("nope"), "u")
+	assert.Equal(t, "g1", page("t2").ParentID())
+}

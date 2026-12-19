@@ -6,7 +6,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 )
 
-type keys struct{ Back, Next, Prev, NextHunk, PrevHunk, Down, Up, Left, Right, Retry key.Binding }
+type keys struct{ Back, Next, Prev, NextHunk, PrevHunk, Down, Up, Left, Right, Retry, Goal key.Binding }
 
 func defaultKeys() keys {
 	return keys{
@@ -20,5 +20,6 @@ func defaultKeys() keys {
 		Left:     keymap.Bind("h", "old side", "h", "left"),
 		Right:    keymap.Bind("l", "new side", "l", "right"),
 		Retry:    keymap.Bind("r", "retry", "r"),
+		Goal:     keymap.Bind("u", "goal", "u"),
 	}
 }
