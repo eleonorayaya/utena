@@ -59,14 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The module and build caches live on the homelab runner volume, so setup-go's own cache is off
+      # The runner image has this Go version in its tool cache, so setup-go only selects it. The module and build caches
+      # live on the homelab runner volume, so setup-go's own cache is off. task and golangci-lint come from the image
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
-
-      # Same pin as the Dockerfile; change both together
-      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       - run: task lint
 
@@ -88,64 +86,66 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The module and build caches live on the homelab runner volume, so setup-go's own cache is off
+      # The runner image has this Go version in its tool cache, so setup-go only selects it. The module and build caches
+      # live on the homelab runner volume, so setup-go's own cache is off. task and golangci-lint come from the image
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
 
-      # Same pin as the Dockerfile; change both together
-      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
-
       - run: task test
 
-  # The race detector needs cgo and so a C compiler, which the homelab image lacks, so it runs on a GitHub-hosted
-  # runner, and only where a break must not land: the merge queue and main. On a pull request it is skipped
+  # The race detector needs cgo and so a C compiler, which the runner image has. It runs only where a break must not
+  # land: the merge queue and main. On a pull request it is skipped
   test-race:
     needs: guard
     if: github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
+    runs-on: homelab
     steps:
       - uses: actions/checkout@v5
 
+      # The runner image has this Go version in its tool cache, so setup-go only selects it. The module and build caches
+      # live on the homelab runner volume, so setup-go's own cache is off. task and golangci-lint come from the image
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            tools/go.sum
-
-      # Same pin as the Dockerfile; change both together
-      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+          cache: false
 
       - run: task test:race
 
+  # SQLite needs nothing outside the Go test binary, so it runs on the homelab. Postgres is started with docker (task
+  # postgres:up), and the runner image has no docker client and nothing here shows the scale set's docker daemon is
+  # reachable, so postgres stays on a GitHub-hosted runner until that is checked
   test-db:
     needs: guard
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        database: [sqlite, postgres]
+        include:
+          - { database: sqlite, runner: homelab }
+          - { database: postgres, runner: ubuntu-latest }
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: ${{ matrix.runner != 'homelab' }}
           cache-dependency-path: |
             go.sum
             tools/go.sum
 
-      # Same pin as the Dockerfile; change both together
-      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+      # The homelab image has task. Same pin as the Dockerfile; change both together
+      - if: matrix.runner != 'homelab'
+        run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       - run: task test:db${{ matrix.database == 'postgres' && ':postgres' || '' }}
 
   test-integration:
     needs: [guard, changes]
     if: needs.changes.outputs.integration == 'true'
-    runs-on: ubuntu-latest
+    runs-on: homelab
     strategy:
       fail-fast: false
       matrix:
@@ -153,47 +153,39 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The runner image has this Go version in its tool cache, so setup-go only selects it. The module and build caches
+      # live on the homelab runner volume, so setup-go's own cache is off. task and golangci-lint come from the image
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
 
-      # The race-instrumented build cache is saved on every run under a new key, so a run starts from the
-      # latest one and recompiles only what changed; setup-go's own cache is keyed on go.sum and is never refreshed
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-integration-${{ matrix.package }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            go-integration-${{ matrix.package }}-${{ hashFiles('go.sum') }}-
-            go-integration-${{ matrix.package }}-
-
-      # Same pin as the Dockerfile; change both together
-      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
-
       - run: task test:integration -- ${{ matrix.package }}
 
+  # As test-db: sqlite on the homelab, postgres (started with docker) on a GitHub-hosted runner
   server-check:
     needs: guard
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        database: [sqlite, postgres]
+        include:
+          - { database: sqlite, runner: homelab }
+          - { database: postgres, runner: ubuntu-latest }
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: ${{ matrix.runner != 'homelab' }}
           cache-dependency-path: |
             go.sum
             tools/go.sum
 
-      # Same pin as the Dockerfile; change both together
-      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+      # The homelab image has task. Same pin as the Dockerfile; change both together
+      - if: matrix.runner != 'homelab'
+        run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       - if: matrix.database == 'postgres'
         run: task postgres:up
