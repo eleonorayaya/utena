@@ -46,6 +46,21 @@ func TestTabOpensAndClosesThePaneAndTheColumnRecentres(t *testing.T) {
 	assert.Equal(t, closed, indent())
 }
 
+func TestHelpListsThePaneKeysWhileThePaneHasFocus(t *testing.T) {
+	m := withData(sized(New(Options{Root: root(&testPage{}), NoColor: true}), 120, 30))
+	send(m, "g")
+	send(m, "a")
+	send(m, "?")
+	body := all(m)
+	assert.Contains(t, body, "down")
+	assert.Contains(t, body, "back")
+	assert.NotContains(t, body, "approve", "the page's keys do not work while the pane has focus")
+	deliver(m, send(m, "esc"))
+	send(m, "esc")
+	send(m, "?")
+	assert.Contains(t, all(m), "approve", "help follows the page again once the pane lets go")
+}
+
 func TestThePaneDoesNotOpenWhereTheColumnWouldGoNarrow(t *testing.T) {
 	m := withData(sized(New(Options{Root: root(&testPage{}), NoColor: true}), 80, 20))
 	send(m, "tab")
