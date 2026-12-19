@@ -373,6 +373,53 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 	goal[r.slot[len(ents)]] = cell{glyph: th.Fg(theme.RoleDone).Render("◇"), fill: " ", styled: true}
 	rows = append(rows, row{cells: goal, text: th.Bold(theme.RoleTextStrong).Render("Goal done")})
 
+	return strings.Join(render(th, rows, r, w), "\n")
+}
+
+// Compact is the rail with one line per task, its mark and title, and the Goal done node. The task with the sel ID
+// has the bar and a bold title; a line is only drawn between two tasks where a branch forks or joins.
+func Compact(th *theme.Theme, tasks []api.WorkItem, sel string, w int) string {
+	if len(tasks) == 0 {
+		return ""
+	}
+	ents := make([]entry, len(tasks))
+	for i := range tasks {
+		ents[i] = entry{first: i, last: i}
+	}
+	r := newRail(tasks, ents, max(w/8, 3))
+	var rows []row
+	for i, t := range tasks {
+		isSel := t.ID == sel
+		title := th.Fg(theme.RoleText)
+		switch {
+		case isSel:
+			title = th.Bold(theme.RoleTextStrong)
+		case t.Status == closed || len(Waiting(tasks, t)) > 0:
+			title = th.Fg(theme.RoleTextMuted)
+		}
+		c := row{cells: slices.Clone(r.during[i]), bar: isSel, text: title.Render(t.Title)}
+		c.cells[r.slot[i]] = cell{glyph: mark(th, t, isSel), fill: " ", styled: true}
+		rows = append(rows, c)
+		for _, cells := range r.after[i] {
+			if bends(cells) {
+				rows = append(rows, row{cells: cells})
+			}
+		}
+	}
+	n := len(tasks)
+	goal := slices.Clone(r.during[n])
+	goal[r.slot[n]] = cell{glyph: th.Fg(theme.RoleDone).Render("◇"), fill: " ", styled: true}
+	rows = append(rows, row{cells: goal, text: th.Bold(theme.RoleTextStrong).Render("Goal done")})
+	return strings.Join(render(th, rows, r, w), "\n")
+}
+
+// bends reports whether a rail row has more than lanes running straight down: a fork, a join or a lane moving over.
+func bends(cells []cell) bool {
+	return slices.ContainsFunc(cells, func(c cell) bool { return (c.glyph != "│" && c.glyph != " ") || c.fill != " " })
+}
+
+// render draws the rows: the bar, the rail cells, then the text, with its right part at the right edge.
+func render(th *theme.Theme, rows []row, r *rail, w int) []string {
 	faint := th.Fg(theme.RoleTextFaint)
 	cw := max(w-4-2*r.width, 0)
 	lines := make([]string, len(rows))
@@ -394,5 +441,5 @@ func Draw(th *theme.Theme, tasks []api.WorkItem, sel string, w int, needs func(i
 		}
 		lines[i] = strings.TrimRight(layout.Fit(b.String(), w), " ")
 	}
-	return strings.Join(lines, "\n")
+	return lines
 }

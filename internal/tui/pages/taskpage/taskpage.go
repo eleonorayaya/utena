@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
+	"github.com/eleonorayaya/utena/internal/tui/components/graph"
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
@@ -39,6 +40,7 @@ type Page struct {
 	theme        *theme.Theme
 	id           string
 	width        int
+	height       int
 	sel          int          // the selected attachment
 	form         *form.Model  // the send-back reason, while it is open
 	scroll       scroll.Model // the whole page, so the frame never cuts it
@@ -85,6 +87,12 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.hasDiff() {
 		k = append([]key.Binding{p.keys.Diff}, k...)
 	}
+	if p.next(true) != "" {
+		k = append([]key.Binding{p.keys.Blocker}, k...)
+	}
+	if p.next(false) != "" {
+		k = append([]key.Binding{p.keys.Unblocks}, k...)
+	}
 	if p.rows() > 0 {
 		k = append([]key.Binding{p.keys.Open, p.keys.Down, p.keys.Up}, k...)
 	}
@@ -107,7 +115,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 func (p *Page) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		p.width = msg.Width
+		p.width, p.height = msg.Width, msg.Height
 		p.scroll.Update(msg)
 		if p.form != nil {
 			return p.form.Update(msg)
@@ -141,6 +149,10 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 		switch {
 		case key.Matches(msg, p.keys.Back):
 			return func() tea.Msg { return common.PopMsg{} }
+		case key.Matches(msg, p.keys.Blocker), key.Matches(msg, p.keys.Unblocks):
+			if id := p.next(key.Matches(msg, p.keys.Blocker)); id != "" {
+				return p.moveTo(id)
+			}
 		case key.Matches(msg, p.keys.Down):
 			p.sel = min(p.sel+1, max(p.rows()-1, 0))
 		case key.Matches(msg, p.keys.Up):
@@ -183,6 +195,49 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// tasks are the tasks of the task's goal, blockers first; none when the task has no goal.
+func (p *Page) tasks() []api.WorkItem {
+	var parent string
+	for _, it := range p.work.Items() {
+		if it.ID == p.id {
+			parent = it.Parent
+		}
+	}
+	if parent == "" {
+		return nil
+	}
+	var out []api.WorkItem
+	for _, it := range p.work.Items() {
+		if it.Parent == parent {
+			out = append(out, it)
+		}
+	}
+	return graph.Order(out)
+}
+
+// next is the first task in the goal that this one is blocked by, or, when blocker is false, the first it unblocks;
+// empty when there is none.
+func (p *Page) next(blocker bool) string {
+	tasks := p.tasks()
+	i := slices.IndexFunc(tasks, func(t api.WorkItem) bool { return t.ID == p.id })
+	if i < 0 {
+		return ""
+	}
+	for _, t := range tasks {
+		if t.ID != p.id && (blocker && slices.Contains(tasks[i].After, t.ID) || !blocker && slices.Contains(t.After, p.id)) {
+			return t.ID
+		}
+	}
+	return ""
+}
+
+// moveTo shows another task of the goal in this page, from its top, and asks for its attachments.
+func (p *Page) moveTo(id string) tea.Cmd {
+	p.id, p.sel, p.form, p.scroll = id, 0, nil, scroll.New()
+	p.scroll.Update(tea.WindowSizeMsg{Width: p.width, Height: p.height})
+	return p.Init()
 }
 
 // openDiff shows the diff in the side panel, or as a full page on a narrow terminal.
@@ -277,7 +332,11 @@ func (p *Page) body() string {
 		out = append(out, p.approval(task), "")
 	}
 	if goal.ID != "" {
-		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), "")
+		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)), graph.Compact(t, p.tasks(), p.id, p.width))
+		if l := p.neighbours(task); l != "" {
+			out = append(out, l)
+		}
+		out = append(out, "")
 	}
 	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, p.width)), muted.Render(layout.Fit(task.Status, p.width)))
 	if p.form != nil {
@@ -336,6 +395,30 @@ func (p *Page) body() string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// neighbours is the line "blocked by TITLE  unblocks TITLE": the open tasks this one waits on and the tasks that wait on
+// it, as the goal page's cards show them; empty when it has neither.
+func (p *Page) neighbours(task api.WorkItem) string {
+	tasks := p.tasks()
+	var blocked, unblocks []string
+	for _, x := range tasks {
+		switch {
+		case slices.Contains(graph.Waiting(tasks, task), x.ID):
+			blocked = append(blocked, x.Title)
+		case x.ID != task.ID && slices.Contains(x.After, task.ID):
+			unblocks = append(unblocks, x.Title)
+		}
+	}
+	muted, normal := p.theme.Fg(theme.RoleTextMuted), p.theme.Fg(theme.RoleText)
+	var parts []string
+	if len(blocked) > 0 {
+		parts = append(parts, muted.Render("blocked by ")+normal.Render(strings.Join(blocked, ", ")))
+	}
+	if len(unblocks) > 0 {
+		parts = append(parts, muted.Render("unblocks ")+normal.Render(strings.Join(unblocks, ", ")))
+	}
+	return layout.Fit(strings.Join(parts, "  "), p.width)
 }
 
 // approval is the block a task awaiting the person leads with: what was done and where to see it, what to check
