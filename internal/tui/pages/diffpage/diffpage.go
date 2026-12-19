@@ -448,13 +448,11 @@ func (p *Page) top() []string {
 	if len(e.Repos) == 0 {
 		return out
 	}
-	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(title(p.id, e.Repos), p.total)))
-	for _, r := range e.Repos {
-		out = append(out, layout.Fit(repoLine(t, r), p.total))
-	}
+	out = append(out, summary(t, e.Repos, p.total))
 	if p.counts != "" {
 		out = append(out, muted.Render(layout.Fit(p.counts, p.total)))
 	}
+	out = append(out, "")
 	files := p.files()
 	if p.sel >= len(files) {
 		return out
@@ -467,33 +465,28 @@ func (p *Page) top() []string {
 	return append(out, layout.Spread(t.Bold(theme.RoleTextStrong).Render(f.Path)+" "+counts(t, f), of, p.total))
 }
 
-// title names the item and the newest diff of its repos, and when that was captured.
-func title(id string, repos []diff.Repo) string {
+// summary is the one row above the file header, on the raised background: the files and what changed in all repos at
+// the left, the newest diff's version and when it was captured at the right.
+func summary(t *theme.Theme, repos []diff.Repo, width int) string {
 	newest := repos[0]
+	var a, d, n int
 	for _, r := range repos {
 		if r.Version > newest.Version || (r.Version == newest.Version && r.At.After(newest.At)) {
 			newest = r
 		}
+		n += len(r.Files)
+		for _, f := range r.Files {
+			fa, fd := f.Counts()
+			a, d = a+fa, d+fd
+		}
 	}
-	return fmt.Sprintf("Diff %s · diff v%d · captured %s", id, newest.Version, newest.At.Local().Format("2006-01-02 15:04"))
-}
-
-// repoLine is a repo's row of the summary: its name, what it is compared against, what changed and in how many files.
-func repoLine(t *theme.Theme, r diff.Repo) string {
-	s := r.Name
-	if r.Base != "" || r.Head != "" {
-		s += ": " + r.Base + " → " + r.Head
+	left := fmt.Sprintf("%d files ", n) + t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("−"+strconv.Itoa(d))
+	right := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("diff v%d · %s", newest.Version, newest.At.Local().Format("15:04")))
+	row := layout.Spread(left, right, width)
+	if t.Plain() {
+		return row
 	}
-	if len(r.Files) == 0 {
-		return s + "  " + t.Fg(theme.RoleTextMuted).Render("No changes.")
-	}
-	var a, d int
-	for _, f := range r.Files {
-		fa, fd := f.Counts()
-		a, d = a+fa, d+fd
-	}
-	return s + "  " + t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("-"+strconv.Itoa(d)) +
-		t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("  %d files", len(r.Files)))
+	return lipgloss.NewStyle().Background(t.Color(theme.RoleBgRaised)).Width(width).Render(row)
 }
 
 func counts(t *theme.Theme, f diff.File) string {
