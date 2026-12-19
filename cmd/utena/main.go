@@ -155,7 +155,7 @@ func callerPrincipal(env environment, user string) (string, error) {
 	return "", nil
 }
 
-// rexBinary is the rex is the rex utena runs: UTENA_REX when set (a launch script sets it to
+// rexBinary is the rex utena runs: UTENA_REX when set (a launch script sets it to
 // the real rex for an agent whose PATH has a refusing stub), else rex from PATH.
 func rexBinary(lookup func(string) (string, bool)) string {
 	if path, ok := lookup("UTENA_REX"); ok && path != "" {

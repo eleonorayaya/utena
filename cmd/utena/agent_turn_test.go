@@ -275,3 +275,30 @@ func TestAgentSend_AStuckPollRefreshesTheLease(t *testing.T) {
 	}
 	equal(t, "end demo|a1|t0|", calls[len(calls)-1])
 }
+
+func TestAgentNewAndSend_AHalfSetIdentityFailsBeforeAnyRexCall(t *testing.T) {
+	t.Parallel()
+
+	for _, set := range []string{envWorkspace, envAgent} {
+		for _, args := range [][]string{{"new", "demo.agent1", "go"}, {"send", "demo.a1", "go"}} {
+			env := testEnv()
+			env.lookup = func(name string) (string, bool) {
+				if name == set {
+					return "demo", true
+				}
+				return "", false
+			}
+			runner := agentWorld("idle", "", "").runner()
+			ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
+			var stdout, stderr bytes.Buffer
+			client := rex.NewClient(runner)
+			svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
+			code := runWithStuck(ctx, append([]string{"agent"}, args...), &stdout, &stderr, svc, env)
+			cancel()
+
+			if code == 0 || !strings.Contains(stderr.String(), "go together") || len(runner.Calls()) != 0 {
+				t.Errorf("agent %s with only %s: exit %d, stderr %q, calls %q", args[0], set, code, stderr.String(), runner.Calls())
+			}
+		}
+	}
+}
