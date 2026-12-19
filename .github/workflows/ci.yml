@@ -16,9 +16,9 @@ permissions:
   contents: read
 
 jobs:
-  # In the merge queue, a failed work job cancels the run (.github/actions/cancel-run) so backend-ok fails at once and
-  # the entry is ejected without waiting for the other jobs. Pull requests keep running to show every failure.
-  # Required checks: lint, test, backend-ok (and server-ok from server.yml). plugin-version is not required.
+  # Each branch is one matrix job with fail-fast, so a failing leg cancels its siblings, on pull requests too. In the
+  # merge queue a failed leg also cancels the whole run (.github/actions/cancel-run), so backend-ok fails at once and the
+  # entry is ejected. Required checks: lint, test, backend-ok (and server-ok from server.yml). plugin-version is not.
   # What changed decides what runs (.github/ci/plan.sh, also used by server.yml): scope tui (only internal/tui/) skips
   # the backend jobs (db and integration), image and plugins say whether those checks run. If the plan can't be computed it says run all
   plan:
@@ -41,78 +41,56 @@ jobs:
           MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: sh .github/ci/plan.sh >>"$GITHUB_OUTPUT"
 
-  lint:
+  # The basic branch: lint and test always run, need no plan, and are required by name. One matrix job, so one failing leg
+  # cancels the other (fail-fast). The checks are named lint and test. The race detector needs cgo and so a C compiler,
+  # which the runner image has. It runs where a break must not land: the merge queue
+  basic:
+    name: ${{ matrix.task }}
     runs-on: homelab
     permissions:
       contents: read
       actions: write
+    strategy:
+      fail-fast: true
+      matrix:
+        task: [lint, test]
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-go-task
-      - run: task lint
+      - run: task ${{ matrix.task == 'test' && github.event_name == 'merge_group' && 'test:race' || matrix.task }}
       - if: failure() && github.event_name == 'merge_group'
         uses: ./.github/actions/cancel-run
         with:
           token: ${{ github.token }}
 
-  # lint and test are the basic branch: they always run, need no plan, and are required by name. The race detector needs
-  # cgo and so a C compiler, which the runner image has. It runs where a break must not land: the merge queue
-  test:
-    runs-on: homelab
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup-go-task
-      - run: task ${{ github.event_name == 'merge_group' && 'test:race' || 'test' }}
-      - if: failure() && github.event_name == 'merge_group'
-        uses: ./.github/actions/cancel-run
-        with:
-          token: ${{ github.token }}
-
-  # SQLite needs nothing outside the Go test binary, so it runs on the homelab. Postgres is started with docker (task
-  # postgres:up), and the runner image has no docker client and nothing shows the scale set's docker daemon is
-  # reachable, so postgres stays on a GitHub-hosted runner until that is checked
-  db:
+  # The backend branch, when the plan scope is all: one matrix job, so one failing leg cancels the others. SQLite needs
+  # nothing outside the Go test binary, so it runs on the homelab. Postgres is started with docker (task postgres:up),
+  # and the runner image has no docker client and nothing shows the scale set's docker daemon is reachable, so postgres
+  # stays on a GitHub-hosted runner until that is checked. The checks are named db-sqlite, db-postgres, integration-cmd,
+  # integration-e2e and integration-sidecare2e; backend-ok is the required one
+  backend:
     needs: plan
     if: needs.plan.outputs.scope == 'all'
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       actions: write
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
-          - { database: sqlite, runner: homelab }
-          - { database: postgres, runner: ubuntu-latest }
+          - { name: db-sqlite, runner: homelab, task: 'ci:db:sqlite' }
+          - { name: db-postgres, runner: ubuntu-latest, task: 'ci:db:postgres' }
+          - { name: integration-cmd, runner: homelab, task: 'test:integration -- ./cmd/utena' }
+          - { name: integration-e2e, runner: homelab, task: 'test:integration -- ./internal/e2e' }
+          - { name: integration-sidecare2e, runner: homelab, task: 'test:integration -- ./internal/sidecare2e' }
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-go-task
         with:
           hosted: ${{ matrix.runner != 'homelab' }}
-      - run: task ci:db:${{ matrix.database }}
-      - if: failure() && github.event_name == 'merge_group'
-        uses: ./.github/actions/cancel-run
-        with:
-          token: ${{ github.token }}
-
-  integration:
-    needs: plan
-    if: needs.plan.outputs.scope == 'all'
-    runs-on: homelab
-    permissions:
-      contents: read
-      actions: write
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [./cmd/utena, ./internal/e2e, ./internal/sidecare2e]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup-go-task
-      - run: task test:integration -- ${{ matrix.package }}
+      - run: task ${{ matrix.task }}
       - if: failure() && github.event_name == 'merge_group'
         uses: ./.github/actions/cancel-run
         with:
@@ -144,7 +122,7 @@ jobs:
   # too. image, server-check and publish-image are not in it
   backend-ok:
     if: always()
-    needs: [plan, db, integration]
+    needs: [plan, backend]
     runs-on: ubuntu-latest
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
