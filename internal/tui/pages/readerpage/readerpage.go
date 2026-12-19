@@ -12,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/glamour/v2"
+	"charm.land/glamour/v2/styles"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/api"
@@ -57,6 +58,10 @@ type Page struct {
 	chosen    bool         // the person pressed v or esc on this version: its mode is theirs
 	decided   bool         // the comments of this version have arrived and set its mode
 	toLines   bool         // open threads arrived and the body has not, so line mode waits for it
+	cache     struct {     // the units of the version on the page, for the width and style they were drawn in
+		key   unitKey
+		units []unit
+	}
 }
 
 // New is the page of the artifact with this name on the item; it reads a and c and draws with t.
@@ -186,8 +191,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		}
 		switch {
 		case key.Matches(msg, p.keys.Select):
-			if _, ok := p.source(); ok {
-				p.lineMode, p.cur, p.anchor, p.chosen = true, 1, 0, true
+			if src, ok := p.source(); ok {
+				p.anchor, p.chosen = 0, true
+				p.cur = p.firstOnScreen(src)
+				p.lineMode = true
 				p.fill()
 			}
 			return p, nil
@@ -223,6 +230,7 @@ func (p *Page) step(d int) tea.Cmd {
 // show makes version n the one on the page and reads it.
 func (p *Page) show(n int) tea.Cmd {
 	p.version, p.cur, p.anchor = n, 1, 0
+	p.view.GotoTop()
 	p.chosen, p.decided, p.toLines = false, false, false
 	read := func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
 	list := func() tea.Msg { return comments.ListMsg{Ref: p.ref()} }
@@ -257,9 +265,13 @@ func (p *Page) autoLines() {
 func (p *Page) fill() {
 	p.resize()
 	p.mark()
-	if src, ok := p.source(); ok && p.lineMode {
+	if src, ok := p.source(); ok {
+		y := p.view.YOffset()
 		p.view.SetContent(p.linesView(src))
-		p.reveal()
+		p.view.SetYOffset(y)
+		if p.lineMode {
+			p.reveal()
+		}
 		return
 	}
 	p.view.SetContent(p.text())
@@ -282,7 +294,7 @@ func (p *Page) text() string {
 	case !utf8.Valid(e.Data):
 		return fmt.Sprintf("Not text (%d bytes).", len(e.Data))
 	case p.markdown():
-		return p.render(string(e.Data))
+		return p.render(string(e.Data), p.width)
 	}
 	return ansi.Wrap(string(e.Data), p.width, "")
 }
@@ -306,19 +318,16 @@ type renderKey struct {
 }
 
 // renderer is glamour's renderer for the page's width and the theme's mode, built again only when either changes.
-func (p *Page) renderer() (*glamour.TermRenderer, error) {
-	k := renderKey{width: p.width, style: "light"}
-	switch {
-	case p.theme.Plain():
-		k.style = "notty"
-	case p.theme.Dark():
-		k.style = "dark"
-	}
+func (p *Page) renderer(width int) (*glamour.TermRenderer, error) {
+	k := renderKey{width: width, style: p.styleName()}
 	if p.rend == nil || p.rendFor != k {
-		style := glamour.WithStandardStyle(k.style)
+		cfg := styles.NoTTYStyleConfig
 		if k.style != "notty" {
-			style = glamour.WithStyles(styleConfig(p.theme))
+			cfg = styleConfig(p.theme)
 		}
+		none := uint(0)
+		cfg.Document.Margin = &none // the gutter is the margin
+		style := glamour.WithStyles(cfg)
 		r, err := glamour.NewTermRenderer(style, glamour.WithChromaFormatter("terminal16m"), glamour.WithWordWrap(k.width))
 		if err != nil {
 			return nil, err
@@ -328,15 +337,26 @@ func (p *Page) renderer() (*glamour.TermRenderer, error) {
 	return p.rend, nil
 }
 
-// render draws markdown in the theme's roles; images and HTML stay off.
-func (p *Page) render(md string) string {
-	r, err := p.renderer()
+// styleName is the glamour style of the theme's mode.
+func (p *Page) styleName() string {
+	switch {
+	case p.theme.Plain():
+		return "notty"
+	case p.theme.Dark():
+		return "dark"
+	}
+	return "light"
+}
+
+// render draws markdown width cells wide in the theme's roles; images and HTML stay off.
+func (p *Page) render(md string, width int) string {
+	r, err := p.renderer(width)
 	if err != nil {
-		return ansi.Wrap(md, p.width, "")
+		return ansi.Wrap(md, width, "")
 	}
 	out, err := r.Render(plainUnknown(md))
 	if err != nil {
-		return ansi.Wrap(md, p.width, "")
+		return ansi.Wrap(md, width, "")
 	}
 	return strings.Trim(out, "\n")
 }
