@@ -15,7 +15,7 @@ import (
 const (
 	// registerScript writes the parent ($3, when not empty) and takes or refreshes the lease ($4, when not empty).
 	registerScript = `d="$HOME/utena/workspaces/$1/.utena/turn/$2" && mkdir -p "$d" || exit 1
-if [ -n "$3" ]; then printf '%s\n' "$3" > "$d/parent.$" && mv "$d/parent.$" "$d/parent" && rm -f "$d/from" || exit 1; fi
+if [ -n "$3" ]; then printf '%s\n' "$3" > "$d/parent.$$" && mv "$d/parent.$$" "$d/parent" && rm -f "$d/from" || exit 1; fi
 if [ -n "$4" ]; then : > "$d/lease.$4" || exit 1; fi`
 	// endScript marks the turn done when $4 is "done", then removes the lease $3: in that order, so a
 	// watcher that finds no lease finds the mark too.

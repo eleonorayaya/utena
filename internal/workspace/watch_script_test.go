@@ -100,6 +100,18 @@ func TestFromScript_IsTakenByTheClaimOnce(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(turnDir(home), "from.taken"), "the next turn has no from")
 }
 
+func TestForgetScript_ClearsTheTurnFilesSoAReusedNameStartsFresh(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	runTurnScript(t, home, workspace.CountScript, "demo", "a1")
+	assert.Equal(t, 0, exitOf(t, home, workspace.ClaimScript, "demo", "a1", "1"))
+
+	runTurnScript(t, home, workspace.ForgetScript, "demo", "a1")
+	runTurnScript(t, home, workspace.CountScript, "demo", "a1")
+
+	assert.Equal(t, 0, exitOf(t, home, workspace.ClaimScript, "demo", "a1", "1"), "the old done.1 is gone")
+}
+
 func TestRegisterScript_ANewSendClearsFrom(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
