@@ -14,6 +14,7 @@ const (
 	ClaimScript    = claimScript
 	CountScript    = countScript
 	FromScript     = fromScript
+	ForgetScript   = deleteOpenCodeScript
 )
 
 func FixedSuffix(suffix string) func() string {
