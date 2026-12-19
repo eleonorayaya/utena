@@ -388,3 +388,10 @@ func keys(f *form.Model) string {
 	}
 	return strings.Join(out, " | ")
 }
+
+func TestNarrowBInAFormOfSeveralFieldsIsALetter(t *testing.T) {
+	f := sized(form.New("t1", text("title", field.Options{}), text("description", field.Options{})), 46)
+	assert.NotContains(t, keys(f), "b cancel")
+	assert.Nil(t, send(f, append(typed("x"), tab(), tuitest.Key('b'))...))
+	assert.Equal(t, form.Submitted{Tag: "t1", Values: map[string]string{"title": "x", "description": "b"}}, send(f, enter()))
+}
