@@ -99,12 +99,17 @@ func (p *Page) Keys() keymap.KeyMap {
 		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 	}
 	k := append([]key.Binding{p.keys.Down, p.keys.Up, p.keys.Next, p.keys.Prev, p.keys.NextHunk, p.keys.PrevHunk}, pg...)
-	if p.sbs() {
+	n := p.drafts()
+	if p.sbs() && n == 0 {
 		k = append(k, p.keys.Left, p.keys.Right)
 	}
 	k = append(k, p.keys.Tree, p.keys.Back)
 	if p.cmts != nil {
-		k = append([]key.Binding{p.keys.Comment, p.keys.Mark}, k...)
+		head := []key.Binding{p.keys.Comment, p.keys.Mark}
+		if n > 0 {
+			head = append(head, keymap.Bind("R", fmt.Sprintf("send review (%d)", n), "R"))
+		}
+		k = append(head, k...)
 	}
 	if p.edit != nil {
 		k = p.edit.m.Keys()
