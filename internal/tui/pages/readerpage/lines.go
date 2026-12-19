@@ -56,6 +56,17 @@ func (p *Page) resolved() (done, all int) {
 	return done, all
 }
 
+// drafts counts the threads of the version that the person has not sent.
+func (p *Page) drafts() int {
+	n := 0
+	for _, c := range p.threads() {
+		if !c.Sent {
+			n++
+		}
+	}
+	return n
+}
+
 // open counts the threads of the version that are not resolved; an unsent draft is one.
 func (p *Page) open() int {
 	n := 0
@@ -213,7 +224,7 @@ func (p *Page) draftAtCursor(n int) (api.Comment, bool) {
 // them when it is not; threads with no lines in this version come last.
 func (p *Page) linesView(src []string) string {
 	t := p.theme
-	wide := p.width >= wideWidth
+	wide := p.width >= wideWidth && p.anyBeside(len(src))
 	numW := len(strconv.Itoa(len(src)))
 	leftW, rightW := p.width, p.width-numW-3
 	if wide {
@@ -302,6 +313,15 @@ func (p *Page) linesView(src []string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// anyBeside reports whether a thread has lines among the n of the version on the page: only then does the right
+// part of a wide page hold anything, and without one the source takes the whole column.
+func (p *Page) anyBeside(n int) bool {
+	return slices.ContainsFunc(p.threads(), func(c api.Comment) bool {
+		from, to, ok := p.place(c)
+		return ok && from >= 1 && to <= n && !p.editing(c)
+	})
 }
 
 // editing reports whether the editor takes the place of the thread c: it holds a change to the draft c.

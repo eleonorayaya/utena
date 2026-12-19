@@ -90,7 +90,7 @@ func openIn(t *testing.T, th *theme.Theme, width, height int, name string, versi
 }
 
 func openWith(t *testing.T, width int, threads []api.Comment, name string, versions ...tuitest.Version) (*reader, *tuitest.FakeArtifacts, *tuitest.FakeComments) {
-	return build(t, tuitest.PlainTheme(), width, 8, threads, name, versions...)
+	return build(t, tuitest.PlainTheme(), width, 10, threads, name, versions...)
 }
 
 func build(t *testing.T, th *theme.Theme, width, height int, threads []api.Comment, name string, versions ...tuitest.Version) (*reader, *tuitest.FakeArtifacts, *tuitest.FakeComments) {
