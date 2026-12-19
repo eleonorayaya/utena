@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/pane"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -62,11 +63,15 @@ func withoutEsc(bs []key.Binding) []key.Binding {
 
 func (m *Model) globalKeys() GlobalKeys {
 	keys := m.keys
-	if m.panelOpen() {
+	if m.panelOpen() || m.paneTooNarrow() {
 		keys.Pane.SetEnabled(false)
 	}
+	keys.NoPane = m.paneTooNarrow()
 	return keys
 }
+
+// paneTooNarrow is true where the pane cannot show, so tab and g a / g s do nothing and are not listed.
+func (m *Model) paneTooNarrow() bool { return m.width < pane.Width+layout.NarrowWidth }
 
 func (m *Model) panelOpen() bool { return m.panel != nil }
 
