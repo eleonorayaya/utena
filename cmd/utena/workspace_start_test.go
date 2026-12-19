@@ -44,7 +44,7 @@ func (f startFake) runner() *rex.FakeRunner {
 				if f.check != nil {
 					return f.check()
 				}
-				return nil, nil
+				return []byte(`{"window_id":"window:w","block_ids":["block:w"],"revision":2}`), nil
 			case "cp":
 				return nil, nil
 			case "kill":
@@ -85,6 +85,7 @@ func TestWorkspaceStart_RunsListNewCheckAndPrintsWS(t *testing.T) {
 			append(slices.Clone(pre), "ls", "--json"),
 			append(slices.Clone(pre), "run", "-s", "session:new", "--wait", "--focus=false", "--", "sh", "-c", wantCheckScript, "sh", "demo"),
 			append(slices.Clone(pre), "run", "-s", "session:new", "--wait", "--focus=false", "--", "sh", "-c", workspace.SettingsScript, "sh", workspace.MergeProgram, "demo", workspace.SettingsFixed()),
+			append(slices.Clone(pre), "run", "-s", "session:new", "--label", workspace.WatchLabel, "--focus=false", "--json", "--", "sh", "-c", workspace.WatchLoop, "sh", "demo"),
 		}
 		equal(t, want, runner.Calls(), server)
 	}
@@ -107,7 +108,7 @@ func TestWorkspaceStart_EntryWithoutLabelDoesNotMatch(t *testing.T) {
 
 	runner := startFake{list: reply(`{"sessions":[{"session_id":"s1"},{"session_id":"s2","label":null}]}`)}.runner()
 	code, stdout, _ := runWorkspaceCLI(t, runner, "start", "demo")
-	if code != 0 || stdout != "demo\n" || len(runner.Calls()) != 5 {
+	if code != 0 || stdout != "demo\n" || len(runner.Calls()) != 6 {
 		t.Fatalf("exit %d, stdout %q, calls %q", code, stdout, runner.Calls())
 	}
 }
@@ -129,7 +130,7 @@ func TestWorkspaceStart_OtherLabelsDoNotCount(t *testing.T) {
 	runner := startFake{list: reply(`{"sessions":[{"session_id":"s1","label":"demo-2"},{"session_id":"s2","label":"xdemo"},{"session_id":"s3","label":"Demo"}]}`)}.runner()
 	code, _, _ := runWorkspaceCLI(t, runner, "start", "demo")
 	equal(t, 0, code)
-	equal(t, 5, len(runner.Calls()))
+	equal(t, 6, len(runner.Calls()))
 }
 
 func TestWorkspaceStart_MissingWorkspaceKillsSession(t *testing.T) {
