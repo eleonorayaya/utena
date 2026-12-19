@@ -2,6 +2,7 @@ package taskpage_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/config"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
@@ -89,17 +91,17 @@ func textAt(t *testing.T, width int, id string, msgs ...tea.Msg) (string, []tea.
 
 func TestAPlainTaskIsGoalTitleStateThenItsSectionsInOrder(t *testing.T) {
 	got, _ := text(t, "t2")
-	assert.Equal(t, "Goal: First goal\n\nTest it  t2\nopen\n\nDescription\nRun the tests.\n\nAcceptance\nThey pass.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Test it", "t2", "Open")+"\n\nDescription\nRun the tests.\n\nAcceptance criteria\nThey pass.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
 }
 
-func TestATaskAwaitingMeLeadsWithTheApprovalBlockThenTheGoalTitleAndState(t *testing.T) {
+func TestATaskAwaitingMeShowsTheGoalTitleAndStateThenTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.Equal(t, "◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n\nGoal: First goal\n\nReview it  t4\nin_review", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "t4", "Needs you")+"\n\n◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheSendBackFormReplacesTheKeysAndSitsBetweenTheTitleAndTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4", tuitest.Key('s'))
-	assert.Equal(t, "Goal: First goal\n\nReview it  t4\nin_review\n\nSend back t4: reason  INSERT\n▎\n\n◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Review it", "t4", "Needs you")+"\n\nSend back t4: reason  INSERT\n▎\n\n◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
@@ -120,12 +122,12 @@ func TestPageKeysScrollSoTheLastLineIsReachableAndNothingIsCut(t *testing.T) {
 			got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), "t5", &sent), size[0], size[1], append([]tea.Msg{tea.WindowSizeMsg{Width: size[0], Height: size[1]}}, msgs...)...).(*tuitest.Host)
 			require.True(t, ok)
 			lines := strings.Split(strings.TrimRight(ansi.Strip(got.Frame()), "\n "), "\n")
-			assert.Equal(t, "in_review", strings.TrimSpace(lines[len(lines)-1]), size)
+			assert.True(t, strings.HasSuffix(strings.TrimSpace(lines[len(lines)-1]), "s  Send back"), "%v: %q", size, lines[len(lines)-1])
 			assert.LessOrEqual(t, len(lines), size[1], size)
 		}
 	}
 	top, _ := text(t, "t5", tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp}, tea.KeyPressMsg{Code: tea.KeyPgUp})
-	assert.True(t, strings.HasPrefix(top, "◆ Waiting for your approval"), top)
+	assert.True(t, strings.HasPrefix(top, "Goal: First goal"), top)
 }
 
 func barOf(km keymap.KeyMap) string {
@@ -190,7 +192,7 @@ func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
 
 func TestTheCompletionNoteShowsOnceWithItsLinkAndTheRestIsActivitySetApart(t *testing.T) {
 	got, _ := text(t, "t7")
-	assert.Equal(t, "Goal: First goal\n\nShipped  t7\nclosed\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Shipped", "t7", "Done")+"\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", flat(tuitest.Trimmed(got)))
 	assert.Equal(t, 1, strings.Count(got, "Done by ws.impl: PR 9"))
 }
 
@@ -206,7 +208,7 @@ func TestTheTaskIDShowsBesideTheTitleAndInTheApprovalBlockAtEveryWidth(t *testin
 		got, ok := tuitest.Run(t, h, w, 60, tea.WindowSizeMsg{Width: w, Height: 60}).(*tuitest.Host)
 		require.True(t, ok)
 		s := ansi.Strip(got.Frame())
-		assert.Regexp(t, "(?m)^Review it  t4 *$", s, w)
+		assert.Regexp(t, "(?m)^Review it  t4 +Needs you$", s, w)
 		assert.Regexp(t, "(?m)^◆ Waiting for your approval  t4 *$", s, w)
 	}
 }
@@ -218,22 +220,23 @@ func TestALongIDIsNotCutInTheApprovalHeading(t *testing.T) {
 	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
 	for _, w := range []int{40, 30} {
 		var page common.Page = taskpage.New("ut-v8xs.100", &s, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme())
-		page.Update(tea.WindowSizeMsg{Width: w, Height: 40})
-		head := strings.Split(ansi.Strip(page.View()), "\n")[0]
+		page.Update(tea.WindowSizeMsg{Width: w, Height: 100})
+		lines := strings.Split(ansi.Strip(page.View()), "\n")
+		head := lines[slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "◆") })]
 		assert.Contains(t, head, "  ut-v8xs.100", w)
 		assert.LessOrEqual(t, ansi.StringWidth(head), w, w)
 	}
 }
 
-func TestATaskAwaitingMeLeadsWithTheApprovalBlock(t *testing.T) {
+func TestTheApprovalBlockFollowsTheTaskTitleAndState(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n"), got)
+	assert.Contains(t, got, titled("Review it", "t4", "Needs you")+"\n\n◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance criteria\nIt is reviewed.\n\n a  Approve    s  Send back")
 	assert.Equal(t, 1, strings.Count(got, "It is reviewed."), "the acceptance is not shown twice")
 }
 
 func TestAt46ColumnsApproveAndSendBackAreStackedAndTheKeysWork(t *testing.T) {
 	got, _ := textAt(t, 46, "t4")
-	assert.Contains(t, got, "It is reviewed.\n\n a  Approve\n s  Send back\n")
+	assert.Contains(t, got, "It is reviewed.\n\n a  Approve\n s  Send back")
 	_, sent := textAt(t, 46, "t4", tuitest.Key('a'))
 	assert.Equal(t, []tea.Msg{work.ApproveMsg{ID: "t4"}}, sent)
 	_, sent = textAt(t, 46, "t4", tuitest.Key('s'), tuitest.Key('x'), tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -311,7 +314,7 @@ func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 
 func TestDescriptionAcceptanceNotesAndBlockedByComeInThatOrder(t *testing.T) {
 	got, _ := text(t, "t6")
-	assert.Equal(t, "Goal: First goal\n\nEverything  t6\nopen\n\nDescription\nSay it.\n\nAcceptance\nIt is said.\n\nActivity\nA note.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\n"+titled("Everything", "t6", "Open")+"\n\nDescription\nSay it.\n\nAcceptance criteria\nIt is said.\n\nActivity\nA note.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t *testing.T) {
@@ -351,9 +354,9 @@ func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t
 	}
 }
 
-func TestTheApprovalBlockLeadsWhileNoFormIsOpenAndHasTheKeysOnlyThen(t *testing.T) {
+func TestTheApprovalBlockShowsWhileNoFormIsOpenAndHasTheKeysOnlyThen(t *testing.T) {
 	got, _ := text(t, "t5")
-	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval"), got)
+	assert.Contains(t, got, "◆ Waiting for your approval")
 	assert.Contains(t, got, "a  Approve")
 	assert.Contains(t, got, "s  Send back")
 
@@ -416,6 +419,11 @@ func TestUIsOnTheKeyBarWhileTheTaskHasAGoal(t *testing.T) {
 }
 
 // flat is the page text without the compact graph, which sits between the goal line and the next blank line.
+// titled is a title with its state at the right of an 80-cell row, as the page draws it.
+func titled(title, id, state string) string {
+	return fmt.Sprintf("%-*s%s", 80-len(state), title+"  "+id, state)
+}
+
 func flat(got string) string {
 	lines := strings.Split(got, "\n")
 	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Goal: ") })
@@ -460,18 +468,18 @@ func TestTheLineNamesWhatBlocksTheTaskAndWhatItUnblocks(t *testing.T) {
 
 func TestLessAndGreaterMoveToTheTasksItWaitsOnAndUnblocks(t *testing.T) {
 	got, sent := text(t, "t2", tuitest.Key('>'))
-	assert.Contains(t, flat(got), "Ship it  t3\nopen")
+	assert.Contains(t, flat(got), titled("Ship it", "t3", "Blocked"))
 	assert.Contains(t, got, "blocked by Test it")
 	assert.Equal(t, []tea.Msg{artifacts.ListMsg{Item: "t3"}}, sent)
 	got, _ = text(t, "t3", tuitest.Key('<'), tuitest.Key('<'))
-	assert.Contains(t, flat(got), "Build it  t1\nclosed", "two steps back along the chain")
+	assert.Contains(t, flat(got), titled("Build it", "t1", "Done"), "two steps back along the chain")
 	got, _ = text(t, "t3", tuitest.Key('<'), tuitest.Key('>'))
-	assert.Contains(t, flat(got), "Ship it  t3\nopen")
+	assert.Contains(t, flat(got), titled("Ship it", "t3", "Blocked"))
 	got, sent = text(t, "t3", tuitest.Key('>'))
-	assert.Contains(t, flat(got), "Ship it  t3\nopen", "nothing waits on it")
+	assert.Contains(t, flat(got), titled("Ship it", "t3", "Blocked"), "nothing waits on it")
 	assert.Empty(t, sent)
 	got, _ = text(t, "t1", tuitest.Key('<'))
-	assert.Contains(t, flat(got), "Build it  t1\nclosed", "it waits on nothing")
+	assert.Contains(t, flat(got), titled("Build it", "t1", "Done"), "it waits on nothing")
 }
 
 func TestBackAfterMovingStillPopsOnce(t *testing.T) {
@@ -508,4 +516,57 @@ func TestAt46ColumnsTheTaskShowsInItsGoalWithoutTheBlockedByLine(t *testing.T) {
 	for _, l := range strings.Split(got, "\n") {
 		assert.LessOrEqual(t, ansi.StringWidth(l), 46, l)
 	}
+}
+
+func TestTheTaskTitleAndItsStateAreOnTheFirstScreenAtBothSizes(t *testing.T) {
+	for _, size := range [][2]int{{120, 36}, {46, 30}} {
+		for _, id := range []string{"t5", "t2"} { // one awaiting me, with the longest review block, and a plain one
+			got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, nil), size[0], size[1], tea.WindowSizeMsg{Width: size[0], Height: size[1]}).(*tuitest.Host)
+			require.True(t, ok)
+			lines := strings.Split(ansi.Strip(got.Frame()), "\n")
+			require.LessOrEqual(t, len(lines), size[1], size)
+			title, state := "Long one", "Needs you"
+			if id == "t2" {
+				title, state = "Test it", "Open"
+			}
+			i := slices.IndexFunc(lines, func(l string) bool {
+				return strings.HasPrefix(l, title) && strings.HasSuffix(strings.TrimRight(l, " "), state)
+			})
+			assert.GreaterOrEqual(t, i, 0, "%v %s: title and state on one row of the first screen\n%s", size, id, strings.Join(lines, "\n"))
+			assert.NotContains(t, strings.Join(lines, "\n"), "in_review")
+			assert.NotContains(t, strings.Join(lines, "\n"), "in_progress")
+		}
+	}
+}
+
+func TestTheStateIsAWordInItsStatusColourAtTheRightOfTheTitle(t *testing.T) {
+	th := theme.New(config.Theme{}, true, false)
+	h := host(th, "t7", nil)
+	got, ok := tuitest.Run(t, h, 80, 100, tea.WindowSizeMsg{Width: 80, Height: 100}).(*tuitest.Host)
+	require.True(t, ok)
+	var row string
+	for _, l := range strings.Split(got.Frame(), "\n") {
+		if strings.HasPrefix(ansi.Strip(l), "Shipped") {
+			row = l
+		}
+	}
+	require.NotEmpty(t, row)
+	assert.True(t, strings.HasSuffix(strings.TrimRight(ansi.Strip(row), " "), "Done"), row)
+	assert.Contains(t, row, th.Fg(theme.RoleDone).Render("Done"), "the word is drawn in the done role")
+}
+
+func TestTheGoalDescriptionIsClampedToThreeLinesUnderItsTitle(t *testing.T) {
+	its := items()
+	its[0].Description = strings.Repeat("word ", 80)
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: its}})
+	var p common.Page = taskpage.New("t2", &s, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme())
+	p, _ = p.Update(tea.WindowSizeMsg{Width: 46, Height: 60})
+	lines := strings.Split(ansi.Strip(p.View()), "\n")
+	require.Equal(t, "Goal: First goal", strings.TrimSpace(lines[0]))
+	for _, l := range lines[1:4] {
+		assert.Contains(t, l, "word")
+	}
+	assert.True(t, strings.HasSuffix(strings.TrimSpace(lines[3]), "…"), lines[3])
+	assert.NotContains(t, lines[4], "word", "the fourth line is the graph")
 }
