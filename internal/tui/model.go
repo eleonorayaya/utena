@@ -16,6 +16,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/pane"
 	"github.com/eleonorayaya/utena/internal/tui/components/toast"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
@@ -546,9 +547,17 @@ func (m *Model) goToKey(k string) tea.Cmd {
 	return nil
 }
 
+// sideKeys are the keys of the side that has focus: the pane's while it has focus, else the page's.
+func (m *Model) sideKeys() keymap.KeyMap {
+	if m.paneShown() && m.pane.Focused() {
+		return m.pane.KeyMap(m.paneKeys, *m.stores.Agents)
+	}
+	return m.focusedKeys()
+}
+
 // openHelp puts the ? overlay for the page's and the frame's keys on the stack.
 func (m *Model) openHelp() {
-	o, _ := help.New(m.focusedKeys(), m.globalKeys(), m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
+	o, _ := help.New(m.sideKeys(), m.globalKeys(), m.warning, m.keys.HelpClose, m.keys.Quit).Update(m.bodySize())
 	m.overlays = append(m.overlays, o)
 }
 
@@ -605,10 +614,7 @@ func (m *Model) render() string {
 		}
 		global := m.globalKeys()
 		global.Pane.SetEnabled(global.Pane.Enabled() && !layout.Narrow(w)) // a phone reaches the side pane through g
-		keys = m.keybar.View(m.theme, m.offline(), m.focusedKeys(), global)
-		if m.paneShown() && m.pane.Focused() {
-			keys = m.keybar.View(m.theme, m.offline(), m.pane.KeyMap(m.paneKeys, *m.stores.Agents), m.globalKeys())
-		}
+		keys = m.keybar.View(m.theme, m.offline(), m.sideKeys(), global)
 	}
 	out := []string{head, m.errline.View(m.theme, m.failure()), fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {
