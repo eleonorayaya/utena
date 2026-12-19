@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -227,7 +228,8 @@ func TestAgentWatch_AnUnconfiguredClientFailsAtStartWithAMessage(t *testing.T) {
 	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
 	code := runWithEnvironment(ctx, []string{"agent", "watch", "demo"}, &stdout, &stderr, svc, testEnv())
 
-	if code == 0 || stderr.Len() == 0 {
+	// The not-configured refusal of requireServer, not the server error a call would give.
+	if code != 2 || !strings.Contains(stderr.String(), api.ErrNoServer.Error()) {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
 	equal(t, 0, len(runner.Calls()))
@@ -236,20 +238,23 @@ func TestAgentWatch_AnUnconfiguredClientFailsAtStartWithAMessage(t *testing.T) {
 func TestAgentWatch_AnUnreachableServerFailsAtStart(t *testing.T) {
 	t.Parallel()
 
+	// The env reaches a live server, so the workspace lookup succeeds; the service's own client does not.
 	rw := newUtenaWorld(t, "", "demo")
-	rw.utena.Close()
+	dead := newUtenaWorld(t, "", "demo")
+	dead.utena.Close()
 	w := agentWorld("idle", "", "")
 	runner := w.runner()
 	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, rw.client, testLocal()), rex: client, utena: rw.client}
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, dead.client, testLocal()), rex: client, utena: rw.client}
 	code := runWithEnvironment(ctx, []string{"agent", "watch", "demo"}, &stdout, &stderr, svc, rw.env)
 
-	if code == 0 || !strings.Contains(stderr.String(), "server") {
+	if code != 4 || !strings.HasPrefix(stderr.String(), "utena: server:") {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
+	equal(t, 0, len(callsOf(runner, "events")))
 }
 
 func TestAgentWatch_ABlockLabelledLaterIsReported(t *testing.T) {
