@@ -3,13 +3,13 @@ package diffpage
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/components/thread"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
 	"github.com/eleonorayaya/utena/internal/tui/theme"
@@ -38,20 +38,6 @@ func (p *Page) listComments(m diff.Fetched) tea.Cmd {
 		cmds = append(cmds, func() tea.Msg { return comments.ListMsg{Ref: p.ref(r)} })
 	}
 	return tea.Batch(cmds...)
-}
-
-// lines is the lines a thread covers in version v of the artifact; false when it has none there, which is when it
-// is outdated.
-func lines(c api.Comment, v int) (from, to int, ok bool) {
-	switch {
-	case c.Outdated:
-		return 0, 0, false
-	case c.Version == v:
-		return c.LineFrom, c.LineTo, true
-	case c.CurVersion == v && c.CurFrom != nil && c.CurTo != nil:
-		return *c.CurFrom, *c.CurTo, true
-	}
-	return 0, 0, false
 }
 
 // anchor is the last of the ascending artifact lines ats that is within from..to.
@@ -83,7 +69,7 @@ func (p *Page) threadCounts() string {
 	for _, r := range p.diff.Of(p.id).Repos {
 		ats := atsOf(r.Files...)
 		for _, c := range p.threadsOf(r) {
-			if from, to, ok := lines(c, r.Version); ok {
+			if from, to, ok := c.LinesIn(r.Version); ok {
 				if _, on := anchor(ats, from, to); !on {
 					continue // on no line of code, so drawn nowhere
 				}
@@ -96,7 +82,7 @@ func (p *Page) threadCounts() string {
 			default:
 				open++
 			}
-			if _, _, ok := lines(c, r.Version); !ok {
+			if _, _, ok := c.LinesIn(r.Version); !ok {
 				old++
 			}
 		}
@@ -117,7 +103,7 @@ func (p *Page) loadThreads(e entry) []drow {
 	p.byAt, p.loose = nil, nil
 	ats := atsOf(e.file)
 	for _, c := range p.threadsOf(e.repo) {
-		from, to, ok := lines(c, e.repo.Version)
+		from, to, ok := c.LinesIn(e.repo.Version)
 		if !ok {
 			p.loose = append(p.loose, c)
 			continue
@@ -147,8 +133,8 @@ func (p *Page) under(at, side, sides int) []drow {
 	var out []drow
 	for _, c := range p.byAt[at] {
 		if sides == 0 {
-			for _, l := range p.threadLines(c, p.width-gutterWidth-2, false) {
-				out = append(out, drow{raw: strings.Repeat(" ", 1+gutterWidth) + l})
+			for _, l := range p.threadLines(c, p.width-p.gutterWidth()-2, false) {
+				out = append(out, drow{raw: strings.Repeat(" ", 1+p.gutterWidth()) + l})
 			}
 			continue
 		}
@@ -168,36 +154,7 @@ func (p *Page) under(at, side, sides int) []drow {
 	return out
 }
 
-// threadLines are the rows of one thread in w cells: a bar down its left edge, who wrote it and what it is, the
-// text and the replies. A resolved thread is one faint row. An outdated thread quotes the lines it was on.
+// threadLines are the rows of one thread in w cells, in the diff page's look.
 func (p *Page) threadLines(c api.Comment, w int, outdated bool) []string {
-	t := p.theme
-	w = max(w-2, 1)
-	head := "#" + strconv.Itoa(c.Number) + " " + c.Author
-	if c.Resolved != nil && c.Sent {
-		fold := "✓ " + head + " resolved in v" + strconv.Itoa(c.Resolved.In) + " · " + strings.SplitN(c.Body, "\n", 2)[0]
-		return []string{t.Fg(theme.RoleTextFaint).Render("│ " + ansi.Truncate(fold, w, "…"))}
-	}
-	bar, role := "│", theme.RoleMark
-	if !c.Sent {
-		bar, role, head = "┆", theme.RoleSentBack, "draft · not sent"
-	}
-	if outdated {
-		head += " · outdated"
-	}
-	var body []string
-	add := func(s string, r theme.Role) {
-		for _, l := range strings.Split(ansi.Wrap(s, w, ""), "\n") {
-			body = append(body, t.Fg(theme.RoleTextFaint).Render(bar)+" "+t.Fg(r).Render(l))
-		}
-	}
-	add(head, role)
-	if outdated && c.Quote != "" {
-		add(c.Quote, theme.RoleTextFaint)
-	}
-	add(c.Body, theme.RoleText)
-	for _, r := range c.Replies {
-		add("↳ "+r.Author+": "+r.Body, theme.RoleText)
-	}
-	return body
+	return thread.Lines(p.theme, c, w, thread.Look{Bar: true}, c.Resolved != nil && c.Sent, outdated)
 }
