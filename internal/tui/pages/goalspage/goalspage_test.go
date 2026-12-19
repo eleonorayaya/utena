@@ -1,6 +1,7 @@
 package goalspage_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -67,6 +68,27 @@ func TestJAndKMoveAndEnterOpensTheGoal(t *testing.T) {
 	got, sent := drive(t, tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('k'), tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Contains(t, got, "▍ ◐ Running goal")
 	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "goal", ID: "g2"}}, sent)
+}
+
+func TestTheListScrollsToKeepTheSelectedGoalInView(t *testing.T) {
+	var l []api.WorkItem
+	for i := range 8 {
+		l = append(l, api.WorkItem{ID: fmt.Sprintf("g%d", i), Type: "goal", Status: "open", Title: fmt.Sprintf("Goal %d", i)})
+	}
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
+	page := goalspage.New(&s, tuitest.PlainTheme())
+	_, _ = page.Update(tea.WindowSizeMsg{Width: 50, Height: 3})
+	view := func() string { return ansi.Strip(page.View()) }
+	assert.Contains(t, view(), "Goal 0")
+	for range 5 {
+		_, _ = page.Update(tuitest.Key('j'))
+	}
+	got := view()
+	rows := strings.Split(got, "\n")
+	assert.Contains(t, rows[0], "Goal 3", "the window starts so the selected goal is the last one that fits")
+	assert.Contains(t, rows[2], "▍ ○ Goal 5")
+	assert.NotContains(t, got, "Goal 2")
 }
 
 func TestEscGoesBack(t *testing.T) {
