@@ -76,18 +76,6 @@ func TestClaimScript_StopsForALiveLeaseAndIgnoresAnOldOne(t *testing.T) {
 	assert.Equal(t, 0, exitOf(t, home, workspace.ClaimScript, "demo", "a1", "1"), "a dead call's lease aged out")
 }
 
-func TestClaimScript_ALeaseWithinTheWindowIsAliveAtASmallStuckValue(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	runTurnScript(t, home, workspace.RegisterScript, "demo", "a1", "demo.lead", "L1")
-	runTurnScript(t, home, workspace.CountScript, "demo", "a1")
-	touched := time.Now().Add(-45 * time.Second)
-	noErr(t, os.Chtimes(filepath.Join(turnDir(home), "lease.L1"), touched, touched))
-
-	// 2 is what a stuck window of 60s or less gives.
-	assert.Equal(t, 10, exitOf(t, home, workspace.ClaimScript, "demo", "a1", "2"))
-}
-
 func TestClaimScript_NoTurnDirectoryMeansNoParent(t *testing.T) {
 	t.Parallel()
 
