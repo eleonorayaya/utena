@@ -38,12 +38,24 @@ func press(m filetree.Model, r rune) filetree.Model {
 
 func TestRowsFoldDirectoriesAndShowCounts(t *testing.T) {
 	assert.Equal(t, []string{
-		"  utena                         +4 −5",
-		"    internal/tui/",
-		"▍     a.go                  ● 2 +3 −1",
-		"      b.go                      +1 −0",
-		"    README.md                   +0 −4",
+		"  internal/tui/",
+		"▍  a.go                     ● 2 +3 −1",
+		"   b.go                         +1 −0",
+		"  README.md                     +0 −4",
 	}, trimmed(lines(sized(37, 0, repos()...))))
+}
+
+func TestSeveralReposGetARepoRowWithTheirTotalAndASingleRepoDoesNot(t *testing.T) {
+	two := sized(30, 0, filetree.Repo{Name: "a", Files: []filetree.File{{Path: "x", Added: 1}}}, filetree.Repo{Name: "b", Files: []filetree.File{{Path: "y", Removed: 2}}})
+	assert.Equal(t, []string{"  a                      +1 −0", "▍  x                     +1 −0", "  b                      +0 −2", "   y                     +0 −2"}, trimmed(lines(two)))
+}
+
+func TestABlankRowSeparatesDirectories(t *testing.T) {
+	m := sized(30, 0, filetree.Repo{Name: "r", Files: []filetree.File{{Path: "a/x.go"}, {Path: "b/y.go"}}})
+	assert.Equal(t, []string{"  a/", "▍  x.go                  +0 −0", "", "  b/", "   y.go                  +0 −0"}, trimmed(lines(m)))
+	m = press(m, 'j')
+	pos, _ := m.Selected()
+	assert.Equal(t, filetree.Pos{Repo: 0, File: 1}, pos, "the cursor skips the blank row")
 }
 
 func trimmed(in []string) []string {
@@ -142,6 +154,5 @@ func TestRolesOfTheRowParts(t *testing.T) {
 	tuitest.RequireFg(t, th, frame, theme.RoleRemoved, "−1")
 	tuitest.RequireFg(t, th, frame, theme.RoleMark, "● 2")
 	tuitest.RequireFg(t, th, frame, theme.RoleTextMuted, "internal/tui/")
-	tuitest.RequireBold(t, th, frame, theme.RoleTextStrong, "utena")
-	tuitest.RequireFg(t, th, frame, theme.RoleBrand, "▍")
+		tuitest.RequireFg(t, th, frame, theme.RoleBrand, "▍")
 }
