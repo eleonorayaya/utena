@@ -30,6 +30,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The tag number is the time in seconds since the epoch, taken once per run. It must sort above every earlier
+      # main-<N> tag (the highest is about 963, from the run numbers CI used), because the deploy picks the highest
+      # number; github.run_number of this workflow starts again at 1. About 1.7 billion today, and it only grows
+      - id: ts
+        run: echo "ts=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       # The same cache scope as the image job in ci.yml, so a pull request starts from main's layers
       - uses: docker/build-push-action@v7
         with:
@@ -41,4 +47,4 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:main
             ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
-            ghcr.io/${{ github.repository }}:main-${{ github.run_number }}
+            ghcr.io/${{ github.repository }}:main-${{ steps.ts.outputs.ts }}
