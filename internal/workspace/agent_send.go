@@ -420,9 +420,9 @@ func (f *follower) poll(p *poller) (Turn, bool, error) {
 	if err != nil {
 		return Turn{}, true, classifyStep("capture", err)
 	}
-	f.lease.refresh(f.ctx, f.svc)
 	masked := Activity(f.pane.root.App, screen)
 	now := time.Now()
+	f.lease.refresh(f.ctx, f.svc, now)
 	p.next = now.Add(p.interval)
 	if !p.have || masked != p.last {
 		p.have, p.last, p.since = true, masked, now

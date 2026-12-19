@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/eleonorayaya/utena/internal/rex"
 )
@@ -29,6 +30,8 @@ type lease struct {
 	ws, name string
 	id       string
 	released bool
+	// touched is when the lease file was last written.
+	touched time.Time
 }
 
 // register writes the parent (the caller, when known) and, for a call that waits, takes a lease. It
@@ -41,7 +44,7 @@ func (s *Service) register(ctx context.Context, target rex.Target, ws, name stri
 	var l *lease
 	id := ""
 	if wait {
-		l = &lease{target: target, ws: ws, name: name, id: s.suffix()}
+		l = &lease{target: target, ws: ws, name: name, id: s.suffix(), touched: time.Now()}
 		id = l.id
 	}
 	if err := s.client.RunScript(ctx, target, registerScript, []string{ws, name, s.Caller, id}); err != nil {
@@ -50,12 +53,18 @@ func (s *Service) register(ctx context.Context, target rex.Target, ws, name stri
 	return l, nil
 }
 
-// refresh keeps the lease young while the call polls. A failed refresh is ignored: the lease then
-// ages out, and the worst case is a second report of the same turn.
-func (l *lease) refresh(ctx context.Context, s *Service) {
-	if l == nil || l.released {
+// refreshEvery is how often a waiting call touches its lease: twice in the window (--stuck) after
+// which a reader treats a lease as dead, so one missed touch does not age it out.
+func refreshEvery(stuck time.Duration) time.Duration { return stuck / 2 }
+
+// refresh keeps the lease young while the call polls, at most once per refreshEvery; now is the time
+// of the poll. A failed refresh is ignored: the lease then ages out, and the worst case is a second
+// report of the same turn.
+func (l *lease) refresh(ctx context.Context, s *Service, now time.Time) {
+	if l == nil || l.released || now.Sub(l.touched) < refreshEvery(s.stuckAfter()) {
 		return
 	}
+	l.touched = now
 	_ = s.client.RunScript(ctx, l.target, registerScript, []string{l.ws, l.name, "", l.id})
 }
 
