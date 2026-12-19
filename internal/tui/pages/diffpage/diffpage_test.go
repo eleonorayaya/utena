@@ -440,7 +440,9 @@ func TestInThePanelTheRowsAreUnifiedAndTheTreeIsClosedAtAnyWidth(t *testing.T) {
 	got := f.text()
 	assert.NotContains(t, got, "│", "unified, not side by side")
 	assert.NotContains(t, got, "+29 −1", "the tree is closed")
-	assert.NotContains(t, f.page.Keys().ShortHelp()[0].Help().Key, "tab")
+	for _, b := range f.page.Keys().ShortHelp() {
+		assert.NotEqual(t, "tab", b.Help().Key, "the key bar has no tab in the panel")
+	}
 	f.send(key("t"))
 	assert.Contains(t, f.text(), "+29 −1", "t opens the list over the rows")
 }
@@ -632,8 +634,11 @@ func TestInFullscreenTabMovesTheKeysBetweenTheTreeAndTheRows(t *testing.T) {
 
 func TestBelow160ColumnsTheTreeStartsClosed(t *testing.T) {
 	f := open(t, tuitest.PlainTheme(), diffs(map[string]string{"utena": text}))
+	f.send(common.FullscreenMsg{On: true})
 	f.send(tea.WindowSizeMsg{Width: 159, Height: 12})
-	assert.NotContains(t, f.text(), "−")
+	got := f.text()
+	assert.NotContains(t, got, "+29 −1", "the tree is closed")
+	assert.Regexp(t, "(?m)^ +2 -old line +│", got, "still side by side")
 }
 
 func TestEscInThePaneHandsTheKeysBackToTheRowsAndTheTreeStaysOpen(t *testing.T) {
