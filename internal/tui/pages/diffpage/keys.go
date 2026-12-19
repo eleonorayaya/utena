@@ -8,7 +8,7 @@ import (
 
 type keys struct {
 	Back, Next, Prev, NextHunk, PrevHunk, NextFile, PrevFile, Down, Up, Left, Right, Retry, Goal, Tree, Open, Focus key.Binding
-	Comment, Mark, Edit, Delete                                                                                     key.Binding
+	Comment, Mark, Edit, Delete, Review                                                                             key.Binding
 	PhoneBack, PhoneFiles                                                                                           key.Binding // the key bar's "b back" and "n p file" under phoneWidth
 }
 
@@ -34,6 +34,7 @@ func defaultKeys() keys {
 		Mark:       keymap.Bind("v", "select lines", "v"),
 		Edit:       keymap.Bind("e", "edit draft", "e"),
 		Delete:     keymap.Bind("d", "delete draft", "d"),
+		Review:     keymap.Bind("R", "send review", "R"),
 		PhoneBack:  keymap.Bind("b", "back", "b"),
 		PhoneFiles: keymap.Bind("n p", "file", "n", "p"),
 	}
