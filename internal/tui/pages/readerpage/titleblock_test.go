@@ -42,7 +42,14 @@ func TestTheTitleBlockNamesTheFileItsVersionTheTaskAndTheGoal(t *testing.T) {
 	rows := strings.Split(r.text(), "\n")
 	require.GreaterOrEqual(t, len(rows), 3)
 	assert.Regexp(t, "^a.txt +v1 of 1", rows[0])
-	assert.Equal(t, "on Title block · Reader redesign", rows[1])
+	assert.Equal(t, "on Title block  t1 · Reader redesign", rows[1])
+}
+
+func TestTheTitleBlockKeepsTheTaskIDWhenNarrow(t *testing.T) {
+	for _, w := range []int{120, 80, 40} {
+		r := openOn(t, workList(tasks...), w, nil, "# Plan")
+		assert.Contains(t, strings.Split(r.text(), "\n")[1], "on Title block  t1", w)
+	}
 }
 
 func TestTheTitleBlockCountsTheCommentsNotSent(t *testing.T) {

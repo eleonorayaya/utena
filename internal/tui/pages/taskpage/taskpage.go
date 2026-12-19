@@ -20,6 +20,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/scroll"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/edit"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/pages/readerpage"
@@ -184,7 +185,7 @@ func (p *Page) update(msg tea.Msg) tea.Cmd {
 			}
 		case key.Matches(msg, p.keys.SendBack):
 			if p.awaitingMe() {
-				p.form = form.New(nil, field.NewInput(p.theme, field.Options{Name: "reason", Label: "Send back: reason", Validate: func(s string) error {
+				p.form = form.New(nil, field.NewInput(p.theme, field.Options{Name: "reason", Label: "Send back " + p.id + ": reason", Validate: func(s string) error {
 					if strings.TrimSpace(s) == "" {
 						return errors.New("a reason is needed")
 					}
@@ -342,7 +343,7 @@ func (p *Page) body() string {
 		}
 		out = append(out, "")
 	}
-	out = append(out, t.Bold(theme.RoleTextStrong).Render(layout.Fit(task.Title, p.width)), muted.Render(layout.Fit(task.Status, p.width)))
+	out = append(out, row.WithID(t, t.Bold(theme.RoleTextStrong).Render(task.Title), task.ID, p.width), muted.Render(layout.Fit(task.Status, p.width)))
 	if p.form != nil {
 		p.selAt = len(out) + 1
 		out = append(out, "", p.form.View())
@@ -434,7 +435,7 @@ func (p *Page) neighbours(task api.WorkItem) string {
 func (p *Page) approval(task api.WorkItem) string {
 	t := p.theme
 	muted := t.Fg(theme.RoleTextMuted)
-	out := []string{needsyou.Mark(t) + " " + t.Bold(theme.RoleTextStrong).Render("Waiting for your approval")}
+	out := []string{needsyou.Mark(t) + " " + t.Bold(theme.RoleTextStrong).Render("Waiting for your approval") + "  " + muted.Render(task.ID)}
 	if r := work.DoneReason(task); r != "" {
 		out = append(out, ansi.Wrap(r, p.width, ""))
 	}

@@ -339,7 +339,7 @@ func (p *Page) head() []string {
 	}
 	rows := []string{t.Bold(theme.RoleTextStrong).Render(layout.Spread(p.name, right, p.width))}
 	if task, goal, ok := p.names(); ok {
-		on := "on " + task
+		on := "on " + task + "  " + p.item
 		if goal != "" {
 			on += " · " + goal
 		}

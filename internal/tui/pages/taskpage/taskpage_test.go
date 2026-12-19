@@ -84,17 +84,17 @@ func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
 
 func TestAPlainTaskIsGoalTitleStateThenItsSectionsInOrder(t *testing.T) {
 	got, _ := text(t, "t2")
-	assert.Equal(t, "Goal: First goal\n\nTest it\nopen\n\nDescription\nRun the tests.\n\nAcceptance\nThey pass.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\nTest it  t2\nopen\n\nDescription\nRun the tests.\n\nAcceptance\nThey pass.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
 }
 
 func TestATaskAwaitingMeLeadsWithTheApprovalBlockThenTheGoalTitleAndState(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.Equal(t, "◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n\nGoal: First goal\n\nReview it\nin_review", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n\nGoal: First goal\n\nReview it  t4\nin_review", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheSendBackFormReplacesTheKeysAndSitsBetweenTheTitleAndTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4", tuitest.Key('s'))
-	assert.Equal(t, "Goal: First goal\n\nReview it\nin_review\n\nSend back: reason  INSERT\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\nReview it  t4\nin_review\n\nSend back t4: reason  INSERT\n▎\n\n◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
@@ -168,11 +168,11 @@ func TestScrollKeysStayInTheOpenForm(t *testing.T) {
 
 func TestOpeningTheFormWhileScrolledDownShowsIt(t *testing.T) {
 	got, _ := text(t, "t5", tea.KeyPressMsg{Code: tea.KeyPgDown}, tuitest.Key('s'))
-	assert.Contains(t, got, "Send back: reason")
+	assert.Contains(t, got, "Send back t5: reason")
 	h := host(tuitest.PlainTheme(), "t5", nil)
 	g, ok := tuitest.Run(t, h, 46, 30, tea.WindowSizeMsg{Width: 46, Height: 30}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tuitest.Key('s')).(*tuitest.Host)
 	require.True(t, ok)
-	assert.Contains(t, ansi.Strip(g.Frame()), "Send back: reason")
+	assert.Contains(t, ansi.Strip(g.Frame()), "Send back t5: reason")
 }
 
 func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
@@ -185,7 +185,7 @@ func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
 
 func TestTheCompletionNoteShowsOnceWithItsLinkAndTheRestIsActivitySetApart(t *testing.T) {
 	got, _ := text(t, "t7")
-	assert.Equal(t, "Goal: First goal\n\nShipped\nclosed\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\nShipped  t7\nclosed\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", flat(tuitest.Trimmed(got)))
 	assert.Equal(t, 1, strings.Count(got, "Done by ws.impl: PR 9"))
 }
 
@@ -195,9 +195,20 @@ func TestANoteAfterASendBackIsActivityNotACompletionNote(t *testing.T) {
 	assert.Contains(t, got, "Activity\nDone by ws.impl: PR 8\n\nSent back by me: no")
 }
 
+func TestTheTaskIDShowsBesideTheTitleAndInTheApprovalBlockAtEveryWidth(t *testing.T) {
+	for _, w := range []int{120, 80, 40} {
+		h := host(tuitest.PlainTheme(), "t4", nil)
+		got, ok := tuitest.Run(t, h, w, 60, tea.WindowSizeMsg{Width: w, Height: 60}).(*tuitest.Host)
+		require.True(t, ok)
+		s := ansi.Strip(got.Frame())
+		assert.Regexp(t, "(?m)^Review it  t4 *$", s, w)
+		assert.Regexp(t, "(?m)^◆ Waiting for your approval  t4 *$", s, w)
+	}
+}
+
 func TestATaskAwaitingMeLeadsWithTheApprovalBlock(t *testing.T) {
 	got, _ := text(t, "t4")
-	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n"), got)
+	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval  t4\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n"), got)
 	assert.Equal(t, 1, strings.Count(got, "It is reviewed."), "the acceptance is not shown twice")
 }
 
@@ -246,10 +257,10 @@ var enter, esc = tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.
 func TestSOpensTheReasonFormAndEnterSendsTheTaskBackWithIt(t *testing.T) {
 	got, sent := text(t, "t4", append(append([]tea.Msg{tuitest.Key('s')}, typed("q ?")...), enter)...)
 	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t4", Reason: "q ?"}}, sent, "q and ? are text in the form")
-	assert.NotContains(t, got, "Send back: reason")
+	assert.NotContains(t, got, "Send back t4: reason")
 
 	got, _ = text(t, "t4", tuitest.Key('s'))
-	assert.Contains(t, got, "Send back: reason")
+	assert.Contains(t, got, "Send back t4: reason")
 }
 
 func TestAResizeReachesTheOpenForm(t *testing.T) {
@@ -257,13 +268,13 @@ func TestAResizeReachesTheOpenForm(t *testing.T) {
 	for _, l := range strings.Split(got, "\n") {
 		assert.LessOrEqual(t, ansi.StringWidth(l), 30, l)
 	}
-	assert.Contains(t, got, "Send back: reason")
+	assert.Contains(t, got, "Send back t4: reason")
 }
 
 func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 	got, sent := text(t, "t4", tuitest.Key('s'), esc, esc)
 	assert.Empty(t, sent)
-	assert.NotContains(t, got, "Send back: reason")
+	assert.NotContains(t, got, "Send back t4: reason")
 
 	got, sent = text(t, "t4", tuitest.Key('s'), enter)
 	assert.Empty(t, sent)
@@ -272,7 +283,7 @@ func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
 
 func TestDescriptionAcceptanceNotesAndBlockedByComeInThatOrder(t *testing.T) {
 	got, _ := text(t, "t6")
-	assert.Equal(t, "Goal: First goal\n\nEverything\nopen\n\nDescription\nSay it.\n\nAcceptance\nIt is said.\n\nActivity\nA note.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
+	assert.Equal(t, "Goal: First goal\n\nEverything  t6\nopen\n\nDescription\nSay it.\n\nAcceptance\nIt is said.\n\nActivity\nA note.\n\nBlocked by\nBuild it (closed)", flat(tuitest.Trimmed(got)))
 }
 
 func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t *testing.T) {
@@ -285,7 +296,7 @@ func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t
 		at := func(s string) int {
 			return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, s) })
 		}
-		label, errLine, approval := at("Send back: reason"), at("a reason is needed"), at("Waiting for your approval")
+		label, errLine, approval := at("Send back t5: reason"), at("a reason is needed"), at("Waiting for your approval")
 		require.GreaterOrEqual(t, label, 0, "the form is scrolled into view: %v", size)
 		assert.Greater(t, errLine, label, size)
 		assert.Less(t, errLine, size[1], size)
@@ -327,7 +338,7 @@ func TestTheApprovalBlockLeadsWhileNoFormIsOpenAndHasTheKeysOnlyThen(t *testing.
 func TestSDoesNothingOnOtherTasks(t *testing.T) {
 	got, sent := text(t, "t2", tuitest.Key('s'))
 	assert.Empty(t, sent)
-	assert.NotContains(t, got, "Send back: reason")
+	assert.NotContains(t, got, "Send back t2: reason")
 }
 
 func TestTheKeyBarOffersApproveOnlyOnATaskAwaitingMe(t *testing.T) {
@@ -421,18 +432,18 @@ func TestTheLineNamesWhatBlocksTheTaskAndWhatItUnblocks(t *testing.T) {
 
 func TestLessAndGreaterMoveToTheTasksItWaitsOnAndUnblocks(t *testing.T) {
 	got, sent := text(t, "t2", tuitest.Key('>'))
-	assert.Contains(t, flat(got), "Ship it\nopen")
+	assert.Contains(t, flat(got), "Ship it  t3\nopen")
 	assert.Contains(t, got, "blocked by Test it")
 	assert.Equal(t, []tea.Msg{artifacts.ListMsg{Item: "t3"}}, sent)
 	got, _ = text(t, "t3", tuitest.Key('<'), tuitest.Key('<'))
-	assert.Contains(t, flat(got), "Build it\nclosed", "two steps back along the chain")
+	assert.Contains(t, flat(got), "Build it  t1\nclosed", "two steps back along the chain")
 	got, _ = text(t, "t3", tuitest.Key('<'), tuitest.Key('>'))
-	assert.Contains(t, flat(got), "Ship it\nopen")
+	assert.Contains(t, flat(got), "Ship it  t3\nopen")
 	got, sent = text(t, "t3", tuitest.Key('>'))
-	assert.Contains(t, flat(got), "Ship it\nopen", "nothing waits on it")
+	assert.Contains(t, flat(got), "Ship it  t3\nopen", "nothing waits on it")
 	assert.Empty(t, sent)
 	got, _ = text(t, "t1", tuitest.Key('<'))
-	assert.Contains(t, flat(got), "Build it\nclosed", "it waits on nothing")
+	assert.Contains(t, flat(got), "Build it  t1\nclosed", "it waits on nothing")
 }
 
 func TestBackAfterMovingStillPopsOnce(t *testing.T) {
