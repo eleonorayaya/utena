@@ -206,7 +206,6 @@ func TestAgentWatch_TwoReportsToOneParentAreTypedOneAfterTheOther(t *testing.T) 
 		r.OnRun = func(args []string) ([]byte, error) {
 			if cmd, _ := commandOf(args); cmd == "send-key" && first {
 				first = false
-				// Give a second, unserialized delivery the time to type its text in between.
 				<-time.After(150 * time.Millisecond)
 			}
 			return w.onRun(args)
@@ -228,7 +227,6 @@ func TestAgentWatch_AnUnconfiguredClientFailsAtStartWithAMessage(t *testing.T) {
 	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
 	code := runWithEnvironment(ctx, []string{"agent", "watch", "demo"}, &stdout, &stderr, svc, testEnv())
 
-	// The not-configured refusal of requireServer, not the server error a call would give.
 	if code != 2 || !strings.Contains(stderr.String(), api.ErrNoServer.Error()) {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
@@ -238,7 +236,6 @@ func TestAgentWatch_AnUnconfiguredClientFailsAtStartWithAMessage(t *testing.T) {
 func TestAgentWatch_AnUnreachableServerFailsAtStart(t *testing.T) {
 	t.Parallel()
 
-	// The env reaches a live server, so the workspace lookup succeeds; the service's own client does not.
 	rw := newUtenaWorld(t, "", "demo")
 	dead := newUtenaWorld(t, "", "demo")
 	dead.utena.Close()
@@ -266,7 +263,6 @@ func TestAgentWatch_ABlockLabelledLaterIsReported(t *testing.T) {
 			r.mu.Lock()
 			live := r.starts > 0
 			r.mu.Unlock()
-			// Only the watcher's lookup, after its stream is live, gets the empty label.
 			if cmd, sub := commandOf(args); cmd == "block" && sub == "ls" && live && !listed {
 				listed = true
 				return []byte(`{"blocks":[{"block_id":"block:a1","label":""}]}`), nil
