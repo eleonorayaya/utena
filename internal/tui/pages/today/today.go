@@ -335,7 +335,7 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.marked = nil
 		case key.Matches(msg, p.keys.Approve) && len(p.marked) > 0:
 			return p, p.each(func(id string) tea.Msg { return work.ApproveMsg{ID: id} })
-		case key.Matches(msg, p.keys.Approve):
+		case key.Matches(msg, p.keys.Approve) && layout.Narrow(p.width): // only the phone key bar shows it
 			if it := p.current(all, list); it.Type != "goal" && slices.ContainsFunc(needs, func(b block) bool { return b.id == it.ID }) {
 				return p, func() tea.Msg { return work.ApproveMsg{ID: it.ID} }
 			}
