@@ -13,6 +13,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/store/fetch"
 )
 
+// maxReads is how many times a goal the list lacks is read before it is given up on.
+const maxReads = 3
+
 // PollEvery is the time between refreshes.
 const PollEvery = 15 * time.Second
 
@@ -80,7 +83,8 @@ type Store struct {
 	flying   map[string]bool         // the items with an action in flight
 	creating bool                    // a create in flight
 	extra    map[string]api.WorkItem // goals the list lacks, read one by one, by ID
-	asked    map[string]bool         // the IDs of those reads sent
+	asked    map[string]bool         // the IDs of those reads sent and not failed for good
+	failed   map[string]int          // the failed reads of each ID
 }
 
 // New is an empty store that calls the server through c; with a nil c it only applies the messages it is given.
@@ -181,9 +185,17 @@ func (s Store) Update(msg tea.Msg) (Store, tea.Cmd) {
 			return s.readMissing()
 		}
 	case Shown:
-		s.asked = maps.Clone(s.asked)
 		if msg.Err != nil {
-			delete(s.asked, msg.ID) // asked again after the next list
+			// Asked again after the next list, up to maxReads times; a goal that never answers is then left alone.
+			s.failed = maps.Clone(s.failed)
+			if s.failed == nil {
+				s.failed = map[string]int{}
+			}
+			s.failed[msg.ID]++
+			if s.failed[msg.ID] < maxReads {
+				s.asked = maps.Clone(s.asked)
+				delete(s.asked, msg.ID)
+			}
 			return s, nil
 		}
 		s.extra = maps.Clone(s.extra)

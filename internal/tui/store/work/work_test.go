@@ -182,3 +182,17 @@ func TestAGoalTheListLacksIsReadOnceAndItsTaskKeepsItAcrossRefreshes(t *testing.
 	assert.True(t, found)
 	assert.Equal(t, 1, len(s.Items()), "the goal is not a row of the list")
 }
+
+func TestAFailedReadOfAGoalIsRetriedAfterTheNextListAndGivenUpOnAfterThree(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{{ID: "g9.1", Type: "task", Status: "open", Parent: "g9"}}})
+	s := work.New(fake)
+	for i := 1; i <= 3; i++ {
+		var cmd tea.Cmd
+		s, cmd = s.Update(work.Listed{List: fake.ListNow()})
+		require.NotNil(t, cmd, "read %d is sent", i)
+		s, _ = s.Update(cmd())
+	}
+	_, cmd := s.Update(work.Listed{List: fake.ListNow()})
+	assert.Nil(t, cmd, "a goal that failed three times is left alone")
+	assert.Equal(t, []string{"show g9", "show g9", "show g9"}, fake.Calls())
+}
