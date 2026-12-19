@@ -1,0 +1,258 @@
+// Package readerpage is the page that reads one version of an artifact: the bytes scroll in a viewport, markdown
+// rendered by glamour.
+package readerpage
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/glamour/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
+
+// versionPair is a version and the one before it.
+type versionPair struct{ version, prev int }
+
+// Page reads one artifact of one item, at one of its versions: the latest until the person switches.
+type Page struct {
+	keys      keys
+	art       *artifacts.Store
+	cmts      *comments.Store
+	theme     *theme.Theme
+	item      string
+	name      string
+	version   int // 0 until the versions arrive
+	width     int
+	rend      *glamour.TermRenderer // for the width and style it was built for
+	rendFor   renderKey
+	view      viewport.Model
+	lineMode  bool  // the source with line numbers, to comment on
+	cur       int   // the line under the cursor, from 1
+	anchor    int   // where a range started, 0 for none
+	rowOf     []int // the row of the viewport each line starts at
+	diff      func(old, cur []string) map[int]bool
+	marked    map[int]bool // the lines the previous version does not have, for markedFor
+	markedFor versionPair
+	edit      *editor
+	editEnd   int // the last row of the editor in the viewport
+}
+
+// New is the page of the artifact with this name on the item; it reads a and c and draws with t.
+func New(item, name string, a *artifacts.Store, c *comments.Store, t *theme.Theme) *Page {
+	return &Page{diff: lineDiff, keys: defaultKeys(), art: a, cmts: c, theme: t, item: item, name: name, view: viewport.New()}
+}
+
+func (p *Page) Title() string { return p.item + " " + p.name }
+
+func (p *Page) Keys() keymap.KeyMap {
+	if p.lineMode {
+		if p.edit != nil {
+			k := p.edit.m.Keys()
+			return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+		}
+		k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Mark, p.keys.Comment, p.keys.Edit, p.keys.Delete, p.keys.Review, p.keys.Back}
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	}
+	k := []key.Binding{p.keys.Back, p.keys.Older, p.keys.Newer, p.keys.Select, p.keys.Review}
+	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+}
+
+// Init asks for the versions of the artifact.
+func (p *Page) Init() tea.Cmd {
+	return func() tea.Msg { return artifacts.VersionsMsg{Item: p.item, Name: p.name} }
+}
+
+func (p *Page) Focused() bool { return p.lineMode }
+
+func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		p.width = msg.Width
+		p.view.SetWidth(msg.Width)
+		p.view.SetHeight(max(msg.Height-2, 1))
+		p.fill()
+		return p, nil
+	case comments.Listed:
+		if p.lineMode {
+			p.fill()
+		}
+		return p, nil
+	case artifacts.VersionsListed, artifacts.BodyRead:
+		var cmd tea.Cmd
+		if v := p.versions(); p.version == 0 && len(v) > 0 {
+			cmd = p.show(v[len(v)-1].Version)
+		}
+		p.fill()
+		return p, cmd
+	case tea.PasteMsg:
+		if p.edit != nil {
+			cmd := p.edit.m.Update(msg)
+			p.fill()
+			return p, cmd
+		}
+	case tea.KeyPressMsg:
+		if p.lineMode {
+			return p.lineKey(msg)
+		}
+		switch {
+		case key.Matches(msg, p.keys.Select):
+			if _, ok := p.source(); ok {
+				p.lineMode, p.cur, p.anchor = true, 1, 0
+				p.fill()
+			}
+			return p, nil
+		case key.Matches(msg, p.keys.Review):
+			return p, p.review()
+		case key.Matches(msg, p.keys.Back):
+			return p, func() tea.Msg { return common.PopMsg{} }
+		case key.Matches(msg, p.keys.Older):
+			return p, p.step(-1)
+		case key.Matches(msg, p.keys.Newer):
+			return p, p.step(1)
+		}
+	}
+	var cmd tea.Cmd
+	p.view, cmd = p.view.Update(msg)
+	return p, cmd
+}
+
+func (p *Page) versions() []api.Artifact { return p.art.VersionsOf(p.item, p.name).Data }
+
+// step moves to the previous or next version, if there is one.
+func (p *Page) step(d int) tea.Cmd {
+	v := p.versions()
+	i := slices.IndexFunc(v, func(a api.Artifact) bool { return a.Version == p.version }) + d
+	if p.version == 0 || i < 0 || i >= len(v) {
+		return nil
+	}
+	cmd := p.show(v[i].Version)
+	p.fill()
+	return cmd
+}
+
+// show makes version n the one on the page and reads it.
+func (p *Page) show(n int) tea.Cmd {
+	p.version, p.cur, p.anchor = n, 1, 0
+	read := func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: n} }
+	list := func() tea.Msg { return comments.ListMsg{Ref: p.ref()} }
+	cmds := []tea.Cmd{read, list}
+	if prev, ok := p.previous(); ok {
+		cmds = append(cmds, func() tea.Msg { return artifacts.ReadMsg{Item: p.item, Name: p.name, Version: prev} })
+	}
+	return tea.Batch(cmds...)
+}
+
+// fill puts what the page has to show into the viewport, from the top.
+func (p *Page) fill() {
+	p.mark()
+	if src, ok := p.source(); ok && p.lineMode {
+		p.view.SetContent(p.linesView(src))
+		p.reveal()
+		return
+	}
+	p.view.SetContent(p.text())
+	p.view.GotoTop()
+}
+
+func (p *Page) text() string {
+	if e := p.art.VersionsOf(p.item, p.name); e.Err != nil {
+		return "Could not read the versions: " + e.Err.Error()
+	}
+	if p.version == 0 {
+		return "Loading…"
+	}
+	e := p.art.Body(p.item, p.name, p.version)
+	switch {
+	case e.Err != nil:
+		return "Could not read the version: " + e.Err.Error()
+	case !e.Loaded:
+		return "Loading…"
+	case !utf8.Valid(e.Data):
+		return fmt.Sprintf("Not text (%d bytes).", len(e.Data))
+	case p.markdown():
+		return p.render(string(e.Data))
+	}
+	return ansi.Wrap(string(e.Data), p.width, "")
+}
+
+func (p *Page) markdown() bool {
+	name := strings.ToLower(p.name)
+	if strings.HasSuffix(name, ".md") || strings.HasSuffix(name, ".markdown") {
+		return true
+	}
+	for _, v := range p.versions() {
+		if v.Version == p.version {
+			return strings.HasPrefix(v.ContentType, "text/markdown")
+		}
+	}
+	return false
+}
+
+type renderKey struct {
+	width int
+	style string
+}
+
+// renderer is glamour's renderer for the page's width and the theme's mode, built again only when either changes.
+func (p *Page) renderer() (*glamour.TermRenderer, error) {
+	k := renderKey{width: p.width, style: "light"}
+	switch {
+	case p.theme.Plain():
+		k.style = "notty"
+	case p.theme.Dark():
+		k.style = "dark"
+	}
+	if p.rend == nil || p.rendFor != k {
+		style := glamour.WithStandardStyle(k.style)
+		if k.style != "notty" {
+			style = glamour.WithStyles(styleConfig(p.theme))
+		}
+		r, err := glamour.NewTermRenderer(style, glamour.WithChromaFormatter("terminal16m"), glamour.WithWordWrap(k.width))
+		if err != nil {
+			return nil, err
+		}
+		p.rend, p.rendFor = r, k
+	}
+	return p.rend, nil
+}
+
+// render draws markdown in the theme's roles; images and HTML stay off.
+func (p *Page) render(md string) string {
+	r, err := p.renderer()
+	if err != nil {
+		return ansi.Wrap(md, p.width, "")
+	}
+	out, err := r.Render(plainUnknown(md))
+	if err != nil {
+		return ansi.Wrap(md, p.width, "")
+	}
+	return strings.Trim(out, "\n")
+}
+
+func (p *Page) View() string {
+	t := p.theme
+	head := p.name
+	if v := p.versions(); p.version != 0 {
+		head += fmt.Sprintf("  v%d of %d  %d%%", p.version, len(v), int(p.view.ScrollPercent()*100))
+		if done, all := p.resolved(); all > 0 {
+			head += fmt.Sprintf("  %d of %d comments resolved", done, all)
+		}
+		if p.cmts.InFlight(p.ref()) || p.cmts.Sending(p.item) {
+			head += "  saving…"
+		}
+	}
+	return t.Bold(theme.RoleTextStrong).Render(layout.Fit(head, p.width)) + "\n\n" + p.view.View()
+}

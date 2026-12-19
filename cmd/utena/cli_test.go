@@ -1,0 +1,198 @@
+package main
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/eleonorayaya/utena/internal/rex"
+	"github.com/eleonorayaya/utena/internal/workspace"
+)
+
+func runCLI(t *testing.T, runner *rex.FakeRunner, args ...string) (int, string, string) {
+	t.Helper()
+	var seed []string
+	if !slices.Contains(args, "new") {
+		seed = []string{"demo"}
+	}
+	rw := newUtenaWorld(t, "h", seed...)
+	return runAppOn(context.Background(), rw.env, rw.client, runner, &workspace.FakeFiles{}, args...)
+}
+
+func TestCLI_FlagsGoBeforeOrAfterPositional(t *testing.T) {
+	t.Parallel()
+
+	tests := [][]string{
+		{"workspace", "new", "--host", "h", "demo"},
+		{"workspace", "new", "demo", "--host", "h"},
+		{"workspace", "checkout", "demo", "/a/r"},
+		{"workspace", "start", "demo"},
+	}
+	for _, args := range tests {
+		runner := startFake{}.runner()
+		code, _, stderr := runCLI(t, runner, args...)
+		equal(t, 0, code, "%q: %s", args, stderr)
+		if len(runner.Calls()) == 0 {
+			t.Errorf("%q: rex not called", args)
+		}
+	}
+}
+
+func TestCLI_CheckoutTellsSetFromUnsetBranchAndBase(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		flags []string
+		want  []string
+	}{
+		{"unset", nil, []string{"demo", ""}},
+		{"set", []string{"--branch", "x", "--base", "y"}, []string{"x", "y"}},
+		{"branch set to the default", []string{"--branch", "demo"}, []string{"demo", ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			runner := stepFake{ls: withNames("demo")}.runner()
+			code, _, stderr := runCLI(t, runner, append([]string{"workspace", "checkout", "-w", "demo", "/a/r"}, tt.flags...)...)
+			equal(t, 0, code, stderr)
+			calls := runner.Calls()
+			equal(t, []string{"ls", "run", "run"}, verbs(calls))
+			equal(t, tt.want, calls[1][len(calls[1])-2:])
+		})
+	}
+}
+
+func TestCLI_BadCommandLinesExitTwoOnStderr(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"single dash long flag", []string{"workspace", "checkout", "-w", "demo", "-branch", "x", "/a/r"}, "unknown shorthand flag"},
+		{"single dash help", []string{"workspace", "new", "-help"}, "unknown shorthand flag"},
+		{"unknown flag", []string{"workspace", "new", "--x", "demo"}, "unknown flag: --x"},
+		{"flag missing value", []string{"workspace", "new", "demo", "--host"}, "flag needs an argument"},
+		{"new missing", []string{"workspace", "new"}, "NAME and at most one REPO are required"},
+		{"new extra", []string{"workspace", "new", "a", "b", "c"}, "NAME and at most one REPO are required"},
+		{"checkout missing", []string{"workspace", "checkout", "demo"}, "expected 2 operand(s), got 1"},
+		{"checkout extra", []string{"workspace", "checkout", "demo", "a", "b"}, "expected 2 operand(s), got 3"},
+		{"start missing", []string{"workspace", "start"}, "exactly one WS is required"},
+		{"start extra", []string{"workspace", "start", "a", "b"}, "exactly one WS is required"},
+		{"workspace bogus", []string{"workspace", "bogus"}, "unknown command \"bogus\" for \"utena workspace\""},
+		{"bogus", []string{"bogus"}, "unknown command \"bogus\""},
+		{"send", []string{"send"}, "unknown command \"send\""},
+		{"status", []string{"status"}, "unknown command \"status\""},
+		{"help bogus", []string{"help", "bogus"}, "bogus"},
+		{"completion", []string{"completion"}, "a subcommand is required"},
+		{"completion bogus", []string{"completion", "bogus"}, "unknown command \"bogus\" for \"utena completion\""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &rex.FakeRunner{}
+			code, stdout, stderr := runCLI(t, runner, tt.args...)
+			equal(t, 2, code, stderr)
+			equal(t, "", stdout)
+			if !strings.Contains(stderr, tt.want) {
+				t.Errorf("%q lacks %q", stderr, tt.want)
+			}
+			if !strings.Contains(stderr, "utena: ") {
+				t.Errorf("%q lacks %q", stderr, "utena: ")
+			}
+			if !strings.Contains(stderr, "--help' for usage.") {
+				t.Errorf("%q lacks %q", stderr, "--help' for usage.")
+			}
+			equal(t, [][]string(nil), runner.Calls())
+		})
+	}
+}
+
+func TestCLI_CheckoutWithoutWorkspaceKeepsServiceMessage(t *testing.T) {
+	t.Parallel()
+
+	runner := &rex.FakeRunner{}
+	code, stdout, stderr := runCLI(t, runner, "workspace", "checkout", "/a/r")
+	equal(t, 2, code)
+	equal(t, "", stdout)
+	if !strings.HasPrefix(stderr, "utena: expected 2 operand(s)") {
+		t.Error(stderr)
+	}
+	equal(t, [][]string(nil), runner.Calls())
+}
+
+func TestCLI_NoSubcommandPrintsGroupHelpOnStderr(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{nil, "workspace"},
+		{[]string{"workspace"}, "checkout"},
+	}
+	for _, tt := range tests {
+		runner := &rex.FakeRunner{}
+		code, stdout, stderr := runCLI(t, runner, tt.args...)
+		equal(t, 2, code)
+		equal(t, "", stdout)
+		if !strings.Contains(stderr, "Usage:") {
+			t.Errorf("%q lacks %q", stderr, "Usage:")
+		}
+		if !strings.Contains(stderr, tt.want) {
+			t.Errorf("%q lacks %q", stderr, tt.want)
+		}
+		if !strings.Contains(stderr, "utena: a subcommand is required") {
+			t.Errorf("%q lacks %q", stderr, "utena: a subcommand is required")
+		}
+		equal(t, [][]string(nil), runner.Calls())
+	}
+}
+
+func TestCLI_HelpExitsZeroOnStdout(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		args  []string
+		flags []string
+	}{
+		{[]string{"--help"}, nil},
+		{[]string{"-h"}, nil},
+		{[]string{"workspace", "--help"}, nil},
+		{[]string{"workspace", "new", "--help"}, []string{"--host", "--branch", "--base"}},
+		{[]string{"workspace", "new", "-h"}, []string{"--host"}},
+		{[]string{"workspace", "checkout", "--help"}, []string{"--branch", "--base"}},
+		{[]string{"workspace", "rm", "--help"}, nil},
+		{[]string{"workspace", "start", "--help"}, nil},
+		{[]string{"help", "workspace"}, nil},
+	}
+	for _, tt := range tests {
+		runner := &rex.FakeRunner{}
+		code, stdout, stderr := runCLI(t, runner, tt.args...)
+		equal(t, 0, code, "%q", tt.args)
+		equal(t, "", stderr, "%q", tt.args)
+		if !strings.Contains(stdout, "Usage:") {
+			t.Errorf("%q lacks %q", stdout, "Usage:")
+		}
+		for _, f := range tt.flags {
+			if !strings.Contains(stdout, f) {
+				t.Errorf("%q lacks %s", tt.args, f)
+			}
+		}
+		if len(tt.flags) > 0 && strings.Contains(stdout, "-s, --s") {
+			t.Errorf("%q shows -s", tt.args)
+		}
+		equal(t, [][]string(nil), runner.Calls())
+	}
+}
+
+func TestCLI_HelpWorkspaceEqualsWorkspaceHelp(t *testing.T) {
+	t.Parallel()
+
+	_, a, _ := runCLI(t, &rex.FakeRunner{}, "help", "workspace")
+	_, b, _ := runCLI(t, &rex.FakeRunner{}, "workspace", "--help")
+	equal(t, b, a)
+}

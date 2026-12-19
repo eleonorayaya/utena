@@ -1,0 +1,1 @@
+{"type":"session_event","payload":{"session_id":"…","event":{"type":"client_connected","payload":{"client_id":"client:01a23056-b2f0-7ea2-b0b8-bc3e6eefda48","principal":{"kind":"peer","transport":"unix","display":"uid 501","uid":501,"gid":20,"pid":78387},"connected_at":"2026-11-30T22:41:58.001377-08:00"}}}}

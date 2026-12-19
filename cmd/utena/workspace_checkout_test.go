@@ -1,0 +1,247 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/eleonorayaya/utena/internal/rex"
+)
+
+func equal[T any](t *testing.T, want, got T, msg ...any) {
+	t.Helper()
+	if !reflect.DeepEqual(want, got) {
+		t.Errorf("want %v, got %v %v", want, got, msg)
+	}
+}
+
+func scriptOf(t *testing.T, call []string) string {
+	t.Helper()
+	i := slices.Index(call, "-c")
+	if i < 0 {
+		t.Fatalf("no -c in %q", call)
+	}
+	return call[i+1]
+}
+
+func TestWorkspaceCheckout_RunsInTheWorkspaceSessionWhenItIsRunning(t *testing.T) {
+	t.Parallel()
+
+	runner := stepFake{ls: withNames("boot", "demo")}.runner()
+	code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "https://h/o/r.git")
+
+	equal(t, 0, code)
+	equal(t, "~/utena/workspaces/demo/r\n", stdout)
+	equal(t, "", stderr)
+	calls := runner.Calls()
+	equal(t, []string{"ls", "run", "run"}, verbs(calls))
+	script := scriptOf(t, calls[1])
+	equal(t, []string{"--autostart=false", "run", "-s", "session:b", "--wait", "--focus=false", "--", "sh", "-c", script, "sh", "demo", "https://h/o/r.git", "r", "demo", ""}, calls[1])
+	if !strings.Contains(script, "clone -q --bare -- ") {
+		t.Error("script lacks --")
+	}
+	if strings.Contains(script, "https://h") {
+		t.Error("repo spliced into script")
+	}
+}
+
+func TestWorkspaceCheckout_OpensAShortLivedSessionWhenNoneIsRunning(t *testing.T) {
+	t.Parallel()
+
+	for name, ls := range map[string]func() ([]byte, error){
+		"none":                  nil,
+		"another workspace":     withNames("boot", "demo-2", "other"),
+		"a leftover step":       withNames("UTENA-STEP-ee11ee11", "boot"),
+		"label differs in case": withNames("Demo"),
+	} {
+		runner := stepFake{ls: ls}.runner()
+		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
+		equal(t, 0, code, name+": "+stderr)
+		equal(t, "~/utena/workspaces/demo/r\n", stdout, name)
+		calls := runner.Calls()
+		equal(t, []string{"ls", "new", "run", "run", "kill"}, verbs(calls), name)
+		equal(t, []string{stepID, stepID}, runTargets(calls), name)
+		equal(t, []string{stepID}, killed(calls), name)
+		equal(t, []string{"--autostart=false", "new", "UTENA-STEP-t0", "--json", "--", "sh", "-c", "true", "sh"}, calls[1], name)
+	}
+}
+
+func TestWorkspaceCheckout_TwoSessionsWithTheWorkspaceLabelRunInTheEarliest(t *testing.T) {
+	t.Parallel()
+
+	runner := stepFake{ls: withNames("demo", "boot", "demo")}.runner()
+	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
+	equal(t, 0, code, stderr)
+	equal(t, []string{"ls", "run", "run"}, verbs(runner.Calls()))
+	equal(t, []string{"session:a", "session:a"}, runTargets(runner.Calls()))
+}
+
+func TestWorkspaceCheckout_ListFailureMapsLikeStartAndRunsNothing(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		ls   func() ([]byte, error)
+		code int
+	}{
+		{func() ([]byte, error) { return nil, &rex.ExitError{Status: 2, Stderr: "x"} }, 2},
+		{func() ([]byte, error) { return nil, &rex.ExitError{Status: 3, Stderr: "x"} }, 3},
+		{func() ([]byte, error) { return nil, errors.New("no rex") }, 4},
+		{reply("nope"), 4},
+	} {
+		runner := stepFake{ls: tc.ls}.runner()
+		code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
+		equal(t, tc.code, code)
+		if !strings.HasPrefix(stderr, "utena: list: ") {
+			t.Errorf("stderr %q", stderr)
+		}
+		equal(t, []string{"ls"}, verbs(runner.Calls()))
+	}
+}
+
+func TestWorkspaceCheckout_PassesServerAndFlagsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	for _, flags := range [][]string{{"--branch", "x", "--base", "dev"}, {"--branch=x", "--base=dev"}} {
+		runner := stepFake{ls: withNames("demo")}.runner()
+		args := append([]string{"checkout", "demo"}, flags...)
+		code, _, stderr := runWorkspaceCLIAt(t, "h", "sock", runner, append(args, "/abs/r")...)
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		calls := runner.Calls()
+		equal(t, []string{"ls", "run", "run"}, verbs(calls))
+		equal(t, []string{"--autostart=false", "-S", "unix:///x/r.sock", "ls", "--json"}, calls[0])
+		want := []string{"--autostart=false", "-S", "unix:///x/r.sock", "run", "-s", "session:a", "--wait", "--focus=false", "--", "sh", "-c", scriptOf(t, calls[1]), "sh", "demo", "/abs/r", "r", "x", "dev"}
+		equal(t, want, calls[1])
+	}
+}
+
+func TestWorkspaceCheckout_RejectsBadInputWithoutCallingRex(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("a", 129)
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"ws empty", []string{"", "/a/r"}, "WS "},
+		{"ws upper", []string{"Demo", "/a/r"}, "WS "},
+		{"ws missing", []string{"/a/r"}, "expected 2 "},
+		{"repo missing", []string{"demo"}, ""},
+		{"branch dotdot", []string{"--branch", "a..b", "demo", "/a/r"}, "--branch "},
+		{"branch leading dash", []string{"--branch", "-x", "demo", "/a/r"}, "--branch "},
+		{"branch empty", []string{"--branch", "", "demo", "/a/r"}, "--branch "},
+		{"branch space", []string{"--branch", "a b", "demo", "/a/r"}, "--branch "},
+		{"branch double slash", []string{"--branch", "a//b", "demo", "/a/r"}, "--branch "},
+		{"branch slash dot", []string{"--branch", "a/.b", "demo", "/a/r"}, "--branch "},
+		{"branch lock", []string{"--branch", "x.lock/y", "demo", "/a/r"}, "--branch "},
+		{"branch trailing slash", []string{"--branch", "a/", "demo", "/a/r"}, "--branch "},
+		{"branch trailing dot", []string{"--branch", "a.", "demo", "/a/r"}, "--branch "},
+		{"branch long", []string{"--branch", long, "demo", "/a/r"}, "--branch "},
+		{"base dotdot", []string{"--base", "..", "demo", "/a/r"}, "--base "},
+		{"base empty", []string{"--base", "", "demo", "/a/r"}, "--base "},
+		{"base slash dot", []string{"--base", "a/.b", "demo", "/a/r"}, "--base "},
+		{"base lock", []string{"--base", "x.lock/y", "demo", "/a/r"}, "--base "},
+		{"base long", []string{"--base", long, "demo", "/a/r"}, "--base "},
+		{"repo ../x", []string{"demo", "../x"}, "REPO "},
+		{"repo ./x", []string{"demo", "./x"}, "REPO "},
+		{"repo with a space", []string{"demo", "x y"}, "REPO "},
+		{"repo not a name or a URL", []string{"demo", "a/b"}, "REPO "},
+		{"repo no path", []string{"demo", "https://h/"}, "REPO "},
+		{"repo no slash", []string{"demo", "https://h"}, "REPO "},
+		{"repo .git", []string{"demo", "https://h/x/.git"}, "REPO "},
+		{"repo dotdot", []string{"demo", "https://h/a..b"}, "REPO "},
+		{"repo docs", []string{"demo", "https://h/docs"}, "REPO "},
+		{"repo space", []string{"demo", "https://h/my repo"}, "REPO "},
+		{"refused flag", []string{"--json", "demo", "/a/r"}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &rex.FakeRunner{}
+			code, stdout, stderr := runWorkspaceCLI(t, runner, append([]string{"checkout"}, tt.args...)...)
+			equal(t, 2, code)
+			equal(t, "", stdout)
+			if !strings.HasPrefix(stderr, "utena: "+tt.want) && tt.want != "" {
+				t.Error(stderr)
+			}
+			equal(t, [][]string(nil), runner.Calls())
+		})
+	}
+}
+
+func TestWorkspaceCheckout_AcceptsRepoFormsAndNamesThem(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ repo, name string }{
+		{"https://h/My_App.git", "My_App"},
+		{"https://h/rex.nvim/", "rex.nvim"},
+		{"git@h:o/r.git", "r"},
+		{"git@h:r", "r"},
+		{"/abs/r", "r"},
+		{"file:///abs/r", "r"},
+		{"ssh://git@h:22/o/r.git", "r"},
+	}
+	for _, tt := range tests {
+		runner := stepFake{}.runner()
+		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", tt.repo)
+		equal(t, 0, code, stderr)
+		equal(t, "~/utena/workspaces/demo/"+tt.name+"\n", stdout)
+		calls := runner.Calls()
+		equal(t, []string{"ls", "new", "run", "run", "kill"}, verbs(calls))
+		equal(t, tt.name, calls[2][len(calls[2])-3])
+	}
+}
+
+func TestWorkspaceCheckout_MapsRexFailures(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		status     int
+		wantCode   int
+		wantStderr string
+	}{
+		{1, 4, "utena: checkout: boom\n"},
+		{2, 2, "utena: checkout: boom\n"},
+		{3, 3, "utena: checkout: boom\n"},
+		{8, 3, "utena: checkout: workspace demo not found\n"},
+		{9, 1, "utena: checkout: /a/r already checked out in demo\n"},
+		{10, 4, "utena: checkout: repo name r is already used for another URL\n"},
+		{11, 4, "utena: checkout: clone or fetch of /a/r failed\n"},
+		{12, 4, "utena: checkout: the repo's default branch was not found\n"},
+		{13, 4, "utena: checkout: worktree add failed\n"},
+		{14, 1, "utena: checkout: branch demo already exists\n"},
+		{5, 4, "utena: checkout: boom\n"},
+	}
+	for _, tt := range tests {
+		runner := stepFake{run: runFailing(tt.status, "boom\n")}.runner()
+		code, stdout, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
+		equal(t, tt.wantCode, code, "status %d", tt.status)
+		equal(t, "", stdout)
+		equal(t, tt.wantStderr, stderr, "status %d", tt.status)
+	}
+}
+
+func TestWorkspaceCheckout_NamesMissingBase(t *testing.T) {
+	t.Parallel()
+
+	runner := stepFake{run: runFailing(12, "")}.runner()
+	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "--base", "nope", "/a/r")
+	equal(t, 4, code)
+	equal(t, "utena: checkout: base nope not found\n", stderr)
+}
+
+func TestWorkspaceCheckout_ReportsUnreachableRexAsFour(t *testing.T) {
+	t.Parallel()
+
+	runner := stepFake{run: func(string) ([]byte, error) { return nil, context.DeadlineExceeded }}.runner()
+	code, _, stderr := runWorkspaceCLI(t, runner, "checkout", "demo", "/a/r")
+	equal(t, 4, code)
+	if !strings.HasPrefix(stderr, "utena: checkout: ") {
+		t.Error(stderr)
+	}
+}

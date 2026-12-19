@@ -3,3 +3,4 @@ out/
 *.log
 .worktrees/
 .claude/settings.local.json
+evals/results/

@@ -1,16 +1,19 @@
 {
   "name": "utena",
+  "description": "Plugins for working with utena",
   "owner": {
-    "name": "eleonorayaya"
-  },
-  "metadata": {
-    "description": "Utena workspace management plugins for Claude Code"
+    "name": "utena maintainers"
   },
   "plugins": [
     {
-      "name": "utena-claude",
-      "source": "./plugins/utena-claude",
-      "description": "Utena integration for Claude Code: reports session status (working, needs attention, completed) to the daemon"
+      "name": "utena",
+      "source": "./plugins/utena",
+      "description": "Three skills (guide, work, agents) that say when to use utena and point at the guides the installed CLI prints"
+    },
+    {
+      "name": "utena-team",
+      "source": "./plugins/utena-team",
+      "description": "How a team of agents splits a goal into work: an overview skill and one skill each for the lead, implementer, reviewer and designer"
     }
   ]
 }

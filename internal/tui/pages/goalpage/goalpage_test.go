@@ -1,0 +1,590 @@
+package goalpage_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/pages/goalpage"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
+	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+func items() []api.WorkItem {
+	return []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal", Description: "Make it work.", Acceptance: "It works."},
+		{ID: "t1", Type: "task", Status: "in_progress", Title: "Build it", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1"},
+		{ID: "t3", Type: "task", Status: "open", Title: "Other goal's task", Parent: "g2"},
+		{ID: "t4", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t1", "t2"}},
+	}
+}
+
+func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	var page common.Page = goalpage.New(id, &s, &artifacts.Store{}, &agents.Store{}, "", th)
+	return &tuitest.Host{
+		Theme: th,
+		OnMsg: func(msg tea.Msg) tea.Cmd {
+			var cmd tea.Cmd
+			page, cmd = page.Update(msg)
+			if cmd != nil && sent != nil {
+				*sent = append(*sent, cmd())
+			}
+			return nil
+		},
+		Draw: func(*theme.Theme) string { return page.View() },
+	}
+}
+
+func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
+	t.Helper()
+	var sent []tea.Msg
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 30}}, msgs...)...).(*tuitest.Host)
+	require.True(t, ok)
+	return ansi.Strip(got.Frame()), sent
+}
+
+func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *testing.T) {
+	got, _ := text(t, "g1", tuitest.Key('j'))
+	assert.Equal(t, "First goal"+strings.Repeat(" ", 66)+"Open\nGoal\n\nMake it work.\n\nNow   ◐ 1 in progress   ! 1 blocked\n\n"+
+		"  ●     Build it\n"+
+		"  │\n"+
+		"  └─╮\n"+
+		"▍ ● │   Test it\n"+
+		"  │ │\n"+
+		"  └─┤\n"+
+		"    ○   Ship it\n"+
+		"    │   blocked by Build it, Test it   unblocks goal done\n"+
+		"    │\n"+
+		"    │\n"+
+		"    ◇   Goal done\n\n"+
+		"        Goal acceptance criteria\n"+
+		"        ○ It works.", tuitest.Trimmed(got))
+}
+
+func selected(s string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(l, "▍ ") {
+			return l
+		}
+	}
+	return ""
+}
+
+func TestJAndKMoveOverTheTasksAndStopAtTheEnds(t *testing.T) {
+	got, _ := text(t, "g1", tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'))
+	assert.Contains(t, selected(got), "Ship it")
+	got, _ = text(t, "g1", tuitest.Key('j'), tuitest.Key('k'), tuitest.Key('k'))
+	assert.Contains(t, selected(got), "Build it")
+	assert.NotContains(t, got, "Other goal's task")
+}
+
+func awaitingPage() *goalpage.Page {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	it := items()
+	it[2].Done, it[2].Approver = true, "owner" // t2
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	return p
+}
+
+func TestTheHeaderCountsTheTasksAwaitingMeAndTheFirstIsSelectedAndMarked(t *testing.T) {
+	got := ansi.Strip(awaitingPage().View())
+	assert.Contains(t, got, "◆ 1 need you")
+	assert.Contains(t, selected(got), "Test it")
+	assert.Contains(t, selected(got), "◆ needs you")
+	assert.Equal(t, 1, strings.Count(got, "◆ needs you"))
+}
+
+func TestNothingIsMarkedWhenNothingAwaitsMe(t *testing.T) {
+	got, _ := text(t, "g1")
+	assert.NotContains(t, got, "◆")
+}
+
+func TestATaskNamesWhatItIsBlockedBy(t *testing.T) {
+	got, _ := text(t, "g1")
+	assert.Contains(t, got, "blocked by Build it, Test it")
+}
+
+func TestEnterAsksTheFrameToOpenTheSelectedTask(t *testing.T) {
+	_, sent := text(t, "g1", tuitest.Key('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	assert.Equal(t, []tea.Msg{common.OpenMsg{Route: "task", ID: "t2"}}, sent)
+}
+
+func TestEscAsksTheFrameToGoBack(t *testing.T) {
+	_, sent := text(t, "g1", tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
+}
+
+func allDone() []api.WorkItem {
+	return []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal", TasksClosed: true},
+		{ID: "t1", Type: "task", Status: "closed", Title: "Build it", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "closed", Title: "Test it", Parent: "g1"},
+	}
+}
+
+func TestAGoalWithAllTasksDoneSaysSoAndDMarksItDone(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: allDone()}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	assert.Contains(t, ansi.Strip(p.View()), "All 2 tasks done")
+	_, cmd := p.Update(tuitest.Key('d'))
+	require.NotNil(t, cmd)
+	assert.Equal(t, work.DoneMsg{ID: "g1"}, cmd())
+}
+
+func TestDDoesNothingWhileATaskIsOpen(t *testing.T) {
+	got, sent := text(t, "g1", tuitest.Key('d'))
+	assert.NotContains(t, got, "All ")
+	assert.Empty(t, sent)
+}
+
+func TestAGoalTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
+	got, _ := text(t, "gone")
+	assert.Equal(t, "No goal gone.", tuitest.Trimmed(got))
+}
+
+func pressA(t *testing.T, goal api.WorkItem) []tea.Msg {
+	t.Helper()
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{goal}}})
+	_, cmd := goalpage.New(goal.ID, &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Update(tuitest.Key('a'))
+	if cmd == nil {
+		return nil
+	}
+	return []tea.Msg{cmd()}
+}
+
+func TestAOpensTheNewAgentFormOnlyForAnOpenGoalWithNoAssignee(t *testing.T) {
+	open := api.WorkItem{ID: "g1", Type: "goal", Status: "open"}
+	got := pressA(t, open)
+	require.Len(t, got, 1)
+	_, ok := got[0].(common.ShowMsg)
+	assert.True(t, ok)
+
+	open.Assignee = "ws.lead"
+	assert.Empty(t, pressA(t, open), "an assigned goal")
+	assert.Empty(t, pressA(t, api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}), "a closed goal")
+}
+
+func TestTheGoalPageSaysWhileAnAgentIsBeingStartedForIt(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	a, _ := agents.New(tuitest.NewFakeAgents()).Create(agents.Request{Goal: "g1"})
+	for goal, want := range map[string]bool{"g1": true, "g2": false} {
+		p := goalpage.New(goal, &s, &artifacts.Store{}, &a, "", tuitest.PlainTheme())
+		p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+		assert.Equal(t, want, strings.Contains(ansi.Strip(p.View()), "Starting an agent"), goal)
+	}
+}
+
+func manyTasks(n int) []api.WorkItem {
+	out := []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "Big goal"}}
+	for i := 1; i <= n; i++ {
+		out = append(out, api.WorkItem{ID: fmt.Sprintf("t%d", i), Type: "task", Status: "open", Title: fmt.Sprintf("Task number %d", i), Parent: "g1"})
+	}
+	return out
+}
+
+func scrolled(t *testing.T, msgs ...tea.Msg) string {
+	t.Helper()
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: manyTasks(20)}})
+	var page common.Page = goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	h := &tuitest.Host{
+		Theme: tuitest.PlainTheme(),
+		OnMsg: func(msg tea.Msg) tea.Cmd { page, _ = page.Update(msg); return nil },
+		Draw:  func(*theme.Theme) string { return page.View() },
+	}
+	got, ok := tuitest.Run(t, h, 60, 10, append([]tea.Msg{tea.WindowSizeMsg{Width: 60, Height: 8}}, msgs...)...).(*tuitest.Host)
+	require.True(t, ok)
+	return ansi.Strip(got.Frame())
+}
+
+func TestJAndKKeepTheSelectedCardInViewOnATallGoal(t *testing.T) {
+	var keys []tea.Msg
+	for range 12 {
+		keys = append(keys, tuitest.Key('j'))
+	}
+	got := scrolled(t, keys...)
+	assert.Contains(t, selected(got), "Task number 13")
+	assert.NotContains(t, got, "Big goal")
+	keys = nil
+	for range 12 {
+		keys = append(keys, tuitest.Key('k'))
+	}
+	got = scrolled(t, append(append([]tea.Msg{}, keys...), keys...)...)
+	assert.Contains(t, got, "Big goal")
+	assert.Contains(t, selected(got), "Task number 1")
+}
+
+func TestPageKeysScrollTheGoalPage(t *testing.T) {
+	assert.Contains(t, scrolled(t), "Big goal")
+	for _, k := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}} {
+		got := scrolled(t, k)
+		assert.NotContains(t, got, "Big goal")
+		assert.Contains(t, got, "Task number")
+	}
+	got := scrolled(t, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	assert.Contains(t, got, "Big goal")
+	got = scrolled(t, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	assert.Contains(t, got, "Big goal")
+}
+
+func listed(cmd tea.Cmd) (out []string) {
+	if cmd == nil {
+		return nil
+	}
+	switch m := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range m {
+			out = append(out, listed(c)...)
+		}
+	case artifacts.ListMsg:
+		out = append(out, m.Item)
+	}
+	return out
+}
+
+func TestThePageAsksForTheArtifactsOfEachTaskOnceUntilTheTaskChanges(t *testing.T) {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	assert.ElementsMatch(t, []string{"t1", "t2", "t4"}, listed(p.Init()))
+	_, cmd := p.Update(work.Listed{})
+	assert.Empty(t, listed(cmd))
+	at := time.Now()
+	changed := items()
+	changed[2].UpdatedAt = &at
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: changed}})
+	_, cmd = p.Update(work.Listed{})
+	assert.Equal(t, []string{"t2"}, listed(cmd))
+}
+
+func TestACardShowsTheNamesOfItsTasksArtifactsInTheLinkColour(t *testing.T) {
+	fake := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {{Name: "plan.md", Body: "v1"}, {Name: "plan.md", Body: "v2"}, {Name: "notes.md", Body: "n"}}})
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	as := artifacts.New(fake)
+	var cmd tea.Cmd
+	as, cmd = as.List("t1")
+	as, _ = as.Update(cmd())
+	th := tuitest.Theme()
+	p := goalpage.New("g1", &s, &as, &agents.Store{}, "", th)
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	got := p.View()
+	assert.Contains(t, ansi.Strip(got), "▤ plan.md   ▤ notes.md")
+	assert.Equal(t, 1, strings.Count(ansi.Strip(got), "plan.md"))
+	assert.Contains(t, got, th.Fg(theme.RoleLink).Render("▤ plan.md"))
+}
+
+func TestACardLeavesOutTheDiffArtifacts(t *testing.T) {
+	fake := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {{Name: "plan.md", Body: "v1"}, {Name: "diff-utena", Body: "d", ContentType: diff.ContentType}}})
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	as := artifacts.New(fake)
+	var cmd tea.Cmd
+	as, cmd = as.List("t1")
+	as, _ = as.Update(cmd())
+	p := goalpage.New("g1", &s, &as, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	got := ansi.Strip(p.View())
+	assert.Contains(t, got, "▤ plan.md")
+	assert.NotContains(t, got, "diff-utena")
+}
+
+func TestTOffersOnlyTheGoalsOpenTasksAsBlockedByAndSendsThePickedOnes(t *testing.T) {
+	its := append(items(), api.WorkItem{ID: "t5", Type: "task", Status: "closed", Title: "Done already", Parent: "g1"})
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: its}})
+	_, cmd := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Update(tuitest.Key('t'))
+	require.NotNil(t, cmd)
+	show, ok := cmd().(common.ShowMsg)
+	require.True(t, ok)
+	th := tuitest.PlainTheme()
+	o, _ := show.Overlay.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	for _, m := range []tea.Msg{tuitest.Key('x'), tea.KeyPressMsg{Code: tea.KeyTab}, tuitest.Key(' '), tea.KeyPressMsg{Code: tea.KeyDown}, tuitest.Key(' ')} {
+		o, _ = o.Update(m)
+	}
+	v := ansi.Strip(o.View(th))
+	assert.Contains(t, v, "Blocked by")
+	for _, title := range []string{"Build it", "Test it", "Ship it"} {
+		assert.Contains(t, v, title)
+	}
+	assert.NotContains(t, v, "Done already")
+	assert.NotContains(t, v, "Other goal's task")
+
+	_, cmd = o.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.NotNil(t, cmd)
+	var sent []tea.Msg
+	if b, ok := cmd().(tea.BatchMsg); ok {
+		for _, c := range b {
+			sent = append(sent, c())
+		}
+	}
+	assert.Contains(t, sent, work.CreateMsg{Req: api.NewWorkRequest{Title: "x", Parent: "g1", After: []string{"t1", "t2"}}})
+}
+
+func finished() []api.WorkItem {
+	made := time.Date(2026, 12, 7, 9, 0, 0, 0, time.Local)
+	closed := time.Date(2026, 12, 14, 9, 20, 0, 0, time.Local)
+	return []api.WorkItem{
+		{
+			ID: "g1", Type: "goal", Status: "closed", Title: "Agent identity", Assignee: "ws-agent-identity.lead", CreatedAt: &made, ClosedAt: &closed,
+			Description: "Every agent acts under its own identity.", Acceptance: "- Each call carries its identity\n* An agent can't act outside its grants\n\nRefusals say who may act",
+		},
+		{ID: "t1", Type: "task", Status: "closed", Title: "Model", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "closed", Title: "Hook", Parent: "g1", After: []string{"t1"}},
+	}
+}
+
+func finishedPage(th *theme.Theme, width int) *goalpage.Page {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: finished()}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", th)
+	p.Update(tea.WindowSizeMsg{Width: width, Height: 60})
+	return p
+}
+
+func TestAFinishedGoalHasItsStateAtTheRightAndAGoalLineWithWorkspaceAndDates(t *testing.T) {
+	lines := strings.Split(ansi.Strip(finishedPage(tuitest.PlainTheme(), 60).View()), "\n")
+	assert.Equal(t, "Agent identity"+strings.Repeat(" ", 42)+"Done", lines[0])
+	assert.Equal(t, "Goal · ws-agent-identity · Dec 7 — Dec 14", strings.TrimSpace(lines[1]))
+	assert.Equal(t, "Every agent acts under its own identity.", strings.TrimSpace(lines[3]))
+	assert.Equal(t, "Now   ✓ 2 done", strings.TrimSpace(lines[5]))
+}
+
+func TestTheHeaderIsStyledByRole(t *testing.T) {
+	th := tuitest.Theme()
+	got := finishedPage(th, 60).View()
+	assert.Contains(t, got, th.Bold(theme.RoleTextStrong).Render("Agent identity"))
+	assert.Contains(t, got, th.Fg(theme.RoleDone).Render("Done"))
+	assert.Contains(t, got, th.Fg(theme.RoleTextMuted).Render("Goal · ws-agent-identity · Dec 7 — Dec 14"))
+	assert.Contains(t, got, th.Fg(theme.RoleTextMuted).Render("Now"))
+	assert.Contains(t, got, th.Fg(theme.RoleTextMuted).Render("Goal acceptance criteria"))
+}
+
+func TestTheAcceptanceCriteriaFollowTheGoalDoneNodeEachMarkedMetOnceTheGoalIsDone(t *testing.T) {
+	th := tuitest.Theme()
+	got := finishedPage(th, 60).View()
+	plain := ansi.Strip(got)
+	i := strings.Index(plain, "Goal done")
+	require.Positive(t, i)
+	after := plain[i:]
+	for _, l := range []string{"✓ Each call carries its identity", "✓ An agent can't act outside its grants", "✓ Refusals say who may act", "Marked done · 09:20"} {
+		assert.Contains(t, after, l)
+	}
+	assert.Equal(t, 3, strings.Count(after, "✓"), "one ✓ per criterion")
+	assert.Contains(t, got, th.Fg(theme.RoleDone).Render("✓")+" "+th.Fg(theme.RoleText).Render("Refusals say who may act"))
+	assert.NotContains(t, plain, "- Each")
+}
+
+func TestTheAcceptanceIsAlignedWithTheCardsTextAndWrapsUnderItsMark(t *testing.T) {
+	lines := strings.Split(ansi.Strip(finishedPage(tuitest.PlainTheme(), 34).View()), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	col := func(l, s string) int { return ansi.StringWidth(l[:strings.Index(l, s)]) }
+	var at int
+	for i, l := range lines {
+		if strings.HasSuffix(l, "Goal done") {
+			at = col(l, "Goal done")
+		}
+		if strings.Contains(l, "Each call") {
+			assert.Equal(t, at+2, col(l, "Each"), l)
+			assert.Equal(t, at, col(l, "✓"), l)
+			assert.Equal(t, "identity", strings.TrimSpace(lines[i+1]))
+			assert.Equal(t, at+2, col(lines[i+1], "identity"))
+		}
+	}
+	assert.Positive(t, at)
+}
+
+func TestWhatUtenaHasNoDataForIsLeftOut(t *testing.T) {
+	g := []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "Bare"}, {ID: "t1", Type: "task", Status: "open", Title: "Only", Parent: "g1"}}
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: g}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	got := ansi.Strip(p.View())
+	for _, no := range []string{"Now", "acceptance", "Marked done", "#", " · "} {
+		assert.NotContains(t, got, no)
+	}
+	assert.Equal(t, "Goal", strings.TrimSpace(strings.Split(got, "\n")[1]))
+}
+
+func longGoal(n int) []api.WorkItem {
+	l := []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", Title: "Long goal", Description: "Make it work.", Acceptance: "It works."}}
+	for i := 1; i <= n; i++ {
+		l = append(l, api.WorkItem{ID: fmt.Sprintf("t%d", i), Type: "task", Status: "open", Title: fmt.Sprintf("Task %d", i), Parent: "g1"})
+	}
+	return l
+}
+
+func shortPage(height int, keys ...tea.Msg) string {
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: longGoal(8)}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme())
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: height})
+	for _, k := range keys {
+		p.Update(k)
+	}
+	return ansi.Strip(p.View())
+}
+
+func presses(k rune, n int) []tea.Msg {
+	l := make([]tea.Msg, n)
+	for i := range l {
+		l[i] = tuitest.Key(k)
+	}
+	return l
+}
+
+func TestGoalPage_SelectingTheLastTaskShowsTheEndOfThePage(t *testing.T) {
+	t.Parallel()
+	for _, h := range []int{6, 8, 12} {
+		got := shortPage(h, presses('j', 7)...)
+		assert.Contains(t, got, "Task 8", "height %d", h)
+		assert.Contains(t, got, "Goal done", "height %d", h)
+		assert.Contains(t, selected(got), "Task 8", "height %d", h)
+	}
+}
+
+func TestGoalPage_MovingDownKeepsTheSelectionAndSomeContextBelowItInView(t *testing.T) {
+	t.Parallel()
+	got := shortPage(10, presses('j', 3)...)
+	l := strings.Split(got, "\n")
+	at := slices.IndexFunc(l, func(s string) bool { return strings.HasPrefix(s, "▍ ") })
+	assert.Contains(t, l[at], "Task 4")
+	assert.GreaterOrEqual(t, len(l)-1-at, 2)
+}
+
+func TestGoalPage_MovingBackUpBringsTheSelectionBackIntoView(t *testing.T) {
+	t.Parallel()
+	got := shortPage(8, append(presses('j', 7), presses('k', 7)...)...)
+	assert.Contains(t, selected(got), "Task 1")
+}
+
+func TestGoalPage_PageDownScrollsAndPageUpComesBack(t *testing.T) {
+	t.Parallel()
+	top := shortPage(8)
+	down := shortPage(8, tea.KeyPressMsg{Code: tea.KeyPgDown})
+	assert.NotEqual(t, top, down)
+	assert.Equal(t, top, shortPage(8, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp}))
+}
+
+func TestGoalPage_TheScrollKeysAreInTheKeyHelp(t *testing.T) {
+	t.Parallel()
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	var helps []string
+	for _, b := range goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", tuitest.PlainTheme()).Keys().ShortHelp() {
+		helps = append(helps, b.Help().Key)
+	}
+	assert.Contains(t, helps, "pgup")
+	assert.Contains(t, helps, "pgdn")
+}
+
+func patch(added, removed int) string {
+	s := fmt.Sprintf("--- a/f\n+++ b/f\n@@ -1,%d +1,%d @@\n", removed, added)
+	for range removed {
+		s += "-old\n"
+	}
+	for range added {
+		s += "+new\n"
+	}
+	return s
+}
+
+func withDiffs(t *testing.T, versions map[string][]tuitest.Version) (*goalpage.Page, *tuitest.FakeArtifacts, func() string) {
+	t.Helper()
+	fake := tuitest.NewFakeArtifacts(versions)
+	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	as := artifacts.New(fake)
+	th := tuitest.Theme()
+	p := goalpage.New("g1", &s, &as, &agents.Store{}, "", th)
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	load := func() string {
+		for _, id := range []string{"t1", "t2", "t4"} {
+			var cmd tea.Cmd
+			as, cmd = as.List(id)
+			as, _ = as.Update(cmd())
+			_, cmd = p.Update(artifacts.Listed{Item: id})
+			for _, m := range msgs(cmd) {
+				r := m.(artifacts.ReadMsg)
+				as, cmd = as.Read(r.Item, r.Name, r.Version)
+				if cmd != nil {
+					as, _ = as.Update(cmd())
+				}
+				p.Update(artifacts.BodyRead{Item: r.Item, Name: r.Name, Version: r.Version})
+			}
+		}
+		return p.View()
+	}
+	return p, fake, load
+}
+
+func msgs(cmd tea.Cmd) (out []tea.Msg) {
+	if cmd == nil {
+		return nil
+	}
+	if b, ok := cmd().(tea.BatchMsg); ok {
+		for _, c := range b {
+			out = append(out, msgs(c)...)
+		}
+		return out
+	}
+	return []tea.Msg{cmd()}
+}
+
+func dv(name, body string) tuitest.Version {
+	return tuitest.Version{Name: name, Body: body, ContentType: diff.ContentType}
+}
+
+func TestACardShowsTheLinesAddedAndRemovedBySumOfTheLatestVersionOfEachRepoDiff(t *testing.T) {
+	_, _, load := withDiffs(t, map[string][]tuitest.Version{"t1": {
+		dv("diff-utena", patch(1, 1)), dv("diff-utena", patch(7, 2)), dv("diff-docs", patch(3, 0)),
+	}})
+	got := ansi.Strip(load())
+	assert.Contains(t, got, "+10 -2")
+	assert.Equal(t, 1, strings.Count(got, "+10 -2"))
+	assert.NotContains(t, got, "+1 -1")
+}
+
+func TestACardWithoutADiffArtifactShowsNoCounts(t *testing.T) {
+	_, _, load := withDiffs(t, map[string][]tuitest.Version{"t1": {{Name: "plan.md", Body: patch(5, 5), ContentType: "text/markdown"}}})
+	got := ansi.Strip(load())
+	assert.NotContains(t, got, "+5")
+	assert.Contains(t, got, "▤ plan.md")
+}
+
+func TestTheCountsAreDrawnInTheAddedAndRemovedColours(t *testing.T) {
+	_, _, load := withDiffs(t, map[string][]tuitest.Version{"t1": {dv("diff-utena", patch(4, 3))}})
+	got := load()
+	th := tuitest.Theme()
+	assert.Contains(t, got, th.Fg(theme.RoleAdded).Render("+4"))
+	assert.Contains(t, got, th.Fg(theme.RoleRemoved).Render("-3"))
+}
+
+func TestACardShowsNoCountsUntilTheDiffHasBeenRead(t *testing.T) {
+	p, _, _ := withDiffs(t, map[string][]tuitest.Version{"t1": {dv("diff-utena", patch(4, 3))}})
+	assert.NotContains(t, ansi.Strip(p.View()), "+4")
+}
+
+func TestEachDiffVersionIsReadOnce(t *testing.T) {
+	_, fake, load := withDiffs(t, map[string][]tuitest.Version{"t1": {dv("diff-utena", patch(4, 3))}})
+	load()
+	load()
+	reads := 0
+	for _, c := range fake.Calls() {
+		if strings.HasPrefix(c, "read t1 diff-utena") {
+			reads++
+		}
+	}
+	assert.Equal(t, 1, reads)
+}

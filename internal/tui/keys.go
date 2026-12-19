@@ -1,42 +1,45 @@
 package tui
 
 import (
-	"github.com/charmbracelet/bubbles/help"
-	"github.com/charmbracelet/bubbles/key"
+	"charm.land/bubbles/v2/key"
+
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
 )
 
-type mergedKeyMap struct {
-	keymaps []help.KeyMap
+// GlobalKeys are the keys of the frame, on every page.
+type GlobalKeys struct {
+	// Help opens the ? overlay; HelpClose closes it.
+	Help      key.Binding
+	HelpClose key.Binding
+	Quit      key.Binding
+	// Retry reads again what failed to load.
+	Retry     key.Binding
+	Pane      key.Binding
+	GoTo      key.Binding
+	ForceQuit key.Binding
 }
 
-func (m mergedKeyMap) ShortHelp() []key.Binding {
-	var bindings []key.Binding
-	for _, km := range m.keymaps {
-		bindings = append(bindings, km.ShortHelp()...)
+// DefaultGlobalKeys are the frame's keys.
+func DefaultGlobalKeys() GlobalKeys {
+	return GlobalKeys{
+		Help:      keymap.Bind("?", "more", "?"),
+		HelpClose: keymap.Bind("?", "close", "?", "esc"),
+		Quit:      keymap.Bind("q", "quit", "q"),
+		Retry:     keymap.Bind("r", "retry", "r"),
+		Pane:      keymap.Bind("tab", "goals & agents", "tab"),
+		GoTo:      keymap.Bind("g", "go to", "g"),
+		ForceQuit: keymap.Bind("ctrl+c", "quit", "ctrl+c"),
 	}
-	return bindings
 }
 
-func (m mergedKeyMap) FullHelp() [][]key.Binding {
-	var groups [][]key.Binding
-	for _, km := range m.keymaps {
-		groups = append(groups, km.FullHelp()...)
-	}
-	return groups
-}
+// ShortHelp is the key bar's tail on a page.
+func (g GlobalKeys) ShortHelp() []key.Binding { return []key.Binding{g.Help, g.Pane} }
 
-type appKeyMap struct {
-	Quit key.Binding
-}
-
-func (k appKeyMap) ShortHelp() []key.Binding {
-	return nil
-}
-
-func (k appKeyMap) FullHelp() [][]key.Binding {
-	return [][]key.Binding{{k.Quit}}
-}
-
-var appKeys = appKeyMap{
-	Quit: key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+// FullHelp is the "Everywhere" section of the ? overlay.
+func (g GlobalKeys) FullHelp() [][]key.Binding {
+	help := g.Help
+	help.SetHelp("?", "show or hide all keys")
+	goTo := g.GoTo
+	goTo.SetHelp("g", "go to: t first page, g goals, a agents")
+	return [][]key.Binding{{help, g.Pane, goTo, g.Quit, g.ForceQuit}}
 }

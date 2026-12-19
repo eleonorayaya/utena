@@ -1,0 +1,23 @@
+   Three colo   Three colo   Three colo   Numbered c   Color list description +
+  ┃
+  ┃  Reply with a numbered list of three colors, each with a one-sentence
+  ┃  description.
+  ┃
+
+     1. Red - A vibrant, energetic color that often symbolizes passion, love,
+        and strength.
+
+     2. Blue - A calming, trustworthy hue that evokes feelings of peace,
+        stability, and professionalism.
+
+     3. Green - A natural, refreshing color associated with growth, harmony,
+        and environmental balance.
+
+     Build · qwen3.5-9b · 2.6s · 50.7 tok/s
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · qwen3.5-9b homelab
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/utena/workspaces/ws-oc-reply                    8.3K (6%)  ctrl+p commands

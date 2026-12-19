@@ -1,0 +1,297 @@
+package taskpage_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
+	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/pages/taskpage"
+	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
+	"github.com/eleonorayaya/utena/internal/tui/store/comments"
+	"github.com/eleonorayaya/utena/internal/tui/store/diff"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+	"github.com/eleonorayaya/utena/internal/tui/tuitest"
+)
+
+func items() []api.WorkItem {
+	return []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "First goal", Description: "Make it work."},
+		{ID: "t1", Type: "task", Status: "closed", Title: "Build it", Parent: "g1"},
+		{ID: "t2", Type: "task", Status: "open", Title: "Test it", Parent: "g1", After: []string{"t1"}, Description: "Run the tests.", Acceptance: "They pass."},
+		{ID: "t3", Type: "task", Status: "open", Title: "Ship it", Parent: "g1", After: []string{"t2"}},
+		{ID: "t4", Type: "task", Status: "in_review", Title: "Review it", Parent: "g1", Notes: "Done by ws.impl: PR 13", Done: true, Approver: "owner", Acceptance: "It is reviewed.", Links: []string{"https://example.test/pull/13"}},
+		{ID: "t5", Type: "task", Status: "in_review", Title: "Long one", Parent: "g1", Notes: "Done by ws.impl: " + strings.Repeat("Many words of a long note. ", 40), Done: true, Approver: "owner", Links: []string{"https://example.test/pull/14"}, Acceptance: strings.Repeat("A long acceptance line. ", 30)},
+		{ID: "t6", Type: "task", Status: "open", Title: "Everything", Parent: "g1", After: []string{"t1"}, Description: "Say it.", Acceptance: "It is said.", Notes: "A note."},
+		{ID: "t7", Type: "task", Status: "closed", Title: "Shipped", Parent: "g1", Notes: "Sent back by me: fix it\nDone by ws.impl: PR 9\nA later note.", Links: []string{"https://example.test/pull/9"}},
+		{ID: "t8", Type: "task", Status: "open", Title: "Redo", Parent: "g1", Notes: "Done by ws.impl: PR 8\nSent back by me: no"},
+	}
+}
+
+func host(th *theme.Theme, id string, sent *[]tea.Msg) *tuitest.Host {
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+	art := artifacts.Store{}
+	var page common.Page = taskpage.New(id, &s, &art, &comments.Store{}, &diff.Store{}, th)
+	return &tuitest.Host{
+		Theme: th,
+		OnMsg: func(msg tea.Msg) tea.Cmd {
+			var cmd tea.Cmd
+			page, cmd = page.Update(msg)
+			if cmd != nil && sent != nil {
+				out := cmd()
+				switch out.(type) {
+				case form.Submitted, form.Cancelled: // the form's answer goes back to the page, as the frame does
+					page, cmd = page.Update(out)
+					out = nil
+					if cmd != nil {
+						out = cmd()
+					}
+				}
+				if out != nil {
+					*sent = append(*sent, out)
+				}
+			}
+			return nil
+		},
+		Draw: func(*theme.Theme) string { return page.View() },
+	}
+}
+
+func text(t *testing.T, id string, msgs ...tea.Msg) (string, []tea.Msg) {
+	t.Helper()
+	var sent []tea.Msg
+	got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), id, &sent), 80, 30, append([]tea.Msg{tea.WindowSizeMsg{Width: 80, Height: 100}}, msgs...)...).(*tuitest.Host)
+	require.True(t, ok)
+	lines := strings.Split(ansi.Strip(got.Frame()), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " ")
+	}
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n"), sent
+}
+
+func TestAPlainTaskIsGoalTitleStateThenItsSectionsInOrder(t *testing.T) {
+	got, _ := text(t, "t2")
+	assert.Equal(t, "Goal: First goal\n\nTest it\nopen\n\nDescription\nRun the tests.\n\nAcceptance\nThey pass.\n\nBlocked by\nBuild it (closed)", tuitest.Trimmed(got))
+}
+
+func TestATaskAwaitingMeLeadsWithTheApprovalBlockThenTheGoalTitleAndState(t *testing.T) {
+	got, _ := text(t, "t4")
+	assert.Equal(t, "◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n\nGoal: First goal\n\nReview it\nin_review", tuitest.Trimmed(got))
+}
+
+func TestTheSendBackFormReplacesTheKeysAndSitsBetweenTheTitleAndTheApprovalBlock(t *testing.T) {
+	got, _ := text(t, "t4", tuitest.Key('s'))
+	assert.Equal(t, "Goal: First goal\n\nReview it\nin_review\n\nSend back: reason\n▎\n\n◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.", tuitest.Trimmed(got))
+}
+
+func TestTheApprovalBlockIsDrawnInTheNeedsRole(t *testing.T) {
+	th := tuitest.RoleTheme()
+	h, ok := tuitest.Run(t, host(th, "t4", nil), 80, 30, tea.WindowSizeMsg{Width: 80, Height: 28}).(*tuitest.Host)
+	require.True(t, ok)
+	assert.Contains(t, h.Frame(), status.Needs.Glyph(th))
+}
+
+func TestPageKeysScrollSoTheLastLineIsReachableAndNothingIsCut(t *testing.T) {
+	for _, size := range [][2]int{{46, 30}, {120, 36}} {
+		for _, down := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}} {
+			var sent []tea.Msg
+			var msgs []tea.Msg
+			for range 30 {
+				msgs = append(msgs, down)
+			}
+			got, ok := tuitest.Run(t, host(tuitest.PlainTheme(), "t5", &sent), size[0], size[1], append([]tea.Msg{tea.WindowSizeMsg{Width: size[0], Height: size[1]}}, msgs...)...).(*tuitest.Host)
+			require.True(t, ok)
+			lines := strings.Split(strings.TrimRight(ansi.Strip(got.Frame()), "\n "), "\n")
+			assert.Equal(t, "in_review", strings.TrimSpace(lines[len(lines)-1]), size)
+			assert.LessOrEqual(t, len(lines), size[1], size)
+		}
+	}
+	top, _ := text(t, "t5", tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp}, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	assert.True(t, strings.HasPrefix(top, "◆ Waiting for your approval"), top)
+}
+
+func TestTheKeyBarListsTheScrollKeys(t *testing.T) {
+	var names []string
+	for _, b := range taskpage.New("t2", &work.Store{}, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()).Keys().ShortHelp() {
+		names = append(names, b.Help().Key)
+	}
+	assert.Contains(t, names, "pgup")
+	assert.Contains(t, names, "pgdn")
+}
+
+func TestScrollKeysStayInTheOpenForm(t *testing.T) {
+	h := host(tuitest.PlainTheme(), "t5", nil)
+	got, ok := tuitest.Run(t, h, 46, 30, tea.WindowSizeMsg{Width: 46, Height: 30}, tuitest.Key('s'), tuitest.Key('x'), tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyPgUp}).(*tuitest.Host)
+	require.True(t, ok)
+	frame := ansi.Strip(got.Frame())
+	assert.True(t, strings.HasPrefix(frame, "Goal: First goal"), frame)
+	assert.Contains(t, frame, "x")
+}
+
+func TestOpeningTheFormWhileScrolledDownShowsIt(t *testing.T) {
+	got, _ := text(t, "t5", tea.KeyPressMsg{Code: tea.KeyPgDown}, tuitest.Key('s'))
+	assert.Contains(t, got, "Send back: reason")
+	h := host(tuitest.PlainTheme(), "t5", nil)
+	g, ok := tuitest.Run(t, h, 46, 30, tea.WindowSizeMsg{Width: 46, Height: 30}, tea.KeyPressMsg{Code: tea.KeyPgDown}, tuitest.Key('s')).(*tuitest.Host)
+	require.True(t, ok)
+	assert.Contains(t, ansi.Strip(g.Frame()), "Send back: reason")
+}
+
+func TestTheTaskShowsItsGoalDetailsNotesAndWhatBlocksIt(t *testing.T) {
+	got, _ := text(t, "t2")
+	assert.Contains(t, got, "Goal: First goal")
+	assert.Contains(t, got, "Blocked by\nBuild it (closed)")
+	assert.Contains(t, got, "Run the tests.")
+	assert.Contains(t, got, "They pass.")
+}
+
+func TestTheCompletionNoteShowsOnceWithItsLinkAndTheRestIsActivitySetApart(t *testing.T) {
+	got, _ := text(t, "t7")
+	assert.Equal(t, "Goal: First goal\n\nShipped\nclosed\n\nCompletion note\nDone by ws.impl: PR 9\nhttps://example.test/pull/9\n\nActivity\nSent back by me: fix it\n\nA later note.", tuitest.Trimmed(got))
+	assert.Equal(t, 1, strings.Count(got, "Done by ws.impl: PR 9"))
+}
+
+func TestANoteAfterASendBackIsActivityNotACompletionNote(t *testing.T) {
+	got, _ := text(t, "t8")
+	assert.NotContains(t, got, "Completion note")
+	assert.Contains(t, got, "Activity\nDone by ws.impl: PR 8\n\nSent back by me: no")
+}
+
+func TestATaskAwaitingMeLeadsWithTheApprovalBlock(t *testing.T) {
+	got, _ := text(t, "t4")
+	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval\nDone by ws.impl: PR 13\nhttps://example.test/pull/13\n\nAcceptance\nIt is reviewed.\n\n a  Approve    s  Send back\n"), got)
+	assert.Equal(t, 1, strings.Count(got, "It is reviewed."), "the acceptance is not shown twice")
+}
+
+func TestAnApprovedTaskGoesBackAndAFailedApproveStays(t *testing.T) {
+	_, sent := text(t, "t4", work.Approved{ID: "t4"})
+	assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
+	_, sent = text(t, "t4", work.Approved{ID: "t4", Err: errors.New("no")}, work.Approved{ID: "other"})
+	assert.Empty(t, sent)
+}
+
+func TestATaskNotAwaitingMeShowsNoApprovalBlock(t *testing.T) {
+	got, _ := text(t, "t2")
+	assert.NotContains(t, got, "Waiting for your approval")
+	assert.Contains(t, got, "They pass.")
+}
+
+func TestEscAndBGoBack(t *testing.T) {
+	for _, k := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyEscape}, tuitest.Key('b')} {
+		_, sent := text(t, "t2", k)
+		assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
+	}
+}
+
+func TestATaskTheStoreDoesNotHaveIsSaidPlainly(t *testing.T) {
+	got, _ := text(t, "gone")
+	assert.Equal(t, "No task gone.", got)
+}
+
+func TestAApprovesATaskWaitingForReviewAndNoOtherTask(t *testing.T) {
+	_, sent := text(t, "t4", tuitest.Key('a'))
+	assert.Equal(t, []tea.Msg{work.ApproveMsg{ID: "t4"}}, sent)
+	_, sent = text(t, "t2", tuitest.Key('a'))
+	assert.Empty(t, sent)
+}
+
+func typed(s string) []tea.Msg {
+	var out []tea.Msg
+	for _, r := range s {
+		out = append(out, tuitest.Key(r))
+	}
+	return out
+}
+
+var enter, esc = tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}
+
+func TestSOpensTheReasonFormAndEnterSendsTheTaskBackWithIt(t *testing.T) {
+	got, sent := text(t, "t4", append(append([]tea.Msg{tuitest.Key('s')}, typed("q ?")...), enter)...)
+	assert.Equal(t, []tea.Msg{work.SendBackMsg{ID: "t4", Reason: "q ?"}}, sent, "q and ? are text in the form")
+	assert.NotContains(t, got, "Send back: reason")
+
+	got, _ = text(t, "t4", tuitest.Key('s'))
+	assert.Contains(t, got, "Send back: reason")
+}
+
+func TestAResizeReachesTheOpenForm(t *testing.T) {
+	got, _ := text(t, "t4", append([]tea.Msg{tuitest.Key('s'), tea.WindowSizeMsg{Width: 30, Height: 28}}, typed(strings.Repeat("x", 60))...)...)
+	for _, l := range strings.Split(got, "\n") {
+		assert.LessOrEqual(t, ansi.StringWidth(l), 30, l)
+	}
+	assert.Contains(t, got, "Send back: reason")
+}
+
+func TestEscCancelsTheFormAndAnEmptyReasonIsNotSent(t *testing.T) {
+	got, sent := text(t, "t4", tuitest.Key('s'), esc)
+	assert.Empty(t, sent)
+	assert.NotContains(t, got, "Send back: reason")
+
+	got, sent = text(t, "t4", tuitest.Key('s'), enter)
+	assert.Empty(t, sent)
+	assert.Contains(t, got, "a reason is needed")
+}
+
+func TestDescriptionAcceptanceNotesAndBlockedByComeInThatOrder(t *testing.T) {
+	got, _ := text(t, "t6")
+	assert.Equal(t, "Goal: First goal\n\nEverything\nopen\n\nDescription\nSay it.\n\nAcceptance\nIt is said.\n\nActivity\nA note.\n\nBlocked by\nBuild it (closed)", tuitest.Trimmed(got))
+}
+
+func TestTheReasonFormIsOnScreenAboveTheApprovalBlockWithItsErrorUnderTheField(t *testing.T) {
+	for _, size := range [][2]int{{38, 26}, {100, 32}, {46, 30}, {120, 36}} { // the page's own size
+		var sent []tea.Msg
+		h := host(tuitest.PlainTheme(), "t5", &sent)
+		got, ok := tuitest.Run(t, h, size[0], size[1], tea.WindowSizeMsg{Width: size[0], Height: size[1]}, tuitest.Key('s'), enter).(*tuitest.Host)
+		require.True(t, ok)
+		lines := strings.Split(ansi.Strip(got.Frame()), "\n")
+		at := func(s string) int {
+			return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, s) })
+		}
+		title, label, errLine, approval := at("Long one"), at("Send back: reason"), at("a reason is needed"), at("Waiting for your approval")
+		assert.Greater(t, label, title, size)
+		assert.Greater(t, errLine, label, size)
+		assert.Greater(t, approval, errLine, size)
+		assert.Less(t, errLine, size[1], size)
+	}
+}
+
+func TestTheApprovalBlockLeadsWhileNoFormIsOpenAndHasTheKeysOnlyThen(t *testing.T) {
+	got, _ := text(t, "t5")
+	assert.True(t, strings.HasPrefix(got, "◆ Waiting for your approval"), got)
+	assert.Contains(t, got, "a  Approve")
+	assert.Contains(t, got, "s  Send back")
+
+	got, _ = text(t, "t5", tuitest.Key('s'))
+	assert.Contains(t, got, "Waiting for your approval")
+	assert.NotContains(t, got, "a  Approve")
+	assert.NotContains(t, got, "s  Send back")
+}
+
+func TestSDoesNothingOnOtherTasks(t *testing.T) {
+	got, sent := text(t, "t2", tuitest.Key('s'))
+	assert.Empty(t, sent)
+	assert.NotContains(t, got, "Send back: reason")
+}
+
+func TestTheKeyBarOffersApproveOnlyOnATaskAwaitingMe(t *testing.T) {
+	for id, want := range map[string]bool{"t4": true, "t2": false} {
+		s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+		s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
+		var names []string
+		for _, b := range taskpage.New(id, &s, &artifacts.Store{}, &comments.Store{}, &diff.Store{}, tuitest.PlainTheme()).Keys().ShortHelp() {
+			names = append(names, b.Help().Desc)
+		}
+		assert.Equal(t, want, slices.Contains(names, "approve"), id)
+	}
+}

@@ -1,95 +1,97 @@
 version: '3'
 
-includes:
-  daemon:
-    taskfile: Taskfile.daemon.yml
-  tui:
-    taskfile: Taskfile.tui.yml
-  extension:
-    taskfile: Taskfile.extension.yml
-
 vars:
-  DEV_PORT:
-    sh: printf '%s' "$(pwd)" | cksum | awk '{print 3333 + ($1 % 667)}'
-  DEV_DATA_DIR:
-    sh: echo "$HOME/.config/utena/{{.DEV_PORT}}"
+  DB_PACKAGES: ./internal/api ./internal/artifact ./internal/assignment ./internal/database ./internal/grant ./internal/health ./internal/host ./internal/person ./internal/project ./internal/repo ./internal/roster ./internal/server ./internal/workspace
+  STORE_PACKAGES: ./internal/artifact ./internal/assignment ./internal/grant ./internal/health ./internal/host ./internal/person ./internal/project ./internal/repo ./internal/roster
+  POSTGRES_NAME: utena-next-test-postgres
+  POSTGRES_IMAGE: postgres:18-alpine
+  POSTGRES_PORT: '54329'
+  POSTGRES_ADMIN_URL: postgres://postgres:utena@127.0.0.1:{{.POSTGRES_PORT}}/postgres
 
 tasks:
-  go:fmt:
-    sources:
-      - '**/*.go'
+  build:
     cmds:
-      - go fmt ./...
-  go:test:
-    sources:
-      - '**/*.go'
-    cmds:
-      - go test ./...
-  go:tidy:
-    cmds:
-      - go mod tidy
-  go:lint:
-    sources:
-      - '**/*.go'
-      - .golangci.yml
-    cmds:
-      - golangci-lint run ./...
+      - go build -o out/utena ./cmd/utena
 
   test:
     cmds:
-      - task: go:test
-  fmt:
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}
+    env:
+      UTENA_TEST_DATABASE: ''
+
+  test:db:
     cmds:
-      - task: go:fmt
-  lint:
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}{{.DB_PACKAGES}}{{end}}
+    env:
+      UTENA_TEST_DATABASE: sqlite
+
+  test:integration:
     cmds:
-      - task: go:lint
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./cmd/utena ./internal/e2e ./internal/sidecare2e{{end}}
+    env:
+      UTENA_TEST_DATABASE: sqlite
+
+  test:contract:
+    cmds:
+      - go test -race -count=1 -timeout 15m ./internal/bdcontract/
+    env:
+      UTENA_CONTRACT: '1'
+      UTENA_TEST_DATABASE: sqlite
+
+  test:db:postgres:
+    cmds:
+      - task: postgres:up
+      - go test -race {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./internal/database{{end}}
+      - '{{if .CLI_ARGS}}true{{else}}go test -race -run ^TestStore_ {{.STORE_PACKAGES}}{{end}}'
+    env:
+      UTENA_TEST_DATABASE: postgres
+      UTENA_TEST_DATABASE_URL: '{{.POSTGRES_ADMIN_URL}}'
+
   tidy:
     cmds:
-      - task: go:tidy
+      - go mod tidy
+
   install:
     cmds:
-      - task: daemon:install
-      - task: tui:install
-      - task: extension:install
+      - go install ./cmd/utena
 
-  release:linux:
-    desc: Build the Linux release tarball in Docker (ARCH=amd64|arm64)
-    vars:
-      ARCH: '{{.ARCH | default "amd64"}}'
-      GNU_ARCH: '{{if eq .ARCH "arm64"}}aarch64{{else}}x86-64{{end}}'
-      CC: '{{if eq .ARCH "arm64"}}aarch64{{else}}x86_64{{end}}-linux-gnu-gcc'
-      GO_IMAGE:
-        sh: echo "golang:$(awk '/^go /{print $2}' go.mod)"
-      HOST_ARCH:
-        sh: docker version --format '{{"{{"}}.Server.Arch{{"}}"}}'
+  fmt:
     cmds:
-      - mkdir -p out/linux-{{.ARCH}}
-      - >-
-        docker run --rm --platform linux/{{.HOST_ARCH}}
-        -v "$(pwd)":/src -w /src
-        -v utena-gomod:/go/pkg/mod -v utena-gocache:/root/.cache/go-build
-        -e GOOS=linux -e GOARCH={{.ARCH}}
-        {{.GO_IMAGE}}
-        sh -c 'apt-get update -qq && apt-get install -y -qq gcc-{{.GNU_ARCH}}-linux-gnu >/dev/null
-        && CGO_ENABLED=1 CC={{.CC}} go build -o out/linux-{{.ARCH}}/utena-daemon ./cmd/daemon
-        && CGO_ENABLED=0 go build -ldflags "-X main.defaultPort=3333" -o out/linux-{{.ARCH}}/utena ./cmd/tui'
-      - tar -czf out/utena_linux_{{.ARCH}}.tar.gz -C out/linux-{{.ARCH}} utena-daemon utena
+      - go tool -modfile=tools/go.mod golangci-lint fmt
 
-  dev:
+  lint:
     cmds:
-      - mkdir -p "{{.DEV_DATA_DIR}}"
-      - echo "Dev environment{{":"}} port={{.DEV_PORT}} data={{.DEV_DATA_DIR}}"
+      - go tool -modfile=tools/go.mod golangci-lint run
 
-  dev:daemon:
+  postgres:up:
     cmds:
-      - task: daemon:run
-        vars:
-          UTENA_PORT: '{{.DEV_PORT}}'
-          UTENA_DATA_DIR: '{{.DEV_DATA_DIR}}'
+      - |
+        if [ -z "$(docker ps -q --filter name=^{{.POSTGRES_NAME}}$)" ]; then
+          docker rm -v $(docker ps -aq --filter name=^{{.POSTGRES_NAME}}$ --filter status=exited --filter status=created --filter status=dead) >/dev/null 2>&1 || true
+          docker run -d --name {{.POSTGRES_NAME}} \
+            -p 127.0.0.1:{{.POSTGRES_PORT}}:5432 \
+            -e POSTGRES_PASSWORD=utena \
+            {{.POSTGRES_IMAGE}} -c fsync=off -c max_connections=500 >/dev/null || {
+            for j in 1 2 3 4 5 6 7 8 9 10; do
+              [ -n "$(docker ps -aq --filter name=^{{.POSTGRES_NAME}}$)" ] && break
+              sleep 1
+            done
+            [ -n "$(docker ps -aq --filter name=^{{.POSTGRES_NAME}}$)" ] || exit 1
+          }
+        fi
+        for i in $(seq 1 60); do
+          if docker exec {{.POSTGRES_NAME}} pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+            echo "{{.POSTGRES_NAME}} accepts connections on 127.0.0.1:{{.POSTGRES_PORT}}"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "{{.POSTGRES_NAME}} did not accept connections within 60s" >&2
+        exit 1
 
-  dev:tui:
+  postgres:down:
     cmds:
-      - task: tui:build
-        vars:
-          UTENA_PORT: '{{.DEV_PORT}}'
+      - |
+        n=$(docker exec {{.POSTGRES_NAME}} psql -U postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname LIKE 'utena_test_%'" 2>/dev/null || echo 0)
+        [ "$n" -eq 0 ] || { echo "{{.POSTGRES_NAME}} has $n open test connections: another run is using it. Wait, or run docker rm -f -v {{.POSTGRES_NAME}} yourself" >&2; exit 1; }
+        docker rm -f -v {{.POSTGRES_NAME}}

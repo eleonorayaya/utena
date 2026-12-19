@@ -1,0 +1,389 @@
+// Package today is the page the TUI starts on: what needs the person, the goals in progress, and the other open
+// goals with their tasks.
+package today
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/eleonorayaya/utena/internal/api"
+	"github.com/eleonorayaya/utena/internal/tui/common"
+	"github.com/eleonorayaya/utena/internal/tui/components/field"
+	"github.com/eleonorayaya/utena/internal/tui/components/form"
+	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/components/row"
+	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/newgoal"
+	"github.com/eleonorayaya/utena/internal/tui/format"
+	"github.com/eleonorayaya/utena/internal/tui/keymap"
+	"github.com/eleonorayaya/utena/internal/tui/layout"
+	"github.com/eleonorayaya/utena/internal/tui/store/agents"
+	"github.com/eleonorayaya/utena/internal/tui/store/projects"
+	"github.com/eleonorayaya/utena/internal/tui/store/work"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
+)
+
+// Page is the Today page. It holds the cursor, as an item ID.
+type Page struct {
+	keys     keys
+	work     *work.Store
+	agents   *agents.Store
+	projects *projects.Store
+	theme    *theme.Theme
+	sel      string
+	known    map[string]bool // the ids that needed me at the last read
+	fresh    map[string]bool // those that arrived since, until selected
+	marked   map[string]bool // the tasks marked for one action
+	width    int
+	height   int
+}
+
+// New is the Today page; it reads the stores and draws with t.
+func New(w *work.Store, a *agents.Store, ps *projects.Store, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), work: w, agents: a, projects: ps, theme: t}
+}
+
+func (p *Page) Title() string { return "Today" }
+
+func (p *Page) Keys() keymap.KeyMap {
+	if n := len(p.marked); n > 0 {
+		approve, sendBack := p.keys.Approve, p.keys.SendBack
+		approve.SetHelp("a", fmt.Sprintf("approve %d", n))
+		sendBack.SetHelp("s", fmt.Sprintf("send back %d", n))
+		k := []key.Binding{p.keys.Mark, approve, sendBack, p.keys.Clear}
+		return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+	}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, p.keys.Next, p.keys.NewGoal, p.keys.Mark}
+	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
+}
+
+func (p *Page) Focused() bool { return false }
+
+// Init asks for the projects the new-goal dialog offers.
+func (p *Page) Init() tea.Cmd { return func() tea.Msg { return projects.ListMsg{} } }
+
+// block is a header or one selectable item; draw gives its lines.
+type block struct {
+	id   string // empty for a header
+	item api.WorkItem
+	draw func(selected bool) []string
+}
+
+// blocks are the three sections: what needs the person, the goals in progress, and the other open goals with their tasks.
+func (p *Page) blocks() (needs []block, all []block) {
+	t := p.theme
+	byID := map[string]api.WorkItem{}
+	kids := map[string][]api.WorkItem{}
+	for _, it := range p.work.Items() {
+		byID[it.ID] = it
+		kids[it.Parent] = append(kids[it.Parent], it)
+	}
+	waiting := map[string]bool{}
+	for _, it := range work.NeedsMe(*p.work) {
+		waiting[it.ID] = true
+		needs = append(needs, block{id: it.ID, item: it, draw: func(sel bool) []string { return p.needsRow(it, byID[it.Parent].Title, len(kids[it.ID]), sel) }})
+	}
+	var progress, rest []block
+	for _, g := range p.work.Items() {
+		if g.Type != "goal" || g.Status == "closed" || waiting[g.ID] {
+			continue
+		}
+		if _, running := inProgress(kids[g.ID]); g.Status != "paused" && (g.Status == "in_progress" || running) {
+			progress = append(progress, block{id: g.ID, item: g, draw: func(sel bool) []string { return p.progressRow(g, kids[g.ID], sel) }})
+			continue
+		}
+		// A blank line sets one goal, with its tasks, apart from the one before it.
+		gap := len(rest) > 0
+		rest = append(rest, block{id: g.ID, item: g, draw: func(sel bool) []string {
+			if gap {
+				return []string{"", p.restRow(g, "", sel)}
+			}
+			return []string{p.restRow(g, "", sel)}
+		}})
+		for _, task := range graph.Order(kids[g.ID]) {
+			if task.Status != "closed" && !waiting[task.ID] {
+				rest = append(rest, block{id: task.ID, item: task, draw: func(sel bool) []string { return []string{p.restRow(task, "  ", sel)} }})
+			}
+		}
+	}
+	for _, s := range []struct {
+		name string
+		bs   []block
+	}{{"Needs you", needs}, {"In progress", progress}, {"Open goals", rest}} {
+		if len(s.bs) > 0 {
+			head := row.Section(t, s.name)
+			all = append(all, block{draw: func(bool) []string { return []string{head, ""} }})
+			all = append(all, s.bs...)
+		}
+	}
+	return needs, all
+}
+
+// inProgress is the first task of the list that an agent is working on: in progress and not done.
+func inProgress(tasks []api.WorkItem) (api.WorkItem, bool) {
+	i := slices.IndexFunc(tasks, func(it api.WorkItem) bool { return it.Type != "goal" && it.Status == "in_progress" && !it.Done })
+	if i < 0 {
+		return api.WorkItem{}, false
+	}
+	return tasks[i], true
+}
+
+func age(it api.WorkItem) string {
+	if it.UpdatedAt == nil {
+		return ""
+	}
+	return format.Age(time.Since(*it.UpdatedAt))
+}
+
+func (p *Page) needsRow(it api.WorkItem, goal string, tasks int, sel bool) []string {
+	t := p.theme
+	title := row.Title(t, sel, theme.RoleTextStrong)
+	bar := row.Bar(t, sel)
+	if p.marked[it.ID] {
+		bar = row.Marked(t)
+	}
+	left := bar + status.Needs.Glyph(t) + " " + title.Render(it.Title)
+	note := work.DoneReason(it)
+	if it.Type == "goal" {
+		goal, note = "", fmt.Sprintf("All %d tasks done · add tasks or mark the goal done", tasks)
+	}
+	if goal != "" {
+		left += "   " + t.Fg(theme.RoleTextMuted).Render(goal)
+	}
+	right := t.Fg(theme.RoleTextMuted).Render(age(it))
+	if p.fresh[it.ID] {
+		right = strings.TrimSpace(t.Fg(theme.RoleNew).Render("new") + "  " + right)
+	}
+	lines := []string{layout.Spread(left, right, p.width)}
+	if note != "" {
+		lines = append(lines, layout.Fit("    "+t.Fg(theme.RoleTextSecondary).Render(note), p.width))
+	}
+	return append(lines, "")
+}
+
+func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []string {
+	t := p.theme
+	title := row.Title(t, sel, theme.RoleText)
+	closed := 0
+	for _, k := range tasks {
+		if k.Status == "closed" {
+			closed++
+		}
+	}
+	left := row.Bar(t, sel) + status.Progress.Glyph(t) + " " + title.Render(g.Title)
+	count := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, len(tasks)))
+	lines := []string{layout.Spread(left, count, p.width)}
+	if task, ok := inProgress(tasks); ok {
+		line := "on " + task.Title
+		if task.Assignee != "" {
+			line = task.Assignee + " " + line
+		}
+		if a := age(task); a != "" {
+			line += " · " + a
+		}
+		glyph := "  "
+		if slices.ContainsFunc(agents.Blocked(*p.agents), func(a agents.Agent) bool { return a.Workspace+"."+a.Name == task.Assignee }) {
+			glyph = status.Blocked.Glyph(t) + " "
+		}
+		lines = append(lines, layout.Fit("  "+glyph+t.Fg(theme.RoleTextMuted).Render(line), p.width))
+	}
+	return append(lines, "")
+}
+
+func (p *Page) restRow(it api.WorkItem, indent string, sel bool) string {
+	t := p.theme
+	kind, text, role := status.Of(*p.work, it), it.Title, theme.RoleText
+	switch {
+	case it.Status == "paused":
+		kind, text, role = status.Paused, text+" · paused", theme.RoleTextFaint
+	case indent != "":
+		role = theme.RoleTextSecondary
+	}
+	return layout.Fit(row.Bar(t, sel)+indent+kind.Glyph(t)+" "+row.Title(t, sel, role).Render(text), p.width)
+}
+
+// cursor is the index of the selected item in ids; the first when the selected item is gone.
+func (p *Page) cursor(ids []string) int { return max(slices.Index(ids, p.sel), 0) }
+
+func ids(bs []block) []string {
+	var out []string
+	for _, b := range bs {
+		if b.id != "" {
+			out = append(out, b.id)
+		}
+	}
+	return out
+}
+
+// sendBackMarked is what the reason dialog sends: the reason to send every marked task back with.
+type sendBackMarked struct{ reason string }
+
+// each is a command that sends one request per marked task, and clears the marks.
+func (p *Page) each(request func(id string) tea.Msg) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, id := range ids(p.markedItems()) {
+		cmds = append(cmds, func() tea.Msg { return request(id) })
+	}
+	p.marked = nil
+	return tea.Batch(cmds...)
+}
+
+// markedItems are the tasks that are marked and still await the person, in the order of the list.
+func (p *Page) markedItems() []block {
+	needs, _ := p.blocks()
+	return slices.DeleteFunc(needs, func(b block) bool { return !p.marked[b.id] })
+}
+
+func (p *Page) sendBackDialog() common.Overlay {
+	reason := field.NewInput(p.theme, field.Options{Name: "reason", Label: "Reason", Validate: func(s string) error {
+		if strings.TrimSpace(s) == "" {
+			return errors.New("a reason is needed")
+		}
+		return nil
+	}})
+	f := form.New("send back", reason).WithLabels("Send back", "Cancel")
+	return dialog.New(fmt.Sprintf("Send back %d tasks", len(p.marked)), f, func(v map[string]string) tea.Msg {
+		return sendBackMarked{reason: strings.TrimSpace(v["reason"])}
+	})
+}
+
+func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
+	switch msg := msg.(type) {
+	case sendBackMarked:
+		return p, p.each(func(id string) tea.Msg { return work.SendBackMsg{ID: id, Reason: msg.reason} })
+	case tea.WindowSizeMsg:
+		p.width, p.height = msg.Width, msg.Height
+	case work.Created:
+		p.sel = msg.ID
+	case work.Listed:
+		if msg.Err == nil {
+			_, all := p.blocks()
+			if list := ids(all); len(list) > 0 {
+				p.sel = list[p.cursor(list)] // stays on its item when others sort before it
+			}
+			p.arrived()
+			for id := range p.marked {
+				if !slices.ContainsFunc(work.AwaitingMyApproval(*p.work), func(it api.WorkItem) bool { return it.ID == id }) {
+					delete(p.marked, id)
+				}
+			}
+		}
+	case tea.KeyPressMsg:
+		needs, all := p.blocks()
+		list := ids(all)
+		if key.Matches(msg, p.keys.NewGoal) {
+			project := ""
+			if len(list) > 0 {
+				if cur := p.current(all, list); len(cur.Projects) > 0 {
+					project = cur.Projects[0]
+				}
+			}
+			d := newgoal.New(p.theme, p.projects.Names(), project)
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
+		}
+		if len(list) == 0 {
+			return p, nil
+		}
+		i := p.cursor(list)
+		switch {
+		case key.Matches(msg, p.keys.Mark):
+			if it := p.current(all, list); slices.ContainsFunc(needs, func(b block) bool { return b.id == it.ID }) && it.Type != "goal" {
+				if p.marked == nil {
+					p.marked = map[string]bool{}
+				}
+				if p.marked[it.ID] {
+					delete(p.marked, it.ID)
+				} else {
+					p.marked[it.ID] = true
+				}
+			}
+		case key.Matches(msg, p.keys.Clear):
+			p.marked = nil
+		case key.Matches(msg, p.keys.Approve) && len(p.marked) > 0:
+			return p, p.each(func(id string) tea.Msg { return work.ApproveMsg{ID: id} })
+		case key.Matches(msg, p.keys.SendBack) && len(p.marked) > 0:
+			d := p.sendBackDialog()
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: d} }
+		case key.Matches(msg, p.keys.Down):
+			p.selectID(list[min(i+1, len(list)-1)])
+		case key.Matches(msg, p.keys.Up):
+			p.selectID(list[max(i-1, 0)])
+		case key.Matches(msg, p.keys.Next):
+			if n := ids(needs); len(n) > 0 {
+				p.selectID(n[(slices.Index(n, list[i])+1)%len(n)])
+				it := p.current(all, list)
+				return p, func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }
+			}
+		case key.Matches(msg, p.keys.Open):
+			it := p.current(all, list)
+			return p, func() tea.Msg { return common.OpenMsg{Route: it.Type, ID: it.ID} }
+		}
+	}
+	return p, nil
+}
+
+func (p *Page) selectID(id string) {
+	p.sel = id
+	delete(p.fresh, id)
+}
+
+// arrived marks what needs me now and did not at the last read; the first read marks nothing. A mark stays until
+// the item is selected.
+func (p *Page) arrived() {
+	needs, _ := p.blocks()
+	first := p.known == nil
+	here, fresh := map[string]bool{}, map[string]bool{}
+	for _, id := range ids(needs) {
+		here[id] = true
+		if !first && !p.known[id] || p.fresh[id] {
+			fresh[id] = true
+		}
+	}
+	p.known, p.fresh = here, fresh
+}
+
+func (p *Page) current(all []block, list []string) api.WorkItem {
+	return all[slices.IndexFunc(all, func(b block) bool { return b.id == list[p.cursor(list)] })].item
+}
+
+func (p *Page) View() string {
+	t := p.theme
+	if !p.work.Loaded() {
+		if p.work.Fetch().Err() == nil {
+			return t.Fg(theme.RoleTextMuted).Render("Loading…")
+		}
+		return ""
+	}
+	_, all := p.blocks()
+	list := ids(all)
+	if len(list) == 0 {
+		return t.Fg(theme.RoleTextMuted).Render("No open goals.")
+	}
+	cur := list[p.cursor(list)]
+	lines := make([][]string, len(all))
+	sel := 0
+	for i, b := range all {
+		lines[i] = b.draw(b.id == cur)
+		if b.id == cur {
+			sel = i
+		}
+	}
+	// The selected item is the last one that fits: take the blocks above it while they fit the height.
+	first, used := sel, len(lines[sel])
+	for first > 0 && used+len(lines[first-1]) <= p.height {
+		first--
+		used += len(lines[first])
+	}
+	var out []string
+	for _, l := range lines[first:] {
+		out = append(out, l...)
+	}
+	return strings.Join(out, "\n")
+}

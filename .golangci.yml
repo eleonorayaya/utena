@@ -1,24 +1,21 @@
 version: "2"
 
 linters:
-  default: none
+  default: standard
   enable:
-    - errcheck
-    - govet
-    - ineffassign
-    - staticcheck
-    - unused
+    - depguard
   settings:
-    errcheck:
-      check-type-assertions: false
-      check-blank: false
-      exclude-functions:
-        - (io.Closer).Close
-        - (*os.File).Close
-  exclusions:
-    paths:
-      - internal/tui/
+    depguard:
+      rules:
+        s3-client:
+          files:
+            - "$all"
+            - "!**/internal/s3objects/*.go"
+          deny:
+            - pkg: github.com/minio/minio-go
+              desc: only internal/s3objects talks to the artifact bucket
 
 formatters:
   enable:
-    - gofmt
+    - gofumpt
+    - goimports
