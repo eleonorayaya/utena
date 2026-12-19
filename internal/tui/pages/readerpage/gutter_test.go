@@ -118,3 +118,26 @@ func TestAChangedLineKeepsItsPlusBesideTheBar(t *testing.T) {
 	assert.Contains(t, r.text(), "▌+1  new")
 	assert.Contains(t, r.text(), "  2  same")
 }
+
+func TestAListItemKeepsItsOwnSourceLineWhenAnotherWrapsAndABlankLineSitsBetween(t *testing.T) {
+	body := "- item one is long enough to wrap around here\n- two\n\n- three\n- four\n"
+	r, _, fc := openWith(t, 30, nil, "l.md", tuitest.Version{Name: "l.md", Body: body})
+	rows := rowsWith(r, "two")
+	require.Len(t, rows, 1)
+	assert.Contains(t, rows[0], "2  • two", "the blank line 3 is not its number")
+	assert.Contains(t, strings.Join(rowsWith(r, "three"), ""), "4  • three")
+	assert.Contains(t, strings.Join(rowsWith(r, "four"), ""), "5  • four")
+	r.keys(tuitest.Key('v'), tuitest.Key('j'), tuitest.Key('c'))
+	r.keys(append(typed("x"), enter())...)
+	assert.Contains(t, fc.Calls(), "add t1 l.md 1 2-2 x")
+}
+
+func TestATableWhoseRowCountEqualsItsLineCountIsNotMatchedRowForRow(t *testing.T) {
+	body := "| a | b |\n|---|---|\n| x | y |\n| z | w |\n"
+	r, _, _ := openWith(t, 30, nil, "t.md", tuitest.Version{Name: "t.md", Body: body})
+	got := r.text()
+	assert.Contains(t, got, " 1  ")
+	for _, n := range []string{" 2  ", " 3  ", " 4  "} {
+		assert.NotContains(t, got, n, "a table is one stop")
+	}
+}

@@ -184,7 +184,6 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 		case key.Matches(msg, p.keys.Select):
 			if src, ok := p.source(); ok {
 				p.anchor, p.chosen = 0, true
-				p.fill()
 				p.cur = p.firstOnScreen(src)
 				p.lineMode = true
 				p.fill()
