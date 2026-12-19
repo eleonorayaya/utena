@@ -41,12 +41,13 @@ type Page struct {
 	hunks   []int    // the index in lines of each hunk's first line
 	heads   []int    // the row of laid each hunk's header starts at
 	cur     int      // the cursor: an index in lines
+	side    int      // the side of the side-by-side rows the cursor is on: 0 old on the left, 1 new on the right
 	bracket rune     // "[" or "]" typed and waiting for its f or c, else 0
 }
 
 // New is the page of the diff of the item with this ID; it reads d and draws with t.
 func New(id string, d *diff.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New()}
+	return &Page{keys: defaultKeys(), diff: d, theme: t, id: id, scroll: scroll.New(), side: 1}
 }
 
 func (p *Page) Title() string { return "Diff " + p.id }
@@ -54,6 +55,9 @@ func (p *Page) Title() string { return "Diff " + p.id }
 func (p *Page) Keys() keymap.KeyMap {
 	pg := p.scroll.Keys()
 	k := append([]key.Binding{p.keys.Down, p.keys.Up, p.keys.Next, p.keys.Prev, p.keys.NextHunk, p.keys.PrevHunk}, pg...)
+	if p.sbs() {
+		k = append(k, p.keys.Left, p.keys.Right)
+	}
 	k = append(k, p.keys.Back)
 	if p.diff.Of(p.id).Err != nil {
 		k = []key.Binding{p.keys.Retry, p.keys.Back}
@@ -109,6 +113,10 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.step(1)
 		case key.Matches(msg, p.keys.Up):
 			p.step(-1)
+		case p.sbs() && key.Matches(msg, p.keys.Left):
+			p.switchSide(0)
+		case p.sbs() && key.Matches(msg, p.keys.Right):
+			p.switchSide(1)
 		case key.Matches(msg, p.scroll.Keys()[0]):
 			p.step(-p.page())
 		case key.Matches(msg, p.scroll.Keys()[1]):
@@ -137,6 +145,31 @@ func (p *Page) chord(b rune, k string) bool {
 
 // step moves the cursor n lines, and stops at the first and last line of the file.
 func (p *Page) step(n int) { p.cur = min(max(p.cur+n, 0), max(len(p.lines)-1, 0)) }
+
+// sbsWidth is the page width from which the rows are side by side. The page has no way to tell fullscreen from the
+// panel, which is narrower than this except on a terminal over about 270 columns.
+const sbsWidth = 120
+
+func (p *Page) sbs() bool { return p.width >= sbsWidth }
+
+// switchSide puts the cursor on side s, at the line of that side nearest the row it is on.
+func (p *Page) switchSide(s int) {
+	if s == p.side || len(p.lines) == 0 {
+		return
+	}
+	at := p.lines[p.cur]
+	p.side = s
+	p.laid = p.rows()
+	p.drawn = make([]string, len(p.laid))
+	p.cur = 0
+	for i, a := range p.lines {
+		if abs(a-at) < abs(p.lines[p.cur]-at) {
+			p.cur = i
+		}
+	}
+}
+
+func abs(n int) int { return max(n, -n) }
 
 // page is how many lines a page moves the cursor.
 func (p *Page) page() int { return max(p.height-len(p.top())-1, 1) }
@@ -287,6 +320,8 @@ type drow struct {
 	text   string // what this row shows of the line
 	line   string // the whole line, tabs expanded, which the lexer needs to see
 	off    int    // the runes of line before text
+	pair   *drow  // the right side, when this row is the left side of a side-by-side row
+	blank  bool   // a side with no line
 }
 
 // rows lays the hunks of the selected file out as the rows of the viewport and notes the row each hunk starts at.
@@ -305,32 +340,24 @@ func (p *Page) rows() []drow {
 	}
 	w := max(p.width-gutterWidth-2, 1)
 	var out []drow
+	var head, first int
+	open := func(i, n int) []drow { // the separator in front of hunk i, which is at row n; its lines start here
+		head, first = n, len(p.lines)
+		return p.separator(f.Hunks, i)
+	}
+	shut := func() { // a hunk with no line on the cursor's side has nothing to move to
+		if len(p.lines) > first {
+			p.heads, p.hunks = append(p.heads, head), append(p.hunks, first)
+		}
+	}
+	if p.sbs() {
+		return p.sideRows(f, out, open, shut)
+	}
 	for i, h := range f.Hunks {
-		p.heads = append(p.heads, len(out))
-		p.hunks = append(p.hunks, len(p.lines))
-		var sep []string
-		if i > 0 {
-			if n := diff.Gap(f.Hunks[i-1], h); n > 0 {
-				sep = append(sep, fmt.Sprintf("⋯ %d unchanged %s", n, plural(n)))
-			}
-		}
-		if c := funcContext(h.Header); c != "" {
-			sep = append(sep, c)
-		}
-		for _, r := range wrap(strings.Join(sep, " · "), p.width-1) {
-			if r != "" {
-				out = append(out, drow{raw: " " + t.Fg(theme.RoleTextMuted).Render(r)})
-			}
-		}
+		out = append(out, open(i, len(out))...)
 		for _, l := range h.Lines {
 			p.lines = append(p.lines, len(out))
-			sign := " "
-			switch l.Kind {
-			case diff.Add:
-				sign = "+"
-			case diff.Del:
-				sign = "-"
-			}
+			sign := sign(l.Kind)
 			gutter := fmt.Sprintf("%4s %4s ", num(l.Old), num(l.New))
 			text := strings.ReplaceAll(l.Text, "\t", "    ")
 			off := 0
@@ -343,6 +370,7 @@ func (p *Page) rows() []drow {
 				off += utf8.RuneCountInString(r)
 			}
 		}
+		shut()
 	}
 	return out
 }
@@ -362,9 +390,108 @@ func funcContext(h string) string {
 	return ""
 }
 
-// draw is row i drawn: a line of code on its band, with the highlighting over the tint.
+// separator is the rows in front of hunk i: how many lines the diff leaves out since the hunk before it, and the
+// function git put the hunk in, on one muted row across the width. The first hunk has only its function, and no
+// row when it has none; the range of the hunk header is shown nowhere.
+func (p *Page) separator(hs []diff.Hunk, i int) []drow {
+	var sep []string
+	if i > 0 {
+		if n := diff.Gap(hs[i-1], hs[i]); n > 0 {
+			sep = append(sep, fmt.Sprintf("⋯ %d unchanged %s", n, plural(n)))
+		}
+	}
+	if c := funcContext(hs[i].Header); c != "" {
+		sep = append(sep, c)
+	}
+	var out []drow
+	for _, r := range wrap(strings.Join(sep, " · "), p.width-1) {
+		if r != "" {
+			out = append(out, drow{raw: " " + p.theme.Fg(theme.RoleTextMuted).Render(r)})
+		}
+	}
+	return out
+}
+
+// codeWidth is the cells of code on a side: the rows of a side leave a cell for the cursor and one between the
+// sides, and SideBySide is given the width less the two that its numbers and signs do not count.
+func (p *Page) codeWidth() int { return max((p.width-3)/2-numWidth-2, 1) }
+
+// sideWidth is the cells of a side: the cursor, the number, a space, the sign and the code.
+func (p *Page) sideWidth() int { return p.codeWidth() + numWidth + 3 }
+
+// sign is the mark in front of a line of code.
+func sign(k diff.Kind) string {
+	switch k {
+	case diff.Add:
+		return "+"
+	case diff.Del:
+		return "-"
+	}
+	return " "
+}
+
+// sideRow is row i of a cell of a side-by-side row.
+func sideRow(c Cell, i int) drow {
+	if c.Blank() || i >= len(c.Text) {
+		return drow{blank: true}
+	}
+	r := drow{kind: c.Kind, gutter: fmt.Sprintf("%4s ", num(c.Num)), sign: sign(c.Kind), text: c.Text[i], line: strings.Join(c.Text, "")}
+	if i > 0 {
+		r.gutter, r.sign = strings.Repeat(" ", numWidth+1), "↪"
+	}
+	for _, t := range c.Text[:i] {
+		r.off += utf8.RuneCountInString(t)
+	}
+	return r
+}
+
+// sideRows lays the rows of SideBySide out as rows of the viewport: a row of code is its left side with the right
+// side as its pair, as many screen rows as the taller side wraps to. The cursor moves over the lines of its side.
+func (p *Page) sideRows(f diff.File, out []drow, open func(int, int) []drow, shut func()) []drow {
+	rows := SideBySide(f.Hunks, p.width-2)
+	var has [2]bool
+	for _, r := range rows {
+		has[0], has[1] = has[0] || !r.Left.Blank(), has[1] || !r.Right.Blank()
+	}
+	if !has[p.side] {
+		p.side = 1 - p.side
+	}
+	hunk := -1
+	for _, r := range rows {
+		if r.Header != "" {
+			if hunk++; hunk > 0 {
+				shut()
+			}
+			out = append(out, open(hunk, len(out))...)
+			continue
+		}
+		if !([2]Cell{r.Left, r.Right}[p.side]).Blank() {
+			p.lines = append(p.lines, len(out))
+		}
+		for n := range r.Height {
+			l, rt := sideRow(r.Left, n), sideRow(r.Right, n)
+			l.pair = &rt
+			out = append(out, l)
+		}
+	}
+	shut()
+	return out
+}
+
+// draw is row i drawn: a line of code on its band, with the highlighting over the tint. A side-by-side row is its
+// two sides with a faint "│" between, the cursor on the side it is on.
 func (p *Page) draw(r drow, cursor bool) string {
-	if r.raw != "" {
+	if r.pair == nil {
+		return p.drawSide(r, cursor, p.width)
+	}
+	w := p.sideWidth()
+	left, right := p.drawSide(r, cursor && p.side == 0, w), p.drawSide(*r.pair, cursor && p.side == 1, w)
+	return left + strings.Repeat(" ", max(w-ansi.StringWidth(left), 0)) + p.theme.Fg(theme.RoleTextFaint).Render("│") + right
+}
+
+// drawSide is a line of code in w cells, or a header or message as it is.
+func (p *Page) drawSide(r drow, cursor bool, w int) string {
+	if r.raw != "" || r.blank {
 		return r.raw
 	}
 	t := p.theme
@@ -389,7 +516,7 @@ func (p *Page) draw(r drow, cursor bool) string {
 	cut, _ := take(rest, utf8.RuneCountInString(r.text))
 	row := band.Foreground(t.Color(theme.RoleBrand)).Render(mark) + band.Foreground(t.Color(theme.RoleTextFaint)).Render(r.gutter) + band.Foreground(t.Color(role)).Render(r.sign) + code(t, band, cut)
 	if r.kind != diff.Context {
-		row += band.Render(strings.Repeat(" ", max(p.width-ansi.StringWidth(mark+r.gutter+r.sign+r.text), 0)))
+		row += band.Render(strings.Repeat(" ", max(w-ansi.StringWidth(mark+r.gutter+r.sign+r.text), 0)))
 	}
 	return row
 }
@@ -434,7 +561,7 @@ func num(n int) string {
 // layout draws the rows near the cursor that are not drawn yet, and scrolls so the cursor is in view. The cursor
 // keeps the rows in view within a page of it, so those are the rows that can be seen.
 func (p *Page) layout() {
-	if len(p.laid) == 0 {
+	if len(p.laid) == 0 || len(p.lines) == 0 {
 		return
 	}
 	row, end := p.lines[p.cur], len(p.laid)-1
@@ -453,7 +580,7 @@ func (p *Page) layout() {
 	if i, ok := slices.BinarySearch(p.hunks, p.cur); ok {
 		from = p.heads[i]
 	}
-	p.scroll.Layout(strings.Join(shown, "\n"), scroll.Selection{ID: fmt.Sprintf("%d/%d", p.sel, p.cur), From: from, To: end})
+	p.scroll.Layout(strings.Join(shown, "\n"), scroll.Selection{ID: fmt.Sprintf("%d/%d/%d", p.sel, p.side, p.cur), From: from, To: end})
 }
 
 // View is the summary, the file header and the rows in view as Update drew them; it changes nothing.

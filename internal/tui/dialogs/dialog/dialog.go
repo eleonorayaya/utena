@@ -14,6 +14,9 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/theme"
 )
 
+// chrome is the lines of the dialog that are not the form: the title, the actions and the blank line round each.
+const chrome = 4
+
 // Model is a dialog holding a form. OnSubmit makes the message the frame is sent with the form's values.
 type Model struct {
 	Title    string
@@ -34,6 +37,10 @@ func (m Model) Keys() keymap.KeyMap { return m.form.Keys() }
 // command is the runtime's to run, so while the form is being edited (a paste, a cursor blink) it is returned
 // as it is; once the form is done its command only says what the state already does.
 func (m Model) Update(msg tea.Msg) (common.Overlay, tea.Cmd) {
+	if s, ok := msg.(tea.WindowSizeMsg); ok {
+		s.Height = max(s.Height-chrome, 1)
+		msg = s
+	}
 	cmd := m.form.Update(msg)
 	switch m.form.State() {
 	case form.Sent:
