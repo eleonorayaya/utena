@@ -48,6 +48,7 @@ type Page struct {
 	form   *form.Model // the send-back reason of the selected task, while it is open
 	asked  map[string]string
 	counts map[ref][2]int
+	open   map[string]bool // the folds of closed tasks that are expanded, by the ID of their first task
 }
 
 type ref struct {
@@ -58,7 +59,7 @@ type ref struct {
 // New is the page of the goal with this ID; it reads w, art and a and draws with t. host is the host the new-agent form
 // starts with.
 func New(id string, w *work.Store, art *artifacts.Store, a *agents.Store, host string, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), scroll: scroll.New(), id: id, work: w, art: art, agents: a, host: host, theme: t, asked: map[string]string{}, counts: map[ref][2]int{}}
+	return &Page{keys: defaultKeys(), scroll: scroll.New(), id: id, work: w, art: art, agents: a, host: host, theme: t, asked: map[string]string{}, counts: map[ref][2]int{}, open: map[string]bool{}}
 }
 
 // listArtifacts asks for the artifacts of each task that has not been asked for since it last changed.
@@ -128,6 +129,9 @@ func (p *Page) Keys() keymap.KeyMap {
 		return p.form.Keys()
 	}
 	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open}
+	if p.onFold() {
+		k[2] = p.keys.Expand
+	}
 	if p.awaitingMe() {
 		k = append(k, p.keys.Approve, p.keys.SendBack)
 	}
@@ -166,12 +170,36 @@ func (p *Page) allDone() bool {
 }
 
 // cursor is the index of the selected task. With none selected it is the first task that needs the person, else
-// the first task; when the selected task is gone, the first task.
+// the first task; when the selected task is gone, the first task. On a fold of closed tasks it is the first of them.
 func (p *Page) cursor(tasks []api.WorkItem) int {
+	i := 0
 	if p.sel == "" {
-		return max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return needsyou.Is(p.work, t.ID) }), 0)
+		i = max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return needsyou.Is(p.work, t.ID) }), 0)
+	} else {
+		i = max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return t.ID == p.sel }), 0)
 	}
-	return max(slices.IndexFunc(tasks, func(t api.WorkItem) bool { return t.ID == p.sel }), 0)
+	lo, _ := p.span(tasks, i)
+	return lo
+}
+
+// span is the first and last index of the tasks the cursor is on at index i: the closed tasks of a fold, or just i.
+func (p *Page) span(tasks []api.WorkItem, i int) (lo, hi int) {
+	for _, run := range graph.Folds(tasks, p.open) {
+		if j := slices.Index(run, tasks[i].ID); j >= 0 {
+			return i - j, i - j + len(run) - 1
+		}
+	}
+	return i, i
+}
+
+// onFold reports whether the cursor is on a fold of closed tasks.
+func (p *Page) onFold() bool {
+	_, tasks, _ := p.goal()
+	if len(tasks) == 0 {
+		return false
+	}
+	lo, hi := p.span(tasks, p.cursor(tasks))
+	return hi > lo
 }
 
 // canStartAgent is true for an open goal that is not assigned.
@@ -191,14 +219,21 @@ func (p *Page) awaitingMe() bool {
 }
 
 // neighbours are the IDs of the first task the selected one is blocked by and of the first it unblocks, in the order
-// of the graph; empty when there is none.
+// of the graph; empty when there is none. A task inside a fold is not one, and a fold has none.
 func (p *Page) neighbours() (blockedBy, unblocks string) {
 	_, tasks, _ := p.goal()
 	if len(tasks) == 0 {
 		return "", ""
 	}
-	sel := tasks[p.cursor(tasks)]
-	for _, t := range tasks {
+	i := p.cursor(tasks)
+	if lo, hi := p.span(tasks, i); hi > lo {
+		return "", ""
+	}
+	sel := tasks[i]
+	for k, t := range tasks {
+		if lo, hi := p.span(tasks, k); hi > lo {
+			continue
+		}
 		if blockedBy == "" && slices.Contains(sel.After, t.ID) {
 			blockedBy = t.ID
 		}
@@ -302,11 +337,16 @@ func (p *Page) update(msg tea.Msg) (common.Page, tea.Cmd) {
 			return p, nil
 		}
 		i := p.cursor(tasks)
+		lo, hi := p.span(tasks, i)
 		switch {
 		case key.Matches(msg, p.keys.Down):
-			p.sel = tasks[min(i+1, len(tasks)-1)].ID
+			j, _ := p.span(tasks, min(hi+1, len(tasks)-1))
+			p.sel = tasks[j].ID
 		case key.Matches(msg, p.keys.Up):
-			p.sel = tasks[max(i-1, 0)].ID
+			j, _ := p.span(tasks, max(lo-1, 0))
+			p.sel = tasks[j].ID
+		case key.Matches(msg, p.keys.Open) && hi > lo:
+			p.open[tasks[lo].ID] = true // the fold shows its tasks; the cursor stays on the first
 		case key.Matches(msg, p.keys.Open):
 			id := tasks[i].ID
 			return p, func() tea.Msg { return common.OpenMsg{Route: "task", ID: id} }
@@ -323,7 +363,8 @@ func (p *Page) layout() {
 	sel := scroll.Selection{From: p.cardAt, To: p.cardTo}
 	if len(tasks) > 0 {
 		i := p.cursor(tasks)
-		sel.ID, sel.Last = tasks[i].ID, i == len(tasks)-1
+		_, hi := p.span(tasks, i)
+		sel.ID, sel.Last = tasks[i].ID, hi == len(tasks)-1
 	}
 	if p.form != nil {
 		sel = scroll.Selection{ID: "form", From: p.cardAt, To: p.cardTo}
@@ -362,7 +403,7 @@ func (p *Page) body() string {
 				}
 			}
 			return names
-		}, p.diffSize)
+		}, p.diffSize, graph.Expanded(p.open))
 		above := strings.Count(strings.Join(out, "\n"), "\n") + 1
 		p.cardAt, p.cardTo = above, above
 		first := true

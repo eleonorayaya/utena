@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -107,10 +108,21 @@ func follows(grid [][]rune, from, to [2]int) bool {
 		sides := map[string]bool{"up": a.up, "down": a.down, "left": a.left, "right": a.right}
 		return sides[enter] && sides[exit]
 	}
+	// next is where the line goes from the cell at r, c to the row below: straight down, or over a diagonal that moves
+	// it one column to the left, which takes the row of the diagonal and the one after it.
+	next := func(r, c int) (int, int, bool) {
+		if has(r+1, c, "up", "up") {
+			return r + 1, c, true
+		}
+		if at(r+1, c-1) == '╱' && has(r+2, c-2, "up", "up") {
+			return r + 2, c - 2, true
+		}
+		return 0, 0, false
+	}
 	var down func(r, c int) bool
 	down = func(r, c int) bool {
-		r++
-		if !has(r, c, "up", "up") {
+		var ok bool
+		if r, c, ok = next(r, c); !ok {
 			return false
 		}
 		if r == to[0] && c == to[1] {
@@ -143,10 +155,19 @@ func follows(grid [][]rune, from, to [2]int) bool {
 			return false
 		}
 	}
+	// A line leaves its column in the rows below its task's card, before the next mark; further down a junction there
+	// is where another line joins this column, not where this one turns.
+	stop := len(grid)
+	for rr := from[0] + 1; rr < len(grid); rr++ {
+		if strings.IndexFunc(string(grid[rr]), isMark) >= 0 {
+			stop = rr
+			break
+		}
+	}
 	r, c := from[0], from[1]
 	for {
-		r++
-		if !has(r, c, "up", "up") {
+		var ok bool
+		if r, c, ok = next(r, c); !ok {
 			return false
 		}
 		if r == to[0] && c == to[1] {
@@ -155,7 +176,7 @@ func follows(grid [][]rune, from, to [2]int) bool {
 		if isMark(at(r, c)) || at(r, c) == '◇' {
 			return false
 		}
-		if at(r, c) != '╪' && (has(r, c, "up", "right") && across(r, c, 1) || has(r, c, "up", "left") && across(r, c, -1)) {
+		if r < stop && at(r, c) != '╪' && (has(r, c, "up", "right") && across(r, c, 1) || has(r, c, "up", "left") && across(r, c, -1)) {
 			return true
 		}
 		if !has(r, c, "up", "down") {
@@ -189,24 +210,104 @@ func assertRail(t *testing.T, want []string, tasks ...api.WorkItem) {
 	assert.Equal(t, want, got)
 }
 
-// checkRail draws the tasks and fails when a blocker's line does not reach its task, or when a line reaches a task
-// that does not wait on it; it returns the drawn lines.
+// drawn is the edges the rail draws when nothing is folded and nothing is too wide: a line from each blocker in the
+// goal to the task that waits on it, but none where the task is also reached through another of its blockers.
+func drawn(ordered []api.WorkItem) map[[2]string]bool {
+	index := map[string]int{}
+	for i, x := range ordered {
+		index[x.ID] = i
+	}
+	var reaches func(from, to int) bool
+	reaches = func(from, to int) bool {
+		for _, after := range ordered[to].After {
+			if b, ok := index[after]; ok && b < to && (b == from || reaches(from, b)) {
+				return true
+			}
+		}
+		return false
+	}
+	out := map[[2]string]bool{}
+	for j, task := range ordered {
+		for _, id := range task.After {
+			b, ok := index[id]
+			if !ok || b >= j {
+				continue
+			}
+			implied := slices.ContainsFunc(task.After, func(o string) bool { k, ok := index[o]; return ok && k != b && k < j && reaches(b, k) })
+			out[[2]string{id, task.ID}] = !implied
+		}
+	}
+	return out
+}
+
+// checkRail draws the tasks with every closed task shown, 100 wide, and fails when a drawn edge's line does not reach
+// its task, or when a line reaches a task that is not one of the drawn edges; it returns the drawn lines.
 func checkRail(t *testing.T, tasks ...api.WorkItem) []string {
 	t.Helper()
+	return checkRailAt(t, 100, tasks...)
+}
+
+func checkRailAt(t *testing.T, w int, tasks ...api.WorkItem) []string {
+	t.Helper()
+	all := map[string]bool{}
+	for _, x := range tasks {
+		all[x.ID] = true
+	}
+	return checkDrawn(t, w, true, tasks, graph.Expanded(all))
+}
+
+// checkDrawn draws the tasks and fails when a line reaches a task that is not one of the drawn edges. With exact it
+// also fails when a drawn edge has no line; without it, an edge may be left out because it did not fit or runs into
+// a fold. It fails when a diagonal is not between two lines, and returns the drawn lines.
+func checkDrawn(t *testing.T, w int, exact bool, tasks []api.WorkItem, opts ...graph.Option) []string {
+	t.Helper()
 	ordered := graph.Order(tasks)
-	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), ordered, "", 100, never, nil, nil)))
+	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), ordered, "", w, never, nil, nil, opts...)))
 	var grid [][]rune
 	for _, l := range got {
 		grid = append(grid, []rune(l))
 	}
 	at := marks(grid, ordered)
+	edges := drawn(ordered)
 	for i, task := range ordered {
 		for _, b := range ordered[:i] {
-			related := b.ID != task.ID && slices.Contains(task.After, b.ID)
-			assert.Equal(t, related, follows(grid, at[b.ID], at[task.ID]), "line from %s to %s: want %v", b.ID, task.ID, related)
+			_, bShown := at[b.ID]
+			_, tShown := at[task.ID]
+			if !bShown || !tShown {
+				continue
+			}
+			line := follows(grid, at[b.ID], at[task.ID])
+			if exact {
+				assert.Equal(t, edges[[2]string{b.ID, task.ID}], line, "line from %s to %s: want %v", b.ID, task.ID, edges[[2]string{b.ID, task.ID}])
+			} else if line {
+				assert.True(t, edges[[2]string{b.ID, task.ID}], "line from %s to %s is not an edge to draw", b.ID, task.ID)
+			}
 		}
 	}
+	checkDiagonals(t, grid)
 	return got
+}
+
+// checkDiagonals fails when a ╱ is not the move of a line one column to the left: a line must come down into it from
+// the upper right and leave it at the lower left, with nothing running sideways into it.
+func checkDiagonals(t *testing.T, grid [][]rune) {
+	t.Helper()
+	for r, line := range grid {
+		for x, ch := range line {
+			if ch != '╱' {
+				continue
+			}
+			cell := func(r, x int) arms {
+				if r < 0 || r >= len(grid) || x < 0 || x >= len(grid[r]) {
+					return arms{}
+				}
+				return glyphs[grid[r][x]]
+			}
+			assert.True(t, cell(r-1, x+1).down, "no line comes down into the ╱ at %d,%d", r, x)
+			assert.True(t, cell(r+1, x-1).up, "no line leaves the ╱ at %d,%d", r, x)
+			assert.False(t, cell(r, x-1).right || cell(r, x+1).left, "a line runs sideways into the ╱ at %d,%d", r, x)
+		}
+	}
 }
 
 // railWidth is the number of columns the rail takes: the Goal done row starts after the bar, the rail and a gap.
@@ -248,7 +349,7 @@ func TestAWideFanOutAndAChainAfterItKeepTheRailAsWideAsTheFanOut(t *testing.T) {
 		tasks = append(tasks, task(id, "open", prev))
 		prev = id
 	}
-	assert.LessOrEqual(t, railWidth(checkRail(t, tasks...)), 20)
+	assert.LessOrEqual(t, railWidth(checkRailAt(t, 400, tasks...)), 20)
 }
 
 func TestAChainIsOneColumnDownToGoalDone(t *testing.T) {
@@ -267,14 +368,15 @@ func TestARootStartsItsColumnAtItsMark(t *testing.T) {
 	assertRail(t, []string{
 		"  ○     Task a",
 		"  │",
-		"  └─╮",
-		"  ○ │   Task b",
+		"  │",
+		"  │ ○   Task b",
 		"  │ │",
 		"  │ │",
-		"  │ ○   Task c",
+		"  ○ │   Task c",
 		"  │ │   blocked by Task a   unblocks goal done",
 		"  │ │",
-		"  ├─╯",
+		"  └─┤",
+		"   ╱",
 		"  ◇     Goal done",
 	}, task("a", "open"), task("b", "open"), task("c", "open", "a"))
 }
@@ -331,10 +433,11 @@ func TestFanOutForksEveryTaskOutOfTheOneBelowItsCard(t *testing.T) {
 		"  │ │ │",
 		"  │ ○ │   Task c",
 		"  │ │ │",
-		"  │ │ │",
-		"  │ │ ○   Task d",
-		"  │ │ │",
-		"  ├─┴─╯",
+		"  ├─╯ │",
+		"  │  ╱",
+		"  │ ○     Task d",
+		"  │ │",
+		"  ├─╯",
 		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "open", "a"), task("c", "open", "a"), task("d", "open", "a"))
 }
@@ -343,20 +446,21 @@ func TestABlockerAndAnIndependentTaskBothReachTheTaskAfterThem(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
 		"  │",
-		"  └─╮",
-		"  ✓ │     Task b",
+		"  │",
+		"  │ ✓     Task b",
 		"  │ │",
-		"  ├─╪─╮",
+		"  │ ├─╮",
 		"  ├─┤ │",
-		"  │ ○ │   Task c",
+		"  ○ │ │   Task c",
 		"  │ │ │",
 		"  │ │ │",
-		"  ○ │ │   Task d",
+		"  │ ○ │   Task d",
 		"  │ │ │",
-		"  │ │ │",
-		"  │ │ ○   Task e",
-		"  │ │ │",
-		"  ├─┴─╯",
+		"  ├─╯ │",
+		"  │  ╱",
+		"  │ ○     Task e",
+		"  │ │",
+		"  ├─╯",
 		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "closed"), task("c", "open", "a", "b"), task("d", "open", "b"), task("e", "open", "b"))
 }
@@ -365,20 +469,20 @@ func TestSeveralBlockersWhoseColumnMovedOnEachKeepALine(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
 		"  │",
-		"  ├─╮",
-		"  ✓ │     Task b",
+		"  │",
+		"  ✓       Task b",
+		"  │",
+		"  ├─┬─╮",
+		"  ○ │ │   Task c",
+		"  │ │ │",
+		"  │ │ │",
+		"  │ ○ │   Task d",
+		"  │ │ │",
+		"  ├─╯ │",
+		"  │  ╱",
+		"  │ ○     Task e",
 		"  │ │",
-		"  ├─╪─╮",
-		"  ├─┤ │",
-		"  │ ○ │   Task c",
-		"  │ │ │",
-		"  │ │ │",
-		"  ○ │ │   Task d",
-		"  │ │ │",
-		"  │ │ │",
-		"  │ │ ○   Task e",
-		"  │ │ │",
-		"  ├─┴─╯",
+		"  ├─╯",
 		"  ◇       Goal done",
 	}, task("a", "closed"), task("b", "closed", "a"), task("c", "open", "a", "b"), task("d", "open", "b"), task("e", "open", "b"))
 }
@@ -387,18 +491,18 @@ func TestALaterBlockerDoesNotCutTheLineOfAnEarlierOne(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
 		"  │",
-		"  └─┬─╮",
-		"  ○ │ │   Task x",
+		"  ├─╮",
+		"  │ │ ○   Task x",
 		"  │ │ │",
-		"  └─╪─┤",
-		"    ○ │   Task b",
-		"    │ │",
-		"    │ │",
-		"    │ ○   Task c",
-		"    │ │   blocked by Task x   unblocks goal done",
-		"    │ │",
-		"    ├─╯",
-		"    ◇     Goal done",
+		"  │ ├─╯",
+		"  ○ │     Task b",
+		"  │ │",
+		"  │ │",
+		"  │ ○     Task c",
+		"  │ │     blocked by Task x   unblocks goal done",
+		"  │ │",
+		"  ├─╯",
+		"  ◇       Goal done",
 	}, task("a", "closed"), task("x", "open"), task("b", "open", "a"), task("c", "open", "x", "a"))
 }
 
@@ -406,21 +510,21 @@ func TestTwoBlockersWithTasksBetweenEachKeepALine(t *testing.T) {
 	assertRail(t, []string{
 		"  ✓       Task a",
 		"  │",
-		"  └─┬─╮",
-		"  ○ │ │   Task x",
+		"  ├─╮",
+		"  │ │ ○   Task x",
 		"  │ │ │",
-		"  ├─╪─┤",
-		"  │ ○ │   Task b",
+		"  │ ├─┤",
+		"  ○ │ │   Task b",
 		"  │ │ │",
 		"  │ │ │",
-		"  ○ │ │   Task y",
+		"  │ │ ○   Task y",
 		"  │ │ │   blocked by Task x   unblocks goal done",
 		"  │ │ │",
-		"  │ │ │",
-		"  │ │ ○   Task c",
-		"  │ │ │   blocked by Task x   unblocks goal done",
-		"  │ │ │",
-		"  ├─┴─╯",
+		"  ├─╪─╯",
+		"  │ ○     Task c",
+		"  │ │     blocked by Task x   unblocks goal done",
+		"  │ │",
+		"  ├─╯",
 		"  ◇       Goal done",
 	}, task("a", "closed"), task("x", "open"), task("b", "open", "a"), task("y", "open", "x"), task("c", "open", "a", "x"))
 }
@@ -648,4 +752,213 @@ func TestACardShowsAtMostOneArtifactNameAndHowManyMore(t *testing.T) {
 	assert.Contains(t, got, "▤ diff-page-spec.md +4")
 	assert.NotContains(t, got, "index.html")
 	assert.NotContains(t, drawn(names()), "▤")
+}
+
+func TestATaskReachedThroughAnotherBlockerGetsNoLineOfItsOwn(t *testing.T) {
+	tasks := []api.WorkItem{task("a", "open"), task("b", "open", "a"), task("c", "open", "a", "b")}
+	assertRail(t, []string{
+		"  ○   Task a",
+		"  │",
+		"  │",
+		"  ○   Task b",
+		"  │   blocked by Task a   unblocks Task c",
+		"  │",
+		"  │",
+		"  ○   Task c",
+		"  │   blocked by Task a, Task b   unblocks goal done",
+		"  │",
+		"  │",
+		"  ◇   Goal done",
+	}, tasks...)
+}
+
+func TestAnEdgeImpliedByALongerPathIsLeftOutOnADiamondWithAShortcut(t *testing.T) {
+	got := checkRail(t, task("a", "open"), task("b", "open", "a"), task("c", "open", "a"), task("d", "open", "b", "c", "a"))
+	assert.Equal(t, 2, railWidth(got), "a→d is not drawn, so the rail is the diamond's")
+	assert.Contains(t, strings.Join(got, "\n"), "blocked by Task a, Task b, Task c")
+}
+
+func TestARunOfClosedTasksFoldsIntoOneRowAndDrawsNoLineIntoOrOutOfIt(t *testing.T) {
+	tasks := []api.WorkItem{task("a", "closed"), task("b", "closed", "a"), task("c", "open", "b")}
+	got := ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order(tasks), "", 60, never, nil, nil))
+	assert.Equal(t, []string{
+		"      ✓ 2 done",
+		"",
+		"",
+		"  ○   Task c",
+		"  │",
+		"  │",
+		"  ◇   Goal done",
+	}, lines(got))
+	assert.NotContains(t, got, "Task a")
+	assert.Equal(t, [][]string{{"a", "b"}}, graph.Folds(graph.Order(tasks), nil))
+}
+
+func TestALoneClosedTaskIsNotFolded(t *testing.T) {
+	tasks := []api.WorkItem{task("a", "closed"), task("b", "open", "a")}
+	assert.Empty(t, graph.Folds(graph.Order(tasks), nil))
+	assert.Contains(t, ansi.Strip(graph.Draw(tuitest.PlainTheme(), graph.Order(tasks), "", 60, never, nil, nil)), "Task a")
+}
+
+func TestAnExpandedRunShowsItsCardsAndTheLinesBetweenThem(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "closed"), task("b", "closed", "a"), task("c", "open", "b")})
+	got := checkDrawn(t, 60, true, tasks, graph.Expanded(map[string]bool{"a": true}))
+	assert.Contains(t, strings.Join(got, "\n"), "Task a")
+	assert.NotContains(t, strings.Join(got, "\n"), "2 done")
+	assert.Empty(t, graph.Folds(tasks, map[string]bool{"a": true}))
+}
+
+func TestSeveralRunsFoldSeparately(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "closed"), task("b", "closed", "a"), task("x", "open", "b"), task("c", "closed", "x"), task("d", "closed", "c"), task("e", "closed", "d")})
+	assert.Equal(t, [][]string{{"a", "b"}, {"c", "d", "e"}}, graph.Folds(tasks, nil))
+	assert.Equal(t, [][]string{{"c", "d", "e"}}, graph.Folds(tasks, map[string]bool{"a": true}))
+}
+
+func TestATaskOfAFoldIsTheSelectedRowWhenItsFoldIsSelected(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "closed"), task("b", "closed", "a"), task("c", "open", "b")})
+	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), tasks, "b", 60, never, nil, nil)))
+	assert.True(t, strings.HasPrefix(got[0], "▍"), got[0])
+	assert.False(t, strings.HasPrefix(got[3], "▍"), got[3])
+}
+
+func TestTheBlockedByLineStillNamesATaskWhoseLineIsFolded(t *testing.T) {
+	tasks := graph.Order([]api.WorkItem{task("a", "open"), task("b", "open", "a")})
+	assert.Contains(t, strings.Join(draw(tasks...), "\n"), "blocked by Task a")
+}
+
+func fanOut(n int) (out []api.WorkItem) {
+	out = append(out, task("root", "open"))
+	var ids []string
+	for i := range n {
+		id := fmt.Sprintf("f%02d", i)
+		ids = append(ids, id)
+		out = append(out, task(id, "open", "root"))
+	}
+	return append(out, task("join", "open", ids...))
+}
+
+func TestTheRailIsNoWiderThanAQuarterOfTheWidthAndTheBlockedByLineCarriesWhatDoesNotFit(t *testing.T) {
+	tasks := fanOut(20)
+	for w, cols := range map[int]int{80: 10, 120: 15, 40: 5} {
+		got := checkDrawn(t, w, false, tasks)
+		assert.LessOrEqual(t, railWidth(got), cols, "%d wide", w)
+		text := strings.Join(got, "\n")
+		for i := range 20 {
+			assert.Contains(t, text, fmt.Sprintf("Task f%02d", i), "%d wide: the join names every blocker", w)
+		}
+	}
+}
+
+func TestTheRailKeepsAFewColumnsWhateverTheWidth(t *testing.T) {
+	got := checkDrawn(t, 12, false, fanOut(6))
+	assert.LessOrEqual(t, railWidth(got), 3)
+	assert.GreaterOrEqual(t, railWidth(got), 2, "a few columns are kept when the width allows fewer")
+}
+
+func TestALineThatDoesNotFitIsNotDrawnAndTheOnesThatDoStayCorrect(t *testing.T) {
+	tasks := fanOut(20)
+	ordered := graph.Order(tasks)
+	got := lines(ansi.Strip(graph.Draw(tuitest.PlainTheme(), ordered, "", 40, never, nil, nil)))
+	var grid [][]rune
+	for _, l := range got {
+		grid = append(grid, []rune(l))
+	}
+	at := marks(grid, ordered)
+	reached := 0
+	for _, f := range ordered[1:21] {
+		if follows(grid, at["root"], at[f.ID]) {
+			reached++
+		}
+	}
+	assert.Greater(t, reached, 0)
+	assert.Less(t, reached, 20, "not every fork fits in five columns")
+}
+
+func TestWhenALaneEndsTheLanesOnItsRightMoveLeftOverADiagonal(t *testing.T) {
+	assertRail(t, []string{
+		"  ○       Task r",
+		"  │",
+		"  ├─┬─╮",
+		"  ○ │ │   Task a",
+		"  │ │ │   blocked by Task r   unblocks Task j",
+		"  │ │ │",
+		"  │ │ │",
+		"  │ ○ │   Task b",
+		"  │ │ │   blocked by Task r   unblocks Task j",
+		"  │ │ │",
+		"  ├─╯ │",
+		"  │  ╱",
+		"  │ ○     Task c",
+		"  │ │     blocked by Task r   unblocks Task j",
+		"  │ │",
+		"  ├─╯",
+		"  ○       Task j",
+		"  │       blocked by Task a, Task b, Task c   unblocks Task k",
+		"  │",
+		"  │",
+		"  ○       Task k",
+		"  │       blocked by Task j   unblocks Task l",
+		"  │",
+		"  │",
+		"  ○       Task l",
+		"  │       blocked by Task k   unblocks goal done",
+		"  │",
+		"  │",
+		"  ◇       Goal done",
+	}, task("r", "open"), task("a", "open", "r"), task("b", "open", "r"), task("c", "open", "r"), task("j", "open", "a", "b", "c"), task("k", "open", "j"), task("l", "open", "k"))
+}
+
+func TestAfterAFanOutJoinsTheChainThatFollowsIsInTheFirstColumn(t *testing.T) {
+	tasks := fanOut(6)
+	prev := "join"
+	for i := range 5 {
+		id := fmt.Sprintf("c%d", i)
+		tasks = append(tasks, task(id, "open", prev))
+		prev = id
+	}
+	got := checkRail(t, tasks...)
+	assert.Equal(t, 6, railWidth(got), "the fan out is as wide as it is")
+	for i, l := range got {
+		if regexp.MustCompile("[○●✓] +Task c[0-9]$").MatchString(l) {
+			assert.Equal(t, 2, strings.IndexAny(l, "○●✓"), "line %d: %s", i, l)
+		}
+	}
+}
+
+func TestALaneThatMovesLeftMovesOneColumnPerRowAndLeavesTheOthersWhereTheyAre(t *testing.T) {
+	// the lanes of b and c run on while a ends; both move into the free column, one after the other
+	got := checkRail(t, task("a", "open"), task("b", "open"), task("c", "open"), task("d", "open", "b"), task("e", "open", "c"))
+	assert.Contains(t, strings.Join(got, "\n"), "╱")
+}
+
+func TestAGoalShapedLikeUt7StaysWithinAQuarterOfTheWidth(t *testing.T) {
+	var tasks []api.WorkItem
+	for i := range 10 {
+		var after []string
+		if i > 0 {
+			after = []string{fmt.Sprintf("done%02d", i-1)}
+		}
+		tasks = append(tasks, task(fmt.Sprintf("done%02d", i), "closed", after...))
+	}
+	for i := range 6 {
+		tasks = append(tasks, task(fmt.Sprintf("root%d", i), "in_progress"))
+	}
+	for i := range 14 {
+		after := []string{fmt.Sprintf("root%d", i%6)}
+		if i > 0 {
+			after = append(after, fmt.Sprintf("step%02d", i-1))
+		}
+		if i >= 5 {
+			after = append(after, fmt.Sprintf("step%02d", i-5))
+		}
+		if i == 0 {
+			after = append(after, "done09")
+		}
+		tasks = append(tasks, task(fmt.Sprintf("step%02d", i), "open", after...))
+	}
+	require.Len(t, tasks, 30)
+	got := checkDrawn(t, 120, true, tasks)
+	assert.Contains(t, strings.Join(got, "\n"), "✓ 9 done", "done00 has no task before it, so it sorts with the roots and is not in the run")
+	assert.LessOrEqual(t, railWidth(got), 120/8)
+	assert.LessOrEqual(t, railWidth(got), 7, "six roots wait at once, and the line of done00 to Goal done runs beside them")
 }
