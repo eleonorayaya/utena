@@ -178,7 +178,7 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		needs[it.Parent] = true
 	}
 	muted := t.Fg(theme.RoleTextMuted)
-	goals := []string{muted.Render("Goals"), ""}
+	goalHead, goalRows := []string{muted.Render("Goals"), ""}, []string(nil)
 	first := true
 	for _, it := range w.Items() {
 		if it.Type != "goal" || it.Status == "closed" {
@@ -196,14 +196,14 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		if needs[it.ID] || it.TasksClosed {
 			mark = status.Needs.Glyph(t)
 		}
-		goals = append(goals, layout.Spread(bar+" "+title.Render(it.Title), mark, m.width-3))
+		goalRows = append(goalRows, layout.Spread(bar+" "+title.Render(it.Title), mark, m.width-3))
 	}
 	if first {
-		goals = append(goals, muted.Render("  none open"))
+		goalHead = append(goalHead, muted.Render("  none open"))
 	}
-	list := []string{"", "", muted.Render("Agents"), ""}
+	agentHead, agentRows := []string{"", "", muted.Render("Agents"), ""}, []string(nil)
 	if err := a.Fetch().Err(); err != nil {
-		list = append(list, t.Fg(theme.RoleError).Render("  could not read agents"))
+		agentHead = append(agentHead, t.Fg(theme.RoleError).Render("  could not read agents"))
 	}
 	at := m.cursor(a)
 	for i, ag := range a.Items() {
@@ -212,27 +212,26 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		if m.focus && i == at {
 			bar, title = t.Fg(theme.RoleBrand).Render("▍"), t.Bold(theme.RoleTextStrong)
 		}
-		list = append(list, bar+" "+m.glyph(t, ag.State)+" "+title.Render(name))
+		agentRows = append(agentRows, bar+" "+m.glyph(t, ag.State)+" "+title.Render(name))
 	}
 	if len(a.Items()) == 0 && a.Fetch().Err() == nil {
 		text := "  none"
 		if a.Fetch().At().IsZero() {
 			text = "  loading"
 		}
-		list = append(list, muted.Render(text))
+		agentHead = append(agentHead, muted.Render(text))
 	}
 	var lines []string
-	if m.start == Agents {
-		lines = list[2:]
-	} else {
-		// Each section gets a fair share of a pane that is too short, so the agents are never cut off whole.
-		// The agents get at least their header, one row and the line that counts the rest.
-		share := max(m.height/2, min(6, m.height-3))
-		if len(goals)+len(list) > m.height {
-			share = min(len(list), share)
-			goals, list = more(muted, goals, m.height-share), more(muted, list, share)
-		}
-		lines = append(goals, list...)
+	switch {
+	case m.start == Agents:
+		lines = clip(muted, agentHead[2:], agentRows, at, m.height)
+	case len(goalHead)+len(goalRows)+len(agentHead)+len(agentRows) <= m.height:
+		lines = append(append(append(goalHead, goalRows...), agentHead...), agentRows...)
+	default:
+		need := len(agentHead) + len(agentRows)
+		share := m.height * need / (need + len(goalHead) + len(goalRows))
+		share = min(max(share, min(need, len(agentHead)+2)), m.height)
+		lines = append(clip(muted, goalHead, goalRows, 0, m.height-share), clip(muted, agentHead, agentRows, at, share)...)
 	}
 	for len(lines) < m.height {
 		lines = append(lines, "")
@@ -244,12 +243,21 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 	return strings.Join(lines[:m.height], "\n")
 }
 
-// more cuts a section to n lines, the last of them saying how many rows are left out.
-func more(muted lipgloss.Style, lines []string, n int) []string {
-	if len(lines) <= n || n < 1 {
-		return lines
+func clip(muted lipgloss.Style, head, rows []string, at, n int) []string {
+	if n <= 0 {
+		return nil
 	}
-	return append(lines[:n-1:n-1], muted.Render(fmt.Sprintf("  +%d more", len(lines)-n+1)))
+	room := n - len(head)
+	if room <= 0 {
+		return head[:n]
+	}
+	if len(rows) <= room {
+		return append(head, rows...)
+	}
+	shown := room - 1
+	from := min(max(at-shown+1, 0), len(rows)-shown)
+	out := append(head, rows[from:from+shown]...)
+	return append(out, muted.Render(fmt.Sprintf("  +%d more", len(rows)-shown)))
 }
 
 func pad(s string, w int) string { return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0)) }
