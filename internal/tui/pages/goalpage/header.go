@@ -114,9 +114,12 @@ func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
 	t := p.theme
 	muted := t.Fg(theme.RoleTextMuted)
 	k := status.Of(*p.work, g)
-	state := t.Fg(stateRole(k)).Render(strings.ToUpper(k.Word()[:1]) + k.Word()[1:])
+	word, role := strings.ToUpper(k.Word()[:1])+k.Word()[1:], stateRole(k)
+	if w, r, ok := p.taskState(g, tasks); ok {
+		word, role = w, r
+	}
 	out := []string{
-		layout.Spread(row.Section(t, layout.Fit(g.Title, p.width-12)), state, p.width),
+		layout.Spread(row.Section(t, layout.Fit(g.Title, max(p.width-ansi.StringWidth(word)-2, 1))), t.Fg(role).Render(word), p.width),
 		muted.Render(layout.Fit(goalLine(g), p.width)),
 	}
 	if p.agents != nil && p.agents.Starting(p.id) {
@@ -133,6 +136,33 @@ func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
 		}
 	}
 	return out
+}
+
+// taskState is the state of an open goal in words, from its tasks: how many await the person, else how many are
+// in progress. It is not ok for a closed goal or one with neither, which keep the state word of the goal.
+func (p *Page) taskState(g api.WorkItem, tasks []api.WorkItem) (string, theme.Role, bool) {
+	if g.Status == "closed" {
+		return "", "", false
+	}
+	if n := needsyou.Tasks(p.work, p.id); n > 0 {
+		if n == 1 {
+			return "1 task needs review", theme.RoleNeeds, true
+		}
+		return strconv.Itoa(n) + " tasks need review", theme.RoleNeeds, true
+	}
+	n := 0
+	for _, x := range tasks {
+		if x.Status == "in_progress" && len(graph.Waiting(tasks, x)) == 0 {
+			n++
+		}
+	}
+	switch n {
+	case 0:
+		return "", "", false
+	case 1:
+		return "1 task in progress", theme.RoleProgress, true
+	}
+	return strconv.Itoa(n) + " tasks in progress", theme.RoleProgress, true
 }
 
 // descriptionLines is how many lines of the description show until the person opens the rest.

@@ -66,7 +66,7 @@ func textAt(t *testing.T, width int, id string, msgs ...tea.Msg) (string, []tea.
 
 func TestTheGoalPageShowsTheGoalThenItsTasksAsAGraphWithTheSelectionMarked(t *testing.T) {
 	got, _ := text(t, "g1", tuitest.Key('j'))
-	assert.Equal(t, "First goal"+strings.Repeat(" ", 66)+"Open\nGoal\n\nMake it work.\n\nNow   ◐ 1 in progress   ! 1 blocked\n\n"+
+	assert.Equal(t, "First goal"+strings.Repeat(" ", 80-len("First goal")-len("1 task in progress"))+"1 task in progress\nGoal\n\nMake it work.\n\nNow   ◐ 1 in progress   ! 1 blocked\n\n"+
 		"  ●     Build it\n"+
 		"  │\n"+
 		"  │\n"+
@@ -1025,4 +1025,35 @@ func TestGoalPage_TheActionRowIsFilledInTheBrandColour(t *testing.T) {
 		}
 	}
 	assert.Contains(t, row, th.Filled(theme.RoleBrand, theme.RoleOnBrand).Render(" a  Approve "))
+}
+
+func TestGoalPage_ATaskAwaitingMeShowsTheNeedsMarkNotTheInProgressDot(t *testing.T) {
+	got := ansi.Strip(awaitingPage().View())
+	assert.Regexp(t, "◆ +Test it", got)
+	assert.NotRegexp(t, "● +Test it", got)
+}
+
+func TestGoalPage_TheStateAtTheRightOfTheTitleSaysWhatWaitsOnWhom(t *testing.T) {
+	first := func(s string) string { return strings.SplitN(ansi.Strip(s), "\n", 2)[0] }
+	got := first(awaitingPage().View())
+	assert.True(t, strings.HasSuffix(got, "1 task needs review"), got)
+	assert.NotContains(t, got, "Open")
+
+	plain, _ := text(t, "g1")
+	assert.True(t, strings.HasSuffix(strings.TrimSpace(strings.SplitN(plain, "\n", 2)[0]), "1 task in progress"), plain)
+
+	two := reviewPage(80, "")
+	assert.Contains(t, first(two.View()), "2 tasks need review")
+	assert.Contains(t, first(two.View()), "First goal")
+}
+
+func TestGoalPage_TheNeedsReviewStateIsInTheNeedsColour(t *testing.T) {
+	th := tuitest.Theme()
+	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
+	it := items()
+	it[2].Done, it[2].Approver = true, "owner"
+	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: it}})
+	p := goalpage.New("g1", &s, &artifacts.Store{}, &agents.Store{}, "", th)
+	p.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	assert.Contains(t, p.View(), th.Fg(theme.RoleNeeds).Render("1 task needs review"))
 }

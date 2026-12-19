@@ -331,7 +331,7 @@ func TestApprovingATaskGoesBackToItsGoalWithTheNextTaskThatNeedsMeSelected(t *te
 	_, _ = m.Update(cmd())
 	got := ansi.Strip(m.render())
 	assert.NotContains(t, got, "Waiting for your approval")
-	assert.Contains(t, got, "●   Test it")
+	assert.Contains(t, got, "◆   Test it")
 }
 
 func TestEnterOnANeedsYouRowOpensTheTaskAndEscComesBack(t *testing.T) {
