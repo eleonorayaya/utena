@@ -39,11 +39,14 @@ jobs:
         run: sh .github/ci/changes.sh "${{ github.event_name }}" "origin/${{ github.base_ref }}" >>"$GITHUB_OUTPUT"
 
   lint:
-    runs-on: ubuntu-latest
+    # Fork PRs never run on the homelab runners; push, merge_group and same-repo PRs do
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'homelab' }}
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v7
+      # The homelab runner image has Go and task preinstalled and keeps the Go caches on a volume
+      - if: runner.environment != 'self-hosted'
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: |
@@ -51,7 +54,8 @@ jobs:
             tools/go.sum
 
       # Same pin as the Dockerfile; change both together
-      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+      - if: runner.environment != 'self-hosted'
+        run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       - run: task lint
 
@@ -67,11 +71,14 @@ jobs:
       - run: sh .github/ci/plugin-version.sh "origin/${{ github.base_ref }}"
 
   test:
-    runs-on: ubuntu-latest
+    # Fork PRs never run on the homelab runners; push, merge_group and same-repo PRs do
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'homelab' }}
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v7
+      # The homelab runner image has Go and task preinstalled and keeps the Go caches on a volume
+      - if: runner.environment != 'self-hosted'
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: |
@@ -79,7 +86,8 @@ jobs:
             tools/go.sum
 
       # Same pin as the Dockerfile; change both together
-      - run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
+      - if: runner.environment != 'self-hosted'
+        run: go install github.com/go-task/task/v3/cmd/task@v3.54.0
 
       - run: task test
 
