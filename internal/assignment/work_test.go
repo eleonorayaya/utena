@@ -33,7 +33,7 @@ func items(list ...string) string { return "[" + strings.Join(list, ",") + "]" }
 
 func (w *fakeWorld) actors() []string {
 	var out []string
-	for _, c := range w.work.Shim.Calls() {
+	for _, c := range w.work.BD.Calls() {
 		out = append(out, c.Args[1])
 	}
 	return out
@@ -43,7 +43,7 @@ func TestWorkCaller_NoHeaderIsTheOwnerAndAHeaderNamesTheRosterAgent(t *testing.T
 	t.Parallel()
 	w := newFakeWorld(t)
 	w.agent("ws-a", "impl", "role:impl")
-	w.work.Shim.Reply("[]", "", 0)
+	w.work.BD.Reply("[]", "", 0)
 
 	_, err := w.c.ListWork(context.Background(), api.WorkQuery{})
 	require.NoError(t, err)
@@ -62,10 +62,10 @@ func TestWorkCaller_AnAgentSeesOnlyItsWorkspacesGoals(t *testing.T) {
 	list, err := w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{})
 	require.NoError(t, err)
 	assert.True(t, list.NoGoals)
-	assert.Len(t, w.work.Shim.Calls(), 1, "only the read of what the agent holds")
+	assert.Len(t, w.work.BD.Calls(), 1, "only the read of what the agent holds")
 
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
-	w.work.Shim.ReplyFor("list", items(workItem("ut-1", "epic", "", "project:alpha"), workItem("ut-2", "epic", "", "project:alpha")), "", 0)
+	w.work.BD.ReplyFor("list", items(workItem("ut-1", "epic", "", "project:alpha"), workItem("ut-2", "epic", "", "project:alpha")), "", 0)
 	list, err = w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{})
 	require.NoError(t, err)
 	assert.False(t, list.NoGoals)
@@ -105,14 +105,14 @@ func TestWorkCaller_RefusalsAreInvalidOrNotFoundWithNoBdCall(t *testing.T) {
 			assert.Contains(t, body.Error.Message, tc.msg)
 		})
 	}
-	assert.Empty(t, w.work.Shim.Calls())
+	assert.Empty(t, w.work.BD.Calls())
 }
 
 func TestWorkEdit_RoutesMapRefusalsToTheirStatuses(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 
 	require.NoError(t, w.c.RetitleWork(ctx, "ut-1.1", "New"))
@@ -142,7 +142,7 @@ func TestWorkClose_ForceIsTheOwnersAndTheClaimsListOnlyInProgressItems(t *testin
 	w := newFakeWorld(t)
 	w.agent("ws-a", "impl")
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "ws-a.impl", "project:alpha")), "", 0)
 
 	var apiErr *api.Error
@@ -166,7 +166,7 @@ func TestWorkAssign_SendsNoCallerAndNeedsNoHostOfTheCaller(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
 	ctx := context.Background()
-	w.work.Shim.ReplyFor("show", items(workItem("ut-7", "epic", "", "project:alpha")), "", 0)
+	w.work.BD.ReplyFor("show", items(workItem("ut-7", "epic", "", "project:alpha")), "", 0)
 
 	require.NoError(t, w.c.AssignWork(ctx, "ut-7", "ws-far", ""))
 
@@ -181,7 +181,7 @@ func TestWorkMove_ARequestThatIsCancelledStillFinishesTheWholeMove(t *testing.T)
 	w := newFakeWorld(t)
 	ctx := context.Background()
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyWhen([]string{"show", "ut-1"}, items(workItem("ut-1", "epic", "", "project:alpha")), "", 0)
 	shim.ReplyWhen([]string{"children", "ut-1"}, items(workItem("ut-1.1", "task", "", "project:alpha"), workItem("ut-1.2", "task", "", "project:alpha")), "", 0)
 	shim.ReplyWhen([]string{"children", "ut-1.1"}, "[]", "", 0)
@@ -213,7 +213,7 @@ func TestWorkClaims_HeldPerAgentAndReadyToMergeScopedToTheGoals(t *testing.T) {
 	w := newFakeWorld(t)
 	ctx := context.Background()
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-pj", "alpha"))
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyWhen([]string{"list", "--status", "in_progress"}, items(
 		workItem("ut-pj.2", "task", "ws-a.b"), workItem("ut-pj.10", "task", "ws-a.a"), workItem("ut-pj.3", "task", "ws-a.a"), workItem("ut-9.1", "task", "ws-b.a"), workItem("ut-9.2", "task", "owner"),
 	), "", 0)
@@ -237,7 +237,7 @@ func TestWorkRelease_AgentAndWorkspaceHandBackAndStuckMarking(t *testing.T) {
 	ctx := context.Background()
 	w.agent("ws-a", "a1")
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-pj", "alpha"))
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyWhen([]string{"list", "--status", "in_progress", "--assignee", "ws-a.a1"}, items(workItem("ut-pj.1", "task", "ws-a.a1", "stuck"), workItem("ut-pj.2", "task", "ws-a.a1")), "", 0)
 	shim.ReplyWhen([]string{"list", "--status", "in_progress"}, items(workItem("ut-pj.1", "task", "ws-a.a1"), workItem("ut-9.1", "task", "ws-b.a1")), "", 0)
 	shim.ReplyWhen([]string{"show", "ut-pj"}, items(workItem("ut-pj", "epic", "", "project:alpha")), "", 0)
@@ -269,14 +269,14 @@ func TestWorkListReadyMine_AnAgentAsksItsGoalsWithItsTagsAndTheQueryTags(t *test
 	w.agent("ws-a", "impl", "role:impl", "area:x")
 	ctx := context.Background()
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
-	w.work.Shim.Reply(items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
+	w.work.BD.Reply(items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 	query := []string{"extra"}
 
 	list, err := w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{Ready: true, Mine: true, Tags: query})
 
 	require.NoError(t, err)
 	require.Len(t, list.Items, 1)
-	calls := w.work.Shim.Calls()
+	calls := w.work.BD.Calls()
 	require.Len(t, calls, 2)
 	assert.ElementsMatch(t, [][]string{
 		{"ready", "--parent", "ut-1", "-t", "task", "--json", "--limit", "100", "-l", "extra", "-l", "area:x", "-l", "role:impl", "--readonly"},
@@ -294,7 +294,7 @@ func TestWorkListReadyMine_AnAgentWithNoGoalsGetsNoGoals(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.True(t, list.NoGoals)
-	assert.Len(t, w.work.Shim.Calls(), 1, "only the read of what the agent holds")
+	assert.Len(t, w.work.BD.Calls(), 1, "only the read of what the agent holds")
 }
 
 func TestWorkListReadyMine_RefusalsUseTakesWording(t *testing.T) {
@@ -318,13 +318,13 @@ func TestWorkListReadyMine_RefusalsUseTakesWording(t *testing.T) {
 			assert.Contains(t, apiErr.Message, tc.msg)
 		})
 	}
-	assert.Empty(t, w.work.Shim.Calls())
+	assert.Empty(t, w.work.BD.Calls())
 }
 
 func TestWorkList_ItemsCarryTheCreatorBdReports(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	w.work.Shim.Reply(`[{"id":"ut-1","title":"T","status":"open","issue_type":"epic","created_by":"ws-a.impl","labels":[]},{"id":"ut-2","title":"T","status":"open","issue_type":"epic","labels":[]}]`, "", 0)
+	w.work.BD.Reply(`[{"id":"ut-1","title":"T","status":"open","issue_type":"epic","created_by":"ws-a.impl","labels":[]},{"id":"ut-2","title":"T","status":"open","issue_type":"epic","labels":[]}]`, "", 0)
 
 	list, err := w.c.ListWork(context.Background(), api.WorkQuery{})
 
@@ -336,7 +336,7 @@ func TestWorkList_ItemsCarryTheCreatorBdReports(t *testing.T) {
 
 func (w *fakeWorld) subcommands() []string {
 	var out []string
-	for _, c := range w.work.Shim.Calls() {
+	for _, c := range w.work.BD.Calls() {
 		out = append(out, c.Args[4])
 	}
 	return out
@@ -348,7 +348,7 @@ func TestWorkList_TheDefaultListIsOneBdCallAndWaitingOnComesFromIt(t *testing.T)
 	dep := `{"depends_on_id":"ut-9.1","type":"blocks","status":"open"}`
 	gate := `{"depends_on_id":"ut-g1","type":"blocks","status":"open"}`
 	listedTask := strings.Replace(workItem("ut-1.1", "task", "", "project:alpha"), `"labels"`, `"dependencies":[`+dep+`,`+gate+`],"labels"`, 1)
-	w.work.Shim.ReplyFor("list", items(listedTask, workItem("ut-9.1", "task", "", "project:beta"), `{"id":"ut-g1","title":"Legal","status":"open","issue_type":"gate"}`), "", 0)
+	w.work.BD.ReplyFor("list", items(listedTask, workItem("ut-9.1", "task", "", "project:beta"), `{"id":"ut-g1","title":"Legal","status":"open","issue_type":"gate"}`), "", 0)
 
 	list, err := w.c.ListWork(context.Background(), api.WorkQuery{Project: "alpha"})
 
@@ -362,14 +362,14 @@ func TestWorkList_TheDefaultListIsOneBdCallAndWaitingOnComesFromIt(t *testing.T)
 func TestWorkList_AllKeepsTheCappedListWithoutGates(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	w.work.Shim.ReplyFor("list", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
+	w.work.BD.ReplyFor("list", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 
 	_, err := w.c.ListWork(context.Background(), api.WorkQuery{All: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"list"}, w.subcommands())
-	assert.Contains(t, w.work.Shim.Calls()[0].Args, "--all")
-	assert.NotContains(t, w.work.Shim.Calls()[0].Args, "--include-gates")
+	assert.Contains(t, w.work.BD.Calls()[0].Args, "--all")
+	assert.NotContains(t, w.work.BD.Calls()[0].Args, "--include-gates")
 }
 
 func TestWorkList_AnAgentsDefaultListIsOneBdCallForAllItsProjects(t *testing.T) {
@@ -379,7 +379,7 @@ func TestWorkList_AnAgentsDefaultListIsOneBdCallForAllItsProjects(t *testing.T) 
 	ctx := context.Background()
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-1", "alpha"))
 	require.NoError(t, w.c.AssignGoal(ctx, "ws-a", "ut-2", "beta"))
-	w.work.Shim.ReplyFor("list", items(workItem("ut-2.1", "task", "", "project:beta"), workItem("ut-1.1", "task", "", "project:alpha"), workItem("ut-3.1", "task", "", "project:alpha")), "", 0)
+	w.work.BD.ReplyFor("list", items(workItem("ut-2.1", "task", "", "project:beta"), workItem("ut-1.1", "task", "", "project:alpha"), workItem("ut-3.1", "task", "", "project:alpha")), "", 0)
 
 	list, err := w.c.As("ws-a", "impl", "").ListWork(ctx, api.WorkQuery{})
 
@@ -392,7 +392,7 @@ func TestWorkList_AnAgentsDefaultListIsOneBdCallForAllItsProjects(t *testing.T) 
 func TestWorkShow_ShowAndChildrenRunSideBySide(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.Rendezvous(2, 10*time.Second)
 	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 	shim.ReplyFor("children", items(workItem("ut-1.1.1", "task", "", "project:alpha")), "", 0)
@@ -408,7 +408,7 @@ func TestWorkShow_ShowAndChildrenRunSideBySide(t *testing.T) {
 func TestWorkShow_TheShowErrorWinsOverTheChildrenError(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", "", "Issue ut-9 not found", 1)
 	shim.ReplyFor("children", "", "database is down", 1)
 
@@ -422,7 +422,7 @@ func TestWorkShow_TheShowErrorWinsOverTheChildrenError(t *testing.T) {
 func TestWorkShow_AChildrenErrorIsReturnedWhenShowWorks(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 	shim.ReplyFor("children", "", "database is down", 1)
 
@@ -439,7 +439,7 @@ func taskAfter(id, dep string) string {
 func TestWorkShow_ATaskWithADependencyReturnsItWaitingOnWithThreeCalls(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyWhen([]string{"show", "ut-1.1"}, items(taskAfter("ut-1.1", "ut-9")), "", 0)
 	shim.ReplyWhen([]string{"show", "ut-9"}, items(workItem("ut-9", "task", "", "project:beta")), "", 0)
 	shim.ReplyFor("children", "[]", "", 0)
@@ -455,7 +455,7 @@ func TestWorkShow_ATaskWithADependencyReturnsItWaitingOnWithThreeCalls(t *testin
 func TestWorkShow_AChildrenErrorWinsOverTheDependencyReadError(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyWhen([]string{"show", "ut-1.1"}, items(taskAfter("ut-1.1", "ut-9")), "", 0)
 	shim.ReplyWhen([]string{"show", "ut-9"}, "", "dependency read broke", 1)
 	shim.ReplyFor("children", "", "children broke", 1)
@@ -479,14 +479,14 @@ func TestWorkClose_AnAnswerFieldIsRefusedWith400AndMakesNoBdCall(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-	assert.Empty(t, w.work.Shim.Calls())
+	assert.Empty(t, w.work.BD.Calls())
 }
 
 func TestWorkCaller_AHandedOverServerReadsTheOwnerAsThePersonAndAssignsToThem(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
 	w.work.Client.WithOwnerAlias("person:ann")
-	w.work.Shim.Reply(items(workItem("ut-1.2", "task", "")), "", 0)
+	w.work.BD.Reply(items(workItem("ut-1.2", "task", "")), "", 0)
 	ctx := context.Background()
 	require.NoError(t, w.server.Stores.People.Seen(ctx, "bob", ""))
 
@@ -495,7 +495,7 @@ func TestWorkCaller_AHandedOverServerReadsTheOwnerAsThePersonAndAssignsToThem(t 
 	require.NoError(t, w.c.AsUser("").AssignWorkToPerson(ctx, "ut-1.2", "bob"))
 
 	var claims []string
-	for _, c := range w.work.Shim.Calls() {
+	for _, c := range w.work.BD.Calls() {
 		if len(c.Args) > 4 && c.Args[4] == "update" {
 			claims = append(claims, c.Args[1])
 		}

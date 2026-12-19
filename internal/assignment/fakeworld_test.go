@@ -10,14 +10,14 @@ import (
 type fakeWorld struct {
 	t      *testing.T
 	server *testsupport.AssignmentServer
-	work   *testsupport.Work
+	work   *testsupport.FakeWork
 	c      *api.Client
 }
 
 func newFakeWorld(t *testing.T) *fakeWorld {
 	t.Helper()
 	// The items here are made without the event grants a real create writes, so this pins log mode: the checks themselves are tested in internal/e2e, in both modes.
-	work := testsupport.NewWork(t)
+	work := testsupport.NewFakeWork(t)
 	srv := testsupport.NewAssignmentServer(t, testsupport.Settings{Permissions: "log"}, work)
 	for _, h := range []string{"box", "other"} {
 		srv.AddHost(t, h)
@@ -28,7 +28,7 @@ func newFakeWorld(t *testing.T) *fakeWorld {
 	for _, p := range [][2]string{{"alpha", "box"}, {"beta", "box"}, {"gamma", "other"}, {"solo", "other"}} {
 		srv.AddProject(p[0], p[1])
 	}
-	work.Shim.ReplyFor("count", `{"groups":[],"total":0}`, "", 0)
+	work.BD.ReplyFor("count", `{"groups":[],"total":0}`, "", 0)
 	return &fakeWorld{t: t, server: srv, work: work, c: api.NewClient(srv.URL, srv.HTTP, testsupport.PatientTimeout, testsupport.PatientTimeout)}
 }
 

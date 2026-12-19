@@ -15,7 +15,7 @@ func TestWorkPause_AnyCallerAnAgentIncludedMakesTheGateAnswers201AndNeedsNoScope
 	t.Parallel()
 	w := newFakeWorld(t)
 	w.agent("ws-a", "impl")
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 	shim.ReplyFor("gate", `{"id":"ut-g5"}`, "", 0)
 
@@ -33,7 +33,7 @@ func TestWorkPause_RefusalsMapToTheirStatuses(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	var apiErr *api.Error
 
 	require.ErrorAs(t, func() error { _, err := w.c.PauseWork(ctx, "ut-1.1", ""); return err }(), &apiErr)
@@ -53,7 +53,7 @@ func TestWorkResume_ClosesThePauseAnswers204AndRefusesAnItemThatIsNotPaused(t *t
 	t.Parallel()
 	w := newFakeWorld(t)
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", items(workItem("ut-1.1", "task", "", "project:alpha")), "", 0)
 
 	var apiErr *api.Error

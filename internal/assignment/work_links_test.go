@@ -26,7 +26,7 @@ func linkedItem(id string, links ...string) string {
 func TestWorkLinks_TheRouteAddsAndRemovesWithOneUpdateAndAnswers204(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("show", items(linkedItem("ut-1.1", "https://a.example/1", "https://a.example/2")), "", 0)
 
 	err := w.c.EditWorkLinks(context.Background(), "ut-1.1", api.WorkLinksRequest{Add: []string{"https://a.example/3", "https://a.example/1"}, Remove: []string{"https://a.example/2"}})
@@ -41,7 +41,7 @@ func TestWorkLinks_TheRouteMapsRefusalsToTheirStatuses(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
 	ctx := context.Background()
-	shim := w.work.Shim
+	shim := w.work.BD
 	var apiErr *api.Error
 
 	require.ErrorAs(t, w.c.EditWorkLinks(ctx, "ut-1.1", api.WorkLinksRequest{Add: []string{"ftp://a.example"}}), &apiErr)
@@ -58,7 +58,7 @@ func TestWorkLinks_TheRouteMapsRefusalsToTheirStatuses(t *testing.T) {
 func TestWorkLinks_TheCapIs400AndADuplicateIsIgnored(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	var have []string
 	for i := 0; i < 20; i++ {
 		have = append(have, "https://a.example/"+string(rune('a'+i)))
@@ -84,13 +84,13 @@ func TestWorkLinks_AnUnknownFieldInTheBodyIs400(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-	assert.Empty(t, w.work.Shim.Calls())
+	assert.Empty(t, w.work.BD.Calls())
 }
 
 func TestWorkNew_LinksGoIntoTheCreateCallAndABadOneIs400(t *testing.T) {
 	t.Parallel()
 	w := newFakeWorld(t)
-	shim := w.work.Shim
+	shim := w.work.BD
 	shim.ReplyFor("create", "ut-5\n", "", 0)
 
 	id, err := w.c.NewWork(context.Background(), api.NewWorkRequest{Title: "G", Project: "alpha", Links: []string{"https://a.example/1"}})
