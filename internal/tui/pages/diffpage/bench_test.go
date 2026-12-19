@@ -59,6 +59,8 @@ func benchPage(b *testing.B, files, lines int) *frame {
 
 func key(s string) tea.KeyPressMsg {
 	switch s {
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "ctrl+d":
 		return tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 	}
