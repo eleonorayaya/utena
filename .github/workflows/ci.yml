@@ -6,6 +6,9 @@ on:
     branches:
       - main
       - dev
+  # GitHub's merge queue: the same jobs run on the queue's temporary merge commit before it lands on main
+  merge_group:
+    types: [checks_requested]
   push:
     branches:
       - main

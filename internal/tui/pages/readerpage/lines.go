@@ -308,7 +308,7 @@ func (p *Page) linesView(src []string) string {
 // part of a wide page hold anything, and without one the source takes the whole column.
 func (p *Page) anyBeside(n int) bool {
 	return slices.ContainsFunc(p.threads(), func(c api.Comment) bool {
-		from, to, ok := p.place(c)
+		from, to, ok := c.LinesIn(p.version)
 		return ok && from >= 1 && to <= n && !p.editing(c)
 	})
 }
