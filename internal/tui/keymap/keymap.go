@@ -20,11 +20,14 @@ var navKeys = map[string]bool{
 	"pgup": true, "pgdown": true, "ctrl+u": true, "ctrl+d": true,
 }
 
-// actKey is a key no message matches. Act adds it to a binding so that IsNav sees a key that is not navigation.
+// actKey is a key no message matches: a key press names one key at a time (a terminal sends runes one by one), so
+// "act" is never the name of a press. Act adds it to a binding so that IsNav sees a key that is not navigation.
+// Never print Binding.Keys(); the help line is the only thing to show.
 const actKey = "act"
 
 // Act is Bind for a binding that uses navigation keys but does something more than move the cursor (the diff page's
-// h and l choose the side a comment attaches to). The key bar keeps it.
+// h and l choose the side a comment attaches to). The key bar keeps it. Give it at least one navigation key: with
+// none, Bind is what you want.
 func Act(helpKey, desc string, keys ...string) key.Binding {
 	return Bind(helpKey, desc, append(keys[:len(keys):len(keys)], actKey)...)
 }
