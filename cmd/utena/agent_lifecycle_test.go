@@ -641,7 +641,7 @@ func startWorld(records map[string]string) (*world, *workspace.FakeFiles) {
 func resumeRuns(runner *rex.FakeRunner) [][]string {
 	var out [][]string
 	for _, call := range callsOf(runner, "run") {
-		if !slices.Contains(call, "--wait") {
+		if !slices.Contains(call, "--wait") && !slices.Contains(call, workspace.WatchLabel) {
 			out = append(out, call)
 		}
 	}
@@ -688,7 +688,7 @@ func TestWorkspaceStart_ClaudePrepareRunsOnceBeforeTheFirstClaudePaneAndNotForOp
 			order = append(order, c[slices.Index(c, "--label")+1])
 		}
 	}
-	equal(t, []string{"trust", "c1", "c2", "k1"}, order)
+	equal(t, []string{workspace.WatchLabel, "trust", "c1", "c2", "k1"}, order)
 
 	w, files = startWorld(map[string]string{"k1": ocRec})
 	runner = w.runner()

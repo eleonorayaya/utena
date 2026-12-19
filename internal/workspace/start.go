@@ -78,6 +78,12 @@ func (s *Service) startSession(ctx context.Context, target rex.Target, name stri
 			}
 			return "", err
 		}
+		if err = s.startWatcher(ctx, sessionTarget, name); err != nil {
+			if killErr := s.client.KillSession(ctx, target, id); killErr != nil {
+				return "", &Error{Code: codeOf(err), Err: fmt.Errorf("%w; session %s was left: %v", err, id, killErr)}
+			}
+			return "", err
+		}
 		return id, s.resumeAgents(ctx, sessionTarget, name, records)
 	}
 	checkErr := classifyCheck(name, err)
