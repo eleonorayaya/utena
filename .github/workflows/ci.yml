@@ -23,44 +23,56 @@ permissions:
   contents: read
 
 jobs:
-  # Fails a pull request whose head repo is not this repo (a fork, or a deleted head repo), so it gets a red check
-  # and not a skipped one. Every other job needs it. It runs on a GitHub-hosted runner, checks out nothing and runs
-  # no PR code. A pull_request run uses the PR's own ci.yml, so a fork author can edit this job: it is a clear
-  # message for honest contributors, not a security boundary
-  guard:
-    runs-on: ubuntu-latest
-    steps:
-      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        env:
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          echo "::error::CI does not run for pull requests from forks (head repo: ${HEAD_REPO:-deleted}). Push a branch to this repo instead."
-          exit 1
-
-  # A pull request runs the image job only when the image's inputs change, and the integration jobs only when
-  # server or CLI code changes; every other event runs both. A pull request that changes only internal/tui/ (backend
-  # false) tests only ./internal/tui/... and skips test-db and server-check; the merge queue and main run everything.
-  # A skipped required check passes
+  # A pull request runs the image job only when the image's inputs change, the integration jobs only when server or CLI
+  # code changes, and, when it changes only internal/tui/ (tui_only), tests only ./internal/tui/... and skips test-db
+  # and server-check. Every other event (the merge queue, main) runs everything: the paths-filter step is skipped there
+  # and the outputs are set true by the expressions below. A skipped required check passes.
+  # The action lists a pull request's files through the GitHub API (no checkout), so the job needs pull-requests: read.
+  # With no files (an empty diff) every filter is false: image and integration skip, and the other jobs run in full.
+  # A deleted file is listed, and a rename is listed as the old path deleted and the new one added.
   changes:
-    needs: guard
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      image: ${{ steps.changes.outputs.image }}
-      integration: ${{ steps.changes.outputs.integration }}
-      backend: ${{ steps.changes.outputs.backend }}
+      image: ${{ github.event_name != 'pull_request' || steps.filter.outputs.image == 'true' }}
+      integration: ${{ github.event_name != 'pull_request' || steps.filter.outputs.integration == 'true' }}
+      tui_only: ${{ github.event_name == 'pull_request' && steps.filter.outputs.tui == 'true' && steps.filter.outputs.backend != 'true' }}
     steps:
-      - uses: actions/checkout@v5
+      # dorny/paths-filter v4.0.3 (the SHA is that tag's commit)
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
+        id: filter
+        if: github.event_name == 'pull_request'
         with:
-          fetch-depth: 0
-
-      - run: sh .github/ci/changes_test.sh
-
-      - id: changes
-        run: sh .github/ci/changes.sh "${{ github.event_name }}" "origin/${{ github.base_ref }}" >>"$GITHUB_OUTPUT"
+          # An exclusion is final and a filter of positive patterns matches like "some"
+          predicate-quantifier: some-with-excludes
+          filters: |
+            image:
+              - Dockerfile
+              - .dockerignore
+              - go.mod
+              - go.sum
+              - .github/**
+            integration:
+              - Dockerfile
+              - .dockerignore
+              - go.mod
+              - go.sum
+              - .github/**
+              - Taskfile.yml
+              - cmd/**
+              - internal/**
+              - '!internal/tui/**'
+            tui:
+              - internal/tui/**
+            # Anything outside internal/tui/, so a path nobody listed can never skip tests
+            backend:
+              - '**'
+              - '!internal/tui/**'
 
   lint:
     runs-on: homelab
-    needs: guard
     steps:
       - uses: actions/checkout@v5
 
@@ -74,7 +86,6 @@ jobs:
       - run: task lint
 
   plugin-version:
-    needs: guard
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -87,7 +98,7 @@ jobs:
 
   test:
     runs-on: homelab
-    needs: [guard, changes]
+    needs: changes
     steps:
       - uses: actions/checkout@v5
 
@@ -98,12 +109,11 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - run: task test${{ needs.changes.outputs.backend == 'false' && ' -- ./internal/tui/...' || '' }}
+      - run: task test${{ needs.changes.outputs.tui_only == 'true' && ' -- ./internal/tui/...' || '' }}
 
   # The race detector needs cgo and so a C compiler, which the runner image has. It runs only where a break must not
   # land: the merge queue and main. On a pull request it is skipped
   test-race:
-    needs: guard
     if: github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: homelab
     steps:
@@ -122,8 +132,8 @@ jobs:
   # postgres:up), and the runner image has no docker client and nothing here shows the scale set's docker daemon is
   # reachable, so postgres stays on a GitHub-hosted runner until that is checked
   test-db:
-    needs: [guard, changes]
-    if: needs.changes.outputs.backend == 'true'
+    needs: changes
+    if: needs.changes.outputs.tui_only != 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -149,7 +159,7 @@ jobs:
       - run: task test:db${{ matrix.database == 'postgres' && ':postgres' || '' }}
 
   test-integration:
-    needs: [guard, changes]
+    needs: changes
     if: needs.changes.outputs.integration == 'true'
     runs-on: homelab
     strategy:
@@ -170,8 +180,8 @@ jobs:
 
   # As test-db: sqlite on the homelab, postgres (started with docker) on a GitHub-hosted runner
   server-check:
-    needs: [guard, changes]
-    if: needs.changes.outputs.backend == 'true'
+    needs: changes
+    if: needs.changes.outputs.tui_only != 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -243,7 +253,7 @@ jobs:
         run: cat "$RUNNER_TEMP/server.log"
 
   image:
-    needs: [guard, changes]
+    needs: changes
     if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -300,7 +310,7 @@ jobs:
 
   # On main only, after the integration suite passed, so a break that slips past a pull request never reaches the deploy
   publish-image:
-    needs: [guard, test-integration, image]
+    needs: [test-integration, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # One run at a time, queued in push order, so an older run can't finish after a newer one and overwrite the main tag
