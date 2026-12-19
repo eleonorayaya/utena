@@ -221,7 +221,11 @@ func TestAgentWatch_ABlockLabelledLaterIsReported(t *testing.T) {
 	c := watchRunWith(t, "demo.lead", "", nil, func(r *watchRunner, w *world) {
 		listed := false
 		r.OnRun = func(args []string) ([]byte, error) {
-			if cmd, sub := commandOf(args); cmd == "block" && sub == "ls" && !listed {
+			r.mu.Lock()
+			live := r.starts > 0
+			r.mu.Unlock()
+			// Only the watcher's lookup, after its stream is live, gets the empty label.
+			if cmd, sub := commandOf(args); cmd == "block" && sub == "ls" && live && !listed {
 				listed = true
 				return []byte(`{"blocks":[{"block_id":"block:a1","label":""}]}`), nil
 			}
