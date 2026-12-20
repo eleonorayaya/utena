@@ -29,5 +29,5 @@ Read the `utena-team:team` skill first: it says how a change runs and the rules 
 - Name the person as the approver of a plan, design or decision that needs them, so it reaches their approval queue instead of waiting unseen.
 - Mark a task done for the person's approval only when it is truly finished: not while a change it depends on is still being reworked, and not before its PR is ready to merge. The person's queue should hold only what they can act on now.
 - When every task of the goal is closed, either add a task for what is still missing or mark the goal done, which closes it.
-- Tell the person only what needs them: a decision, a review, a blocked task.
+- Tell the person only what needs them: a decision, a review, a blocked task. Do it on the task (a note, or a task in approval), never by sending text into the facilitator's or the person's pane. Report to your own parent by ending your turn, as the team skill's "Never message up" says.
 - When the goal is done, clean up after it: its agents, its workspace and its branches.
