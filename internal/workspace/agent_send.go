@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
 )
 
@@ -224,6 +226,9 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 		return Turn{}, &Error{Code: ExitCannotFollow, Err: fmt.Errorf("panes: %s is ambiguous", name)}
 	}
 	id := ids[0]
+	if err := s.refuseSend(ctx, ws, name); err != nil {
+		return Turn{}, err
+	}
 
 	stream, err := s.client.Subscribe(ctx, target)
 	if err != nil {
@@ -252,6 +257,29 @@ func (s *Service) followAgentTurn(parent context.Context, server, ws, name, prom
 	turn, err := f.sendTurn(prompt)
 	s.release(ctx, l, turn, err)
 	return turn, err
+}
+
+// facilitator is the name, or the tag, of the agent that facilitates a workspace.
+const facilitator = "facilitator"
+
+// refuseSend stops a send into a pane that is the facilitator's or a person's: text typed there
+// arrives as if the person typed it. A pane that is no agent of the workspace's roster is a person's.
+func (s *Service) refuseSend(ctx context.Context, ws, name string) error {
+	if err := s.requireServer(); err != nil {
+		return err
+	}
+	agents, err := s.api.ListAgents(ctx, ws)
+	if err != nil {
+		return serverError("server", err)
+	}
+	i := slices.IndexFunc(agents, func(a api.Agent) bool { return a.Name == name })
+	switch {
+	case name == facilitator || (i >= 0 && slices.Contains(agents[i].Tags, facilitator)):
+		return usageError("send: %s is the facilitator's pane; put the decision on the task (a note, or a task in approval) instead of typing into it", name)
+	case i < 0:
+		return usageError("send: %s is not an agent of %s, so it is a person's session; put the decision on the task (a note, or a task in approval) instead of typing into it", name, ws)
+	}
+	return nil
 }
 
 // answer types text, exactly as given and without Enter, into the dialog a blocked agent shows,

@@ -82,7 +82,7 @@ func (tw *timeoutWorld) captureCount() int {
 func runAgentWith(ctx context.Context, runner *rex.FakeRunner, sub string, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, sendRoster(), testLocal()), rex: client}
 	code := runWithStuck(ctx, append([]string{"agent", sub}, args...), &stdout, &stderr, svc, testEnv())
 	return code, stdout.String(), stderr.String()
 }

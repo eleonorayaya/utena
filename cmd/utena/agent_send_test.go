@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/rex"
 	"github.com/eleonorayaya/utena/internal/testsupport"
 	"github.com/eleonorayaya/utena/internal/workspace"
@@ -62,11 +63,17 @@ func pushAfterStatusRead(w *world, runner *rex.FakeRunner, events ...[]byte) {
 
 func runAgentSub(t *testing.T, runner *rex.FakeRunner, sub string, args ...string) (int, string, string) {
 	t.Helper()
+	return runAgentSubOn(t, sendRoster(), runner, sub, args...)
+}
+
+// runAgentSubOn is runAgentSub on a utena server whose roster is the given client's.
+func runAgentSubOn(t *testing.T, roster *api.Client, runner *rex.FakeRunner, sub string, args ...string) (int, string, string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
+	svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, roster, testLocal()), rex: client}
 	code := runWithStuck(ctx, append([]string{"agent", sub}, args...), &stdout, &stderr, svc, testEnv())
 	return code, stdout.String(), stderr.String()
 }

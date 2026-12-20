@@ -37,7 +37,7 @@ func sendWith(t *testing.T, runner *rex.FakeRunner, caller string, args ...strin
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	client := rex.NewClient(runner)
-	ws := workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal())
+	ws := workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, sendRoster(), testLocal())
 	ws.Caller = caller
 	code := runWithStuck(ctx, append([]string{"agent", "send"}, args...), &stdout, &stderr, services{workspace: ws, rex: client}, testEnv())
 	return code, stderr.String()
@@ -292,7 +292,7 @@ func TestAgentNewAndSend_AHalfSetIdentityFailsBeforeAnyRexCall(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), testsupport.PatientTimeout)
 			var stdout, stderr bytes.Buffer
 			client := rex.NewClient(runner)
-			svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, unset(), testLocal()), rex: client}
+			svc := services{workspace: workspace.NewService(client, &workspace.FakeFiles{}, workspace.FixedSuffix("t0"), longLimit, sendRoster(), testLocal()), rex: client}
 			code := runWithStuck(ctx, append([]string{"agent"}, args...), &stdout, &stderr, svc, env)
 			cancel()
 
