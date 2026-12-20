@@ -36,6 +36,14 @@ A workspace belongs to one goal, and a goal can have several workspaces. Paralle
 
 Whoever starts another agent must then wait for it in the background, so it keeps working meanwhile. The wait ends when the agent's turn ends, it is stuck or it is blocked. Then answer it, or end your own turn so whoever waits on you sees it. Never watch an agent by polling, reading its pane, or a convention of notes on an item.
 
+## Never message up
+
+An agent never sends text into the pane of its parent (whoever started it or waits on it), of a facilitator, or of a person: typed text arrives as if the person typed it, and can be spliced into what they are typing. Instead:
+
+- A decision goes on the task: a note, or a task in approval, which shows in the person's queue.
+- A report is the end of your turn: whoever waits on you in the background is woken by it.
+- A missing grant is asked for on the task, and you wait for it.
+
 ## Shaping work
 
 - One task per discrete piece of work, one per PR. Its steps (spec, build, review, each fix round) are subtasks, ordered one after another.
