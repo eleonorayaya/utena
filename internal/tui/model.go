@@ -14,10 +14,10 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/header"
 	"github.com/eleonorayaya/utena/internal/tui/components/keybar"
 	"github.com/eleonorayaya/utena/internal/tui/components/pane"
+	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/components/toast"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/help"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
-	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
 	"github.com/eleonorayaya/utena/internal/tui/store/artifacts"
@@ -423,7 +423,7 @@ func (m *Model) bodySize() tea.WindowSizeMsg {
 	return tea.WindowSizeMsg{Width: m.column(), Height: BodyHeight(m.height)}
 }
 
-func (m *Model) paneShown() bool { return m.paneOpen && m.width >= pane.Width+layout.NarrowWidth }
+func (m *Model) paneShown() bool { return m.paneOpen && !m.paneTooNarrow() }
 
 func (m *Model) space() int {
 	if m.paneShown() {
@@ -612,9 +612,10 @@ func (m *Model) render() string {
 		if m.panelOpen() {
 			body = m.panelBody()
 		}
-		global := m.globalKeys()
-		global.Pane.SetEnabled(global.Pane.Enabled() && !layout.Narrow(w)) // a phone reaches the side pane through g
-		keys = m.keybar.View(m.theme, m.offline(), m.sideKeys(), global)
+		if m.paneShown() && m.pane.Focused() {
+			body = strings.ReplaceAll(body, row.Mark, " ")
+		}
+		keys = m.keybar.View(m.theme, m.offline(), m.sideKeys(), m.globalKeys())
 	}
 	out := []string{head, m.errline.View(m.theme, m.failure()), fitHeight(body, BodyHeight(h)), m.toast.View(m.theme, m.toasts), keys}
 	if h < chromeLines+1 {
