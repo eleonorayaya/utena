@@ -62,6 +62,15 @@ func TestCOpensAnInlineEditorUnderTheLineAndEnterSavesAnAdd(t *testing.T) {
 	}
 }
 
+func TestFocusedIsTrueOnlyWhileTheCommentEditorIsOpen(t *testing.T) {
+	f, _ := openThreads(t, 100)
+	assert.False(t, f.page.Focused())
+	press(f, "c")
+	assert.True(t, f.page.Focused())
+	f.send(tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.False(t, f.page.Focused())
+}
+
 func TestVMarksARangeOnOneSideForC(t *testing.T) {
 	f, _ := openThreads(t, 130)
 	press(f, "j", "v", "j") // the new side: +new line, tail
