@@ -138,7 +138,8 @@ func (p *Page) Keys() keymap.KeyMap {
 // Init asks for the diff.
 func (p *Page) Init() tea.Cmd { return p.fetch() }
 
-func (p *Page) Focused() bool { return false }
+// Focused is true while the inline comment editor is open: it takes every key, so the frame keeps g, q, ? and tab.
+func (p *Page) Focused() bool { return p.edit != nil }
 
 // Update applies the message, then draws the rows near the cursor and scrolls to it, so View only reads.
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
