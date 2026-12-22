@@ -502,26 +502,30 @@ func summary(t *theme.Theme, repos []diff.Repo, threads string, width int) strin
 			a, d = a+fa, d+fd
 		}
 	}
-	left := t.Fg(theme.RoleTextMuted).Render("No changes.")
+	on := func(s lipgloss.Style) lipgloss.Style { // each piece has the background: the reset at its end stops one around them
+		if t.Plain() {
+			return s
+		}
+		return s.Background(t.Color(theme.RoleBgRaised))
+	}
+	base, muted := on(lipgloss.NewStyle()), on(t.Fg(theme.RoleTextMuted))
+	left := muted.Render("No changes.")
 	if n > 0 {
 		files := "files"
 		if n == 1 {
 			files = "file"
 		}
-		left = fmt.Sprintf("%d %s ", n, files) + t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("−"+strconv.Itoa(d))
+		left = base.Render(fmt.Sprintf("%d %s ", n, files)) + on(t.Fg(theme.RoleAdded)).Render("+"+strconv.Itoa(a)) + base.Render(" ") + on(t.Fg(theme.RoleRemoved)).Render("−"+strconv.Itoa(d))
 	}
 	if threads != "" {
-		left += "   " + t.Fg(theme.RoleTextMuted).Render(threads)
+		left += base.Render("   ") + muted.Render(threads)
 	}
-	right := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("diff v%d · %s", newest.Version, newest.At.Local().Format("15:04")))
-	if ansi.StringWidth(left)+1+ansi.StringWidth(right) > width {
-		right = ""
+	right := muted.Render(fmt.Sprintf("diff v%d · %s", newest.Version, newest.At.Local().Format("15:04")))
+	gap := width - ansi.StringWidth(left) - ansi.StringWidth(right)
+	if gap < 1 {
+		right, gap = "", max(width-ansi.StringWidth(left), 0)
 	}
-	row := layout.Spread(left, right, width)
-	if t.Plain() {
-		return row
-	}
-	return lipgloss.NewStyle().Background(t.Color(theme.RoleBgRaised)).Width(width).Render(row)
+	return layout.Fit(left+base.Render(strings.Repeat(" ", gap))+right, width)
 }
 
 func counts(t *theme.Theme, f diff.File) string {
