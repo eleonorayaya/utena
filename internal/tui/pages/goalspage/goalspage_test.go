@@ -39,7 +39,7 @@ func drive(t *testing.T, msgs ...tea.Msg) (string, []tea.Msg) {
 	t.Helper()
 	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
 	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: items()}})
-	page := goalspage.New(&s, tuitest.PlainTheme())
+	page := goalspage.New(&s, "h1", tuitest.PlainTheme())
 	_, _ = page.Update(tea.WindowSizeMsg{Width: 50, Height: 20})
 	var sent []tea.Msg
 	for _, m := range msgs {
@@ -74,7 +74,7 @@ func TestItListsEveryOpenGoalWithItsStateAndTaskCount(t *testing.T) {
 
 func TestTheKeyBarHasNoNavigationKeysButKeepsTheOthers(t *testing.T) {
 	s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: items()}})
-	km := goalspage.New(&s, tuitest.PlainTheme()).Keys()
+	km := goalspage.New(&s, "h1", tuitest.PlainTheme()).Keys()
 	var b keybar.Model
 	b, _ = b.Update(tea.WindowSizeMsg{Width: 200, Height: 1})
 	got := ansi.Strip(b.View(tuitest.PlainTheme(), "", km))
@@ -119,7 +119,7 @@ func TestTheListScrollsToKeepTheSelectedGoalInView(t *testing.T) {
 	}
 	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
 	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
-	page := goalspage.New(&s, tuitest.PlainTheme())
+	page := goalspage.New(&s, "h1", tuitest.PlainTheme())
 	_, _ = page.Update(tea.WindowSizeMsg{Width: 50, Height: 5})
 	view := func() string { return ansi.Strip(page.View()) }
 	assert.Contains(t, view(), "Goal 0")
@@ -133,6 +133,59 @@ func TestTheListScrollsToKeepTheSelectedGoalInView(t *testing.T) {
 	assert.NotContains(t, got, "Goal 2")
 }
 
+func TestWOpensTheAgentFormForTheSelectedGoalOnTheDefaultHost(t *testing.T) {
+	_, sent := drive(t, tuitest.Key('j'), tuitest.Key('w'))
+	require.Len(t, sent, 1)
+	show, ok := sent[0].(common.ShowMsg)
+	require.True(t, ok)
+	o, _ := show.Overlay.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	got := ansi.Strip(o.View(tuitest.PlainTheme()))
+	assert.Contains(t, got, "New agent")
+	assert.Contains(t, got, "g2")
+	assert.Contains(t, got, "h1")
+}
+
+func TestXClosesTheSelectedGoalWithoutAConfirm(t *testing.T) {
+	_, sent := drive(t, tuitest.Key('j'), tuitest.Key('x'))
+	assert.Equal(t, []tea.Msg{work.DoneMsg{ID: "g2"}}, sent)
+}
+
+func TestTheCursorGoesToTheNeighbourOfAGoalThatClosedAndStaysOnOneThatDidNot(t *testing.T) {
+	got, _ := drive(t, tuitest.Key('j'), work.Completed{ID: "g2"})
+	assert.Contains(t, got, "▍ ‖ Paused goal")
+	got, _ = drive(t, tuitest.Key('k'), tuitest.Key('j'), work.Completed{ID: "g2", Err: assert.AnError})
+	assert.Contains(t, got, "▍ ◐ Running goal")
+	last := []tea.Msg{tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j')}
+	got, _ = drive(t, append(last, work.Completed{ID: "g7"})...)
+	assert.Contains(t, got, "▍ ○ Quiet goal")
+}
+
+func TestWAndXAreOfferedOnlyWhereTheyWork(t *testing.T) {
+	for name, c := range map[string]struct {
+		goal         api.WorkItem
+		start, close bool
+	}{
+		"open":     {api.WorkItem{ID: "g1", Type: "goal", Status: "open"}, true, true},
+		"assigned": {api.WorkItem{ID: "g1", Type: "goal", Status: "open", Assignee: "ws.lead"}, false, true},
+		"closed":   {api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{c.goal}}})
+			page := goalspage.New(&s, "h1", tuitest.PlainTheme())
+			_, _ = page.Update(tuitest.Key('c'))
+			var b keybar.Model
+			b, _ = b.Update(tea.WindowSizeMsg{Width: 200, Height: 1})
+			bar := ansi.Strip(b.View(tuitest.PlainTheme(), "", page.Keys()))
+			_, w := page.Update(tuitest.Key('w'))
+			_, x := page.Update(tuitest.Key('x'))
+			assert.Equal(t, c.start, strings.Contains(bar, "w start work"), bar)
+			assert.Equal(t, c.start, w != nil)
+			assert.Equal(t, c.close, strings.Contains(bar, "x close"), bar)
+			assert.Equal(t, c.close, x != nil)
+		})
+	}
+}
+
 func TestEscGoesBack(t *testing.T) {
 	_, sent := drive(t, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, []tea.Msg{common.PopMsg{}}, sent)
@@ -140,7 +193,7 @@ func TestEscGoesBack(t *testing.T) {
 
 func TestKeysOfAnEmptyListDoNothing(t *testing.T) {
 	s, _ := work.New(nil).Update(work.Listed{})
-	page := goalspage.New(&s, tuitest.PlainTheme())
+	page := goalspage.New(&s, "h1", tuitest.PlainTheme())
 	_, cmd := page.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Nil(t, cmd)
 	require.Contains(t, ansi.Strip(page.View()), "No goals.")
