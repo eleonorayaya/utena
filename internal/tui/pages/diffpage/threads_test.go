@@ -64,7 +64,9 @@ func TestThreadsAreUnderTheirLinesAndCountedInTheSummaryAcrossTwoVersions(t *tes
 	f, fc := openThreads(t, 70)
 	assert.Equal(t, []string{"list t1 diff-utena 2"}, fc.Calls()[:1], "the threads of the latest version are read, those written on the first come with it")
 	got := f.text()
-	assert.Contains(t, got, "2 open · 1 draft · 1 resolved · 1 outdated")
+	top := strings.Split(got, "\n")
+	assert.Equal(t, "1 file +1 −1   2 open · 1 draft · 1 resolved · 1 outdated", strings.TrimSpace(top[0]))
+	assert.Empty(t, strings.TrimSpace(top[1]), "the counts have no row of their own")
 
 	i, rows := rowOf(t, got, "+new line")
 	assert.Contains(t, rows[i+1], "│ #1 rev")
@@ -78,6 +80,29 @@ func TestThreadsAreUnderTheirLinesAndCountedInTheSummaryAcrossTwoVersions(t *tes
 	i, rows = rowOf(t, got, "rev · outdated")
 	assert.Contains(t, rows[i+1], "gone line", "an outdated thread quotes its old lines")
 	assert.Contains(t, rows[i+2], "left behind")
+}
+
+func TestTheVersionAndTimeGiveWayToTheCountsWhereTheSummaryIsTooNarrow(t *testing.T) {
+	const counts = "1 file +1 −1   2 open · 1 draft · 1 resolved · 1 outdated"
+	right := "diff v2 · " + at.Local().Format("15:04")
+	for width, want := range map[int]string{73: counts + " " + right, 72: counts} {
+		f, _ := openThreads(t, width)
+		assert.Equal(t, want, strings.TrimSpace(strings.Split(f.text(), "\n")[0]), "at width %d", width)
+	}
+}
+
+func TestAnOutdatedThreadOfADiffWithNoFilesIsNotCounted(t *testing.T) {
+	fc := tuitest.NewFakeComments(api.Comment{Number: 4, Artifact: "diff-utena", Version: 1, LineFrom: 7, LineTo: 7, CurVersion: 2, Outdated: true, Quote: "gone line", Author: "rev", Body: "left behind", Sent: true})
+	d, c := diff.New(tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {
+		{Name: "diff-utena", Body: v1, ContentType: diff.ContentType, At: at},
+		{Name: "diff-utena", Body: "", ContentType: diff.ContentType, At: at},
+	}})), comments.New(fc)
+	f := &frame{t: t, d: &d, c: &c, page: diffpage.New("t1", &d, tuitest.PlainTheme()).WithComments(&c)}
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 20})
+	f.run(f.page.Init())
+	assert.Contains(t, f.text(), "No changes.")
+	assert.NotContains(t, f.text(), "left behind")
+	assert.NotContains(t, f.text(), "open ·", "a thread that is drawn nowhere is not counted")
 }
 
 func TestThreadsSitInTheHalfOfTheirSideInSideBySide(t *testing.T) {
