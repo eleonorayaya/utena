@@ -153,6 +153,7 @@ func (p *Page) View() string {
 	var tail []string
 	switch {
 	case a.State != "blocked":
+		output = ansi.Strip(screen.Text)
 	case p.agents.Sending(a):
 		tail = []string{"", muted.Render("Sending…")}
 	default:

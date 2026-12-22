@@ -87,15 +87,18 @@ func TestGAFocusesTheAgentsAndTheCursorMovesWithJAndK(t *testing.T) {
 	assert.Contains(t, lines(m)[len(lines(m))-1], "esc back")
 }
 
-func TestEnterOnAgentThatIsNotBlockedOpensNothing(t *testing.T) {
-	m := answerModel(tuitest.NewFakeAgents())
+func TestEnterOnAnAgentThatIsNotBlockedOpensItsPageAndReadsTheScreen(t *testing.T) {
+	fake := tuitest.NewFakeAgents(working, waiting)
+	fake.SetScreen("Editing pane.go")
+	m := answerModel(fake)
 	send(m, "g")
 	send(m, "a")
-	drain(m, send(m, "enter"))
-	assert.Len(t, m.pages, 1)
-	assert.NotContains(t, lines(m)[len(lines(m))-1], "enter open")
-	send(m, "j")
 	assert.Contains(t, lines(m)[len(lines(m))-1], "enter open")
+	drain(m, send(m, "enter"))
+	require.Len(t, m.pages, 2)
+	assert.Contains(t, all(m), "ws-a.lead")
+	assert.Contains(t, all(m), "Editing pane.go")
+	assert.NotContains(t, all(m), "m  Message")
 }
 
 func TestEscAndTabGiveTheKeysBackToThePage(t *testing.T) {
