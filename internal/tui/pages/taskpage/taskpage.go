@@ -349,8 +349,9 @@ func (p *Page) body() string {
 	var out []string
 	if goal.ID != "" {
 		out = append(out, muted.Render(layout.Fit("Goal: "+goal.Title, p.width)))
-		if d := clamp(goal.Description, p.width, goalDescriptionLines); d != "" {
-			out = append(out, t.Fg(theme.RoleTextSecondary).Render(d))
+		if d := strings.TrimSpace(goal.Description); d != "" {
+			lines, _ := layout.Clamp(d, p.width, goalDescriptionLines)
+			out = append(out, t.Fg(theme.RoleTextSecondary).Render(strings.Join(lines, "\n")))
 		}
 		out = append(out, graph.Compact(t, p.tasks(), p.id, p.width))
 		if l := p.neighbours(task); l != "" && !layout.Narrow(p.width) {
@@ -463,7 +464,7 @@ func (p *Page) longNotes() bool {
 		return false
 	}
 	for _, n := range notes(task) {
-		if len(strings.Split(ansi.Wrap(n.text, max(p.width-len(fmt.Sprintf("%d. ", n.n)), 1), ""), "\n")) > noteLines {
+		if _, cut := layout.Clamp(n.text, max(p.width-len(fmt.Sprintf("%d. ", n.n)), 1), noteLines); cut {
 			return true
 		}
 	}
@@ -486,9 +487,9 @@ func (p *Page) activity(task api.WorkItem) string {
 	var lines []string
 	add := func(prefix, text string, limit int) {
 		w := max(p.width-ansi.StringWidth(prefix), 1)
-		body := strings.Split(ansi.Wrap(text, w, ""), "\n")
-		if limit > 0 && len(body) > limit {
-			body = strings.Split(clamp(text, w, limit), "\n")
+		body, cut := layout.Clamp(text, w, limit)
+		if cut {
+			body, _ = layout.Clamp(strings.TrimSpace(text), w, limit)
 		}
 		for i, l := range body {
 			if i > 0 {
@@ -525,42 +526,14 @@ func (p *Page) activity(task api.WorkItem) string {
 // goalDescriptionLines is how many lines of the goal's description the page shows.
 const goalDescriptionLines = 3
 
-// clamp wraps s to width and keeps its first n lines, ending the last with "…" when more follow.
-func clamp(s string, width, n int) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	lines := strings.Split(ansi.Wrap(s, width, ""), "\n")
-	if len(lines) <= n {
-		return strings.Join(lines, "\n")
-	}
-	lines = lines[:n]
-	lines[n-1] = layout.Fit(strings.TrimRight(lines[n-1], " ")+"…", width)
-	return strings.Join(lines, "\n")
-}
-
 // titleLine is the task's title with its state, in words and the colour of its role, at the right.
 func (p *Page) titleLine(task api.WorkItem) string {
 	k := status.Of(*p.work, task)
 	word := strings.ToUpper(k.Word()[:1]) + k.Word()[1:]
-	var role theme.Role
-	switch k {
-	case status.Done:
-		role = theme.RoleDone
-	case status.Progress:
-		role = theme.RoleProgress
-	case status.Needs:
-		role = theme.RoleNeeds
-	case status.Blocked:
-		role = theme.RoleBlocked
-	default:
-		role = theme.RoleTextMuted
-	}
 	w := ansi.StringWidth(word)
 	title := row.WithID(p.theme, p.theme.Bold(theme.RoleTextStrong).Render(task.Title), task.ID, max(p.width-w-1, 1))
 	gap := max(p.width-ansi.StringWidth(title)-w, 1)
-	return title + strings.Repeat(" ", gap) + p.theme.Fg(role).Render(word)
+	return title + strings.Repeat(" ", gap) + p.theme.Fg(k.Role()).Render(word)
 }
 
 var pullNumber = regexp.MustCompile(`/pull/(\d+)`)

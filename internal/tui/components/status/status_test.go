@@ -34,6 +34,7 @@ func TestEveryStateHasItsGlyphWordAndRole(t *testing.T) {
 	} {
 		assert.Equal(t, tc.glyph+" "+tc.word, tc.kind.View(plain), tc.word)
 		assert.Equal(t, tc.word, tc.kind.Word())
+		assert.Equal(t, tc.role, tc.kind.Role(), tc.word)
 		assert.Equal(t, tc.glyph, tc.kind.Glyph(plain), tc.word)
 		tuitest.RequireFg(t, th, tc.kind.View(th), tc.role, tc.glyph)
 		assert.Equal(t, th.Fg(tc.role).Render(tc.glyph), tc.kind.Glyph(th), tc.word)

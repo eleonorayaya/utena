@@ -19,20 +19,6 @@ import (
 
 const doneNode = "Goal done"
 
-func stateRole(k status.Kind) theme.Role {
-	switch k {
-	case status.Done:
-		return theme.RoleDone
-	case status.Progress:
-		return theme.RoleProgress
-	case status.Needs:
-		return theme.RoleNeeds
-	case status.Blocked:
-		return theme.RoleBlocked
-	}
-	return theme.RoleTextMuted
-}
-
 func day(t *time.Time) string {
 	if t == nil {
 		return ""
@@ -114,7 +100,7 @@ func (p *Page) header(g api.WorkItem, tasks []api.WorkItem) []string {
 	t := p.theme
 	muted := t.Fg(theme.RoleTextMuted)
 	k := status.Of(*p.work, g)
-	word, role := strings.ToUpper(k.Word()[:1])+k.Word()[1:], stateRole(k)
+	word, role := strings.ToUpper(k.Word()[:1])+k.Word()[1:], k.Role()
 	if w, ok := p.taskState(g); ok {
 		word, role = w, theme.RoleNeeds
 	}
@@ -160,19 +146,19 @@ func (p *Page) description(g api.WorkItem) []string {
 	if g.Description == "" {
 		return nil
 	}
-	lines := strings.Split(ansi.Wrap(g.Description, p.width, ""), "\n")
-	if p.full || len(lines) <= descriptionLines {
-		return lines
+	limit := descriptionLines
+	if p.full {
+		limit = 0
 	}
-	lines = lines[:descriptionLines]
-	lines[descriptionLines-1] = ansi.Truncate(strings.TrimRight(lines[descriptionLines-1], " "), max(p.width-1, 1), "") + "…"
+	lines, _ := layout.Clamp(g.Description, p.width, limit)
 	return lines
 }
 
 // clamped reports whether the description is longer than the lines it shows while closed.
 func (p *Page) clamped() bool {
 	g, _, ok := p.goal()
-	return ok && g.Description != "" && len(strings.Split(ansi.Wrap(g.Description, p.width, ""), "\n")) > descriptionLines
+	_, cut := layout.Clamp(g.Description, p.width, descriptionLines)
+	return ok && cut
 }
 
 // criteria are the lines of the goal's acceptance, without a list marker.
