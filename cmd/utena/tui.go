@@ -64,7 +64,7 @@ func runTUI(cmd *cobra.Command, stderr io.Writer, client *api.Client, service *w
 				return goalpage.New(id, s.Work, s.Artifacts, s.Agents, host, t)
 			},
 			"goals": func(_ string, s *store.Stores, t *theme.Theme) common.Page {
-				return goalspage.New(s.Work, t)
+				return goalspage.New(s.Work, host, t)
 			},
 			"agent": func(id string, s *store.Stores, t *theme.Theme) common.Page {
 				return agentpage.FromRoute(id, s.Agents, t)

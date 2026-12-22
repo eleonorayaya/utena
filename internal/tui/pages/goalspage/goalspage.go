@@ -15,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/dialogs/newagent"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/work"
@@ -26,15 +27,17 @@ type Page struct {
 	keys   keys
 	work   *work.Store
 	theme  *theme.Theme
+	host   string
 	sel    string
 	closed bool
+	done   string // the last goal closed from here or its page; the list may still show it open
 	width  int
 	height int
 }
 
-// New is the page of the goals in w, drawn with t.
-func New(w *work.Store, t *theme.Theme) *Page {
-	return &Page{keys: defaultKeys(), work: w, theme: t}
+// New is the page of the goals in w, drawn with t. host is the host the new-agent form starts with.
+func New(w *work.Store, host string, t *theme.Theme) *Page {
+	return &Page{keys: defaultKeys(), work: w, host: host, theme: t}
 }
 
 func (p *Page) Title() string { return "Goals" }
@@ -44,7 +47,17 @@ func (p *Page) Keys() keymap.KeyMap {
 	if p.closed {
 		closed.SetHelp("c", "hide closed")
 	}
-	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open, closed, p.keys.Back}
+	k := []key.Binding{p.keys.Down, p.keys.Up, p.keys.Open}
+	if goals := p.goals(); len(goals) > 0 {
+		g := goals[p.cursor(goals)]
+		if canStartAgent(g) {
+			k = append(k, p.keys.Agent)
+		}
+		if canClose(g) {
+			k = append(k, p.keys.Close)
+		}
+	}
+	k = append(k, closed, p.keys.Back)
 	return keymap.PageKeys{Short: k, Full: [][]key.Binding{k}}
 }
 
@@ -73,10 +86,37 @@ func (p *Page) cursor(goals []api.WorkItem) int {
 	return max(slices.IndexFunc(goals, func(g api.WorkItem) bool { return g.ID == p.sel }), 0)
 }
 
+// canStartAgent is true for an open goal that is not assigned, as on the goal's own page.
+func canStartAgent(g api.WorkItem) bool { return g.Status != "closed" && g.Assignee == "" }
+
+// canClose is true for an open goal whose tasks are all closed, as on the goal's own page.
+func canClose(g api.WorkItem) bool { return g.Status != "closed" && g.TasksClosed }
+
+// closing reports whether a goal is being closed: an action on one is in flight, or the list has not been read again
+// since one closed. A second press meant for that goal would act on the one the cursor went to.
+func (p *Page) closing() bool {
+	return slices.ContainsFunc(p.work.Items(), func(it api.WorkItem) bool {
+		return it.Type == "goal" && (p.work.InFlight(it.ID) || it.ID == p.done && it.Status != "closed")
+	})
+}
+
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
+	case work.Completed:
+		// The closed goal leaves the list when it is read again: the cursor goes to its neighbour, not to the top.
+		if msg.Err != nil {
+			return p, nil
+		}
+		p.done = msg.ID
+		goals := p.goals()
+		if i := p.cursor(goals); len(goals) > 1 && goals[i].ID == msg.ID {
+			if i++; i == len(goals) {
+				i -= 2
+			}
+			p.sel = goals[i].ID
+		}
 	case tea.KeyPressMsg:
 		goals := p.goals()
 		i := p.cursor(goals)
@@ -94,6 +134,11 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.sel = goals[max(i-1, 0)].ID
 		case key.Matches(msg, p.keys.Open):
 			return p, func() tea.Msg { return common.OpenMsg{Route: "goal", ID: goals[i].ID} }
+		case key.Matches(msg, p.keys.Agent) && canStartAgent(goals[i]) && !p.closing():
+			o := newagent.New(p.theme, goals[i].ID, p.host)
+			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
+		case key.Matches(msg, p.keys.Close) && canClose(goals[i]) && !p.closing():
+			return p, func() tea.Msg { return work.DoneMsg{ID: goals[i].ID} }
 		}
 	}
 	return p, nil
