@@ -30,6 +30,7 @@ type Page struct {
 	host   string
 	sel    string
 	closed bool
+	done   string // the last goal closed from here or its page; the list may still show it open
 	width  int
 	height int
 }
@@ -52,7 +53,7 @@ func (p *Page) Keys() keymap.KeyMap {
 		if canStartAgent(g) {
 			k = append(k, p.keys.Agent)
 		}
-		if g.Status != "closed" {
+		if canClose(g) {
 			k = append(k, p.keys.Close)
 		}
 	}
@@ -88,14 +89,29 @@ func (p *Page) cursor(goals []api.WorkItem) int {
 // canStartAgent is true for an open goal that is not assigned, as on the goal's own page.
 func canStartAgent(g api.WorkItem) bool { return g.Status != "closed" && g.Assignee == "" }
 
+// canClose is true for an open goal whose tasks are all closed, as on the goal's own page.
+func canClose(g api.WorkItem) bool { return g.Status != "closed" && g.TasksClosed }
+
+// closing reports whether a goal is being closed: an action on one is in flight, or the list has not been read again
+// since one closed. A second press meant for that goal would act on the one the cursor went to.
+func (p *Page) closing() bool {
+	return slices.ContainsFunc(p.work.Items(), func(it api.WorkItem) bool {
+		return it.Type == "goal" && (p.work.InFlight(it.ID) || it.ID == p.done && it.Status != "closed")
+	})
+}
+
 func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 	case work.Completed:
 		// The closed goal leaves the list when it is read again: the cursor goes to its neighbour, not to the top.
+		if msg.Err != nil {
+			return p, nil
+		}
+		p.done = msg.ID
 		goals := p.goals()
-		if i := p.cursor(goals); msg.Err == nil && len(goals) > 1 && goals[i].ID == msg.ID {
+		if i := p.cursor(goals); len(goals) > 1 && goals[i].ID == msg.ID {
 			if i++; i == len(goals) {
 				i -= 2
 			}
@@ -118,10 +134,10 @@ func (p *Page) Update(msg tea.Msg) (common.Page, tea.Cmd) {
 			p.sel = goals[max(i-1, 0)].ID
 		case key.Matches(msg, p.keys.Open):
 			return p, func() tea.Msg { return common.OpenMsg{Route: "goal", ID: goals[i].ID} }
-		case key.Matches(msg, p.keys.Agent) && canStartAgent(goals[i]):
+		case key.Matches(msg, p.keys.Agent) && canStartAgent(goals[i]) && !p.closing():
 			o := newagent.New(p.theme, goals[i].ID, p.host)
 			return p, func() tea.Msg { return common.ShowMsg{Overlay: o} }
-		case key.Matches(msg, p.keys.Close) && goals[i].Status != "closed":
+		case key.Matches(msg, p.keys.Close) && canClose(goals[i]) && !p.closing():
 			return p, func() tea.Msg { return work.DoneMsg{ID: goals[i].ID} }
 		}
 	}

@@ -146,8 +146,60 @@ func TestWOpensTheAgentFormForTheSelectedGoalOnTheDefaultHost(t *testing.T) {
 }
 
 func TestXClosesTheSelectedGoalWithoutAConfirm(t *testing.T) {
-	_, sent := drive(t, tuitest.Key('j'), tuitest.Key('x'))
-	assert.Equal(t, []tea.Msg{work.DoneMsg{ID: "g2"}}, sent)
+	_, sent := drive(t, tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('j'), tuitest.Key('x'))
+	assert.Equal(t, []tea.Msg{work.DoneMsg{ID: "g7"}}, sent)
+}
+
+func TestXAndWDoNothingFromACloseUntilTheListIsReadAgain(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{
+		{ID: "g1", Type: "goal", Status: "open", Title: "One", TasksClosed: true},
+		{ID: "g2", Type: "goal", Status: "open", Title: "Two", TasksClosed: true},
+	}})
+	s, _ := work.New(fake).Update(work.Listed{List: fake.ListNow()})
+	page := goalspage.New(&s, "h1", tuitest.PlainTheme())
+	_, _ = page.Update(tea.WindowSizeMsg{Width: 50, Height: 20})
+	press := func(k rune) tea.Cmd {
+		_, cmd := page.Update(tuitest.Key(k))
+		return cmd
+	}
+	ignored := func(when string) {
+		t.Helper()
+		assert.Nil(t, press('x'), "x "+when)
+		assert.Nil(t, press('w'), "w "+when)
+	}
+	require.NotNil(t, press('x'))
+
+	var cmd tea.Cmd
+	s, cmd = s.Done("g1")
+	ignored("while the close is in flight")
+	_, _ = page.Update(tuitest.Key('j'))
+	ignored("on another goal while the close is in flight")
+	_, _ = page.Update(tuitest.Key('k'))
+
+	answer := cmd()
+	s, cmd = s.Update(answer)
+	_, _ = page.Update(answer)
+	assert.Contains(t, ansi.Strip(page.View()), "▍ ◆ Two")
+	ignored("after the answer, before the list is read again")
+
+	s, _ = s.Update(cmd())
+	next := press('x')
+	require.NotNil(t, next)
+	assert.Equal(t, work.DoneMsg{ID: "g2"}, next())
+	assert.NotNil(t, press('w'))
+}
+
+func TestARefusedCloseFreesTheKeys(t *testing.T) {
+	fake := tuitest.NewFakeWork(api.WorkListResponse{Items: []api.WorkItem{{ID: "g1", Type: "goal", Status: "open", TasksClosed: true}}})
+	fake.DoneErr = assert.AnError
+	s, _ := work.New(fake).Update(work.Listed{List: fake.ListNow()})
+	page := goalspage.New(&s, "h1", tuitest.PlainTheme())
+	s, cmd := s.Done("g1")
+	answer := cmd()
+	s, _ = s.Update(answer)
+	_, _ = page.Update(answer)
+	_, again := page.Update(tuitest.Key('x'))
+	assert.NotNil(t, again)
 }
 
 func TestTheCursorGoesToTheNeighbourOfAGoalThatClosedAndStaysOnOneThatDidNot(t *testing.T) {
@@ -165,9 +217,10 @@ func TestWAndXAreOfferedOnlyWhereTheyWork(t *testing.T) {
 		goal         api.WorkItem
 		start, close bool
 	}{
-		"open":     {api.WorkItem{ID: "g1", Type: "goal", Status: "open"}, true, true},
-		"assigned": {api.WorkItem{ID: "g1", Type: "goal", Status: "open", Assignee: "ws.lead"}, false, true},
-		"closed":   {api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}, false, false},
+		"open tasks":   {api.WorkItem{ID: "g1", Type: "goal", Status: "open"}, true, false},
+		"tasks closed": {api.WorkItem{ID: "g1", Type: "goal", Status: "open", TasksClosed: true}, true, true},
+		"assigned":     {api.WorkItem{ID: "g1", Type: "goal", Status: "open", TasksClosed: true, Assignee: "ws.lead"}, false, true},
+		"closed":       {api.WorkItem{ID: "g1", Type: "goal", Status: "closed"}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _ := work.New(nil).Update(work.Listed{List: api.WorkListResponse{Items: []api.WorkItem{c.goal}}})
