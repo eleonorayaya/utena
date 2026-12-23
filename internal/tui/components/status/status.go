@@ -62,6 +62,9 @@ func Of(w work.Store, it api.WorkItem) Kind {
 // Word is the state in words, as View ends.
 func (k Kind) Word() string { return looks[k].word }
 
+// Role is the theme role of the state, the colour of its glyph.
+func (k Kind) Role() theme.Role { return looks[k].role }
+
 // Glyph is the glyph alone in its role colour, for a place too narrow for the word.
 func (k Kind) Glyph(t *theme.Theme) string {
 	l := looks[k]

@@ -14,6 +14,25 @@ func TestFitCutsWithAnEllipsisAndLeavesShortTextAlone(t *testing.T) {
 	assert.Equal(t, 5, ansi.StringWidth(Fit("日本語日本語", 5)))
 }
 
+func TestClampKeepsTheFirstLinesAndMarksTheCut(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		s    string
+		n    int
+		want []string
+		cut  bool
+	}{
+		{"as many lines as fit", "one two three", 3, []string{"one", "two", "three"}, false},
+		{"more lines than fit", "one two three", 2, []string{"one", "two…"}, true},
+		{"a full last line gives a cell to the ellipsis", "one three four", 2, []string{"one", "thre…"}, true},
+		{"no limit", "one two three", 0, []string{"one", "two", "three"}, false},
+	} {
+		lines, cut := Clamp(tc.s, 5, tc.n)
+		assert.Equal(t, tc.want, lines, tc.name)
+		assert.Equal(t, tc.cut, cut, tc.name)
+	}
+}
+
 func TestSpreadPutsTheTwoPiecesAtTheEnds(t *testing.T) {
 	assert.Equal(t, "left      right", Spread("left", "right", 15))
 	assert.Equal(t, "left", Spread("left", "", 15))

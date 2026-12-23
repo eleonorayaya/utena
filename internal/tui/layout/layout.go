@@ -55,6 +55,18 @@ func Fit(s string, w int) string {
 	return ansi.Truncate(s, w, "…")
 }
 
+// Clamp is s wrapped to w cells and cut to its first n lines, the last ending in an ellipsis when more follow; cut
+// reports whether more follow. With n of 0 every line stays.
+func Clamp(s string, w, n int) (lines []string, cut bool) {
+	lines = strings.Split(ansi.Wrap(s, w, ""), "\n")
+	if n <= 0 || len(lines) <= n {
+		return lines, false
+	}
+	lines = lines[:n]
+	lines[n-1] = Fit(strings.TrimRight(lines[n-1], " ")+"…", w)
+	return lines, true
+}
+
 // Spread puts left and right at the two ends of a line w wide; the left truncates first.
 func Spread(left, right string, w int) string {
 	if right == "" {
