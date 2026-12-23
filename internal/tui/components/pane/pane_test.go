@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -92,6 +93,30 @@ func TestItListsOpenGoalsAndAgentsWithTheirStates(t *testing.T) {
 	assert.NotContains(t, out, "A task")
 }
 
+func TestAnAgentRowSaysWhatItWorksOnAndForHowLong(t *testing.T) {
+	at := time.Now().Add(-12 * time.Minute)
+	item := func(typ, status, title string, done bool) api.WorkItem {
+		return api.WorkItem{ID: "x", Type: typ, Status: status, Title: title, Assignee: "ws-a.impl", Done: done, UpdatedAt: &at}
+	}
+	for name, tc := range map[string]struct {
+		items []api.WorkItem
+		want  string
+	}{
+		"task in progress":     {[]api.WorkItem{item("goal", "in_progress", "Goal", false), item("task", "in_progress", "Fix it", false)}, `  ⠋ impl on Fix it +12m`},
+		"long title":           {[]api.WorkItem{item("task", "in_progress", "Pane rows say what the agent works on", false)}, `  ⠋ impl on Pane rows say what.*… 12m`},
+		"task of another":      {[]api.WorkItem{{ID: "x", Type: "task", Status: "in_progress", Title: "Fix it", Assignee: "ws-b.impl"}}, `  ⠋ a\.impl`},
+		"done, closed or open": {[]api.WorkItem{item("task", "in_progress", "Fix it", true), item("task", "closed", "Fix it", false), item("task", "open", "Fix it", false)}, `  ⠋ a\.impl`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), tc.items, list[1:2], pane.Agents), pane.Width, 3).(*tuitest.Host)
+			require.True(t, ok)
+			rows := strings.Split(ansi.Strip(h.Frame()), "\n")
+			assert.Regexp(t, "^"+tc.want+" *│ $", rows[2])
+			assert.Equal(t, pane.Width, ansi.StringWidth(rows[2]))
+		})
+	}
+}
+
 func TestJumpingToAgentsStartsTheListThere(t *testing.T) {
 	h, ok := tuitest.Run(t, host(tuitest.PlainTheme(), goals, list, pane.Agents), pane.Width, 14).(*tuitest.Host)
 	require.True(t, ok)
@@ -130,7 +155,7 @@ func TestTheSpinnerTurnsWhileStartedAndStopsAfterStop(t *testing.T) {
 	assert.Nil(t, cmd)
 }
 
-func TestFocusedPaneMovesOverTheAgentsAndOpensOnlyABlockedOne(t *testing.T) {
+func TestFocusedPaneMovesOverTheAgentsAndOpensTheOneUnderTheCursor(t *testing.T) {
 	idle := agents.Agent{Workspace: "ws-a", Name: "lead", State: "idle"}
 	stuck := agents.Agent{Workspace: "ws-a", Name: "impl", State: "blocked"}
 	a, _ := agents.New(nil).Update(agents.Listed{Agents: []agents.Agent{idle, stuck}})
@@ -153,7 +178,10 @@ func TestFocusedPaneMovesOverTheAgentsAndOpensOnlyABlockedOne(t *testing.T) {
 	assert.Equal(t, idle, got)
 	m, cmd, handled := press(m, "enter")
 	assert.True(t, handled)
-	assert.Nil(t, cmd, "an agent that is not blocked does not open")
+	require.NotNil(t, cmd, "an agent that is not blocked opens too")
+	assert.Equal(t, common.OpenMsg{Route: "agent", ID: "ws-a.lead"}, cmd())
+	assert.Len(t, m.KeyMap(keys, a).ShortHelp(), 4, "open is listed")
+	assert.Len(t, m.KeyMap(keys, agents.New(nil)).ShortHelp(), 3, "open is not listed with no agents")
 
 	m, _, _ = press(m, "j")
 	m, _, _ = press(m, "j")

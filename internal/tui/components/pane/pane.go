@@ -1,6 +1,6 @@
 // Package pane is the optional left pane: the open goals, marked when they need you, and the agents with a glyph
-// for their state. It reads the work store and the agents store it is given and holds only its size, the spinner and
-// which section the list starts at.
+// for their state, the task each works on and its age. It reads the work store and the agents store it is given and
+// holds only its size, the spinner and which section the list starts at.
 package pane
 
 import (
@@ -13,8 +13,10 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/eleonorayaya/utena/internal/api"
 	"github.com/eleonorayaya/utena/internal/tui/common"
 	"github.com/eleonorayaya/utena/internal/tui/components/status"
+	"github.com/eleonorayaya/utena/internal/tui/format"
 	"github.com/eleonorayaya/utena/internal/tui/keymap"
 	"github.com/eleonorayaya/utena/internal/tui/layout"
 	"github.com/eleonorayaya/utena/internal/tui/store/agents"
@@ -51,8 +53,8 @@ type Model struct {
 	sel           string
 }
 
-// Keys are the keys of a focused pane: Down and Up move the cursor over the agents, Open opens the agent under it
-// when it is blocked, Blur gives the keys back to the page.
+// Keys are the keys of a focused pane: Down and Up move the cursor over the agents, Open opens the agent under it,
+// Blur gives the keys back to the page.
 type Keys struct{ Down, Up, Open, Blur key.Binding }
 
 // DefaultKeys are the keys of a focused pane.
@@ -92,8 +94,8 @@ func (m Model) Selected(a agents.Store) (agents.Agent, bool) {
 	return items[m.cursor(a)], true
 }
 
-// Press moves the cursor on Down and Up, and on Open sends common.OpenMsg for the agent under it when it is
-// blocked. handled is false for any other key, and for every key while the pane has no focus.
+// Press moves the cursor on Down and Up, and on Open sends common.OpenMsg for the agent under it.
+// handled is false for any other key, and for every key while the pane has no focus.
 func (m Model) Press(msg tea.KeyPressMsg, k Keys, a agents.Store) (_ Model, _ tea.Cmd, handled bool) {
 	if !m.focus {
 		return m, nil, false
@@ -107,7 +109,7 @@ func (m Model) Press(msg tea.KeyPressMsg, k Keys, a agents.Store) (_ Model, _ te
 		i = max(i-1, 0)
 	case key.Matches(msg, k.Open):
 		ag, ok := m.Selected(a)
-		if !ok || ag.State != "blocked" {
+		if !ok {
 			return m, nil, true
 		}
 		return m, func() tea.Msg { return common.OpenMsg{Route: "agent", ID: ag.Workspace + "." + ag.Name} }, true
@@ -122,10 +124,10 @@ func (m Model) Press(msg tea.KeyPressMsg, k Keys, a agents.Store) (_ Model, _ te
 	return m, nil, true
 }
 
-// KeyMap is the key bar of a focused pane: Open is listed only while the agent under the cursor is blocked.
+// KeyMap is the key bar of a focused pane: Open is listed only when there is an agent.
 func (m Model) KeyMap(k Keys, a agents.Store) keymap.KeyMap {
 	short := []key.Binding{k.Down, k.Up}
-	if ag, ok := m.Selected(a); ok && ag.State == "blocked" {
+	if _, ok := m.Selected(a); ok {
 		short = append(short, k.Open)
 	}
 	short = append(short, k.Blur)
@@ -180,7 +182,11 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 	muted := t.Fg(theme.RoleTextMuted)
 	goals := section{title: "Goals"}
 	none := true
+	tasks := map[string]api.WorkItem{}
 	for _, it := range w.Items() {
+		if _, ok := tasks[it.Assignee]; !ok && it.Type != "goal" && it.Status == "in_progress" && !it.Done {
+			tasks[it.Assignee] = it
+		}
 		if it.Type != "goal" || it.Status == "closed" {
 			continue
 		}
@@ -208,7 +214,14 @@ func (m Model) View(t *theme.Theme, w work.Store, a agents.Store) string {
 		if m.focus && i == list.at {
 			bar, title = t.Fg(theme.RoleBrand).Render("▍"), t.Bold(theme.RoleTextStrong)
 		}
-		list.rows = append(list.rows, bar+" "+m.glyph(t, ag.State)+" "+title.Render(name))
+		on, age := "", ""
+		if task, ok := tasks[ag.Workspace+"."+ag.Name]; ok {
+			name, on = ag.Name, muted.Render(" on "+task.Title)
+			if task.UpdatedAt != nil {
+				age = muted.Render(format.Age(time.Since(*task.UpdatedAt)))
+			}
+		}
+		list.rows = append(list.rows, layout.Spread(bar+" "+m.glyph(t, ag.State)+" "+title.Render(name)+on, age, m.width-3))
 	}
 	if len(a.Items()) == 0 && a.Fetch().Err() == nil {
 		text := "  none"

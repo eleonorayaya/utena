@@ -201,6 +201,14 @@ func TestAnAgentThatIsNoLongerBlockedOffersNoAnswers(t *testing.T) {
 	assert.NotContains(t, view(p), "m  Message")
 }
 
+func TestAnAgentThatIsNotBlockedShowsItsWholeScreen(t *testing.T) {
+	working := blocked
+	working.State, working.Question = "working", ""
+	p := page(store(working, "❯ 1. fix the row\n  2. add a test\n\nEditing pane.go\n"))
+	assert.Contains(t, view(p), "1. fix the row")
+	assert.Contains(t, view(p), "Editing pane.go", "a numbered prompt is not taken for a dialog")
+}
+
 func TestScreenStatesAreShown(t *testing.T) {
 	assert.Contains(t, page(store(blocked, "")).View(), "Reading the screen")
 
