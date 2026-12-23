@@ -1,5 +1,5 @@
-// Package goalspage is the page of every goal: its state, how many of its tasks are closed, and a mark when it
-// needs the person. Closed goals show on a key.
+// Package goalspage is the page of every goal: its state and how many of its tasks are closed. Closed goals show
+// on a key, in a section of their own.
 package goalspage
 
 import (
@@ -52,11 +52,20 @@ func (p *Page) Init() tea.Cmd { return nil }
 
 func (p *Page) Focused() bool { return false }
 
-// goals are the goals to list, in the order of the work list: closed ones only when asked for.
+// goals are the goals to list, each group in the order of the work list: the open ones, then the closed ones when
+// asked for.
 func (p *Page) goals() []api.WorkItem {
-	return slices.DeleteFunc(slices.Clone(p.work.Items()), func(it api.WorkItem) bool {
-		return it.Type != "goal" || it.Status == "closed" && !p.closed
-	})
+	var open, closed []api.WorkItem
+	for _, it := range p.work.Items() {
+		switch {
+		case it.Type != "goal":
+		case it.Status != "closed":
+			open = append(open, it)
+		case p.closed:
+			closed = append(closed, it)
+		}
+	}
+	return append(open, closed...)
 }
 
 // cursor is the index of the selected goal; the first when it is gone.
@@ -96,39 +105,56 @@ func (p *Page) View() string {
 	if !p.work.Loaded() {
 		return muted.Render("Loading…")
 	}
+	lines := []string{row.Section(t, p.Title()), "", ""}
 	goals := p.goals()
 	if len(goals) == 0 {
-		return muted.Render("No goals.")
+		return strings.Join(append(lines, muted.Render("No goals.")), "\n")
 	}
-	cur := p.cursor(goals)
-	lines := make([]string, len(goals))
+	cur, at := p.cursor(goals), 0
 	for i, g := range goals {
-		lines[i] = p.row(g, i == cur)
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		if g.Status == "closed" && (i == 0 || goals[i-1].Status != "closed") {
+			if i > 0 {
+				lines = append(lines, "")
+			}
+			lines = append(lines, row.Section(t, "Closed"), "")
+		}
+		if i == cur {
+			at = len(lines)
+		}
+		lines = append(lines, p.row(g, i == cur))
 	}
-	// The selected goal is the last one that fits: take the rows above it while they fit the height.
-	first := max(cur+1-max(p.height, 1), 0)
+	// The selected goal is the last one that fits: take the lines above it while they fit the height.
+	first := max(at+1-max(p.height, 1), 0)
 	return strings.Join(lines[first:], "\n")
 }
 
 func (p *Page) row(g api.WorkItem, sel bool) string {
 	t := p.theme
-	kind, role := status.Of(*p.work, g), theme.RoleText
-	if g.Status == "paused" {
-		kind, role = status.Paused, theme.RoleTextFaint
-	}
 	var closed, total int
+	var running bool
 	for _, it := range p.work.Items() {
 		if it.Parent == g.ID {
 			total++
 			if it.Status == "closed" {
 				closed++
 			}
+			running = running || it.Status == "in_progress" && !it.Done
 		}
 	}
-	right := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, total))
-	if needsyou.Is(p.work, g.ID) {
-		right = needsyou.Mark(t) + " " + right
+	kind, role := status.Of(*p.work, g), theme.RoleText
+	switch {
+	case kind == status.Done:
+	case needsyou.Is(p.work, g.ID):
+		kind = status.Needs
+	case g.Status == "paused":
+		kind, role = status.Paused, theme.RoleTextFaint
+	case kind == status.Open && running:
+		kind = status.Progress
 	}
+	right := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, total))
 	left := row.Bar(t, sel) + kind.Glyph(t) + " " + row.Title(t, sel, role).Render(g.Title)
 	return layout.Spread(left, right, p.width)
 }

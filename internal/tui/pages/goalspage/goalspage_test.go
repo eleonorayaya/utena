@@ -28,6 +28,10 @@ func items() []api.WorkItem {
 		{ID: "g3", Type: "goal", Status: "paused", Title: "Paused goal"},
 		{ID: "g4", Type: "goal", Status: "closed", Title: "Old goal"},
 		{ID: "t4", Type: "task", Status: "closed", Title: "Old task", Parent: "g4"},
+		{ID: "g5", Type: "goal", Status: "open", Title: "Goal with a running task"},
+		{ID: "t5", Type: "task", Status: "in_progress", Title: "Third", Parent: "g5"},
+		{ID: "g6", Type: "goal", Status: "open", Title: "Quiet goal"},
+		{ID: "g7", Type: "goal", Status: "open", Title: "Finished goal", TasksClosed: true},
 	}
 }
 
@@ -47,12 +51,23 @@ func drive(t *testing.T, msgs ...tea.Msg) (string, []tea.Msg) {
 	return ansi.Strip(page.View()), sent
 }
 
-func TestItListsEveryOpenGoalWithItsStateTaskCountAndNeedsMark(t *testing.T) {
+func TestItListsEveryOpenGoalWithItsStateAndTaskCount(t *testing.T) {
 	got, _ := drive(t)
 	want := strings.Join([]string{
-		"▍ ○ Review goal                           ◆ 1 of 2",
+		"Goals",
+		"",
+		"",
+		"▍ ◆ Review goal                             1 of 2",
+		"",
 		"  ◐ Running goal                            0 of 1",
+		"",
 		"  ‖ Paused goal                             0 of 0",
+		"",
+		"  ◐ Goal with a running task                0 of 1",
+		"",
+		"  ○ Quiet goal                              0 of 0",
+		"",
+		"  ◆ Finished goal                           0 of 0",
 	}, "\n")
 	assert.Equal(t, want, tuitest.Trimmed(got))
 }
@@ -76,10 +91,17 @@ func TestTheKeyBarHasNoNavigationKeysButKeepsTheOthers(t *testing.T) {
 	assert.Contains(t, inFull, "j")
 }
 
-func TestCShowsAndHidesTheClosedGoals(t *testing.T) {
+func TestCShowsTheClosedGoalsInTheirOwnSectionAndHidesThem(t *testing.T) {
 	got, _ := drive(t, tuitest.Key('c'))
-	assert.Contains(t, got, "✓ Old goal")
-	assert.Contains(t, got, "1 of 1")
+	want := strings.Join([]string{
+		"  ◆ Finished goal                           0 of 0",
+		"",
+		"",
+		"Closed",
+		"",
+		"  ✓ Old goal                                1 of 1",
+	}, "\n")
+	assert.True(t, strings.HasSuffix(tuitest.Trimmed(got), want), got)
 	got, _ = drive(t, tuitest.Key('c'), tuitest.Key('c'))
 	assert.NotContains(t, got, "Old goal")
 }
@@ -98,7 +120,7 @@ func TestTheListScrollsToKeepTheSelectedGoalInView(t *testing.T) {
 	s, _ := work.New(nil).Update(work.Identified{Principal: "owner"})
 	s, _ = s.Update(work.Listed{List: api.WorkListResponse{Items: l}})
 	page := goalspage.New(&s, tuitest.PlainTheme())
-	_, _ = page.Update(tea.WindowSizeMsg{Width: 50, Height: 3})
+	_, _ = page.Update(tea.WindowSizeMsg{Width: 50, Height: 5})
 	view := func() string { return ansi.Strip(page.View()) }
 	assert.Contains(t, view(), "Goal 0")
 	for range 5 {
@@ -107,7 +129,7 @@ func TestTheListScrollsToKeepTheSelectedGoalInView(t *testing.T) {
 	got := view()
 	rows := strings.Split(got, "\n")
 	assert.Contains(t, rows[0], "Goal 3", "the window starts so the selected goal is the last one that fits")
-	assert.Contains(t, rows[2], "▍ ○ Goal 5")
+	assert.Contains(t, rows[4], "▍ ○ Goal 5")
 	assert.NotContains(t, got, "Goal 2")
 }
 
