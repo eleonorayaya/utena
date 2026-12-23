@@ -62,17 +62,21 @@ func atsOf(files ...diff.File) []int {
 	return ats
 }
 
-// threadCounts is the summary's row of the threads: the sent ones that are open, the drafts, the resolved ones and
-// the outdated; "" when there are none.
+// threadCounts is the summary's counts of the threads that are drawn: the sent ones that are open, the drafts, the
+// resolved ones and the outdated; "" when there are none.
 func (p *Page) threadCounts() string {
 	var open, draft, done, old int
 	for _, r := range p.diff.Of(p.id).Repos {
 		ats := atsOf(r.Files...)
+		top := len(r.Files) > 0 && len(atsOf(r.Files[0])) > 0 // the first file has code, so the outdated are drawn above it
 		for _, c := range p.threadsOf(r) {
-			if from, to, ok := c.LinesIn(r.Version); ok {
-				if _, on := anchor(ats, from, to); !on {
-					continue // on no line of code, so drawn nowhere
-				}
+			from, to, placed := c.LinesIn(r.Version)
+			drawn := top
+			if placed {
+				_, drawn = anchor(ats, from, to)
+			}
+			if !drawn {
+				continue
 			}
 			switch {
 			case !c.Sent:
@@ -82,7 +86,7 @@ func (p *Page) threadCounts() string {
 			default:
 				open++
 			}
-			if _, _, ok := c.LinesIn(r.Version); !ok {
+			if !placed {
 				old++
 			}
 		}

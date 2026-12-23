@@ -33,7 +33,7 @@ type Page struct {
 	diff    *diff.Store
 	cmts    *comments.Store       // the threads on the diff artifacts; nil shows none
 	byAt    map[int][]api.Comment // the placed threads of the selected file, by the artifact line they sit under
-	counts  string                // the summary's row of the threads
+	counts  string                // the summary's counts of the threads
 	loose   []api.Comment         // the threads with no line in this version, shown above the first file of their repo
 	theme   *theme.Theme
 	id      string
@@ -473,11 +473,7 @@ func (p *Page) top() []string {
 	if len(e.Repos) == 0 {
 		return out
 	}
-	out = append(out, summary(t, e.Repos, p.total))
-	if p.counts != "" {
-		out = append(out, muted.Render(layout.Fit(p.counts, p.total)))
-	}
-	out = append(out, "")
+	out = append(out, summary(t, e.Repos, p.counts, p.total), "")
 	files := p.files()
 	if p.sel >= len(files) {
 		return out
@@ -490,9 +486,10 @@ func (p *Page) top() []string {
 	return append(out, layout.Spread(t.Bold(theme.RoleTextStrong).Render(f.Path)+" "+counts(t, f), of, p.total))
 }
 
-// summary is the one row above the file header, on the raised background: the files and what changed in all repos at
-// the left, the newest diff's version and when it was captured at the right.
-func summary(t *theme.Theme, repos []diff.Repo, width int) string {
+// summary is the one row above the file header, on the raised background: the files, what changed in all repos and the
+// counts of the threads at the left, the newest diff's version and when it was captured at the right, left out where
+// both sides do not fit.
+func summary(t *theme.Theme, repos []diff.Repo, threads string, width int) string {
 	newest := repos[0]
 	var a, d, n int
 	for _, r := range repos {
@@ -505,20 +502,30 @@ func summary(t *theme.Theme, repos []diff.Repo, width int) string {
 			a, d = a+fa, d+fd
 		}
 	}
-	left := t.Fg(theme.RoleTextMuted).Render("No changes.")
+	on := func(s lipgloss.Style) lipgloss.Style { // each piece has the background: the reset at its end stops one around them
+		if t.Plain() {
+			return s
+		}
+		return s.Background(t.Color(theme.RoleBgRaised))
+	}
+	base, muted := on(lipgloss.NewStyle()), on(t.Fg(theme.RoleTextMuted))
+	left := muted.Render("No changes.")
 	if n > 0 {
 		files := "files"
 		if n == 1 {
 			files = "file"
 		}
-		left = fmt.Sprintf("%d %s ", n, files) + t.Fg(theme.RoleAdded).Render("+"+strconv.Itoa(a)) + " " + t.Fg(theme.RoleRemoved).Render("−"+strconv.Itoa(d))
+		left = base.Render(fmt.Sprintf("%d %s ", n, files)) + on(t.Fg(theme.RoleAdded)).Render("+"+strconv.Itoa(a)) + base.Render(" ") + on(t.Fg(theme.RoleRemoved)).Render("−"+strconv.Itoa(d))
 	}
-	right := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("diff v%d · %s", newest.Version, newest.At.Local().Format("15:04")))
-	row := layout.Spread(left, right, width)
-	if t.Plain() {
-		return row
+	if threads != "" {
+		left += base.Render("   ") + muted.Render(threads)
 	}
-	return lipgloss.NewStyle().Background(t.Color(theme.RoleBgRaised)).Width(width).Render(row)
+	right := muted.Render(fmt.Sprintf("diff v%d · %s", newest.Version, newest.At.Local().Format("15:04")))
+	gap := width - ansi.StringWidth(left) - ansi.StringWidth(right)
+	if gap < 1 {
+		right, gap = "", max(width-ansi.StringWidth(left), 0)
+	}
+	return layout.Fit(left+base.Render(strings.Repeat(" ", gap))+right, width)
 }
 
 func counts(t *theme.Theme, f diff.File) string {

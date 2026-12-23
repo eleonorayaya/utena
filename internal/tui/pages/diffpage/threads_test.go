@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/pages/diffpage"
 	"github.com/eleonorayaya/utena/internal/tui/store/comments"
 	"github.com/eleonorayaya/utena/internal/tui/store/diff"
+	"github.com/eleonorayaya/utena/internal/tui/theme"
 	"github.com/eleonorayaya/utena/internal/tui/tuitest"
 )
 
@@ -25,6 +28,10 @@ func two(n int) *int { return &n }
 
 // openThreads opens the diff at its second version, whose threads include ones written on the first.
 func openThreads(t *testing.T, width int) (*frame, *tuitest.FakeComments) {
+	return openThreadsIn(t, tuitest.PlainTheme(), width)
+}
+
+func openThreadsIn(t *testing.T, th *theme.Theme, width int) (*frame, *tuitest.FakeComments) {
 	fake := tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {
 		{Name: "diff-utena", Body: v1, ContentType: diff.ContentType, At: at},
 		{Name: "diff-utena", Body: v2, ContentType: diff.ContentType, At: at},
@@ -42,7 +49,7 @@ func openThreads(t *testing.T, width int) (*frame, *tuitest.FakeComments) {
 		api.Comment{Number: 4, Artifact: "diff-utena", Version: 1, LineFrom: 9, LineTo: 9, CurVersion: 2, Outdated: true, Quote: "gone line", Author: "rev", Body: "left behind", Sent: true},
 	)
 	d, c := diff.New(fake), comments.New(fc)
-	f := &frame{t: t, d: &d, c: &c, page: diffpage.New("t1", &d, tuitest.PlainTheme()).WithComments(&c)}
+	f := &frame{t: t, d: &d, c: &c, page: diffpage.New("t1", &d, th).WithComments(&c)}
 	f.send(common.FullscreenMsg{On: true}) // side by side only in fullscreen
 	f.send(tea.WindowSizeMsg{Width: width, Height: 40})
 	f.run(f.page.Init())
@@ -64,7 +71,9 @@ func TestThreadsAreUnderTheirLinesAndCountedInTheSummaryAcrossTwoVersions(t *tes
 	f, fc := openThreads(t, 70)
 	assert.Equal(t, []string{"list t1 diff-utena 2"}, fc.Calls()[:1], "the threads of the latest version are read, those written on the first come with it")
 	got := f.text()
-	assert.Contains(t, got, "2 open · 1 draft · 1 resolved · 1 outdated")
+	top := strings.Split(got, "\n")
+	assert.Equal(t, "1 file +1 −1   2 open · 1 draft · 1 resolved · 1 outdated", strings.TrimSpace(top[0]))
+	assert.Empty(t, strings.TrimSpace(top[1]), "the counts have no row of their own")
 
 	i, rows := rowOf(t, got, "+new line")
 	assert.Contains(t, rows[i+1], "│ #1 rev")
@@ -78,6 +87,52 @@ func TestThreadsAreUnderTheirLinesAndCountedInTheSummaryAcrossTwoVersions(t *tes
 	i, rows = rowOf(t, got, "rev · outdated")
 	assert.Contains(t, rows[i+1], "gone line", "an outdated thread quotes its old lines")
 	assert.Contains(t, rows[i+2], "left behind")
+}
+
+func TestTheVersionAndTimeGiveWayToTheCountsWhereTheSummaryIsTooNarrow(t *testing.T) {
+	const counts = "1 file +1 −1   2 open · 1 draft · 1 resolved · 1 outdated"
+	right := "diff v2 · " + at.Local().Format("15:04")
+	for width, want := range map[int]string{73: counts + " " + right, 72: counts} {
+		f, _ := openThreads(t, width)
+		assert.Equal(t, want, strings.TrimSpace(strings.Split(f.text(), "\n")[0]), "at width %d", width)
+	}
+}
+
+func TestAnOutdatedThreadWithNoCodeInTheFirstFileToSitAboveIsNotCounted(t *testing.T) {
+	for name, body := range map[string]string{
+		"no files":                 "",
+		"a binary file first":      "diff --git a/a.png b/a.png\nBinary files a/a.png and b/a.png differ\n" + v1,
+		"a rename-only file first": "diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n" + v1,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fc := tuitest.NewFakeComments(api.Comment{Number: 4, Artifact: "diff-utena", Version: 1, LineFrom: 7, LineTo: 7, CurVersion: 2, Outdated: true, Quote: "gone line", Author: "rev", Body: "left behind", Sent: true})
+			d, c := diff.New(tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {
+				{Name: "diff-utena", Body: v1, ContentType: diff.ContentType, At: at},
+				{Name: "diff-utena", Body: body, ContentType: diff.ContentType, At: at},
+			}})), comments.New(fc)
+			f := &frame{t: t, d: &d, c: &c, page: diffpage.New("t1", &d, tuitest.PlainTheme()).WithComments(&c)}
+			f.send(tea.WindowSizeMsg{Width: 80, Height: 20})
+			f.run(f.page.Init())
+			assert.Contains(t, f.text(), "diff v2")
+			assert.NotContains(t, f.text(), "left behind")
+			assert.NotContains(t, f.text(), "open ·")
+		})
+	}
+}
+
+func TestTheWholeSummaryRowIsOnTheRaisedBackground(t *testing.T) {
+	th := tuitest.RoleTheme()
+	bg, _, _ := strings.Cut(strings.TrimPrefix(lipgloss.NewStyle().Background(th.Color(theme.RoleBgRaised)).Render("x"), "\x1b["), "m")
+	for _, width := range []int{40, 65, 100} { // the counts cut, the version left out, everything
+		f, _ := openThreadsIn(t, th, width)
+		row, _, _ := strings.Cut(f.page.View(), "\n")
+		assert.Equal(t, width, ansi.StringWidth(row))
+		for _, piece := range strings.Split(row, "\x1b[m") {
+			if ansi.Strip(piece) != "" {
+				assert.Contains(t, piece, bg, "at width %d", width)
+			}
+		}
+	}
 }
 
 func TestThreadsSitInTheHalfOfTheirSideInSideBySide(t *testing.T) {
@@ -105,7 +160,7 @@ func TestADraftAndAnOutdatedThreadInSideBySide(t *testing.T) {
 }
 
 func TestAThreadOnNoLineOfCodeIsNotCounted(t *testing.T) {
-	fc2 := tuitest.NewFakeComments(api.Comment{Number: 9, Artifact: "diff-utena", Version: 2, LineFrom: 4, LineTo: 4, CurVersion: 2, Author: "rev", Body: "on the hunk header", Sent: true})
+	fc2 := tuitest.NewFakeComments(api.Comment{Number: 9, Artifact: "diff-utena", Version: 1, LineFrom: 4, LineTo: 4, CurVersion: 1, Author: "rev", Body: "on the hunk header", Sent: true})
 	d, c := diff.New(tuitest.NewFakeArtifacts(map[string][]tuitest.Version{"t1": {{Name: "diff-utena", Body: v2, ContentType: diff.ContentType, At: at}}})), comments.New(fc2)
 	g := &frame{t: t, d: &d, c: &c, page: diffpage.New("t1", &d, tuitest.PlainTheme()).WithComments(&c)}
 	g.send(tea.WindowSizeMsg{Width: 70, Height: 20})
