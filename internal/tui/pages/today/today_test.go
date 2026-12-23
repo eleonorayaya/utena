@@ -93,14 +93,23 @@ func TestTheThreeSectionsListWhatNeedsMeTheGoalsInProgressAndTheRest(t *testing.
 		"",
 		"Open goals",
 		"",
-		"  ○ Review goal",
+		"  ◆ Review goal                                       0 of 1",
 		"",
-		"  ○ Quiet goal",
+		"  ○ Quiet goal                                        1 of 2",
 		"    ○ Todo",
 		"",
-		"  ‖ Paused goal · paused",
+		"  ‖ Paused goal · paused                              0 of 0",
 	}, "\n")
 	assert.Equal(t, want, tuitest.Trimmed(got))
+}
+
+func TestAnOpenGoalRowKeepsItsCountOnAPhoneAndAPausedGoalShowsThatItNeedsMe(t *testing.T) {
+	l := items()
+	l[5].Title = "A quiet goal with a title longer than a phone is wide"
+	l = append(l, api.WorkItem{ID: "t6", Type: "task", Status: "in_progress", Title: "Check it", Parent: "g4", Done: true, Approver: "owner"})
+	got, _ := run(t, tuitest.PlainTheme(), storeWith(l), &agents.Store{}, 43, 40)
+	assert.Regexp(t, `(?m)^  ○ A quiet goal .*…  1 of 2$`, ansi.Strip(got))
+	assert.Regexp(t, `(?m)^  ◆ Paused goal · paused +0 of 1$`, ansi.Strip(got))
 }
 
 func TestAGoalWithAllTasksDoneNeedsMeAndEnterOpensIt(t *testing.T) {
@@ -188,7 +197,7 @@ func TestTheOpenGoalsTasksAreInTheOrderOfTheGoalPage(t *testing.T) {
 	for _, line := range strings.Split(got, "\n")[4:] {
 		titles = append(titles, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "▍")))
 	}
-	assert.Equal(t, []string{"○ Goal", "○ task o", "○ task a", "! task b", "! task d"}, titles)
+	assert.Equal(t, []string{"○ Goal                                              0 of 4", "○ task o", "○ task a", "! task b", "! task d"}, titles)
 }
 
 func TestAtPhoneWidthEveryRowFitsAndTheCountAndAgeStay(t *testing.T) {

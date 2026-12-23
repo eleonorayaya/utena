@@ -18,6 +18,7 @@ import (
 	"github.com/eleonorayaya/utena/internal/tui/components/field"
 	"github.com/eleonorayaya/utena/internal/tui/components/form"
 	"github.com/eleonorayaya/utena/internal/tui/components/graph"
+	"github.com/eleonorayaya/utena/internal/tui/components/needsyou"
 	"github.com/eleonorayaya/utena/internal/tui/components/row"
 	"github.com/eleonorayaya/utena/internal/tui/components/status"
 	"github.com/eleonorayaya/utena/internal/tui/dialogs/dialog"
@@ -121,13 +122,13 @@ func (p *Page) blocks() (needs []block, all []block) {
 		gap := len(rest) > 0
 		rest = append(rest, block{id: g.ID, item: g, draw: func(sel bool) []string {
 			if gap {
-				return []string{"", p.restRow(g, "", sel)}
+				return []string{"", p.restRow(g, "", p.count(kids[g.ID]), sel)}
 			}
-			return []string{p.restRow(g, "", sel)}
+			return []string{p.restRow(g, "", p.count(kids[g.ID]), sel)}
 		}})
 		for _, task := range graph.Order(kids[g.ID]) {
 			if task.Status != "closed" && !waiting[task.ID] {
-				rest = append(rest, block{id: task.ID, item: task, draw: func(sel bool) []string { return []string{p.restRow(task, "  ", sel)} }})
+				rest = append(rest, block{id: task.ID, item: task, draw: func(sel bool) []string { return []string{p.restRow(task, "  ", "", sel)} }})
 			}
 		}
 	}
@@ -229,18 +230,22 @@ func doneNote(s string) string {
 	return s
 }
 
-func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []string {
-	t := p.theme
-	title := row.Title(t, sel, theme.RoleText)
+// count is how many of a goal's tasks are closed, as the right of its row.
+func (p *Page) count(tasks []api.WorkItem) string {
 	closed := 0
 	for _, k := range tasks {
 		if k.Status == "closed" {
 			closed++
 		}
 	}
+	return p.theme.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, len(tasks)))
+}
+
+func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []string {
+	t := p.theme
+	title := row.Title(t, sel, theme.RoleText)
 	left := row.Bar(t, sel) + status.Progress.Glyph(t) + " " + title.Render(g.Title)
-	count := t.Fg(theme.RoleTextMuted).Render(fmt.Sprintf("%d of %d", closed, len(tasks)))
-	lines := []string{p.spread(left, count)}
+	lines := []string{p.spread(left, p.count(tasks))}
 	if task, ok := inProgress(tasks); ok {
 		line := "on " + task.Title
 		if task.Assignee != "" {
@@ -258,7 +263,7 @@ func (p *Page) progressRow(g api.WorkItem, tasks []api.WorkItem, sel bool) []str
 	return append(lines, "")
 }
 
-func (p *Page) restRow(it api.WorkItem, indent string, sel bool) string {
+func (p *Page) restRow(it api.WorkItem, indent, right string, sel bool) string {
 	t := p.theme
 	kind, text, role := status.Of(*p.work, it), it.Title, theme.RoleText
 	switch {
@@ -267,7 +272,10 @@ func (p *Page) restRow(it api.WorkItem, indent string, sel bool) string {
 	case indent != "":
 		role = theme.RoleTextSecondary
 	}
-	return layout.Fit(row.Bar(t, sel)+indent+kind.Glyph(t)+" "+row.Title(t, sel, role).Render(text), p.width)
+	if it.Type == "goal" && needsyou.Is(p.work, it.ID) {
+		kind = status.Needs
+	}
+	return p.spread(row.Bar(t, sel)+indent+kind.Glyph(t)+" "+row.Title(t, sel, role).Render(text), right)
 }
 
 // cursor is the index of the selected item in ids; the first when the selected item is gone.
